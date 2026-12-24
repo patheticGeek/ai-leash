@@ -90,6 +90,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 | `hub.rs` | what phones are told; the only hook into the rest of the app |
 | `server.rs` | the WebSocket at `wss://<address>/remote` |
 | `tls.rs` | the certificate |
+| `rpc.rs` | what a phone asks for and follows, and whether it may |
 | `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |
 
@@ -117,6 +118,11 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   thread (`acp/rate_limit.rs`).
 - **The same answers.** `server.rs` calls `respond_permission` and
   `respond_elicitation`, the commands the window calls.
+- **Requests.** `rpc.rs` maps each method a phone can call onto what the app's
+  own command calls, and runs it beside the connection, so a slow one holds
+  up nothing else. Each says what the phone has to be allowed (`Access`). For now
+  every phone gets only what it could already see, and anything that needs more is
+  answered `not_allowed`, as is every request on an unencrypted connection. Requests and subscriptions end with the connection.
 - **The port** is one the system picks the first time, then kept, so the
   address a phone remembers stays right. If something else has taken it, a new
   one is picked. A development build keeps its settings, and so its port, apart

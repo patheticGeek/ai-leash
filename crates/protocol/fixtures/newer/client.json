@@ -29,5 +29,30 @@
     "requestId": "r1",
     "approved": true,
     "note": "ok"
+  },
+  {
+    "type": "request",
+    "id": "q1",
+    "method": "threads.dance",
+    "params": {
+      "steps": 3
+    },
+    "urgency": 9
+  },
+  {
+    "type": "request",
+    "id": "q2",
+    "method": "threads.get",
+    "params": {
+      "threadId": "t1",
+      "with": [
+        "mood"
+      ]
+    }
+  },
+  {
+    "type": "subscribe",
+    "topic": "moon:full",
+    "since": 4
   }
 ]

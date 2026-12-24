@@ -88,5 +88,60 @@
     "reason": "full_moon",
     "message": "Not tonight",
     "until": 5
+  },
+  {
+    "type": "response",
+    "id": "q1",
+    "result": {
+      "thread": {
+        "id": "t1",
+        "title": "Fix the build",
+        "projectId": "p1",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "dreaming",
+        "runningSince": null,
+        "lastReplyAt": null,
+        "updatedAt": 1700000000,
+        "mood": {
+          "is": "good"
+        }
+      },
+      "weather": "fine"
+    },
+    "took": 3
+  },
+  {
+    "type": "response",
+    "id": "q2",
+    "error": {
+      "code": "out_of_tea",
+      "message": "Put the kettle on",
+      "cups": 0
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "danced",
+      "steps": 3
+    },
+    "at": 1
+  },
+  {
+    "type": "event",
+    "topic": "moon:full",
+    "payload": {
+      "type": "rose"
+    }
+  },
+  {
+    "type": "unsubscribed",
+    "topic": "thread:t1",
+    "error": {
+      "code": "out_of_tea",
+      "message": "Put the kettle on"
+    }
   }
 ]

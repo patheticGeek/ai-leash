@@ -8,8 +8,8 @@ other. The frontend ships with the backend, so its events can change freely.
 the rules for that.
 
 It's written three times, and a change goes into all of them: here,
-`packages/core/src/remote/` (`messages.ts`, what each message means, and
-`read.ts`) and the phone's Kotlin (`Protocol.kt`, `HostState.kt` in
+`packages/core/src/remote/` (`messages.ts`, what each message means,
+`rpc.ts` and `read.ts`) and the phone's Kotlin (`Protocol.kt`, `HostState.kt` in
 `apps/mobile/src-tauri/plugins/host-link`).
 
 ## Changing a message
@@ -40,8 +40,31 @@ can do it says so in the plain handshake too (`TLS_HEADER`), and the phone then
 hangs up without a word. Both sides keep speaking plain WebSocket, the phone only
 to a computer it knows no certificate of, for as long as a supported version of
 the other can't encrypt. **Anything beyond what an old phone can do needs an
-encrypted connection**: `connection` in `core/src/remote/server.rs` has
-`is_encrypted`.
+encrypted connection**: `Rpc` in `core/src/remote/rpc.rs` refuses every request
+and subscription on another. A new message has to check `is_encrypted` itself, in
+`connection` in `server.rs`.
+
+## Methods and topics
+
+What a screen of the phone asks for or follows is no new message: it's a method
+or a topic in `src/rpc.rs` and `rpc.ts`, carried by `request` and `subscribe`.
+The rules above hold for what goes in and comes out, and:
+
+- **A method is named `<feature>.<what>`**, and a topic belongs to a feature too
+  (`Topic::feature`, `featureOf`). A new group is a new feature. One added to a
+  group that's already out is answered `unknown_method` by older computers, so
+  the phone has to do without it.
+- **They're shapes of their own**, in `rpc.rs`: never a type of one of the
+  desktop's commands or events, which change freely.
+- **Params, results and payloads are objects**, also with nothing in them, so
+  they can get more fields. An event has a `type`, and one that's unknown is
+  skipped.
+- **A thread in one is limited too** (`RemoteThread::limited_to`):
+  `HostMessage::limited_to` doesn't look into a `result` or `payload`.
+- **`type` is written first.** The phone's service passes these on unread and
+  tells them by how they begin; any other order works, but costs it a parse.
+- The computer's side is a line in `route` in `crates/core/src/remote/rpc.rs`, with
+  the access it needs. The demo's answer is in `apps/mobile/src/link/demoRpc.ts`.
 
 ## Breaking changes
 

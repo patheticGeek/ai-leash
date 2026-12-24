@@ -32,6 +32,20 @@ class ProtocolTest {
   }
 
   @Test
+  fun tellsWhatIsForThePageWithoutReadingIt() {
+    val forPage = setOf("response", "event", "unsubscribed")
+    for (message in Fixtures.messages("host") + Fixtures.messages("newer/host")) {
+      val type = message.type
+      assertEquals(type, type in forPage, Protocol.isForPage(type))
+      val rest = JSONObject(message.toString()).apply { remove("type") }.toString()
+      val typeFirst = "{\"type\":\"$type\",${rest.drop(1)}"
+      assertEquals(type, type in forPage, Protocol.isForPageUnread(typeFirst))
+      // Anywhere else it takes reading it.
+      assertFalse(type, Protocol.isForPageUnread("{\"id\":\"event\",${typeFirst.drop(1)}"))
+    }
+  }
+
+  @Test
   fun knowsWhoseAppIsTooOld() {
     fun met(newest: Int, oldest: Int?) = Protocol.outdatedIn(
       JSONObject().put("protocol", newest).putOpt("minProtocol", oldest), oldest = 3, newest = 5,

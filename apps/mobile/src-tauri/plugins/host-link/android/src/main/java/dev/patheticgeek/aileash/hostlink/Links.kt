@@ -33,6 +33,9 @@ internal object Links {
 
   var onChange: (() -> Unit)? = null
 
+  /** A computer's message for the page (`Protocol.isForPage`), as it came. */
+  var onMessage: ((computerId: String, text: String) -> Unit)? = null
+
   fun init(context: Context) {
     if (::app.isInitialized) return
     app = context.applicationContext
@@ -220,6 +223,10 @@ internal object Links {
     .put("isTakeoverAsked", askedTakeover != null)
     .put("found", Discovery.found())
     .put("access", Access.state(app))
+
+  fun passOn(link: Link, text: String) {
+    onMessage?.invoke(link.computer.id, text)
+  }
 
   fun changed() {
     onChange?.invoke()

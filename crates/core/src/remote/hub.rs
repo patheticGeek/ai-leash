@@ -200,6 +200,12 @@ impl Hub {
         (projects, threads)
     }
 
+    /// A thread as the phones' list has it, if it does.
+    pub fn thread(&self, state: &AppState, id: &str) -> Option<RemoteThread> {
+        let (_, threads) = self.list(state, None);
+        threads.into_iter().find(|thread| thread.id == id)
+    }
+
     /// Tells the phones which threads changed since they last heard.
     fn send_threads(&self, state: &AppState, also: Option<&str>) {
         if self.events.receiver_count() > 0 {

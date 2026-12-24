@@ -4,9 +4,9 @@
 //! which the `generated_types_are_current` test keeps in step (run it with
 //! `UPDATE_TS_TYPES=1` to rewrite the file after changing a shape here).
 //!
-//! `remote` is what the desktop and a paired phone say to each other. Its
-//! frontend types are written by hand, in
-//! `packages/core/src/remote/messages.ts`.
+//! `remote` is what the desktop and a paired phone say to each other, and
+//! `rpc` what the phone can ask for in it. Their frontend types are written by
+//! hand, in `packages/core/src/remote/` (`messages.ts`, `rpc.ts`).
 //!
 //! Data only, with no tokio and no database, so any client can link it. What
 //! fills the shapes in is `ai-leash-core`.
@@ -15,5 +15,6 @@
 mod generated;
 pub mod prompts;
 pub mod remote;
+pub mod rpc;
 pub mod thread_events;
 pub mod usage;

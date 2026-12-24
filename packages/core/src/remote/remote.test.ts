@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import clientMessages from "../../../../crates/protocol/fixtures/client.json" with {
+  type: "json",
+};
 import hostMessages from "../../../../crates/protocol/fixtures/host.json" with {
   type: "json",
 };
@@ -11,11 +14,15 @@ import olderMessages from "../../../../crates/protocol/fixtures/older/host.json"
 import {
   applyHostMessage,
   EMPTY_REMOTE_STATE,
+  featureOf,
   type HostMessage,
   parseHostAddress,
   promptThreadId,
   type RemotePrompt,
   type RemoteThread,
+  readResult,
+  readRpcError,
+  readTopicEvent,
   waitingCount,
 } from "./index.ts";
 
@@ -166,6 +173,53 @@ describe("other versions", () => {
   it("drops a prompt that doesn't say what it's about", () => {
     const prompt = { kind: "signature", document: "x" };
     expect(played([{ type: "prompt", prompt }]).prompts).toEqual([]);
+  });
+});
+
+describe("what the phone asks for and follows", () => {
+  const read = (messages: unknown) => {
+    const read = { results: [], errors: [], events: [] } as {
+      results: unknown[];
+      errors: unknown[];
+      events: unknown[];
+    };
+    for (const m of messages as HostMessage[]) {
+      if (m.type === "response" && m.error) read.errors.push(m.error);
+      else if (m.type === "response") {
+        read.results.push(readResult("threads.get", m.result));
+      } else if (m.type === "event") {
+        read.events.push(readTopicEvent(m.topic as "thread:t1", m.payload));
+      }
+    }
+    return read;
+  };
+
+  it("reads today's desktop's answers and events", () => {
+    const { results, errors, events } = read(hostMessages);
+    const thread = { id: "t3", state: "failed" };
+    expect(results).toMatchObject([{ thread }]);
+    expect(errors.map((e) => readRpcError(e as never).code)).toEqual([
+      "unknown_method",
+    ]);
+    expect(events).toMatchObject([{ type: "thread", thread }]);
+  });
+
+  it("makes do with what it doesn't know of a newer one's", () => {
+    const { results, errors, events } = read(newerMessages);
+    expect(results).toMatchObject([{ thread: { id: "t1", state: "idle" } }]);
+    expect(errors.map((e) => readRpcError(e as never))).toEqual([
+      { code: "failed", message: "Put the kettle on" },
+    ]);
+    expect(events).toEqual([null, null]);
+  });
+
+  it("knows the feature each belongs to", () => {
+    const hello = clientMessages.find((m) => m.type === "hello");
+    const names = clientMessages.flatMap((m) => m.method ?? m.topic ?? []);
+    expect(names).toContain("threads.get");
+    for (const name of names) {
+      expect(hello?.features).toContain(featureOf(name as "threads.get"));
+    }
   });
 });
 

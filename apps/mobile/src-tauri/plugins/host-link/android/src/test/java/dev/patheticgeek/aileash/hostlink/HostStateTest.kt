@@ -15,9 +15,12 @@ class HostStateTest {
   /** What `Link` handles itself. */
   private val links = setOf("pair_pending", "welcome", "refused", "turn_finished")
 
+  /** Those for the page never get to it. */
+  private fun isHandled(type: String) = type in links || Protocol.isForPage(type)
+
   /** @return the types it didn't know */
   private fun play(file: String): List<String> =
-    Fixtures.messages(file).filter { it.type !in links }.filterNot(state::apply).map { it.type }
+    Fixtures.messages(file).filterNot { isHandled(it.type) }.filterNot(state::apply).map { it.type }
 
   private fun ids(key: String): List<String> =
     state.putInto(JSONObject()).getJSONArray(key).objects()

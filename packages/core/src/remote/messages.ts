@@ -2,13 +2,14 @@
 // text over one WebSocket, encrypted unless one of the two is too old to. The desktop's side is `crates/core/src/remote/`, and
 // `crates/protocol/src/remote.rs` mirrors these; the phone's demo plays them
 // from a script. The shapes inside are the desktop's
-// own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
+// own (`PermissionRequest`, `ElicitationRequest`).
 //
 // The handshake's answer has the desktop's `RemoteHost.id` in the header
 // `X-AI-Leash-Id`. The phone opens with `hello`; the desktop answers `welcome` and a
 // `snapshot`, or `refused` and closes. A new phone first hears `pair_pending`.
 // After that the desktop sends what changes, less what its user switched off
-// (Settings > Connectivity, "Send to phones").
+// (Settings > Connectivity, "Send to phones"). Anything else the phone asks for
+// (`request`) or follows (`subscribe`): `rpc.ts` has what there is.
 //
 // The two apps update apart, so either can be some versions older or newer.
 // `Offer` says what each can do, and the reader never minds what it doesn't
@@ -17,12 +18,12 @@
 // apps is in `crates/protocol/AGENTS.md`; `crates/protocol/fixtures/` has one
 // of each, which the tests of all three sides read.
 
-import type { ThreadEvent } from "../transcript/index.ts";
 import type {
   ElicitationAnswer,
   ElicitationRequestPayload,
   PermissionRequestPayload,
 } from "../types/index.ts";
+import type { RpcError } from "./rpc.ts";
 
 /** What an app can do, in its `hello` or `welcome`. They speak the highest
  * version both know; with none in common the desktop refuses, or the phone
@@ -168,8 +169,15 @@ export type HostMessage =
       /** Epoch seconds. */
       resetsAt?: number;
     }
-  // For a thread the phone subscribed to: its transcript, live. Not used yet.
-  | { type: "thread_event"; threadId: string; event: ThreadEvent };
+  // To the `request` with this `id`: what its method gives (`RemoteMethods`),
+  // or why not. In any order.
+  | { type: "response"; id: string; result: unknown; error?: undefined }
+  | { type: "response"; id: string; error: RpcError; result?: undefined }
+  // On a topic the phone subscribed to (`TopicEvent`).
+  | { type: "event"; topic: string; payload: unknown }
+  // The phone doesn't follow this topic, or no longer: it can't, or it missed
+  // some of it (`lagged`) and has to start over.
+  | { type: "unsubscribed"; topic: string; error: RpcError };
 
 /** The phone to the desktop. */
 export type ClientMessage =
@@ -198,6 +206,11 @@ export type ClientMessage =
       requestId: string;
       answer: ElicitationAnswer;
     }
-  // Not used yet.
-  | { type: "subscribe_thread"; threadId: string }
-  | { type: "unsubscribe_thread"; threadId: string };
+  // `id` is the phone's own, for telling the answers apart. `method` and
+  // `params` are `RemoteMethods`'.
+  | { type: "request"; id: string; method: string; params: unknown }
+  // Until `unsubscribe` or the connection ends: after a reconnect the phone
+  // says it again. Nothing says that it began, but a `request` sent after it
+  // is answered after it, so what that reads misses nothing.
+  | { type: "subscribe"; topic: string }
+  | { type: "unsubscribe"; topic: string };

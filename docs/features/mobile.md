@@ -217,7 +217,34 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
 | computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
-| both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
+| phone | `request` | asks for something: `id`, `method`, `params` |
+| computer | `response` | the answer to the request with that `id`: a `result`, or an `error` with a `code` and a `message` |
+| phone | `subscribe`, `unsubscribe` | follows a `topic`, or no longer |
+| computer | `event` | something happened on a topic the phone follows: its `payload` |
+| computer | `unsubscribed` | the phone can't follow that topic, or missed some of it and has to start over: `error`, as in `response` |
+
+**Requests and topics** are for what a screen needs beyond the list. No screen
+uses them yet. `packages/core/src/remote/rpc.ts` has them all:
+
+| Feature | Method or topic | What it gives |
+|---|---|---|
+| `threads` | `threads.get` `{threadId}` | `{thread}`: a thread as the list has it |
+| `threads` | topic `thread:<id>` | `{type: "thread", thread}` whenever that changes |
+
+- A method's name starts with its feature. The phone doesn't ask a computer that
+  doesn't list it, and one that's asked for something it doesn't have answers
+  `unknown_method`.
+- The computer checks for each request and topic whether the phone may
+  (`rpc.rs`); if not, it answers `not_allowed`. Over an unencrypted connection
+  that's every one of them: there a phone only gets the list and answers prompts.
+- Answers come in any order. The computer gives itself 60 seconds for one, and
+  the phone waits 65. A message is at most 1 MB, either way. A phone can have 100
+  requests under way and follow 100 topics.
+- What a phone follows ends with the connection. `hostClient.ts` subscribes
+  again on the next one and tells the screen to read anew, since it may
+  have missed something. It follows nothing while the app isn't in front.
+- The service passes `response`, `event` and `unsubscribed` on to the page
+  unread (`Protocol.isForPage`), and keeps nothing of them.
 
 **Encryption.** The WebSocket is `wss://`, with a certificate the computer made
 itself. Its SHA-256 is all the phone looks at (`CertificatePin.kt`), and keeps from
@@ -255,6 +282,7 @@ version, and the optional parts they know (`features`):
 | `projects` | the projects and their boards' threads |
 | `thread_counts` | sub-agents and background terminals under a thread |
 | `send_to_phones` | `waitingFor`, for a thread whose prompts are kept from phones |
+| `threads` | the `threads.…` requests and the topic `thread:<id>` |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -295,4 +323,4 @@ address moves it instead of listing it twice.
 
 - **Refusing unencrypted connections**, on both sides, once no supported version
   needs them.
-- **Reading a thread** on the phone (`subscribe_thread`).
+- **Reading a thread** on the phone.

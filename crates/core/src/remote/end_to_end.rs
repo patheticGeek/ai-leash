@@ -159,19 +159,31 @@ impl TestPhone {
 
     /// The next `kind` of message, past any others.
     async fn hear(&mut self, kind: &str) -> Value {
+        self.next(kind).await.1
+    }
+
+    /// The types of all that comes up to the next `kind`, and with it.
+    async fn hears_until(&mut self, kind: &str) -> Vec<String> {
+        self.next(kind).await.0
+    }
+
+    async fn next(&mut self, kind: &str) -> (Vec<String>, Value) {
+        let mut types = Vec::new();
         let next = async {
             loop {
                 let frame = self.0.next().await.expect("closed").unwrap();
                 let Message::Text(text) = frame else { continue };
                 let message: Value = serde_json::from_str(&text).unwrap();
+                types.push(message["type"].as_str().unwrap().to_string());
                 if message["type"] == kind {
                     break message;
                 }
             }
         };
-        timeout(Duration::from_secs(10), next)
+        let message = timeout(Duration::from_secs(10), next)
             .await
-            .unwrap_or_else(|_| panic!("no {kind}"))
+            .unwrap_or_else(|_| panic!("no {kind}"));
+        (types, message)
     }
 }
 
@@ -510,5 +522,191 @@ async fn a_sub_agents_question_is_asked_in_its_owners_thread_on_both_sides() {
         assert_eq!(in_window("elicitation://resolved")["id"], id);
         assert_eq!(asking.await.unwrap(), ElicitationAction::Decline);
     }
+    stop(&t.ctx.state);
+}
+
+/// Asks, follows a thread, and starts from nothing on the next connection.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_asks_for_a_thread_and_follows_it() {
+    let t = test_context();
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Fix the build".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    for id in ["t1", "t2"] {
+        db::save_message(&t.ctx.state.db, id, "/code/studio", &message);
+    }
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    let listed = phone.hear("snapshot").await["threads"].take();
+    let listed = listed.as_array().unwrap();
+    let listed = listed.iter().find(|thread| thread["id"] == "t1").unwrap();
+
+    let ask = |id: &str, method: &str, params: Value| json!({ "type": "request", "id": id, "method": method, "params": params });
+    let get = |id: &str, thread: &str| ask(id, "threads.get", json!({ "threadId": thread }));
+    phone.say(get("a", "t1")).await;
+    let response = phone.hear("response").await;
+    assert_eq!(
+        response,
+        json!({ "type": "response", "id": "a", "result": { "thread": listed } })
+    );
+    for (request, code) in [
+        (get("b", "gone"), "not_found"),
+        (ask("b", "threads.get", json!({})), "invalid_params"),
+        (
+            json!({ "type": "request", "id": "b", "method": "threads.get" }),
+            "invalid_params",
+        ),
+        (ask("b", "threads.dance", json!({})), "unknown_method"),
+        (ask("b", "board.get", json!({})), "unknown_method"),
+    ] {
+        phone.say(request).await;
+        let response = phone.hear("response").await;
+        assert_eq!(
+            (&response["id"], &response["error"]["code"]),
+            (&json!("b"), &json!(code))
+        );
+        assert!(response["result"].is_null());
+    }
+
+    // Only the one it follows, until it no longer does.
+    let topic = |kind: &str, topic: &str| json!({ "type": kind, "topic": topic });
+    phone.say(topic("subscribe", "moon:full")).await;
+    let refused = phone.hear("unsubscribed").await;
+    assert_eq!(
+        (&refused["topic"], &refused["error"]["code"]),
+        (&json!("moon:full"), &json!("unknown_topic"))
+    );
+    phone.say(topic("subscribe", "thread:t1")).await;
+    // Answered after it: it counts by now.
+    phone.say(get("c", "t1")).await;
+    phone.hear("response").await;
+    let set_running = |id: &str, active: bool| {
+        let mut generating = t.ctx.state.generating.lock().unwrap();
+        if active {
+            generating.insert(id.into());
+        } else {
+            generating.remove(id);
+        }
+        drop(generating);
+        let payload = json!({ "threadId": id, "active": active });
+        t.ctx.emit("thread://generating", payload).unwrap();
+    };
+    set_running("t2", true);
+    set_running("t1", true);
+    let event = phone.hear("event").await;
+    assert_eq!(event["topic"], "thread:t1");
+    assert_eq!(event["payload"]["type"], "thread");
+    assert_eq!(event["payload"]["thread"]["state"], "running");
+    phone.say(topic("unsubscribe", "thread:t1")).await;
+    phone.say(get("d", "t1")).await;
+    assert_eq!(
+        phone.hear("response").await["result"]["thread"]["state"],
+        "running"
+    );
+    set_running("t1", false);
+    assert_eq!(phone.hears_until("thread").await, ["thread"]);
+
+    // A subscription ends with its connection.
+    phone.say(topic("subscribe", "thread:t1")).await;
+    drop(phone);
+    let (mut phone, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", None).await;
+    phone.hear("snapshot").await;
+    set_running("t1", true);
+    phone.hear("thread").await;
+    phone.say(get("e", "t1")).await;
+    assert_eq!(phone.hears_until("response").await, ["response"]);
+
+    // One from before there were requests can't make any.
+    let mut older = hello_of(include_str!("../../../protocol/fixtures/older/client.json"));
+    older["device"]["id"] = json!("p1");
+    let stream = encrypt(&t, Some(&pin)).await.unwrap();
+    let (mut phone, _) = TestPhone::over(stream).await;
+    phone.say(older).await;
+    phone.hear("snapshot").await;
+    phone.say(get("f", "t1")).await;
+    assert_eq!(
+        phone.hear("response").await["error"]["code"],
+        "unknown_method"
+    );
+    phone.say(topic("subscribe", "thread:t1")).await;
+    assert_eq!(
+        phone.hear("unsubscribed").await["error"]["code"],
+        "unknown_topic"
+    );
+    stop(&t.ctx.state);
+}
+
+/// Without encryption a phone does what the first ones could, and no more,
+/// whatever it says it knows.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unencrypted_phone_can_only_answer() {
+    let t = test_context();
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Fix the build".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    db::save_message(&t.ctx.state.db, "t1", "/code/studio", &message);
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    let hello = hello_of(include_str!("../../../protocol/fixtures/client.json"));
+    let mut phone = TestPhone::open(&t, hello).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    assert_eq!(phone.hear("snapshot").await["threads"][0]["id"], "t1");
+
+    for method in ["threads.get", "threads.dance"] {
+        phone
+            .say(json!({ "type": "request", "id": "a", "method": method, "params": { "threadId": "t1" } }))
+            .await;
+        let response = phone.hear("response").await;
+        assert_eq!(response["error"]["code"], "not_allowed");
+        assert!(response["result"].is_null());
+    }
+    phone
+        .say(json!({ "type": "subscribe", "topic": "thread:t1" }))
+        .await;
+    let refused = phone.hear("unsubscribed").await;
+    assert_eq!(refused["topic"], "thread:t1");
+    assert_eq!(refused["error"]["code"], "not_allowed");
+
+    let ctx = t.ctx.clone();
+    let asking = tokio::spawn(async move {
+        let title = "Run shell command".to_string();
+        request_permission_with_reason(
+            &ctx,
+            "t1",
+            PermissionKind::Shell,
+            title,
+            "make".into(),
+            None,
+        )
+        .await
+    });
+    let id = phone.hear("prompt").await["prompt"]["request"]["id"].take();
+    phone
+        .say(json!({ "type": "answer_permission", "requestId": id, "approved": true }))
+        .await;
+    assert!(asking.await.unwrap().approved);
+
+    // The list still comes, but nothing on the topic.
+    t.ctx.state.generating.lock().unwrap().insert("t1".into());
+    let payload = json!({ "threadId": "t1", "active": true });
+    t.ctx.emit("thread://generating", payload).unwrap();
+    phone.hear("thread").await;
+    phone
+        .say(json!({ "type": "answer_permission", "requestId": "gone", "approved": true }))
+        .await;
+    let until = phone.hears_until("prompt_resolved").await;
+    assert!(!until.contains(&"event".to_string()), "{until:?}");
     stop(&t.ctx.state);
 }

@@ -8,10 +8,12 @@
 //! same port and are told apart by the first byte.
 //!
 //! The phone's app is updated apart from this one: `hello` says what it can do,
-//! and it's only sent that much (`HostMessage::limited_to`).
+//! and it's only sent that much (`HostMessage::limited_to`). What it asks for
+//! and follows by itself is `rpc.rs`'s.
 
 use super::hub::Event;
 use super::pairing::{self, Admission, Refusal};
+use super::rpc::{Caller, Rpc};
 use super::{emit_changed, tls, Connected};
 use crate::acp::elicitation::respond_elicitation;
 use crate::app_context::AppContext;
@@ -20,6 +22,7 @@ use crate::tools::permissions::respond_permission;
 use ai_leash_protocol::remote::{
     Agreed, ClientMessage, Device, HostMessage, Offer, RemoteHost, HOST_ID_HEADER, TLS_HEADER,
 };
+use ai_leash_protocol::rpc::MAX_MESSAGE_BYTES;
 use futures_util::{SinkExt, StreamExt};
 use std::collections::HashSet;
 use std::net::IpAddr;
@@ -47,8 +50,6 @@ const PONG_WITHIN: Duration = Duration::from_secs(20);
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
 /// How long a phone waits for the user to allow or deny it.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
-/// Far more than an answer's text; a stranger can't make us hold more.
-const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
 /// The connection, encrypted or not.
 pub(super) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -184,6 +185,12 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
         return;
     }
 
+    let caller = Caller {
+        phone_id: phone_id.clone(),
+        agreed: agreed.clone(),
+        is_encrypted,
+    };
+    let mut rpc = Rpc::new(&ctx, caller);
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     let mut heard = Instant::now();
     loop {
@@ -193,28 +200,41 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
                 Some(Err(_)) | None => return,
                 Some(Ok(Message::Text(text))) => {
                     heard = Instant::now();
-                    match answer(&ctx, &text) {
-                        Some(late) => send(&mut socket, &late).await,
-                        None => Ok(()),
-                    }
+                    let reply = match serde_json::from_str(&text) {
+                        Ok(ClientMessage::Request(request)) => rpc.request(request),
+                        Ok(ClientMessage::Subscribe { topic }) => rpc.subscribe(topic),
+                        Ok(ClientMessage::Unsubscribe { topic }) => {
+                            rpc.unsubscribe(&topic);
+                            None
+                        }
+                        _ => answer(&ctx, &text),
+                    };
+                    send_all(&mut socket, reply).await
                 }
                 Some(Ok(_)) => {
                     heard = Instant::now();
                     Ok(())
                 }
             },
+            Some(response) = rpc.next_response() => send(&mut socket, &response).await,
             event = events.recv() => match event {
-                Ok(Event::Message(message)) => match message.limited_to(&agreed) {
-                    Some(message) => send(&mut socket, &message).await,
-                    None => Ok(()),
-                },
+                Ok(Event::Message(message)) => {
+                    let event = rpc.event_for(&message);
+                    let messages = message.limited_to(&agreed).into_iter().chain(event);
+                    send_all(&mut socket, messages).await
+                }
                 Ok(Event::Revoked(id)) if id == phone_id => {
                     let name = super::device_name(&ctx.state);
                     return refuse(&mut socket, Refusal::removed(&name)).await;
                 }
                 Ok(Event::Revoked(_)) => Ok(()),
                 // It fell behind: everything as it is now, instead.
-                Err(RecvError::Lagged(_)) => send_snapshot(&ctx, &mut socket, &agreed).await,
+                Err(RecvError::Lagged(_)) => {
+                    match send_snapshot(&ctx, &mut socket, &agreed).await {
+                        Ok(()) => send_all(&mut socket, rpc.fell_behind()).await,
+                        gone => gone,
+                    }
+                }
                 Err(RecvError::Closed) => return,
             },
             _ = ping.tick() => {
@@ -332,7 +352,11 @@ fn answer(ctx: &AppContext, text: &str) -> Option<HostMessage> {
             note_unknown(text);
             return None;
         }
-        ClientMessage::Hello(_) => return None,
+        // Said once, and the loop's.
+        ClientMessage::Hello(_)
+        | ClientMessage::Request(_)
+        | ClientMessage::Subscribe { .. }
+        | ClientMessage::Unsubscribe { .. } => return None,
     };
     answered
         .is_err()
@@ -381,6 +405,16 @@ async fn refuse(socket: &mut Socket, refusal: Refusal) {
     if send(socket, &refused).await.is_ok() {
         let _ = timeout(PONG_WITHIN, socket.close(None)).await;
     }
+}
+
+async fn send_all(
+    socket: &mut Socket,
+    messages: impl IntoIterator<Item = HostMessage>,
+) -> Result<(), ()> {
+    for message in messages {
+        send(socket, &message).await?;
+    }
+    Ok(())
 }
 
 async fn send(socket: &mut Socket, message: &HostMessage) -> Result<(), ()> {
