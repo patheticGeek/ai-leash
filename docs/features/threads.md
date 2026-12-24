@@ -2081,7 +2081,8 @@ original path and size.
 Each attachment is one of three kinds, decided from its bytes:
 
 - **Image** (PNG, JPEG, WebP, GIF): an image over 2048 px on its long edge or
-  over 5 MB is downscaled and re-encoded until it fits 5 MB. A GIF is never
+  over 5 MB is downscaled and re-encoded until it fits 5 MB, and a photo its
+  camera stored sideways is turned upright then. A GIF is never
   re-encoded, so one over 5 MB is refused.
 - **Text**: anything that decodes as UTF-8, such as source, logs, Markdown,
   JSON or CSV. Only the first 1 MB is kept, and the chip turns yellow with a

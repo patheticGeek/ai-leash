@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { changeDraft, useDraft } from "./drafts";
 import { isUncertain, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
-import type { ComputerLink } from "./link/hostLink";
+import type { ComputerLink, HostLink } from "./link/hostLink";
 import { newId } from "./newId";
 import {
   changeNewThread,
@@ -85,6 +85,7 @@ function checkoutIn(
 /** Writing a computer's next thread: its draft, what's picked for it, what the
  * computer has for it, and starting it. */
 export function useNewThread({
+  link,
   host,
   computer,
   isOn,
@@ -92,6 +93,7 @@ export function useNewThread({
   onSheetChange,
   onStarted,
 }: {
+  link: HostLink;
   host: ThreadHost;
   computer: ComputerLink;
   // The phone may start one.
@@ -149,6 +151,7 @@ export function useNewThread({
     mentionQuery,
   );
   const attaching = useAttaching({
+    link,
     compose: api.compose,
     draftKey,
     options,

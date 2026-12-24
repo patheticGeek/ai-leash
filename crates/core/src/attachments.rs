@@ -232,6 +232,23 @@ struct PreparedImage {
     downscaled: bool,
 }
 
+/// A phone's camera often stores a photo sideways and says in its EXIF data how
+/// to turn it. Re-encoding drops that, so the turn is made here.
+fn decode_upright(
+    bytes: &[u8],
+    format: image::ImageFormat,
+) -> image::ImageResult<image::DynamicImage> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::with_format(Cursor::new(bytes), format).into_decoder()?;
+    // Unreadable EXIF data is no reason to refuse the image.
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = image::DynamicImage::from_decoder(decoder)?;
+    img.apply_orientation(orientation);
+    Ok(img)
+}
+
 fn prepare_image(bytes: Vec<u8>, format: image::ImageFormat) -> Result<PreparedImage, String> {
     let reader = image::ImageReader::with_format(Cursor::new(&bytes), format);
     let (width, height) = reader
@@ -258,8 +275,8 @@ fn prepare_image(bytes: Vec<u8>, format: image::ImageFormat) -> Result<PreparedI
         }
         return Err("GIFs larger than 5 MB can't be attached.".into());
     }
-    let img = image::load_from_memory_with_format(&bytes, format)
-        .map_err(|e| format!("Couldn't decode the image: {e}"))?;
+    let img =
+        decode_upright(&bytes, format).map_err(|e| format!("Couldn't decode the image: {e}"))?;
     let mut edge = IMAGE_MAX_EDGE.min(width.max(height));
     for _ in 0..6 {
         let scaled = if img.width().max(img.height()) > edge {
@@ -670,6 +687,40 @@ mod tests {
         assert_eq!(a.height, Some(IMAGE_MAX_EDGE / 2));
         assert!(a.stored_size as usize <= IMAGE_CAP);
         assert_eq!(a.name, "big.png");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_downscaled_photo_is_turned_upright() {
+        use image::ImageEncoder;
+        let root = temp_root();
+        // Lies on its side: the left half, which is red, belongs at the top.
+        let img = image::RgbImage::from_fn(3000, 1500, |x, _| {
+            image::Rgb(if x < 1500 { [255, 0, 0] } else { [0, 0, 255] })
+        });
+        // A TIFF header, then one entry: orientation (0x0112), a short, 6 (turn it
+        // clockwise).
+        let exif = [
+            &b"II*\0\x08\0\0\0"[..],
+            b"\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0",
+        ]
+        .concat();
+        let mut jpeg = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut jpeg);
+        encoder.set_exif_metadata(exif).unwrap();
+        encoder.encode_image(&img).unwrap();
+
+        let a = stage_bytes(&root, "photo.jpg", jpeg).unwrap();
+        assert!(a.downscaled);
+        assert_eq!(
+            (a.width, a.height),
+            (Some(IMAGE_MAX_EDGE / 2), Some(IMAGE_MAX_EDGE))
+        );
+        let stored = image::open(a.stored_path.as_ref().unwrap())
+            .unwrap()
+            .to_rgb8();
+        assert!(stored.get_pixel(500, 100)[0] > 200);
+        assert!(stored.get_pixel(500, 1900)[2] > 200);
         let _ = std::fs::remove_dir_all(&root);
     }
 

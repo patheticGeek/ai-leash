@@ -144,12 +144,11 @@ Agreed with the user on 2026-12-24. The mockups are in
   changes something. They have no switch of their own (see decision 2).
 - **Editing files** isn't possible from the phone for now: it only shows them,
   and the agent makes the changes.
-
-## Open questions
-
-- **Attachments.** Photos and files from the phone are sent to the computer
-  and staged there as attachments. Is there a size limit you want? Until that's
-  answered there's none but the ones the desktop has for its own attachments.
+- **Attachments** have no size limit on the phone. The computer's own apply: 64 MB
+  for an image, 5 MB for a GIF, 50 MB for other files, and only the first 1 MB of
+  text is kept.
+- **Taking a photo** is in the message box's attach menu. It opens the phone's camera
+  app, which needs no camera permission.
 
 ### Desktop: a phone's access (Task 178)
 

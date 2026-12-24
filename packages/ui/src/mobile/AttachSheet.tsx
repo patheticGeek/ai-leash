@@ -2,7 +2,7 @@ import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { AtSign, File, Image } from "lucide-react";
+import { AtSign, Camera, File, Image } from "lucide-react";
 import { PanelRows } from "../panels/PanelRows";
 
 export interface AttachSheetProps {
@@ -10,6 +10,7 @@ export interface AttachSheetProps {
   onOpenChange: (isOpen: boolean) => void;
   // Why no images can go with a message.
   noImages?: string;
+  onTakePhoto: () => void;
   onPickPhotos: () => void;
   onPickFiles: () => void;
   onMention: () => void;
@@ -21,6 +22,7 @@ export function AttachSheet({
   isOpen,
   onOpenChange,
   noImages,
+  onTakePhoto,
   onPickPhotos,
   onPickFiles,
   onMention,
@@ -28,7 +30,15 @@ export function AttachSheet({
   const rows = [
     ...(noImages
       ? []
-      : [{ id: "photos", label: "Photos", icon: Image, run: onPickPhotos }]),
+      : [
+          {
+            id: "camera",
+            label: "Take a photo",
+            icon: Camera,
+            run: onTakePhoto,
+          },
+          { id: "photos", label: "Photos", icon: Image, run: onPickPhotos },
+        ]),
     { id: "files", label: "Files on this phone", icon: File, run: onPickFiles },
     {
       id: "mention",

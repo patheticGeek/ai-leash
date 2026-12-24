@@ -67,6 +67,7 @@ export interface NewThreadWriting
       | "models"
       | "modelsError"
       | "onReloadModels"
+      | "onTakePhoto"
       | "onPickPhotos"
       | "onPickFiles"
     > {
@@ -287,6 +288,7 @@ export function NewThreadScreen({
           onReloadModels={writing.onReloadModels}
           usage={null}
           quotas={quotas}
+          onTakePhoto={writing.onTakePhoto}
           onPickPhotos={writing.onPickPhotos}
           onPickFiles={writing.onPickFiles}
           onMention={() => messageBox.current?.startMention()}

@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { changeDraft, type Draft, giveBack, useDraft } from "./drafts";
 import { codeOf, isUncertain, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
+import type { HostLink } from "./link/hostLink";
 import { useAttaching } from "./useAttaching";
 import { useMessageOptions } from "./useMessageOptions";
 
@@ -26,6 +27,7 @@ function explain(e: unknown): string {
 /** Writing in one thread: its draft, what the computer has queued and picked
  * for it, and what each button does. Null while it isn't `isOn`. */
 export function useWriting({
+  link,
   host,
   threadId,
   draftKey,
@@ -35,6 +37,7 @@ export function useWriting({
   sheet,
   onSheetChange,
 }: {
+  link: HostLink;
   host: ThreadHost;
   threadId: string;
   draftKey: string;
@@ -55,6 +58,7 @@ export function useWriting({
   const { options, read, pick, models, modelsError, loadModels } =
     useMessageOptions(host, threadId, { isOn, onError: setError });
   const attaching = useAttaching({
+    link,
     compose,
     draftKey,
     options,

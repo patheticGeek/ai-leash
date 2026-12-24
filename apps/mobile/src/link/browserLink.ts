@@ -9,6 +9,7 @@ import {
   type HostMessage,
 } from "@ai-leash/core/remote";
 import demoHost from "../../src-tauri/plugins/host-link/android/src/main/assets/demo-host.json";
+import { pickFiles } from "../pickFiles";
 import { createDemoRpc } from "./demoRpc";
 import type { ComputerLink, DemoEvent, HostLink, LinkState } from "./hostLink";
 
@@ -209,6 +210,9 @@ export function createBrowserLink(): HostLink {
     cancelTakeoverAsk: async () => {},
     requestAccess: async () => {},
     openSystemSetting: async () => {},
+    // One that's there already stands in for it.
+    takePhoto: async () =>
+      (await pickFiles({ accept: "image/*", isMultiple: false }))[0] ?? null,
     openTakeover,
     closeTakeover: async () => {
       if (window.location.hash === "#takeover") window.history.back();

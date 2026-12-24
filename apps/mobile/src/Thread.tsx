@@ -119,6 +119,7 @@ export function Thread({
       ? "Only its thread writes to it."
       : whyNot(current, "compose", "write");
   const writing = useWriting({
+    link,
     host,
     threadId,
     draftKey: draftKey(current.id, threadId),

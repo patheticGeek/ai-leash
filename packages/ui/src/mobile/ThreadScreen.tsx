@@ -397,6 +397,7 @@ export function ThreadScreen({
           onReloadModels={writing.onReloadModels}
           usage={usage}
           quotas={quotas}
+          onTakePhoto={writing.onTakePhoto}
           onPickPhotos={writing.onPickPhotos}
           onPickFiles={writing.onPickFiles}
           onMention={() => messageBox.current?.startMention()}

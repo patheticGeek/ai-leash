@@ -2,10 +2,14 @@ package dev.patheticgeek.aileash.hostlink
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
+import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -15,6 +19,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONObject
+import java.io.File
 
 @InvokeArg
 internal class ConnectArgs {
@@ -48,6 +53,18 @@ internal class OpenUrlArgs {
 }
 
 @InvokeArg
+internal class PhotoArgs {
+  lateinit var name: String
+}
+
+@InvokeArg
+internal class ReadPhotoArgs {
+  lateinit var name: String
+  var start: Long = 0
+  var end: Long = 0
+}
+
+@InvokeArg
 internal class RunDemoEventArgs {
   lateinit var event: String
   var delayMs: Long = 0
@@ -67,7 +84,14 @@ internal class RunDemoEventArgs {
   ],
 )
 class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
+  private val photos = Photos(PhotoProvider.directory(activity))
+
+  /** Where the camera app puts its photo, by the call that waits for it. */
+  private val expectedPhotos = mutableMapOf<Long, File>()
+
   init {
+    // The page that would have read them went with the last process.
+    photos.clear()
     Links.init(activity)
     Links.onChange = { trigger("state", state()) }
     Links.onMessage = { computerId, text ->
@@ -184,6 +208,56 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   fun openSystemSetting(invoke: Invoke) = onMain(invoke) {
     val key = invoke.parseArgs(OpenSystemSettingArgs::class.java).key
     Access.settingsIntent(activity, key)?.let { presentingActivity(invoke)?.startActivity(it) }
+    invoke.resolve()
+  }
+
+  /**
+   * Has the phone's camera app take a photo: `name` and `size` of it for
+   * `readPhoto`, or nothing if the user took none.
+   */
+  @Command
+  fun takePhoto(invoke: Invoke) = onMain(invoke) {
+    val photo = photos.next()
+    expectedPhotos[invoke.id] = photo
+    try {
+      startActivityForResult(invoke, PhotoProvider.captureIntent(activity, photo), "onPhotoTaken")
+    } catch (e: ActivityNotFoundException) {
+      expectedPhotos.remove(invoke.id)
+      invoke.reject("This phone has no camera app.")
+    }
+  }
+
+  @ActivityCallback
+  fun onPhotoTaken(invoke: Invoke, result: ActivityResult) = onMain(invoke) {
+    val photo = expectedPhotos.remove(invoke.id)
+    when {
+      photo == null || result.resultCode != Activity.RESULT_OK -> {
+        photo?.delete()
+        invoke.resolve(JSObject())
+      }
+      photo.length() == 0L -> {
+        photo.delete()
+        invoke.reject("The camera app didn't save the photo.")
+      }
+      else -> invoke.resolve(JSObject().put("name", photo.name).put("size", photo.length()))
+    }
+  }
+
+  /** A piece of a photo, in base64. */
+  @Command
+  fun readPhoto(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(ReadPhotoArgs::class.java)
+      val bytes = photos.read(args.name, args.start, args.end)
+      invoke.resolve(JSObject().put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)))
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: e.javaClass.simpleName)
+    }
+  }
+
+  @Command
+  fun discardPhoto(invoke: Invoke) = onMain(invoke) {
+    photos.discard(invoke.parseArgs(PhotoArgs::class.java).name)
     invoke.resolve()
   }
 

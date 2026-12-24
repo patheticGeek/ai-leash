@@ -78,6 +78,7 @@ const writing: ThreadWriting = {
   models,
   modelsError: null,
   onReloadModels: fn(),
+  onTakePhoto: fn(),
   onPickPhotos: fn(),
   onPickFiles: fn(),
   onSendChoice: fn(),
@@ -451,7 +452,9 @@ export const Attach: Story = {
     const open = () =>
       userEvent.click(canvas.getByRole("button", { name: "Attach" }));
     await open();
-    await userEvent.click(await screen.findByText("Photos"));
+    await userEvent.click(await screen.findByText("Take a photo"));
+    await expect(writing.onTakePhoto).toHaveBeenCalled();
+    await userEvent.click(screen.getByText("Photos"));
     await expect(writing.onPickPhotos).toHaveBeenCalled();
     await userEvent.click(screen.getByText("Files on this phone"));
     await expect(writing.onPickFiles).toHaveBeenCalled();
@@ -468,6 +471,7 @@ export const NoImages: Story = {
   },
   play: async () => {
     const sheet = within(await screen.findByRole("dialog", { name: "Attach" }));
+    await expect(sheet.queryByText("Take a photo")).toBeNull();
     await expect(sheet.queryByText("Photos")).toBeNull();
     await expect(
       sheet.getByText("Claude Code doesn't accept images."),

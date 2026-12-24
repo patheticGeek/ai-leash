@@ -2,12 +2,15 @@
 let input: HTMLInputElement | null = null;
 
 /** The files the user picks in Android's own picker; none if they don't. */
-export function pickFiles(accept = ""): Promise<File[]> {
+export function pickFiles({
+  accept = "",
+  isMultiple = true,
+} = {}): Promise<File[]> {
   return new Promise((resolve) => {
     const picker = document.createElement("input");
     input = picker;
     picker.type = "file";
-    picker.multiple = true;
+    picker.multiple = isMultiple;
     picker.accept = accept;
     const end = () => {
       if (input === picker) input = null;

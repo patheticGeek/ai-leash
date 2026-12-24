@@ -232,11 +232,14 @@ should update it. A sub-agent has no message box: only its thread writes to it.
   [limits](#usage-limits). What you pick also counts on
   the computer, for that thread. **Model** lists those of every agent that's set
   up there.
-- **The paperclip** attaches **Photos** or **Files on this phone**, or puts in an `@`
-  to mention a file or thread. You see how far a file is on its way, and can send
+- **The paperclip** has **Take a photo**, attaches **Photos** or **Files on this phone**,
+  or puts in an `@` to mention a file or thread. You see how far a file is on its way, and can send
   once it's there. The computer's own
-  [limits](./threads.md#attach-images-and-files) hold; the phone adds none, and
-  doesn't ask before it uses mobile data.
+  [limits](./threads.md#attach-images-and-files) hold: 64 MB for an image, 5 MB for a
+  GIF, 50 MB for other files, and only the first 1 MB of text is kept. The phone adds
+  none, and doesn't ask before it uses mobile data.
+- **Take a photo** opens the phone's camera app, so AI Leash needs no camera permission.
+  The photo goes only to the computer: it isn't added to the phone's gallery.
 - **`/`** lists the commands of the thread's agent, and `/clear`, `/model`, `/help` and
   `/compact`. **`!command`** runs a command in the thread's folder right away,
   without asking.
@@ -473,6 +476,10 @@ those change with every version.
   among its attachments, and checks the file as it does one that's attached there. One
   that isn't finished is gone with the connection; one that's never sent is
   cleared away after a day.
+- A photo is taken by the phone's camera app (`takePhoto` in `HostLinkPlugin.kt`), into
+  the app's cache (`Photos.kt`). The page reads it from there, in pieces too, and has it
+  removed. From then on it's a file like any other. In a browser, the demo opens the
+  file picker instead.
 - `useWriting.ts` is what the message box does, over the same `HostApi` as the
   desktop's. Picking an agent isn't in that: on the desktop the window holds what's
   picked, so the phone's `threadHosts.ts` has its own (`MessagePicks`).
@@ -674,6 +681,5 @@ address moves it instead of listing it twice.
   needs them.
 - **A thread's** diff, files, Actions and terminals under **Tools**.
 - **Switching the main checkout's branch**, and adding a project.
-- **Taking a photo** from the message box: pick one you've taken.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.
