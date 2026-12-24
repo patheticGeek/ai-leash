@@ -12,13 +12,13 @@
 //! that its limits are gone, so it keeps the last one.
 
 use super::extension::NAMESPACE;
+use crate::app_context::AppContext;
 use crate::backend::registry::BackendKind;
 use crate::db;
-use crate::state::AppState;
 use crate::thread::usage::{QuotaMeterView, QuotaPoolView, QuotaSnapshot};
 use agent_client_protocol::v2::schema as v2;
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::State;
 
 /// Which agent a connection talks to: its registry id and name.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,11 +31,11 @@ pub(super) struct AgentRef {
 /// doesn't list (removed since) is named by its command and the agent's own
 /// title.
 pub(super) fn agent_for(
-    app: &AppHandle,
+    ctx: &AppContext,
     launch_command: &str,
     info: &v2::Implementation,
 ) -> AgentRef {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let registry = state.backends.lock().unwrap();
     registry
         .backends
@@ -102,7 +102,7 @@ fn pools_view(pools: &[v2::QuotaPool]) -> Vec<QuotaPoolView> {
 
 /// A snapshot from `agent` (a `quota/status` answer or a push): kept and
 /// sent to the frontend, unless it's empty.
-pub(super) fn on_snapshot(app: &AppHandle, agent: &AgentRef, pools: &[v2::QuotaPool]) {
+pub(super) fn on_snapshot(ctx: &AppContext, agent: &AgentRef, pools: &[v2::QuotaPool]) {
     if pools.is_empty() {
         return;
     }
@@ -112,14 +112,14 @@ pub(super) fn on_snapshot(app: &AppHandle, agent: &AgentRef, pools: &[v2::QuotaP
         received_at: chrono::Utc::now().timestamp_millis(),
         pools: pools_view(pools),
     };
-    db::save_quota_snapshot(&app.state::<AppState>().db, &snapshot);
-    let _ = app.emit("usage://quota", &snapshot);
+    db::save_quota_snapshot(&ctx.state.db, &snapshot);
+    let _ = ctx.emit("usage://quota", &snapshot);
 }
 
 /// Every agent's last snapshot (Settings > Usage, the nav panel).
 #[tauri::command]
-pub fn get_quota_snapshots(state: State<AppState>) -> Vec<QuotaSnapshot> {
-    db::quota_snapshots(&state.db)
+pub fn get_quota_snapshots(ctx: State<'_, AppContext>) -> Vec<QuotaSnapshot> {
+    db::quota_snapshots(ctx.db())
 }
 
 #[cfg(test)]

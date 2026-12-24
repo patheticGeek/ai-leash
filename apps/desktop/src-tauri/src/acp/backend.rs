@@ -9,12 +9,9 @@ use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::backend::{Backend, BackgroundResult, BoxFuture, Capabilities, NativeBackend};
 use crate::db;
-use crate::legacy_app::LegacyApp;
-use crate::state::AppState;
 use crate::thread::{self, ChatMessage};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
 use tokio::sync::oneshot;
 
 #[derive(Clone)]
@@ -40,11 +37,11 @@ impl AcpBackend {
     /// answer its first prompt on the agent's defaults.
     fn connect_with_picks(
         &self,
-        app: &AppHandle,
+        ctx: &AppContext,
         thread_id: &str,
     ) -> tokio::sync::mpsc::UnboundedSender<AcpCommand> {
-        let fresh = !session_ready(&app.state::<AppState>(), thread_id);
-        let sender = self.connect(app, thread_id);
+        let fresh = !session_ready(&ctx.state, thread_id);
+        let sender = self.connect(ctx, thread_id);
         if fresh {
             let picks: Vec<_> = [
                 (ConfigKind::Model, &self.model_value),
@@ -63,17 +60,10 @@ impl AcpBackend {
 
     fn connect(
         &self,
-        app: &AppHandle,
+        ctx: &AppContext,
         thread_id: &str,
     ) -> tokio::sync::mpsc::UnboundedSender<AcpCommand> {
-        let state = app.state::<AppState>();
-        ensure_acp_session(
-            app,
-            &state,
-            thread_id,
-            &self.launch_command,
-            self.native.clone(),
-        )
+        ensure_acp_session(ctx, thread_id, &self.launch_command, self.native.clone())
     }
 }
 
@@ -99,9 +89,8 @@ impl Backend for AcpBackend {
     }
 
     fn warm(&self, ctx: &AppContext, thread_id: &str) {
-        let app = ctx.legacy_app();
-        self.connect(app, thread_id);
-        rate_limit::try_fire(app, thread_id);
+        self.connect(ctx, thread_id);
+        rate_limit::try_fire(ctx, thread_id);
     }
 
     fn send<'a>(
@@ -111,9 +100,8 @@ impl Backend for AcpBackend {
         message: String,
         attachments: Vec<Attachment>,
     ) -> BoxFuture<'a, Result<(), String>> {
-        let app = ctx.legacy_app();
         Box::pin(async move {
-            let sender = self.connect_with_picks(app, thread_id);
+            let sender = self.connect_with_picks(ctx, thread_id);
             // `@thread:` mentions and `@path` mentions go as content
             // blocks after the text; the stored message only names them
             // (see `crate::board::thread_mentions` and `crate::mentions`).
@@ -134,7 +122,7 @@ impl Backend for AcpBackend {
                 crate::board::messaging::with_pending_notes(&ctx.state, thread_id, message.clone());
             // Before the prompt goes out, so a limit it hits again isn't
             // wiped by this.
-            rate_limit::clear(app, thread_id);
+            rate_limit::clear(ctx, thread_id);
             sender
                 .send(AcpCommand::Prompt(
                     prompt,
@@ -173,12 +161,11 @@ impl Backend for AcpBackend {
         thread_id: &'a str,
         prompt: String,
     ) -> BoxFuture<'a, Result<(), String>> {
-        let app = ctx.legacy_app();
         Box::pin(async move {
             let prompt = crate::board::messaging::with_pending_notes(&ctx.state, thread_id, prompt);
             // A woken turn ends the pending limit (and its live banner).
-            rate_limit::clear(app, thread_id);
-            self.connect_with_picks(app, thread_id)
+            rate_limit::clear(ctx, thread_id);
+            self.connect_with_picks(ctx, thread_id)
                 .send(AcpCommand::Prompt(prompt, vec![], vec![], vec![], None))
                 .map_err(|_| "ACP agent process is no longer running.".to_string())
         })
@@ -200,7 +187,6 @@ impl Backend for AcpBackend {
         prompt: &'a str,
         _cancel_flag: &'a Arc<AtomicBool>,
     ) -> BoxFuture<'a, Result<String, String>> {
-        let app = ctx.legacy_app();
         Box::pin(async move {
             let state = &ctx.state;
             // Where this run starts: a sub-agent the parent continues
@@ -224,7 +210,7 @@ impl Backend for AcpBackend {
             let resuming =
                 db::get_acp_agent_session_id(&state.db, sub_thread_id, &self.launch_command)
                     .is_some();
-            let sender = self.connect(app, sub_thread_id);
+            let sender = self.connect(ctx, sub_thread_id);
             if let Some(value) = &self.model_value {
                 let _ = sender.send(AcpCommand::SetConfig(ConfigKind::Model, value.clone()));
             }
@@ -342,10 +328,9 @@ impl Backend for AcpBackend {
         thread_id: &'a str,
         result: BackgroundResult,
     ) -> BoxFuture<'a, ()> {
-        let app = ctx.legacy_app();
         Box::pin(async move {
             let _ = self
-                .connect(app, thread_id)
+                .connect(ctx, thread_id)
                 .send(AcpCommand::Background(result));
         })
     }

@@ -1,5 +1,5 @@
-use crate::shell::AppHandleExt;
-use crate::state::{AppState, PendingElicitation};
+use crate::app_context::AppContext;
+use crate::state::PendingElicitation;
 use agent_client_protocol::v1::schema::{
     CreateElicitationRequest, ElicitationAcceptAction, ElicitationAction, ElicitationContentValue,
     ElicitationMode,
@@ -8,7 +8,7 @@ use agent_client_protocol::v2::schema as v2;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::State;
 use uuid::Uuid;
 
 /// `elicitation://request`: a form an agent wants filled in. `schema` is
@@ -57,7 +57,7 @@ impl From<ElicitationAnswer> for ElicitationAction {
 /// meaningful auto-answer to someone else's question. URL mode isn't
 /// advertised in our capabilities, so an agent sending it anyway is declined.
 pub(super) async fn bridge_acp_elicitation(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     request: &CreateElicitationRequest,
 ) -> ElicitationAction {
@@ -65,14 +65,14 @@ pub(super) async fn bridge_acp_elicitation(
         return ElicitationAction::Decline;
     };
     let schema = serde_json::to_value(&form.requested_schema).unwrap_or_else(|_| json!({}));
-    ask(app, thread_id, request.message.clone(), schema).await
+    ask(ctx, thread_id, request.message.clone(), schema).await
 }
 
 /// `bridge_acp_elicitation` for ACP v2. The form's schema and the answer
 /// have the same wire shape as v1's, so the frontend and the pending-answer
 /// plumbing are shared; only the request and response types differ.
 pub(super) async fn bridge_acp_elicitation_v2(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     request: &v2::CreateElicitationRequest,
 ) -> v2::ElicitationAction {
@@ -80,7 +80,7 @@ pub(super) async fn bridge_acp_elicitation_v2(
         return v2::ElicitationAction::Decline;
     };
     let schema = serde_json::to_value(&form.requested_schema).unwrap_or_else(|_| json!({}));
-    let action = ask(app, thread_id, request.message.clone(), schema).await;
+    let action = ask(ctx, thread_id, request.message.clone(), schema).await;
     serde_json::to_value(&action)
         .ok()
         .and_then(|v| serde_json::from_value(v).ok())
@@ -88,12 +88,12 @@ pub(super) async fn bridge_acp_elicitation_v2(
 }
 
 async fn ask(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     message: String,
     schema: serde_json::Value,
 ) -> ElicitationAction {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let id = Uuid::new_v4().to_string();
     let (tx, rx) = tokio::sync::oneshot::channel();
     state.pending_elicitations.lock().unwrap().insert(
@@ -103,8 +103,8 @@ async fn ask(
             tx,
         },
     );
-    crate::notifications::on_ask(app.ctx(), thread_id);
-    let _ = app.emit(
+    crate::notifications::on_ask(ctx, thread_id);
+    let _ = ctx.emit(
         "elicitation://request",
         ElicitationRequest {
             id,
@@ -122,16 +122,19 @@ async fn ask(
 /// pending (`elicitation://resolved`), same shape as `respond_permission`.
 #[tauri::command]
 pub fn respond_elicitation(
-    app: AppHandle,
-    state: State<AppState>,
+    ctx: State<'_, AppContext>,
     id: String,
     answer: ElicitationAnswer,
 ) -> Result<(), String> {
-    let pending = state.pending_elicitations.lock().unwrap().remove(&id);
+    resolve(&ctx, &id, answer)
+}
+
+fn resolve(ctx: &AppContext, id: &str, answer: ElicitationAnswer) -> Result<(), String> {
+    let pending = ctx.state.pending_elicitations.lock().unwrap().remove(id);
     match pending {
         Some(pending) => {
             let _ = pending.tx.send(answer.into());
-            let _ = app.emit("elicitation://resolved", json!({ "id": id }));
+            let _ = ctx.emit("elicitation://resolved", json!({ "id": id }));
             Ok(())
         }
         None => Err("no such elicitation request".into()),
@@ -143,8 +146,8 @@ pub fn respond_elicitation(
 /// waiting for an answer (ACP: a cancelled turn must resolve its pending
 /// client requests as cancelled) and the form would otherwise sit in the
 /// composer with nothing behind it.
-pub(super) fn cancel_pending_elicitations(app: &AppHandle, thread_id: &str) {
-    let state = app.state::<AppState>();
+pub(super) fn cancel_pending_elicitations(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
     let cancelled: Vec<(String, PendingElicitation)> = {
         let mut pending = state.pending_elicitations.lock().unwrap();
         let ids: Vec<String> = pending
@@ -158,7 +161,7 @@ pub(super) fn cancel_pending_elicitations(app: &AppHandle, thread_id: &str) {
     };
     for (id, pending) in cancelled {
         let _ = pending.tx.send(ElicitationAction::Cancel);
-        let _ = app.emit("elicitation://resolved", json!({ "id": id }));
+        let _ = ctx.emit("elicitation://resolved", json!({ "id": id }));
     }
 }
 
@@ -219,6 +222,51 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&action).unwrap(),
             json!({ "action": "accept", "content": { "n": 2 } })
+        );
+    }
+
+    /// A form waiting for its answer, as `ask` leaves it.
+    fn pend(
+        ctx: &AppContext,
+        id: &str,
+        thread_id: &str,
+    ) -> tokio::sync::oneshot::Receiver<ElicitationAction> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        ctx.state.pending_elicitations.lock().unwrap().insert(
+            id.into(),
+            PendingElicitation {
+                thread_id: thread_id.into(),
+                tx,
+            },
+        );
+        rx
+    }
+
+    #[test]
+    fn answering_a_form_resolves_it_once() {
+        let t = crate::app_context::tests::test_context();
+        let mut rx = pend(&t.ctx, "e1", "t1");
+        resolve(&t.ctx, "e1", ElicitationAnswer::Decline).unwrap();
+        assert_eq!(rx.try_recv().unwrap(), ElicitationAction::Decline);
+        assert_eq!(
+            t.events.take(),
+            [("elicitation://resolved".into(), json!({ "id": "e1" }))]
+        );
+        assert!(resolve(&t.ctx, "e1", ElicitationAnswer::Decline).is_err());
+        assert!(t.events.take().is_empty());
+    }
+
+    #[test]
+    fn cancelling_a_turn_dismisses_only_its_own_threads_forms() {
+        let t = crate::app_context::tests::test_context();
+        let mut mine = pend(&t.ctx, "e1", "t1");
+        let mut other = pend(&t.ctx, "e2", "t2");
+        cancel_pending_elicitations(&t.ctx, "t1");
+        assert_eq!(mine.try_recv().unwrap(), ElicitationAction::Cancel);
+        assert!(other.try_recv().is_err());
+        assert_eq!(
+            t.events.take(),
+            [("elicitation://resolved".into(), json!({ "id": "e1" }))]
         );
     }
 }

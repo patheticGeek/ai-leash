@@ -3,9 +3,8 @@ use super::discovery::{
     available_commands_payload_v2, ConfigOption,
 };
 use super::mapping::{Effect, SegmentRole, TurnMapper};
+use crate::app_context::AppContext;
 use crate::db;
-use crate::shell::AppHandleExt;
-use crate::state::AppState;
 use crate::thread::events::{CompactionEvent, PlanEvent, ToolCallEvent, ToolResultEvent};
 use crate::thread::{self, ChatMessage};
 use crate::tools;
@@ -14,7 +13,6 @@ use agent_client_protocol::v2::schema as v2;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use tauri::{AppHandle, Emitter, Manager};
 
 /// Emits one protocol-level ACP event for the global debug devtools panel.
 /// Emitted on a single app-wide channel (not a per-thread
@@ -38,7 +36,7 @@ pub(super) fn set_debug_capture(enabled: bool) {
 }
 
 pub(super) fn emit_acp_debug(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     direction: &str,
     event: &str,
@@ -47,7 +45,7 @@ pub(super) fn emit_acp_debug(
     if !debug_capture_enabled() {
         return;
     }
-    let _ = app.emit(
+    let _ = ctx.emit(
         "acp://debug",
         json!({
             "threadId": thread_id,
@@ -96,7 +94,7 @@ pub(super) struct TurnSegment {
     /// Throttles the run's live writes to its DB row (see `StreamingWrite`).
     write: db::StreamingWrite,
     /// Only for `Drop`'s final flush.
-    app: AppHandle,
+    ctx: AppContext,
 }
 
 /// However a run ends — closed by the next run or a tool call, the turn
@@ -105,7 +103,7 @@ pub(super) struct TurnSegment {
 /// yet is written to its row here.
 impl Drop for TurnSegment {
     fn drop(&mut self) {
-        let state = self.app.state::<AppState>();
+        let state = &self.ctx.state;
         self.write.flush(&state.db, &self.buffer);
     }
 }
@@ -126,9 +124,9 @@ pub(super) type CurrentSegment = Arc<StdMutex<Option<TurnSegment>>>;
 /// thread's *built-in*-provider turns get sent as literal API message
 /// history if this same session later switches off ACP, and `"thinking"` is
 /// not a role either provider's chat API understands.
-fn close_segment_locked(app: &AppHandle, thread_id: &str, slot: &mut Option<TurnSegment>) {
+fn close_segment_locked(ctx: &AppContext, thread_id: &str, slot: &mut Option<TurnSegment>) {
     let Some(mut seg) = slot.take() else { return };
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     seg.write.flush(&state.db, &seg.buffer);
     if (seg.buffer.is_empty() && seg.attachments.is_empty()) || seg.role != SegmentRole::Assistant {
         return;
@@ -140,16 +138,16 @@ fn close_segment_locked(app: &AppHandle, thread_id: &str, slot: &mut Option<Turn
         attachments: std::mem::take(&mut seg.attachments),
     };
     match seg.message_id {
-        Some(_) => thread::remember_in_memory(&state, thread_id, message),
-        None => thread::push_message(&state, thread_id, message),
+        Some(_) => thread::remember_in_memory(state, thread_id, message),
+        None => thread::push_message(state, thread_id, message),
     }
 }
 
 /// Closes out whatever run is currently open — see `close_segment_locked`.
 /// Called at the end of a whole ACP turn (`process.rs`), once the agent's
 /// `PromptRequest` has resolved and nothing further will extend it.
-pub(super) fn close_segment(app: &AppHandle, thread_id: &str, current: &CurrentSegment) {
-    close_segment_locked(app, thread_id, &mut current.lock().unwrap());
+pub(super) fn close_segment(ctx: &AppContext, thread_id: &str, current: &CurrentSegment) {
+    close_segment_locked(ctx, thread_id, &mut current.lock().unwrap());
 }
 
 /// Appends one chunk of text to the currently open run of `role`, starting a
@@ -158,7 +156,7 @@ pub(super) fn close_segment(app: &AppHandle, thread_id: &str, current: &CurrentS
 /// `messageId`, see `mapping.rs`) — closing the old run out in the process
 /// so its bookkeeping isn't lost (see `close_segment_locked`).
 fn push_segment_chunk(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     current: &CurrentSegment,
     role: SegmentRole,
@@ -167,31 +165,31 @@ fn push_segment_chunk(
 ) {
     let mut slot = current.lock().unwrap();
     if new_message || !matches!(slot.as_ref(), Some(seg) if seg.role == role) {
-        close_segment_locked(app, thread_id, &mut slot);
-        let state = app.state::<AppState>();
-        let message_id = thread::start_streaming_message(&state, thread_id, role.as_db_role());
+        close_segment_locked(ctx, thread_id, &mut slot);
+        let state = &ctx.state;
+        let message_id = thread::start_streaming_message(state, thread_id, role.as_db_role());
         *slot = Some(TurnSegment {
             role,
             message_id,
             buffer: String::new(),
             attachments: Vec::new(),
             write: db::StreamingWrite::new(message_id),
-            app: app.clone(),
+            ctx: ctx.clone(),
         });
     }
     let seg = slot.as_mut().expect("just inserted above if absent");
     seg.buffer.push_str(text);
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     seg.write.update(&state.db, &seg.buffer);
 }
 
 /// A status line from the agent (see `mapping.rs`): closes the open run and
 /// gets a `status` row of its own, which the thread shows as a notice and
 /// never sends to a model as history (`thread::history`).
-fn push_status(app: &AppHandle, thread_id: &str, current: &CurrentSegment, text: &str) {
-    close_segment(app, thread_id, current);
-    let state = app.state::<AppState>();
-    if let Ok(root) = crate::commands::get_thread_root(state.inner(), thread_id) {
+fn push_status(ctx: &AppContext, thread_id: &str, current: &CurrentSegment, text: &str) {
+    close_segment(ctx, thread_id, current);
+    let state = &ctx.state;
+    if let Ok(root) = crate::commands::get_thread_root(state, thread_id) {
         db::save_message(
             &state.db,
             thread_id,
@@ -204,7 +202,7 @@ fn push_status(app: &AppHandle, thread_id: &str, current: &CurrentSegment, text:
             },
         );
     }
-    let _ = app.emit(&format!("thread://{thread_id}/status"), text);
+    let _ = ctx.emit(&format!("thread://{thread_id}/status"), text);
 }
 
 /// The agent started a turn of its own, with no prompt open (Claude Code
@@ -213,9 +211,9 @@ fn push_status(app: &AppHandle, thread_id: &str, current: &CurrentSegment, text:
 /// shows that turn apart from the one before it, live
 /// (`thread://{thread_id}/turn_start`) and after a reload, and its duration
 /// lands on its own reply (`db::set_message_duration`).
-pub(super) fn push_turn_start(app: &AppHandle, thread_id: &str, current: &CurrentSegment) {
-    close_segment(app, thread_id, current);
-    thread::save_turn_start(app.ctx(), thread_id);
+pub(super) fn push_turn_start(ctx: &AppContext, thread_id: &str, current: &CurrentSegment) {
+    close_segment(ctx, thread_id, current);
+    thread::save_turn_start(ctx, thread_id);
 }
 
 /// Adds an image the agent sent to the open assistant run (starting one if
@@ -223,7 +221,7 @@ pub(super) fn push_turn_start(app: &AppHandle, thread_id: &str, current: &Curren
 /// and saved on the run's row; the frontend gets it on
 /// `thread://{thread_id}/attachment` and shows it under the message.
 fn push_segment_image(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     current: &CurrentSegment,
     image: &agent_client_protocol::v1::schema::ImageContent,
@@ -231,16 +229,16 @@ fn push_segment_image(
     let Some(attachment) = super::attachments::stage_agent_image(image) else {
         return;
     };
-    push_segment_chunk(app, thread_id, current, SegmentRole::Assistant, "", false);
+    push_segment_chunk(ctx, thread_id, current, SegmentRole::Assistant, "", false);
     let mut slot = current.lock().unwrap();
     let Some(seg) = slot.as_mut() else { return };
     seg.attachments.push(attachment.clone());
     if let Some(id) = seg.message_id {
-        let state = app.state::<AppState>();
+        let state = &ctx.state;
         db::set_message_attachments(&state.db, id, &seg.attachments);
     }
     drop(slot);
-    let _ = app.emit(&format!("thread://{thread_id}/attachment"), &attachment);
+    let _ = ctx.emit(&format!("thread://{thread_id}/attachment"), &attachment);
 }
 
 /// Set for the duration of a v1 `session/load` call — the agent replays a
@@ -255,7 +253,7 @@ fn push_segment_image(
 pub(super) type SuppressReplay = Arc<AtomicBool>;
 
 pub(super) fn handle_session_notification(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     current_segment: &CurrentSegment,
     mapper: &SharedMapper,
@@ -264,7 +262,7 @@ pub(super) fn handle_session_notification(
 ) {
     if debug_capture_enabled() {
         emit_acp_debug(
-            app,
+            ctx,
             thread_id,
             "received",
             "session/update",
@@ -291,14 +289,14 @@ pub(super) fn handle_session_notification(
             let effects = mapper
                 .lock()
                 .unwrap()
-                .map_with(&update, &|id| terminal_text(app, thread_id, id));
+                .map_with(&update, &|id| terminal_text(ctx, thread_id, id));
             for effect in effects {
-                apply_effect(app, thread_id, current_segment, mapper, effect);
+                apply_effect(ctx, thread_id, current_segment, mapper, effect);
             }
         }
         SessionUpdate::AvailableCommandsUpdate(update) => {
             let payload = available_commands_payload(&update.available_commands);
-            super::process::cache_acp_config(app, thread_id, |s| {
+            super::process::cache_acp_config(ctx, thread_id, |s| {
                 s.available_commands = Some(payload)
             });
         }
@@ -310,25 +308,25 @@ pub(super) fn handle_session_notification(
         // changes, never an echo of one the user just picked and the
         // frontend already knows about).
         SessionUpdate::ConfigOptionUpdate(update) => agent_changed_options(
-            app,
+            ctx,
             thread_id,
             &ConfigOption::from_v1(&update.config_options),
         ),
         SessionUpdate::CurrentModeUpdate(update) => {
             let mode_id = update.current_mode_id.to_string();
             let mut known = false;
-            super::process::cache_acp_config(app, thread_id, |s| {
+            super::process::cache_acp_config(ctx, thread_id, |s| {
                 known = apply_current_mode(s, &mode_id);
             });
             if known {
-                let _ = app.emit(&format!("thread://{thread_id}/agent_mode"), mode_id);
+                let _ = ctx.emit(&format!("thread://{thread_id}/agent_mode"), mode_id);
             }
         }
         SessionUpdate::UsageUpdate(update) => {
-            record_usage(app, thread_id, Some(update.used), Some(update.size), None)
+            record_usage(ctx, thread_id, Some(update.used), Some(update.size), None)
         }
         SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
-            set_agent_title(app, thread_id, update.title.value())
+            set_agent_title(ctx, thread_id, update.title.value())
         }
         // UserMessageChunk is just an echo of what we already persisted
         // before sending the prompt.
@@ -344,14 +342,14 @@ pub(super) fn handle_session_notification(
 /// changes, never an echo of one the user just picked and the frontend
 /// already knows about). The list is the complete set, so it replaces the
 /// cached one.
-fn agent_changed_options(app: &AppHandle, thread_id: &str, options: &[ConfigOption]) {
+fn agent_changed_options(ctx: &AppContext, thread_id: &str, options: &[ConfigOption]) {
     let mut mode = None;
-    super::process::cache_acp_config(app, thread_id, |s| {
+    super::process::cache_acp_config(ctx, thread_id, |s| {
         apply_config_options(s, options);
         mode = s.mode_options.as_ref().map(|m| m["currentValue"].clone());
     });
     if let Some(mode) = mode {
-        let _ = app.emit(&format!("thread://{thread_id}/agent_mode"), mode);
+        let _ = ctx.emit(&format!("thread://{thread_id}/agent_mode"), mode);
     }
 }
 
@@ -360,19 +358,19 @@ fn agent_changed_options(app: &AppHandle, thread_id: &str, options: &[ConfigOpti
 /// (unchanged), so those fall back to the last figure; `cost` (v2) is the
 /// session's cumulative cost and also carries over when left out.
 fn record_usage(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     used: Option<u64>,
     size: Option<u64>,
     cost: Option<crate::thread::usage::UsageCost>,
 ) {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let last = state.context_usage.lock().unwrap().get(thread_id).cloned();
     let Some(prompt_tokens) = used.or(last.as_ref().map(|l| l.prompt_tokens)) else {
         return;
     };
     crate::thread::usage::record(
-        app.ctx(),
+        ctx,
         thread_id,
         crate::thread::usage::ContextUsage {
             prompt_tokens,
@@ -386,14 +384,14 @@ fn record_usage(
 /// `session_info_update`'s title, unless the thread is a task's: a task's thread
 /// keeps the task's title (set by `start_task`); the nav panel already
 /// prefixes it with the task's `#N`.
-fn set_agent_title(app: &AppHandle, thread_id: &str, title: Option<&String>) {
+fn set_agent_title(ctx: &AppContext, thread_id: &str, title: Option<&String>) {
     let title = title.and_then(|t| strip_context_block(t));
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     if db::get_thread(&state.db, thread_id).is_some_and(|c| c.task_id.is_some()) {
         return;
     }
     db::set_thread_title(&state.db, thread_id, title.as_deref());
-    let _ = app.emit(&format!("thread://{thread_id}/title"), title);
+    let _ = ctx.emit(&format!("thread://{thread_id}/title"), title);
 }
 
 /// One ACP v2 `session/update` (the connection routes `state_update`s to
@@ -403,7 +401,7 @@ fn set_agent_title(app: &AppHandle, thread_id: &str, title: Option<&String>) {
 /// already has them — but the session's current state (commands, config
 /// options, title, usage) still applies.
 pub(super) fn handle_session_update_v2(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     current_segment: &CurrentSegment,
     mapper: &SharedMapper,
@@ -413,7 +411,7 @@ pub(super) fn handle_session_update_v2(
 ) {
     if debug_capture_enabled() {
         emit_acp_debug(
-            app,
+            ctx,
             thread_id,
             "received",
             "session/update",
@@ -423,12 +421,12 @@ pub(super) fn handle_session_update_v2(
     match update {
         v2::SessionUpdate::AvailableCommandsUpdate(update) => {
             let payload = available_commands_payload_v2(&update.available_commands);
-            super::process::cache_acp_config(app, thread_id, |s| {
+            super::process::cache_acp_config(ctx, thread_id, |s| {
                 s.available_commands = Some(payload)
             });
         }
         v2::SessionUpdate::ConfigOptionUpdate(update) => agent_changed_options(
-            app,
+            ctx,
             thread_id,
             &ConfigOption::from_v2(&update.config_options),
         ),
@@ -442,10 +440,10 @@ pub(super) fn handle_session_update_v2(
                         amount: c.amount,
                         unit: c.currency.clone(),
                     });
-                super::ledger::on_cost(app, thread_id, tally, cost);
+                super::ledger::on_cost(ctx, thread_id, tally, cost);
             }
             record_usage(
-                app,
+                ctx,
                 thread_id,
                 update.used.value().copied(),
                 update.size.value().copied(),
@@ -459,7 +457,7 @@ pub(super) fn handle_session_update_v2(
             )
         }
         v2::SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
-            set_agent_title(app, thread_id, update.title.value())
+            set_agent_title(ctx, thread_id, update.title.value())
         }
         v2::SessionUpdate::ReplayComplete(_) => {
             suppress_replay.store(false, Ordering::Release);
@@ -478,7 +476,7 @@ pub(super) fn handle_session_update_v2(
             }
             let effects = mapper.lock().unwrap().map_v2(&update);
             for effect in effects {
-                apply_effect(app, thread_id, current_segment, mapper, effect);
+                apply_effect(ctx, thread_id, current_segment, mapper, effect);
             }
         }
     }
@@ -498,8 +496,8 @@ fn strip_context_block(title: &str) -> Option<String> {
 
 /// The output of `id`, a terminal this session created through
 /// `terminal/create` (`acp::terminals`), for a tool call that embeds it.
-fn terminal_text(app: &AppHandle, thread_id: &str, id: &str) -> Option<String> {
-    let term = app.state::<AppState>().bg_terminals.get(id)?;
+fn terminal_text(ctx: &AppContext, thread_id: &str, id: &str) -> Option<String> {
+    let term = ctx.state.bg_terminals.get(id)?;
     if term.thread_id != thread_id {
         return None;
     }
@@ -517,7 +515,7 @@ fn terminal_text(app: &AppHandle, thread_id: &str, id: &str) -> Option<String> {
 /// Carries out one of `TurnMapper`'s effects: the DB rows and the
 /// frontend's `thread://{thread_id}/…` events (`thread::events`).
 fn apply_effect(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     current: &CurrentSegment,
     mapper: &SharedMapper,
@@ -534,54 +532,54 @@ fn apply_effect(
                 SegmentRole::Thinking => "thinking",
             };
             if new_message {
-                let _ = app.emit(&format!("thread://{thread_id}/message_break"), ());
+                let _ = ctx.emit(&format!("thread://{thread_id}/message_break"), ());
             }
-            let _ = app.emit(&format!("thread://{thread_id}/{channel}"), &text);
-            push_segment_chunk(app, thread_id, current, role, &text, new_message);
+            let _ = ctx.emit(&format!("thread://{thread_id}/{channel}"), &text);
+            push_segment_chunk(ctx, thread_id, current, role, &text, new_message);
         }
-        Effect::Image(image) => push_segment_image(app, thread_id, current, &image),
-        Effect::Status(text) => push_status(app, thread_id, current, &text),
+        Effect::Image(image) => push_segment_image(ctx, thread_id, current, &image),
+        Effect::Status(text) => push_status(ctx, thread_id, current, &text),
         Effect::ToolCall(call) => {
-            close_segment(app, thread_id, current);
-            let _ = app.emit(&format!("thread://{thread_id}/tool_call"), &call);
-            persist_tool_call(app, thread_id, call);
+            close_segment(ctx, thread_id, current);
+            let _ = ctx.emit(&format!("thread://{thread_id}/tool_call"), &call);
+            persist_tool_call(ctx, thread_id, call);
         }
         // An agent that only names a call, sends its input or says where it
         // works in a later update: `threadEntries.ts`'s `updateToolCall` is the
         // other half.
         Effect::ToolUpdate(update) => {
-            let _ = app.emit(&format!("thread://{thread_id}/tool_call_update"), &update);
-            let state = app.state::<AppState>();
+            let _ = ctx.emit(&format!("thread://{thread_id}/tool_call_update"), &update);
+            let state = &ctx.state;
             db::update_tool_call(&state.db, thread_id, &update);
         }
         // No `persist_tool_call` here: the `ToolCall` for this id already
         // persisted the assistant/tool_calls half.
         Effect::ToolResult { id, result } => {
-            let _ = app.emit(
+            let _ = ctx.emit(
                 &format!("thread://{thread_id}/tool_result"),
                 ToolResultEvent {
                     id: Some(id),
                     result: result.clone(),
                 },
             );
-            persist_tool_result(app, thread_id, &result);
+            persist_tool_result(ctx, thread_id, &result);
         }
         // Live only: the call's `ToolResult` is what gets stored.
         Effect::ToolOutput { id, output } => {
-            let _ = app.emit(
+            let _ = ctx.emit(
                 &format!("thread://{thread_id}/tool_output"),
                 crate::thread::events::ToolOutputEvent { id, output },
             );
         }
         Effect::Plan(plan) => {
-            close_segment(app, thread_id, current);
-            persist_plan(app, thread_id, mapper, &plan);
-            let _ = app.emit(&format!("thread://{thread_id}/plan"), &plan);
+            close_segment(ctx, thread_id, current);
+            persist_plan(ctx, thread_id, mapper, &plan);
+            let _ = ctx.emit(&format!("thread://{thread_id}/plan"), &plan);
         }
         Effect::Compaction(event) => {
-            close_segment(app, thread_id, current);
-            persist_compaction(app, thread_id, mapper, &event);
-            let _ = app.emit(&format!("thread://{thread_id}/compaction"), &event);
+            close_segment(ctx, thread_id, current);
+            persist_compaction(ctx, thread_id, mapper, &event);
+            let _ = ctx.emit(&format!("thread://{thread_id}/compaction"), &event);
         }
     }
 }
@@ -592,16 +590,16 @@ fn apply_effect(
 /// model as history as such; `thread::history` stands its summary in for
 /// what came before it.
 fn persist_compaction(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     mapper: &SharedMapper,
     event: &CompactionEvent,
 ) {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let id = event.compaction_id.as_deref().unwrap_or_default();
     let existing = mapper.lock().unwrap().compaction_row(id);
     let row = existing.or_else(|| {
-        let row = thread::start_streaming_message(&state, thread_id, "compaction")?;
+        let row = thread::start_streaming_message(state, thread_id, "compaction")?;
         mapper.lock().unwrap().set_compaction_row(id, row);
         Some(row)
     });
@@ -618,8 +616,8 @@ fn persist_compaction(
 /// transcript doesn't show but which tells a reloaded thread the plan is gone
 /// (its pinned to-do list, its Plan tab). Like `status` rows, never sent to
 /// a model as history (`thread::history`).
-fn persist_plan(app: &AppHandle, thread_id: &str, mapper: &SharedMapper, plan: &PlanEvent) {
-    let state = app.state::<AppState>();
+fn persist_plan(ctx: &AppContext, thread_id: &str, mapper: &SharedMapper, plan: &PlanEvent) {
+    let state = &ctx.state;
     let existing = mapper.lock().unwrap().plan_row(&plan.plan_id);
     match (&plan.plan, existing) {
         (None, Some(row)) => {
@@ -630,7 +628,7 @@ fn persist_plan(app: &AppHandle, thread_id: &str, mapper: &SharedMapper, plan: &
             let Ok(json) = serde_json::to_string(plan) else {
                 return;
             };
-            if let Some(id) = thread::start_streaming_message(&state, thread_id, "plan") {
+            if let Some(id) = thread::start_streaming_message(state, thread_id, "plan") {
                 db::update_streaming_message(&state.db, id, &json);
             }
         }
@@ -639,7 +637,7 @@ fn persist_plan(app: &AppHandle, thread_id: &str, mapper: &SharedMapper, plan: &
                 return;
             };
             let row = row.or_else(|| {
-                let id = thread::start_streaming_message(&state, thread_id, "plan")?;
+                let id = thread::start_streaming_message(state, thread_id, "plan")?;
                 mapper.lock().unwrap().set_plan_row(&plan.plan_id, id);
                 Some(id)
             });
@@ -656,10 +654,10 @@ fn persist_plan(app: &AppHandle, thread_id: &str, mapper: &SharedMapper, plan: &
 /// survive an app restart too instead of only ever being forwarded live.
 /// Empty `content` here matches how a tool-calls-only assistant turn is
 /// represented elsewhere (e.g. `thread::record_sub_agent_result`).
-fn persist_tool_call(app: &AppHandle, thread_id: &str, call: ToolCallEvent) {
-    let state = app.state::<AppState>();
+fn persist_tool_call(ctx: &AppContext, thread_id: &str, call: ToolCallEvent) {
+    let state = &ctx.state;
     thread::push_message(
-        &state,
+        state,
         thread_id,
         ChatMessage {
             role: "assistant".into(),
@@ -679,10 +677,10 @@ fn persist_tool_call(app: &AppHandle, thread_id: &str, call: ToolCallEvent) {
 }
 
 /// The other half of a persisted tool call — see `persist_tool_call`.
-fn persist_tool_result(app: &AppHandle, thread_id: &str, result: &str) {
-    let state = app.state::<AppState>();
+fn persist_tool_result(ctx: &AppContext, thread_id: &str, result: &str) {
+    let state = &ctx.state;
     thread::push_message(
-        &state,
+        state,
         thread_id,
         ChatMessage {
             role: "tool".into(),

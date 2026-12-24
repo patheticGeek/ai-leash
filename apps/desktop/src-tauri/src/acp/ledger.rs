@@ -24,9 +24,8 @@
 
 use super::events::emit_acp_debug;
 use super::extension::NAMESPACE;
+use crate::app_context::AppContext;
 use crate::db::{self, LedgerRow};
-use crate::shell::AppHandleExt;
-use crate::state::AppState;
 use crate::thread::usage::{TokenCounts, TurnReport, UsageAmount};
 use agent_client_protocol::v2::schema as v2;
 use agent_client_protocol::JsonRpcNotification;
@@ -34,7 +33,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex as StdMutex};
-use tauri::{AppHandle, Emitter, Manager};
 
 /// `_sh.pgd.ai-leash/ledger`: one record, read leniently (`record_row`).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonRpcNotification)]
@@ -355,26 +353,26 @@ fn record_row(record: &Map<String, Value>, engine: Option<String>) -> LedgerRow 
 /// A `usage_update` with a `cost` (standard): kept as the session's
 /// cumulative figure.
 pub(super) fn on_cost(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     tally: &SharedTally,
     cost: Option<UsageAmount>,
 ) {
     let row = tally.lock().unwrap().cost(cost);
     if let Some(row) = row {
-        db::insert_ledger_row(&app.state::<AppState>().db, thread_id, &row);
+        db::insert_ledger_row(&ctx.state.db, thread_id, &row);
     }
 }
 
 /// One of our ledger records.
 pub(super) fn on_record(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     tally: &SharedTally,
     n: &LedgerNotification,
 ) {
     emit_acp_debug(
-        app,
+        ctx,
         thread_id,
         "received",
         "_sh.pgd.ai-leash/ledger",
@@ -387,14 +385,14 @@ pub(super) fn on_record(
         t.records.push(row.clone());
         row
     };
-    db::insert_ledger_row(&app.state::<AppState>().db, thread_id, &row);
+    db::insert_ledger_row(&ctx.state.db, thread_id, &row);
 }
 
 /// The turn ended (`idle` is its idle state, when it reached one): its
 /// rows are linked to it, its total stored and sent to the thread, with the
 /// thread's new totals.
 pub(super) fn end_turn(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     tally: &SharedTally,
     idle: Option<&v2::IdleStateUpdate>,
@@ -411,7 +409,7 @@ pub(super) fn end_turn(
         )
     };
     let backend_for_turn = backend_id.clone();
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     if let Some(u) = usage {
         let row = LedgerRow {
             scope: "turn".into(),
@@ -424,7 +422,7 @@ pub(super) fn end_turn(
         db::insert_ledger_row(&state.db, thread_id, &row);
     }
     db::close_ledger_turn(&state.db, thread_id, total.as_ref());
-    let models = super::process::turn_models(app, thread_id, backend_for_turn.as_deref(), replied);
+    let models = super::process::turn_models(ctx, thread_id, backend_for_turn.as_deref(), replied);
     let shown = db::finish_turn(&state.db, thread_id, &models)
         .and_then(|turn_id| db::last_turn(&state.db, thread_id, Some(turn_id + 1)))
         .and_then(|turn| db::turn_model(&turn));
@@ -435,7 +433,7 @@ pub(super) fn end_turn(
                 model: Some(model),
                 ..Default::default()
             };
-            let _ = app.emit(&format!("thread://{thread_id}/turn_report"), &report);
+            let _ = ctx.emit(&format!("thread://{thread_id}/turn_report"), &report);
         }
         return;
     };
@@ -458,8 +456,8 @@ pub(super) fn end_turn(
         compactions: total.compactions.unwrap_or(0),
         model: shown,
     };
-    let _ = app.emit(&format!("thread://{thread_id}/turn_report"), &report);
-    crate::thread::usage::emit_usage_changed(app.ctx(), thread_id);
+    let _ = ctx.emit(&format!("thread://{thread_id}/turn_report"), &report);
+    crate::thread::usage::emit_usage_changed(ctx, thread_id);
 }
 
 /// What our `initialize` says under `capabilities._meta`: we take ledger
