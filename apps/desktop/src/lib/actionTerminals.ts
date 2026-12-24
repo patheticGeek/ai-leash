@@ -11,6 +11,7 @@ import {
 import { attachRunOutput } from "./runOutput";
 import { terminalKeyFilter } from "./shortcuts";
 import { api } from "./tauriApi";
+import { enableTerminalLinks } from "./terminalLinks";
 import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";
 
@@ -60,6 +61,7 @@ function create(
   hoistXtermStyles(term);
   // Ctrl+K (the command palette) goes to the app, not the shell.
   term.attachCustomKeyEventHandler(terminalKeyFilter);
+  enableTerminalLinks(term);
 
   // The live process to forward input/resizes to — null once it has ended.
   let livePtyId: string | null = null;

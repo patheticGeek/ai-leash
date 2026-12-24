@@ -54,6 +54,15 @@ Switch between terminals by selecting their tabs. Close a terminal with the
 **x** on its tab when you are finished with that shell and its running
 processes.
 
+## Links
+
+Web addresses in a terminal's output are links: **Ctrl+click** one (⌘+click on
+macOS) to open it in your browser. A plain click stays the terminal's, so you
+can still select the text. Links that programs print with a text of their own
+work the same way; point at one to see where it goes. This also works in
+Actions and in agents' background terminals (`enableTerminalLinks` in
+`lib/terminalLinks.ts`, on xterm's web-links addon).
+
 ## Terminal titles
 
 Each terminal tab is titled the way a real terminal window is, so several

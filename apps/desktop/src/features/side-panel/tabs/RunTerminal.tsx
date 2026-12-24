@@ -12,6 +12,7 @@ import {
 import { attachRunOutput } from "../../../lib/runOutput";
 import { terminalKeyFilter } from "../../../lib/shortcuts";
 import { api } from "../../../lib/tauriApi";
+import { enableTerminalLinks } from "../../../lib/terminalLinks";
 
 // A terminal showing one run's output (`run.rs`) rather than a shell of its
 // own: an Action's current or last run (`ActionTerminalTab`) or an agent's
@@ -52,6 +53,7 @@ export default function RunTerminal({
     term.open(containerRef.current);
     // Ctrl+K (the command palette) goes to the app, not the process.
     term.attachCustomKeyEventHandler(terminalKeyFilter);
+    enableTerminalLinks(term);
     fit.fit();
     termRef.current = term;
 

@@ -15,6 +15,7 @@ import {
 } from "./fontPreferences";
 import { terminalKeyFilter } from "./shortcuts";
 import { api } from "./tauriApi";
+import { enableTerminalLinks } from "./terminalLinks";
 import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";
 
@@ -135,6 +136,7 @@ function createSession(
   hoistXtermStyles(term);
   // Ctrl+K (the command palette) goes to the app, not the shell.
   term.attachCustomKeyEventHandler(terminalKeyFilter);
+  enableTerminalLinks(term);
   fit.fit();
 
   let ptyId: string | null = null;
