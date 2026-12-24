@@ -226,7 +226,7 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
                     Ok(())
                 }
             },
-            Some(response) = rpc.next_response() => send(&mut socket, &response).await,
+            messages = rpc.next() => send_all(&mut socket, messages).await,
             event = events.recv() => match event {
                 Ok(Event::Message(message)) => {
                     let event = rpc.event_for(&message);

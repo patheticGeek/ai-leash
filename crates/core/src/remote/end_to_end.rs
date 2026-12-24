@@ -643,6 +643,148 @@ async fn a_phone_asks_for_a_thread_and_follows_it() {
     stop(&t.ctx.state);
 }
 
+/// What's saved, a page at a time, and what happens from there on, as the
+/// window hears it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_reads_a_thread_live() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let message = |role: &str, content: &str| crate::thread::ChatMessage {
+        role: role.into(),
+        content: content.into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    let save = |id: &str, role: &str, content: &str| {
+        db::save_message(&state.db, id, "/code/studio", &message(role, content));
+    };
+    for turn in 1..=3 {
+        save("t1", "user", &format!("Question {turn}"));
+        save("t1", "assistant", &format!("Answer {turn}"));
+    }
+    db::record_sub_agent_started(&state.db, "sub", "t1", "Look around", "m", None);
+    save("sub", "user", "Look around in src");
+    db::ensure_side_thread(&state.db, "side", "t1").unwrap();
+    save("side", "user", "What does this do?");
+    db::ensure_side_thread(&state.db, "unused", "t1").unwrap();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "enabled": true })).await;
+    let (mut phone, _) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    phone.hear("snapshot").await;
+
+    async fn ask(phone: &mut TestPhone, method: &str, params: Value) -> Value {
+        let method = format!("threads.{method}");
+        phone
+            .say(json!({ "type": "request", "id": "a", "method": method, "params": params }))
+            .await;
+        phone.hear("response").await
+    }
+    let texts = |page: &Value| {
+        let items = page["result"]["items"].as_array().unwrap().iter();
+        let texts = items.map(|item| item["text"].as_str().unwrap().to_string());
+        texts.collect::<Vec<_>>()
+    };
+
+    // Back from the end, a turn at a time, until there's no more.
+    let mut before = Value::Null;
+    for turn in [3, 2, 1] {
+        let params = json!({ "threadId": "t1", "before": before, "limit": 1 });
+        let page = ask(&mut phone, "history", params).await;
+        // One more than asked for: a page begins where a turn does.
+        let expected = [format!("Question {turn}"), format!("Answer {turn}")];
+        assert_eq!(texts(&page), expected);
+        before = page["result"]["before"].clone();
+        assert_eq!(before.is_null(), turn == 1);
+    }
+    let whole = ask(&mut phone, "history", json!({ "threadId": "t1" })).await;
+    assert_eq!(texts(&whole).len(), 6);
+    assert!(whole["result"]["before"].is_null());
+    let gone = ask(&mut phone, "history", json!({ "threadId": "gone" })).await;
+    assert_eq!(gone["error"]["code"], "not_found");
+
+    // The threads that go with it are read the same way.
+    let related = ask(&mut phone, "related", json!({ "threadId": "t1" })).await;
+    let related = &related["result"];
+    assert_eq!(related["subAgents"][0]["id"], "sub");
+    assert_eq!(related["subAgents"][0]["state"], "running");
+    assert_eq!(related["sideThreads"].as_array().unwrap().len(), 1);
+    assert_eq!(related["sideThreads"][0]["title"], "What does this do");
+    let sub = ask(&mut phone, "history", json!({ "threadId": "sub" })).await;
+    assert_eq!(texts(&sub), ["Look around in src"]);
+    let status = ask(&mut phone, "status", json!({ "threadId": "t1" })).await;
+    assert_eq!(status["result"], json!({}));
+
+    // From here on it hears the thread, and no other.
+    let emit = |id: &str, kind: &str, payload: Value| {
+        t.ctx
+            .emit(&format!("thread://{id}/{kind}"), payload)
+            .unwrap();
+    };
+    phone
+        .say(json!({ "type": "subscribe", "topic": "thread:t1" }))
+        .await;
+    ask(&mut phone, "get", json!({ "threadId": "t1" })).await;
+    emit("t2", "chunk", json!("Someone else's"));
+    // Typed on the computer: the window has no event for it.
+    crate::thread::push_message(state, "t1", message("user", "Question 4"));
+    emit(
+        "t1",
+        "tool_call",
+        json!({ "id": "c1", "name": "Read a", "arguments": {}, "kind": "read", "locations": [] }),
+    );
+    emit("t1", "tool_result", json!({ "id": "c1", "result": "ok" }));
+    emit("t1", "done", Value::Null);
+    let mut heard = Vec::new();
+    while heard.last() != Some(&json!({ "type": "done" })) {
+        let event = phone.hear("event").await;
+        assert_eq!(event["topic"], "thread:t1");
+        heard.push(event["payload"].clone());
+    }
+    assert_eq!(
+        heard,
+        [
+            json!({ "type": "user", "text": "Question 4" }),
+            json!({ "type": "tool_call", "call": { "callId": "c1", "name": "Read a", "arguments": {}, "kind": "read" } }),
+            json!({ "type": "tool_result", "callId": "c1", "result": "ok" }),
+            json!({ "type": "done" }),
+        ]
+    );
+
+    // However the reply is cut up on its way, all of it comes, in order, and
+    // before the answer to what was asked after it.
+    let words: Vec<String> = (0..50).map(|n| format!("{n} ")).collect();
+    for word in &words {
+        emit("t1", "chunk", json!(word));
+    }
+    phone
+        .say(json!({ "type": "request", "id": "b", "method": "threads.history", "params": { "threadId": "t1" } }))
+        .await;
+    let mut reply = String::new();
+    while reply.len() < words.concat().len() {
+        let event = phone.hear("event").await;
+        reply.push_str(event["payload"]["text"].as_str().unwrap());
+    }
+    assert_eq!(reply, words.concat());
+    assert_eq!(phone.hears_until("response").await, ["response"]);
+
+    // Cleared on the computer.
+    crate::thread::clear_thread(&t.ctx, "t1".into())
+        .await
+        .unwrap();
+    loop {
+        let event = phone.hear("event").await["payload"].take();
+        if event["type"] == "history_changed" {
+            break;
+        }
+    }
+    let empty = ask(&mut phone, "history", json!({ "threadId": "t1" })).await;
+    assert_eq!(empty["result"], json!({ "items": [] }));
+    stop(&t.ctx.state);
+}
+
 /// Without encryption a phone does what the first ones could, and no more,
 /// whatever it says it knows.
 #[tokio::test(flavor = "multi_thread")]
@@ -664,7 +806,13 @@ async fn an_unencrypted_phone_can_only_answer() {
     answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
     assert_eq!(phone.hear("snapshot").await["threads"][0]["id"], "t1");
 
-    for method in ["threads.get", "threads.dance"] {
+    for method in [
+        "threads.get",
+        "threads.history",
+        "threads.status",
+        "threads.related",
+        "threads.dance",
+    ] {
         phone
             .say(json!({ "type": "request", "id": "a", "method": method, "params": { "threadId": "t1" } }))
             .await;

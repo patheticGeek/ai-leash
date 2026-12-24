@@ -14,13 +14,20 @@ export type {
   RemoteThread,
 } from "./messages.ts";
 export { readRemoteState } from "./read.ts";
+export {
+  readRateLimit,
+  readThreadEvent,
+  readTranscript,
+  readUsage,
+} from "./readTranscript.ts";
 export type {
   RemoteMethod,
   RemoteMethods,
+  RemoteSideThread,
+  RemoteSubAgent,
   RemoteTopic,
   RpcError,
   RpcErrorCode,
-  ThreadTopicEvent,
   TopicEvent,
 } from "./rpc.ts";
 export {
@@ -38,3 +45,4 @@ export {
   promptThreadId,
   waitingCount,
 } from "./state.ts";
+export type { ThreadTopicEvent, TranscriptItem } from "./transcript.ts";

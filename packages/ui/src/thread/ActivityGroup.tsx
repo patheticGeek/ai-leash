@@ -43,7 +43,8 @@ const styles = stylex.create({
 interface ActivityGroupProps {
   /** This run of consecutive thinking/tool entries, in order. */
   steps: PanelEntry[];
-  /** Their indices in the transcript's `entries`. */
+  /** What each is known by: its index in the transcript's `entries`, less the
+   * older ones put before it since. */
   indices: number[];
   /** Whether the run's last step is the transcript's last entry. */
   endsTranscript: boolean;

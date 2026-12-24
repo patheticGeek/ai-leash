@@ -11,6 +11,7 @@ import newerMessages from "../../../../crates/protocol/fixtures/newer/host.json"
 import olderMessages from "../../../../crates/protocol/fixtures/older/host.json" with {
   type: "json",
 };
+import { messagesToEntries } from "../transcript/index.ts";
 import {
   applyHostMessage,
   EMPTY_REMOTE_STATE,
@@ -18,11 +19,15 @@ import {
   type HostMessage,
   parseHostAddress,
   promptThreadId,
+  type RemoteMethod,
   type RemotePrompt,
   type RemoteThread,
   readResult,
   readRpcError,
+  readThreadEvent,
   readTopicEvent,
+  readTranscript,
+  type TranscriptItem,
   waitingCount,
 } from "./index.ts";
 
@@ -196,6 +201,10 @@ describe("other versions", () => {
 });
 
 describe("what the phone asks for and follows", () => {
+  // The fixtures' requests, by their ids.
+  const METHODS = Object.fromEntries(
+    clientMessages.flatMap((m) => (m.id ? [[m.id, m.method]] : [])),
+  ) as Record<string, RemoteMethod>;
   const read = (messages: unknown) => {
     const read = { results: [], errors: [], events: [] } as {
       results: unknown[];
@@ -205,7 +214,7 @@ describe("what the phone asks for and follows", () => {
     for (const m of messages as HostMessage[]) {
       if (m.type === "response" && m.error) read.errors.push(m.error);
       else if (m.type === "response") {
-        read.results.push(readResult("threads.get", m.result));
+        read.results.push(readResult(METHODS[m.id], m.result));
       } else if (m.type === "event") {
         read.events.push(readTopicEvent(m.topic as "thread:t1", m.payload));
       }
@@ -216,20 +225,80 @@ describe("what the phone asks for and follows", () => {
   it("reads today's desktop's answers and events", () => {
     const { results, errors, events } = read(hostMessages);
     const thread = { id: "t3", state: "failed" };
-    expect(results).toMatchObject([{ thread }]);
+    expect(results).toMatchObject([
+      { thread },
+      { before: 1 },
+      { items: [] },
+      { usage: { promptTokens: 42_000 }, rateLimit: { resumes: true } },
+      { subAgents: [{ state: "running" }, {}, {}], sideThreads: [{}, {}] },
+    ]);
     expect(errors.map((e) => readRpcError(e as never).code)).toEqual([
       "unknown_method",
     ]);
-    expect(events).toMatchObject([{ type: "thread", thread }]);
+    expect(events[0]).toMatchObject({ type: "thread", thread });
+    // Every other one is something the transcript takes, but for the one that
+    // says to read it again.
+    const unread = events.filter((e) => !readThreadEvent(e as never));
+    expect(unread).toEqual([events[0], { type: "history_changed" }]);
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
     const { results, errors, events } = read(newerMessages);
-    expect(results).toMatchObject([{ thread: { id: "t1", state: "idle" } }]);
+    expect(results).toMatchObject([
+      { thread: { id: "t1", state: "idle" } },
+      { before: 1 },
+      { subAgents: [{ id: "s1", state: "finished" }], sideThreads: [] },
+    ]);
     expect(errors.map((e) => readRpcError(e as never))).toEqual([
       { code: "failed", message: "Put the kettle on" },
     ]);
-    expect(events).toEqual([null, null]);
+    const known = events.map((e) => e && readThreadEvent(e as never)?.type);
+    expect(known).toEqual([undefined, null, undefined, "agent_switch"]);
+  });
+
+  const entries = (messages: unknown) =>
+    (messages as HostMessage[]).flatMap((m) =>
+      m.type === "response" && METHODS[m.id] === "threads.history"
+        ? messagesToEntries(
+            readTranscript((m.result as { items: TranscriptItem[] }).items),
+          )
+        : [],
+    );
+
+  it("shows today's desktop's transcript as the window does", () => {
+    const shown = entries(hostMessages);
+    expect(shown.map((e) => e.kind)).toEqual([
+      ...["text", "thinking", "text", "tool", "tool", "status", "plan"],
+      ...["plan", "compaction", "compaction", "agent_switch", "note", "note"],
+      ...["turn_start", "turn_start", "text", "text"],
+    ]);
+    expect(shown[0]).toMatchObject({
+      content: "Fix the login form",
+      threads: ["t2"],
+      attachments: [{ name: "login.png" }, {}, { kind: "binary" }],
+      report: { costs: [{ unit: "USD" }, {}], model: { auto: true } },
+      time: 1_700_000_001_000,
+    });
+    expect(shown[3]).toMatchObject({
+      callId: "c1",
+      toolKind: "read",
+      result: "export function Login() {}",
+    });
+    // Its own result, not the next one there is.
+    expect(shown[4]).not.toHaveProperty("result");
+    expect(shown[10]).toMatchObject({ change: { handoff: "handedOff" } });
+    expect(shown[15]).toMatchObject({ from: "t2" });
+    expect(shown[16]).toMatchObject({ durationSeconds: 74 });
+  });
+
+  it("shows what it can of a newer one's", () => {
+    expect(entries(newerMessages)).toMatchObject([
+      { kind: "text", attachments: [{ kind: "binary", name: "cube" }] },
+      { kind: "tool", name: "dance", result: "Danced" },
+      { kind: "plan", plan: { entries: [{ status: "pending" }] } },
+      { kind: "plan", plan: { text: "Dance", approval: null } },
+      { kind: "agent_switch" },
+    ]);
   });
 
   it("knows the feature each belongs to", () => {

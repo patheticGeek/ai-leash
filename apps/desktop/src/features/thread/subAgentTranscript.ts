@@ -28,7 +28,7 @@ export function syncSubAgentTranscript(
   const isFinished = status === "done" || status === "error";
 
   const load = async () => {
-    const messages = await host.threads.loadHistory(subThreadId);
+    const { messages } = await host.threads.loadHistory(subThreadId);
     if (isStopped) return;
     const saved = messagesToEntries(messages);
     // Live events are ahead of disk, so while they're followed they win.

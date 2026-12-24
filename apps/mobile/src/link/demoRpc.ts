@@ -1,52 +1,166 @@
 // What the demo's computer answers when it's asked for something, on the
-// phone and in a browser alike: from what its script has said so far. The
-// plugin's `DemoTransport` leaves these messages to the page.
+// phone and in a browser alike: from what its script has said so far, and
+// what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
+// these messages to the page.
 
 import type {
   ClientMessage,
   HostMessage,
   RemoteMethod,
   RemoteMethods,
+  RemoteThread,
+  ThreadTopicEvent,
+  TranscriptItem,
 } from "@ai-leash/core/remote";
+import { DEMO_THREADS, type DemoItem } from "./demoThreads";
 import type { ComputerLink } from "./hostLink";
 
-/** Null: what it's about isn't there. */
-const ANSWERS: {
+/** Between two things an agent does, while one looks. */
+const STEP_MS = 700;
+/** Fewer than a computer sends, so that the demo has a second page too. */
+const PAGE = 8;
+/** As in the script's `usage_limit`. */
+const LIMIT_SECONDS = 7200;
+
+type Answers = {
+  /** Null: what it's about isn't there. */
   [M in RemoteMethod]: (
     demo: ComputerLink,
     params: RemoteMethods[M]["params"],
   ) => RemoteMethods[M]["result"] | null;
-} = {
-  "threads.get": ({ threads }, { threadId }) => {
-    const thread = threads.find((t) => t.id === threadId);
-    return thread ? { thread } : null;
-  },
 };
 
-function respond(
-  demo: ComputerLink,
-  { id, method, params }: ClientMessage & { type: "request" },
-): HostMessage {
-  const failed = (code: "unknown_method" | "not_found", message: string) =>
-    ({ type: "response", id, error: { code, message } }) as const;
-  if (!(method in ANSWERS)) {
-    return failed("unknown_method", "The demo can't do that.");
-  }
-  const result = ANSWERS[method as RemoteMethod](demo, params as never);
-  return result
-    ? { type: "response", id, result }
-    : failed("not_found", "That isn't in the demo.");
-}
-
-/** What the demo says on a topic as it is now, to tell when that changes. */
-function eventOn(demo: ComputerLink, topic: string): string | undefined {
-  const thread = demo.threads.find((t) => `thread:${t.id}` === topic);
-  return thread && JSON.stringify({ type: "thread", thread });
-}
+const find = (demo: ComputerLink, id: string) =>
+  demo.threads.find((t) => t.id === id);
 
 export function createDemoRpc(say: (message: HostMessage) => void) {
-  /** The topics followed, with what was last said on each. */
-  const topics = new Map<string, string | undefined>();
+  const startedAt = Math.floor(Date.now() / 1000);
+  /** How many of a thread's live steps were done. */
+  const stepsDone = new Map<string, number>();
+  /** The topics followed: the thread as it was last said, and what stops its
+   * agent. */
+  const topics = new Map<
+    string,
+    { said: RemoteThread | undefined; stop: () => void }
+  >();
+
+  function itemsOf(demo: ComputerLink, id: string): TranscriptItem[] | null {
+    const thread = DEMO_THREADS[id];
+    const row = find(demo, id);
+    if (!thread) return row ? [] : null;
+    const { items, live = [], closing } = thread;
+    const isDone = row?.state === "finished" && closing !== undefined;
+    const steps = live.slice(0, isDone ? undefined : (stepsDone.get(id) ?? 0));
+    const all: DemoItem[] = [...items, ...steps.map((s) => s.item)];
+    const saved = all.map((item, i) => ({
+      ...item,
+      id: i + 1,
+      at: startedAt + item.at,
+    }));
+    if (!isDone) return saved;
+    const at = row.updatedAt;
+    return [
+      ...saved,
+      { type: "reply", id: saved.length + 1, at, text: closing },
+    ];
+  }
+
+  const answers: Answers = {
+    "threads.get": (demo, { threadId }) => {
+      const thread = find(demo, threadId);
+      return thread ? { thread } : null;
+    },
+    "threads.history": (demo, { threadId, before = Infinity }) => {
+      const items = itemsOf(demo, threadId)?.filter((i) => i.id < before);
+      if (!items) return null;
+      let first = Math.max(0, items.length - PAGE);
+      // As a computer does: from where a turn begins.
+      while (first > 0 && items[first].type !== "user") first--;
+      return {
+        items: items.slice(first),
+        ...(first > 0 ? { before: items[first].id } : {}),
+      };
+    },
+    "threads.status": (demo, { threadId }) => {
+      const row = find(demo, threadId);
+      if (!row && !DEMO_THREADS[threadId]) return null;
+      return row?.state === "rate_limited" ? { rateLimit: limitOf(row) } : {};
+    },
+    "threads.related": (demo, { threadId }) => {
+      const row = find(demo, threadId);
+      const thread = DEMO_THREADS[threadId];
+      if (!row && !thread) return null;
+      const running = row?.runningSubAgents ?? 0;
+      return {
+        subAgents: (thread?.subAgents ?? []).map(
+          ({ id, description, at }, i) => ({
+            id,
+            description,
+            model: "opus",
+            startedAt: startedAt + at,
+            ...(i < running
+              ? { state: "running" as const }
+              : { state: "finished" as const, finishedAt: startedAt + at + 9 }),
+          }),
+        ),
+        sideThreads: (thread?.sideThreads ?? []).map(({ id, title, at }) => ({
+          id,
+          title,
+          updatedAt: startedAt + at,
+        })),
+      };
+    },
+  };
+
+  function respond(
+    demo: ComputerLink,
+    { id, method, params }: ClientMessage & { type: "request" },
+  ): HostMessage {
+    const failed = (code: "unknown_method" | "not_found", message: string) =>
+      ({ type: "response", id, error: { code, message } }) as const;
+    if (!(method in answers)) {
+      return failed("unknown_method", "The demo can't do that.");
+    }
+    const result = answers[method as RemoteMethod](demo, params as never);
+    return result
+      ? { type: "response", id, result }
+      : failed("not_found", "That isn't in the demo.");
+  }
+
+  /** The agent goes on with its turn. */
+  function work(id: string, tell: (event: ThreadTopicEvent) => void) {
+    const live = DEMO_THREADS[id]?.live ?? [];
+    let event = 0;
+    const timer = setInterval(() => {
+      const done = stepsDone.get(id) ?? 0;
+      const step = live[done];
+      if (!step) return clearInterval(timer);
+      tell(step.events[event++]);
+      if (event < step.events.length) return;
+      event = 0;
+      stepsDone.set(id, done + 1);
+    }, STEP_MS);
+    return () => clearInterval(timer);
+  }
+
+  function follow(topic: string, thread: RemoteThread | undefined) {
+    topics.get(topic)?.stop();
+    const isRunning = thread?.state === "running";
+    const tell = (payload: ThreadTopicEvent) =>
+      say({ type: "event", topic, payload });
+    const stop = isRunning ? work(thread.id, tell) : () => {};
+    topics.set(topic, { said: thread, stop });
+    return tell;
+  }
+
+  function unfollow(topic: string) {
+    topics.get(topic)?.stop();
+    topics.delete(topic);
+  }
+
+  const threadOn = (demo: ComputerLink, topic: string) =>
+    demo.threads.find((t) => `thread:${t.id}` === topic);
+
   return {
     /** Whether it's a message for it. Throws when there's no connection. */
     hear: (demo: ComputerLink | undefined, message: ClientMessage): boolean => {
@@ -57,19 +171,37 @@ export function createDemoRpc(say: (message: HostMessage) => void) {
       if (demo?.phase !== "connected") throw new Error("Not connected");
       if (type === "request") say(respond(demo, message));
       else if (type === "subscribe") {
-        topics.set(message.topic, eventOn(demo, message.topic));
-      } else topics.delete(message.topic);
+        follow(message.topic, threadOn(demo, message.topic));
+      } else unfollow(message.topic);
       return true;
     },
     /** The demo's state changed. */
     update: (demo: ComputerLink | undefined) => {
-      if (demo?.phase !== "connected") return topics.clear();
-      for (const [topic, last] of topics) {
-        const now = eventOn(demo, topic);
-        if (now === last) continue;
-        topics.set(topic, now);
-        if (now) say({ type: "event", topic, payload: JSON.parse(now) });
+      if (demo?.phase !== "connected") {
+        for (const topic of [...topics.keys()]) unfollow(topic);
+        return;
+      }
+      for (const [topic, { said }] of [...topics]) {
+        const thread = threadOn(demo, topic);
+        if (JSON.stringify(thread) === JSON.stringify(said)) continue;
+        const tell = follow(topic, thread);
+        if (!thread) continue;
+        tell({ type: "thread", thread });
+        if (said?.state !== "running" || thread.state === "running") continue;
+        if (thread.state === "failed") {
+          tell({ type: "error", message: "The connection was lost." });
+          continue;
+        }
+        if (thread.state === "rate_limited") {
+          tell({ type: "rate_limit", rateLimit: limitOf(thread) });
+        }
+        tell({ type: "done" });
       }
     },
   };
 }
+
+const limitOf = ({ updatedAt }: RemoteThread) => ({
+  message: "You've hit your 5-hour limit",
+  resetsAt: updatedAt + LIMIT_SECONDS,
+});

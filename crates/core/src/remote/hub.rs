@@ -3,17 +3,24 @@
 //!
 //! **This is the one place the server hooks into the rest of the app.**
 //! `PhoneSink` hears the events the backend emits for the window, next to the
-//! host's own sink, and `on_turn_finished` is called by `notifications.rs`,
-//! which decides which turn ends are worth telling the user. Both only put a
-//! `Change` in a queue, since an emitter may hold a lock; `run` works them
-//! off in order, off that thread. What the user switched off
+//! host's own sink. `on_turn_finished` is called by `notifications.rs`,
+//! which decides which turn ends are worth telling the user, and
+//! `on_message_saved` and `on_history_replaced` where a thread changes without
+//! an event: the window knows of those from having asked for them. All only
+//! put something in a queue, since an emitter may hold a lock. `run` works the
+//! `Change`s off in order, off that thread. What the user switched off
 //! (`SendToPhones`) is left out here, so no phone ever gets it.
+//!
+//! What happens in a thread (`transcript`) goes past `run`, straight to the
+//! connections, and only while a phone follows that thread (`follow`).
 //!
 //! Prompts are followed even with no phone connected or the server off: a
 //! phone that connects later has to be told what is already waiting, and
 //! `AppState` keeps only where the answer goes.
 
+use super::transcript;
 use crate::app_context::AppContext;
+use crate::attachments::Attachment;
 use crate::db::{self, ProjectSummary, ThreadSummary};
 use crate::event_sink::EventSink;
 use crate::notifications::{one_line, TurnOutcome};
@@ -22,6 +29,7 @@ use crate::thread::history::{running_under_threads, RunningUnder};
 use ai_leash_protocol::remote::{
     HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread, ThreadState,
 };
+use ai_leash_protocol::rpc::ThreadTopicEvent;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -68,8 +76,16 @@ enum Change {
     SendsPrompts,
 }
 
+/// Something that happened in a thread, with the thread's id.
+pub type ThreadEvent = (String, ThreadTopicEvent);
+
 pub struct Hub {
     events: broadcast::Sender<Event>,
+    /// Apart from `events`, so a phone that can't keep up with a reply only
+    /// starts over with the thread.
+    thread_events: broadcast::Sender<ThreadEvent>,
+    /// How many follow each thread that's followed.
+    followed: Mutex<HashMap<String, usize>>,
     changes: mpsc::UnboundedSender<Change>,
     /// Until `run` takes it.
     queue: Mutex<Option<mpsc::UnboundedReceiver<Change>>>,
@@ -103,6 +119,8 @@ impl Default for Hub {
         let (changes, queue) = mpsc::unbounded_channel();
         Self {
             events: broadcast::channel(BACKLOG).0,
+            thread_events: broadcast::channel(BACKLOG).0,
+            followed: Mutex::default(),
             changes,
             queue: Mutex::new(Some(queue)),
             live: Mutex::default(),
@@ -115,6 +133,20 @@ impl Default for Hub {
 impl Hub {
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
         self.events.subscribe()
+    }
+
+    /// What happens in the threads some phone follows, not only this one's.
+    pub fn thread_events(&self) -> broadcast::Receiver<ThreadEvent> {
+        self.thread_events.subscribe()
+    }
+
+    fn tell_of_thread(&self, id: &str, event: impl FnOnce() -> Option<ThreadTopicEvent>) {
+        if !self.followed.lock().unwrap().contains_key(id) {
+            return;
+        }
+        if let Some(event) = event() {
+            let _ = self.thread_events.send((id.to_string(), event));
+        }
     }
 
     /// No phone connected is fine.
@@ -210,6 +242,11 @@ impl Hub {
     pub fn thread(&self, state: &AppState, id: &str) -> Option<RemoteThread> {
         let (_, threads) = self.list(state, None);
         threads.into_iter().find(|thread| thread.id == id)
+    }
+
+    /// When the turn that runs in any thread began, in epoch seconds.
+    pub fn running_since(&self, id: &str) -> Option<i64> {
+        self.live.lock().unwrap().running_since.get(id).copied()
     }
 
     /// Tells the phones which threads changed since they last heard.
@@ -336,6 +373,52 @@ impl Live {
     }
 }
 
+/// A thread's events are told for as long as someone holds one of these.
+pub struct Following {
+    state: AppState,
+    thread_id: String,
+}
+
+pub fn follow(state: &AppState, thread_id: &str) -> Following {
+    let mut followed = state.remote.hub.followed.lock().unwrap();
+    *followed.entry(thread_id.to_string()).or_default() += 1;
+    Following {
+        state: state.clone(),
+        thread_id: thread_id.to_string(),
+    }
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        let mut followed = self.state.remote.hub.followed.lock().unwrap();
+        if let Some(count) = followed.get_mut(&self.thread_id) {
+            *count -= 1;
+            if *count == 0 {
+                followed.remove(&self.thread_id);
+            }
+        }
+    }
+}
+
+/// A user's message was saved in a thread. Not every one has an event: the
+/// window shows what's typed in it by itself.
+pub fn on_message_saved(
+    state: &AppState,
+    thread_id: &str,
+    content: &str,
+    attachments: &[Attachment],
+) {
+    let event = || Some(transcript::user_event(content, attachments));
+    state.remote.hub.tell_of_thread(thread_id, event);
+}
+
+/// What was in a thread is gone, or something else now (`/clear`,
+/// `/compact`).
+pub fn on_history_replaced(state: &AppState, thread_id: &str) {
+    let event = || Some(ThreadTopicEvent::HistoryChanged);
+    state.remote.hub.tell_of_thread(thread_id, event);
+}
+
 /// A turn of `thread_id` ended (`notifications::on_turn_end`). `is_news`: in a
 /// way the user should hear about.
 pub fn on_turn_finished(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, is_news: bool) {
@@ -359,9 +442,18 @@ impl EventSink for PhoneSink {
     fn emit_json(&self, event: &str, payload: String) -> Result<(), String> {
         if let Some(change) = change(event, &payload) {
             let _ = self.0.remote.hub.changes.send(change);
+        } else if let Some((id, kind)) = thread_event(event) {
+            let hub = &self.0.remote.hub;
+            hub.tell_of_thread(id, || transcript::event(kind, &payload));
         }
         Ok(())
     }
+}
+
+/// The thread and the kind of a `thread://{id}/{kind}`. An id can have slashes:
+/// the oldest threads' are a path.
+fn thread_event(event: &str) -> Option<(&str, &str)> {
+    event.strip_prefix("thread://")?.rsplit_once('/')
 }
 
 /// What `event` changes for the phones. Most events are nothing to them, and
@@ -640,6 +732,39 @@ mod tests {
         assert!(queue.try_recv().is_err());
         // The window still hears them all.
         assert_eq!(t.events.take().len(), 5);
+    }
+
+    /// What happens in a thread is told only while someone follows it.
+    #[test]
+    fn a_threads_events_reach_those_who_follow_it() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        let mut phone = state.remote.hub.thread_events();
+        let say = |id: &str, text: &str| {
+            t.ctx.emit(&format!("thread://{id}/chunk"), text).unwrap();
+        };
+        let text = |text: &str| ThreadTopicEvent::Text { text: text.into() };
+        say("t1", "Nobody hears");
+        let one = follow(state, "t1");
+        let other = follow(state, "t1");
+        let old = follow(state, "/code/studio");
+        say("t1", "Hi");
+        say("t2", "Not followed");
+        say("/code/studio", "Old");
+        drop(one);
+        on_message_saved(state, "t1", "Go on", &[]);
+        on_history_replaced(state, "t1");
+        drop((other, old));
+        say("t1", "Nobody hears");
+        let heard: Vec<_> = std::iter::from_fn(|| phone.try_recv().ok()).collect();
+        let [first, second, (_, ThreadTopicEvent::User(message)), last] = &heard[..] else {
+            panic!("{heard:?}");
+        };
+        assert_eq!(first, &("t1".to_string(), text("Hi")));
+        assert_eq!(second, &("/code/studio".to_string(), text("Old")));
+        assert_eq!(message.text, "Go on");
+        assert_eq!(last.1, ThreadTopicEvent::HistoryChanged);
+        assert!(state.remote.hub.followed.lock().unwrap().is_empty());
     }
 
     /// A turn as the phone hears it: running, asking, answered, failed.

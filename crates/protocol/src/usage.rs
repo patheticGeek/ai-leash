@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// `thread://{id}/usage` (and `get_context_usage`).
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ContextUsage {
@@ -24,7 +24,7 @@ pub struct ContextUsage {
 }
 
 /// ACP `usage_update.cost`: a cumulative amount in an ISO 4217 currency.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UsageCost {
     pub amount: f64,
@@ -34,7 +34,7 @@ pub struct UsageCost {
 /// Token counts by dimension, as ACP counts them: `input` includes the
 /// cached tokens and `output` the reasoning ones. A dimension nobody
 /// reported is left out, never zero.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TokenCounts {
@@ -65,7 +65,7 @@ impl TokenCounts {
 /// `unit` is an ISO 4217 currency code (an agent's `usage_update.cost`, or
 /// a vendor's estimate in USD), another unit an agent's cost names, or one
 /// of ours: `premium_requests`, `ai_credits`.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UsageAmount {
     pub amount: f64,
@@ -75,7 +75,7 @@ pub struct UsageAmount {
 /// `thread://{id}/turn_report`: what one ACP turn added up to, from what the
 /// agent reported. Only what was reported: `costs` lists the units that
 /// came in, `permissionDenials` is absent when nothing counted them.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TurnReport {
@@ -95,7 +95,7 @@ pub struct TurnReport {
 
 /// The model that replied to a turn, as its agent reported it, and what
 /// the turn had picked.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TurnModel {
@@ -287,7 +287,7 @@ pub struct QuotaMeterView {
 /// `thread://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
 /// usage limit, whichever agent it is. `message` is the agent's own words
 /// for it (they name the limit), `reset_at` epoch millis.
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct RateLimitResume {

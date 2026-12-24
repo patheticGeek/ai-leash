@@ -47,6 +47,7 @@ import {
   useCopyToClipboard,
 } from "../primitives";
 import ActivityGroup from "./ActivityGroup";
+import OlderMessagesState from "./OlderMessagesState";
 import SystemPromptRow from "./SystemPromptRow";
 import ThreadEntry from "./ThreadEntry";
 import ThreadMentionTokenChip from "./ThreadMentionTokenChip";
@@ -58,6 +59,7 @@ import {
   ThreadSurfaceContext,
 } from "./threadSurface";
 import { transcriptWidthStyles } from "./transcriptWidth.stylex";
+import { type OlderMessages, useOlderMessages } from "./useOlderMessages";
 import { type Flag, useAtEnd, useStickToEnd } from "./useStickToEnd";
 import { useTranscriptKeys } from "./useTranscriptKeys";
 import { useVirtualRows } from "./useVirtualRows";
@@ -216,7 +218,8 @@ const styles = stylex.create({
 function noop() {}
 
 // Keyed on an item's first index, which stays stable as long as `entries`
-// only ever grows (it does).
+// only ever grows (it does): at its end, or also at its start by as many as
+// `older.count` says, which every key leaves out.
 function workStart(item: Exclude<RenderItem, { kind: "single" }>): number {
   return (item.kind === "work" ? item.start : undefined) ?? item.indices[0];
 }
@@ -228,9 +231,9 @@ function workFigures(report: TurnReport | undefined): string[] {
   return [...(model ? [model] : []), ...turnFigures(report)];
 }
 
-function itemKey(item: RenderItem): string {
-  if (item.kind === "single") return String(item.index);
-  return `${item.kind}-${workStart(item)}`;
+function itemKey(item: RenderItem, olderCount: number): string {
+  if (item.kind === "single") return String(item.index - olderCount);
+  return `${item.kind}-${workStart(item) - olderCount}`;
 }
 
 // Whether the viewport is scrolled away from its top (drives the top fade).
@@ -270,9 +273,13 @@ function LatestButton({
 
 // Sending a message always jumps to the bottom and resumes following, even if
 // the transcript was scrolled up.
-function useStickOnUserMessage(entries: PanelEntry[], stick: () => void) {
+function useStickOnUserMessage(
+  entries: PanelEntry[],
+  olderCount: number,
+  stick: () => void,
+) {
   const userMessages = entries.filter(
-    (e) => e.kind === "text" && e.role === "user",
+    (e, i) => i >= olderCount && e.kind === "text" && e.role === "user",
   ).length;
   const previous = useRef<number | null>(null);
   useEffect(() => {
@@ -318,6 +325,8 @@ export interface ThreadTranscriptProps {
   // Why the saved transcript couldn't be loaded, with a way to try again.
   historyError?: string | null;
   onReloadHistory?: () => void;
+  // For a transcript that comes a page at a time: the pages before these.
+  older?: OlderMessages;
   sending: boolean;
   // Each finished turn's "Worked for" seconds, by entry index
   // (`useTurnDurations`, which also times the ones that finish while it's on
@@ -397,6 +406,7 @@ export default function ThreadTranscript({
   historyLoaded = true,
   historyError = null,
   onReloadHistory = noop,
+  older,
   sending,
   turnDurations: givenDurations,
   replyStartedAt: givenStart,
@@ -437,11 +447,13 @@ export default function ThreadTranscript({
   const retry = useCallback(() => retryRef.current(), []);
   // Following the end — including the initial jump there — and whether to
   // offer the scroll-to-bottom button are `useStickToEnd`'s.
-  const { viewportRef, contentRef, stick, atEnd } = useStickToEnd();
+  const { viewportRef, contentRef, stick, isStuck, atEnd } = useStickToEnd();
+  useOlderMessages(viewportRef, isStuck, older);
+  const olderCount = older?.count ?? 0;
   const isScrolledFromTop = useScrolledFromTop(viewportRef);
 
-  // The folds open now, by their first index: the running turn's takes its
-  // latest message in while it is.
+  // The folds open now, by their first index (less `olderCount`): the running
+  // turn's takes its latest message in while it is.
   const [openWorks, setOpenWorks] = useState<ReadonlySet<number>>(new Set());
   const noteWorkOpen = useCallback((firstIndex: number, isOpen: boolean) => {
     setOpenWorks((prev) => {
@@ -456,9 +468,9 @@ export default function ThreadTranscript({
       placeMessageInOpenWork(
         entries,
         groupEntries(entries, sending, collapseFinishedTurns),
-        openWorks,
+        new Set([...openWorks].map((key) => key + olderCount)),
       ),
-    [entries, sending, collapseFinishedTurns, openWorks],
+    [entries, sending, collapseFinishedTurns, openWorks, olderCount],
   );
   const finalChunks = useMemo(
     () => visibleFinalChunks(entries, sending),
@@ -493,12 +505,12 @@ export default function ThreadTranscript({
       entry.kind === "text" && (entry.role === "user" || finalChunks.has(i));
     return (
       <ThreadEntry
-        key={i}
+        key={i - olderCount}
         entry={entry}
-        index={i}
+        index={i - olderCount}
         isLast={i === entries.length - 1}
         sending={sending}
-        copied={copiedIndex === i}
+        copied={copiedIndex === i - olderCount}
         onCopy={copyEntry}
         onRetry={retry}
         turnDuration={summarizedReplies.has(i) ? undefined : turnDurations[i]}
@@ -515,10 +527,14 @@ export default function ThreadTranscript({
       <ActivityGroup
         // One group however the steps in it come and go, so an opened one
         // stays open while others finish.
-        key={item.live !== undefined ? `live-${item.live}` : itemKey(item)}
+        key={
+          item.live !== undefined
+            ? `live-${item.live}`
+            : itemKey(item, olderCount)
+        }
         isLive={item.live !== undefined}
         steps={item.indices.map((i) => entries[i])}
-        indices={item.indices}
+        indices={item.indices.map((i) => i - olderCount)}
         endsTranscript={
           item.indices[item.indices.length - 1] === entries.length - 1
         }
@@ -532,9 +548,9 @@ export default function ThreadTranscript({
     if (item.kind !== "work") return renderActivity(item);
     return (
       <WorkSummary
-        key={itemKey(item)}
+        key={itemKey(item, olderCount)}
         steps={item.indices.map((i) => entries[i])}
-        firstIndex={workStart(item)}
+        firstIndex={workStart(item) - olderCount}
         isRunning={item.isRunning}
         onOpenChange={noteWorkOpen}
         isOpen={item === lastWork ? isLastWorkOpen : undefined}
@@ -551,7 +567,7 @@ export default function ThreadTranscript({
   }
 
   const rows = useMemo(() => toRows(entries, items), [entries, items]);
-  useStickOnUserMessage(entries, stick);
+  useStickOnUserMessage(entries, olderCount, stick);
   const working = sending ? (
     <WorkingForIndicator
       hasActivity={hasTurnActivity(entries)}
@@ -567,13 +583,14 @@ export default function ThreadTranscript({
     if (leading) list.push({ kind: "leading", key: "leading" });
     if (systemPrompt) list.push({ kind: "prompt", key: "prompt" });
     rows.forEach((row, r) => {
-      list.push({ kind: "row", key: row.key, row, r });
+      const key = String(Number(row.key) - olderCount);
+      list.push({ kind: "row", key, row, r });
     });
     if (sending && !workingInLastRow) {
       list.push({ kind: "working", key: "working" });
     }
     return list;
-  }, [leading, systemPrompt, rows, sending, workingInLastRow]);
+  }, [leading, systemPrompt, rows, olderCount, sending, workingInLastRow]);
 
   const density = isCompact ? "compact" : "balanced";
   // Row heights measured at one width aren't valid at another.
@@ -595,6 +612,7 @@ export default function ThreadTranscript({
       heights.get(`${widthKey}:${slots[i].key}`) ??
       estimateSlot(slots[i], entries),
     gap,
+    growsAtStart: older !== undefined,
     onMeasured: (key, size) => heights.set(key, size),
   });
   const slotKeys = useMemo(() => slots.map((slot) => slot.key), [slots]);
@@ -666,11 +684,11 @@ export default function ThreadTranscript({
               : "user";
         return (
           <ChatMessage
-            key={row.key}
+            key={slot.key}
             sender={sender}
             data-index={index}
             ref={measureRow}
-            {...rowProps(row.key)}
+            {...rowProps(slot.key)}
             xstyle={rowStyle}
           >
             {row.kind === "assistant" ? (
@@ -725,6 +743,7 @@ export default function ThreadTranscript({
                 isScrolledFromTop && styles.topFadeShown,
               ]}
             />
+            {older && <OlderMessagesState older={older} />}
             <VStack
               ref={viewportRef}
               role="group"

@@ -9,6 +9,12 @@
 
 import type { RemoteThread } from "./messages.ts";
 import { readThread } from "./read.ts";
+import type {
+  RemoteContextUsage,
+  RemoteRateLimit,
+  ThreadTopicEvent,
+  TranscriptItem,
+} from "./transcript.ts";
 
 /** The longest message either side takes, in bytes. A longer one ends the
  * connection. */
@@ -20,15 +26,53 @@ export interface RemoteMethods {
     params: { threadId: string };
     result: { thread: RemoteThread };
   };
+  /** A page of what's saved of any thread, also one that isn't in the list: a
+   * sub-agent's, a side thread. From the end, or before an earlier page's
+   * `before`. While a turn runs it can have what also came as an event, or
+   * lack the last of it; after `done` it has everything. */
+  "threads.history": {
+    /** `limit`: about how many messages. */
+    params: { threadId: string; before?: number; limit?: number };
+    /** `items` are oldest first. No `before`: there's nothing older. */
+    result: { items: TranscriptItem[]; before?: number };
+  };
+  /** What the topic's `usage` and `rate_limit` last said. */
+  "threads.status": {
+    params: { threadId: string };
+    result: { usage?: RemoteContextUsage; rateLimit?: RemoteRateLimit };
+  };
+  /** The threads that belong to one, and aren't in the list themselves. */
+  "threads.related": {
+    params: { threadId: string };
+    result: { subAgents: RemoteSubAgent[]; sideThreads: RemoteSideThread[] };
+  };
+}
+
+export interface RemoteSubAgent {
+  /** Its thread's. */
+  id: string;
+  description: string;
+  state: "running" | "finished" | "failed";
+  model?: string;
+  effort?: string;
+  /** Epoch seconds, as the next. */
+  startedAt: number;
+  finishedAt?: number;
+}
+
+export interface RemoteSideThread {
+  id: string;
+  title?: string;
+  /** Epoch seconds, as the next. */
+  updatedAt: number;
+  /** While a turn runs in it. */
+  runningSince?: number;
 }
 
 export type RemoteMethod = keyof RemoteMethods;
 
-/** `thread:<id>`: that thread. */
+/** `thread:<id>`: that thread, a sub-agent's or a side thread too. */
 export type RemoteTopic = `thread:${string}`;
-
-/** How it's listed changed. */
-export type ThreadTopicEvent = { type: "thread"; thread: RemoteThread };
 
 /** Its events. With more topics: by the topic's name. */
 export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
@@ -73,12 +117,28 @@ export function readRpcError(error: RpcError): RpcError {
   };
 }
 
+const SUB_AGENT_STATES: readonly RemoteSubAgent["state"][] = [
+  "running",
+  "finished",
+  "failed",
+];
+
 const RESULTS: {
   [M in RemoteMethod]: (
     result: RemoteMethods[M]["result"],
   ) => RemoteMethods[M]["result"];
 } = {
   "threads.get": (result) => ({ ...result, thread: readThread(result.thread) }),
+  // What's in one is read where it's shown (`readTranscript`).
+  "threads.history": (result) => ({ ...result, items: [...result.items] }),
+  "threads.status": (result) => ({ ...result }),
+  "threads.related": ({ subAgents = [], sideThreads = [] }) => ({
+    subAgents: subAgents.map((agent) => ({
+      ...agent,
+      state: SUB_AGENT_STATES.includes(agent.state) ? agent.state : "finished",
+    })),
+    sideThreads,
+  }),
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */
@@ -89,14 +149,19 @@ export function readResult<M extends RemoteMethod>(
   return RESULTS[method](result as RemoteMethods[M]["result"]);
 }
 
-/** A topic's event as this app can use it; null for one it doesn't know. */
+/** A topic's event as this app can use it; null for one that isn't any. One it
+ * doesn't know comes as it is, and `readThreadEvent` makes nothing of it. */
 export function readTopicEvent<T extends RemoteTopic>(
   topic: T,
   payload: unknown,
 ): TopicEvent<T> | null {
   const event = payload as ThreadTopicEvent;
-  if (!topic.startsWith("thread:") || event?.type !== "thread") return null;
-  return { ...event, thread: readThread(event.thread) } as TopicEvent<T>;
+  if (!topic.startsWith("thread:") || !event?.type) return null;
+  return (
+    event.type === "thread"
+      ? { ...event, thread: readThread(event.thread) }
+      : event
+  ) as TopicEvent<T>;
 }
 
 /** The feature (`Offer.features`) the desktop has to list for it. */

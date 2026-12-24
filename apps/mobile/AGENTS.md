@@ -11,14 +11,19 @@ context. Paths here are relative to `apps/mobile/`.
 
 ```
 src/              containers only, no markup (Biome, as in apps/desktop):
-                  App (which screen), useScreen (history, for Android's back),
+                  App (which screen), Thread (an open one),
+                  useRelatedThreads (its sub-agents and side threads),
+                  connection (what the screens say of it, sending an answer),
+                  useScreen (history, for Android's back),
                   useAppUpdate (how far behind its newest release the app
                   is: the banner, reminder and block; About)
 src/link/         hostLink (the interface), nativeLink (the plugin),
                   browserLink (the demo in a browser and in the tests),
                   hostClient (asks a computer for something, or follows it),
-                  demoRpc (what the demo answers to that)
-src/host/         remoteHost (one computer's `HostApi`, for
+                  demoRpc (what the demo answers to that), demoThreads
+                  (what's in its threads)
+src/host/         threadHosts (each computer's open threads, for the page),
+                  remoteHost (one computer's `HostApi`, for
                   `@ai-leash/client`), over a RemoteTransport: its request
                   channel (hostClient); fakeTransport for tests
 src-tauri/src/    a window per Android activity, and whether it's a dev build
@@ -110,8 +115,8 @@ releases it; "Releases" in `docs/features/mobile.md` has the versions and the ke
   computer said as it came; core's `read.ts` makes it safe for the screens.
 - A release build is shrunk by R8, a debug build isn't: Kotlin that's only
   reached by reflection needs a `-keep` in the plugin's `consumer-rules.pro`.
-- `demo-host.json` is played by the phone and by `browserLink`. It's made-up
-  data: never real names, paths or addresses.
+- `demo-host.json` is played by the phone and by `browserLink`, and
+  `demoThreads.ts` has its threads' transcripts. It's made-up data: never real names, paths or addresses.
 - The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the
   `[profile.*]`s and `target/` are at the repo's root. So one version of Tauri
   serves this app and `apps/desktop`. The CLI refuses a build whose Tauri

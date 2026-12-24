@@ -55,6 +55,8 @@ export interface Attachment {
   downscaled: boolean;
   // A text file over 1 MB: only its start was kept.
   truncated: boolean;
+  // On another computer than this app: only what it is can be shown.
+  isRemote?: true;
 }
 
 export interface MentionCandidate {
@@ -68,6 +70,9 @@ export interface PersistedToolCall {
   // An ACP call's tool kind and files (`ToolCallEvent`), when it had them.
   kind?: string;
   locations?: string[];
+  // Its result, from a host that says which call each one answers (the
+  // phone's; null while there's none). Otherwise a `tool` message has it.
+  result?: string | null;
 }
 
 export interface PersistedMessage {
@@ -81,6 +86,9 @@ export interface PersistedMessage {
   // from a task's thread or the project thread, or a note (`role: "event"`).
   fromThreadId: string | null;
   attachments: Attachment[];
+  // The threads it mentions, from a host that keeps them apart from the text
+  // (the phone's). Otherwise the text's trailer names them.
+  threads?: string[];
   // Which follow event an older project thread note recorded (#85), shown as
   // a compact row instead of its text — see `FollowNotice`.
   notice: FollowNotice | null;

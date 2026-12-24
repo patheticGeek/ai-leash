@@ -119,7 +119,8 @@ the phone in its **Settings > Connectivity**.
   sub-agent or background terminal of its does, though its own turn is over.
   **Idle** is one that hasn't run since AI Leash was
   started on the computer, or that you stopped.
-  Reading a thread on the phone isn't possible yet.
+- **Shows a thread** as it goes on, when you tap it
+  ([below](#reading-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
@@ -148,6 +149,33 @@ It has the sections, order and names of the computer's
 The projects have the nav panel's names and order: the five you opened last are
 listed, the rest under **More projects**. What you choose and fold is kept on
 the phone, for all your computers, and doesn't change the computer's nav panel.
+
+## Reading a thread
+
+Tap a thread to read it. It looks as on the computer: your messages on the
+right, each finished turn's work folded into one **Worked for** row, tables, code and
+charts in the replies. Code that's too wide scrolls sideways. While a turn runs
+you see it happen, and the view follows the end until you scroll up.
+
+It opens at the end. What's before that loads as you scroll up. Without a
+connection you keep what was loaded, and what you missed is there once it's back.
+
+A **permission request** or **question** of the thread, or of one of its
+sub-agents, is at the bottom until somebody answers it, here or on the computer.
+You can scroll through the thread meanwhile.
+
+**Tools** in the top bar has the thread's **sub-agents** and **side threads**. Tap one
+to read it the same way. A sub-agent's name in the transcript opens it too, and
+so does the name of another thread in the list. While sub-agents run, a line at the bottom says how
+many.
+
+You can't write yet, only read and answer. Images and files in a thread are
+only named: they stay on the computer. A very long message or tool output is cut short, and says
+so.
+
+Every phone that's allowed to connect can read threads, also one on
+**Read**. It takes an encrypted connection and a recent AI Leash on the
+computer; without one, the thread says what to update.
 
 ## Distraction killer
 
@@ -183,7 +211,8 @@ still allows: elsewhere you get a notification. The settings then say so.
 **Try the demo** on the first screen connects to a made-up computer. The
 buttons under **Demo** in the settings have it ask for permission, ask a question,
 finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
-lock the phone or open another app first.
+lock the phone or open another app first. Its threads can be read, and the ones
+that run go on while you look.
 
 ## Releases
 
@@ -230,13 +259,16 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `event` | something happened on a topic the phone follows: its `payload` |
 | computer | `unsubscribed` | the phone can't follow that topic, or missed some of it and has to start over: `error`, as in `response` |
 
-**Requests and topics** are for what a screen needs beyond the list. No screen
-uses them yet. `packages/core/src/remote/rpc.ts` has them all:
+**Requests and topics** are for what a screen needs beyond the list.
+`packages/core/src/remote/rpc.ts` has them all:
 
 | Feature | Method or topic | What it gives |
 |---|---|---|
 | `threads` | `threads.get` `{threadId}` | `{thread}`: a thread as the list has it |
-| `threads` | topic `thread:<id>` | `{type: "thread", thread}` whenever that changes |
+| `threads` | `threads.history` `{threadId, before?, limit?}` | `{items, before?}`: the last page of what's saved of any thread, or the one before an earlier page's `before` |
+| `threads` | `threads.status` `{threadId}` | `{usage?, rateLimit?}`: how full its context is, and the usage limit it waits on |
+| `threads` | `threads.related` `{threadId}` | `{subAgents, sideThreads}`: the threads that belong to it |
+| `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
   doesn't list it, and one that's asked for something it doesn't have answers
@@ -253,6 +285,28 @@ uses them yet. `packages/core/src/remote/rpc.ts` has them all:
   have missed something. It follows nothing while the app isn't in front.
 - The service passes `response`, `event` and `unsubscribed` on to the page
   unread (`Protocol.isForPage`), and keeps nothing of them.
+
+**A thread's transcript** has shapes of its own
+(`packages/core/src/remote/transcript.ts`), not the ones the computer's window gets:
+those change with every version.
+
+- `threads.history` gives `items`, oldest first: `user`, `reply`, `thinking`, `tool`,
+  `note`, `status`, `plan`, `turn_start`, `compaction` and `agent_switch`. Each has the `id` of its
+  message and when it was (`at`). A page is about 100 messages, or half a message's
+  1 MB, and starts where a turn does if that's near. No `before` in the answer:
+  there's nothing older.
+- The topic's events say the same as it happens. `text` and `thinking` are what's
+  added. `tool_output` is all a running call has said so far. `done` comes once
+  the turn is saved. `history_changed` says the thread was cleared or
+  compacted: read it anew.
+- What's too big for one message is cut short on the computer
+  (`crates/core/src/remote/transcript.rs`), with a line that says so.
+- The phone turns them into what the desktop's own transcript is made of
+  (`readTranscript.ts`), so the same code groups and shows it. While a turn runs, a page and the
+  events overlap: the phone plays those the page doesn't have yet on it
+  (`replayEvents`), and reads the last page again at each turn's end.
+- `apps/mobile/src/host/` has the phone's side: `threadHosts.ts` one computer's
+  open threads, over `remoteHost.ts` and `hostClient.ts`.
 
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
@@ -337,4 +391,6 @@ address moves it instead of listing it twice.
 
 - **Refusing unencrypted connections**, on both sides, once no supported version
   needs them.
-- **Reading a thread** on the phone.
+- **Writing in a thread**, and its diff, files, Actions and terminals under **Tools**.
+- **Opening a thread from its notification**: that opens the app on its computer.
+- **Images** in a thread.

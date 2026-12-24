@@ -176,7 +176,7 @@ describe("a subscription", () => {
     ]);
     fake.say(event);
     fake.say(event, "c2");
-    fake.say({ ...event, payload: { type: "danced" } });
+    fake.say({ ...event, payload: "nothing" });
     expect(a.onEvent.mock.calls).toEqual([[{ type: "thread", thread }]]);
     stopA();
     fake.say(event);
@@ -276,10 +276,10 @@ it("asks and follows the demo", async () => {
   expect(onStart).toHaveBeenCalledTimes(1);
   await link.runDemoEvent("permission_answered" as "finished", 0);
   await settled();
-  expect(onEvent).toHaveBeenCalled();
-  expect(onEvent.mock.lastCall?.[0].thread).toEqual(
-    (await get("demo-checkout")).thread,
-  );
+  expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
+    { type: "thread", thread: (await get("demo-checkout")).thread },
+    { type: "done" },
+  ]);
   await link.runDemoEvent("drop", 0);
   await vi.advanceTimersByTimeAsync(2000);
   expect(onStart).toHaveBeenCalledTimes(2);

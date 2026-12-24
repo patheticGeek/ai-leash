@@ -8,6 +8,7 @@
 //! - `server`: the WebSocket.
 //! - `tls`: the certificate it's encrypted with.
 //! - `rpc`: what a phone asks for and follows, and whether it may.
+//! - `transcript`: a thread as a phone reads it.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -23,9 +24,13 @@ mod pairing;
 mod rpc;
 mod server;
 mod tls;
+mod transcript;
 
 pub use ai_leash_protocol::remote::AccessLevel;
-pub use hub::{on_project_opened, on_turn_finished, set_nav_projects, NavProject, PhoneSink};
+pub use hub::{
+    on_history_replaced, on_message_saved, on_project_opened, on_turn_finished, set_nav_projects,
+    NavProject, PhoneSink,
+};
 
 use crate::app_context::AppContext;
 use crate::db;

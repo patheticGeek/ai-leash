@@ -11,6 +11,10 @@
 //!   fields.
 
 use crate::remote::{feature, RemoteThread};
+use crate::transcript::{
+    AgentSwitch, Attachment, Compaction, ContextUsage, Note, PlanChange, RateLimit, ToolCall,
+    TranscriptItem, TurnReport, UserMessage,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -22,6 +26,12 @@ pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 pub mod method {
     /// `ThreadsGetParams` to `ThreadsGetResult`.
     pub const THREADS_GET: &str = "threads.get";
+    /// `ThreadsHistoryParams` to `ThreadsHistoryResult`.
+    pub const THREADS_HISTORY: &str = "threads.history";
+    /// `ThreadsStatusParams` to `ThreadsStatusResult`.
+    pub const THREADS_STATUS: &str = "threads.status";
+    /// `ThreadsRelatedParams` to `ThreadsRelatedResult`.
+    pub const THREADS_RELATED: &str = "threads.related";
 }
 
 /// The feature a method belongs to.
@@ -82,6 +92,108 @@ pub struct ThreadsGetResult {
     pub thread: RemoteThread,
 }
 
+/// A page of what's saved of any thread, also one that isn't in the list: a
+/// sub-agent's, a side thread. `NotFound` for one there isn't.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsHistoryParams {
+    pub thread_id: String,
+    /// `ThreadsHistoryResult::before` of the page after this one. None: the
+    /// thread's end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<i64>,
+    /// About how many messages. A page can have more, to begin where a turn
+    /// does, or fewer, to stay within `MAX_MESSAGE_BYTES`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
+}
+
+/// While a turn runs this can have what also came as an event, or lack the
+/// last of it: everything is in it once `ThreadTopicEvent::Done` has come.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsHistoryResult {
+    /// Oldest first.
+    pub items: Vec<TranscriptItem>,
+    /// For the page before this one. None: there's nothing before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsStatusParams {
+    pub thread_id: String,
+}
+
+/// What `ThreadTopicEvent::Usage` and `RateLimit` last said.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsStatusResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ContextUsage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_limit: Option<RateLimit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsRelatedParams {
+    pub thread_id: String,
+}
+
+/// The threads that belong to one, and aren't in the list themselves.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsRelatedResult {
+    /// The latest started first.
+    #[serde(default)]
+    pub sub_agents: Vec<SubAgent>,
+    #[serde(default)]
+    pub side_threads: Vec<SideThread>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubAgent {
+    /// Its thread's.
+    pub id: String,
+    /// Its task in a few words.
+    pub description: String,
+    pub state: SubAgentState,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// Epoch seconds, as the next.
+    pub started_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubAgentState {
+    Running,
+    Finished,
+    Failed,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SideThread {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Epoch seconds, as the next.
+    pub updated_at: i64,
+    /// While a turn runs in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_since: Option<i64>,
+}
+
 /// Something to follow. Written as text, such as `thread:<id>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Topic {
@@ -105,11 +217,102 @@ impl Topic {
     }
 }
 
+/// What happens in a thread, a sub-agent's too, in order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum ThreadTopicEvent {
     /// How it's listed changed.
-    Thread { thread: RemoteThread },
+    Thread {
+        thread: RemoteThread,
+    },
+    /// Someone wrote in it, and a turn starts.
+    User(UserMessage),
+    /// More of the reply.
+    Text {
+        text: String,
+    },
+    /// More of the thought.
+    Thinking {
+        text: String,
+    },
+    /// What comes next is a reply or a thought of its own.
+    MessageBreak,
+    Status {
+        text: String,
+    },
+    /// With the reply.
+    Attachment {
+        attachment: Attachment,
+    },
+    ToolCall {
+        call: ToolCall,
+    },
+    /// What's there changed.
+    ToolUpdate {
+        call_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arguments: Option<Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        locations: Option<Vec<String>>,
+    },
+    /// All a running call has said so far, or the end of it.
+    ToolOutput {
+        call_id: String,
+        output: String,
+    },
+    ToolResult {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        call_id: Option<String>,
+        result: String,
+    },
+    /// The call started a sub-agent. `thread:<its id>` is a topic too.
+    SubAgentStart {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        call_id: Option<String>,
+        thread_id: String,
+        description: String,
+        prompt: String,
+        #[serde(default)]
+        model: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
+    },
+    Note(Note),
+    Plan(PlanChange),
+    /// The agent started a turn by itself.
+    TurnStart,
+    /// Of the turn that's ending.
+    TurnReport {
+        report: TurnReport,
+    },
+    Compaction(Compaction),
+    /// The latest again: more is known about it.
+    AgentSwitch(AgentSwitch),
+    Usage {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<ContextUsage>,
+    },
+    /// None: it no longer waits.
+    RateLimit {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rate_limit: Option<RateLimit>,
+    },
+    /// The turn ended, and all of it is saved.
+    Done,
+    /// The turn failed.
+    Error {
+        message: String,
+    },
+    /// What was there is gone, or something else: read the history again.
+    HistoryChanged,
     /// A newer computer's.
     #[serde(other)]
     Unknown,

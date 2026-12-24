@@ -1,10 +1,20 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 // Which screen is open lives in the page's history, so Android's back button
 // and gesture work as they do in any webview.
 
 const SCREENS = ["settings", "computers", "connect", "takeover"] as const;
-type Screen = (typeof SCREENS)[number] | null;
+
+/** A thread's. `parentId`: the one it belongs to, for a sub-agent's or a side
+ * thread, which isn't in the list itself. */
+export interface ThreadScreenRef {
+  threadId: string;
+  parentId: string | null;
+  /** With its sheet up. */
+  isToolsOpen: boolean;
+}
+
+type Screen = (typeof SCREENS)[number] | ThreadScreenRef | null;
 
 // Going back to an entry `replaceScreen` made can fire only `popstate`.
 const EVENTS = ["hashchange", "popstate"];
@@ -16,20 +26,38 @@ function subscribe(listener: () => void) {
   };
 }
 
-function read(): Screen {
-  const name = window.location.hash.slice(1);
+function parse(hash: string): Screen {
+  const [name, query] = hash.slice(1).split("?");
+  if (name === "thread") {
+    const params = new URLSearchParams(query);
+    const threadId = params.get("id");
+    if (!threadId) return null;
+    const parentId = params.get("of");
+    return { threadId, parentId, isToolsOpen: params.has("tools") };
+  }
   return SCREENS.find((screen) => screen === name) ?? null;
 }
 
-export const useScreen = (): Screen => useSyncExternalStore(subscribe, read);
-
-export function openScreen(screen: "settings" | "computers") {
-  window.location.hash = screen;
+function write(screen: NonNullable<Screen>): string {
+  if (typeof screen === "string") return `#${screen}`;
+  const params = new URLSearchParams({ id: screen.threadId });
+  if (screen.parentId) params.set("of", screen.parentId);
+  if (screen.isToolsOpen) params.set("tools", "");
+  return `#thread?${params}`;
 }
 
-/** From the Computers sheet, which Back then doesn't return to. */
-export function replaceScreen(screen: "connect") {
-  window.history.replaceState(null, "", `#${screen}`);
+export function useScreen(): Screen {
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash);
+  return useMemo(() => parse(hash), [hash]);
+}
+
+export function openScreen(screen: "settings" | "computers" | ThreadScreenRef) {
+  window.location.hash = write(screen);
+}
+
+/** From a sheet, which Back then doesn't return to. */
+export function replaceScreen(screen: "connect" | ThreadScreenRef) {
+  window.history.replaceState(null, "", write(screen));
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 

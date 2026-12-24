@@ -88,12 +88,12 @@ export interface StaticThread extends Omit<ThreadSource, "status"> {
   recipient?: string;
 }
 
-/** A `ResolveThread` over a fixed list, for stories and the web demo. Make
- * it once, not per render: it's a component. */
-export function staticThreads(
+/** What a `ResolveThread` over a list hands to its children. */
+export function resolveFrom(
   threads: readonly StaticThread[],
-): ComponentType<ResolveThreadProps> {
-  const find = (target: ThreadTarget): StaticThread | undefined => {
+  target: ThreadTarget,
+): ResolvedThread | null {
+  const find = (): StaticThread | undefined => {
     switch (target.kind) {
       case "id":
         return threads.find((t) => t.id === target.id);
@@ -112,17 +112,26 @@ export function staticThreads(
         );
     }
   };
+  const thread = find();
+  if (thread) {
+    return { id: thread.id, source: { ...thread, status: "found" } };
+  }
+  return target.kind === "id"
+    ? { id: target.id, source: { label: "another thread", status: "deleted" } }
+    : null;
+}
+
+/** A `ResolveThread` over a fixed list, for stories and the web demo. Make
+ * it once, not per render: it's a component. */
+export function staticThreads(
+  threads: readonly StaticThread[],
+): ComponentType<ResolveThreadProps> {
   return function StaticThreadResolver({ target, children }) {
-    const thread = find(target);
-    const resolved: ResolvedThread | null = thread
-      ? { id: thread.id, source: { ...thread, status: "found" } }
-      : target.kind === "id"
-        ? {
-            id: target.id,
-            source: { label: "another thread", status: "deleted" },
-          }
-        : null;
-    return createElement(Fragment, null, children(resolved));
+    return createElement(
+      Fragment,
+      null,
+      children(resolveFrom(threads, target)),
+    );
   };
 }
 

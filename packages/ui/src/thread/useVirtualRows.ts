@@ -36,6 +36,8 @@ export interface VirtualRowsOptions {
   estimateSize: (index: number) => number;
   /** The list's gap between rows, in px. */
   gap: number;
+  /** Rows can be put before the first one: what's in view then stays there. */
+  growsAtStart?: boolean;
   /** Called with each row's measured height, by key. */
   onMeasured?: (key: string, size: number) => void;
 }
@@ -84,9 +86,10 @@ function fullOptions(
   viewportRef: RefObject<HTMLElement | null>,
   onChange: () => void,
 ): VirtualizerOptions<HTMLElement, HTMLElement, string> {
-  const { onMeasured, ...rest } = options;
+  const { onMeasured, growsAtStart, ...rest } = options;
   return {
     ...rest,
+    anchorTo: growsAtStart ? "end" : "start",
     getScrollElement: () => viewportRef.current,
     observeElementRect,
     observeElementOffset,

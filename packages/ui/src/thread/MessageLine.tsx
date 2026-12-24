@@ -28,8 +28,13 @@ const styles = stylex.create({
   },
   // The whole line toggles, so it reads as clickable. It takes at most 60%
   // of the transcript's width, on either side; its sender link truncates
-  // inside that (the bubble it opens is not capped).
-  row: { cursor: "pointer", minWidth: 0, maxWidth: "60%" },
+  // inside that (the bubble it opens is not capped). A phone (Android's
+  // compact width) has no room to leave.
+  row: {
+    cursor: "pointer",
+    minWidth: 0,
+    maxWidth: { default: "60%", "@media (max-width: 600px)": "100%" },
+  },
   fixed: { flexShrink: 0 },
 });
 

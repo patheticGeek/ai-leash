@@ -7,7 +7,7 @@ use serde_json::Value;
 /// `thread://{id}/tool_call`: a tool call started. `name` is the title the
 /// row shows: a native tool's name, or an ACP agent's own title for the
 /// call ("Read src/a.rs").
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ToolCallEvent {
@@ -39,7 +39,7 @@ impl ToolCallEvent {
 /// `thread://{id}/tool_call_update`: an ACP agent told us more about a call
 /// it already started (a proper title, its input, where it works). Only
 /// what changed is set.
-#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ToolCallUpdateEvent {
@@ -70,7 +70,7 @@ impl ToolCallUpdateEvent {
 
 /// `thread://{id}/tool_result`: a call finished. A result starting `Error:`
 /// is a failure.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ToolResultEvent {
@@ -81,7 +81,7 @@ pub struct ToolResultEvent {
 /// `thread://{id}/tool_output`: what a call still running has output so
 /// far, whole each time (an ACP agent's streamed tool content). Not
 /// stored: its `tool_result` replaces it.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ToolOutputEvent {
@@ -105,7 +105,7 @@ impl ToolResultEvent {
 /// replaces the entry (a summary that came after the compaction finished);
 /// `null` for the native `/compact`. A `compaction` transcript row holds
 /// the summary as its content (empty when there is none).
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CompactionEvent {

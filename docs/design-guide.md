@@ -483,6 +483,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   roomier choices, show no key hints, and their buttons wait the same moment
   before they take a tap: the prompt can come up over another app, under a
   finger already on its way down.
+- In the phone's thread (`ThreadScreen`) they take the message box's place too, at
+  most 65% of the screen, so that some of the thread stays above them.
 - A prompt about something too big for the composer's place (a plan-mode
   proposal) shows the thing in a side-panel tab (the **Plan** tab) with the
   same `PromptCard` at the tab's bottom, and leaves the message box alone.

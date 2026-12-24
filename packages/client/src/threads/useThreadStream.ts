@@ -47,6 +47,9 @@ export function useThreadStream(
     reloadHistory: () => {
       if (threadId) streams.reloadHistory(threadId);
     },
+    loadOlder: () => {
+      if (threadId) streams.loadOlder(threadId);
+    },
     clearAcpRestoreFailed: () => {
       if (threadId) streams.clearAcpRestoreFailed(threadId);
     },

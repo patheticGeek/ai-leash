@@ -15,7 +15,9 @@ export const host: HostApi = {
     list: () => api.listThreads(),
     listProjects: () => api.listProjects(),
     get: (threadId) => api.getThread(threadId),
-    loadHistory: (threadId) => api.loadThreadHistory(threadId),
+    loadHistory: async (threadId) => ({
+      messages: await api.loadThreadHistory(threadId),
+    }),
     getContextUsage: (threadId) => api.getContextUsage(threadId),
     getRateLimitResume: (threadId) => api.getRateLimitResume(threadId),
     // One Tauri listener per type: each is an event of its own.

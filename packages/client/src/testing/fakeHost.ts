@@ -16,6 +16,8 @@ export interface FakeHostData {
   history: Record<string, PersistedMessage[]>;
   usage: Record<string, ContextUsagePayload>;
   rateLimits: Record<string, RateLimitResume>;
+  /** Messages in a page of `history`; all of them when left out. */
+  pageSize?: number;
 }
 
 export interface FakeHost extends HostApi {
@@ -24,6 +26,8 @@ export interface FakeHost extends HostApi {
   emit: (threadId: string, event: ThreadEvent) => void;
   /** As after a lost connection: every listener may have missed something. */
   miss: () => void;
+  /** As when the thread was cleared: its listeners start over. */
+  replace: (threadId: string) => void;
   /** How many listen to a thread. */
   listeners: (threadId: string) => number;
 }
@@ -49,7 +53,13 @@ export function createFakeHost(
       list: async () => all.threads,
       listProjects: async () => all.projects,
       get: async (id) => all.threads.find((t) => t.id === id) ?? null,
-      loadHistory: async (id) => all.history[id] ?? [],
+      loadHistory: async (id, before = Number.POSITIVE_INFINITY) => {
+        const { history, pageSize = Number.POSITIVE_INFINITY } = all;
+        const older = (history[id] ?? []).filter((m) => m.id < before);
+        const messages = older.slice(-pageSize);
+        const hasMore = messages.length < older.length;
+        return { messages, ...(hasMore ? { before: messages[0].id } : {}) };
+      },
       getContextUsage: async (id) => all.usage[id] ?? null,
       getRateLimitResume: async (id) => all.rateLimits[id] ?? null,
       subscribe: (id, listener) => {
@@ -71,6 +81,9 @@ export function createFakeHost(
       for (const set of listening.values()) {
         for (const listener of set) listener.onMissed?.();
       }
+    },
+    replace: (id) => {
+      for (const listener of listening.get(id) ?? []) listener.onReplaced?.();
     },
     listeners: (id) => listening.get(id)?.size ?? 0,
   };

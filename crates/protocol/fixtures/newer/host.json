@@ -156,5 +156,144 @@
       "code": "out_of_tea",
       "message": "Put the kettle on"
     }
+  },
+  {
+    "type": "response",
+    "id": "q3",
+    "result": {
+      "items": [
+        {
+          "type": "hologram",
+          "id": 1,
+          "at": 1700000000,
+          "beams": 3
+        },
+        {
+          "type": "user",
+          "id": 2,
+          "at": 1700000001,
+          "text": "Look at this",
+          "mood": "good",
+          "attachments": [
+            {
+              "id": "a1",
+              "kind": "hologram",
+              "name": "cube",
+              "mime": "model/cube",
+              "size": 3,
+              "depth": 4
+            }
+          ]
+        },
+        {
+          "type": "tool",
+          "id": 3,
+          "at": 1700000002,
+          "call": {
+            "callId": "c1",
+            "name": "dance",
+            "arguments": {},
+            "steps": 3
+          },
+          "result": "Danced",
+          "applause": 9
+        },
+        {
+          "type": "plan",
+          "id": 4,
+          "at": 1700000003,
+          "planId": "p1",
+          "plan": {
+            "kind": "mindmap",
+            "nodes": []
+          }
+        },
+        {
+          "type": "plan",
+          "id": 5,
+          "at": 1700000004,
+          "planId": "p2",
+          "plan": {
+            "kind": "items",
+            "items": [
+              {
+                "text": "Dance",
+                "status": "postponed",
+                "until": 5
+              }
+            ],
+            "color": "red"
+          }
+        },
+        {
+          "type": "plan",
+          "id": 6,
+          "at": 1700000005,
+          "planId": "p3",
+          "plan": {
+            "kind": "text",
+            "text": "Dance",
+            "approval": "half"
+          }
+        },
+        {
+          "type": "agent_switch",
+          "id": 7,
+          "at": 1700000006,
+          "from": {
+            "agent": "Claude Code"
+          },
+          "to": {
+            "agent": "Codex",
+            "mood": "good"
+          },
+          "handoff": "telepathy"
+        }
+      ],
+      "before": 1,
+      "after": 9
+    }
+  },
+  {
+    "type": "response",
+    "id": "q6",
+    "result": {
+      "subAgents": [
+        {
+          "id": "s1",
+          "description": "Dance",
+          "state": "dancing",
+          "startedAt": 1700000000,
+          "mood": "good"
+        }
+      ],
+      "twins": []
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "plan",
+      "planId": "p1",
+      "plan": {
+        "kind": "mindmap",
+        "nodes": []
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "agent_switch",
+      "from": {
+        "agent": "Claude Code"
+      },
+      "to": {
+        "agent": "Codex"
+      },
+      "handoff": "telepathy"
+    }
   }
 ]

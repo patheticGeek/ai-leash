@@ -1,3 +1,4 @@
+import type { HistoryPage } from "@ai-leash/core/host";
 import type { PersistedMessage } from "@ai-leash/core/types";
 import { expect, it, vi } from "vitest";
 import { createFakeHost } from "../testing";
@@ -34,11 +35,13 @@ const texts = (streams: Streams, id = "a") =>
 /** A read that waits for `answer`, for each call. */
 function heldReads() {
   const reads: {
-    answer: (messages: PersistedMessage[]) => void;
+    answer: (messages: PersistedMessage[], before?: number) => void;
     fail: (why: string) => void;
   }[] = [];
   const loadHistory = () =>
-    new Promise<PersistedMessage[]>((answer, fail) => {
+    new Promise<HistoryPage>((resolve, fail) => {
+      const answer = (messages: PersistedMessage[], before?: number) =>
+        resolve({ messages, before });
       reads.push({ answer, fail });
     });
   return { reads, loadHistory };
@@ -201,6 +204,7 @@ it("keeps live events still waiting for their frame below a late transcript", as
   });
   const release = streams.retain("a", { start: true });
   host.emit("a", { type: "chunk", payload: "Looking" });
+  await vi.waitFor(() => expect(reads).toHaveLength(1));
   reads[0].answer([ASKED]);
   await settle();
   expect(texts(streams)).toEqual(["Fix it", "Looking"]);
@@ -257,6 +261,7 @@ it("takes the newest of the reads under way, whichever ends first", async () => 
     keepsLateHistory: true,
   });
   const release = streams.retain("a", { start: true });
+  await vi.waitFor(() => expect(reads).toHaveLength(1));
   host.miss();
   host.miss();
   reads[2].answer([ASKED, REPLIED, FIXED]);
@@ -266,5 +271,139 @@ it("takes the newest of the reads under way, whichever ends first", async () => 
   reads[0].answer([ASKED]);
   await settle();
   expect(texts(streams)).toEqual(["Fix it", "Looking", "Fixed"]);
+  release();
+});
+
+// A host over the network, a page at a time.
+const remote: ThreadStreamsOptions = { ...idle, keepsLateHistory: true };
+const thread = (length: number) =>
+  Array.from({ length }, (_, n) =>
+    message(n + 1, n % 2 ? "assistant" : "user", `${n + 1}`),
+  );
+
+it("puts older pages before what's there, until there are no more", async () => {
+  const history = thread(5);
+  const host = createFakeHost({ history: { a: history }, pageSize: 2 });
+  const streams = createThreadStreams(host, remote);
+  const release = streams.retain("a", { start: true });
+  await settle();
+  expect(texts(streams)).toEqual(["4", "5"]);
+  expect(streams.getState("a")).toMatchObject({
+    hasOlder: true,
+    olderCount: 0,
+  });
+
+  streams.loadOlder("a");
+  // Once at a time.
+  streams.loadOlder("a");
+  expect(streams.getState("a").isLoadingOlder).toBe(true);
+  host.emit("a", { type: "status", payload: "meanwhile" });
+  await settle();
+  expect(texts(streams)).toEqual(["2", "3", "4", "5", "status"]);
+  expect(streams.getState("a")).toMatchObject({
+    hasOlder: true,
+    olderCount: 2,
+    isLoadingOlder: false,
+  });
+
+  // The end is read again, and what's older stays where it is.
+  history.push(message(6, "assistant", "6"));
+  host.emit("a", { type: "done", payload: null });
+  await settle();
+  expect(texts(streams)).toEqual(["2", "3", "4", "5", "6"]);
+  expect(streams.getState("a").olderCount).toBe(2);
+  streams.loadOlder("a");
+  await settle();
+  expect(texts(streams)).toEqual(["1", "2", "3", "4", "5", "6"]);
+  expect(streams.getState("a")).toMatchObject({
+    hasOlder: false,
+    olderCount: 3,
+  });
+  streams.loadOlder("a");
+  expect(streams.getState("a").isLoadingOlder).toBe(false);
+
+  // More came than a page holds: with a hole before it, it's shown alone.
+  history.push(...thread(10).slice(6));
+  host.miss();
+  await settle();
+  expect(texts(streams)).toEqual(["9", "10"]);
+  expect(streams.getState("a")).toMatchObject({
+    hasOlder: true,
+    olderCount: 0,
+  });
+  release();
+});
+
+it("says why an older page couldn't be read, and tries again", async () => {
+  const { reads, loadHistory } = heldReads();
+  const host = createFakeHost({}, { loadHistory });
+  const streams = createThreadStreams(host, remote);
+  const release = streams.retain("a", { start: true });
+  await vi.waitFor(() => expect(reads).toHaveLength(1));
+  reads[0].answer([REPLIED], 2);
+  await settle();
+  streams.loadOlder("a");
+  reads[1].fail("no connection");
+  await settle();
+  expect(streams.getState("a").olderError).toBe("no connection");
+  streams.loadOlder("a");
+  expect(streams.getState("a").olderError).toBeNull();
+  reads[2].answer([ASKED]);
+  await settle();
+  expect(texts(streams)).toEqual(["Fix it", "Looking"]);
+  release();
+});
+
+it("plays what came during a read on it, once", async () => {
+  const { reads, loadHistory } = heldReads();
+  const host = createFakeHost({}, { loadHistory });
+  const streams = createThreadStreams(host, remote);
+  const release = streams.retain("a", { start: true });
+  await vi.waitFor(() => expect(reads).toHaveLength(1));
+  for (const payload of ["Loo", "king", " around"])
+    host.emit("a", { type: "chunk", payload });
+  reads[0].answer([ASKED, REPLIED]);
+  await settle();
+  expect(texts(streams)).toEqual(["Fix it", "Looking around"]);
+  host.emit("a", { type: "chunk", payload: "." });
+  await settle();
+  expect(texts(streams)).toEqual(["Fix it", "Looking around."]);
+  release();
+});
+
+it("starts over with a thread that was cleared", async () => {
+  const host = createFakeHost({ history: { a: thread(4) }, pageSize: 2 });
+  const streams = createThreadStreams(host, remote);
+  const release = streams.retain("a", { start: true });
+  await settle();
+  streams.loadOlder("a");
+  await settle();
+  host.data.history.a = [];
+  host.replace("a");
+  await settle();
+  expect(streams.getState("a")).toMatchObject({
+    entries: [],
+    historyLoaded: true,
+    hasOlder: false,
+    olderCount: 0,
+  });
+  release();
+});
+
+it("says why a thread it can't follow can't be read", async () => {
+  const host = createFakeHost(
+    {},
+    {
+      loadHistory: () => Promise.reject(new Error("Update the computer.")),
+      subscribe: () => ({
+        ready: Promise.reject(new Error("Update the computer.")),
+        close: () => {},
+      }),
+    },
+  );
+  const streams = createThreadStreams(host, remote);
+  const release = streams.retain("a", { start: true });
+  await settle();
+  expect(streams.getState("a").historyError).toBe("Update the computer.");
   release();
 });

@@ -247,7 +247,6 @@ pub fn with_ids_only(message: &str, refs: &[ThreadMention]) -> String {
 }
 
 /// The ids a stored message's trailer names; empty without one.
-#[cfg(test)]
 pub fn ids(content: &str) -> Vec<String> {
     let Some((at, open)) = std::iter::once(THREAD_MENTIONS_OPEN)
         .chain(LEGACY_THREAD_MENTIONS_OPENS)

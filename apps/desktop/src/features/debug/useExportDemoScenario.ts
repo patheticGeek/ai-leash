@@ -62,7 +62,7 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
           ...(backend ? { agent: backend.label } : {}),
           ...(thread.model ? { model: thread.model } : {}),
         };
-        const messages = await host.threads.loadHistory(thread.id);
+        const { messages } = await host.threads.loadHistory(thread.id);
         let scenario = scenarioFromMessages(messages, meta);
         if (scrub) {
           scenario = scrubScenario(scenario, {

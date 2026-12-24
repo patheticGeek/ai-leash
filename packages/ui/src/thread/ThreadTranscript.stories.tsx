@@ -7,6 +7,7 @@ import {
 } from "@ai-leash/core/transcript";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import {
@@ -22,7 +23,9 @@ import {
   TASK_THREAD,
   thread,
 } from "./storyFixtures";
-import ThreadTranscript from "./ThreadTranscript";
+import ThreadTranscript, {
+  type ThreadTranscriptProps,
+} from "./ThreadTranscript";
 
 const openPath = fn();
 const host = createStaticUiHost({
@@ -454,6 +457,47 @@ export const LongTranscript: Story = {
     await userEvent.keyboard("{ArrowDown}");
     await expect(focused(canvasElement)).toBe(rows()[1]);
     await expect(tabStops(canvasElement)).toEqual([rows()[1]]);
+  },
+};
+
+// Older pages come in above by themselves, and what was opened stays open.
+function Paged(props: ThreadTranscriptProps) {
+  const [pages, setPages] = useState(1);
+  const [isFailing, setIsFailing] = useState(true);
+  return (
+    <ThreadTranscript
+      {...props}
+      entries={Array.from({ length: pages }, () => thread).flat()}
+      older={{
+        count: (pages - 1) * thread.length,
+        hasMore: pages < 4,
+        isLoading: false,
+        error: pages === 3 && isFailing ? "Not connected to laptop." : null,
+        onLoad: () => {
+          if (pages === 3) setIsFailing(false);
+          setPages(pages + 1);
+        },
+      }}
+    />
+  );
+}
+
+export const OlderPages: Story = {
+  render: (args) => <Paged {...args} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const keys = () =>
+      [
+        ...canvasElement.querySelectorAll<HTMLElement>("[data-transcript-row]"),
+      ].map((row) => Number(row.dataset.transcriptRow));
+    // The first two come without asking; the third failed.
+    const retry = await canvas.findByRole("button", {
+      name: /Couldn't load earlier messages/,
+    });
+    const last = Math.max(...keys());
+    await expect(last).toBeLessThan(thread.length);
+    await userEvent.click(retry);
+    await waitFor(() => expect(retry).not.toBeInTheDocument());
+    await expect(Math.max(...keys())).toBe(last);
   },
 };
 

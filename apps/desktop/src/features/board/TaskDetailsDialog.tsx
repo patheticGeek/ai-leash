@@ -19,9 +19,9 @@ function useLastReply(threadId: string | null, isWorking: boolean) {
   const query = useQuery({
     queryKey: qk.taskLastReply(threadId ?? ""),
     queryFn: async () => {
-      const history = await host.threads.loadHistory(threadId ?? "");
-      for (let i = history.length - 1; i >= 0; i--) {
-        const m = history[i];
+      const { messages } = await host.threads.loadHistory(threadId ?? "");
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i];
         if (m.role === "assistant" && m.content.trim()) return m;
       }
       return null;

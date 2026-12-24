@@ -81,8 +81,11 @@ export interface ThreadEventPayloads {
   error: string;
   rate_limit: RateLimitResume | null;
   // A prompt the backend sent on the user's behalf: the rate-limit
-  // auto-resume (just its text) or a queued message (with its files).
-  user_message: string | { content: string; attachments: Attachment[] };
+  // auto-resume (just its text) or a queued message (with its files). Every
+  // message the user sends, on the phone, with the threads it mentions.
+  user_message:
+    | string
+    | { content: string; attachments: Attachment[]; threads?: string[] };
   // Another thread's message to this one (`board::messaging`).
   agent_message: { from: string; content: string };
   // A note another thread left without starting a turn here.
@@ -336,9 +339,9 @@ function reduceEntries(
       return attachTurnReport(prev, event.payload);
     case "user_message": {
       const p = event.payload;
-      const { content, attachments = [] } =
-        typeof p === "string" ? { content: p, attachments: [] } : p;
-      return [...prev, userEntry(content, now, attachments)];
+      if (typeof p === "string") return [...prev, userEntry(p, now)];
+      const entry = userEntry(p.content, now, p.attachments);
+      return [...prev, p.threads ? { ...entry, threads: p.threads } : entry];
     }
     case "agent_message":
       return [

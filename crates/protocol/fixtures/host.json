@@ -223,6 +223,298 @@
     }
   },
   {
+    "type": "response",
+    "id": "q3",
+    "result": {
+      "items": [
+        {
+          "type": "user",
+          "id": 1,
+          "at": 1700000001,
+          "text": "Fix the login form",
+          "attachments": [
+            {
+              "id": "a1",
+              "kind": "image",
+              "name": "login.png",
+              "mime": "image/png",
+              "size": 48213,
+              "width": 1280,
+              "height": 800
+            },
+            {
+              "id": "a2",
+              "kind": "text",
+              "name": "notes.md",
+              "mime": "text/markdown",
+              "size": 812
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "name": "dump.bin",
+              "mime": "application/octet-stream",
+              "size": 9000000
+            }
+          ],
+          "threads": [
+            "t2"
+          ],
+          "report": {
+            "costs": [
+              {
+                "amount": 0.42,
+                "unit": "USD"
+              },
+              {
+                "amount": 1.0,
+                "unit": "premium_requests"
+              }
+            ],
+            "permissionDenials": 1,
+            "compactions": 1,
+            "model": {
+              "id": "claude-sonnet-5.5",
+              "name": "Claude Sonnet 5.5",
+              "provider": "Anthropic",
+              "agent": "Claude Code",
+              "effort": "high",
+              "pickedEffort": "high",
+              "auto": true
+            }
+          }
+        },
+        {
+          "type": "thinking",
+          "id": 2,
+          "at": 1700000002,
+          "text": "Where is it?"
+        },
+        {
+          "type": "reply",
+          "id": 3,
+          "at": 1700000003,
+          "text": "I'll look at **login.tsx**.",
+          "attachments": [
+            {
+              "id": "a1",
+              "kind": "image",
+              "name": "login.png",
+              "mime": "image/png",
+              "size": 48213,
+              "width": 1280,
+              "height": 800
+            }
+          ]
+        },
+        {
+          "type": "tool",
+          "id": 4,
+          "at": 1700000004,
+          "call": {
+            "callId": "c1",
+            "name": "Read src/login.tsx",
+            "arguments": {
+              "path": "src/login.tsx"
+            },
+            "kind": "read",
+            "locations": [
+              "/code/studio/src/login.tsx"
+            ]
+          },
+          "result": "export function Login() {}"
+        },
+        {
+          "type": "tool",
+          "id": 5,
+          "at": 1700000005,
+          "call": {
+            "name": "run_command",
+            "arguments": null
+          }
+        },
+        {
+          "type": "status",
+          "id": 6,
+          "at": 1700000006,
+          "text": "Compacting the context"
+        },
+        {
+          "type": "plan",
+          "id": 7,
+          "at": 1700000007,
+          "planId": "todos",
+          "plan": {
+            "kind": "items",
+            "items": [
+              {
+                "text": "Find it",
+                "status": "completed"
+              },
+              {
+                "text": "Fix it",
+                "status": "in_progress"
+              },
+              {
+                "text": "Test it",
+                "status": "pending"
+              },
+              {
+                "text": "Ship it",
+                "status": "cancelled"
+              }
+            ]
+          }
+        },
+        {
+          "type": "plan",
+          "id": 8,
+          "at": 1700000008,
+          "planId": "p1",
+          "plan": {
+            "kind": "text",
+            "text": "# Fix it",
+            "approval": "pending"
+          }
+        },
+        {
+          "type": "compaction",
+          "id": 9,
+          "at": 1700000009,
+          "compactionId": "k1",
+          "summary": "The login form was fixed."
+        },
+        {
+          "type": "compaction",
+          "id": 10,
+          "at": 1700000010
+        },
+        {
+          "type": "agent_switch",
+          "id": 11,
+          "at": 1700000011,
+          "from": {
+            "agent": "Claude Code",
+            "model": "Opus"
+          },
+          "to": {
+            "agent": "GitHub Copilot"
+          },
+          "handoff": "handed_off",
+          "note": "Fix the login form."
+        },
+        {
+          "type": "note",
+          "id": 12,
+          "at": 1700000012,
+          "text": "The tests are done",
+          "fromThreadId": "t2"
+        },
+        {
+          "type": "note",
+          "id": 13,
+          "at": 1700000013,
+          "text": "Taken over"
+        },
+        {
+          "type": "turn_start",
+          "id": 14,
+          "at": 1700000014,
+          "report": {
+            "compactions": 0
+          }
+        },
+        {
+          "type": "turn_start",
+          "id": 15,
+          "at": 1700000015
+        },
+        {
+          "type": "user",
+          "id": 16,
+          "at": 1700000016,
+          "text": "Go on",
+          "fromThreadId": "t2"
+        },
+        {
+          "type": "reply",
+          "id": 17,
+          "at": 1700000017,
+          "text": "Fixed.",
+          "turnSeconds": 74
+        }
+      ],
+      "before": 1
+    }
+  },
+  {
+    "type": "response",
+    "id": "q4",
+    "result": {
+      "items": []
+    }
+  },
+  {
+    "type": "response",
+    "id": "q5",
+    "result": {
+      "usage": {
+        "promptTokens": 42000,
+        "completionTokens": 900,
+        "contextLength": 200000
+      },
+      "rateLimit": {
+        "message": "You've hit your 5-hour limit",
+        "resetsAt": 1700003600,
+        "resumes": true
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "q6",
+    "result": {
+      "subAgents": [
+        {
+          "id": "s1",
+          "description": "Look around",
+          "state": "running",
+          "model": "claude-opus-5",
+          "effort": "high",
+          "startedAt": 1700000000
+        },
+        {
+          "id": "s2",
+          "description": "Write tests",
+          "state": "finished",
+          "model": "gpt-5.5",
+          "startedAt": 1700000000,
+          "finishedAt": 1700000060
+        },
+        {
+          "id": "s3",
+          "description": "Update the docs",
+          "state": "failed",
+          "model": "",
+          "startedAt": 1700000000,
+          "finishedAt": 1700000060
+        }
+      ],
+      "sideThreads": [
+        {
+          "id": "x1",
+          "title": "What does this do?",
+          "updatedAt": 1700000000,
+          "runningSince": 1700000000
+        },
+        {
+          "id": "x2",
+          "updatedAt": 1700000000
+        }
+      ]
+    }
+  },
+  {
     "type": "event",
     "topic": "thread:t1",
     "payload": {
@@ -239,6 +531,455 @@
         "updatedAt": 1700000000,
         "isBoard": true
       }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "user",
+      "text": "Fix the login form",
+      "attachments": [
+        {
+          "id": "a1",
+          "kind": "image",
+          "name": "login.png",
+          "mime": "image/png",
+          "size": 48213,
+          "width": 1280,
+          "height": 800
+        }
+      ],
+      "threads": [
+        "t2"
+      ]
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "user",
+      "text": "Go on",
+      "fromThreadId": "t2"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "text",
+      "text": "I'll look"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "thinking",
+      "text": "Where is it?"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "message_break"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "status",
+      "text": "Compacting the context"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "attachment",
+      "attachment": {
+        "id": "a1",
+        "kind": "image",
+        "name": "login.png",
+        "mime": "image/png",
+        "size": 48213,
+        "width": 1280,
+        "height": 800
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "tool_call",
+      "call": {
+        "callId": "c1",
+        "name": "Read src/login.tsx",
+        "arguments": {
+          "path": "src/login.tsx"
+        },
+        "kind": "read",
+        "locations": [
+          "/code/studio/src/login.tsx"
+        ]
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "tool_call",
+      "call": {
+        "name": "run_command",
+        "arguments": null
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "tool_update",
+      "callId": "c1",
+      "name": "Read login.tsx",
+      "arguments": {
+        "path": "login.tsx"
+      },
+      "kind": "read",
+      "locations": [
+        "/code/studio/login.tsx"
+      ]
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "tool_update",
+      "callId": "c1"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "tool_output",
+      "callId": "c1",
+      "output": "exp"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "tool_result",
+      "callId": "c1",
+      "result": "export function Login() {}"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "tool_result",
+      "result": "Error: no such file"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "sub_agent_start",
+      "callId": "c2",
+      "threadId": "s1",
+      "description": "Look around",
+      "prompt": "Look around in src",
+      "model": "claude-opus-5",
+      "effort": "high"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "note",
+      "text": "The tests are done",
+      "fromThreadId": "t2"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "plan",
+      "planId": "todos",
+      "plan": {
+        "kind": "items",
+        "items": [
+          {
+            "text": "Find it",
+            "status": "completed"
+          },
+          {
+            "text": "Fix it",
+            "status": "in_progress"
+          },
+          {
+            "text": "Test it",
+            "status": "pending"
+          },
+          {
+            "text": "Ship it",
+            "status": "cancelled"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "plan",
+      "planId": "p1",
+      "plan": {
+        "kind": "text",
+        "text": "# Fix it",
+        "approval": "pending"
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "plan",
+      "planId": "p1",
+      "plan": {
+        "kind": "text",
+        "text": "# Fix it",
+        "approval": "approved"
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "plan",
+      "planId": "p1",
+      "plan": {
+        "kind": "text",
+        "text": "# Fix it",
+        "approval": "rejected"
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "plan",
+      "planId": "p2",
+      "plan": {
+        "kind": "text",
+        "text": "# Fix it"
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "plan",
+      "planId": "p2"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "turn_start"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "turn_report",
+      "report": {
+        "costs": [
+          {
+            "amount": 0.42,
+            "unit": "USD"
+          },
+          {
+            "amount": 1.0,
+            "unit": "premium_requests"
+          }
+        ],
+        "permissionDenials": 1,
+        "compactions": 1,
+        "model": {
+          "id": "claude-sonnet-5.5",
+          "name": "Claude Sonnet 5.5",
+          "provider": "Anthropic",
+          "agent": "Claude Code",
+          "effort": "high",
+          "pickedEffort": "high",
+          "auto": true
+        }
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "compaction",
+      "compactionId": "k1",
+      "summary": "The login form was fixed."
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "agent_switch",
+      "from": {
+        "agent": "Claude Code",
+        "model": "Opus"
+      },
+      "to": {
+        "agent": "GitHub Copilot"
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "agent_switch",
+      "from": {
+        "agent": "Claude Code",
+        "model": "Opus"
+      },
+      "to": {
+        "agent": "GitHub Copilot"
+      },
+      "handoff": "seeded"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "agent_switch",
+      "from": {
+        "agent": "Claude Code",
+        "model": "Opus"
+      },
+      "to": {
+        "agent": "GitHub Copilot"
+      },
+      "handoff": "generating"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "agent_switch",
+      "from": {
+        "agent": "Claude Code",
+        "model": "Opus"
+      },
+      "to": {
+        "agent": "GitHub Copilot"
+      },
+      "handoff": "handed_off",
+      "note": "Fix the login form."
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "agent_switch",
+      "from": {
+        "agent": "Claude Code",
+        "model": "Opus"
+      },
+      "to": {
+        "agent": "GitHub Copilot"
+      },
+      "handoff": "failed",
+      "error": "Out of tokens"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "usage",
+      "usage": {
+        "promptTokens": 42000,
+        "completionTokens": 900,
+        "contextLength": 200000
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "usage"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "rate_limit",
+      "rateLimit": {
+        "message": "You've hit your 5-hour limit",
+        "resetsAt": 1700003600,
+        "resumes": true
+      }
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "rate_limit"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "done"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "error",
+      "message": "No connection"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "history_changed"
     }
   },
   {

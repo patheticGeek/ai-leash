@@ -38,7 +38,7 @@ export function prefetchThreadHistory(
 ): Promise<PersistedMessage[]> {
   return queryClient.fetchQuery({
     queryKey: qk.threadHistory(threadId),
-    queryFn: () => host.threads.loadHistory(threadId),
+    queryFn: async () => (await host.threads.loadHistory(threadId)).messages,
     staleTime: maxAgeMs,
   });
 }

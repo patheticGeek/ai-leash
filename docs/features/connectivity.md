@@ -75,17 +75,22 @@ You choose that for each phone, under **Paired devices**:
 
 | Access | The phone can |
 |---|---|
-| **Read** | see the projects and threads in the nav panel (their titles, state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions that wait, with the command or file they're about, and answer those. Nothing else: it can't start a turn, read a thread or change a setting |
-| **Read & write** | also read threads, send messages, start agents and tasks, see diffs and files, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
+| **Read** | see the projects and threads in the nav panel (their titles, state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions that wait, with the command or file they're about, and answer those. It can also read every thread, as it goes on, with its tool calls and what they gave, and its sub-agents and side threads. Nothing else: it can't write in a thread, start a turn or change a setting |
+| **Read & write** | also send messages, start agents and tasks, see diffs and files, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
 
 The phone app has no screens yet for what **Read & write** adds, so for now the choice
 makes no difference on the phone.
+
+**Send to phones** is about what a phone is told by itself. A thread it opens
+shows everything in it, also with **Questions and permission requests** off: only
+answering isn't possible then.
 
 Anyone holding the phone can do what it can. With **Read & write** that's running
 any command on this computer, so give it only to a phone you trust that far.
 
 This computer checks every request, whatever the phone's app thinks it may do. Over
-an unencrypted connection (below) a phone never gets more than **Read**.
+an unencrypted connection (below) a phone only gets the list and answers
+prompts: it can't read threads.
 
 An answer from the phone counts exactly like one in the window. Whichever
 comes first is used, and the request disappears from the other.
@@ -107,6 +112,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 | `server.rs` | the WebSocket at `wss://<address>/remote` |
 | `tls.rs` | the certificate |
 | `rpc.rs` | what a phone asks for and follows, and whether it may |
+| `transcript.rs` | a thread's messages and events as a phone gets them, a page at a time |
 | `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |
 
@@ -123,6 +129,11 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   `sub_agent://lifecycle`, `bg-terminal://changed`.
   `notifications.rs` tells it when a turn ends. What a phone sees of a thread
   is compared with what it was last told, so it only hears of changes.
+- **A thread's own events** (`thread://<id>/…`) go to the phones that follow it, as
+  `transcript.rs` makes them, and aren't looked at when none does. Two things the window
+  knows by itself are told apart from them: a message was written
+  (`on_message_saved`), and the thread was cleared or compacted
+  (`on_history_replaced`).
 - **What's switched off is left out in `hub.rs`**, the only place that sends. With
   prompts off, a thread that waits has `waitingFor` instead. Switching prompts on or
   off sends every phone a new snapshot, so one that waits right then appears or goes.

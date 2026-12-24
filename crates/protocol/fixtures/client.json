@@ -56,6 +56,40 @@
     }
   },
   {
+    "type": "request",
+    "id": "q3",
+    "method": "threads.history",
+    "params": {
+      "threadId": "t1",
+      "before": 18,
+      "limit": 100
+    }
+  },
+  {
+    "type": "request",
+    "id": "q4",
+    "method": "threads.history",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "q5",
+    "method": "threads.status",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "q6",
+    "method": "threads.related",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
     "type": "subscribe",
     "topic": "thread:t1"
   },

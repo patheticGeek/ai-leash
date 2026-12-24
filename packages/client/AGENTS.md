@@ -48,6 +48,9 @@ pnpm --filter @ai-leash/client check:compiler
 - **A host can be far away.** Calls are slow, fail, and events get lost with
   the connection: `ThreadListener.onMissed` says so, and whatever follows
   events has to read again what they would have changed.
+- **It can give a transcript a page at a time** (`HistoryPage.before`):
+  `loadOlder` puts the page before in front, and `olderCount` says how many
+  entries that were, for views that know an entry by its index.
 
 ## Adding to the HostApi
 

@@ -43,7 +43,8 @@ src/transcript/   a thread's transcript as data: the event/message reducer
                   current plans (threadPlans), turn and activity grouping
                   (entryGrouping), an agent's question with its answer, read
                   back from the saved call (questions), PanelEntry, usage
-                  figures
+                  figures; events played on a transcript that was saved
+                  meanwhile (replay)
 src/text/         mentions and `@thread:` tokens, quotes, slash commands, the
                   ```ui rich-reply spec (uiSpec), task labels, formatting,
                   emoji shortcodes, web addresses, fuzzy matching
@@ -58,7 +59,9 @@ src/workspace/    what the side panel, Settings and the bars show, as data:
                   (threadActivity); the phone's list uses both
 src/remote/       how the phone app talks to a desktop: the messages, the state
                   they add up to (applyHostMessage), what the phone can ask for
-                  and follow (rpc), the address the user types
+                  and follow (rpc), a thread's transcript as the desktop
+                  sends it (transcript) and as this app's own shapes
+                  (readTranscript), the address the user types
 src/host/         the HostApi: what an app asks of the AI Leash that runs the
                   threads, whichever way it reaches it. Types only; how to
                   add to it is in `packages/client/AGENTS.md`

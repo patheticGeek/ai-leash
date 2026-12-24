@@ -385,6 +385,10 @@ pub(crate) fn push_message(state: &AppState, thread_id: &str, message: ChatMessa
             &message,
         );
     }
+    if message.role == "user" {
+        let (content, files) = (&message.content, &message.attachments);
+        crate::remote::on_message_saved(state, thread_id, content, files);
+    }
     remember_in_memory(state, thread_id, message);
 }
 

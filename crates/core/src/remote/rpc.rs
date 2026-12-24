@@ -1,18 +1,23 @@
 //! What a phone asks for, and what it follows (`ai_leash_protocol::rpc`). One
 //! `Rpc` per connection: whatever still runs or is followed ends with it.
 //!
-//! A method is a line in `route`, a topic one in `Rpc::subscribe` and
-//! `event_for`. Each says what the phone has to be allowed (`Access`), and a
+//! A method is a line in `route`, a topic one in `Topic` and `needed_for`, with
+//! its events from `event_for` or `events`. Each says what the phone has to be allowed (`Access`), and a
 //! method calls what the window's own command calls, turned into the
 //! protocol's shapes. The user says how much that is, for each phone
 //! (`Remote::access`), and can change it while the phone is connected.
 
+use super::hub::{follow, Following, ThreadEvent};
+use super::transcript;
 use crate::app_context::AppContext;
+use crate::db;
 use crate::state::{blocking, AppState};
 use ai_leash_protocol::remote::{AccessLevel, Agreed, HostMessage, RemoteAccess};
 use ai_leash_protocol::rpc::{
-    feature_of, method, ErrorCode, Request, RpcError, ThreadTopicEvent, ThreadsGetParams,
-    ThreadsGetResult, Topic, MAX_MESSAGE_BYTES,
+    feature_of, method, ErrorCode, Request, RpcError, SideThread, SubAgent, SubAgentState,
+    ThreadTopicEvent, ThreadsGetParams, ThreadsGetResult, ThreadsHistoryParams,
+    ThreadsRelatedParams, ThreadsRelatedResult, ThreadsStatusParams, ThreadsStatusResult, Topic,
+    MAX_MESSAGE_BYTES,
 };
 use futures_util::future::BoxFuture;
 use serde::de::DeserializeOwned;
@@ -21,6 +26,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
 use std::time::Duration;
+use tokio::sync::broadcast::{self, error::TryRecvError};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
@@ -36,7 +42,8 @@ const AT_ONCE: usize = 100;
 /// before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Access {
-    /// What every paired phone can: see the list, be notified, answer.
+    /// What every paired phone can: see the list, read a thread, be notified,
+    /// answer.
     Read,
     /// Everything else, also what runs commands of one's own: terminals,
     /// `!command`, and adding or editing Actions.
@@ -113,8 +120,12 @@ fn route(
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
-        // The phone has the list already.
+        // The phone has the list already, and answers better for having read
+        // what it's about.
         method::THREADS_GET => (Access::Read, Box::pin(threads_get(ctx, caller, params))),
+        method::THREADS_HISTORY => (Access::Read, Box::pin(threads_history(ctx, params))),
+        method::THREADS_STATUS => (Access::Read, Box::pin(threads_status(ctx, params))),
+        method::THREADS_RELATED => (Access::Read, Box::pin(threads_related(ctx, params))),
         // Until there is a method that needs as much, for the tests.
         #[cfg(test)]
         "threads.needs_write" => (Access::ReadWrite, Box::pin(async { write(()) })),
@@ -132,6 +143,83 @@ async fn threads_get(ctx: AppContext, caller: Caller, params: Value) -> Answer {
     write(ThreadsGetResult {
         thread: thread.limited_to(&caller.agreed),
     })
+}
+
+/// `work` on `thread_id`, if there is such a thread, off the async runtime.
+async fn with_thread<T: Send + 'static>(
+    ctx: AppContext,
+    thread_id: String,
+    work: impl FnOnce(&AppContext, String) -> T + Send + 'static,
+) -> Result<T, RpcError> {
+    blocking(move || Ok(db::get_thread(&ctx.state.db, &thread_id).map(|_| work(&ctx, thread_id))))
+        .await
+        .map_err(|e| error(ErrorCode::Failed, e))?
+        .ok_or_else(|| error(ErrorCode::NotFound, "That thread is gone."))
+}
+
+async fn threads_history(ctx: AppContext, params: Value) -> Answer {
+    let ThreadsHistoryParams {
+        thread_id,
+        before,
+        limit,
+    } = read(params)?;
+    let page = with_thread(ctx, thread_id, move |ctx, id| {
+        transcript::page(db::load_messages(&ctx.state.db, &id), before, limit)
+    });
+    write(page.await?)
+}
+
+async fn threads_status(ctx: AppContext, params: Value) -> Answer {
+    let ThreadsStatusParams { thread_id } = read(params)?;
+    let status = with_thread(ctx, thread_id, |ctx, id| {
+        let limit = crate::acp::rate_limit::get_rate_limit_resume(ctx, id.clone());
+        ThreadsStatusResult {
+            usage: crate::thread::usage::get_context_usage(ctx, id).map(transcript::context_usage),
+            rate_limit: limit.map(transcript::rate_limit),
+        }
+    });
+    write(status.await?)
+}
+
+async fn threads_related(ctx: AppContext, params: Value) -> Answer {
+    let ThreadsRelatedParams { thread_id } = read(params)?;
+    let related = with_thread(ctx, thread_id, |ctx, id| {
+        let db = &ctx.state.db;
+        let sub_agents = db::list_sub_agents_for_parent(db, &id, usize::MAX);
+        let side_threads = db::side_threads_of(db, &id);
+        ThreadsRelatedResult {
+            sub_agents: sub_agents.into_iter().map(sub_agent).collect(),
+            side_threads: side_threads
+                .iter()
+                .filter_map(|id| db::get_thread(db, id))
+                // One nothing was written in has none.
+                .filter(|thread| thread.title.is_some())
+                .map(|thread| SideThread {
+                    running_since: ctx.state.remote.hub.running_since(&thread.id),
+                    id: thread.id,
+                    title: thread.title,
+                    updated_at: thread.updated_at,
+                })
+                .collect(),
+        }
+    });
+    write(related.await?)
+}
+
+fn sub_agent(agent: db::SubAgentSummary) -> SubAgent {
+    SubAgent {
+        id: agent.id,
+        description: agent.description,
+        state: match agent.status.as_str() {
+            "running" => SubAgentState::Running,
+            "done" => SubAgentState::Finished,
+            _ => SubAgentState::Failed,
+        },
+        model: agent.model,
+        effort: agent.effort,
+        started_at: agent.started_at,
+        finished_at: agent.finished_at,
+    }
 }
 
 fn read<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
@@ -173,11 +261,15 @@ pub struct Rpc {
     under_way: JoinSet<HostMessage>,
     /// By the name the phone gave each.
     topics: HashMap<String, Followed>,
+    /// What happens in every thread a phone follows, this one or another.
+    thread_events: broadcast::Receiver<ThreadEvent>,
 }
 
 struct Followed {
     topic: Topic,
     needs: Access,
+    /// Its events are told while this is here.
+    _following: Following,
 }
 
 impl Rpc {
@@ -187,6 +279,7 @@ impl Rpc {
             caller,
             under_way: JoinSet::new(),
             topics: HashMap::new(),
+            thread_events: ctx.state.remote.hub.thread_events(),
         }
     }
 
@@ -249,14 +342,66 @@ impl Rpc {
         Some(response(id, Err(refused)))
     }
 
-    /// The next answer that's ready. None: nothing is under way. A request
-    /// that panicked has none, and the phone stops waiting by itself.
-    pub async fn next_response(&mut self) -> Option<HostMessage> {
-        loop {
-            if let Ok(response) = self.under_way.join_next().await? {
-                return Some(response);
+    /// What the phone is told next: an answer that's ready, or what happened
+    /// in a thread it follows. A request that panicked has no answer, and the
+    /// phone stops waiting by itself.
+    pub async fn next(&mut self) -> Vec<HostMessage> {
+        tokio::select! {
+            Some(answered) = self.under_way.join_next() => {
+                // Before it, what it may already count on: whatever comes
+                // after an answer happened after it, too.
+                let mut messages = self.events(None);
+                messages.extend(answered);
+                messages
             }
+            event = self.thread_events.recv() => match event {
+                Ok(event) => self.events(Some(event)),
+                Err(_) => self.lagged(),
+            },
         }
+    }
+
+    /// `first` and all that waits after it, as this phone follows it.
+    fn events(&mut self, first: Option<ThreadEvent>) -> Vec<HostMessage> {
+        let mut events: Vec<ThreadEvent> = Vec::new();
+        let mut next = first.map_or_else(|| self.thread_events.try_recv(), Ok);
+        loop {
+            match next {
+                Ok((id, event)) => {
+                    let is_joined = events.last_mut().is_some_and(|(last, so_far)| {
+                        *last == id && transcript::join(so_far, &event)
+                    });
+                    if !is_joined {
+                        events.push((id, event));
+                    }
+                }
+                Err(TryRecvError::Lagged(_)) => return self.lagged(),
+                Err(TryRecvError::Empty | TryRecvError::Closed) => break,
+            }
+            next = self.thread_events.try_recv();
+        }
+        let told = events
+            .into_iter()
+            .filter_map(|(id, event)| self.on_topic(&id, event));
+        told.collect()
+    }
+
+    /// `event` as an event of the topic this phone follows `thread_id` by, if
+    /// it does. If it may no longer, that's what it's told.
+    fn on_topic(&mut self, thread_id: &str, event: ThreadTopicEvent) -> Option<HostMessage> {
+        let (name, followed) = self
+            .topics
+            .iter()
+            .find(|(_, f)| matches!(&f.topic, Topic::Thread(id) if id == thread_id))?;
+        let (name, needs) = (name.clone(), followed.needs);
+        if let Err(error) = authorize(&self.ctx.state, &self.caller, needs) {
+            self.topics.remove(&name);
+            return Some(HostMessage::Unsubscribed { topic: name, error });
+        }
+        Some(HostMessage::Event {
+            topic: name,
+            payload: serde_json::to_value(event).ok()?,
+        })
     }
 
     /// Follows a topic from here on. Says so only if it can't.
@@ -273,7 +418,7 @@ impl Rpc {
                     match authorize(&self.ctx.state, &self.caller, needs) {
                         Err(refused) => refused,
                         Ok(()) => {
-                            self.topics.insert(name, Followed { topic, needs });
+                            self.follow(name, topic, needs);
                             return None;
                         }
                     }
@@ -291,6 +436,16 @@ impl Rpc {
         })
     }
 
+    fn follow(&mut self, name: String, topic: Topic, needs: Access) {
+        let Topic::Thread(id) = &topic;
+        let followed = Followed {
+            _following: follow(&self.ctx.state, id),
+            topic,
+            needs,
+        };
+        self.topics.insert(name, followed);
+    }
+
     pub fn unsubscribe(&mut self, name: &str) {
         self.topics.remove(name);
     }
@@ -301,26 +456,22 @@ impl Rpc {
         let HostMessage::Thread { thread } = message else {
             return None;
         };
-        let (name, followed) = self
-            .topics
-            .iter()
-            .find(|(_, f)| matches!(&f.topic, Topic::Thread(id) if *id == thread.id))?;
-        let (name, needs) = (name.clone(), followed.needs);
-        if let Err(error) = authorize(&self.ctx.state, &self.caller, needs) {
-            self.topics.remove(&name);
-            return Some(HostMessage::Unsubscribed { topic: name, error });
-        }
-        let thread = thread.clone().limited_to(&self.caller.agreed);
-        Some(HostMessage::Event {
-            topic: name,
-            payload: serde_json::to_value(ThreadTopicEvent::Thread { thread }).ok()?,
-        })
+        let limited = thread.clone().limited_to(&self.caller.agreed);
+        self.on_topic(&thread.id, ThreadTopicEvent::Thread { thread: limited })
     }
 
     /// The phone missed some events, there's no telling which: it starts over
     /// with every topic. What it may do can be among what it missed.
     pub fn fell_behind(&mut self) -> Vec<HostMessage> {
         let mut messages = Vec::from_iter(self.access_message());
+        messages.extend(self.lagged());
+        messages
+    }
+
+    /// The same, of what happened in the threads.
+    fn lagged(&mut self) -> Vec<HostMessage> {
+        // What's left of it is about topics that end here.
+        self.thread_events = self.ctx.state.remote.hub.thread_events();
         let ended = self
             .topics
             .drain()
@@ -328,8 +479,7 @@ impl Rpc {
                 topic,
                 error: error(ErrorCode::Lagged, "The phone fell behind."),
             });
-        messages.extend(ended);
-        messages
+        ended.collect()
     }
 }
 
@@ -394,7 +544,7 @@ mod tests {
         let mut rpc = Rpc::new(&t.ctx, caller());
         for (name, needs) in [("read", Access::Read), ("write", Access::ReadWrite)] {
             let topic = Topic::Thread(name.into());
-            rpc.topics.insert(name.into(), Followed { topic, needs });
+            rpc.follow(name.into(), topic, needs);
         }
         let mut change = |level| {
             allow(&t, level);
