@@ -399,7 +399,7 @@ pub async fn start_task(
     task_id: String,
     options: StartOptions,
 ) -> Result<String, String> {
-    crate::state::off_main(&app, move |app, _| start(app, &task_id, options)).await
+    crate::shell::off_main(&app, move |app, _| start(app, &task_id, options)).await
 }
 
 #[tauri::command]

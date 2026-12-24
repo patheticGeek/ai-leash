@@ -21,7 +21,8 @@ use std::process::Command;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
-use crate::state::{blocking, off_main, AppState, GitWatcher};
+use crate::shell::off_main;
+use crate::state::{blocking, AppState, GitWatcher};
 
 fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")

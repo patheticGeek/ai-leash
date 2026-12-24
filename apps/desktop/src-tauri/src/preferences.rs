@@ -1,11 +1,11 @@
 //! Settings > Preferences, owned here rather than in the webview's
-//! localStorage. Persisted as one JSON file (`paths::versioned_file`), loaded
+//! localStorage. Persisted as one JSON file (`AppPaths::versioned_file`), loaded
 //! into `AppState.preferences` before the webview can call anything (see
 //! `lib.rs`), and changed only through `set_preferences`, which merges a
 //! partial patch, clamps to the supported ranges, and writes the file.
 
-use crate::paths;
-use crate::state::AppState;
+use crate::app_context::AppContext;
+use crate::paths::AppPaths;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
@@ -316,23 +316,23 @@ impl Preferences {
     }
 }
 
-fn preferences_path() -> PathBuf {
-    paths::versioned_file("preferences", "json")
+fn preferences_path(paths: &AppPaths) -> PathBuf {
+    paths.versioned_file("preferences", "json")
 }
 
 /// `Default` on any read/parse failure (no file yet on a first launch, a
 /// corrupt file) — same idiom as `actions::load_actions`.
-pub fn load_preferences_from_disk() -> Preferences {
-    std::fs::read_to_string(preferences_path())
+pub fn load_preferences_from_disk(paths: &AppPaths) -> Preferences {
+    std::fs::read_to_string(preferences_path(paths))
         .ok()
         .and_then(|s| serde_json::from_str::<Preferences>(&s).ok())
         .map(Preferences::sanitized)
         .unwrap_or_default()
 }
 
-fn save_preferences_to_disk(preferences: &Preferences) -> Result<(), String> {
+fn save_preferences_to_disk(paths: &AppPaths, preferences: &Preferences) -> Result<(), String> {
     let json = serde_json::to_string_pretty(preferences).map_err(|e| e.to_string())?;
-    std::fs::write(preferences_path(), json).map_err(|e| e.to_string())
+    std::fs::write(preferences_path(paths), json).map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
@@ -345,45 +345,91 @@ pub struct PreferencesSnapshot {
     pub persisted: bool,
 }
 
-#[tauri::command]
-pub fn get_preferences(state: State<'_, AppState>) -> PreferencesSnapshot {
+fn snapshot(ctx: &AppContext) -> PreferencesSnapshot {
     PreferencesSnapshot {
-        preferences: state.preferences.lock().unwrap().clone(),
-        persisted: preferences_path().exists(),
+        preferences: ctx.state.preferences.lock().unwrap().clone(),
+        persisted: preferences_path(&ctx.paths).exists(),
     }
 }
 
-/// Applies a partial update and returns the full, clamped result so the
-/// caller's cache can't drift from what was actually stored.
-///
-/// A changed `watcherExclude` rebuilds the file-tree watcher; a pattern
-/// that isn't a valid glob refuses the whole patch, naming it.
-#[tauri::command]
-pub fn set_preferences(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    patch: serde_json::Value,
-) -> Result<Preferences, String> {
-    let mut current = state.preferences.lock().unwrap();
+/// What `update` stored, and whether that changed `watcher_exclude`.
+#[derive(Debug)]
+struct Updated {
+    preferences: Preferences,
+    exclude_changed: bool,
+}
+
+/// Merges `patch` into the preferences and saves them. A `watcherExclude`
+/// pattern that isn't a valid glob refuses the whole patch, naming it.
+fn update(ctx: &AppContext, patch: serde_json::Value) -> Result<Updated, String> {
+    let mut current = ctx.state.preferences.lock().unwrap();
     let next = current.merged(patch)?;
     for pattern in &next.watcher_exclude {
         crate::commands::exclude_glob(pattern)
             .map_err(|e| format!("{pattern} isn't a valid glob pattern: {e}"))?;
     }
-    save_preferences_to_disk(&next)?;
+    save_preferences_to_disk(&ctx.paths, &next)?;
     let exclude_changed = current.watcher_exclude != next.watcher_exclude;
     *current = next.clone();
-    drop(current);
-    if exclude_changed {
-        crate::commands::restart_fs_watcher(app, &state);
+    Ok(Updated {
+        preferences: next,
+        exclude_changed,
+    })
+}
+
+#[tauri::command]
+pub fn get_preferences(ctx: State<'_, AppContext>) -> PreferencesSnapshot {
+    snapshot(&ctx)
+}
+
+/// Applies a partial update (`update`) and returns the full, clamped result
+/// so the caller's cache can't drift from what was actually stored. A
+/// changed `watcherExclude` rebuilds the file-tree watcher.
+#[tauri::command]
+pub fn set_preferences(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    patch: serde_json::Value,
+) -> Result<Preferences, String> {
+    let updated = update(&ctx, patch)?;
+    if updated.exclude_changed {
+        crate::commands::restart_fs_watcher(app, &ctx.state);
     }
-    Ok(next)
+    Ok(updated.preferences)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_context::tests::test_context;
     use serde_json::json;
+
+    #[test]
+    fn an_update_is_saved_and_loads_again() {
+        let t = test_context();
+        assert!(!snapshot(&t.ctx).persisted);
+        let updated = update(&t.ctx, json!({ "ideCommand": "zed" })).unwrap();
+        assert!(!updated.exclude_changed);
+
+        let now = snapshot(&t.ctx);
+        assert!(now.persisted);
+        assert_eq!(now.preferences.ide_command, "zed");
+        assert_eq!(load_preferences_from_disk(&t.ctx.paths), now.preferences);
+    }
+
+    #[test]
+    fn an_invalid_exclude_pattern_refuses_the_whole_patch() {
+        let t = test_context();
+        let patch = json!({ "ideCommand": "zed", "watcherExclude": ["a[" ] });
+        let error = update(&t.ctx, patch).unwrap_err();
+        assert!(error.starts_with("a[ isn't a valid glob"), "{error}");
+        let now = snapshot(&t.ctx);
+        assert_eq!(now.preferences, Preferences::default());
+        assert!(!now.persisted);
+
+        let patch = json!({ "watcherExclude": ["**/dist"] });
+        assert!(update(&t.ctx, patch).unwrap().exclude_changed);
+    }
 
     #[test]
     fn a_patch_only_changes_the_keys_it_names() {

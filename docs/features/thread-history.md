@@ -41,7 +41,7 @@ connection, and the UI's busiest reads (a transcript, the thread and
 project lists, a board, sub-agent lists) go through a second, read-only one
 (`Db::reader` in `db/mod.rs`), which WAL lets read while the other writes.
 Every history, board, file and git command the UI calls runs off the app's main
-OS thread (`state::off_main`), so a slow one never freezes the window. A
+OS thread (`shell::off_main`), so a slow one never freezes the window. A
 transcript opened mid-reply shows the reply as it stands: text not yet
 written to its row is kept in memory, and `load_messages` takes whichever
 copy is longer.

@@ -25,7 +25,9 @@ what applies repo-wide.
 ```
 apps/desktop/     the Tauri app (@ai-leash/desktop)
   src-tauri/src/  Rust backend: thread/, tools/, provider/, acp/, db/,
-                  actions.rs, commands.rs, context.rs, pty.rs, state.rs
+                  actions.rs, commands.rs, context.rs, pty.rs, state.rs,
+                  app_context.rs (what logic code takes instead of an
+                  AppHandle), event_sink.rs, shell.rs (their Tauri side)
   src/            React frontend (Vite): app/, features/, lib/, store/,
                   data/, hooks/
 apps/www/         Nextra docs site (@ai-leash/www); content under

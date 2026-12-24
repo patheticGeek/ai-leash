@@ -143,8 +143,21 @@ pub type GitWatcher = notify_debouncer_full::Debouncer<
     notify_debouncer_full::RecommendedCache,
 >;
 
-#[derive(Default)]
-pub struct AppState {
+/// The app's shared state: a handle to one `AppStateInner`, whose fields it
+/// derefs to. A clone is the same state, so Tauri can manage one (for
+/// `State<AppState>`) while an `AppContext` holds another.
+#[derive(Clone)]
+pub struct AppState(Arc<AppStateInner>);
+
+impl std::ops::Deref for AppState {
+    type Target = AppStateInner;
+
+    fn deref(&self) -> &AppStateInner {
+        &self.0
+    }
+}
+
+pub struct AppStateInner {
     pub project_root: Mutex<Option<PathBuf>>,
     /// Per-thread working directory, keyed by top-level thread_id —
     /// see `commands::get_thread_root`/`set_thread_root`. Absent
@@ -238,7 +251,7 @@ pub struct AppState {
     pub acp_sessions: Mutex<HashMap<String, AcpSession>>,
     /// One pending auto-resume timer per thread with an armed Claude
     /// session-limit resume — see `acp::rate_limit`.
-    pub rate_limit_timers: Mutex<HashMap<String, tauri::async_runtime::JoinHandle<()>>>,
+    pub rate_limit_timers: Mutex<HashMap<String, tokio::task::AbortHandle>>,
     /// Settings > Preferences — see `preferences.rs`.
     pub preferences: Mutex<Preferences>,
     /// See `AcpAgentCatalogEntry`'s doc comment.
@@ -276,32 +289,60 @@ pub struct AppState {
     pub bg_terminals: crate::bg_terminals::BgTerminals,
 }
 
-/// Runs `f` on the async runtime's blocking pool, with the app's state.
-/// Sync `#[tauri::command]`s run on the main (UI) thread, so one that does
-/// IO, runs git or waits on the `Db` lock freezes the window meanwhile; an
-/// `async` command that hands its work to this doesn't.
-pub async fn off_main<T, F>(app: &tauri::AppHandle, f: F) -> Result<T, String>
-where
-    T: Send + 'static,
-    F: FnOnce(&tauri::AppHandle, &AppState) -> Result<T, String> + Send + 'static,
-{
-    use tauri::Manager;
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        f(&app, &state)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+impl AppState {
+    /// Fresh state on `db`: nothing open or running, default settings.
+    /// `lib.rs` fills in what the app keeps on disk.
+    pub fn new(db: Db) -> Self {
+        AppState(Arc::new(AppStateInner {
+            db,
+            project_root: Default::default(),
+            thread_roots: Default::default(),
+            sub_agent_parents: Default::default(),
+            sub_agent_backends: Default::default(),
+            notifications: Default::default(),
+            ptys: Default::default(),
+            terminals: Default::default(),
+            thread_messages: Default::default(),
+            pending_permissions: Default::default(),
+            pending_elicitations: Default::default(),
+            cancellations: Default::default(),
+            generating: Default::default(),
+            reconnect_after_turn: Default::default(),
+            mailroom: Default::default(),
+            message_queue: Default::default(),
+            background_results: Default::default(),
+            touched_dirs: Default::default(),
+            context_usage: Default::default(),
+            thread_locks: Default::default(),
+            fs_watcher: Default::default(),
+            fs_watch_target: Default::default(),
+            view_root: Default::default(),
+            git_watchers: Default::default(),
+            acp_sessions: Default::default(),
+            rate_limit_timers: Default::default(),
+            preferences: Default::default(),
+            acp_agent_catalog: Default::default(),
+            acp_catalog_refresh_started: Default::default(),
+            mcp_bridge: Default::default(),
+            backends: Default::default(),
+            key_storage_error: Default::default(),
+            permission_levels: Default::default(),
+            runs: Default::default(),
+            bg_terminals: Default::default(),
+        }))
+    }
 }
 
-/// `off_main` for work that needs no app state (plain file or git calls).
+/// Runs `f` on the async runtime's blocking pool, for work that shouldn't
+/// hold up the caller's thread (files, git, the `Db` lock). Call it from
+/// async code. `shell::off_main` is the same for a command's work that needs
+/// the `AppHandle` too.
 pub async fn blocking<T, F>(f: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(f)
+    tokio::task::spawn_blocking(f)
         .await
         .map_err(|e| e.to_string())?
 }

@@ -1,6 +1,7 @@
 use super::ChatMessage;
 use crate::db::{self, PersistedMessage};
-use crate::state::{off_main, AppState};
+use crate::shell::off_main;
+use crate::state::AppState;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, State};

@@ -7,16 +7,52 @@
 
 use std::path::{Path, PathBuf};
 
-/// The app's global config directory (`~/.config/ai-leash` on Linux, the
-/// platform equivalent elsewhere), created if it doesn't exist yet. Falls
-/// back to the system temp dir if the platform config dir can't be resolved
-/// at all.
+/// Where the app keeps its own files. Logic code gets it from its
+/// `AppContext`, so a test runs on a folder of its own. The free functions
+/// below are the same paths under `AppPaths::platform()`, for code that
+/// has no context.
+#[derive(Clone, Debug)]
+pub struct AppPaths {
+    config_dir: PathBuf,
+}
+
+impl AppPaths {
+    /// The real ones: `~/.config/ai-leash` on Linux, the platform equivalent
+    /// elsewhere. Falls back to the system temp dir if the platform config
+    /// dir can't be resolved at all.
+    pub fn platform() -> Self {
+        AppPaths {
+            config_dir: dirs::config_dir()
+                .map(|d| d.join("ai-leash"))
+                .unwrap_or_else(std::env::temp_dir),
+        }
+    }
+
+    /// Everything under `config_dir` instead.
+    #[cfg(test)]
+    pub fn at(config_dir: &Path) -> Self {
+        AppPaths {
+            config_dir: config_dir.to_path_buf(),
+        }
+    }
+
+    /// The app's global config directory, created if it doesn't exist yet.
+    pub fn config_dir(&self) -> PathBuf {
+        let _ = std::fs::create_dir_all(&self.config_dir);
+        self.config_dir.clone()
+    }
+
+    /// A file directly under `config_dir()`, named `{stem}.dev.{ext}` in
+    /// debug builds and `{stem}.{ext}` in release.
+    pub fn versioned_file(&self, stem: &str, ext: &str) -> PathBuf {
+        self.config_dir()
+            .join(format!("{}.{ext}", dev_suffixed(stem)))
+    }
+}
+
+/// `AppPaths::config_dir` of the platform's paths.
 pub fn config_dir() -> PathBuf {
-    let dir = dirs::config_dir()
-        .map(|d| d.join("ai-leash"))
-        .unwrap_or_else(std::env::temp_dir);
-    let _ = std::fs::create_dir_all(&dir);
-    dir
+    AppPaths::platform().config_dir()
 }
 
 /// Appends `.dev` to `name` in debug builds, leaves it untouched in release —
@@ -31,10 +67,9 @@ fn dev_suffixed(name: &str) -> String {
     }
 }
 
-/// A file directly under `config_dir()`, named `{stem}.dev.{ext}` in debug
-/// builds and `{stem}.{ext}` in release.
+/// `AppPaths::versioned_file` of the platform's paths.
 pub fn versioned_file(stem: &str, ext: &str) -> PathBuf {
-    config_dir().join(format!("{}.{ext}", dev_suffixed(stem)))
+    AppPaths::platform().versioned_file(stem, ext)
 }
 
 /// A subdirectory of `config_dir()`, named `{name}.dev` in debug builds and

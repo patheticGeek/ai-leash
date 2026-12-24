@@ -8,6 +8,7 @@
 //! itself, connection/schema setup, and the `now()` timestamp helper the
 //! other files call into.
 
+use crate::paths::AppPaths;
 use rusqlite::Connection;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -102,8 +103,9 @@ pub struct Db(
     Mutex<Connection>,
 );
 
-fn db_path() -> PathBuf {
-    crate::paths::versioned_file("history", "db")
+/// The app's database file.
+pub fn db_path(paths: &AppPaths) -> PathBuf {
+    paths.versioned_file("history", "db")
 }
 
 fn now() -> i64 {
@@ -252,12 +254,6 @@ fn open_reader(path: &std::path::Path) -> rusqlite::Result<Connection> {
     )?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(conn)
-}
-
-impl Default for Db {
-    fn default() -> Self {
-        Self::open(db_path())
-    }
 }
 
 #[cfg(test)]

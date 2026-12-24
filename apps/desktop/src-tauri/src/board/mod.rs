@@ -10,7 +10,8 @@ pub mod read_thread;
 pub mod thread_mentions;
 
 use crate::db::{self, BoardSummary, Epic, EpicPatch, NewEpic, NewTask, Task, TaskPatch};
-use crate::state::{off_main, AppState};
+use crate::shell::off_main;
+use crate::state::AppState;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter};

@@ -168,7 +168,7 @@ pub async fn get_owner_usage(
     app: AppHandle,
     thread_id: String,
 ) -> Result<crate::db::OwnerUsage, String> {
-    crate::state::off_main(&app, move |_, state| {
+    crate::shell::off_main(&app, move |_, state| {
         Ok(crate::db::owner_usage(&state.db, &thread_id))
     })
     .await
@@ -182,7 +182,7 @@ pub async fn get_usage_report(
     from: i64,
     to: i64,
 ) -> Result<Vec<crate::db::SpendRow>, String> {
-    crate::state::off_main(&app, move |_, state| {
+    crate::shell::off_main(&app, move |_, state| {
         Ok(crate::db::usage_report(&state.db, from, to))
     })
     .await
