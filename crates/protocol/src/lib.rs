@@ -5,10 +5,10 @@
 //! `UPDATE_TS_TYPES=1` to rewrite the file after changing a shape here).
 //!
 //! `remote` is what the desktop and a paired phone say to each other, and
-//! `rpc` what the phone can ask for in it, with a thread's `transcript` and
-//! what it takes to `compose` a message. Their frontend types are written by
+//! `rpc` what the phone can ask for in it, with a thread's `transcript`, what it
+//! takes to `compose` a message and to start a `new_thread`. Their frontend types are written by
 //! hand, in `packages/core/src/remote/` (`messages.ts`, `rpc.ts`,
-//! `transcript.ts`, `compose.ts`).
+//! `transcript.ts`, `compose.ts`, `newThread.ts`).
 //!
 //! Data only, with no tokio and no database, so any client can link it. What
 //! fills the shapes in is `ai-leash-core`.
@@ -16,6 +16,7 @@
 pub mod compose;
 #[cfg(test)]
 mod generated;
+pub mod new_thread;
 pub mod prompts;
 pub mod remote;
 pub mod rpc;

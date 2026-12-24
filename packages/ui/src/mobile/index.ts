@@ -17,6 +17,7 @@ export type { ComputersSheetProps } from "./ComputersSheet";
 export { ComputersSheet } from "./ComputersSheet";
 export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";
 export { ConnectScreen } from "./ConnectScreen";
+export type { CheckoutPick } from "./checkoutPick";
 export type { MobileComputer, MobileConnection } from "./computers";
 export type { MessageBoxProps, MessageUpload } from "./MessageBox";
 export type {
@@ -24,6 +25,12 @@ export type {
   MobileSettingsScreenProps,
 } from "./MobileSettingsScreen";
 export { MobileSettingsScreen } from "./MobileSettingsScreen";
+export type {
+  NewThreadScreenProps,
+  NewThreadSheet,
+  NewThreadWriting,
+} from "./NewThreadScreen";
+export { NewThreadScreen } from "./NewThreadScreen";
 export type { OpenThread } from "./openThread";
 export { isRunning } from "./openThread";
 export type { PairingScreenProps } from "./PairingScreen";

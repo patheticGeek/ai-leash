@@ -1,6 +1,4 @@
 import {
-  type AgentModels,
-  type ComposePick,
   isAnswerable,
   type RemotePrompt,
   type RemoteSideThread,
@@ -26,7 +24,6 @@ import {
   useMemo,
   useRef,
 } from "react";
-import type { ContextUsageProps } from "../composer/ContextUsage";
 import { UiSendContext } from "../primitives";
 import ElicitationPrompt from "../thread/ElicitationPrompt";
 import PermissionPrompt from "../thread/PermissionPrompt";
@@ -40,7 +37,6 @@ import {
   type StaticThread,
   type ThreadSurface,
 } from "../thread/threadSurface";
-import { AttachSheet } from "./AttachSheet";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import {
@@ -48,9 +44,12 @@ import {
   type MessageBoxHandle,
   type MessageBoxProps,
 } from "./MessageBox";
-import { MessageOptionsSheet } from "./MessageOptionsSheet";
+import {
+  type MessageSheet,
+  MessageSheets,
+  type MessageSheetsProps,
+} from "./MessageSheets";
 import { MobileScreen } from "./MobileScreen";
-import { ModelsSheet } from "./ModelsSheet";
 import { commandsOf } from "./messageOptions";
 import {
   isRunning,
@@ -74,13 +73,7 @@ const styles = stylex.create({
 });
 
 /** What's open over a thread. One at a time, each its own step back. */
-export type ThreadSheet =
-  | "tools"
-  | "attach"
-  | "options"
-  // Opened from the options.
-  | "models"
-  | `queued-${number}`;
+export type ThreadSheet = "tools" | MessageSheet | `queued-${number}`;
 
 /** Writing in the thread: its message box and that box's sheets. */
 export interface ThreadWriting
@@ -88,15 +81,11 @@ export interface ThreadWriting
       MessageBoxProps,
       "isRunning" | "onOpenOptions" | "onAttach" | "onOpenQueued" | "ref"
     >,
-    Pick<QueuedMessageSheetProps, "onEdit" | "onMove"> {
-  onPick: (pick: ComposePick) => void;
-  // As `ModelsSheet` has them.
-  models: readonly AgentModels[] | null;
-  modelsError: string | null;
-  onReloadModels: () => void;
-  usage: ContextUsageProps | null;
-  onPickPhotos: () => void;
-  onPickFiles: () => void;
+    Pick<QueuedMessageSheetProps, "onEdit" | "onMove">,
+    Omit<
+      MessageSheetsProps,
+      "sheet" | "onSheetChange" | "options" | "onMention"
+    > {
   // One of the answers an agent offers as buttons.
   onSendChoice: (message: string) => void;
   // The last message once more.
@@ -333,42 +322,19 @@ export function ThreadScreen({
         onOpenThread={onOpenRelated}
       />
       {writing && (
-        <AttachSheet
-          {...sheetProps("attach")}
-          noImages={
-            options?.refusesImages
-              ? `${options.agent.name} doesn't accept images.`
-              : undefined
-          }
+        <MessageSheets
+          sheet={sheet}
+          onSheetChange={onSheetChange}
+          options={options}
+          onPick={writing.onPick}
+          models={writing.models}
+          modelsError={writing.modelsError}
+          onReloadModels={writing.onReloadModels}
+          usage={writing.usage}
           onPickPhotos={writing.onPickPhotos}
           onPickFiles={writing.onPickFiles}
-          onMention={() => {
-            onSheetChange(null);
-            messageBox.current?.startMention();
-          }}
+          onMention={() => messageBox.current?.startMention()}
         />
-      )}
-      {writing && options && (
-        <>
-          <MessageOptionsSheet
-            {...sheetProps("options")}
-            options={options}
-            onPick={writing.onPick}
-            onOpenModels={() => onSheetChange("models")}
-            usage={writing.usage}
-          />
-          <ModelsSheet
-            {...sheetProps("models")}
-            agents={writing.models}
-            error={writing.modelsError}
-            onReload={writing.onReloadModels}
-            picked={options}
-            onPick={(pick) => {
-              writing.onPick(pick);
-              onSheetChange(null);
-            }}
-          />
-        </>
       )}
       {writing && (
         <QueuedMessageSheet

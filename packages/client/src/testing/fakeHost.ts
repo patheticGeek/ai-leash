@@ -1,7 +1,9 @@
 import type {
   ComposeApi,
   HostApi,
+  NewThread,
   OutgoingMessage,
+  ProjectCheckouts,
   QueueItem,
   ThreadListener,
   ThreadsApi,
@@ -30,6 +32,10 @@ export interface FakeHostData {
   queues: Record<string, QueueItem[]>;
   /** What `compose` was asked for, in order. */
   sent: OutgoingMessage[];
+  /** By project root; one without git has none. */
+  checkouts: Record<string, ProjectCheckouts>;
+  /** What `newThread` started, in order. */
+  started: NewThread[];
 }
 
 export interface FakeHost extends HostApi {
@@ -75,6 +81,8 @@ export function createFakeHost(
     rateLimits: {},
     queues: {},
     sent: [],
+    checkouts: {},
+    started: [],
     ...data,
   };
   const listening = new Map<string, Set<ThreadListener>>();
@@ -159,6 +167,22 @@ export function createFakeHost(
       attach: async ({ name, size }) => image(name, size),
       discardAttachment: async () => {},
       ...composeOverrides,
+    },
+    newThread: {
+      listCheckouts: async (root) => all.checkouts[root] ?? null,
+      getStartingContext: async () => ({
+        agentsMd: [],
+        globalMemory: false,
+        projectMemory: false,
+        skills: 0,
+        actions: 0,
+      }),
+      searchFiles: async () => [],
+      listMentionThreads: async (root) =>
+        all.threads.filter((t) => t.projectRoot === root),
+      start: async (thread) => {
+        all.started.push(thread);
+      },
     },
     setQueue,
     emit: (id, event) => {

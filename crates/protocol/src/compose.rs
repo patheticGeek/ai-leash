@@ -131,6 +131,9 @@ pub struct ComposeOptionsResult {
     /// The agent said it doesn't take images.
     #[serde(default)]
     pub refuses_images: bool,
+    /// A program of its own, which reads its own instructions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_external: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

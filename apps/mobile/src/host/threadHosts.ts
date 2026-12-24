@@ -7,11 +7,12 @@ import type {
   AgentModels,
   ComposeOptions,
   ComposePick,
+  NewThreadProject,
   RemoteMethods,
 } from "@ai-leash/core/remote";
 import { createHostClient } from "../link/hostClient";
 import type { HostLink } from "../link/hostLink";
-import { createRemoteHost } from "./remoteHost";
+import { createRemoteHost, projectParams } from "./remoteHost";
 import { createClientTransport } from "./remoteTransport";
 
 export type RelatedThreads = RemoteMethods["threads.related"]["result"];
@@ -27,10 +28,22 @@ export interface MessagePicks {
   pick: (threadId: string, pick: ComposePick) => Promise<ComposeOptions>;
 }
 
+/** The same for a thread that isn't there yet: what's picked stays on the phone
+ * until it's started. */
+export interface NewThreadPicks {
+  loadProjects: () => Promise<NewThreadProject[]>;
+  load: (
+    projectId: string | null,
+    picks: ComposePick,
+  ) => Promise<ComposeOptions>;
+  loadModels: () => Promise<AgentModels[]>;
+}
+
 /** One computer's threads, for the screens. */
 export interface ThreadHost {
   api: HostApi;
   picks: MessagePicks;
+  newThreadPicks: NewThreadPicks;
   /** The transcripts that are open. */
   streams: ThreadStreams;
   /** The threads that belong to one. */
@@ -69,6 +82,17 @@ export function createThreadHosts(link: HostLink) {
           (await transport.request("compose.models", { threadId })).agents,
         pick: (threadId, pick) =>
           transport.request("compose.pick", { threadId, ...pick }),
+      },
+      newThreadPicks: {
+        loadProjects: async () =>
+          (await transport.request("new_thread.projects", {})).projects,
+        load: (projectId, picks) =>
+          transport.request("new_thread.options", {
+            ...projectParams(projectId),
+            ...picks,
+          }),
+        loadModels: async () =>
+          (await transport.request("new_thread.models", {})).agents,
       },
       streams: createThreadStreams(api, {
         isRunning: (id) =>

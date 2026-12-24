@@ -122,6 +122,8 @@ the phone in its **Settings > Connectivity**.
 - **Shows a thread** as it goes on, when you tap it
   ([below](#reading-a-thread)), and lets you
   [write in it](#writing-in-a-thread) with **Read & write**.
+- **Starts threads** with **Read & write**, in any project the computer has
+  ([below](#starting-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
@@ -150,6 +152,10 @@ It has the sections, order and names of the computer's
 The projects have the nav panel's names and order: the five you opened last are
 listed, the rest under **More projects**. What you choose and fold is kept on
 the phone, for all your computers, and doesn't change the computer's nav panel.
+
+At the bottom, **Search** finds a thread by its title, task number or project, also
+one that the filter leaves out, and **New thread** starts one. The **+** beside a
+project starts one there.
 
 ## Reading a thread
 
@@ -211,6 +217,33 @@ should update it. A sub-agent has no message box: only its thread writes to it.
 An agent that isn't running is started when you tap the box, as on the computer: only then
 does it say which commands it has.
 
+## Starting a thread
+
+**New thread** opens on the message box: write what the agent should work on and
+press **Send**. The rest is picked already, and each has a button to change it:
+
+- **The project**: the one whose **+** you tapped, or else that of the thread you
+  looked at last. The list has the projects the computer has, and **No project**. Add
+  others on the computer.
+- **Where it works**: the main checkout, as at first on the computer. You can also pick
+  a worktree there is, or **New worktree**, for a new branch or one that isn't
+  checked out. A new worktree is made when you send. To have the main
+  checkout on another branch, switch it on the computer. A project
+  that doesn't use git has no such button.
+- **Who answers**: the agent, model, effort, and mode or permission that a new thread in
+  that project would have on the computer. What you pick here is for this thread.
+
+Above the box is what the agent starts with, and a hint, as on the computer's
+[new thread](./threads.md) screen. Attachments, `@`, `/` and `!command` work as in any thread.
+
+Once it's there, the thread opens and you see it work. The computer lists it too, but
+doesn't open it. If it can't start, the phone says why and keeps your message. If the
+connection was lost meanwhile, send it again: it's never started twice.
+
+What you've written and picked stays on the phone until you send it, one new thread
+per computer. On **Read**, or with an AI Leash on the computer that's too old for it,
+the screen says what to change.
+
 ## Distraction killer
 
 The distraction killer has permission requests and questions take over the whole
@@ -247,7 +280,7 @@ buttons under **Demo** in the settings have it ask for permission, ask a questio
 finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
 lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
-comes, and files you attach stay on the phone.
+comes, and files you attach stay on the phone. So does a thread you start.
 
 ## Releases
 
@@ -313,6 +346,13 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `compose` | `compose.files` `{threadId, query}`, `compose.threads` `{threadId}` | what `@` can mention |
 | `compose` | `compose.upload_start` `{name, size}`, `.upload_piece` `{uploadId, offset, data}`, `.upload_finish` `{uploadId}`, `.upload_discard` `{id}` | a file for a message |
 | `compose` | topic `compose:<id>` | `queue` with what waits now, `options_changed` |
+| `new_thread` | `new_thread.projects` | `{projects}`: those a thread can be for, with their folders |
+| `new_thread` | `new_thread.options` `{projectId?, agent?, model?, effort?, mode?, permission?}` | who would answer, as `compose.options` has it; what isn't picked is the computer's default |
+| `new_thread` | `new_thread.models` | `{agents}`: every agent, with its models |
+| `new_thread` | `new_thread.checkouts` `{projectId}` | `{main?, worktrees, branches}`: where it can work; no `main` without git |
+| `new_thread` | `new_thread.starts_with` `{projectId?, worktree?}` | what the agent is given before the first message |
+| `new_thread` | `new_thread.files` `{projectId?, worktree?, query}`, `new_thread.threads` `{projectId?}` | what `@` can mention |
+| `new_thread` | `new_thread.start` `{threadId, projectId?, worktree?, newWorktree?, agent?, model?, effort?, mode?, permission?, text?, attachments?, command?}` | `{threadId}`: creates the thread and sends its first message |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -367,6 +407,34 @@ those change with every version.
   desktop's. Picking an agent isn't in that: on the desktop the window holds what's
   picked, so the phone's `threadHosts.ts` has its own (`MessagePicks`).
 
+**Starting a thread** is `new_thread.…` (`packages/core/src/remote/newThread.ts`, and
+`crates/core/src/remote/new_thread.rs` on the computer). All of it needs
+`read_write`. The thread isn't there until its first message is sent, so the phone keeps
+what's picked and says it with each request:
+
+```json
+{"type": "request", "id": "7", "method": "new_thread.start", "params": {
+  "threadId": "0b0e0c5e-6f0f-4a52-9d6b-2f1f6d3f7a10",
+  "projectId": "p1",
+  "newWorktree": {"branch": "dark-theme", "base": "main"},
+  "model": "opus",
+  "text": "Add a dark theme"
+}}
+{"type": "response", "id": "7", "result": {"threadId": "0b0e0c5e-6f0f-4a52-9d6b-2f1f6d3f7a10"}}
+```
+
+- `threadId` is a UUID the phone makes up. The computer starts a thread with that id
+  once, however often it's asked: an answer can get lost with the connection. The
+  phone keeps the id until it knows, and uses another once the message or a pick is
+  changed.
+- `worktree` is one that `new_thread.checkouts` gave, `newWorktree` one to make: with
+  `base` on a new branch, without it on one there is. Everything is checked before a
+  worktree is made.
+- `command` is a `!command` to run in place of a message. Files go up by
+  `compose.upload_…` before.
+- The computer never takes a folder from the phone that it doesn't list itself.
+- `useNewThread.ts` is what the screen does, `newThreadSettings.ts` what it keeps.
+
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
 computer that doesn't say, or with a level the app doesn't know, it's
@@ -411,6 +479,7 @@ version, and the optional parts they know (`features`):
 | `threads` | the `threads.…` requests and the topic `thread:<id>` |
 | `access` | what the phone may do: `access` in `welcome`, and the message `access` |
 | `compose` | the `compose.…` requests and the topic `compose:<id>` |
+| `new_thread` | the `new_thread.…` requests |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -451,7 +520,8 @@ address moves it instead of listing it twice.
 
 - **Refusing unencrypted connections**, on both sides, once no supported version
   needs them.
-- **New threads**, and a thread's diff, files, Actions and terminals under **Tools**.
+- **A thread's** diff, files, Actions and terminals under **Tools**.
+- **Switching the main checkout's branch**, and adding a project.
 - **Taking a photo** from the message box: pick one you've taken.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

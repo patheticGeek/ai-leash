@@ -1,7 +1,8 @@
 // What the demo's computer answers when it's asked for something, on the
 // phone and in a browser alike: from what its script has said so far, and
 // what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
-// these messages to the page. What the user writes is `demoWriting`'s.
+// these messages to the page. What the user writes is `demoWriting`'s,
+// and what they start `demoNewThread`'s.
 
 import type {
   ClientMessage,
@@ -14,6 +15,7 @@ import type {
   TopicEvent,
   TranscriptItem,
 } from "@ai-leash/core/remote";
+import { createDemoNewThread, type NewThreadAnswers } from "./demoNewThread";
 import { DEMO_THREADS, type DemoItem } from "./demoThreads";
 import { type ComposeAnswers, createDemoWriting } from "./demoWriting";
 import type { ComputerLink } from "./hostLink";
@@ -27,11 +29,12 @@ const LIMIT_SECONDS = 7200;
 
 type Answers = {
   /** Null: what it's about isn't there. */
-  [M in Exclude<RemoteMethod, keyof ComposeAnswers>]: (
+  [M in Exclude<RemoteMethod, keyof ComposeAnswers | keyof NewThreadAnswers>]: (
     demo: ComputerLink,
     params: RemoteMethods[M]["params"],
   ) => RemoteMethods[M]["result"] | null;
-} & ComposeAnswers;
+} & ComposeAnswers &
+  NewThreadAnswers;
 
 const find = (demo: ComputerLink, id: string) =>
   demo.threads.find((t) => t.id === id);
@@ -60,6 +63,7 @@ export function createDemoRpc(
     tell,
     onChange,
   });
+  const newThread = createDemoNewThread(writing);
   const itemsOf = (demo: ComputerLink, id: string) =>
     writing.itemsOf(id) ?? scriptItemsOf(demo, id);
 
@@ -89,6 +93,7 @@ export function createDemoRpc(
 
   const answers: Answers = {
     ...writing.answers,
+    ...newThread.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;
@@ -188,7 +193,7 @@ export function createDemoRpc(
   /** The demo with what the user did in it. */
   const shown = (demo: ComputerLink): ComputerLink => ({
     ...demo,
-    threads: demo.threads.map(writing.rowOf),
+    threads: writing.rowsOf(demo.threads),
   });
   const threadOn = (demo: ComputerLink, topic: string) =>
     demo.threads.find((t) => `thread:${t.id}` === topic);
@@ -210,7 +215,10 @@ export function createDemoRpc(
     },
     /** The demo's state changed. */
     update: (from: ComputerLink | undefined) => {
-      if (!from) writing.forget();
+      if (!from) {
+        writing.forget();
+        newThread.forget();
+      }
       if (from?.phase !== "connected") {
         for (const topic of [...topics.keys()]) unfollow(topic);
         return;

@@ -5,6 +5,7 @@ use super::*;
 use crate::acp::elicitation::{ask, respond_elicitation, ElicitationAnswer};
 use crate::app_context::tests::{test_context, TestContext};
 use crate::commands::SubAgentLink;
+use crate::git;
 use crate::notifications::{on_turn_end, Target, TurnOutcome};
 use crate::tools::permissions::request_permission_with_reason;
 use agent_client_protocol::v1::schema::ElicitationAction;
@@ -1380,6 +1381,170 @@ async fn a_phone_sends_a_file_in_pieces() {
     stop(&t.ctx.state);
 }
 
+fn run_git(folder: &std::path::Path, args: &[&str]) {
+    let mut git = std::process::Command::new("git");
+    let me = ["-c", "user.name=Me", "-c", "user.email=me@example.com"];
+    let done = git.current_dir(folder).args(me).args(args).output();
+    let done = done.unwrap();
+    assert!(done.status.success(), "{args:?}: {done:?}");
+}
+
+/// A new thread, from what the computer has for it to its agent's answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_starts_a_thread() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, outer) = writing_phone(&t, &model).await;
+    // In a folder of its own, since its worktrees go next to it.
+    let folder = outer.path().canonicalize().unwrap().join("studio");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("gallery.tsx"), "export {}").unwrap();
+    std::fs::write(folder.join("AGENTS.md"), "Be brief").unwrap();
+    run_git(&folder, &["init", "-b", "main"]);
+    run_git(&folder, &["add", "."]);
+    run_git(&folder, &["commit", "--no-gpg-sign", "-m", "First"]);
+    run_git(&folder, &["branch", "later"]);
+    std::fs::write(folder.join("notes.md"), "Not yet").unwrap();
+    let root = folder.to_string_lossy().into_owned();
+    let listed = |path: &str, name: &str| NavProject {
+        path: path.into(),
+        name: name.into(),
+    };
+    let project = db::ensure_project(&state.db, &root);
+    let projects = vec![listed(&root, "studio"), listed("/not/there", "gone")];
+    set_nav_projects(state, projects);
+
+    let projects = phone.request("new_thread.projects", json!({})).await;
+    let projects = projects.unwrap()["projects"].take();
+    assert_eq!(projects[0]["id"], json!(project));
+    assert_eq!(projects[0]["name"], "studio");
+    assert!(projects[0]["path"].as_str().unwrap().ends_with("studio"));
+    let gone = json!({ "projectId": projects[1]["id"] });
+    let gone = phone.request("new_thread.checkouts", gone).await;
+    assert_eq!(gone.unwrap_err()["code"], "not_found");
+
+    let here = |params: Value| {
+        let mut params = params;
+        params["projectId"] = json!(project);
+        params
+    };
+    let checkouts = phone.request("new_thread.checkouts", here(json!({})));
+    let expected = json!({
+        "main": { "branch": "main", "changedFiles": 1 },
+        "worktrees": [], "branches": ["main", "later"],
+    });
+    assert_eq!(checkouts.await.unwrap(), expected);
+    let nowhere = phone.request("new_thread.checkouts", json!({})).await;
+    assert_eq!(nowhere.unwrap(), json!({ "worktrees": [], "branches": [] }));
+    let starts_with = phone.request("new_thread.starts_with", here(json!({})));
+    assert_eq!(starts_with.await.unwrap()["agentsMd"], json!(["AGENTS.md"]));
+    let files = phone.request("new_thread.files", here(json!({ "query": "gall" })));
+    let expected = json!([{ "path": "gallery.tsx" }]);
+    assert_eq!(files.await.unwrap()["files"], expected);
+    let models = phone.request("new_thread.models", json!({})).await.unwrap();
+    assert_eq!(models["agents"][0]["id"], "local");
+
+    // As the computer would start it, but for what's picked.
+    let options = phone.request("new_thread.options", here(json!({}))).await;
+    let options = options.unwrap();
+    assert_eq!(options["agent"]["id"], "local");
+    assert_eq!(options["model"], "small");
+    let picks = here(json!({ "model": "large", "permission": "auto_review" }));
+    let options = phone.request("new_thread.options", picks).await.unwrap();
+    assert_eq!(options["model"], "large");
+    assert_eq!(options["permission"], "auto_review");
+    let off = json!({ "agent": "off", "model": "x" });
+    let options = phone.request("new_thread.options", off).await.unwrap();
+    assert!(options["blocked"].as_str().unwrap().contains("turned off"));
+
+    const FIRST: &str = "7c1c2a1e-5f0b-4d8e-9a53-0d2f6a1b9c40";
+    const SECOND: &str = "0b9e1c55-8a55-4f7c-8f0e-3d9f1a6f2e11";
+    const THIRD: &str = "41d3b0f2-6f0e-4a58-8f3b-2f6d0c7a9e12";
+    // Nothing is left of one that couldn't be started.
+    for wrong in [
+        json!({ "threadId": "../t9", "text": "Hi" }),
+        json!({ "threadId": FIRST, "text": " " }),
+        json!({ "threadId": FIRST, "text": "Hi", "agent": "off" }),
+        json!({ "threadId": FIRST, "text": "Hi", "attachments": ["nope"] }),
+        json!({ "threadId": FIRST, "text": "Hi", "worktree": "/etc" }),
+        json!({ "threadId": FIRST, "text": "Hi", "newWorktree": { "branch": "later", "base": "main" } }),
+    ] {
+        let wrong = phone.request("new_thread.start", here(wrong.clone())).await;
+        wrong.unwrap_err();
+    }
+    assert_eq!(db::list_all_threads(&state.db).len(), 1);
+    assert_eq!(
+        git::list_git_worktrees(root.clone()).await.unwrap().len(),
+        1
+    );
+
+    let topic = json!({ "type": "subscribe", "topic": format!("thread:{FIRST}") });
+    let start = here(json!({
+        "threadId": FIRST, "text": "Fix @gallery.tsx", "model": "large",
+        "permission": "auto_review", "newWorktree": { "branch": "fix/gallery", "base": "main" },
+    }));
+    let started = phone.request("new_thread.start", start.clone()).await;
+    assert_eq!(started.unwrap(), json!({ "threadId": FIRST }));
+    // The answer got lost: it's asked for again, and done once.
+    phone.request("new_thread.start", start).await.unwrap();
+    phone.phone.say(topic).await;
+    while model.heard().is_empty() || crate::thread::is_generating(state, FIRST) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(model.heard().len(), 1);
+    assert!(model.heard()[0].starts_with("Fix @gallery.tsx"));
+    let asked = model.asked.lock().unwrap()[0].clone();
+    assert_eq!(asked["model"], "large");
+    assert!(asked.to_string().contains("export {}"));
+    let row = db::get_thread(&state.db, FIRST).unwrap();
+    assert_eq!(row.project_root, root);
+    assert_eq!(row.permission_mode.as_deref(), Some("auto-review"));
+    let worktree = row.worktree_path.unwrap();
+    assert!(worktree.ends_with("studio.worktrees/fix-gallery"));
+    assert!(std::path::Path::new(&worktree).join("gallery.tsx").exists());
+    // The window goes on showing what it showed.
+    assert!(state.view_root.lock().unwrap().is_none());
+    let events = t.events.take();
+    let created = json!({ "threadId": FIRST, "reason": "created" });
+    let created =
+        |(event, about): &(String, Value)| event == "thread://changed" && *about == created;
+    assert!(events.iter().any(created));
+
+    // The next one goes on as that one was, in a worktree there is, and can
+    // begin with a command.
+    let options = phone.request("new_thread.options", here(json!({}))).await;
+    assert_eq!(options.unwrap()["model"], "large");
+    let checkouts = phone.request("new_thread.checkouts", here(json!({})));
+    let expected = json!([{ "path": worktree, "branch": "fix/gallery" }]);
+    assert_eq!(checkouts.await.unwrap()["worktrees"], expected);
+    let threads = phone.request("new_thread.threads", here(json!({}))).await;
+    assert_eq!(threads.unwrap()["threads"][0]["id"], FIRST);
+    let command =
+        json!({ "threadId": SECOND, "command": "git branch --show-current", "worktree": worktree });
+    phone
+        .request("new_thread.start", here(command))
+        .await
+        .unwrap();
+    let ran = loop {
+        let messages = db::load_messages(&state.db, SECOND);
+        if let Some(last) = messages.last().filter(|m| m.role == "tool") {
+            break last.content.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    assert!(ran.contains("fix/gallery"), "{ran}");
+
+    // Without a project.
+    let loose = json!({ "threadId": THIRD, "text": "Hello" });
+    phone.request("new_thread.start", loose).await.unwrap();
+    while model.heard().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(db::get_thread(&state.db, THIRD).unwrap().project_root, "");
+    stop(state);
+}
+
 /// All of it takes Read & write, whatever it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_that_may_only_read_cannot_write() {
@@ -1400,17 +1565,17 @@ async fn a_phone_that_may_only_read_cannot_write() {
     let fixture = include_str!("../../../protocol/fixtures/client.json");
     let messages: Vec<Value> = serde_json::from_str(fixture).unwrap();
     let requests = messages.into_iter().filter(|m| m["type"] == "request");
-    let mut refused = 0;
+    let mut refused = [("compose.", 0), ("new_thread.", 0)];
     for request in requests {
-        let method = request["method"].as_str().unwrap().to_string();
-        let Some(name) = method.strip_prefix("compose.") else {
-            continue;
-        };
-        let error = phone.compose(name, request["params"].clone()).await;
+        let method = request["method"].as_str().unwrap();
+        let group = refused.iter_mut().find(|(g, _)| method.starts_with(g));
+        let Some((_, count)) = group else { continue };
+        let error = phone.request(method, request["params"].clone()).await;
         assert_eq!(error.unwrap_err()["code"], "not_allowed", "{method}");
-        refused += 1;
+        *count += 1;
     }
-    assert!(refused >= 20);
+    assert!(refused[0].1 >= 20 && refused[1].1 >= 8);
+    assert_eq!(db::list_all_threads(&t.ctx.state.db).len(), 1);
     phone.phone.say(topic).await;
     let error = phone.next("unsubscribed").await["error"].take();
     assert_eq!(error["code"], "not_allowed");

@@ -172,9 +172,6 @@ importers:
       react-dom:
         specifier: ^19.1.0
         version: 19.2.8(react@19.2.8)
-      unique-names-generator:
-        specifier: ^4.7.1
-        version: 4.7.1
       zustand:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.7.0(react@19.2.8))
@@ -404,6 +401,9 @@ importers:
       fzf:
         specifier: ^0.5.2
         version: 0.5.2
+      unique-names-generator:
+        specifier: ^4.7.1
+        version: 4.7.1
     devDependencies:
       typescript:
         specifier: ~6.0.3

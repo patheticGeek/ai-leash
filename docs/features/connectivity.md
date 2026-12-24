@@ -79,8 +79,12 @@ You choose that for each phone, under **Paired devices**:
 | **Read & write** | also send messages, start agents and tasks, see diffs and files, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
 
 Of what **Read & write** adds, the phone app has
-[writing in a thread](./mobile.md#writing-in-a-thread) so far, `!command`
-included. It has no screens yet for the rest.
+[writing in a thread](./mobile.md#writing-in-a-thread), `!command`
+included, and [starting one](./mobile.md#starting-a-thread) so far, also in a new
+worktree. It has no screens yet for the rest.
+
+A thread that's started on the phone appears in this window's nav panel. The window
+stays on what you're looking at.
 
 What's picked or done on the phone shows in this window too: another model,
 effort or permission for a thread that's open here, its queue, and a thread that was
@@ -119,6 +123,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 | `rpc.rs` | what a phone asks for and follows, and whether it may |
 | `transcript.rs` | a thread's messages and events as a phone gets them, a page at a time |
 | `compose.rs` | writing in a thread: messages, the queue, who answers, mentions, files from the phone |
+| `new_thread.rs` | starting a thread: the projects, checkouts and defaults to pick from, and its first message |
 | `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |
 

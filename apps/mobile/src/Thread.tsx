@@ -7,17 +7,20 @@ import {
   ThreadScreen,
   type ThreadSheet,
 } from "@ai-leash/ui/mobile";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
+import { whyNot } from "./access";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { draftKey } from "./drafts";
 import type { RelatedThreads, ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
+import { rememberProject } from "./newThreadSettings";
 import { useRelatedThreads } from "./useRelatedThreads";
 import {
   goBack,
   openScreen,
   replaceScreen,
   type ThreadScreenRef,
+  useSheet,
 } from "./useScreen";
 import { useWriting } from "./useWriting";
 
@@ -38,21 +41,6 @@ function findRelated(
   if (subAgent) return { kind: "sub-agent", subAgent };
   const sideThread = related?.sideThreads.find((s) => s.id === id);
   return sideThread ? { kind: "side-thread", sideThread } : null;
-}
-
-/** Why nothing can be written in it, for the user. Null: it can be, or nobody
- * knows yet. */
-function whyNot(
-  { name, phase, features, access }: ComputerLink,
-  open: OpenThread | null,
-): string | null {
-  if (open?.kind === "sub-agent") return "Only its thread writes to it.";
-  if (features ? !features.includes("compose") : phase === "connected") {
-    return `Update AI Leash on ${name} to write from here.`;
-  }
-  return features && access.level !== "read_write"
-    ? `This phone can only read. Give it Read & write on ${name}, in Settings > Connectivity.`
-    : null;
 }
 
 /** One thread of the computer the app is on. Key it by its id. */
@@ -96,27 +84,25 @@ export function Thread({
     else openScreen(next);
   };
 
-  // The page's history takes a moment: closing a sheet again meanwhile would
-  // leave the thread.
-  const isClosing = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it has closed once `sheet` is another
-  useEffect(() => {
-    isClosing.current = false;
-  }, [sheet]);
-  const onSheetChange = useCallback(
-    (next: ThreadSheet | null) => {
-      if (next) return openScreen({ threadId, parentId, sheet: next });
-      if (!sheet || isClosing.current) return;
-      isClosing.current = true;
-      goBack();
-    },
-    [threadId, parentId, sheet],
+  const openSheet = useCallback(
+    (next: ThreadSheet) => openScreen({ threadId, parentId, sheet: next }),
+    [threadId, parentId],
   );
+  const onSheetChange = useSheet(sheet, openSheet);
+
+  // What a new thread is for next.
+  const projectId = thread?.projectId;
+  useEffect(() => {
+    if (projectId) rememberProject(current.id, projectId);
+  }, [current.id, projectId]);
 
   const open: OpenThread | null = thread
     ? { kind: "thread", thread }
     : findRelated(siblings, threadId);
-  const cannotWrite = whyNot(current, open);
+  const cannotWrite =
+    open?.kind === "sub-agent"
+      ? "Only its thread writes to it."
+      : whyNot(current, "compose", "write");
   const writing = useWriting({
     host,
     threadId,

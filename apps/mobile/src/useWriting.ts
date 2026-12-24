@@ -1,9 +1,4 @@
-import {
-  fileSource,
-  useMentionSearch,
-  useQueue,
-  useUploads,
-} from "@ai-leash/client/compose";
+import { useMentionSearch, useQueue } from "@ai-leash/client/compose";
 import type { useThreadStream } from "@ai-leash/client/threads";
 import {
   localCommandIn,
@@ -15,17 +10,15 @@ import type { ThreadSheet, ThreadWriting } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState } from "react";
 import { changeDraft, type Draft, giveBack, useDraft } from "./drafts";
+import { codeOf, isUncertain, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
-import { pickFiles } from "./pickFiles";
+import { useAttaching } from "./useAttaching";
 import { useMessageOptions } from "./useMessageOptions";
-
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 
 /** Why it didn't work, or that nobody knows whether it did. */
 function explain(e: unknown): string {
-  const why = e instanceof Error ? e.message : String(e);
-  const isUncertain = ["connection_lost", "timeout"].includes(codeOf(e) ?? "");
-  return isUncertain
+  const why = messageOf(e);
+  return isUncertain(e)
     ? `${why} It may have been done all the same: look before you send it again.`
     : why;
 }
@@ -61,13 +54,12 @@ export function useWriting({
   const queue = useQueue(host.api, threadId, { isOn });
   const { options, read, pick, models, modelsError, loadModels } =
     useMessageOptions(host, threadId, { isOn, onError: setError });
-  const { uploads, attach, cancel } = useUploads(compose, {
-    onAttached: (attachment) =>
-      changeDraft(draftKey, (d) => ({
-        ...d,
-        attachments: [...d.attachments, attachment],
-      })),
+  const attaching = useAttaching({
+    compose,
+    draftKey,
+    options,
     onError: setError,
+    closeSheet: () => onSheetChange(null),
   });
 
   // Each time it opens: the computer's agents may have others by now.
@@ -149,19 +141,6 @@ export function useWriting({
     }
   }
 
-  async function pickToAttach(accept?: string) {
-    const picking = pickFiles(accept);
-    onSheetChange(null);
-    const files = await picking;
-    const refused = options?.refusesImages
-      ? files.filter((f) => f.type.startsWith("image/"))
-      : [];
-    if (refused.length > 0) {
-      setError(`${options?.agent.name} doesn't accept images.`);
-    }
-    attach(files.filter((f) => !refused.includes(f)).map(fileSource));
-  }
-
   const { usage } = stream;
   const queued = (id: number) => ({ threadId, id });
   return {
@@ -174,16 +153,7 @@ export function useWriting({
     },
     options,
     attachments: draft.attachments,
-    uploads,
-    onCancelUpload: cancel,
-    onRemoveAttachment: (id) => {
-      changeDraft(draftKey, (d) => ({
-        ...d,
-        attachments: d.attachments.filter((a) => a.id !== id),
-      }));
-      // The computer clears away what's left there by itself.
-      compose.discardAttachment(id).catch(() => {});
-    },
+    ...attaching,
     queue,
     onSendQueuedNow: (id) => {
       compose.sendQueuedNow(queued(id)).catch(fail);
@@ -213,12 +183,6 @@ export function useWriting({
     usage: usage && {
       usedTokens: usage.prompt + usage.completion,
       contextLength: usage.contextLength ?? null,
-    },
-    onPickPhotos: () => {
-      pickToAttach("image/*");
-    },
-    onPickFiles: () => {
-      pickToAttach();
     },
     onSendChoice: (text) => send({ text, attachments: [] }),
     onRetry: () => {

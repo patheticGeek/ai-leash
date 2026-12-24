@@ -25,6 +25,12 @@ export type {
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
+export type {
+  NewThreadMethods,
+  NewThreadProject,
+  NewWorktree,
+  RemoteWorktree,
+} from "./newThread.ts";
 export { readRemoteState } from "./read.ts";
 export {
   readAttachments,

@@ -15,7 +15,8 @@ const { host } = await import("./hostApi");
 
 beforeEach(() => {
   handlers.clear();
-  invoke.mockClear();
+  invoke.mockReset();
+  invoke.mockResolvedValue(null);
 });
 
 it("reads threads with the backend's commands", async () => {
@@ -124,6 +125,63 @@ it("writes in threads with the backend's commands", async () => {
   await expect(compose.send({ ...message, agent: null })).rejects.toThrow(
     "Pick an agent first.",
   );
+});
+
+it("starts a thread where it's to work, then sends its message", async () => {
+  const thread = {
+    threadId: "a",
+    projectRoot: "/code",
+    worktreePath: null,
+    newWorktree: { branch: "fix", base: "main" },
+    picks: { agent: "claude", permission: "auto_review" as const },
+    text: "Hi",
+    attachments: [],
+  };
+  invoke.mockImplementation(async (command) =>
+    command === "create_git_worktree" ? ("/code.worktrees/fix" as never) : null,
+  );
+  await host.newThread.start(thread);
+  await host.newThread.start({
+    ...thread,
+    newWorktree: undefined,
+    command: "git status",
+  });
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "create_git_worktree",
+    "set_thread_backend",
+    "set_permission_mode",
+    "set_thread_root",
+    "send_prompt",
+    "set_thread_backend",
+    "set_permission_mode",
+    "set_thread_root",
+    "run_shell_command",
+  ]);
+  expect(invoke.mock.calls[2][1]).toMatchObject({ level: "auto-review" });
+  expect(invoke.mock.calls[3][1]).toMatchObject({ cwd: "/code.worktrees/fix" });
+  expect(invoke.mock.calls[7][1]).toMatchObject({ cwd: "/code" });
+  const starting = host.newThread.start({ ...thread, picks: {} });
+  await expect(starting).rejects.toThrow("Pick an agent first.");
+});
+
+it("says where a new thread can work", async () => {
+  const answers: Record<string, unknown> = {
+    git_status: { files: [{}, {}] },
+    list_git_worktrees: [
+      { path: "/code", branch: "main", isPrimary: true },
+      { path: "/code.worktrees/fix", branch: "fix", isPrimary: false },
+    ],
+    list_git_branches: [{ name: "main", isCurrent: true }],
+  };
+  invoke.mockImplementation(async (command) => answers[command] as never);
+  expect(await host.newThread.listCheckouts("/code")).toMatchObject({
+    branch: "main",
+    changedFiles: 2,
+    worktrees: [{ path: "/code.worktrees/fix" }],
+    branches: ["main"],
+  });
+  answers.git_status = null;
+  expect(await host.newThread.listCheckouts("/code")).toBeNull();
 });
 
 it("stages a file's bytes under its name", async () => {

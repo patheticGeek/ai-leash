@@ -238,11 +238,7 @@ impl Hub {
 
         let all = db::list_all_threads(&state.db);
         let known = db::list_projects(&state.db);
-        let listed = self.nav_projects.lock().unwrap().clone();
-        let listed = listed.unwrap_or_else(|| {
-            let used = all.iter().filter_map(|t| t.project_id.as_deref()).collect();
-            likely_nav_projects(&known, &used)
-        });
+        let listed = self.listed_projects(&known, || all.clone());
         let projects = remote_projects(&listed, &known);
         let mut rows: Vec<ThreadSummary> = all
             .into_iter()
@@ -278,6 +274,28 @@ impl Hub {
             })
             .collect();
         (projects, threads)
+    }
+
+    /// What the nav panel lists, or most likely does. `all`: every thread.
+    fn listed_projects(
+        &self,
+        known: &[ProjectSummary],
+        all: impl FnOnce() -> Vec<ThreadSummary>,
+    ) -> Vec<NavProject> {
+        let listed = self.nav_projects.lock().unwrap().clone();
+        listed.unwrap_or_else(|| {
+            let all = all();
+            let used = all.iter().filter_map(|t| t.project_id.as_deref()).collect();
+            likely_nav_projects(known, &used)
+        })
+    }
+
+    /// The projects the nav panel lists, each with its folder.
+    pub fn projects(&self, state: &AppState) -> Vec<(RemoteProject, String)> {
+        let known = db::list_projects(&state.db);
+        let listed = self.listed_projects(&known, || db::list_all_threads(&state.db));
+        let projects = remote_projects(&listed, &known).into_iter();
+        projects.zip(listed.into_iter().map(|p| p.path)).collect()
     }
 
     /// A thread as the phones' list has it, if it does.

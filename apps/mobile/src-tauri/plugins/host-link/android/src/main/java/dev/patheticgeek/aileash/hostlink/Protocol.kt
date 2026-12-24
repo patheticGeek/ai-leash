@@ -15,7 +15,15 @@ internal object Protocol {
 
   /** The optional parts it can use: a computer sends no others. */
   private val FEATURES =
-    listOf("projects", "thread_counts", "send_to_phones", "threads", "access", "compose")
+    listOf(
+      "projects",
+      "thread_counts",
+      "send_to_phones",
+      "threads",
+      "access",
+      "compose",
+      "new_thread",
+    )
 
   /** What only the page asked for: answers, and events on what it follows. */
   private val FOR_PAGE = setOf("response", "event", "unsubscribed")

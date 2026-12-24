@@ -20,6 +20,12 @@ function need(agent: AgentPick | null): AgentPick {
   return agent;
 }
 
+const PERMISSION_LEVELS = {
+  ask_first: "ask-first",
+  auto_review: "auto-review",
+  full_access: "full-access",
+} as const;
+
 // The desktop's `HostApi`: this app's own backend, over Tauri. What the phone
 // can do too is called through here (or handed to `@ai-leash/client`), so
 // both apps share the code around it; `api` has the commands themselves and
@@ -109,5 +115,70 @@ export const host: HostApi = {
     attach: async (file) =>
       api.stageAttachmentBytes(file.name, await file.read(0, file.size)),
     discardAttachment: (id) => api.discardAttachment(id),
+  },
+  newThread: {
+    listCheckouts: async (projectRoot) => {
+      const status = await api.gitStatus(projectRoot);
+      if (!status) return null;
+      const [worktrees, branches] = await Promise.all([
+        api.listGitWorktrees(projectRoot),
+        api.listGitBranches(projectRoot),
+      ]);
+      return {
+        branch: branches.find((b) => b.isCurrent)?.name ?? null,
+        changedFiles: status.files.length,
+        worktrees: worktrees.filter((w) => !w.isPrimary),
+        branches: branches.map((b) => b.name),
+      };
+    },
+    getStartingContext: ({ projectRoot, worktreePath }) =>
+      api.getStartingContext(worktreePath ?? projectRoot),
+    searchFiles: async (query, { projectRoot, worktreePath }) =>
+      api.searchMentions(
+        worktreePath ?? projectRoot ?? (await api.getThreadsRoot()),
+        query,
+      ),
+    listMentionThreads: async (projectRoot) =>
+      (await api.listThreads()).filter((t) => t.projectRoot === projectRoot),
+    start: async (thread) => {
+      const { threadId, projectRoot, newWorktree, picks, command } = thread;
+      const { agent, model = null, effort = null, mode = null } = picks;
+      if (!agent) throw new Error("Pick an agent first.");
+      const worktreePath =
+        projectRoot !== null && newWorktree
+          ? await api.createGitWorktree(
+              projectRoot,
+              newWorktree.branch,
+              newWorktree.base ?? null,
+            )
+          : thread.worktreePath;
+      const cwd = worktreePath ?? projectRoot ?? (await api.getThreadsRoot());
+      await api.setThreadBackend(
+        threadId,
+        projectRoot,
+        agent,
+        model,
+        effort,
+        mode,
+      );
+      if (picks.permission) {
+        const level = PERMISSION_LEVELS[picks.permission];
+        await api.setPermissionMode(threadId, projectRoot, level, true);
+      }
+      await api.setThreadRoot(threadId, projectRoot, cwd);
+      if (command) return host.compose.runCommand(threadId, command);
+      const { text, attachments } = thread;
+      await host.compose.send({
+        threadId,
+        text,
+        attachments,
+        agent: {
+          backendId: agent,
+          model: model ?? "",
+          effort,
+          agentMode: mode,
+        },
+      });
+    },
   },
 };

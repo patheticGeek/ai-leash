@@ -225,9 +225,9 @@ it("plays the rest of the demo's script", async () => {
   expect(state("demo-search")).toBe("finished");
 });
 
-const tap = (label: string) =>
+const tap = (label: string, within: ParentNode = document) =>
   act(async () => {
-    const row = document.querySelector<HTMLElement>(
+    const row = within.querySelector<HTMLElement>(
       `[data-row-label="${label}"]`,
     );
     if (!row) throw new Error(`No row "${label}" in: ${text()}`);
@@ -425,7 +425,130 @@ it("sends files of the phone's with a message", async () => {
   await press("Send");
   await sees("Working for");
   expect(text()).toContain("times.csv");
-  expect(localStorage.length).toBe(0);
+  // Only which project it was in.
+  expect(JSON.stringify(localStorage)).not.toContain("times.csv");
+});
+
+const newThreadIn = async (project: string) => {
+  await press(`New thread in ${project}`);
+  await sees("What should the agent work on?");
+};
+const openPicker = async (label: string) => {
+  await press(label);
+  await eventually(() => expect(dialog()).toBeTruthy());
+};
+
+it("starts a thread, and opens it live", async () => {
+  const before = demo().threads.length;
+  await newThreadIn("studio");
+  expect(status("Project: studio")).toBeTruthy();
+  await sees("Main checkout");
+  await say("Add a dark theme");
+  await sees("Working for");
+  expect(text()).toContain("Add a dark theme");
+  expect(demo().threads).toHaveLength(before + 1);
+  await wait(8000);
+  expect(text()).toContain(DEMO_REPLY);
+  // Its message box is that of any thread.
+  await say("And a light one?");
+  await sees("Working for");
+  // Back is to where it was started from, and nothing is left for the next.
+  await press("Back");
+  await sees("Projects");
+  await press("New thread");
+  await sees("What should the agent work on?");
+  expect(box()?.value).toBe("");
+});
+
+it("begins with the project of the thread last looked at", async () => {
+  await tap("Add an RSS feed");
+  await sees("blog");
+  await press("Back");
+  await sees("Projects");
+  await press("New thread");
+  await eventually(() => expect(status("Project: blog")).toBeTruthy());
+  // It doesn't use git.
+  expect(text()).not.toContain("Main checkout");
+});
+
+it("keeps what's written for a new thread, and what's picked", async () => {
+  await newThreadIn("studio");
+  await sees("Main checkout");
+  await type("Half a thought");
+  await openPicker("Main checkout · main");
+  await tap("task-12");
+  await eventually(() => expect(dialog()).toBeNull());
+  await press("Back");
+  await sees("Projects");
+  await press("New thread");
+  await eventually(() => expect(box()?.value).toBe("Half a thought"));
+  await sees("task-12");
+  // A worktree is one project's.
+  await openPicker("Project: studio");
+  await tap("blog");
+  await eventually(() => expect(dialog()).toBeNull());
+  await eventually(() => expect(status("Project: blog")).toBeTruthy());
+  expect(box()?.value).toBe("Half a thought");
+  expect(text()).not.toContain("task-12");
+});
+
+it("keeps the message when the thread couldn't start, and sends the same again", async () => {
+  await newThreadIn("studio");
+  await sees("Main checkout");
+  const api = hosts.of("demo").api.newThread;
+  const start = vi.spyOn(api, "start");
+  const lost = Object.assign(new Error("The connection was lost."), {
+    code: "connection_lost",
+  });
+  start.mockRejectedValueOnce(lost).mockRejectedValueOnce(new Error("No room"));
+  await say("Add a dark theme");
+  await sees("Sending it again won't start it twice.");
+  expect(box()?.value).toBe("Add a dark theme");
+  await press("Send");
+  await sees("No room");
+  await press("Send");
+  await sees("Working for");
+  const [first, second, third] = start.mock.calls.map(([t]) => t.threadId);
+  expect(second).toBe(first);
+  // That one was refused.
+  expect(third).not.toBe(first);
+  expect(demo().threads.map((t) => t.id)).toContain(third);
+});
+
+it("opens the thread by itself when only the answer was lost", async () => {
+  await newThreadIn("studio");
+  await sees("Main checkout");
+  const api = hosts.of("demo").api.newThread;
+  const { start } = api;
+  vi.spyOn(api, "start").mockImplementationOnce(async (thread) => {
+    await start(thread);
+    throw Object.assign(new Error("No answer."), { code: "timeout" });
+  });
+  await say("Add a dark theme");
+  await sees("Working for");
+  expect(text()).not.toContain("What should the agent work on?");
+});
+
+it("runs a new thread's local commands itself", async () => {
+  const before = demo().threads.length;
+  await newThreadIn("studio");
+  await sees("Main checkout");
+  await say("/model");
+  await eventually(() => expect(dialog()?.textContent).toContain("gemma3:12b"));
+  await tap("gemma3:12b");
+  await sees("gemma3:12b");
+  expect(box()?.value).toBe("");
+  expect(demo().threads).toHaveLength(before);
+});
+
+it("finds a thread, and Back is home", async () => {
+  await press("Search");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Fix the flaky upload test", dialog() as HTMLElement);
+  await sees("It waited 50 ms for three uploads");
+  await press("Back");
+  await sees("Projects");
+  expect(dialog()).toBeNull();
 });
 
 // What only a phone can do: computers that aren't the demo.
@@ -534,6 +657,18 @@ it("says why nothing can be written", async () => {
   expect(box()).toBeNull();
   await on({ name: "laptop", features: ["threads"] });
   await sees("Update AI Leash on laptop to write from here.");
+  expect(box()).toBeNull();
+});
+
+it("says why no thread can be started", async () => {
+  const on = (changes: Partial<ComputerLink>) =>
+    show({ computers: [computer({ id: "a", ...changes })], currentId: "a" });
+  await on({ name: "laptop", access: { level: "read" } });
+  await press("New thread");
+  await sees("This phone can only read. Give it Read & write on laptop");
+  expect(box()).toBeNull();
+  await on({ name: "laptop", features: ["threads", "compose"] });
+  await sees("Update AI Leash on laptop to start threads from here.");
   expect(box()).toBeNull();
 });
 

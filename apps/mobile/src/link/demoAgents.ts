@@ -66,6 +66,7 @@ export function demoOptions(pick: ComposePick): ComposeOptions {
   }
   return {
     ...shared,
+    isExternal: true,
     effort: { value: pick.effort ?? "medium", options: EFFORTS },
     mode: { value: pick.mode ?? "default", options: MODES },
     commands: [
@@ -75,7 +76,7 @@ export function demoOptions(pick: ComposePick): ComposeOptions {
   };
 }
 
-export const DEMO_FILES: { path: string; isDir?: boolean }[] = [
+const DEMO_FILES: { path: string; isDir?: boolean }[] = [
   { path: "package.json" },
   { path: "scripts/build.ts" },
   { path: "scripts/photos.ts" },
@@ -88,3 +89,8 @@ export const DEMO_FILES: { path: string; isDir?: boolean }[] = [
   { path: "src/gallery/search.ts" },
   { path: "src/upload/upload.test.ts" },
 ];
+
+export function findDemoFiles(query: string) {
+  const words = query.toLowerCase();
+  return DEMO_FILES.filter((f) => f.path.toLowerCase().includes(words));
+}

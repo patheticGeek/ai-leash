@@ -28,6 +28,8 @@ pub mod feature {
     pub const ACCESS: &str = "access";
     /// The `compose.…` requests, and the topic `compose:<id>` (`compose.rs`).
     pub const COMPOSE: &str = "compose";
+    /// The `new_thread.…` requests (`new_thread.rs`).
+    pub const NEW_THREAD: &str = "new_thread";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -37,6 +39,7 @@ pub const FEATURES: &[&str] = &[
     feature::THREADS,
     feature::ACCESS,
     feature::COMPOSE,
+    feature::NEW_THREAD,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.

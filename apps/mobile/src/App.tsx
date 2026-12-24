@@ -25,6 +25,8 @@ import type {
   HostLink,
   LinkState,
 } from "./link/hostLink";
+import { NewThread } from "./NewThread";
+import { prepareNewThread } from "./newThreadSettings";
 import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { goBack, openScreen, replaceScreen, useScreen } from "./useScreen";
@@ -148,6 +150,17 @@ function Main({
       <Settings link={link} state={state} current={current} {...updateProps} />
     );
   }
+  if (screen !== null && typeof screen === "object" && "newThread" in screen) {
+    return (
+      <NewThread
+        key={current.id}
+        link={link}
+        host={hosts.of(current.id)}
+        current={current}
+        screen={screen}
+      />
+    );
+  }
   if (screen !== null && typeof screen === "object") {
     return (
       <Thread
@@ -165,6 +178,7 @@ function Main({
       state={state}
       current={current}
       isComputersOpen={screen === "computers"}
+      isSearchOpen={screen === "search"}
       update={updateProps.update}
       isDevBuild={updateProps.isDevBuild}
     />
@@ -299,11 +313,13 @@ function Threads({
   state,
   current,
   isComputersOpen,
+  isSearchOpen,
   update,
   isDevBuild,
 }: ScreenProps & {
   current: ComputerLink;
   isComputersOpen: boolean;
+  isSearchOpen: boolean;
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
@@ -332,6 +348,18 @@ function Threads({
       }
       onOpenThread={(threadId) =>
         openScreen({ threadId, parentId: null, sheet: null })
+      }
+      onNewThread={(projectId) => {
+        prepareNewThread(current.id, projectId);
+        openScreen({ newThread: { sheet: null } });
+      }}
+      isSearchOpen={isSearchOpen}
+      onSearchOpenChange={(isOpen) => {
+        if (isOpen) openScreen("search");
+        else if (isSearchOpen) goBack();
+      }}
+      onOpenFound={(threadId) =>
+        replaceScreen({ threadId, parentId: null, sheet: null })
       }
       onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}

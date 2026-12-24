@@ -1,7 +1,7 @@
 import { StartsWithRow as StartsWithRowView } from "@ai-leash/ui/composer";
 import { useQuery } from "@tanstack/react-query";
 import { qk } from "@/data/keys";
-import { api } from "@/lib/tauriApi";
+import { host } from "@/lib/hostApi";
 
 // What the agent starts with in a thread in `checkoutPath` (the primary
 // checkout or the worktree picked in the checkout bar), or `null` for a thread
@@ -18,7 +18,11 @@ export default function StartsWithRow({
 }) {
   const { data } = useQuery({
     queryKey: qk.startingContext(checkoutPath),
-    queryFn: () => api.getStartingContext(checkoutPath),
+    queryFn: () =>
+      host.newThread.getStartingContext({
+        projectRoot: checkoutPath,
+        worktreePath: null,
+      }),
     refetchOnMount: "always",
   });
   if (!data) return null;

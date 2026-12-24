@@ -5,6 +5,7 @@
 import type {
   ComposeMethods,
   ComposePick,
+  MentionedThread,
   RemoteAttachment,
   RemoteQueuedMessage,
   RemoteThread,
@@ -12,7 +13,7 @@ import type {
   TopicEvent,
   TranscriptItem,
 } from "@ai-leash/core/remote";
-import { DEMO_AGENTS, DEMO_FILES, demoOptions } from "./demoAgents";
+import { DEMO_AGENTS, demoOptions, findDemoFiles } from "./demoAgents";
 import { DEMO_THREADS, inWords } from "./demoThreads";
 import type { ComputerLink } from "./hostLink";
 
@@ -54,6 +55,8 @@ const kindOf = (name: string): Pick<RemoteAttachment, "kind" | "mime"> => {
     : { kind: "file", mime: "application/octet-stream" };
 };
 
+export type DemoWriting = ReturnType<typeof createDemoWriting>;
+
 export function createDemoWriting({
   stepMs,
   itemsOf,
@@ -70,6 +73,8 @@ export function createDemoWriting({
 }) {
   const own = new Map<string, OwnThread>();
   const queues = new Map<string, RemoteQueuedMessage[]>();
+  /** The threads they started, latest first. */
+  let created: RemoteThread[] = [];
   const picked = new Map<string, ComposePick>();
   const files = new Map<string, RemoteAttachment & { received: number }>();
   let ids = 0;
@@ -199,6 +204,20 @@ export function createDemoWriting({
     return done;
   }
 
+  /** A project's threads, or those without one. */
+  const mentionable = (
+    demo: ComputerLink,
+    projectId: string | null,
+  ): MentionedThread[] =>
+    demo.threads
+      .filter((t) => t.projectId === projectId)
+      .map(({ id, title, taskNumber, isBoard }) => ({
+        id,
+        title: title ?? undefined,
+        taskNumber: taskNumber ?? undefined,
+        isBoard,
+      }));
+
   const answers: ComposeAnswers = {
     "compose.send": (demo, { threadId, text, attachments = [] }) => {
       if (!isThere(demo, threadId)) return null;
@@ -305,25 +324,13 @@ export function createDemoWriting({
       return optionsOf(threadId);
     },
 
-    "compose.files": (_demo, { query }) => {
-      const words = query.toLowerCase();
-      return {
-        files: DEMO_FILES.filter((f) => f.path.toLowerCase().includes(words)),
-      };
-    },
+    "compose.files": (_demo, { query }) => ({ files: findDemoFiles(query) }),
     "compose.threads": (demo, { threadId }) => {
       const thread = find(demo, threadId);
-      const others = demo.threads.filter(
-        (t) => t.id !== threadId && t.projectId === thread?.projectId,
-      );
+      const others = mentionable(demo, thread?.projectId ?? null);
       return {
         threads: [
-          ...others.map(({ id, title, taskNumber, isBoard }) => ({
-            id,
-            title: title ?? undefined,
-            taskNumber: taskNumber ?? undefined,
-            isBoard,
-          })),
+          ...others.filter((t) => t.id !== threadId),
           ...(DEMO_THREADS[threadId]?.sideThreads ?? []).map(
             ({ id, title }) => ({ id, title, isSide: true }),
           ),
@@ -370,7 +377,27 @@ export function createDemoWriting({
 
   return {
     answers,
-    rowOf,
+    mentionable,
+    /** What there is, with what the user started and wrote. */
+    rowsOf: (threads: readonly RemoteThread[]) =>
+      [...created, ...threads].map(rowOf),
+    /** A thread of the user's own, with what it begins with. */
+    create: (
+      demo: ComputerLink,
+      row: RemoteThread,
+      { agent, model, effort, mode, permission }: ComposePick,
+      first: { text: string; attachments?: string[]; command?: string },
+    ) => {
+      const threadId = row.id;
+      const withIt = { ...demo, threads: [row, ...demo.threads] };
+      const { command, ...message } = first;
+      if (command) {
+        answers["compose.run_command"](withIt, { threadId, command });
+      } else answers["compose.send"](withIt, { threadId, ...message });
+      picked.set(threadId, { agent, model, effort, mode, permission });
+      created = [row, ...created];
+      onChange();
+    },
     /** What's in a thread the user wrote in; undefined for the others. */
     itemsOf: (id: string) => own.get(id)?.items,
     /** Also of a side thread, which has no row. */
@@ -388,6 +415,7 @@ export function createDemoWriting({
     forget: () => {
       for (const { timer } of own.values()) clearInterval(timer);
       for (const kept of [own, queues, picked, files]) kept.clear();
+      created = [];
     },
   };
 }

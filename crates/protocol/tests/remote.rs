@@ -2,6 +2,7 @@
 //! those of older builds, and what a newer one could send.
 
 use ai_leash_protocol::compose::*;
+use ai_leash_protocol::new_thread::*;
 use ai_leash_protocol::remote::*;
 use ai_leash_protocol::rpc::*;
 use ai_leash_protocol::transcript::{
@@ -111,7 +112,7 @@ fn reads_older_builds() {
         for feature in ["projects", "thread_counts", "send_to_phones"] {
             assert!(agreed.has(feature), "{feature}");
         }
-        for feature in ["threads", "access", "compose"] {
+        for feature in ["threads", "access", "compose", "new_thread"] {
             assert!(!agreed.has(feature), "{feature}");
         }
     }
@@ -355,6 +356,46 @@ fn requests_and_topics_have_the_shapes_they_say() {
             method::COMPOSE_UPLOAD_DISCARD,
             same::<ComposeUploadDiscardParams>,
             same::<ComposeDone>,
+        ),
+        (
+            method::NEW_THREAD_PROJECTS,
+            |params| assert_eq!(params, &json!({})),
+            same::<NewThreadProjectsResult>,
+        ),
+        (
+            method::NEW_THREAD_OPTIONS,
+            same::<NewThreadOptionsParams>,
+            same::<ComposeOptionsResult>,
+        ),
+        (
+            method::NEW_THREAD_MODELS,
+            |params| assert_eq!(params, &json!({})),
+            same::<ComposeModelsResult>,
+        ),
+        (
+            method::NEW_THREAD_CHECKOUTS,
+            same::<NewThreadProjectParams>,
+            same::<NewThreadCheckoutsResult>,
+        ),
+        (
+            method::NEW_THREAD_STARTS_WITH,
+            same::<NewThreadCheckoutParams>,
+            same::<NewThreadStartsWithResult>,
+        ),
+        (
+            method::NEW_THREAD_FILES,
+            same::<NewThreadFilesParams>,
+            same::<ComposeFilesResult>,
+        ),
+        (
+            method::NEW_THREAD_THREADS,
+            same::<NewThreadProjectParams>,
+            same::<ComposeThreadsResult>,
+        ),
+        (
+            method::NEW_THREAD_START,
+            same::<NewThreadStartParams>,
+            same::<NewThreadStartResult>,
         ),
     ];
     // By the request's id, how its result reads.

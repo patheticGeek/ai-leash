@@ -4,7 +4,7 @@
       "type": "welcome",
       "protocol": 1,
       "minProtocol": 1,
-      "features": ["projects", "thread_counts", "send_to_phones", "threads", "access", "compose"],
+      "features": ["projects", "thread_counts", "send_to_phones", "threads", "access", "compose", "new_thread"],
       "access": { "level": "read_write" },
       "host": {
         "id": "demo",

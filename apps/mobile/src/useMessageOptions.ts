@@ -4,9 +4,8 @@ import type {
   ComposePick,
 } from "@ai-leash/core/remote";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Who answers a thread and how, as the computer has it, and picking something
  * else. Null until it has said. */

@@ -77,6 +77,25 @@ pub mod method {
     pub const COMPOSE_UPLOAD_FINISH: &str = "compose.upload_finish";
     /// `ComposeUploadDiscardParams`.
     pub const COMPOSE_UPLOAD_DISCARD: &str = "compose.upload_discard";
+
+    // And of these in `new_thread.rs`. Files go up by `compose.upload_…`.
+
+    /// Nothing to `NewThreadProjectsResult`.
+    pub const NEW_THREAD_PROJECTS: &str = "new_thread.projects";
+    /// `NewThreadOptionsParams` to `ComposeOptionsResult`.
+    pub const NEW_THREAD_OPTIONS: &str = "new_thread.options";
+    /// Nothing to `ComposeModelsResult`.
+    pub const NEW_THREAD_MODELS: &str = "new_thread.models";
+    /// `NewThreadProjectParams` to `NewThreadCheckoutsResult`.
+    pub const NEW_THREAD_CHECKOUTS: &str = "new_thread.checkouts";
+    /// `NewThreadCheckoutParams` to `NewThreadStartsWithResult`.
+    pub const NEW_THREAD_STARTS_WITH: &str = "new_thread.starts_with";
+    /// `NewThreadFilesParams` to `ComposeFilesResult`.
+    pub const NEW_THREAD_FILES: &str = "new_thread.files";
+    /// `NewThreadProjectParams` to `ComposeThreadsResult`.
+    pub const NEW_THREAD_THREADS: &str = "new_thread.threads";
+    /// `NewThreadStartParams` to `NewThreadStartResult`.
+    pub const NEW_THREAD_START: &str = "new_thread.start";
 }
 
 /// The feature a method belongs to.

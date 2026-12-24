@@ -3,6 +3,7 @@ import type {
   FileSource,
   HostApi,
   MentionThread,
+  NewThreadPlace,
   OutgoingMessage,
 } from "@ai-leash/core/host";
 import {
@@ -160,7 +161,7 @@ export function createRemoteHost(
           threadId,
           query,
         });
-        return files.map(({ path, isDir = false }) => ({ path, isDir }));
+        return files.map(mentionedFile);
       },
       listMentionThreads: async (threadId) => {
         const { threads } = await transport.request("compose.threads", {
@@ -179,6 +180,51 @@ export function createRemoteHost(
       },
       discardAttachment: async (id) => {
         await transport.request("compose.upload_discard", { id });
+      },
+    },
+    newThread: {
+      listCheckouts: async (projectId) => {
+        const { main, worktrees, branches } = await transport.request(
+          "new_thread.checkouts",
+          { projectId },
+        );
+        if (!main) return null;
+        return {
+          branch: main.branch ?? null,
+          changedFiles: main.changedFiles ?? 0,
+          worktrees: worktrees.map(({ path, branch = null }) => ({
+            path,
+            branch,
+          })),
+          branches,
+        };
+      },
+      getStartingContext: (place) =>
+        transport.request("new_thread.starts_with", placeParams(place)),
+      searchFiles: async (query, place) => {
+        const { files } = await transport.request("new_thread.files", {
+          ...placeParams(place),
+          query,
+        });
+        return files.map(mentionedFile);
+      },
+      listMentionThreads: async (projectRoot) => {
+        const { threads } = await transport.request(
+          "new_thread.threads",
+          projectParams(projectRoot),
+        );
+        return threads.map(mentionThread);
+      },
+      start: async ({ threadId, newWorktree, picks, command, ...thread }) => {
+        const { text, attachments } = thread;
+        await transport.request("new_thread.start", {
+          threadId,
+          ...placeParams(thread),
+          ...(newWorktree ? { newWorktree } : {}),
+          ...picks,
+          ...(command ? { command } : { text }),
+          ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+        });
       },
     },
   };
@@ -234,6 +280,26 @@ function base64(bytes: Uint8Array): string {
   }
   return btoa(text);
 }
+
+/** A project's root is its id here (`projectSummary`). */
+export const projectParams = (projectRoot: string | null) =>
+  projectRoot === null ? {} : { projectId: projectRoot };
+
+const placeParams = ({ projectRoot, worktreePath }: NewThreadPlace) => ({
+  ...projectParams(projectRoot),
+  ...(worktreePath === null ? {} : { worktree: worktreePath }),
+});
+
+const mentionedFile = ({
+  path,
+  isDir = false,
+}: {
+  path: string;
+  isDir?: boolean;
+}) => ({
+  path,
+  isDir,
+});
 
 const mentionThread = ({
   id,

@@ -59,9 +59,12 @@ src/workspace/    what the side panel, Settings and the bars show, as data:
                   (threadActivity); the phone's list uses both
 src/remote/       how the phone app talks to a desktop: the messages, the state
                   they add up to (applyHostMessage), what the phone can ask for
-                  and follow (rpc), writing in a thread (compose), a thread's transcript as the desktop
+                  and follow (rpc), writing in a thread (compose), starting one
+                  (newThread), a thread's transcript as the desktop
                   sends it (transcript) and as this app's own shapes
                   (readTranscript), the address the user types
+src/new-thread/   the new-thread screens' hints and what their links write, and a
+                  new worktree's branch name
 src/host/         the HostApi: what an app asks of the AI Leash that runs the
                   threads, whichever way it reaches it. Types only; how to
                   add to it is in `packages/client/AGENTS.md`

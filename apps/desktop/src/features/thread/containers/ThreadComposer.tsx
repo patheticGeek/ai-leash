@@ -1,3 +1,4 @@
+import { addPrefill } from "@ai-leash/core/new-thread";
 import {
   availableCommands,
   insertQuote,
@@ -24,7 +25,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useModelVision } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
-import { addPrefill } from "@/lib/newThreadHints";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
 import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
 import { api } from "../../../lib/tauriApi";

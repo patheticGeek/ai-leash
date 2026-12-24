@@ -26,7 +26,8 @@ src/threads/   an open thread's live state: threadStreams (createThreadStreams,
                one per host: loading, events, catching up), useThreadStream
                (its hooks), frameBatch (updates applied once per frame)
 src/compose/   what a message box needs: useQueue, useUploads (files on their way
-               to the host), useMentionSearch, fileSource
+               to the host), useMentionSearch (in a thread, or where a new one
+               would work), fileSource
 src/testing/   createFakeHost, a HostApi in memory for tests
 ```
 

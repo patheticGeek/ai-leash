@@ -9,7 +9,8 @@
       "send_to_phones",
       "threads",
       "access",
-      "compose"
+      "compose",
+      "new_thread"
     ],
     "device": {
       "id": "d1",
@@ -286,6 +287,109 @@
     "method": "compose.upload_discard",
     "params": {
       "id": "a1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n1",
+    "method": "new_thread.projects",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "n2",
+    "method": "new_thread.options",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n3",
+    "method": "new_thread.options",
+    "params": {
+      "agent": "ollama",
+      "model": "qwen4",
+      "permission": "ask_first"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n4",
+    "method": "new_thread.models",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "n5",
+    "method": "new_thread.checkouts",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n6",
+    "method": "new_thread.checkouts",
+    "params": {
+      "projectId": "/code/blog"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n7",
+    "method": "new_thread.starts_with",
+    "params": {
+      "projectId": "p1",
+      "worktree": "/code/studio.worktrees/task-12"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n8",
+    "method": "new_thread.files",
+    "params": {
+      "projectId": "p1",
+      "query": "login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n9",
+    "method": "new_thread.threads",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n10",
+    "method": "new_thread.start",
+    "params": {
+      "threadId": "7c1c2a1e-5f0b-4d8e-9a53-0d2f6a1b9c40",
+      "projectId": "p1",
+      "newWorktree": {
+        "branch": "fix/signup-mail",
+        "base": "main"
+      },
+      "agent": "claude",
+      "model": "opus",
+      "effort": "high",
+      "mode": "plan",
+      "permission": "auto_review",
+      "text": "Look at @src/login.tsx",
+      "attachments": [
+        "a1"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "n11",
+    "method": "new_thread.start",
+    "params": {
+      "threadId": "0b9e1c55-8a55-4f7c-8f0e-3d9f1a6f2e11",
+      "command": "git status"
     }
   },
   {

@@ -10,6 +10,7 @@
 //! - `rpc`: what a phone asks for and follows, and whether it may.
 //! - `transcript`: a thread as a phone reads it.
 //! - `compose`: writing in one from a phone.
+//! - `new_thread`: starting one from there.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -22,6 +23,7 @@ mod discovery;
 #[cfg(test)]
 mod end_to_end;
 mod hub;
+mod new_thread;
 mod pairing;
 mod rpc;
 mod server;
@@ -121,6 +123,8 @@ pub struct Remote {
     /// Connections per paired phone.
     connected: Mutex<HashMap<String, usize>>,
     access: AccessByPhone,
+    /// Held while a phone's new thread is created (`new_thread`).
+    starting: tokio::sync::Mutex<()>,
 }
 
 /// What each phone that connected since the start may do, as the database has

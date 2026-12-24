@@ -140,6 +140,8 @@ export interface ComposeOptions {
   canCompact?: boolean;
   /** The agent said it doesn't take images. */
   refusesImages?: boolean;
+  /** A program of its own, which reads its own instructions. */
+  isExternal?: boolean;
 }
 
 export interface ComposeAgent {

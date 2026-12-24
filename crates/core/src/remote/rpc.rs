@@ -9,6 +9,7 @@
 
 use super::compose::{self, Uploads};
 use super::hub::{follow, Following, TopicEvent, TopicPayload};
+use super::new_thread;
 use super::transcript;
 use crate::app_context::AppContext;
 use crate::db;
@@ -123,6 +124,10 @@ fn route(
     }
     if feature == feature::COMPOSE {
         let work = compose::route(ctx, uploads, &request.method, request.params)?;
+        return Some((Access::ReadWrite, work));
+    }
+    if feature == feature::NEW_THREAD {
+        let work = new_thread::route(ctx, &request.method, request.params)?;
         return Some((Access::ReadWrite, work));
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);

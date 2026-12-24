@@ -9,6 +9,7 @@
 // `review`, …). What only a desktop has (windows, fonts, updates) never goes
 // in here.
 
+import type { ComposePick, NewWorktree } from "../remote/index.ts";
 import type { ThreadEvent, ThreadEventType } from "../transcript/index.ts";
 import type {
   Attachment,
@@ -18,12 +19,14 @@ import type {
   ProjectSummary,
   QueuedMessage,
   RateLimitResume,
+  StartingContext,
   ThreadSummary,
 } from "../types/index.ts";
 
 export interface HostApi {
   threads: ThreadsApi;
   compose: ComposeApi;
+  newThread: NewThreadApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -180,4 +183,57 @@ export interface AttachOptions {
   signal?: { readonly aborted: boolean };
   /** How much has gone over, from 0 to 1. */
   onProgress?: (done: number) => void;
+}
+
+/** Starting threads. There's no thread until its first message is sent, so
+ * what's asked before that is about the place it will work in. */
+export interface NewThreadApi {
+  /** Where a thread of the project can work. Null: it doesn't use git, and its
+   * folder is all there is. */
+  listCheckouts: (projectRoot: string) => Promise<ProjectCheckouts | null>;
+  /** What the agent is given there before it's asked anything. */
+  getStartingContext: (place: NewThreadPlace) => Promise<StartingContext>;
+  /** As `ComposeApi`'s, for one that isn't sent yet. */
+  searchFiles: (
+    query: string,
+    place: NewThreadPlace,
+  ) => Promise<MentionCandidate[]>;
+  listMentionThreads: (projectRoot: string | null) => Promise<MentionThread[]>;
+  /** Creates the thread and sends its first message. After a failure that
+   * leaves open whether it was done, the same `threadId` asks for the same
+   * thread again. */
+  start: (thread: NewThread) => Promise<void>;
+}
+
+/** Also a `ThreadSummary`'s two. */
+export interface NewThreadPlace {
+  /** Null: no project, in the user's home folder. */
+  projectRoot: string | null;
+  /** Null: the main checkout. */
+  worktreePath: string | null;
+}
+
+export interface ProjectCheckouts {
+  /** The main checkout's; null while no branch is checked out. */
+  branch: string | null;
+  /** Files in the main checkout with changes that aren't committed. */
+  changedFiles: number;
+  /** Besides the main checkout. */
+  worktrees: { path: string; branch: string | null }[];
+  /** The ones checked out last come first. */
+  branches: string[];
+}
+
+export interface NewThread extends NewThreadPlace {
+  /** A new UUID. */
+  threadId: string;
+  /** Made for it, in place of `worktreePath`. */
+  newWorktree?: NewWorktree;
+  /** Who answers. What's left out is as the host starts threads. */
+  picks: ComposePick;
+  text: string;
+  /** Ids of what `ComposeApi.attach` gave. */
+  attachments: readonly string[];
+  /** Runs in the thread's folder, in place of a message. */
+  command?: string;
 }

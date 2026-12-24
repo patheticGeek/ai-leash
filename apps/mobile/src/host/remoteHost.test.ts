@@ -143,6 +143,70 @@ it("writes through the computer's queue, which says what's in it", async () => {
   expect(onMissed).toHaveBeenCalledTimes(1);
 });
 
+it("starts a thread where it was told to", async () => {
+  const start = vi.fn(({ threadId }: { threadId: string }) => ({ threadId }));
+  const checkouts = vi.fn((_params: { projectId?: string }) => ({
+    main: { branch: "main" },
+    worktrees: [{ path: "/w/dark" }],
+    branches: ["main"],
+  }));
+  const files = vi.fn(() => ({ files: [{ path: "src/app.ts" }] }));
+  const { transport } = createFakeTransport({
+    "new_thread.start": start,
+    "new_thread.checkouts": checkouts,
+    "new_thread.files": files,
+  });
+  const { newThread } = createRemoteHost(transport, lists);
+  expect(await newThread.listCheckouts("p")).toEqual({
+    branch: "main",
+    changedFiles: 0,
+    worktrees: [{ path: "/w/dark", branch: null }],
+    branches: ["main"],
+  });
+  // It has no git.
+  checkouts.mockReturnValueOnce({ worktrees: [], branches: [] } as never);
+  expect(await newThread.listCheckouts("q")).toBeNull();
+
+  const place = { projectRoot: "p", worktreePath: "/w/dark" };
+  expect(await newThread.searchFiles("app", place)).toEqual([
+    { path: "src/app.ts", isDir: false },
+  ]);
+  expect(files).toHaveBeenCalledWith({
+    projectId: "p",
+    worktree: "/w/dark",
+    query: "app",
+  });
+
+  await newThread.start({
+    threadId: "t",
+    projectRoot: "p",
+    worktreePath: null,
+    newWorktree: { branch: "dark", base: "main" },
+    picks: { agent: "claude" },
+    text: "Add a dark theme",
+    attachments: ["f1"],
+  });
+  expect(start).toHaveBeenLastCalledWith({
+    threadId: "t",
+    projectId: "p",
+    newWorktree: { branch: "dark", base: "main" },
+    agent: "claude",
+    text: "Add a dark theme",
+    attachments: ["f1"],
+  });
+  // Without a project, and a command instead of a message.
+  await newThread.start({
+    threadId: "u",
+    projectRoot: null,
+    worktreePath: null,
+    picks: {},
+    text: "!ls",
+    attachments: [],
+    command: "ls",
+  });
+  expect(start).toHaveBeenLastCalledWith({ threadId: "u", command: "ls" });
+});
+
 it("sends a file in pieces that fit in a message", async () => {
   const size = 1_200_000;
   const bytes = Uint8Array.from({ length: size }, (_, i) => i % 251);

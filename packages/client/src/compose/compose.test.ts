@@ -169,3 +169,22 @@ it("looks for what a mention may mean", async () => {
   await type(null);
   expect(found()).toEqual([]);
 });
+
+it("looks for it in the place of a thread that isn't sent yet", async () => {
+  vi.useFakeTimers();
+  const host = createFakeHost();
+  const searchFiles = vi.spyOn(host.newThread, "searchFiles");
+  const listThreads = vi.spyOn(host.newThread, "listMentionThreads");
+  const place = { projectRoot: "p1", worktreePath: null };
+  const { show } = await render(() => useMentionSearch(host, place, "log"));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  // Said again, it's the same place.
+  await show(() => useMentionSearch(host, { ...place }, "log"));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(searchFiles.mock.calls).toEqual([["log", place]]);
+  expect(listThreads.mock.calls).toEqual([["p1"]]);
+  await show(() =>
+    useMentionSearch(host, { ...place, projectRoot: null }, "l"),
+  );
+  expect(listThreads).toHaveBeenLastCalledWith(null);
+});

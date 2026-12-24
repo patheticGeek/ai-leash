@@ -8,12 +8,14 @@
 // get more fields.
 
 import {
+  type AgentModels,
   type ComposeMethods,
   type ComposeTopicEvent,
   readComposeEvent,
   readComposeOptions,
 } from "./compose.ts";
 import type { RemoteThread } from "./messages.ts";
+import { type NewThreadMethods, readStartsWith } from "./newThread.ts";
 import { readThread } from "./read.ts";
 import type {
   RemoteContextUsage,
@@ -26,7 +28,7 @@ import type {
  * connection. */
 export const MAX_MESSAGE_BYTES = 1024 * 1024;
 
-export interface RemoteMethods extends ComposeMethods {
+export interface RemoteMethods extends ComposeMethods, NewThreadMethods {
   /** A thread as the list has it; `not_found` for one that isn't in it. */
   "threads.get": {
     params: { threadId: string };
@@ -131,6 +133,10 @@ const SUB_AGENT_STATES: readonly RemoteSubAgent["state"][] = [
 
 const asItIs = <T extends object>(result: T): T => ({ ...result });
 
+const readModels = ({ agents }: { agents: AgentModels[] }) => ({
+  agents: agents.map((agent) => ({ ...agent, models: agent.models ?? [] })),
+});
+
 const RESULTS: {
   [M in RemoteMethod]: (
     result: RemoteMethods[M]["result"],
@@ -159,9 +165,7 @@ const RESULTS: {
   "compose.queue_move": asItIs,
   "compose.queue_send_now": asItIs,
   "compose.options": readComposeOptions,
-  "compose.models": ({ agents }) => ({
-    agents: agents.map((agent) => ({ ...agent, models: agent.models ?? [] })),
-  }),
+  "compose.models": readModels,
   "compose.pick": readComposeOptions,
   "compose.files": ({ files }) => ({ files: [...files] }),
   "compose.threads": ({ threads }) => ({ threads: [...threads] }),
@@ -169,6 +173,18 @@ const RESULTS: {
   "compose.upload_piece": asItIs,
   "compose.upload_finish": asItIs,
   "compose.upload_discard": asItIs,
+  "new_thread.projects": ({ projects }) => ({ projects: [...projects] }),
+  "new_thread.options": readComposeOptions,
+  "new_thread.models": readModels,
+  "new_thread.checkouts": ({ main, worktrees = [], branches = [] }) => ({
+    ...(main ? { main } : {}),
+    worktrees,
+    branches,
+  }),
+  "new_thread.starts_with": readStartsWith,
+  "new_thread.files": ({ files }) => ({ files: [...files] }),
+  "new_thread.threads": ({ threads }) => ({ threads: [...threads] }),
+  "new_thread.start": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */

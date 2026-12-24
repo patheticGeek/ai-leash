@@ -4,7 +4,7 @@ import {
   type RemotePrompt,
   type RemoteThread,
 } from "@ai-leash/core/remote";
-import { taskLabel, threadTitle } from "@ai-leash/core/text";
+import { fuzzyFilter, taskLabel, threadTitle } from "@ai-leash/core/text";
 import {
   type NavLayout,
   type NavTaskThreads,
@@ -76,6 +76,7 @@ export interface ThreadRow {
   title: string;
   status: ThreadStatus;
   projectName: string;
+  taskNumber: number | null;
   /** What `status` says of its work, for the nav panel's own timer. */
   activity: ThreadActivity;
   lastReplyAt: number | null;
@@ -105,6 +106,7 @@ function threadRow(
     title: thread.isBoard ? "Board" : threadTitle(thread),
     status: waitingFor ?? (threadWork(activity) ? "running" : thread.state),
     projectName: thread.projectName ?? "No project",
+    taskNumber: thread.taskNumber,
     activity,
     lastReplyAt: thread.lastReplyAt,
     subAgents: runningSubAgents,
@@ -134,6 +136,15 @@ export interface ThreadLists {
   /** Behind "More projects". */
   moreProjects: ProjectRow[];
 }
+
+/** Those with every word of `query` in their title, task or project, the best
+ * match first; all of them without one. */
+export const findThreads = (threads: readonly ThreadRow[], query: string) =>
+  fuzzyFilter(query, threads, ({ title, projectName, taskNumber }) => [
+    title,
+    projectName,
+    ...(taskNumber === null ? [] : [taskLabel(taskNumber)]),
+  ]);
 
 /** The nav panel's lists, by its own rules. */
 export function threadLists(

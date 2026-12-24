@@ -74,11 +74,11 @@ pub fn route(
     })
 }
 
-type Outcome<T = ComposeDone> = Result<T, RpcError>;
+pub(super) type Outcome<T = ComposeDone> = Result<T, RpcError>;
 
-const DONE: Outcome = Ok(ComposeDone {});
+pub(super) const DONE: Outcome = Ok(ComposeDone {});
 
-fn failed(message: impl Into<String>) -> RpcError {
+pub(super) fn failed(message: impl Into<String>) -> RpcError {
     error(ErrorCode::Failed, message)
 }
 
@@ -144,8 +144,8 @@ async fn see_through<T: Send + 'static>(
 // ---- Who answers ------------------------------------------------------------
 
 /// What's picked for a thread, with what's known of the agent that is.
-struct Picked {
-    row: RowSelection,
+pub(super) struct Picked {
+    pub(super) row: RowSelection,
     /// None: it was deleted.
     agent: Option<BackendConfig>,
     /// What its live connection offers, if that's to this agent.
@@ -156,8 +156,16 @@ struct Picked {
 
 impl Picked {
     fn of(ctx: &AppContext, row: &ThreadSummary) -> Self {
+        Self::new(
+            ctx,
+            messaging::row_selection(&ctx.state, row),
+            Some(&row.id),
+        )
+    }
+
+    /// Without `thread_id` for a thread there isn't yet: nothing runs for it.
+    pub(super) fn new(ctx: &AppContext, mut picked: RowSelection, thread_id: Option<&str>) -> Self {
         let state = &ctx.state;
-        let mut picked = messaging::row_selection(state, row);
         let agent = {
             let backends = state.backends.lock().unwrap();
             backends.get(&picked.backend_id).cloned()
@@ -167,18 +175,18 @@ impl Picked {
             picked.model = last.unwrap_or_default().to_string();
         }
         let launch = agent.as_ref().and_then(launch_command);
-        let live = crate::acp::get_acp_session_options(ctx, row.id.clone());
+        let live = thread_id.map(|id| crate::acp::get_acp_session_options(ctx, id.to_string()));
         let catalog = state.acp_agent_catalog.lock().unwrap();
         let known = catalog.iter().find(|e| e.id == picked.backend_id).cloned();
         Self {
-            live: (launch.is_some() && live.launch_command.as_deref() == launch).then_some(live),
+            live: live.filter(|o| launch.is_some() && o.launch_command.as_deref() == launch),
             known,
             row: picked,
             agent,
         }
     }
 
-    fn is_native(&self) -> bool {
+    pub(super) fn is_native(&self) -> bool {
         self.agent
             .as_ref()
             .is_some_and(|a| launch_command(a).is_none())
@@ -209,7 +217,7 @@ impl Picked {
     }
 
     /// Why nothing can be sent, if so.
-    fn blocked(&self, ctx: &AppContext) -> Option<String> {
+    pub(super) fn blocked(&self, ctx: &AppContext) -> Option<String> {
         let RowSelection {
             backend_id, model, ..
         } = &self.row;
@@ -268,7 +276,7 @@ impl Picked {
         }
     }
 
-    fn options(&self, ctx: &AppContext) -> ComposeOptionsResult {
+    pub(super) fn options(&self, ctx: &AppContext) -> ComposeOptionsResult {
         let row = &self.row;
         let model = self.model_option().map(|option| {
             let picked = Some(row.model.as_str()).filter(|m| !m.is_empty());
@@ -310,6 +318,7 @@ impl Picked {
             can_retry: self.is_native(),
             can_compact: self.is_native(),
             refuses_images: live.is_some_and(|o| o.ready && !o.images),
+            is_external: self.agent.is_some() && !self.is_native(),
         }
     }
 }
@@ -368,35 +377,30 @@ async fn models(ctx: AppContext, params: Value) -> Answer {
     let params: ComposeThreadParams = read(params)?;
     let picked = with_row(ctx.clone(), params, |ctx, row, _| Ok(Picked::of(ctx, row)));
     let picked = picked.await?;
+    write(all_models(&ctx, Some(&picked)).await)
+}
+
+/// What each agent that can answer offers. `picked`: also what that one's live
+/// connection says.
+pub(super) async fn all_models(ctx: &AppContext, picked: Option<&Picked>) -> ComposeModelsResult {
     let agents: Vec<BackendConfig> = {
         let registry = ctx.state.backends.lock().unwrap();
         let usable = registry.backends.iter().filter(|b| registry.usable(b));
         usable.cloned().collect()
     };
-    let catalog = crate::acp::get_acp_agent_catalog(&ctx);
+    let catalog = crate::acp::get_acp_agent_catalog(ctx);
     let agents = agents.into_iter().map(|agent| {
         let known = catalog.iter().find(|e| e.id == agent.id);
         let option = known.and_then(|e| e.model_options.clone()).or_else(|| {
-            let is_picked = picked.row.backend_id == agent.id;
-            is_picked.then(|| picked.model_option().cloned()).flatten()
+            let picked = picked.filter(|p| p.row.backend_id == agent.id);
+            picked.and_then(Picked::model_option).cloned()
         });
-        let ctx = ctx.clone();
         async move {
             let models = match (&agent.kind, option) {
                 (BackendKind::Acp { .. }, option) => option
                     .map(|o| choices(&o, None).options)
                     .unwrap_or_default(),
-                // One that can't be reached has none to pick from.
-                _ => registry::list_backend_models(&ctx, agent.id.clone())
-                    .await
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|m| Choice {
-                        value: m.name.clone(),
-                        name: m.name,
-                        description: None,
-                    })
-                    .collect(),
+                _ => list_models(ctx, &agent.id).await,
             };
             AgentModels {
                 takes_any_model: matches!(agent.kind, BackendKind::OpenAiCompatible { .. }),
@@ -409,7 +413,31 @@ async fn models(ctx: AppContext, params: Value) -> Answer {
         }
     });
     let agents = futures_util::future::join_all(agents).await;
-    write(ComposeModelsResult { agents })
+    ComposeModelsResult { agents }
+}
+
+/// A native agent's models. One that can't be reached has none to pick from.
+pub(super) async fn list_models(ctx: &AppContext, agent_id: &str) -> Vec<Choice> {
+    let models = registry::list_backend_models(ctx, agent_id.to_string()).await;
+    let models = models.unwrap_or_default().into_iter();
+    let models = models.map(|m| Choice {
+        value: m.name.clone(),
+        name: m.name,
+        description: None,
+    });
+    models.collect()
+}
+
+pub(super) fn level(level: phone::PermissionLevel) -> Outcome<PermissionLevel> {
+    Ok(match level {
+        phone::PermissionLevel::AskFirst => PermissionLevel::AskFirst,
+        phone::PermissionLevel::AutoReview => PermissionLevel::AutoReview,
+        phone::PermissionLevel::FullAccess => PermissionLevel::FullAccess,
+        phone::PermissionLevel::Unknown => {
+            let unknown = "AI Leash on the computer doesn't have that permission level.";
+            return Err(error(ErrorCode::InvalidParams, unknown));
+        }
+    })
 }
 
 fn pick(
@@ -418,18 +446,7 @@ fn pick(
     params: ComposePickParams,
 ) -> Outcome<ComposeOptionsResult> {
     writable(row)?;
-    let level = params
-        .permission
-        .map(|level| match level {
-            phone::PermissionLevel::AskFirst => Ok(PermissionLevel::AskFirst),
-            phone::PermissionLevel::AutoReview => Ok(PermissionLevel::AutoReview),
-            phone::PermissionLevel::FullAccess => Ok(PermissionLevel::FullAccess),
-            phone::PermissionLevel::Unknown => Err(error(
-                ErrorCode::InvalidParams,
-                "AI Leash on the computer doesn't have that permission level.",
-            )),
-        })
-        .transpose()?;
+    let level = params.permission.map(level).transpose()?;
 
     let was = Picked::of(ctx, row).row;
     let is_new_agent = params
@@ -520,7 +537,7 @@ fn idle(ctx: &AppContext, row: &ThreadSummary) -> Outcome<()> {
     Ok(())
 }
 
-fn send(ctx: &AppContext, row: &ThreadSummary, params: ComposeSendParams) -> Outcome {
+pub(super) fn send(ctx: &AppContext, row: &ThreadSummary, params: ComposeSendParams) -> Outcome {
     if params.text.trim().is_empty() && params.attachments.is_empty() {
         return Err(error(ErrorCode::InvalidParams, "There's nothing to send."));
     }
@@ -752,17 +769,19 @@ async fn files(ctx: AppContext, params: Value) -> Answer {
         },
     );
     let (root, query) = checkout.await?;
-    let found = crate::mentions::search_mentions(root, query).await;
-    let files = found
-        .map_err(failed)?
-        .into_iter()
-        .map(|file| MentionedFile {
-            path: file.path,
-            is_dir: file.is_dir,
-        });
     write(ComposeFilesResult {
-        files: files.collect(),
+        files: files_in(root, query).await?,
     })
+}
+
+pub(super) async fn files_in(checkout: String, query: String) -> Outcome<Vec<MentionedFile>> {
+    let found = crate::mentions::search_mentions(checkout, query).await;
+    let files = found.map_err(failed)?.into_iter();
+    let files = files.map(|file| MentionedFile {
+        path: file.path,
+        is_dir: file.is_dir,
+    });
+    Ok(files.collect())
 }
 
 fn threads(
@@ -771,16 +790,19 @@ fn threads(
     _: ComposeThreadParams,
 ) -> Outcome<ComposeThreadsResult> {
     let threads = db::list_mention_threads(ctx.db(), &row.id).into_iter();
-    let threads = threads.map(|thread| MentionedThread {
+    Ok(ComposeThreadsResult {
+        threads: threads.map(mentioned).collect(),
+    })
+}
+
+pub(super) fn mentioned(thread: ThreadSummary) -> MentionedThread {
+    MentionedThread {
         is_board: thread.role.as_deref() == Some("project"),
         is_side: thread.role.as_deref() == Some("side"),
         id: thread.id,
         title: thread.title,
         task_number: thread.task_number,
-    });
-    Ok(ComposeThreadsResult {
-        threads: threads.collect(),
-    })
+    }
 }
 
 // ---- Files from the phone ---------------------------------------------------

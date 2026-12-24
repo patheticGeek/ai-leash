@@ -33,6 +33,10 @@ const meta = {
     onProjectCollapsedChange: fn(),
     onOpenThread: fn(),
     onOpenBoard: fn(),
+    onNewThread: fn(),
+    isSearchOpen: false,
+    onSearchOpenChange: fn(),
+    onOpenFound: fn(),
     onOpenSettings: fn(),
     onRetry: fn(),
     onConnect: fn(),
@@ -443,6 +447,50 @@ export const AskedAgain: Story = {
     await expect(
       canvas.getByText("Waiting for studio-laptop to accept"),
     ).toBeVisible();
+  },
+};
+
+// From the bar under the list, or in one project.
+export const NewThread: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const button = (name: string) => canvas.getByRole("button", { name });
+    await userEvent.click(button("New thread"));
+    await expect(args.onNewThread).toHaveBeenLastCalledWith();
+    await userEvent.click(button("New thread in blog"));
+    await expect(args.onNewThread).toHaveBeenLastCalledWith("blog");
+    // Its row does something else.
+    await expect(args.onProjectCollapsedChange).not.toHaveBeenCalled();
+    await userEvent.click(button("Search"));
+    await expect(args.onSearchOpenChange).toHaveBeenCalledWith(true);
+  },
+};
+
+export const Searching: Story = {
+  args: {
+    isSearchOpen: true,
+    // The list leaves task threads out; a search doesn't.
+    view: { layout: "project", taskThreads: "hide" },
+  },
+  play: async ({ args, userEvent }) => {
+    const sheet = within(await screen.findByRole("dialog"));
+    const found = () =>
+      within(sheet.getByRole("listbox", { name: "Threads" }))
+        .getAllByRole("option")
+        .map((row) => row.dataset.rowLabel);
+    await expect(found()).toHaveLength(5);
+    const field = sheet.getByRole("textbox", { name: "Search threads" });
+    await userEvent.type(field, "task 12");
+    await waitFor(() =>
+      expect(found()).toEqual(["Speed up the checkout page"]),
+    );
+    await userEvent.clear(field);
+    await userEvent.type(field, "blog");
+    await waitFor(() => expect(found()).toEqual(["Add an RSS feed"]));
+    await userEvent.click(sheet.getByText("Add an RSS feed"));
+    await expect(args.onOpenFound).toHaveBeenCalledWith("feed");
+    await userEvent.clear(field);
+    await userEvent.type(field, "zzz");
+    await expect(await sheet.findByText("No threads found")).toBeVisible();
   },
 };
 

@@ -44,6 +44,10 @@
       "types": "./src/workspace/index.ts",
       "default": "./src/workspace/index.ts"
     },
+    "./new-thread": {
+      "types": "./src/new-thread/index.ts",
+      "default": "./src/new-thread/index.ts"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -52,7 +56,8 @@
   },
   "dependencies": {
     "emojibase-data": "^18.0.0",
-    "fzf": "^0.5.2"
+    "fzf": "^0.5.2",
+    "unique-names-generator": "^4.7.1"
   },
   "devDependencies": {
     "typescript": "~6.0.3",

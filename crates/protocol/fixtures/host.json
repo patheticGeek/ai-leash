@@ -17,7 +17,8 @@
       "send_to_phones",
       "threads",
       "access",
-      "compose"
+      "compose",
+      "new_thread"
     ],
     "host": {
       "id": "h1",
@@ -772,6 +773,173 @@
     "type": "response",
     "id": "c22",
     "result": {}
+  },
+  {
+    "type": "response",
+    "id": "n1",
+    "result": {
+      "projects": [
+        {
+          "id": "p1",
+          "name": "studio",
+          "path": "~/code/studio",
+          "lastOpenedAt": 1700000000
+        },
+        {
+          "id": "/code/blog",
+          "name": "blog",
+          "path": "/code/blog",
+          "lastOpenedAt": 0
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "n2",
+    "result": {
+      "agent": {
+        "id": "claude",
+        "name": "Claude Code"
+      },
+      "model": "opus",
+      "modelName": "Opus",
+      "effort": {
+        "value": "high",
+        "options": [
+          {
+            "value": "low",
+            "name": "Low"
+          },
+          {
+            "value": "high",
+            "name": "High"
+          }
+        ]
+      },
+      "permission": "auto_review",
+      "canRetry": false,
+      "canCompact": false,
+      "refusesImages": false,
+      "isExternal": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "n3",
+    "result": {
+      "agent": {
+        "id": "ollama",
+        "name": "Ollama"
+      },
+      "model": "qwen4",
+      "permission": "ask_first",
+      "canRetry": true,
+      "canCompact": true,
+      "refusesImages": false
+    }
+  },
+  {
+    "type": "response",
+    "id": "n4",
+    "result": {
+      "agents": [
+        {
+          "id": "claude",
+          "name": "Claude Code",
+          "models": [
+            {
+              "value": "opus",
+              "name": "Opus"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "n5",
+    "result": {
+      "main": {
+        "branch": "main",
+        "changedFiles": 2
+      },
+      "worktrees": [
+        {
+          "path": "/code/studio.worktrees/task-12",
+          "branch": "task/12-login"
+        },
+        {
+          "path": "/code/studio.worktrees/old"
+        }
+      ],
+      "branches": [
+        "main",
+        "task/12-login",
+        "pricing"
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "n6",
+    "result": {
+      "worktrees": [],
+      "branches": []
+    }
+  },
+  {
+    "type": "response",
+    "id": "n7",
+    "result": {
+      "agentsMd": [
+        "Global AGENTS.md",
+        "AGENTS.md"
+      ],
+      "globalMemory": true,
+      "projectMemory": false,
+      "skills": 1,
+      "actions": 3
+    }
+  },
+  {
+    "type": "response",
+    "id": "n8",
+    "result": {
+      "files": [
+        {
+          "path": "src/login.tsx"
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "n9",
+    "result": {
+      "threads": [
+        {
+          "id": "t2",
+          "title": "Fix the build",
+          "taskNumber": 12
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "n10",
+    "result": {
+      "threadId": "7c1c2a1e-5f0b-4d8e-9a53-0d2f6a1b9c40"
+    }
+  },
+  {
+    "type": "response",
+    "id": "n11",
+    "result": {
+      "threadId": "0b9e1c55-8a55-4f7c-8f0e-3d9f1a6f2e11"
+    }
   },
   {
     "type": "event",

@@ -30,12 +30,21 @@ function parse(stored: string | null): Draft {
   }
 }
 
-export function changeDraft(key: string, change: (draft: Draft) => Draft) {
-  const next = change(parse(localStorage.getItem(key)));
-  if (next.text || next.attachments.length > 0) {
-    localStorage.setItem(key, JSON.stringify(next));
-  } else localStorage.removeItem(key);
+/** `null` takes it away. */
+export function storeDraft(key: string, value: object | null) {
+  if (value) localStorage.setItem(key, JSON.stringify(value));
+  else localStorage.removeItem(key);
   for (const listener of listeners) listener();
+}
+
+export const readDraft = (key: string) => parse(localStorage.getItem(key));
+
+export const isEmptyDraft = ({ text, attachments }: Draft) =>
+  !text && attachments.length === 0;
+
+export function changeDraft(key: string, change: (draft: Draft) => Draft) {
+  const next = change(readDraft(key));
+  storeDraft(key, isEmptyDraft(next) ? null : next);
 }
 
 /** What wasn't sent goes back in the box, before what was written since. */
@@ -53,7 +62,7 @@ export function forgetDrafts(computerId: string) {
   }
 }
 
-function subscribe(listener: () => void) {
+export function subscribeDrafts(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -61,7 +70,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useDraft(key: string): Draft {
-  const stored = useSyncExternalStore(subscribe, () =>
+  const stored = useSyncExternalStore(subscribeDrafts, () =>
     localStorage.getItem(key),
   );
   return useMemo(() => parse(stored), [stored]);

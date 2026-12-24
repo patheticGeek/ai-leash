@@ -1,3 +1,4 @@
+import { HINT_PREFILLS, HINT_TEXTS } from "@ai-leash/core/new-thread";
 import type { PanelId } from "@ai-leash/ui/settings";
 import { formatShortcut, SHORTCUTS } from "./shortcuts";
 
@@ -20,14 +21,16 @@ export interface NewThreadHint {
   needs?: "project" | "threads";
 }
 
-export const ACTIONS_PREFILL =
-  "Look through this project and find commands worth adding as ai-leash actions (build, test, lint, dev server, and so on). Suggest the best ones, then add them.";
+const prefill = (id: keyof typeof HINT_PREFILLS): NewThreadHint["link"] => {
+  const { label, text } = HINT_PREFILLS[id];
+  return { label, action: { kind: "prefill", text } };
+};
 
 /** Most important first: `pickHint` shows the earlier ones more often. */
 export const NEW_THREAD_HINTS: NewThreadHint[] = [
   {
     id: "agents",
-    text: "Each thread can use a different agent, and an agent can start sub-agents on another one: a strong model to plan, a cheaper one for simple work.",
+    text: HINT_TEXTS.agents,
     link: {
       label: "Agent defaults",
       action: {
@@ -46,27 +49,18 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
   {
     id: "mention-thread",
     text: "Need context from another thread? Drag it into the message box, or type @ to find it.",
-    link: {
-      label: "Find a thread",
-      action: { kind: "prefill", text: "@thread:" },
-    },
+    link: prefill("mention"),
     needs: "threads",
   },
   {
     id: "mockups",
-    text: "Want to see it before it's built? Ask for a mockup and it runs right here in the thread.",
-    link: {
-      label: "Try a mockup",
-      action: { kind: "prefill", text: "Show me two different mockups for " },
-    },
+    text: HINT_TEXTS.mockups,
+    link: prefill("mockups"),
   },
   {
     id: "actions",
-    text: "Stop retyping build, test and dev-server commands. Ask the agent to find the ones worth saving as actions.",
-    link: {
-      label: "Find actions",
-      action: { kind: "prefill", text: ACTIONS_PREFILL },
-    },
+    text: HINT_TEXTS.actions,
+    link: prefill("actions"),
   },
   // No link: a new thread's Diff tab takes no comments until its first message.
   {
@@ -88,7 +82,7 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
   },
   {
     id: "summaries",
-    text: "Thread getting long and slow? Run /compact to boil it down to a summary and keep going with fresh context.",
+    text: HINT_TEXTS.summaries,
   },
   {
     id: "permissions",
@@ -126,30 +120,4 @@ export function offeredHints(has: {
   threads: boolean;
 }): NewThreadHint[] {
   return NEW_THREAD_HINTS.filter((h) => !h.needs || has[h.needs]);
-}
-
-/**
- * One of `hints` at random, earlier ones more often: of n hints the first
- * weighs n, the next n - 1, down to 1 for the last. `random` is injectable
- * for tests.
- */
-export function pickHint(
-  hints: NewThreadHint[],
-  random: () => number = Math.random,
-): NewThreadHint {
-  const n = hints.length;
-  let left = random() * ((n * (n + 1)) / 2);
-  for (const [i, hint] of hints.entries()) {
-    left -= n - i;
-    if (left < 0) return hint;
-  }
-  return hints[n - 1];
-}
-
-/** The message box's text once a hint's `text` is put in it: after what the
- * user had typed, if anything, and not twice in a row. */
-export function addPrefill(typed: string, text: string): string {
-  if (!typed.trim()) return text;
-  if (typed.endsWith(text)) return typed;
-  return `${typed}${/\s$/.test(typed) ? "" : " "}${text}`;
 }

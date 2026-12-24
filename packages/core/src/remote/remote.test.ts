@@ -308,6 +308,36 @@ describe("what the phone asks for and follows", () => {
     ]);
   });
 
+  it("reads what there is to start a thread with", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("n")
+        ? [readResult(METHODS[m.id], m.result)]
+        : [],
+    );
+    expect(answers).toMatchObject([
+      { projects: [{ id: "p1", path: "~/code/studio" }, { name: "blog" }] },
+      { agent: { id: "claude" }, permission: "auto_review", isExternal: true },
+      { model: "qwen4" },
+      { agents: [{ models: [{ value: "opus" }] }] },
+      {
+        main: { branch: "main", changedFiles: 2 },
+        worktrees: [{ branch: "task/12-login" }, {}],
+        branches: ["main", "task/12-login", "pricing"],
+      },
+      { worktrees: [], branches: [] },
+      { agentsMd: ["Global AGENTS.md", "AGENTS.md"], skills: 1, actions: 3 },
+      { files: [{ path: "src/login.tsx" }] },
+      { threads: [{ id: "t2" }] },
+      { threadId: expect.any(String) },
+      { threadId: expect.any(String) },
+    ]);
+    // What a computer leaves out.
+    expect(readResult("new_thread.starts_with", {})).toMatchObject({
+      agentsMd: [],
+      skills: 0,
+    });
+  });
+
   it("doesn't name a permission level it doesn't know", () => {
     const newer = newerMessages.find((m) => m.id === "c1");
     const options = readResult("compose.options", newer?.result);
