@@ -177,6 +177,8 @@ export const SUB_AGENT_EVENT_TYPES = [
   "status",
   "compaction",
   "message_break",
+  // What its parent sent it to continue it (`message_sub_agent`).
+  "user_message",
 ] as const satisfies readonly ThreadEventType[];
 
 export type SubAgentEventType = (typeof SUB_AGENT_EVENT_TYPES)[number];
