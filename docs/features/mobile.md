@@ -14,7 +14,7 @@ At the end of its settings, **Download latest** downloads the newest version's
 `.apk` in your browser, or opens the
 [Releases page](https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true)
 if it can't tell which that is. **Update available** beside the version says when
-there's a newer one, and the button is highlighted then; **Latest** next to
+there's a newer one; **Latest** next to
 **Version** says it's the newest. A newer version installs over the old one and keeps your
 computers.
 

@@ -274,7 +274,7 @@ export function MobileSettingsScreen({
             }
             control={
               <Button
-                variant={newerVersion ? "primary" : "secondary"}
+                variant="primary"
                 size="lg"
                 label="Download latest"
                 onClick={onDownloadLatest}
