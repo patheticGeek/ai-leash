@@ -350,20 +350,6 @@
 }
 .feature:hover::before { opacity: 1; }
 
-/* "Easy to follow": a soft blob of colour fading in from each side. */
-.details { position: relative; isolation: isolate; }
-.details::before {
-  content: "";
-  position: absolute;
-  inset: 0 -12%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(30% 45% at 0% 35%, #a855f71f, transparent 70%),
-    radial-gradient(30% 45% at 100% 70%, #f973161a, transparent 70%);
-  filter: blur(20px);
-}
-
 /* The closing call to action echoes the top of the page. */
 .bottom-cta {
   position: relative;
