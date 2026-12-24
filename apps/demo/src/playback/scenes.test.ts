@@ -16,7 +16,7 @@ import {
 import { createFakeClock } from "./fakeClock";
 import { EPOCH, SCENES } from "./scenes";
 
-it("plays the site's nine scenes in its order", () => {
+it("plays the site's ten scenes in its order", () => {
   expect(SCENES.map((s) => s.title)).toEqual([
     "Agent thread",
     "Code review",
@@ -26,6 +26,7 @@ it("plays the site's nine scenes in its order", () => {
     "Mockups",
     "Side thread",
     "Auto resume",
+    "Distraction killer",
     "Commands",
   ]);
   expect(new Set(SCENES.map((s) => s.id)).size).toBe(SCENES.length);
@@ -56,6 +57,7 @@ describe.each(SCENES.map((s) => [s.id, s] as const))("%s", (_, scene) => {
 
   it("leaves nothing half done", () => {
     expect(end.permission).toBeNull();
+    expect(end.elicitation).toBeNull();
     for (const thread of Object.values(end.threads)) {
       expect(thread.running, thread.meta.id).toBe(false);
       expect(thread.composer).toBe("");

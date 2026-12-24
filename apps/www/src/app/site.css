@@ -104,6 +104,7 @@
 #show-mockups:checked ~ .laptop-screen .shot-mockups,
 #show-side-thread:checked ~ .laptop-screen .shot-side-thread,
 #show-palette:checked ~ .laptop-screen .shot-palette,
+#show-distraction-killer:checked ~ .laptop-screen .shot-distraction-killer,
 #show-auto-resume:checked ~ .laptop-screen .shot-auto-resume { display: block; }
 /* The size of a desktop window, scaled to the screen by workspace-preview.jsx. */
 .live-demo {
@@ -142,8 +143,10 @@
   border-radius: 0 0 8px 8px;
   background: #19191b;
 }
-.carousel-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 24px; }
-.carousel-controls label { display: flex; align-items: center; gap: 9px; padding: 9px 13px; border: 1px solid transparent; border-radius: 5px; color: #858589; cursor: pointer; font: 10px var(--x-font-mono); }
+/* One row, which scrolls sideways where it doesn't fit and fades out at its
+   ends. The padding leaves room for the fade and the focus outline. */
+.carousel-controls { display: flex; justify-content: safe center; gap: 8px; margin-top: 18px; padding: 6px 24px 10px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #414143 transparent; mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.carousel-controls label { display: flex; flex-shrink: 0; white-space: nowrap; align-items: center; gap: 9px; padding: 9px 13px; border: 1px solid transparent; border-radius: 5px; color: #858589; cursor: pointer; font: 10px var(--x-font-mono); }
 .carousel-controls label span { font: 12px var(--x-font-sans); }
 .carousel-controls label:hover { color: #eee; }
 #show-agent:checked ~ .carousel-controls label[for="show-agent"],
@@ -154,6 +157,7 @@
 #show-mockups:checked ~ .carousel-controls label[for="show-mockups"],
 #show-side-thread:checked ~ .carousel-controls label[for="show-side-thread"],
 #show-palette:checked ~ .carousel-controls label[for="show-palette"],
+#show-distraction-killer:checked ~ .carousel-controls label[for="show-distraction-killer"],
 #show-auto-resume:checked ~ .carousel-controls label[for="show-auto-resume"] { border-color: #414143; background: #1c1c1e; color: #eee; }
 #show-agent:focus-visible ~ .carousel-controls label[for="show-agent"],
 #show-review:focus-visible ~ .carousel-controls label[for="show-review"],
@@ -163,6 +167,7 @@
 #show-mockups:focus-visible ~ .carousel-controls label[for="show-mockups"],
 #show-side-thread:focus-visible ~ .carousel-controls label[for="show-side-thread"],
 #show-palette:focus-visible ~ .carousel-controls label[for="show-palette"],
+#show-distraction-killer:focus-visible ~ .carousel-controls label[for="show-distraction-killer"],
 #show-auto-resume:focus-visible ~ .carousel-controls label[for="show-auto-resume"] { outline: 2px solid #eee; outline-offset: 3px; }
 @keyframes laptop-open {
   from { transform: rotateX(-80deg); }

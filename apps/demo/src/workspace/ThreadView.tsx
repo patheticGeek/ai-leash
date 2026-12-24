@@ -14,6 +14,7 @@ import {
 import { ReviewDrawer } from "@ai-leash/ui/panels";
 import { UiPickedContext, UiSendContext } from "@ai-leash/ui/primitives";
 import {
+  ElicitationPrompt,
   PermissionPrompt,
   QuoteSelection,
   SideThreadEmpty,
@@ -25,6 +26,7 @@ import {
   useComposerInset,
 } from "@ai-leash/ui/thread";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { answerPermission, answerQuestion, NOTHING_SENT } from "./answers";
 import { DragGhost } from "./DragGhost";
 import {
   ACTIONS,
@@ -39,7 +41,6 @@ import {
 import { Running } from "./Running";
 import { reviewOf } from "./review";
 import {
-  answersPermission,
   armsAutoResume,
   opensSideThread,
   picksChoice,
@@ -52,7 +53,6 @@ import type { Demo } from "./useDemo";
 
 // The agent of a thread that names none, and what the scenarios call it.
 const NATIVE_AGENT = "Native agent";
-const NOTHING_SENT = "This is a scripted demo: no agent runs here.";
 const NO_REPOSITORY = "This demo has no repository behind it.";
 
 // What a git picker does with a pick: it shows the reason it can't.
@@ -178,12 +178,14 @@ export function ThreadView({
     prompt = (
       <PermissionPrompt
         requests={[shown.permission]}
-        onRespond={(isApproved) => {
-          if (!isApproved) {
-            say("The agent would carry on without it. This demo allows it.");
-          }
-          skipTo(answersPermission, NOTHING_SENT);
-        }}
+        onRespond={(isApproved) => answerPermission(demo, isApproved)}
+      />
+    );
+  } else if (shown.elicitation?.threadId === id) {
+    prompt = (
+      <ElicitationPrompt
+        requests={[shown.elicitation]}
+        onRespond={(answer) => answerQuestion(demo, answer)}
       />
     );
   }

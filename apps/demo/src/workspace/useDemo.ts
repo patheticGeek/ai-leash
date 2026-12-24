@@ -32,6 +32,8 @@ export interface VisitorChanges {
   // Review comments they left in the Diff tab, by thread.
   comments: Readonly<Record<string, readonly ReviewComment[]>>;
   isRateLimitHidden: boolean;
+  // The request they put off on the phone ("Not now"), which still waits.
+  putOffId: string | null;
   boardMoves: readonly BoardMove[];
 }
 
@@ -44,6 +46,7 @@ const NO_CHANGES: VisitorChanges = {
   drafts: {},
   comments: {},
   isRateLimitHidden: false,
+  putOffId: null,
   boardMoves: [],
 };
 

@@ -24,11 +24,12 @@ it.each([
   ["mockups", ["centre"]],
   ["side-thread", ["centre", "side"]],
   ["auto-resume", ["centre"]],
+  ["distraction-killer", ["centre"]],
   ["palette", ["centre"]],
 ])("follows %s", (id, panes) => {
   expect(panesOf(id)).toEqual(panes);
 });
 
 it("covers every scene", () => {
-  expect(SCENES).toHaveLength(9);
+  expect(SCENES).toHaveLength(10);
 });

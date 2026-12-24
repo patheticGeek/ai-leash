@@ -4,6 +4,13 @@
 // scenarios' test checks).
 
 export const FILES: Readonly<Record<string, string>> = {
+  "package.json": `{
+  "name": "studio",
+  "version": "1.2.4",
+  "private": true,
+  "type": "module"
+}
+`,
   "src/components/Welcome.tsx": `interface WelcomeProps {
   onSetup: () => void;
   onTour: () => void;

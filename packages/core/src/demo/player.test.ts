@@ -647,3 +647,23 @@ it("starts a board task: its card moves and gets its thread", () => {
     { id: "t1", status: "in_progress", thread: "task" },
   ]);
 });
+
+it("a phone is picked up and swiped on, whatever a thread asks", () => {
+  const user = (at: number, action: UserAction): DemoStep => ({
+    at,
+    kind: "user",
+    action,
+  });
+  const scrolling = scene("p", [
+    user(0, { type: "scroll_phone" }),
+    user(10, { type: "open_phone" }),
+    user(20, { type: "scroll_phone" }),
+    user(30, { type: "answer_permission", approved: true }),
+    user(40, { type: "scroll_phone" }),
+  ]);
+  const phoneAt = (t: number) => sceneStateAt(scrolling, t).phone;
+  expect(phoneAt(0)).toBeNull();
+  expect(phoneAt(10)).toEqual({ swipes: 0 });
+  expect(phoneAt(30)).toEqual({ swipes: 1 });
+  expect(phoneAt(40)).toEqual({ swipes: 2 });
+});

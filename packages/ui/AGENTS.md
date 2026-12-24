@@ -84,8 +84,9 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
                   TouchPromptsContext (thread/promptContext.ts)
-src/demo/         the web demo's own chrome (`apps/demo`): SceneSwitcher, and
-                  ThreadDragGhost, a scripted drag of a nav panel row
+src/demo/         the web demo's own chrome (`apps/demo`): SceneSwitcher,
+                  ThreadDragGhost, a scripted drag of a nav panel row, and
+                  DemoPhone, a phone on a made-up video feed
 src/styles/       the page CSS: page.css (Astryx's layers and CSS, the
                   fonts, the font bridge, the diff rule) and app.css (that
                   plus an app window's page), which is `./app.css`
