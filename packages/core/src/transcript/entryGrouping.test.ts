@@ -194,8 +194,8 @@ describe("outgoing messages", () => {
     expect(groupEntries(entries, true, true)).toEqual([
       { kind: "single", index: 0 },
       { kind: "activitygroup", indices: [1], live: 0 },
-      { kind: "single", index: 2 },
       { kind: "single", index: 3 },
+      { kind: "single", index: 2 },
     ]);
   });
 
@@ -258,7 +258,7 @@ describe("outgoing messages", () => {
 });
 
 describe("the turn still running", () => {
-  it("shows its latest message and every tool running, over the rest", () => {
+  it("shows every tool running over its latest message, under the rest", () => {
     const entries = [
       user(),
       thinking(),
@@ -280,8 +280,8 @@ describe("the turn still running", () => {
         isRunning: true,
         start: 1,
       },
-      { kind: "single", index: 5 },
       { kind: "activitygroup", indices: [7, 8, 9], live: 0 },
+      { kind: "single", index: 5 },
     ]);
   });
 
@@ -296,8 +296,8 @@ describe("the turn still running", () => {
         isRunning: true,
         start: 1,
       },
-      { kind: "single", index: 2 },
       { kind: "activitygroup", indices: [4], live: 0 },
+      { kind: "single", index: 2 },
     ]);
   });
 
@@ -363,8 +363,8 @@ describe("the turn still running", () => {
         isRunning: true,
         start: 4,
       },
-      { kind: "single", index: 5 },
       { kind: "activitygroup", indices: [6], live: 0 },
+      { kind: "single", index: 5 },
     ]);
   });
 
@@ -385,10 +385,32 @@ describe("the turn still running", () => {
     ]);
   });
 
-  it("keeps the message under open steps that all came before it", () => {
+  it("puts it right under open steps that all came before it", () => {
     const entries = [user(), done(), reply("looking"), tool("a")];
     const items = groupEntries(entries, true, true);
-    expect(placeMessageInOpenWork(entries, items, new Set([1]))).toBe(items);
+    const [first, work, running, message] = items;
+    expect(message).toEqual({ kind: "single", index: 2 });
+    expect(placeMessageInOpenWork(entries, items, new Set([1]))).toEqual([
+      first,
+      work,
+      message,
+      running,
+    ]);
+  });
+
+  it("keeps the message last as steps come and go", () => {
+    const steps = [user(), done(), reply("looking"), tool("a"), tool("b")];
+    for (const entries of [
+      steps.slice(0, 3),
+      steps.slice(0, 4),
+      steps,
+      [...steps.slice(0, 3), done(), done(), thinking()],
+    ]) {
+      expect(groupEntries(entries, true, true).at(-1)).toEqual({
+        kind: "single",
+        index: 2,
+      });
+    }
   });
 
   it("shows every step with folding off", () => {

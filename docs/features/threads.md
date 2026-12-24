@@ -281,13 +281,14 @@ Worked (1 thought · 2 tools used) · Sub-agent started · Sub-agent finished
 · Worked for … (1 tool used) · reply*.
 
 While the agent is still working you see what it's up to rather than
-everything it has done: its latest message, and under it every tool call
-running right now (between steps, the one that just finished; or
-"Thinking…"). What came before sits above them in one **Earlier steps** row
+everything it has done: every tool call running right now (between steps, the
+one that just finished; or "Thinking…"), and under them its latest message,
+right above **Working for**. The message stays put there while the steps above
+it come and go. What came before sits above them in one **Earlier steps** row
 ("4 tools used · 2 messages", with a history icon rather than a finished
 tool's tick); click it for all of it. While it's open, the
 latest message sits in its place between the tool calls instead of under
-them; fold the row and it's back below. When a new message
+them; fold the row and it's back at the end. When a new message
 starts, the one before joins that row, and when the turn ends the row becomes
 **Worked for**, still open if you opened it. If the agent compacts partway
 through a turn, the steps on each side get a row of their own, but only its

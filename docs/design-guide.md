@@ -546,7 +546,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   activity summary: a finished turn always folds its work into that row,
   reply or not, so a turn that stopped at a refused or failed tool call
   shows that row (with its time), never its bare steps. The turn
-  still running shows its latest message and the steps running now, under one
+  still running shows the steps running now and under them its latest message,
+  which stays put at the end, all below one
   **Earlier steps** row for the rest (`groupRunning`), which becomes the
   **Worked for** row. Never a new row, badge or card for them. Only figures
   the agent reported, and never zero ones; amounts in different units
