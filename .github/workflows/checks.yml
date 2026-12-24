@@ -55,7 +55,7 @@ jobs:
           # The backend (the Cargo workspace), and the files outside it its
           # build and tests read (`include_str!` in backend/presets.rs and
           # tools/guides.rs, the generated-types test in crates/protocol).
-          if echo "$files" | grep -qE '^(apps/desktop/src-tauri/|crates/|Cargo\.(toml|lock)$|packages/acp-(claude|copilot)/package\.json$|packages/core/src/text/uiSpec\.ts$|packages/core/src/types/generated/|\.github/workflows/checks\.yml$)'; then
+          if echo "$files" | grep -qE '^(apps/(desktop|mobile)/src-tauri/|crates/|Cargo\.(toml|lock)$|packages/acp-(claude|copilot)/package\.json$|packages/core/src/text/uiSpec\.ts$|packages/core/src/types/generated/|\.github/workflows/checks\.yml$)'; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
@@ -90,7 +90,7 @@ jobs:
         run: pnpm typecheck
 
       - name: React Compiler bailout check
-        run: pnpm --filter @ai-leash/desktop --filter @ai-leash/ui --filter @ai-leash/demo check:compiler
+        run: pnpm --filter @ai-leash/desktop --filter @ai-leash/ui --filter @ai-leash/demo --filter @ai-leash/mobile check:compiler
 
       # @ai-leash/ui's unit tests and its stories' play functions (vitest +
       # happy-dom, no browser).
@@ -100,6 +100,10 @@ jobs:
       # The web demo's scenes (they hold no personal data, and each renders).
       - name: Demo tests
         run: pnpm --filter @ai-leash/demo test
+
+      # The phone app against its demo's script. Its APK isn't built here.
+      - name: Mobile tests
+        run: pnpm --filter @ai-leash/mobile test
 
       # What `tauri build` runs first (`beforeBuildCommand`). The Vite build
       # is the only check that catches StyleX values it can't resolve.
@@ -181,4 +185,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: cargo check
-        run: cargo check --workspace --all-targets --all-features
+        # Not the phone app: it only ships for Android.
+        run: >-
+          cargo check --workspace --all-targets --all-features
+          --exclude ai-leash-mobile --exclude tauri-plugin-host-link

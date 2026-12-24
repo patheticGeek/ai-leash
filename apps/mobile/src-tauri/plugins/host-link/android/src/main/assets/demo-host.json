@@ -1,0 +1,160 @@
+{
+  "hello": [
+    {
+      "type": "welcome",
+      "protocol": 1,
+      "host": { "name": "studio-laptop", "version": "0.2.0" }
+    },
+    {
+      "type": "snapshot",
+      "threads": [
+        {
+          "id": "demo-checkout",
+          "title": "Speed up the checkout page",
+          "projectName": "studio",
+          "taskNumber": 12,
+          "state": "running",
+          "runningSince": -95,
+          "lastReplyAt": -640
+        },
+        {
+          "id": "demo-search",
+          "title": "Add search to the gallery",
+          "projectName": "studio",
+          "taskNumber": null,
+          "state": "running",
+          "runningSince": -20,
+          "lastReplyAt": -1500
+        },
+        {
+          "id": "demo-tests",
+          "title": "Fix the flaky upload test",
+          "projectName": "studio",
+          "taskNumber": 9,
+          "state": "idle",
+          "runningSince": null,
+          "lastReplyAt": -7300
+        },
+        {
+          "id": "demo-deps",
+          "title": "Update the image library",
+          "projectName": "studio",
+          "taskNumber": null,
+          "state": "failed",
+          "runningSince": null,
+          "lastReplyAt": -90000
+        }
+      ],
+      "prompts": []
+    }
+  ],
+  "permission": [
+    {
+      "type": "prompt",
+      "prompt": {
+        "kind": "permission",
+        "request": {
+          "id": "demo-permission",
+          "threadId": "demo-checkout",
+          "ownerThreadId": null,
+          "kind": "shell",
+          "title": "Run shell command",
+          "detail": "pnpm add sharp && pnpm build",
+          "reason": "The product images are resized on every request. sharp does it once, at build time."
+        }
+      }
+    }
+  ],
+  "question": [
+    {
+      "type": "prompt",
+      "prompt": {
+        "kind": "question",
+        "request": {
+          "id": "demo-question",
+          "threadId": "demo-search",
+          "message": "Where should search results open?",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "place": {
+                "type": "string",
+                "title": "Results",
+                "oneOf": [
+                  {
+                    "const": "page",
+                    "title": "A page of their own",
+                    "description": "Has a link you can share."
+                  },
+                  {
+                    "const": "overlay",
+                    "title": "Over the gallery",
+                    "description": "Keeps your place while you look."
+                  }
+                ]
+              }
+            },
+            "required": ["place"]
+          }
+        }
+      }
+    }
+  ],
+  "finished": [
+    {
+      "type": "thread",
+      "thread": {
+        "id": "demo-search",
+        "title": "Add search to the gallery",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "idle",
+        "runningSince": null,
+        "lastReplyAt": 0
+      }
+    },
+    {
+      "type": "turn_finished",
+      "threadId": "demo-search",
+      "outcome": "completed"
+    }
+  ],
+  "permission_answered": [
+    {
+      "type": "thread",
+      "thread": {
+        "id": "demo-checkout",
+        "title": "Speed up the checkout page",
+        "projectName": "studio",
+        "taskNumber": 12,
+        "state": "idle",
+        "runningSince": null,
+        "lastReplyAt": 0
+      }
+    },
+    {
+      "type": "turn_finished",
+      "threadId": "demo-checkout",
+      "outcome": "completed"
+    }
+  ],
+  "question_answered": [
+    {
+      "type": "thread",
+      "thread": {
+        "id": "demo-search",
+        "title": "Add search to the gallery",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "idle",
+        "runningSince": null,
+        "lastReplyAt": 0
+      }
+    },
+    {
+      "type": "turn_finished",
+      "threadId": "demo-search",
+      "outcome": "completed"
+    }
+  ]
+}

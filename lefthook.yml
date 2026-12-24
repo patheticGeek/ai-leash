@@ -24,7 +24,7 @@ pre-commit:
         ' biome {staged_files}
       stage_fixed: true
     rustfmt:
-      glob: "{apps/desktop/src-tauri,crates}/**/*.rs"
+      glob: "{apps/{desktop,mobile}/src-tauri,crates}/**/*.rs"
       run: >-
         bash -c '
           [ -s "$HOME/.cargo/env" ] && . "$HOME/.cargo/env";
@@ -32,7 +32,7 @@ pre-commit:
         ' rustfmt {staged_files}
       stage_fixed: true
     rust-clippy:
-      glob: "{apps/desktop/src-tauri,crates}/**/*.rs"
+      glob: "{apps/{desktop,mobile}/src-tauri,crates}/**/*.rs"
       run: >-
         bash -c '
           [ -s "$HOME/.cargo/env" ] && . "$HOME/.cargo/env";

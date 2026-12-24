@@ -455,6 +455,10 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   oldest first by default.
 - Announce the prompt through `useAnnounce` (what is asked, and which keys
   answer it); the card is a labelled `region`.
+- On the phone (`TouchPromptsContext`) the same prompts take `lg` buttons and
+  roomier choices, show no key hints, and their buttons wait the same moment
+  before they take a tap: the prompt can come up over another app, under a
+  finger already on its way down.
 - A prompt about something too big for the composer's place (a plan-mode
   proposal) shows the thing in a side-panel tab (the **Plan** tab) with the
   same `PromptCard` at the tab's bottom, and leaves the message box alone.

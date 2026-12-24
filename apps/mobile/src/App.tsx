@@ -1,0 +1,151 @@
+import { promptThreadId } from "@ai-leash/core/remote";
+import {
+  ConnectScreen,
+  type MobileConnection,
+  MobileSettingsScreen,
+  TakeoverScreen,
+  ThreadsScreen,
+} from "@ai-leash/ui/mobile";
+import { useToast } from "@ai-leash/ui/primitives";
+import { useEffect, useSyncExternalStore } from "react";
+import type { DemoEvent, HostLink, LinkState } from "./link/hostLink";
+import { goBack, openSettings, useScreen } from "./useScreen";
+
+/** Time to lock the phone or open another app before the demo acts. */
+const DEMO_DELAY_SECONDS = 8;
+
+export function App({
+  link,
+  role,
+}: {
+  link: HostLink;
+  // Which activity this page is in.
+  role: "main" | "takeover";
+}) {
+  const state = useSyncExternalStore(link.subscribe, link.getState);
+  const screen = useScreen();
+  if (!state) return null;
+  if (role === "takeover" || screen === "takeover") {
+    return <Takeover link={link} state={state} />;
+  }
+  if (!state.hasTarget || state.phase === "refused") {
+    return <Connect link={link} state={state} />;
+  }
+  if (screen === "settings") return <Settings link={link} state={state} />;
+  return <Threads link={link} state={state} />;
+}
+
+interface ScreenProps {
+  link: HostLink;
+  state: LinkState;
+}
+
+function connectionOf(state: LinkState): MobileConnection {
+  return {
+    phase:
+      state.phase === "connected" || state.phase === "retrying"
+        ? state.phase
+        : "connecting",
+    hostName:
+      state.host?.name ??
+      (state.isDemo ? "Demo" : (state.address ?? "your computer")),
+    detail: state.detail ?? undefined,
+  };
+}
+
+function Connect({ link, state }: ScreenProps) {
+  return (
+    <ConnectScreen
+      initialAddress={state.address ?? undefined}
+      error={
+        state.phase === "refused"
+          ? (state.detail ?? "The computer refused the connection")
+          : undefined
+      }
+      onConnect={async (address, pairingCode) => {
+        await link.requestAccess();
+        await link.connect(address, pairingCode);
+      }}
+      onTryDemo={async () => {
+        await link.requestAccess();
+        await link.connectDemo();
+      }}
+    />
+  );
+}
+
+function Threads({ link, state }: ScreenProps) {
+  const showToast = useToast();
+  return (
+    <ThreadsScreen
+      connection={connectionOf(state)}
+      threads={state.threads}
+      prompts={state.prompts}
+      onOpenThread={(id) => {
+        if (state.prompts.some((p) => promptThreadId(p) === id)) {
+          link.openTakeover();
+        } else {
+          showToast({ body: "Threads can't be read on the phone yet." });
+        }
+      }}
+      onOpenSettings={openSettings}
+      onRetry={link.retryNow}
+    />
+  );
+}
+
+function Settings({ link, state }: ScreenProps) {
+  return (
+    <MobileSettingsScreen
+      connection={connectionOf(state)}
+      isTakeoverOn={state.isTakeoverOn}
+      onTakeoverChange={link.setTakeover}
+      access={state.access}
+      onAllow={link.openSystemSetting}
+      onDisconnect={() => {
+        goBack();
+        link.disconnect();
+      }}
+      onBack={goBack}
+      onDemoEvent={
+        state.isDemo
+          ? (event: DemoEvent) =>
+              link.runDemoEvent(event, DEMO_DELAY_SECONDS * 1000)
+          : undefined
+      }
+      demoDelaySeconds={DEMO_DELAY_SECONDS}
+    />
+  );
+}
+
+function Takeover({ link, state }: ScreenProps) {
+  const showToast = useToast();
+  // Everything was answered, here or on the computer.
+  const isDone = state.prompts.length === 0;
+  useEffect(() => {
+    if (isDone) link.closeTakeover();
+  }, [isDone, link]);
+
+  const send: HostLink["send"] = (message) =>
+    link.send(message).catch(() => {
+      showToast({
+        type: "error",
+        body: "Not connected, so your answer wasn't sent.",
+      });
+    });
+
+  return (
+    <TakeoverScreen
+      connection={connectionOf(state)}
+      threads={state.threads}
+      prompts={state.prompts}
+      onAnswerPermission={(requestId, approved) =>
+        send({ type: "answer_permission", requestId, approved })
+      }
+      onAnswerQuestion={(requestId, answer) =>
+        send({ type: "answer_elicitation", requestId, answer })
+      }
+      onDismiss={link.closeTakeover}
+    />
+  );
+}

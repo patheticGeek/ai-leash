@@ -1,8 +1,8 @@
 # packages/core
 
 `@ai-leash/core`: the types and pure logic every app shares. Today that is
-the desktop app (`apps/desktop`), the web demo (`apps/demo`) and
-`@ai-leash/ui`; next comes a Tauri v2 mobile app (see `docs/plans/ui-package.md`).
+the desktop app (`apps/desktop`), the web demo (`apps/demo`), the phone app
+(`apps/mobile`) and `@ai-leash/ui`.
 The repo root's `AGENTS.md` has the repo-wide context. Paths here are
 relative to `packages/core/`.
 
@@ -48,6 +48,8 @@ src/workspace/    what the side panel, Settings and the bars show, as data:
                   terminal states, git markers, the Diff tab's sources
                   (diffModel), review comments, quota, spend, `isUsable`,
                   the preferences' bounds
+src/remote/       how the phone app talks to a desktop: the messages, the state
+                  they add up to (applyHostMessage), the address the user types
 src/demo/         the web demo's recorded threads: the scenario format and
                   parseScenario (scenario), the player (player), a saved
                   thread as a scenario (record) and its scrubber (scrub)
@@ -121,6 +123,7 @@ import { messagesToEntries, groupEntries } from "@ai-leash/core/transcript";
 import { taskLabel, splitInlineMentions } from "@ai-leash/core/text";
 import { columnTasks, placeTask } from "@ai-leash/core/board";
 import { createScenarioPlayer, parseScenario } from "@ai-leash/core/demo";
+import { applyHostMessage, type HostMessage } from "@ai-leash/core/remote";
 ```
 
 Deep imports (`@ai-leash/core/src/...`) don't resolve, for TypeScript,

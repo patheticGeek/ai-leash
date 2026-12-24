@@ -2,7 +2,6 @@ import type {
   ElicitationAnswer,
   ElicitationRequestPayload,
 } from "@ai-leash/core/types";
-import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import {
   CheckboxList,
@@ -23,7 +22,7 @@ import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { QuestionMark, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   collectAnswers,
   type ElicitationField,
@@ -31,7 +30,8 @@ import {
   elicitationFields,
   elicitationSteps,
 } from "./elicitationForm";
-import PromptCard, { ButtonKbd, type PromptQueue } from "./PromptCard";
+import PromptCard, { PromptButton, type PromptQueue } from "./PromptCard";
+import { TouchPromptsContext } from "./promptContext";
 import { isInPromptScope } from "./promptFocus";
 import {
   currentPromptIndex,
@@ -135,7 +135,8 @@ function toFormData(
 // A choice's number key, for the first nine. Plain digits: `kbdKeys` has
 // nothing to change in them.
 function ChoiceKey({ index }: { index: number }) {
-  const key = optionKey(index);
+  const isTouch = useContext(TouchPromptsContext);
+  const key = isTouch ? null : optionKey(index);
   return key ? <Kbd keys={key} /> : null;
 }
 
@@ -155,6 +156,7 @@ function FieldControl({
   /** A choice's "Other" box: just the input, its hint in the placeholder. */
   isBare?: boolean;
 }) {
+  const isTouch = useContext(TouchPromptsContext);
   const current = values[field.name] ?? [];
   const status = error ? { type: "error" as const, message: error } : undefined;
   const common = {
@@ -192,7 +194,7 @@ function FieldControl({
       // key leads each row and the picked one takes the selected fill.
       <VStack gap={1}>
         <List
-          density="compact"
+          density={isTouch ? "spacious" : "compact"}
           edge="flush"
           header={<FieldHeader field={field} />}
         >
@@ -218,8 +220,13 @@ function FieldControl({
       </VStack>
     );
   }
-  const control = inputControl(field, current, common, isBare, (v) =>
-    onChange(field.name, v === undefined || v === "" ? [] : [v]),
+  const control = inputControl(
+    field,
+    current,
+    // The prompt's compact size (Astryx's `CheckboxList` has one size).
+    { ...common, size: isTouch ? "lg" : "sm" },
+    isBare,
+    (v) => onChange(field.name, v === undefined || v === "" ? [] : [v]),
   );
   return isBare ? (
     control
@@ -242,19 +249,16 @@ function inputControl(
     isRequired: boolean;
     status: { type: "error"; message: string } | undefined;
     width: string;
+    size: "sm" | "lg";
   },
   isBare: boolean,
   set: (v: string | undefined) => void,
 ) {
-  // Inputs come in the prompt's compact size (Astryx's `CheckboxList` has
-  // one size).
-  const size = "sm" as const;
   switch (field.inputType) {
     case "number":
       return (
         <NumberInput
           {...common}
-          size={size}
           value={current[0] === undefined ? null : Number(current[0])}
           onChange={(n) => set(Number.isFinite(n) ? String(n) : undefined)}
           min={field.min ?? null}
@@ -267,7 +271,6 @@ function inputControl(
       return (
         <DateInput
           {...common}
-          size={size}
           value={current[0] as ISODateString | undefined}
           onChange={set}
         />
@@ -276,7 +279,6 @@ function inputControl(
       return (
         <DateTimeInput
           {...common}
-          size={size}
           value={current[0] as ISODateTimeString | undefined}
           onChange={set}
         />
@@ -285,7 +287,6 @@ function inputControl(
       return (
         <TextInput
           {...common}
-          size={size}
           type={field.inputType}
           value={current[0] ?? ""}
           onChange={(v) => set(v)}
@@ -357,6 +358,8 @@ function ElicitationForm({
   const [values, setValues] = useState(() => initialValues(fields));
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const isTouch = useContext(TouchPromptsContext);
 
   const step = steps[stepIndex];
   const isLast = stepIndex === steps.length - 1;
@@ -536,56 +539,56 @@ function ElicitationForm({
       }}
       onMove={isOneOf ? movePick : undefined}
       headerEnd={
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label="Dismiss"
-          tooltip="Dismiss without answering"
-          icon={<X size={14} />}
-          onClick={() => onRespond({ action: "cancel" })}
-        />
+        // A finger's takeover has its own way out, which leaves the question
+        // waiting.
+        !isTouch && (
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="Dismiss"
+            tooltip="Dismiss without answering"
+            icon={<X size={14} />}
+            onClick={() => onRespond({ action: "cancel" })}
+          />
+        )
       }
       actions={
         <>
           {fields.length === 0 ? (
             // Nothing to fill in — the agent just wants a yes/no.
-            <Button
+            <PromptButton
               variant="primary"
-              size="sm"
               label="Accept"
               tooltip="Accept (Enter or 1)"
-              endContent={<ButtonKbd keys="enter" />}
+              keys="enter"
               onClick={() => onRespond({ action: "accept", content: {} })}
             />
           ) : (
-            <Button
+            <PromptButton
               variant="primary"
-              size="sm"
               label={isLast ? "Submit" : "Next"}
               tooltip={isLast ? "Submit (Enter)" : "Next question (Enter)"}
-              endContent={<ButtonKbd keys="enter" />}
+              keys="enter"
               onClick={advance}
             />
           )}
           {step && !step.field.required && (
-            <Button variant="secondary" size="sm" label="Skip" onClick={skip} />
+            <PromptButton variant="secondary" label="Skip" onClick={skip} />
           )}
-          <Button
+          <PromptButton
             variant="secondary"
-            size="sm"
             label="Decline"
             tooltip={
               fields.length === 0
                 ? "Decline to answer (Esc or 2)"
                 : "Decline to answer (Esc)"
             }
-            endContent={<ButtonKbd keys="escape" />}
+            keys="escape"
             onClick={() => onRespond({ action: "decline" })}
           />
           {stepIndex > 0 && (
-            <Button
+            <PromptButton
               variant="ghost"
-              size="sm"
               label="Previous"
               onClick={() => setStepIndex(stepIndex - 1)}
             />

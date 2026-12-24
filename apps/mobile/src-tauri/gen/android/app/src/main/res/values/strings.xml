@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">"AI Leash"</string>
+    <string name="main_activity_title">"AI Leash"</string>
+    <string name="takeover_activity_title">"An agent needs you"</string>
+</resources>

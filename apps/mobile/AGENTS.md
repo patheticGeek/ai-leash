@@ -1,0 +1,73 @@
+# apps/mobile
+
+`@ai-leash/mobile`: AI Leash on an Android phone, a Tauri v2 app. It's a
+**remote client only** to a desktop AI Leash: it never runs an agent and
+stores nothing but its own settings and pairing. The desktop has no server
+yet, so it only connects to its built-in demo.
+`docs/features/mobile.md` says what it does and what the desktop has to
+provide; the repo root's `AGENTS.md` has the repo-wide context. Paths here
+are relative to `apps/mobile/`.
+
+## Layout
+
+```
+src/              containers only, no markup (Biome, as in apps/desktop):
+                  App (which screen), useScreen (history, for Android's back)
+src/link/         hostLink (the interface), nativeLink (the plugin),
+                  browserLink (the demo in a browser and in the tests)
+src-tauri/src/    a window per Android activity; nothing else
+src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
+  Link              the connection and its state: one per process
+  LinkService       the foreground service that keeps the process up
+  Transport, DemoTransport   a WebSocket, or the script in
+                    assets/demo-host.json
+  Notifications, Takeover, Access, HostLinkPlugin (the commands)
+src-tauri/gen/android/   the Android project. Checked in and edited by hand:
+                  the manifest, MainActivity, TakeoverActivity, SystemBars
+```
+
+The screens are `@ai-leash/ui/mobile`; the messages and the state they add up
+to are `@ai-leash/core/remote`.
+
+## Commands
+
+```bash
+pnpm --filter @ai-leash/mobile dev          # the demo in a browser, port 1440
+pnpm --filter @ai-leash/mobile test
+export ANDROID_HOME=~/Android/Sdk NDK_HOME=~/Android/Sdk/ndk/<version>
+pnpm --filter @ai-leash/mobile android:apk  # debug APK, arm64
+cd src-tauri && cargo check                 # the Rust side, on this machine
+cd src-tauri/gen/android && ./gradlew :tauri-plugin-host-link:testDebugUnitTest
+```
+
+The APK lands in
+`src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Gradle needs
+the JDK in Android Studio (`JAVA_HOME=/opt/android-studio/jbr`); the Tauri
+CLI finds it by itself.
+
+## Rules
+
+- **The connection lives in Kotlin, not in the page or in Rust.** Android
+  ends the page whenever it likes and starts the service again without either.
+  Anything that must work with no screen open (notifications, the takeover,
+  reconnecting) goes in the plugin; a screen only shows `Link`'s state, which
+  comes whole with every change.
+- **Two activities, one page.** `TakeoverActivity` can be the first to start.
+  `src-tauri/src/lib.rs` gives each activity Android starts a window
+  (`RunEvent::ActivityRequested`, Tauri 2.13) and the page asks `screen_role`
+  which it's in.
+- **Tauri ties a plugin to the first activity of the process**, which the
+  service outlives. A command that opens or closes something on the screen it
+  came from goes through `on_screen` in the plugin's `src/lib.rs` and uses
+  `presentingActivity(invoke)`; `MainActivity` handles Back itself.
+- `Link.receive` (Kotlin) and `applyHostMessage` (core) do the same to a
+  state: change both. A new message goes into core's `messages.ts` first.
+- `demo-host.json` is played by the phone and by `browserLink`. It's made-up
+  data: never real names, paths or addresses.
+- The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the
+  `[profile.*]`s and `target/` are at the repo's root. So one version of Tauri
+  serves this app and `apps/desktop`. The CLI refuses a build whose Tauri
+  crate and `@tauri-apps/api` differ, so update both, in both apps, together.
+- After changing `packages/theme/public/logo.svg`: `pnpm tauri icon
+  ../../packages/theme/public/logo.svg`, then keep only `32x32.png`,
+  `128x128.png` and `icon.png` in `src-tauri/icons/`.

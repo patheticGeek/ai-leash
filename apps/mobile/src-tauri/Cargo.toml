@@ -1,0 +1,21 @@
+[package]
+name = "ai-leash-mobile"
+version = "0.1.0"
+description = "AI Leash on the phone: a remote client for a desktop AI Leash"
+authors.workspace = true
+edition.workspace = true
+
+[lib]
+# Android loads the app as a shared library; `rlib` is for `cargo check` and
+# the desktop stub in main.rs.
+name = "ai_leash_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+# 2.13 for `RunEvent::ActivityRequested`: the takeover activity is started by
+# Android, not by us, and needs a window attached to it.
+tauri = { version = "2.13", features = [] }
+tauri-plugin-host-link = { path = "plugins/host-link" }

@@ -159,7 +159,7 @@ apps/desktop/src-tauri/    the shell: windows, notifications, updates, the
                            #[tauri::command] wrappers, and later the remote server
 ```
 
-`apps/mobile/src-tauri/` isn't on these branches. When it lands it joins the workspace's `members`, drops its own `Cargo.lock` and `[profile.*]` sections, and depends on `ai-leash-protocol` (never on core). Until it's listed in `members` (or `exclude`), Cargo refuses to build it, because it sits under the workspace root.
+`apps/mobile/src-tauri/` and its `plugins/host-link` are members too, so they share the lockfile, the profiles and one version of Tauri (2.13, which the phone app needs). They depend on neither crate: their Rust only opens windows and registers the plugin, and the phone's side of the protocol is Kotlin and TypeScript.
 
 ### As built
 

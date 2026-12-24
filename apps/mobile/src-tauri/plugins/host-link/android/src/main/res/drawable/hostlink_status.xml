@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's leash (packages/theme/public/logo.svg), in one colour as
+     Android's status icons are. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:pathData="M92,104 C160,92 210,130 190,200 C172,264 300,250 320,310 C336,358 400,360 424,402"
+        android:strokeWidth="44"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M52,98 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0"
+        android:strokeWidth="32"
+        android:strokeColor="#FFFFFFFF" />
+</vector>
