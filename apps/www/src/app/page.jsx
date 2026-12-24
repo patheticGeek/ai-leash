@@ -1,7 +1,5 @@
+import { SiteFooter, SiteHeader } from "./site-chrome";
 import WorkspacePreview from "./workspace-preview";
-
-const github = "https://github.com/patheticGeek/ai-leash";
-const release = `${github}/releases?q=desktop&expanded=true`;
 
 export const metadata = {
   alternates: { canonical: "/" },
@@ -41,21 +39,14 @@ export default function Home() {
   return (
     <main className="landing">
       <div className="landing-inner">
-        <header className="site-header">
-          <a className="site-logo" href="/" aria-label="AI Leash home"><img src="/wordmark.svg" alt="AI Leash" /></a>
-          <nav aria-label="Main navigation">
-            <a href="/docs/">Docs</a>
-            <a href={github}>GitHub <span aria-hidden="true">↗</span></a>
-            <a className="header-download" href={release}>Download <span aria-hidden="true">↗</span></a>
-          </nav>
-        </header>
+        <SiteHeader />
 
         <section className="hero">
           <div className="eyebrow"><span className="eyebrow-line" /> A DESKTOP AGENTIC HARNESS</div>
           <h1>Give agents room.<br /><span>Keep the leash.</span></h1>
           <p>One workspace for Claude Code, GitHub Copilot, local models and more. Put them on the same project, let them work together, and see what each one is doing.</p>
           <div className="hero-actions">
-            <a className="button button-primary" href={release}>Download AI Leash <span aria-hidden="true">↗</span></a>
+            <a className="button button-primary" href="/download/">Download AI Leash <span aria-hidden="true">↓</span></a>
             <a className="button button-secondary" href="/docs/">Read the docs <span aria-hidden="true">→</span></a>
           </div>
           <div className="hero-meta"><span>LINUX, MACOS + WINDOWS</span><span>OPEN SOURCE</span><span>NO TELEMETRY</span><span>RUNS LOCAL MODELS</span></div>
@@ -109,9 +100,9 @@ export default function Home() {
 
         <section className="bottom-cta">
           <div><div className="section-kicker">YOUR WORKSPACE, YOUR RULES</div><h2>Ready when you are.</h2><p>Small, native, and built to keep you in the loop.</p></div>
-          <a className="button button-primary" href={release}>Get AI Leash <span aria-hidden="true">↗</span></a>
+          <a className="button button-primary" href="/download/">Get AI Leash <span aria-hidden="true">↓</span></a>
         </section>
-        <footer className="site-footer"><span>© AI Leash <span className="footer-separator">/</span> Built for work you can see.</span><div><a href="/docs/">Documentation</a><a href={github}>GitHub ↗</a></div></footer>
+        <SiteFooter />
       </div>
     </main>
   );

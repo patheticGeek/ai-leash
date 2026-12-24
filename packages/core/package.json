@@ -32,6 +32,10 @@
       "types": "./src/remote/index.ts",
       "default": "./src/remote/index.ts"
     },
+    "./releases": {
+      "types": "./src/releases/index.ts",
+      "default": "./src/releases/index.ts"
+    },
     "./workspace": {
       "types": "./src/workspace/index.ts",
       "default": "./src/workspace/index.ts"

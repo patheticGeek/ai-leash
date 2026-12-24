@@ -15,6 +15,8 @@ export default withNextra({
   output: "export",
   images: { unoptimized: true },
   trailingSlash: true,
+  // It ships TypeScript source.
+  transpilePackages: ["@ai-leash/core"],
   // Next.js 16 dev mode otherwise writes its own AGENTS.md/CLAUDE.md into
   // this directory on every `next dev` — noise we don't want committed,
   // and confusing sitting next to the repo's real, hand-written AGENTS.md.

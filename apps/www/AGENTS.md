@@ -34,6 +34,11 @@ pnpm run sync  # what both run first: the docs content, and the web demo
   show until the demo is running, and without JavaScript, where `site.css`
   alone switches them. With reduced motion the demo itself shows each
   scene still, and a Play demo button over it starts it.
+- `/download` (`src/app/download/`) is hand-written, like the landing page, and
+  shares its header and footer (`site-chrome.jsx`). It asks GitHub for the
+  releases in the browser; which one is the newest, which file is whose and what
+  the visitor runs are `@ai-leash/core/releases`, which the phone app uses too.
+  Its install steps are the root README's Install section: change both.
 - The docs site is a static export served from the root of
   `https://ai-leash.pgd.sh` (GitHub Pages custom domain, DNS on
   Cloudflare), so there is no `basePath` — local assets are plain

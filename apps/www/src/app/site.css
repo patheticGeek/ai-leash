@@ -188,6 +188,33 @@
 .site-footer > div { display: flex; gap: 24px; }
 .footer-separator { padding: 0 8px; color: #555; }
 
+/* /download */
+.download { max-width: 760px; padding: 88px 0 96px; }
+.download h1 { margin: 0; font-size: clamp(38px, 5vw, 60px); font-weight: 500; letter-spacing: -.04em; line-height: 1.08; }
+.download h2 { margin: 72px 0 8px; font-size: 24px; font-weight: 500; letter-spacing: -.025em; }
+.download p { margin: 0; color: #aaa9ad; font-size: 14px; line-height: 1.7; }
+.download p a { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.download strong { color: var(--text); font-weight: 500; }
+.download .download-version { margin-top: 18px; color: var(--muted); }
+.download-main { margin-top: 40px; padding: 28px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+.download-main .button-primary { padding: 17px 24px; font-size: 16px; }
+.download-main .download-version { margin-top: 14px; }
+.download-companion { margin-bottom: 26px; padding-left: 16px; border-left: 2px solid #aaa9a5; }
+.download-companion p { margin-top: 4px; }
+.download .download-soon { color: var(--text); font-size: 18px; }
+.download-file + .download-file { margin-top: 30px; }
+.download-file .button + p { margin-top: 14px; }
+/* Nextra pads the lines of code it highlights; these aren't. Its copy button
+   only shows on hover, which a phone doesn't have. */
+.download-file .nextra-code { margin-top: 10px; }
+.download-file .nextra-code pre { padding: 14px 60px 14px 16px; font: 13px/1.6 var(--x-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.download-file .nextra-code pre > div { opacity: 1; }
+.download-platform { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 24px; padding: 30px 0; border-bottom: 1px solid var(--line); }
+.download-platform h3 { margin: 0; font-size: 17px; font-weight: 500; line-height: 44px; }
+.download-platform > div > p { margin-bottom: 16px; }
+.download .download-all { margin-top: 34px; }
+.download-all a { margin-left: 12px; }
+
 /* Without JavaScript: the screenshots, not the live demo. */
 .preview-section:not(:has(.live-demo)) .demo-note { display: none; }
 .preview-section:not(:has(.live-demo)) .shots-note { display: inline; }
@@ -223,6 +250,10 @@
   .site-header nav { gap: 15px; font-size: 12px; }
   .site-header .header-download { padding: 8px 10px; }
   .hero { padding: 72px 0 55px; }
+  .download { padding: 56px 0 72px; }
+  .download-main { padding: 20px; }
+  .download-main .button-primary { width: 100%; padding: 16px; gap: 14px; }
+  .download-platform { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .hero h1 { font-size: clamp(43px, 10.5vw, 58px); }
   .hero-meta { gap: 10px; font-size: 9px; }
   .hero-meta span + span::before { margin-right: 10px; }

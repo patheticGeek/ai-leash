@@ -261,6 +261,9 @@ importers:
 
   apps/www:
     dependencies:
+      '@ai-leash/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@ai-leash/theme':
         specifier: workspace:*
         version: link:../../packages/theme
