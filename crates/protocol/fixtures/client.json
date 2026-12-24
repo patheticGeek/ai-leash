@@ -8,7 +8,8 @@
       "thread_counts",
       "send_to_phones",
       "threads",
-      "access"
+      "access",
+      "compose"
     ],
     "device": {
       "id": "d1",
@@ -90,11 +91,213 @@
     }
   },
   {
+    "type": "request",
+    "id": "c1",
+    "method": "compose.send",
+    "params": {
+      "threadId": "t1",
+      "text": "Look at @src/login.tsx",
+      "attachments": [
+        "a1"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "c2",
+    "method": "compose.send",
+    "params": {
+      "threadId": "t1",
+      "text": "Go on"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c3",
+    "method": "compose.stop",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c4",
+    "method": "compose.retry",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c5",
+    "method": "compose.run_command",
+    "params": {
+      "threadId": "t1",
+      "command": "git status"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c6",
+    "method": "compose.clear",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c7",
+    "method": "compose.compact",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c8",
+    "method": "compose.queue",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c9",
+    "method": "compose.queue_edit",
+    "params": {
+      "threadId": "t1",
+      "messageId": 7,
+      "text": "Then run all tests"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c10",
+    "method": "compose.queue_remove",
+    "params": {
+      "threadId": "t1",
+      "messageId": 7
+    }
+  },
+  {
+    "type": "request",
+    "id": "c11",
+    "method": "compose.queue_move",
+    "params": {
+      "threadId": "t1",
+      "messageId": 8,
+      "index": 0
+    }
+  },
+  {
+    "type": "request",
+    "id": "c12",
+    "method": "compose.queue_send_now",
+    "params": {
+      "threadId": "t1",
+      "messageId": 8
+    }
+  },
+  {
+    "type": "request",
+    "id": "c13",
+    "method": "compose.options",
+    "params": {
+      "threadId": "t1",
+      "isWriting": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "c14",
+    "method": "compose.models",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c15",
+    "method": "compose.pick",
+    "params": {
+      "threadId": "t1",
+      "agent": "ollama"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c16",
+    "method": "compose.pick",
+    "params": {
+      "threadId": "t1",
+      "model": "opus",
+      "effort": "high",
+      "mode": "plan",
+      "permission": "full_access"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c17",
+    "method": "compose.files",
+    "params": {
+      "threadId": "t1",
+      "query": "login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c18",
+    "method": "compose.threads",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c19",
+    "method": "compose.upload_start",
+    "params": {
+      "name": "login.png",
+      "size": 48213
+    }
+  },
+  {
+    "type": "request",
+    "id": "c20",
+    "method": "compose.upload_piece",
+    "params": {
+      "uploadId": "u1",
+      "offset": 0,
+      "data": "aGVsbG8="
+    }
+  },
+  {
+    "type": "request",
+    "id": "c21",
+    "method": "compose.upload_finish",
+    "params": {
+      "uploadId": "u1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c22",
+    "method": "compose.upload_discard",
+    "params": {
+      "id": "a1"
+    }
+  },
+  {
     "type": "subscribe",
     "topic": "thread:t1"
   },
   {
     "type": "unsubscribe",
     "topic": "thread:t1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "compose:t1"
   }
 ]

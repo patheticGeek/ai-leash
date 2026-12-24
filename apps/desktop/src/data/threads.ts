@@ -1,3 +1,4 @@
+import type { MentionThread } from "@ai-leash/core/host";
 import type { ThreadSummary } from "@ai-leash/core/types";
 import {
   type UseQueryResult,
@@ -6,7 +7,6 @@ import {
 } from "@tanstack/react-query";
 import { host } from "../lib/hostApi";
 import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
@@ -38,11 +38,11 @@ export function useMentionThreads(
   threadId: string | null,
   projectRoot: string | null,
   enabled: boolean,
-): ThreadSummary[] {
+): MentionThread[] {
   const threads = useThreads();
   const { data } = useQuery({
     queryKey: qk.mentionThreads(threadId ?? ""),
-    queryFn: () => api.listMentionThreads(threadId ?? ""),
+    queryFn: () => host.compose.listMentionThreads(threadId ?? ""),
     enabled: enabled && !!threadId,
   });
   if (!threadId) return threads.filter((t) => t.projectRoot === projectRoot);

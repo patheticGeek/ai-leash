@@ -75,6 +75,7 @@ afterEach(async () => {
   page.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("lists the computer's threads", () => {
@@ -233,14 +234,38 @@ const tap = (label: string) =>
     row.click();
   });
 // The page's history moves in real time, whatever the timers say.
-const eventually = (check: () => void) => act(() => vi.waitFor(check));
+// React renders only as an `act` ends, so each look has its own.
+const eventually = (check: () => void) =>
+  vi.waitFor(async () => {
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    check();
+  });
 const sees = (words: string) =>
   eventually(() => expect(text()).toContain(words));
+
+const box = () => page.querySelector("textarea");
+const type = (words: string, into = box()) =>
+  act(async () => {
+    if (!into) throw new Error(`No message box in: ${text()}`);
+    into.focus();
+    // As a key does: React listens for the element's own setter.
+    const { set } = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    ) as PropertyDescriptor;
+    set?.call(into, words);
+    into.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const say = async (words: string, button = "Send") => {
+  await type(words);
+  await press(button);
+};
+const DEMO_REPLY = "there's no agent to read that";
 
 it("reads a thread, live", async () => {
   await tap("Speed up the checkout page");
   await sees("studio · Task 12");
-  expect(text()).toContain("You can only read here for now");
+  expect(box()).toBeTruthy();
   await sees("Do that. Have someone check the cart");
   // The page before it came by itself.
   await sees("The checkout page feels slow.");
@@ -252,7 +277,8 @@ it("reads a thread, live", async () => {
   await act(() => link.runDemoEvent("permission", 0));
   await wait(1000);
   expect(text()).toContain("pnpm add sharp && pnpm build");
-  expect(text()).not.toContain("You can only read here for now");
+  // In the message box's place.
+  expect(box()).toBeNull();
   await press("Allow once");
   // Its turn ends.
   await wait(6000);
@@ -294,6 +320,112 @@ it("keeps what it read of a thread while there's no connection", async () => {
   await wait(2000);
   expect(text()).not.toContain("Can't reach studio-laptop");
   expect(text()).toContain("It waited 50 ms for three uploads");
+});
+
+it("sends a message, and queues those written while a turn runs", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  await say("Is it fast?");
+  await sees("Is it fast?");
+  expect(box()?.value).toBe("");
+  await sees("Working for");
+  await say("And on Windows?", "Queue");
+  await say("Thanks", "Queue");
+  await sees("Thanks");
+  await wait(20_000);
+  // Each got its own reply, in order.
+  expect(text().split(DEMO_REPLY).length - 1).toBe(3);
+  expect(text().indexOf("And on Windows?")).toBeLessThan(
+    text().indexOf("Thanks"),
+  );
+  expect(text()).not.toContain("Working for");
+});
+
+it("stops a turn, and changes what waits for it", async () => {
+  await tap("Speed up the checkout page");
+  await sees("Working for");
+  await say("Later", "Queue");
+  await tap("Later");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await type("Much later", dialog()?.querySelector("textarea"));
+  await press("Save", dialog() as HTMLElement);
+  await sees("Much later");
+  await eventually(() => expect(dialog()).toBeNull());
+  await press("Stop");
+  await wait(2000);
+  expect(text()).not.toContain("Working for");
+  // It stays until it's sent.
+  expect(text()).toContain("Much later");
+  expect(text()).not.toContain(DEMO_REPLY);
+  await tap("Much later");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await press("Send now", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await wait(8000);
+  expect(text()).toContain(DEMO_REPLY);
+});
+
+it("runs the app's own commands instead of sending them", async () => {
+  await tap("Which image format is smallest?");
+  await sees("WebP opens in more places");
+  await say("!ls");
+  await sees("1 tool used");
+  await say("/clear");
+  await sees("No messages yet");
+  await say("Hello");
+  await sees("Working for");
+  await say("/clear", "Queue");
+  await sees("/clear runs once the agent has finished this turn.");
+  expect(box()?.value).toBe("/clear");
+});
+
+it("picks who answers, and Back is to the options", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("Opus · Medium · Always ask");
+  await press("Opus · Medium · Always ask");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Opus");
+  await eventually(() => expect(dialog()?.textContent).toContain("gemma3:12b"));
+  await tap("gemma3:12b");
+  await sees("gemma3:12b · Ask first");
+  await eventually(() =>
+    expect(window.location.hash).toContain("sheet=options"),
+  );
+});
+
+it("keeps a draft until it's sent, and gives back what wasn't", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  await type("Half a thought");
+  await press("Back");
+  await sees("Projects");
+  await tap("Fix the flaky upload test");
+  await eventually(() => expect(box()?.value).toBe("Half a thought"));
+  vi.spyOn(link, "send").mockRejectedValueOnce(new Error("gone"));
+  await press("Send");
+  await sees("Not connected to studio-laptop");
+  expect(box()?.value).toBe("Half a thought");
+});
+
+it("sends files of the phone's with a message", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  const picked = [new File(["a,b"], "times.csv", { type: "text/csv" })];
+  vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
+    this: HTMLInputElement,
+  ) {
+    Object.defineProperty(this, "files", { value: picked });
+    this.dispatchEvent(new Event("change"));
+  });
+  await press("Attach");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Files on this phone");
+  await sees("times.csv · 3 B");
+  expect(dialog()).toBeNull();
+  await press("Send");
+  await sees("Working for");
+  expect(text()).toContain("times.csv");
+  expect(localStorage.length).toBe(0);
 });
 
 // What only a phone can do: computers that aren't the demo.
@@ -391,6 +523,18 @@ it("leaves what it can't show to the computer", async () => {
   expect(openTakeover).not.toHaveBeenCalled();
   await show(state, calls, "takeover");
   expect(closeTakeover).toHaveBeenCalled();
+});
+
+it("says why nothing can be written", async () => {
+  const on = (changes: Partial<ComputerLink>) =>
+    show({ computers: [computer({ id: "a", ...changes })], currentId: "a" });
+  await on({ name: "laptop", access: { level: "read" } });
+  await tap("Fix the flaky upload test");
+  await sees("This phone can only read. Give it Read & write on laptop");
+  expect(box()).toBeNull();
+  await on({ name: "laptop", features: ["threads"] });
+  await sees("Update AI Leash on laptop to write from here.");
+  expect(box()).toBeNull();
 });
 
 it("switches between computers, and adds another", async () => {

@@ -1,7 +1,7 @@
 // What the demo's computer answers when it's asked for something, on the
 // phone and in a browser alike: from what its script has said so far, and
 // what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
-// these messages to the page.
+// these messages to the page. What the user writes is `demoWriting`'s.
 
 import type {
   ClientMessage,
@@ -9,10 +9,13 @@ import type {
   RemoteMethod,
   RemoteMethods,
   RemoteThread,
-  ThreadTopicEvent,
+  RemoteTopic,
+  RpcErrorCode,
+  TopicEvent,
   TranscriptItem,
 } from "@ai-leash/core/remote";
 import { DEMO_THREADS, type DemoItem } from "./demoThreads";
+import { type ComposeAnswers, createDemoWriting } from "./demoWriting";
 import type { ComputerLink } from "./hostLink";
 
 /** Between two things an agent does, while one looks. */
@@ -24,16 +27,20 @@ const LIMIT_SECONDS = 7200;
 
 type Answers = {
   /** Null: what it's about isn't there. */
-  [M in RemoteMethod]: (
+  [M in Exclude<RemoteMethod, keyof ComposeAnswers>]: (
     demo: ComputerLink,
     params: RemoteMethods[M]["params"],
   ) => RemoteMethods[M]["result"] | null;
-};
+} & ComposeAnswers;
 
 const find = (demo: ComputerLink, id: string) =>
   demo.threads.find((t) => t.id === id);
 
-export function createDemoRpc(say: (message: HostMessage) => void) {
+/** `onChange`: the demo looks different (`shown`). `update` is to follow. */
+export function createDemoRpc(
+  say: (message: HostMessage) => void,
+  onChange: () => void,
+) {
   const startedAt = Math.floor(Date.now() / 1000);
   /** How many of a thread's live steps were done. */
   const stepsDone = new Map<string, number>();
@@ -44,7 +51,22 @@ export function createDemoRpc(say: (message: HostMessage) => void) {
     { said: RemoteThread | undefined; stop: () => void }
   >();
 
-  function itemsOf(demo: ComputerLink, id: string): TranscriptItem[] | null {
+  const tell = <T extends RemoteTopic>(topic: T, payload: TopicEvent<T>) => {
+    if (topics.has(topic)) say({ type: "event", topic, payload });
+  };
+  const writing = createDemoWriting({
+    stepMs: STEP_MS,
+    itemsOf: scriptItemsOf,
+    tell,
+    onChange,
+  });
+  const itemsOf = (demo: ComputerLink, id: string) =>
+    writing.itemsOf(id) ?? scriptItemsOf(demo, id);
+
+  function scriptItemsOf(
+    demo: ComputerLink,
+    id: string,
+  ): TranscriptItem[] | null {
     const thread = DEMO_THREADS[id];
     const row = find(demo, id);
     if (!thread) return row ? [] : null;
@@ -66,6 +88,7 @@ export function createDemoRpc(say: (message: HostMessage) => void) {
   }
 
   const answers: Answers = {
+    ...writing.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;
@@ -107,6 +130,7 @@ export function createDemoRpc(say: (message: HostMessage) => void) {
           id,
           title,
           updatedAt: startedAt + at,
+          runningSince: writing.runningSince(id),
         })),
       };
     },
@@ -116,26 +140,30 @@ export function createDemoRpc(say: (message: HostMessage) => void) {
     demo: ComputerLink,
     { id, method, params }: ClientMessage & { type: "request" },
   ): HostMessage {
-    const failed = (code: "unknown_method" | "not_found", message: string) =>
+    const failed = (code: RpcErrorCode, message: string) =>
       ({ type: "response", id, error: { code, message } }) as const;
     if (!(method in answers)) {
       return failed("unknown_method", "The demo can't do that.");
     }
-    const result = answers[method as RemoteMethod](demo, params as never);
-    return result
-      ? { type: "response", id, result }
-      : failed("not_found", "That isn't in the demo.");
+    try {
+      const result = answers[method as RemoteMethod](demo, params as never);
+      return result
+        ? { type: "response", id, result }
+        : failed("not_found", "That isn't in the demo any more.");
+    } catch (e) {
+      return failed("failed", (e as Error).message);
+    }
   }
 
   /** The agent goes on with its turn. */
-  function work(id: string, tell: (event: ThreadTopicEvent) => void) {
+  function work(id: string) {
     const live = DEMO_THREADS[id]?.live ?? [];
     let event = 0;
     const timer = setInterval(() => {
       const done = stepsDone.get(id) ?? 0;
       const step = live[done];
       if (!step) return clearInterval(timer);
-      tell(step.events[event++]);
+      tell(`thread:${id}`, step.events[event++]);
       if (event < step.events.length) return;
       event = 0;
       stepsDone.set(id, done + 1);
@@ -145,12 +173,11 @@ export function createDemoRpc(say: (message: HostMessage) => void) {
 
   function follow(topic: string, thread: RemoteThread | undefined) {
     topics.get(topic)?.stop();
-    const isRunning = thread?.state === "running";
-    const tell = (payload: ThreadTopicEvent) =>
-      say({ type: "event", topic, payload });
-    const stop = isRunning ? work(thread.id, tell) : () => {};
+    // The user's own turns go on by themselves.
+    const isScripts = thread && !writing.itemsOf(thread.id);
+    const stop =
+      isScripts && thread.state === "running" ? work(thread.id) : () => {};
     topics.set(topic, { said: thread, stop });
-    return tell;
   }
 
   function unfollow(topic: string) {
@@ -158,10 +185,16 @@ export function createDemoRpc(say: (message: HostMessage) => void) {
     topics.delete(topic);
   }
 
+  /** The demo with what the user did in it. */
+  const shown = (demo: ComputerLink): ComputerLink => ({
+    ...demo,
+    threads: demo.threads.map(writing.rowOf),
+  });
   const threadOn = (demo: ComputerLink, topic: string) =>
     demo.threads.find((t) => `thread:${t.id}` === topic);
 
   return {
+    shown,
     /** Whether it's a message for it. Throws when there's no connection. */
     hear: (demo: ComputerLink | undefined, message: ClientMessage): boolean => {
       const { type } = message;
@@ -169,34 +202,40 @@ export function createDemoRpc(say: (message: HostMessage) => void) {
         type === "request" || type === "subscribe" || type === "unsubscribe";
       if (!isForIt) return false;
       if (demo?.phase !== "connected") throw new Error("Not connected");
-      if (type === "request") say(respond(demo, message));
+      if (type === "request") say(respond(shown(demo), message));
       else if (type === "subscribe") {
-        follow(message.topic, threadOn(demo, message.topic));
+        follow(message.topic, threadOn(shown(demo), message.topic));
       } else unfollow(message.topic);
       return true;
     },
     /** The demo's state changed. */
-    update: (demo: ComputerLink | undefined) => {
-      if (demo?.phase !== "connected") {
+    update: (from: ComputerLink | undefined) => {
+      if (!from) writing.forget();
+      if (from?.phase !== "connected") {
         for (const topic of [...topics.keys()]) unfollow(topic);
         return;
       }
+      const demo = shown(from);
       for (const [topic, { said }] of [...topics]) {
         const thread = threadOn(demo, topic);
         if (JSON.stringify(thread) === JSON.stringify(said)) continue;
-        const tell = follow(topic, thread);
+        follow(topic, thread);
         if (!thread) continue;
-        tell({ type: "thread", thread });
+        const own = `thread:${thread.id}` as const;
+        tell(own, { type: "thread", thread });
+        // `writing` tells how the user's own turns end.
+        if (writing.itemsOf(thread.id)) continue;
         if (said?.state !== "running" || thread.state === "running") continue;
         if (thread.state === "failed") {
-          tell({ type: "error", message: "The connection was lost." });
+          tell(own, { type: "error", message: "The connection was lost." });
           continue;
         }
         if (thread.state === "rate_limited") {
-          tell({ type: "rate_limit", rateLimit: limitOf(thread) });
+          tell(own, { type: "rate_limit", rateLimit: limitOf(thread) });
         }
-        tell({ type: "done" });
+        tell(own, { type: "done" });
       }
+      writing.sendQueued(demo);
     },
   };
 }

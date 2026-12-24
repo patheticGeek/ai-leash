@@ -7,6 +7,12 @@
 // have to list. What goes in and comes out is always an object, so either can
 // get more fields.
 
+import {
+  type ComposeMethods,
+  type ComposeTopicEvent,
+  readComposeEvent,
+  readComposeOptions,
+} from "./compose.ts";
 import type { RemoteThread } from "./messages.ts";
 import { readThread } from "./read.ts";
 import type {
@@ -20,7 +26,7 @@ import type {
  * connection. */
 export const MAX_MESSAGE_BYTES = 1024 * 1024;
 
-export interface RemoteMethods {
+export interface RemoteMethods extends ComposeMethods {
   /** A thread as the list has it; `not_found` for one that isn't in it. */
   "threads.get": {
     params: { threadId: string };
@@ -71,13 +77,13 @@ export interface RemoteSideThread {
 
 export type RemoteMethod = keyof RemoteMethods;
 
-/** `thread:<id>`: that thread, a sub-agent's or a side thread too. */
-export type RemoteTopic = `thread:${string}`;
+/** `thread:<id>`: that thread, a sub-agent's or a side thread too.
+ * `compose:<id>`: what changes around its message box. */
+export type RemoteTopic = `thread:${string}` | `compose:${string}`;
 
-/** Its events. With more topics: by the topic's name. */
 export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
   ? ThreadTopicEvent
-  : never;
+  : ComposeTopicEvent;
 
 const ERROR_CODES = [
   // The desktop doesn't have it, or this phone didn't list its feature.
@@ -123,6 +129,8 @@ const SUB_AGENT_STATES: readonly RemoteSubAgent["state"][] = [
   "failed",
 ];
 
+const asItIs = <T extends object>(result: T): T => ({ ...result });
+
 const RESULTS: {
   [M in RemoteMethod]: (
     result: RemoteMethods[M]["result"],
@@ -131,7 +139,7 @@ const RESULTS: {
   "threads.get": (result) => ({ ...result, thread: readThread(result.thread) }),
   // What's in one is read where it's shown (`readTranscript`).
   "threads.history": (result) => ({ ...result, items: [...result.items] }),
-  "threads.status": (result) => ({ ...result }),
+  "threads.status": asItIs,
   "threads.related": ({ subAgents = [], sideThreads = [] }) => ({
     subAgents: subAgents.map((agent) => ({
       ...agent,
@@ -139,6 +147,28 @@ const RESULTS: {
     })),
     sideThreads,
   }),
+  "compose.send": asItIs,
+  "compose.stop": asItIs,
+  "compose.retry": asItIs,
+  "compose.run_command": asItIs,
+  "compose.clear": asItIs,
+  "compose.compact": asItIs,
+  "compose.queue": ({ messages }) => ({ messages: [...messages] }),
+  "compose.queue_edit": asItIs,
+  "compose.queue_remove": asItIs,
+  "compose.queue_move": asItIs,
+  "compose.queue_send_now": asItIs,
+  "compose.options": readComposeOptions,
+  "compose.models": ({ agents }) => ({
+    agents: agents.map((agent) => ({ ...agent, models: agent.models ?? [] })),
+  }),
+  "compose.pick": readComposeOptions,
+  "compose.files": ({ files }) => ({ files: [...files] }),
+  "compose.threads": ({ threads }) => ({ threads: [...threads] }),
+  "compose.upload_start": asItIs,
+  "compose.upload_piece": asItIs,
+  "compose.upload_finish": asItIs,
+  "compose.upload_discard": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */
@@ -149,14 +179,19 @@ export function readResult<M extends RemoteMethod>(
   return RESULTS[method](result as RemoteMethods[M]["result"]);
 }
 
-/** A topic's event as this app can use it; null for one that isn't any. One it
- * doesn't know comes as it is, and `readThreadEvent` makes nothing of it. */
+/** A topic's event as this app can use it; null for one that isn't any. A
+ * thread's that it doesn't know comes as it is, and `readThreadEvent` makes
+ * nothing of it. */
 export function readTopicEvent<T extends RemoteTopic>(
   topic: T,
   payload: unknown,
 ): TopicEvent<T> | null {
-  const event = payload as ThreadTopicEvent;
-  if (!topic.startsWith("thread:") || !event?.type) return null;
+  const event = payload as ThreadTopicEvent | ComposeTopicEvent;
+  if (!event?.type) return null;
+  if (topic.startsWith("compose:")) {
+    return readComposeEvent(event as ComposeTopicEvent) as TopicEvent<T> | null;
+  }
+  if (!topic.startsWith("thread:")) return null;
   return (
     event.type === "thread"
       ? { ...event, thread: readThread(event.thread) }
@@ -166,5 +201,6 @@ export function readTopicEvent<T extends RemoteTopic>(
 
 /** The feature (`Offer.features`) the desktop has to list for it. */
 export function featureOf(name: RemoteMethod | RemoteTopic): string {
-  return name.startsWith("thread:") ? "threads" : name.split(".")[0];
+  if (name.startsWith("thread:")) return "threads";
+  return name.split(/[.:]/)[0];
 }

@@ -3,7 +3,7 @@ import { SubAgentsPanel } from "@ai-leash/ui/panels";
 import { useEffect, useState } from "react";
 import { useThreadRows } from "@/data/threads";
 import { useSubAgentUsage } from "@/data/usage";
-import { api } from "../../../lib/tauriApi";
+import { host } from "../../../lib/hostApi";
 import { useAppStore } from "../../../store";
 import { useShownSubAgents } from "../../thread/hooks/useShownSubAgents";
 
@@ -54,7 +54,7 @@ export default function SubAgentsTab() {
       error={error}
       onRetry={() => void refetch()}
       onOpen={(j) => openThreadTab(j.subThreadId, j.description)}
-      onStop={(j) => void api.cancelPrompt(j.subThreadId)}
+      onStop={(j) => void host.compose.stop(j.subThreadId)}
       onDelete={(j) => void deleteSubAgentJob(j.ownerThreadId, j.subThreadId)}
     />
   );

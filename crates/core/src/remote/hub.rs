@@ -11,14 +11,15 @@
 //! `Change`s off in order, off that thread. What the user switched off
 //! (`SendToPhones`) is left out here, so no phone ever gets it.
 //!
-//! What happens in a thread (`transcript`) goes past `run`, straight to the
-//! connections, and only while a phone follows that thread (`follow`).
+//! What happens in a thread (`transcript`) and around its message box
+//! (`compose`) goes past `run`, straight to the connections, and only while a
+//! phone follows that topic (`follow`).
 //!
 //! Prompts are followed even with no phone connected or the server off: a
 //! phone that connects later has to be told what is already waiting, and
 //! `AppState` keeps only where the answer goes.
 
-use super::transcript;
+use super::{compose, transcript};
 use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::db::{self, ProjectSummary, ThreadSummary};
@@ -26,10 +27,11 @@ use crate::event_sink::EventSink;
 use crate::notifications::{one_line, TurnOutcome};
 use crate::state::AppState;
 use crate::thread::history::{running_under_threads, RunningUnder};
+use ai_leash_protocol::compose::ComposeTopicEvent;
 use ai_leash_protocol::remote::{
     HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread, ThreadState,
 };
-use ai_leash_protocol::rpc::ThreadTopicEvent;
+use ai_leash_protocol::rpc::{ThreadTopicEvent, Topic};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -76,16 +78,23 @@ enum Change {
     SendsPrompts,
 }
 
-/// Something that happened in a thread, with the thread's id.
-pub type ThreadEvent = (String, ThreadTopicEvent);
+/// Something that happened, on the topic it's told on.
+pub type TopicEvent = (Topic, TopicPayload);
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(untagged)]
+pub enum TopicPayload {
+    Thread(ThreadTopicEvent),
+    Compose(ComposeTopicEvent),
+}
 
 pub struct Hub {
     events: broadcast::Sender<Event>,
     /// Apart from `events`, so a phone that can't keep up with a reply only
     /// starts over with the thread.
-    thread_events: broadcast::Sender<ThreadEvent>,
-    /// How many follow each thread that's followed.
-    followed: Mutex<HashMap<String, usize>>,
+    topic_events: broadcast::Sender<TopicEvent>,
+    /// How many follow each topic that's followed.
+    followed: Mutex<HashMap<Topic, usize>>,
     changes: mpsc::UnboundedSender<Change>,
     /// Until `run` takes it.
     queue: Mutex<Option<mpsc::UnboundedReceiver<Change>>>,
@@ -119,7 +128,7 @@ impl Default for Hub {
         let (changes, queue) = mpsc::unbounded_channel();
         Self {
             events: broadcast::channel(BACKLOG).0,
-            thread_events: broadcast::channel(BACKLOG).0,
+            topic_events: broadcast::channel(BACKLOG).0,
             followed: Mutex::default(),
             changes,
             queue: Mutex::new(Some(queue)),
@@ -135,17 +144,50 @@ impl Hub {
         self.events.subscribe()
     }
 
-    /// What happens in the threads some phone follows, not only this one's.
-    pub fn thread_events(&self) -> broadcast::Receiver<ThreadEvent> {
-        self.thread_events.subscribe()
+    /// What happens on the topics some phone follows, not only this one.
+    pub fn topic_events(&self) -> broadcast::Receiver<TopicEvent> {
+        self.topic_events.subscribe()
     }
 
-    fn tell_of_thread(&self, id: &str, event: impl FnOnce() -> Option<ThreadTopicEvent>) {
-        if !self.followed.lock().unwrap().contains_key(id) {
+    /// `event` is only made if someone follows the topic.
+    fn tell_on(&self, topic: Topic, event: impl FnOnce() -> Option<TopicPayload>) {
+        if !self.followed.lock().unwrap().contains_key(&topic) {
             return;
         }
         if let Some(event) = event() {
-            let _ = self.thread_events.send((id.to_string(), event));
+            let _ = self.topic_events.send((topic, event));
+        }
+    }
+
+    fn tell_of_thread(&self, id: &str, event: impl FnOnce() -> Option<ThreadTopicEvent>) {
+        let topic = Topic::Thread(id.to_string());
+        self.tell_on(topic, || event().map(TopicPayload::Thread));
+    }
+
+    /// Whatever `event` changes around the message boxes that are followed.
+    fn tell_of_compose(&self, event: &str, payload: &str) {
+        let Some(change) = compose::Change::of(event) else {
+            return;
+        };
+        let followed: Vec<Topic> = {
+            let followed = self.followed.lock().unwrap();
+            let composing = |topic: &&Topic| matches!(topic, Topic::Compose(_));
+            followed.keys().filter(composing).cloned().collect()
+        };
+        if followed.is_empty() {
+            return;
+        }
+        let Some((id, event)) = change.read(payload) else {
+            return;
+        };
+        for topic in followed {
+            let is_about = match (&topic, &id) {
+                (Topic::Compose(followed), Some(id)) => followed == id,
+                _ => true,
+            };
+            if is_about {
+                self.tell_on(topic, || Some(TopicPayload::Compose(event.clone())));
+            }
         }
     }
 
@@ -373,28 +415,28 @@ impl Live {
     }
 }
 
-/// A thread's events are told for as long as someone holds one of these.
+/// A topic's events are told for as long as someone holds one of these.
 pub struct Following {
     state: AppState,
-    thread_id: String,
+    topic: Topic,
 }
 
-pub fn follow(state: &AppState, thread_id: &str) -> Following {
+pub fn follow(state: &AppState, topic: &Topic) -> Following {
     let mut followed = state.remote.hub.followed.lock().unwrap();
-    *followed.entry(thread_id.to_string()).or_default() += 1;
+    *followed.entry(topic.clone()).or_default() += 1;
     Following {
         state: state.clone(),
-        thread_id: thread_id.to_string(),
+        topic: topic.clone(),
     }
 }
 
 impl Drop for Following {
     fn drop(&mut self) {
         let mut followed = self.state.remote.hub.followed.lock().unwrap();
-        if let Some(count) = followed.get_mut(&self.thread_id) {
+        if let Some(count) = followed.get_mut(&self.topic) {
             *count -= 1;
             if *count == 0 {
-                followed.remove(&self.thread_id);
+                followed.remove(&self.topic);
             }
         }
     }
@@ -440,6 +482,7 @@ pub struct PhoneSink(pub AppState);
 
 impl EventSink for PhoneSink {
     fn emit_json(&self, event: &str, payload: String) -> Result<(), String> {
+        self.0.remote.hub.tell_of_compose(event, &payload);
         if let Some(change) = change(event, &payload) {
             let _ = self.0.remote.hub.changes.send(change);
         } else if let Some((id, kind)) = thread_event(event) {
@@ -739,32 +782,82 @@ mod tests {
     fn a_threads_events_reach_those_who_follow_it() {
         let t = crate::app_context::tests::test_context();
         let state = &t.ctx.state;
-        let mut phone = state.remote.hub.thread_events();
+        let mut phone = state.remote.hub.topic_events();
+        let topic = |id: &str| Topic::Thread(id.into());
         let say = |id: &str, text: &str| {
             t.ctx.emit(&format!("thread://{id}/chunk"), text).unwrap();
         };
-        let text = |text: &str| ThreadTopicEvent::Text { text: text.into() };
+        let text = |text: &str| TopicPayload::Thread(ThreadTopicEvent::Text { text: text.into() });
         say("t1", "Nobody hears");
-        let one = follow(state, "t1");
-        let other = follow(state, "t1");
-        let old = follow(state, "/code/studio");
+        let one = follow(state, &topic("t1"));
+        let other = follow(state, &topic("t1"));
+        let old = follow(state, &topic("/code/studio"));
+        // The box of the same thread is a topic of its own.
+        let _box = follow(state, &Topic::Compose("t1".into()));
         say("t1", "Hi");
         say("t2", "Not followed");
         say("/code/studio", "Old");
         drop(one);
         on_message_saved(state, "t1", "Go on", &[]);
         on_history_replaced(state, "t1");
-        drop((other, old));
+        drop((other, old, _box));
         say("t1", "Nobody hears");
         let heard: Vec<_> = std::iter::from_fn(|| phone.try_recv().ok()).collect();
-        let [first, second, (_, ThreadTopicEvent::User(message)), last] = &heard[..] else {
+        let [first, second, (_, TopicPayload::Thread(ThreadTopicEvent::User(message))), last] =
+            &heard[..]
+        else {
             panic!("{heard:?}");
         };
-        assert_eq!(first, &("t1".to_string(), text("Hi")));
-        assert_eq!(second, &("/code/studio".to_string(), text("Old")));
+        assert_eq!(first, &(topic("t1"), text("Hi")));
+        assert_eq!(second, &(topic("/code/studio"), text("Old")));
         assert_eq!(message.text, "Go on");
-        assert_eq!(last.1, ThreadTopicEvent::HistoryChanged);
+        let replaced = ThreadTopicEvent::HistoryChanged;
+        assert_eq!(last.1, TopicPayload::Thread(replaced));
         assert!(state.remote.hub.followed.lock().unwrap().is_empty());
+    }
+
+    /// What changes around a message box, likewise.
+    #[test]
+    fn a_message_boxs_changes_reach_those_who_follow_it() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        let mut phone = state.remote.hub.topic_events();
+        let emit = |event: &str, payload: serde_json::Value| t.ctx.emit(event, payload).unwrap();
+        let (one, other) = (Topic::Compose("t1".into()), Topic::Compose("t2".into()));
+        let _following = (follow(state, &one), follow(state, &other));
+        let message =
+            json!({ "id": 7, "threadId": "t1", "text": "Go on", "attachments": [], "error": null });
+        emit(
+            "thread://queue",
+            json!({ "threadId": "t1", "messages": [message] }),
+        );
+        emit(
+            "thread://queue",
+            json!({ "threadId": "t3", "messages": [] }),
+        );
+        for reason in ["message", "backend"] {
+            emit(
+                "thread://changed",
+                json!({ "threadId": "t2", "reason": reason }),
+            );
+        }
+        emit(
+            "acp://session-options",
+            json!({ "threadId": "t1", "ready": true }),
+        );
+        let queued: Vec<_> = std::iter::from_fn(|| phone.try_recv().ok()).collect();
+        let changed = || TopicPayload::Compose(ComposeTopicEvent::OptionsChanged);
+        let [(first, TopicPayload::Compose(ComposeTopicEvent::Queue { messages })), rest @ ..] =
+            &queued[..]
+        else {
+            panic!("{queued:?}");
+        };
+        assert_eq!((first, messages[0].id), (&one, 7));
+        assert_eq!(rest, [(other, changed()), (one, changed())]);
+        // Every thread's agents can be others now.
+        emit("backends://changed", json!({ "backends": [] }));
+        let heard: Vec<_> = std::iter::from_fn(|| phone.try_recv().ok()).collect();
+        assert_eq!(heard.len(), 2);
     }
 
     /// A turn as the phone hears it: running, asking, answered, failed.

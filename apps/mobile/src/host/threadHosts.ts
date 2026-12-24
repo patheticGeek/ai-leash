@@ -2,7 +2,13 @@ import {
   createThreadStreams,
   type ThreadStreams,
 } from "@ai-leash/client/threads";
-import type { RemoteMethods } from "@ai-leash/core/remote";
+import type { HostApi, HostSubscription } from "@ai-leash/core/host";
+import type {
+  AgentModels,
+  ComposeOptions,
+  ComposePick,
+  RemoteMethods,
+} from "@ai-leash/core/remote";
 import { createHostClient } from "../link/hostClient";
 import type { HostLink } from "../link/hostLink";
 import { createRemoteHost } from "./remoteHost";
@@ -10,8 +16,21 @@ import { createClientTransport } from "./remoteTransport";
 
 export type RelatedThreads = RemoteMethods["threads.related"]["result"];
 
+/** Who answers a thread. The phone's own way: the desktop's pickers hold what's
+ * picked in its window, the phone asks the computer for it. */
+export interface MessagePicks {
+  /** `isWriting`: a message was begun, so its agent is started. */
+  load: (threadId: string, isWriting: boolean) => Promise<ComposeOptions>;
+  /** Says when `load` may have something else to say. */
+  subscribe: (threadId: string, onChange: () => void) => HostSubscription;
+  loadModels: (threadId: string) => Promise<AgentModels[]>;
+  pick: (threadId: string, pick: ComposePick) => Promise<ComposeOptions>;
+}
+
 /** One computer's threads, for the screens. */
 export interface ThreadHost {
+  api: HostApi;
+  picks: MessagePicks;
   /** The transcripts that are open. */
   streams: ThreadStreams;
   /** The threads that belong to one. */
@@ -29,8 +48,29 @@ export function createThreadHosts(link: HostLink) {
     const find = () =>
       link.getState()?.computers.find((c) => c.id === computerId);
     const getLists = () => find() ?? { threads: [], projects: [] };
+    const api = createRemoteHost(transport, getLists);
     return {
-      streams: createThreadStreams(createRemoteHost(transport, getLists), {
+      api,
+      picks: {
+        load: (threadId, isWriting) =>
+          transport.request("compose.options", {
+            threadId,
+            ...(isWriting ? { isWriting } : {}),
+          }),
+        subscribe: (threadId, onChange) =>
+          transport.subscribe(
+            `compose:${threadId}`,
+            (event) => {
+              if (event.type === "options_changed") onChange();
+            },
+            onChange,
+          ),
+        loadModels: async (threadId) =>
+          (await transport.request("compose.models", { threadId })).agents,
+        pick: (threadId, pick) =>
+          transport.request("compose.pick", { threadId, ...pick }),
+      },
+      streams: createThreadStreams(api, {
         isRunning: (id) =>
           getLists().threads.some((t) => t.id === id && t.state === "running"),
         keepsLateHistory: true,

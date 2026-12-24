@@ -3,6 +3,7 @@
 // gets them. What this app doesn't know of a newer desktop's is left out, or
 // shown as the nearest thing it does.
 
+import type { QueueItem } from "../host/index.ts";
 import type { ThreadEvent } from "../transcript/index.ts";
 import type {
   AgentSwitchEvent,
@@ -15,6 +16,7 @@ import type {
   RateLimitResume,
   TurnReport,
 } from "../types/index.ts";
+import type { RemoteQueuedMessage } from "./compose.ts";
 import type {
   RemoteAgentSwitch,
   RemoteAttachment,
@@ -221,7 +223,9 @@ function readCall(call: RemoteToolCall): PersistedToolCall {
   };
 }
 
-function readAttachments(files: RemoteAttachment[] = []): Attachment[] {
+export function readAttachments(
+  files: readonly RemoteAttachment[] = [],
+): Attachment[] {
   return files.map(({ id, kind, name, mime, size, width, height }) => ({
     id,
     // Also one of a kind this app doesn't know.
@@ -239,6 +243,17 @@ function readAttachments(files: RemoteAttachment[] = []): Attachment[] {
     isRemote: true,
   }));
 }
+
+export const readQueue = (
+  messages: readonly RemoteQueuedMessage[],
+): QueueItem[] =>
+  messages.map(({ id, text, attachments, error = null, isCut = false }) => ({
+    id,
+    text,
+    attachments: readAttachments(attachments),
+    error,
+    isCut,
+  }));
 
 const ITEM_STATUSES: readonly PlanItem["status"][] = [
   "pending",

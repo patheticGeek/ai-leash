@@ -8,7 +8,8 @@ import {
 import { Divider } from "@astryxdesign/core/Divider";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { Fragment, type ReactNode, type RefObject } from "react";
+import { Fragment, type ReactNode, type RefObject, useContext } from "react";
+import { TouchPromptsContext } from "../thread/promptContext";
 import InputAnchoredPopover from "./InputAnchoredPopover";
 
 const styles = stylex.create({
@@ -54,6 +55,7 @@ export default function ComposerMenu<T>({
   onActiveIndexChange: (index: number) => void;
   emptyText: string;
 }) {
+  const isTouch = useContext(TouchPromptsContext);
   // A standalone `CommandPaletteItem` scrolls itself into view when it
   // becomes the highlighted row, so the arrow keys keep it visible.
   const rows = items.map((item, i) => (
@@ -99,8 +101,12 @@ export default function ComposerMenu<T>({
             )
           )}
         </CommandPaletteList>
-        <Divider />
-        <CommandPaletteFooter />
+        {!isTouch && (
+          <>
+            <Divider />
+            <CommandPaletteFooter />
+          </>
+        )}
       </VStack>
     </InputAnchoredPopover>
   );

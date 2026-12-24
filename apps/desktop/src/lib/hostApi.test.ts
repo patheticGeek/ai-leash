@@ -61,3 +61,90 @@ it("listens only to the types asked for", async () => {
     "thread://a/tool_call",
   ]);
 });
+
+it("starts over when a phone cleared or compacted the thread", async () => {
+  const onReplaced = vi.fn();
+  const types = ["done"] as const;
+  const listener = { types, onEvent: vi.fn(), onReplaced };
+  await host.threads.subscribe("a", listener).ready;
+  handlers.get("thread://a/replaced")?.({ payload: null });
+  expect(onReplaced).toHaveBeenCalledTimes(1);
+});
+
+const agent = {
+  backendId: "claude",
+  model: "opus",
+  effort: "high",
+  agentMode: null,
+};
+
+it("writes in threads with the backend's commands", async () => {
+  const { compose } = host;
+  const message = { threadId: "a", text: "Hi", attachments: ["f"], agent };
+  const item = { threadId: "a", id: 7 };
+  await compose.send(message);
+  await compose.queue(message);
+  await compose.stop("a");
+  await compose.retry("a", agent);
+  await compose.runCommand("a", "git status");
+  await compose.clear("a");
+  await compose.compact("a", agent);
+  await compose.listQueue("a");
+  await compose.editQueued(item, "Hello");
+  await compose.removeQueued(item);
+  await compose.moveQueued(item, 0);
+  await compose.sendQueuedNow(item);
+  await compose.searchFiles("log", { threadId: "a", checkoutPath: "/code" });
+  await compose.listMentionThreads("a");
+  await compose.discardAttachment("f");
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "send_prompt",
+    "queue_message",
+    "cancel_prompt",
+    "retry_last",
+    "run_shell_command",
+    "clear_thread",
+    "compact_thread",
+    "list_queued_messages",
+    "edit_queued_message",
+    "remove_queued_message",
+    "move_queued_message",
+    "send_queued_message_now",
+    "search_mentions",
+    "list_mention_threads",
+    "discard_attachment",
+  ]);
+  expect(invoke.mock.calls[0][1]).toMatchObject({
+    threadId: "a",
+    backendId: "claude",
+    model: "opus",
+    effort: "high",
+    attachments: ["f"],
+  });
+  await expect(compose.send({ ...message, agent: null })).rejects.toThrow(
+    "Pick an agent first.",
+  );
+});
+
+it("stages a file's bytes under its name", async () => {
+  const bytes = new Uint8Array([1, 2]);
+  await host.compose.attach({
+    name: "a b.png",
+    size: 2,
+    read: async () => bytes,
+  });
+  expect(invoke).toHaveBeenCalledWith("stage_attachment_bytes", bytes, {
+    headers: { "x-attachment-name": "a%20b.png" },
+  });
+});
+
+it("hears only its own thread's queue", async () => {
+  const onQueue = vi.fn();
+  await host.compose.subscribeQueue("a", onQueue).ready;
+  const say = (threadId: string) =>
+    handlers.get("thread://queue")?.({ payload: { threadId, messages: [] } });
+  say("b");
+  expect(onQueue).not.toHaveBeenCalled();
+  say("a");
+  expect(onQueue).toHaveBeenCalledWith([]);
+});

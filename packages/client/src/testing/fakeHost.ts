@@ -1,6 +1,14 @@
-import type { HostApi, ThreadListener, ThreadsApi } from "@ai-leash/core/host";
+import type {
+  ComposeApi,
+  HostApi,
+  OutgoingMessage,
+  QueueItem,
+  ThreadListener,
+  ThreadsApi,
+} from "@ai-leash/core/host";
 import type { ThreadEvent } from "@ai-leash/core/transcript";
 import type {
+  Attachment,
   ContextUsagePayload,
   PersistedMessage,
   ProjectSummary,
@@ -18,6 +26,10 @@ export interface FakeHostData {
   rateLimits: Record<string, RateLimitResume>;
   /** Messages in a page of `history`; all of them when left out. */
   pageSize?: number;
+  /** By thread id. `setQueue` changes one and says so. */
+  queues: Record<string, QueueItem[]>;
+  /** What `compose` was asked for, in order. */
+  sent: OutgoingMessage[];
 }
 
 export interface FakeHost extends HostApi {
@@ -30,13 +42,30 @@ export interface FakeHost extends HostApi {
   replace: (threadId: string) => void;
   /** How many listen to a thread. */
   listeners: (threadId: string) => number;
+  setQueue: (threadId: string, messages: QueueItem[]) => void;
 }
+
+const image = (name: string, size: number): Attachment => ({
+  id: `file-${name}`,
+  kind: "image",
+  name,
+  mime: "image/png",
+  size,
+  originalPath: null,
+  storedPath: null,
+  storedSize: 0,
+  width: null,
+  height: null,
+  downscaled: false,
+  truncated: false,
+});
 
 /** A host in memory. `overrides` replace its calls, to hold one back or make
  * it fail. */
 export function createFakeHost(
   data: Partial<FakeHostData> = {},
   overrides: Partial<ThreadsApi> = {},
+  composeOverrides: Partial<ComposeApi> = {},
 ): FakeHost {
   const all: FakeHostData = {
     threads: [],
@@ -44,9 +73,28 @@ export function createFakeHost(
     history: {},
     usage: {},
     rateLimits: {},
+    queues: {},
+    sent: [],
     ...data,
   };
   const listening = new Map<string, Set<ThreadListener>>();
+  const queueListeners = new Map<
+    string,
+    Set<{
+      onQueue: (messages: QueueItem[]) => void;
+      onMissed: (() => void) | undefined;
+    }>
+  >();
+  const queueOf = (id: string) => all.queues[id] ?? [];
+  const setQueue = (id: string, messages: QueueItem[]) => {
+    all.queues[id] = messages;
+    for (const { onQueue } of queueListeners.get(id) ?? []) onQueue(messages);
+  };
+  const without = (threadId: string, id: number) =>
+    queueOf(threadId).filter((m) => m.id !== id);
+  const send = async (message: OutgoingMessage) => {
+    all.sent.push(message);
+  };
   return {
     data: all,
     threads: {
@@ -72,6 +120,47 @@ export function createFakeHost(
       },
       ...overrides,
     },
+    compose: {
+      send,
+      queue: send,
+      stop: async () => {},
+      retry: async () => {},
+      runCommand: async () => {},
+      clear: async () => {},
+      compact: async () => null,
+      listQueue: async (id) => queueOf(id),
+      editQueued: async ({ threadId, id }, text) =>
+        setQueue(
+          threadId,
+          queueOf(threadId).map((m) => (m.id === id ? { ...m, text } : m)),
+        ),
+      removeQueued: async ({ threadId, id }) =>
+        setQueue(threadId, without(threadId, id)),
+      moveQueued: async ({ threadId, id }, index) => {
+        const item = queueOf(threadId).find((m) => m.id === id);
+        if (!item) return;
+        const rest = without(threadId, id);
+        rest.splice(index, 0, item);
+        setQueue(threadId, rest);
+      },
+      sendQueuedNow: async ({ threadId, id }) =>
+        setQueue(threadId, without(threadId, id)),
+      subscribeQueue: (id, onQueue, onMissed) => {
+        const set = queueListeners.get(id) ?? new Set();
+        const listener = { onQueue, onMissed };
+        queueListeners.set(id, set.add(listener));
+        return {
+          ready: Promise.resolve(),
+          close: () => set.delete(listener),
+        };
+      },
+      searchFiles: async () => [],
+      listMentionThreads: async () => all.threads,
+      attach: async ({ name, size }) => image(name, size),
+      discardAttachment: async () => {},
+      ...composeOverrides,
+    },
+    setQueue,
     emit: (id, event) => {
       for (const { types, onEvent } of listening.get(id) ?? []) {
         if (!types || types.includes(event.type)) onEvent(event);
@@ -79,6 +168,9 @@ export function createFakeHost(
     },
     miss: () => {
       for (const set of listening.values()) {
+        for (const listener of set) listener.onMissed?.();
+      }
+      for (const set of queueListeners.values()) {
         for (const listener of set) listener.onMissed?.();
       }
     },

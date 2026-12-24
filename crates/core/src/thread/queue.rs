@@ -11,7 +11,8 @@
 //! **When it drains.** Every turn end, native (`agent_loop`) or ACP
 //! (`acp::process`), goes through `board::messaging::on_turn_end`, which
 //! calls `on_turn_end` here first. `/compact` and `!commands` don't run a
-//! turn, so their commands call `drain` when they finish. Nothing is sent on
+//! turn, so their commands call `drain` when they finish. What a phone sends
+//! goes through here even to an idle thread (`send_or_queue`). Nothing is sent on
 //! launch: what's still queued after a restart waits for the next turn end,
 //! or Send now.
 //!
@@ -169,6 +170,7 @@ async fn send(ctx: &AppContext, message: QueuedMessage, token: u64) {
             message.agent_mode.as_deref(),
         )?;
         registry::remember_model(ctx, &message.backend_id, &message.model);
+        super::agent_switch::note(ctx, &thread_id, &message.backend_id, &message.model);
         // The open thread shows it now; the backend saves it.
         let _ = ctx.emit(
             &format!("thread://{thread_id}/user_message"),
@@ -229,6 +231,24 @@ fn enqueue(ctx: &AppContext, thread_id: &str, message: NewQueuedMessage) {
     // restart) wait for a turn end or Send now.
     if was_empty {
         drain(ctx, thread_id);
+    }
+}
+
+/// Sends `message` for someone who doesn't know whether a turn runs in the
+/// thread (a phone): at once when none does, ahead of what a Stop left in the
+/// queue, else behind what's queued already. It goes through the queue either
+/// way, so one that can't be sent is there with the error, not lost.
+pub(crate) fn send_or_queue(ctx: &AppContext, thread_id: &str, message: NewQueuedMessage) {
+    let state = &ctx.state;
+    let id = db::enqueue_message(ctx.db(), thread_id, message);
+    // Only looked at now: the turn that ends after this finds the message.
+    let is_idle = !super::is_generating(state, thread_id);
+    if is_idle {
+        state.message_queue.release(thread_id);
+        db::move_queued_message(ctx.db(), id, 0);
+    }
+    if !(is_idle && drain(ctx, thread_id)) {
+        emit_queue(ctx, thread_id);
     }
 }
 

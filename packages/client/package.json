@@ -12,6 +12,10 @@
       "types": "./src/threads/index.ts",
       "default": "./src/threads/index.ts"
     },
+    "./compose": {
+      "types": "./src/compose/index.ts",
+      "default": "./src/compose/index.ts"
+    },
     "./testing": {
       "types": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"

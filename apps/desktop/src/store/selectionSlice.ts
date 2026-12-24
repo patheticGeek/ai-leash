@@ -5,6 +5,7 @@ import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import { isOpenSideThread } from "./panelSlice";
+import type { PermissionMode } from "./permissionSlice";
 import type { ThreadSummary } from "./threadSlice";
 
 // Which backend a thread talks to, and its own model/effort choice
@@ -55,6 +56,15 @@ export interface SelectionSlice {
     threadId: string,
     selection: ThreadBackendSelection,
   ) => void;
+  // The last pick made for a thread on a phone, for its open window to take
+  // over (`useThread`), which keeps its own.
+  pickedElsewhere: Record<string, ThreadBackendSelection>;
+  // Rust has saved it by now: only what's kept here follows.
+  takePickFromElsewhere: (
+    threadId: string,
+    selection: ThreadBackendSelection,
+    permissionMode: PermissionMode,
+  ) => void;
   // Drops a deleted thread's entry — Rust already dropped the row.
   forgetThreadBackend: (threadId: string) => void;
   // Seeds `backendByThread` from freshly loaded rows — called once from
@@ -68,6 +78,14 @@ export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
   get,
 ) => ({
   backendByThread: {},
+  pickedElsewhere: {},
+
+  takePickFromElsewhere: (threadId, selection, permissionMode) =>
+    set((s) => ({
+      backendByThread: { ...s.backendByThread, [threadId]: selection },
+      pickedElsewhere: { ...s.pickedElsewhere, [threadId]: selection },
+      permissionMode: { ...s.permissionMode, [threadId]: permissionMode },
+    })),
 
   setThreadBackend: (threadId, selection) => {
     set((s) => ({

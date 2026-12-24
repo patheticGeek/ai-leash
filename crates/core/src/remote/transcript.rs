@@ -20,7 +20,7 @@ use std::collections::{HashMap, VecDeque};
 
 /// The most a page's items, or an event, take up. Half a message, so there's
 /// always room for what goes around them.
-const MAX_BYTES: usize = MAX_MESSAGE_BYTES / 2;
+pub const MAX_BYTES: usize = MAX_MESSAGE_BYTES / 2;
 
 /// Messages in a page, unless the phone says: as many as Slack's
 /// `conversations.history` gives by default.
@@ -300,7 +300,7 @@ fn user(
     }
 }
 
-fn attachment(file: attachments::Attachment) -> phone::Attachment {
+pub fn attachment(file: attachments::Attachment) -> phone::Attachment {
     phone::Attachment {
         id: file.id,
         kind: match file.kind {

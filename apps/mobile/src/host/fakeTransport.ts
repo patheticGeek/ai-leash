@@ -2,7 +2,7 @@ import type {
   RemoteMethod,
   RemoteMethods,
   RemoteTopic,
-  ThreadTopicEvent,
+  TopicEvent,
 } from "@ai-leash/core/remote";
 import type { RemoteTransport } from "./remoteTransport";
 
@@ -17,7 +17,10 @@ type Answers = {
 export function createFakeTransport(answers: Answers) {
   const topics = new Map<
     string,
-    Set<{ onEvent: (event: ThreadTopicEvent) => void; onMissed: () => void }>
+    Set<{
+      onEvent: (event: TopicEvent<RemoteTopic>) => void;
+      onMissed: () => void;
+    }>
   >();
   const transport: RemoteTransport = {
     request: async (method, params) => {
@@ -28,7 +31,7 @@ export function createFakeTransport(answers: Answers) {
     subscribe: (topic, onEvent, onMissed) => {
       const set = topics.get(topic) ?? new Set();
       const listener = {
-        onEvent: onEvent as (event: ThreadTopicEvent) => void,
+        onEvent: onEvent as (event: TopicEvent<RemoteTopic>) => void,
         onMissed,
       };
       topics.set(topic, set.add(listener));
@@ -40,7 +43,7 @@ export function createFakeTransport(answers: Answers) {
   };
   return {
     transport,
-    emit: (topic: RemoteTopic, event: ThreadTopicEvent) => {
+    emit: <T extends RemoteTopic>(topic: T, event: TopicEvent<T>) => {
       for (const { onEvent } of topics.get(topic) ?? []) onEvent(event);
     },
     reconnect: () => {

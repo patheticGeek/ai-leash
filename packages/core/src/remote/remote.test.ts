@@ -20,8 +20,10 @@ import {
   parseHostAddress,
   promptThreadId,
   type RemoteMethod,
+  type RemoteMethods,
   type RemotePrompt,
   type RemoteThread,
+  readQueue,
   readResult,
   readRpcError,
   readThreadEvent,
@@ -206,17 +208,20 @@ describe("what the phone asks for and follows", () => {
     clientMessages.flatMap((m) => (m.id ? [[m.id, m.method]] : [])),
   ) as Record<string, RemoteMethod>;
   const read = (messages: unknown) => {
-    const read = { results: [], errors: [], events: [] } as {
+    const read = { results: [], errors: [], events: [], composed: [] } as {
       results: unknown[];
       errors: unknown[];
       events: unknown[];
+      composed: unknown[];
     };
     for (const m of messages as HostMessage[]) {
       if (m.type === "response" && m.error) read.errors.push(m.error);
       else if (m.type === "response") {
         read.results.push(readResult(METHODS[m.id], m.result));
       } else if (m.type === "event") {
-        read.events.push(readTopicEvent(m.topic as "thread:t1", m.payload));
+        const event = readTopicEvent(m.topic as "thread:t1", m.payload);
+        if (m.topic.startsWith("compose:")) read.composed.push(event);
+        else read.events.push(event);
       }
     }
     return read;
@@ -225,7 +230,7 @@ describe("what the phone asks for and follows", () => {
   it("reads today's desktop's answers and events", () => {
     const { results, errors, events } = read(hostMessages);
     const thread = { id: "t3", state: "failed" };
-    expect(results).toMatchObject([
+    expect(results.slice(0, 5)).toMatchObject([
       { thread },
       { before: 1 },
       { items: [] },
@@ -243,8 +248,8 @@ describe("what the phone asks for and follows", () => {
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
-    const { results, errors, events } = read(newerMessages);
-    expect(results).toMatchObject([
+    const { results, errors, events, composed } = read(newerMessages);
+    expect(results.slice(0, 3)).toMatchObject([
       { thread: { id: "t1", state: "idle" } },
       { before: 1 },
       { subAgents: [{ id: "s1", state: "finished" }], sideThreads: [] },
@@ -254,6 +259,60 @@ describe("what the phone asks for and follows", () => {
     ]);
     const known = events.map((e) => e && readThreadEvent(e as never)?.type);
     expect(known).toEqual([undefined, null, undefined, "agent_switch"]);
+    expect(composed).toEqual([null]);
+  });
+
+  it("reads what there is to write a message with", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("c")
+        ? [[m.id, readResult(METHODS[m.id], m.result)] as const]
+        : [],
+    );
+    const { c8, c13, c14, c15, c16, c17, c18, c21, ...rest } =
+      Object.fromEntries(answers) as Record<string, never>;
+    // The rest only says that it's done, or gives an upload its id.
+    expect(Object.values(rest).filter((r) => Object.keys(r).length)).toEqual([
+      { uploadId: "u1" },
+    ]);
+    expect(answers).toHaveLength(22);
+
+    const { messages } = c8 as RemoteMethods["compose.queue"]["result"];
+    expect(readQueue(messages)).toMatchObject([
+      { id: 7, attachments: [], error: null, isCut: false },
+      {
+        id: 8,
+        attachments: [{ name: "login.png", isRemote: true }],
+        error: "Claude Code is turned off.",
+        isCut: true,
+      },
+    ]);
+    expect(c13).toMatchObject({
+      agent: { id: "claude", name: "Claude Code" },
+      effort: { value: "high", options: [{ name: "Low" }, { name: "High" }] },
+      permission: "auto_review",
+      commands: [{ name: "review", hint: "number" }, { name: "init" }],
+    });
+    expect(c14).toMatchObject({
+      agents: [{ models: [{ value: "opus" }] }, { takesAnyModel: true }],
+    });
+    expect(c15).toMatchObject({ blocked: "Pick a model first.", model: "" });
+    expect(c16).toMatchObject({ mode: { options: [{ value: "plan" }] } });
+    expect(c17).toMatchObject({ files: [{}, { isDir: true }] });
+    expect(c18).toMatchObject({
+      threads: [{ taskNumber: 12 }, { isBoard: true }, { isSide: true }],
+    });
+    expect(c21).toMatchObject({ attachment: { id: "a1" } });
+    expect(read(hostMessages).composed).toMatchObject([
+      { type: "queue", messages: [{ id: 7 }, { id: 8 }] },
+      { type: "options_changed" },
+    ]);
+  });
+
+  it("doesn't name a permission level it doesn't know", () => {
+    const newer = newerMessages.find((m) => m.id === "c1");
+    const options = readResult("compose.options", newer?.result);
+    expect(options).toMatchObject({ agent: { id: "codex" } });
+    expect(options.permission).toBeUndefined();
   });
 
   const entries = (messages: unknown) =>

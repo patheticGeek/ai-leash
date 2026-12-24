@@ -12,6 +12,7 @@ import {
 } from "@ai-leash/ui/thread";
 import { bgTerminalName, useBgTerminals } from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
+import { host } from "@/lib/hostApi";
 import { api } from "@/lib/tauriApi";
 import { useAppStore } from "@/store";
 
@@ -66,7 +67,7 @@ export default function RunningBanner({
     onOpen: () => openThreadTab(agent.subThreadId, agent.description),
     onStop:
       status === "running"
-        ? () => void api.cancelPrompt(agent.subThreadId)
+        ? () => void host.compose.stop(agent.subThreadId)
         : undefined,
     // Its limit forgotten, it leaves the list (and stays where it stopped,
     // to be continued like any finished sub-agent).

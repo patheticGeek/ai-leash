@@ -13,6 +13,9 @@ context. Paths here are relative to `apps/mobile/`.
 src/              containers only, no markup (Biome, as in apps/desktop):
                   App (which screen), Thread (an open one),
                   useRelatedThreads (its sub-agents and side threads),
+                  useWriting (the message box: sending, the queue, commands),
+                  useMessageOptions (who answers), drafts (what's typed, in
+                  localStorage), pickFiles (Android's picker),
                   connection (what the screens say of it, sending an answer),
                   useScreen (history, for Android's back),
                   useAppUpdate (how far behind its newest release the app
@@ -21,7 +24,8 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   browserLink (the demo in a browser and in the tests),
                   hostClient (asks a computer for something, or follows it),
                   demoRpc (what the demo answers to that), demoThreads
-                  (what's in its threads)
+                  (what's in its threads), demoWriting (what the user writes
+                  there), demoAgents (who can answer)
 src/host/         threadHosts (each computer's open threads, for the page),
                   remoteHost (one computer's `HostApi`, for
                   `@ai-leash/client`), over a RemoteTransport: its request

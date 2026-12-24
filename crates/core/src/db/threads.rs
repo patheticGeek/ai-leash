@@ -286,6 +286,15 @@ pub fn set_thread_backend(
     );
 }
 
+/// The agent changed its own mode in an existing thread.
+pub fn set_thread_agent_mode(db: &Db, thread_id: &str, mode: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET agent_mode = ?2 WHERE id = ?1",
+        params![thread_id, mode],
+    );
+}
+
 /// The agent and model a turn about to run uses, on an existing thread
 /// row: what the turn's record (`db::thread_turns`) takes. The frontend
 /// saves the thread's pick on its own (`set_thread_backend`); this keeps the

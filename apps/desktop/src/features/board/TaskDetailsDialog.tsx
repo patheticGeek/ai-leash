@@ -96,7 +96,7 @@ export default function TaskDetailsDialog({
       }}
       onDelete={() => api.deleteTask(task.id)}
       onStop={() => {
-        if (threadId) void api.cancelPrompt(threadId);
+        if (threadId) void host.compose.stop(threadId);
       }}
       onOpenThread={() => {
         if (!threadId) return;

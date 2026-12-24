@@ -1,5 +1,8 @@
+import type { QueueItem } from "@ai-leash/core/host";
 import type {
+  AgentModels,
   AnswerablePrompt,
+  ComposeOptions,
   RemoteProject,
   RemoteThread,
 } from "@ai-leash/core/remote";
@@ -171,3 +174,40 @@ export const question: AnswerablePrompt = {
     },
   },
 };
+
+export const options: ComposeOptions = {
+  agent: { id: "claude", name: "Claude Code" },
+  model: "opus",
+  modelName: "Opus",
+  effort: {
+    value: "high",
+    options: [
+      { value: "low", name: "Low" },
+      { value: "medium", name: "Medium" },
+      { value: "high", name: "High" },
+      { value: "max", name: "Max" },
+    ],
+  },
+  permission: "auto_review",
+  commands: [
+    { name: "review", description: "Review a pull request", hint: "number" },
+  ],
+};
+
+export const models: AgentModels[] = [
+  {
+    id: "claude",
+    name: "Claude Code",
+    models: [
+      { value: "opus", name: "Opus", description: "For the hardest work" },
+      { value: "sonnet", name: "Sonnet", description: "Quicker" },
+    ],
+  },
+  { id: "codex", name: "Codex", models: [] },
+  { id: "server", name: "My server", models: [], takesAnyModel: true },
+];
+
+export const queue: QueueItem[] = [
+  { id: 7, text: "Then run the tests", attachments: [], error: null },
+  { id: 8, text: "And open a PR", attachments: [], error: null },
+];

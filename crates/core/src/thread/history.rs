@@ -295,10 +295,10 @@ pub async fn set_thread_title(
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackendSelection {
-    backend: String,
-    model: Option<String>,
-    effort: Option<String>,
-    agent_mode: Option<String>,
+    pub(crate) backend: String,
+    pub(crate) model: Option<String>,
+    pub(crate) effort: Option<String>,
+    pub(crate) agent_mode: Option<String>,
 }
 
 /// Persists which provider/ACP agent (and its model/effort/mode choice) a
@@ -319,7 +319,7 @@ pub async fn set_thread_backend(
     .await
 }
 
-fn choose_backend(
+pub(crate) fn choose_backend(
     ctx: &AppContext,
     thread_id: &str,
     project_root: &str,

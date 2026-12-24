@@ -9,6 +9,7 @@
 //! - `tls`: the certificate it's encrypted with.
 //! - `rpc`: what a phone asks for and follows, and whether it may.
 //! - `transcript`: a thread as a phone reads it.
+//! - `compose`: writing in one from a phone.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -16,6 +17,7 @@
 //! What both sides say is `ai_leash_protocol::remote`. This file holds the
 //! settings, starts and stops the server, and has the commands Settings calls.
 
+mod compose;
 mod discovery;
 #[cfg(test)]
 mod end_to_end;

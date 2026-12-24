@@ -8,7 +8,7 @@
 // (`usageFigures`).
 
 export * from "./entryGrouping.ts";
-export type * from "./panelEntry.ts";
+export * from "./panelEntry.ts";
 export * from "./questions.ts";
 export * from "./replay.ts";
 export * from "./threadEntries.ts";

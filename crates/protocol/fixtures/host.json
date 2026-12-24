@@ -16,7 +16,8 @@
       "thread_counts",
       "send_to_phones",
       "threads",
-      "access"
+      "access",
+      "compose"
     ],
     "host": {
       "id": "h1",
@@ -515,6 +516,264 @@
     }
   },
   {
+    "type": "response",
+    "id": "c1",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c2",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c3",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c4",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c5",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c6",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c7",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c8",
+    "result": {
+      "messages": [
+        {
+          "id": 7,
+          "text": "Then run the tests"
+        },
+        {
+          "id": 8,
+          "text": "And open a PR",
+          "attachments": [
+            {
+              "id": "a1",
+              "kind": "image",
+              "name": "login.png",
+              "mime": "image/png",
+              "size": 48213,
+              "width": 1280,
+              "height": 720
+            }
+          ],
+          "error": "Claude Code is turned off.",
+          "isCut": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "c9",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c10",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c11",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c12",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c13",
+    "result": {
+      "agent": {
+        "id": "claude",
+        "name": "Claude Code"
+      },
+      "model": "opus",
+      "modelName": "Opus",
+      "effort": {
+        "value": "high",
+        "options": [
+          {
+            "value": "low",
+            "name": "Low"
+          },
+          {
+            "value": "high",
+            "name": "High",
+            "description": "Thinks longer"
+          }
+        ]
+      },
+      "permission": "auto_review",
+      "commands": [
+        {
+          "name": "review",
+          "description": "Review a pull request",
+          "hint": "number"
+        },
+        {
+          "name": "init",
+          "description": ""
+        }
+      ],
+      "canRetry": false,
+      "canCompact": false,
+      "refusesImages": false
+    }
+  },
+  {
+    "type": "response",
+    "id": "c14",
+    "result": {
+      "agents": [
+        {
+          "id": "claude",
+          "name": "Claude Code",
+          "models": [
+            {
+              "value": "opus",
+              "name": "Opus",
+              "description": "The most capable"
+            }
+          ]
+        },
+        {
+          "id": "local",
+          "name": "My server",
+          "models": [],
+          "takesAnyModel": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "c15",
+    "result": {
+      "agent": {
+        "id": "ollama",
+        "name": "Ollama"
+      },
+      "blocked": "Pick a model first.",
+      "model": "",
+      "permission": "ask_first",
+      "canRetry": true,
+      "canCompact": true,
+      "refusesImages": false
+    }
+  },
+  {
+    "type": "response",
+    "id": "c16",
+    "result": {
+      "agent": {
+        "id": "codex",
+        "name": "Codex"
+      },
+      "model": "",
+      "mode": {
+        "options": [
+          {
+            "value": "plan",
+            "name": "Plan"
+          }
+        ]
+      },
+      "permission": "full_access",
+      "canRetry": false,
+      "canCompact": false,
+      "refusesImages": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "c17",
+    "result": {
+      "files": [
+        {
+          "path": "src/login.tsx"
+        },
+        {
+          "path": "src/login",
+          "isDir": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "c18",
+    "result": {
+      "threads": [
+        {
+          "id": "t2",
+          "title": "Fix the build",
+          "taskNumber": 12
+        },
+        {
+          "id": "t3",
+          "title": "studio board",
+          "isBoard": true
+        },
+        {
+          "id": "t5",
+          "isSide": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "c19",
+    "result": {
+      "uploadId": "u1"
+    }
+  },
+  {
+    "type": "response",
+    "id": "c20",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c21",
+    "result": {
+      "attachment": {
+        "id": "a1",
+        "kind": "image",
+        "name": "login.png",
+        "mime": "image/png",
+        "size": 48213,
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "c22",
+    "result": {}
+  },
+  {
     "type": "event",
     "topic": "thread:t1",
     "payload": {
@@ -980,6 +1239,43 @@
     "topic": "thread:t1",
     "payload": {
       "type": "history_changed"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "compose:t1",
+    "payload": {
+      "type": "queue",
+      "messages": [
+        {
+          "id": 7,
+          "text": "Then run the tests"
+        },
+        {
+          "id": 8,
+          "text": "And open a PR",
+          "attachments": [
+            {
+              "id": "a1",
+              "kind": "image",
+              "name": "login.png",
+              "mime": "image/png",
+              "size": 48213,
+              "width": 1280,
+              "height": 720
+            }
+          ],
+          "error": "Claude Code is turned off.",
+          "isCut": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "event",
+    "topic": "compose:t1",
+    "payload": {
+      "type": "options_changed"
     }
   },
   {

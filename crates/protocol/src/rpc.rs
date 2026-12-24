@@ -32,6 +32,51 @@ pub mod method {
     pub const THREADS_STATUS: &str = "threads.status";
     /// `ThreadsRelatedParams` to `ThreadsRelatedResult`.
     pub const THREADS_RELATED: &str = "threads.related";
+
+    // What goes in and comes out of these is in `compose.rs`.
+
+    /// `ComposeSendParams` to `ComposeDone`, as all that has no result here.
+    pub const COMPOSE_SEND: &str = "compose.send";
+    /// `ComposeThreadParams`. What's queued then waits, too.
+    pub const COMPOSE_STOP: &str = "compose.stop";
+    /// `ComposeThreadParams`. The last message is answered anew. Only with
+    /// `ComposeOptionsResult::can_retry`.
+    pub const COMPOSE_RETRY: &str = "compose.retry";
+    /// `ComposeRunCommandParams`.
+    pub const COMPOSE_RUN_COMMAND: &str = "compose.run_command";
+    /// `ComposeThreadParams`. Empties the thread.
+    pub const COMPOSE_CLEAR: &str = "compose.clear";
+    /// `ComposeThreadParams`. A summary takes the place of what's there. Only
+    /// with `ComposeOptionsResult::can_compact`.
+    pub const COMPOSE_COMPACT: &str = "compose.compact";
+    /// `ComposeThreadParams` to `ComposeQueueResult`.
+    pub const COMPOSE_QUEUE: &str = "compose.queue";
+    /// `ComposeQueueEditParams`.
+    pub const COMPOSE_QUEUE_EDIT: &str = "compose.queue_edit";
+    /// `ComposeQueueItemParams`.
+    pub const COMPOSE_QUEUE_REMOVE: &str = "compose.queue_remove";
+    /// `ComposeQueueMoveParams`.
+    pub const COMPOSE_QUEUE_MOVE: &str = "compose.queue_move";
+    /// `ComposeQueueItemParams`. Stops the turn that runs, if one does.
+    pub const COMPOSE_QUEUE_SEND_NOW: &str = "compose.queue_send_now";
+    /// `ComposeOptionsParams` to `ComposeOptionsResult`.
+    pub const COMPOSE_OPTIONS: &str = "compose.options";
+    /// `ComposeThreadParams` to `ComposeModelsResult`.
+    pub const COMPOSE_MODELS: &str = "compose.models";
+    /// `ComposePickParams` to `ComposeOptionsResult`, as it is then.
+    pub const COMPOSE_PICK: &str = "compose.pick";
+    /// `ComposeFilesParams` to `ComposeFilesResult`.
+    pub const COMPOSE_FILES: &str = "compose.files";
+    /// `ComposeThreadParams` to `ComposeThreadsResult`.
+    pub const COMPOSE_THREADS: &str = "compose.threads";
+    /// `ComposeUploadStartParams` to `ComposeUploadStartResult`.
+    pub const COMPOSE_UPLOAD_START: &str = "compose.upload_start";
+    /// `ComposeUploadPieceParams`.
+    pub const COMPOSE_UPLOAD_PIECE: &str = "compose.upload_piece";
+    /// `ComposeUploadFinishParams` to `ComposeUploadFinishResult`.
+    pub const COMPOSE_UPLOAD_FINISH: &str = "compose.upload_finish";
+    /// `ComposeUploadDiscardParams`.
+    pub const COMPOSE_UPLOAD_DISCARD: &str = "compose.upload_discard";
 }
 
 /// The feature a method belongs to.
@@ -195,17 +240,21 @@ pub struct SideThread {
 }
 
 /// Something to follow. Written as text, such as `thread:<id>`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Topic {
     /// One thread, with `ThreadTopicEvent`s.
     Thread(String),
+    /// A thread's message box, with `ComposeTopicEvent`s (`compose.rs`).
+    Compose(String),
 }
 
 impl Topic {
     /// None: this build doesn't have it.
     pub fn parse(topic: &str) -> Option<Self> {
         match topic.split_once(':')? {
-            ("thread", id) if !id.is_empty() => Some(Self::Thread(id.to_string())),
+            (_, "") => None,
+            ("thread", id) => Some(Self::Thread(id.to_string())),
+            ("compose", id) => Some(Self::Compose(id.to_string())),
             _ => None,
         }
     }
@@ -213,6 +262,7 @@ impl Topic {
     pub fn feature(&self) -> &'static str {
         match self {
             Self::Thread(_) => feature::THREADS,
+            Self::Compose(_) => feature::COMPOSE,
         }
     }
 }

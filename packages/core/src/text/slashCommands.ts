@@ -48,6 +48,24 @@ export function availableCommands(
   ];
 }
 
+// The app's own command `text` is, alone ("/compact"), or null: with more
+// after it, it's a message.
+export function localCommandIn(
+  text: string,
+  localCommands: readonly AcpCommandInfo[],
+): string | null {
+  const name = /^\/(\S+)$/.exec(text.trim())?.[1];
+  return name && localCommands.some((c) => c.name === name) ? name : null;
+}
+
+// What "!<command>" runs in a shell, or null for a message. `value` as it was
+// typed: a leading space (" !foo") escapes out of it, to send a message that
+// starts with "!".
+export function shellCommandIn(value: string): string | null {
+  if (value.startsWith(" !")) return null;
+  return /^!(\S.*)$/s.exec(value.trim())?.[1] ?? null;
+}
+
 // The slash command `text` opens with ("/compact", "/review 12" →
 // "/review"), when it is one of `commands`: its name runs to the first
 // whitespace (so "/acc-def" and "/plugin:cmd" count), and a word that

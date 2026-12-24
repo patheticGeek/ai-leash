@@ -21,7 +21,11 @@ import {
 import { useGeneratingListener } from "../lib/generatingQuery";
 import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
 import { useTauriEvent } from "../lib/useTauriEvent";
-import { useAppStore } from "../store";
+import {
+  type PermissionMode,
+  type ThreadBackendSelection,
+  useAppStore,
+} from "../store";
 
 // Every app-wide listener and always-warm query, in a component of its own
 // that renders nothing: what they subscribe to (the thread list, the
@@ -52,6 +56,18 @@ export default function GlobalSubscriptions() {
   }>("thread://attached", (attached) => {
     void useAppStore.getState().handleThreadAttached(attached);
   });
+  // Always on — someone picked another agent, model, effort or permission level
+  // for a thread on their phone.
+  useTauriEvent<
+    ThreadBackendSelection & {
+      threadId: string;
+      permissionMode: PermissionMode;
+    }
+  >("thread://picked", ({ threadId, permissionMode, ...selection }) =>
+    useAppStore
+      .getState()
+      .takePickFromElsewhere(threadId, selection, permissionMode),
+  );
   // Always on — keeps every open board and the nav panel's board counts live
   // off `board://changed`.
   useBoardListener();

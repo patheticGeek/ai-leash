@@ -115,6 +115,37 @@ pub async fn set_thread_mode(
     send_set_config(&ctx.state, &thread_id, ConfigKind::Mode, value)
 }
 
+/// The thread's saved picks, for its live connection if that runs
+/// `launch_command`: what `connect_with_picks` does for a new one. Whatever is
+/// current already, or not offered, is skipped.
+pub(crate) fn apply_picks(
+    ctx: &AppContext,
+    thread_id: &str,
+    launch_command: &str,
+    model: &str,
+    effort: Option<&str>,
+    mode: Option<&str>,
+) {
+    let sender = {
+        let sessions = ctx.state.acp_sessions.lock().unwrap();
+        let live = sessions.get(thread_id);
+        live.filter(|s| s.launch_command == launch_command)
+            .map(|s| s.sender.clone())
+    };
+    let Some(sender) = sender else {
+        return;
+    };
+    let picks = [
+        (ConfigKind::Model, Some(model).filter(|m| !m.is_empty())),
+        (ConfigKind::Effort, effort),
+        (ConfigKind::Mode, mode),
+    ];
+    let picks = picks
+        .into_iter()
+        .filter_map(|(kind, value)| Some((kind, value?.to_string())));
+    let _ = sender.send(AcpCommand::ApplyPicks(picks.collect()));
+}
+
 fn send_set_config(
     state: &AppState,
     thread_id: &str,

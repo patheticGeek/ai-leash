@@ -22,3 +22,15 @@ export type PanelEntry =
   | (Extract<Entry, { kind: "tool" }> & { subAgents?: SubAgentThread[] });
 
 export type EntriesUpdate = (prev: PanelEntry[]) => PanelEntry[];
+
+// What stays of a transcript when its last message is sent once more: all up
+// to that message.
+export function untilLastMessage(entries: PanelEntry[]): PanelEntry[] {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
+    if (entry.kind === "text" && entry.role === "user") {
+      return entries.slice(0, i + 1);
+    }
+  }
+  return entries;
+}

@@ -319,7 +319,7 @@ pub(super) fn handle_session_notification(
                 known = apply_current_mode(s, &mode_id);
             });
             if known {
-                let _ = ctx.emit(&format!("thread://{thread_id}/agent_mode"), mode_id);
+                agent_changed_mode(ctx, thread_id, &mode_id);
             }
         }
         SessionUpdate::UsageUpdate(update) => {
@@ -346,11 +346,19 @@ fn agent_changed_options(ctx: &AppContext, thread_id: &str, options: &[ConfigOpt
     let mut mode = None;
     super::process::cache_acp_config(ctx, thread_id, |s| {
         apply_config_options(s, options);
-        mode = s.mode_options.as_ref().map(|m| m["currentValue"].clone());
+        let options = s.mode_options.as_ref();
+        mode = options.and_then(|m| m["currentValue"].as_str().map(str::to_string));
     });
     if let Some(mode) = mode {
-        let _ = ctx.emit(&format!("thread://{thread_id}/agent_mode"), mode);
+        agent_changed_mode(ctx, thread_id, &mode);
     }
+}
+
+/// `mode` is the thread's own pick from here on. An open thread saves it too,
+/// but it can be a phone that has it open, or nobody.
+fn agent_changed_mode(ctx: &AppContext, thread_id: &str, mode: &str) {
+    crate::db::set_thread_agent_mode(ctx.db(), thread_id, mode);
+    let _ = ctx.emit(&format!("thread://{thread_id}/agent_mode"), mode);
 }
 
 /// `usage_update`: ACP reports the total currently-used context rather than

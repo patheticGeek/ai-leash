@@ -410,8 +410,53 @@ fn stage_image(
     write_staged(root, a, Some(&prepared.bytes), None)
 }
 
+/// Whether a file of `size` bytes that begins with `head` can be attached when
+/// it isn't on this computer yet, so it isn't sent for nothing. `stage_upload`
+/// has the last word.
+pub fn check_upload(name: &str, size: u64, head: &[u8]) -> Result<(), String> {
+    let start = &head[..head.len().min(SNIFF_BYTES)];
+    if image_format(start).is_some() {
+        if size > IMAGE_READ_CAP {
+            return Err(too_large_an_image(name));
+        }
+        return Ok(());
+    }
+    let is_kept = size <= BINARY_COPY_CAP || is_text(cap_text(head), true);
+    is_kept.then_some(()).ok_or_else(|| too_large_a_copy(name))
+}
+
+fn too_large_an_image(name: &str) -> String {
+    format!("{name} is too large to attach as an image.")
+}
+
+fn too_large_a_copy(name: &str) -> String {
+    let megabytes = BINARY_COPY_CAP / (1024 * 1024);
+    format!("{name} is too large: AI Leash keeps files of up to {megabytes} MB.")
+}
+
+/// Stages a file that came from elsewhere and lies at `path` only until this is
+/// done, as `name`.
+pub fn stage_upload(root: &Path, path: &Path, name: &str) -> Result<Attachment, String> {
+    stage_file(root, path, name, None)
+}
+
 /// Stages the file at `path` (dropped or picked in the file dialog).
 pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "attachment".into());
+    let original = Some(path.to_string_lossy().into_owned());
+    stage_file(root, path, &name, original)
+}
+
+/// `original`: where the user has it, if it stays there.
+fn stage_file(
+    root: &Path,
+    path: &Path,
+    name: &str,
+    original: Option<String>,
+) -> Result<Attachment, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if meta.is_dir() {
         return Err(format!(
@@ -420,11 +465,6 @@ pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
         ));
     }
     let size = meta.len();
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "attachment".into());
-    let original = Some(path.to_string_lossy().into_owned());
     let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     // Enough to tell an image from text from anything else, and to hold a
     // whole capped text file.
@@ -435,28 +475,31 @@ pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
         .map_err(|e| e.to_string())?;
     if let Some(format) = image_format(&head[..head.len().min(SNIFF_BYTES)]) {
         if size > IMAGE_READ_CAP {
-            return Err(format!("{name} is too large to attach as an image."));
+            return Err(too_large_an_image(name));
         }
         file.read_to_end(&mut head).map_err(|e| e.to_string())?;
-        return stage_image(root, &name, size, head, format, original);
+        return stage_image(root, name, size, head, format, original);
     }
     let cut = (head.len() as u64) < size || head.len() > TEXT_CAP;
     let kept = cap_text(&head);
     if is_text(kept, cut) {
-        let mut a = new_attachment(AttachmentKind::Text, &name, text_mime(&name).into(), size);
+        let mut a = new_attachment(AttachmentKind::Text, name, text_mime(name).into(), size);
         a.original_path = original;
         a.truncated = (kept.len() as u64) < size;
         return write_staged(root, a, Some(kept), None);
     }
     let mut a = new_attachment(
         AttachmentKind::Binary,
-        &name,
+        name,
         binary_mime(&head[..head.len().min(SNIFF_BYTES)]),
         size,
     );
     a.original_path = original;
     if size <= BINARY_COPY_CAP {
         write_staged(root, a, None, Some(path))
+    } else if a.original_path.is_none() {
+        // There'd be nothing left to refer to.
+        Err(too_large_a_copy(name))
     } else {
         write_staged(root, a, None, None)
     }

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { availableCommands, leadingCommand } from "./slashCommands.ts";
+import {
+  availableCommands,
+  leadingCommand,
+  localCommandIn,
+  localCommandsFor,
+  shellCommandIn,
+} from "./slashCommands.ts";
 
 const agent = [
   { name: "acc-def", description: "", hint: null },
@@ -30,4 +36,21 @@ describe("leadingCommand", () => {
   it("lets a local command shadow the agent's of the same name", () => {
     expect(commands.filter((c) => c.name === "clear")).toHaveLength(1);
   });
+});
+
+it("runs one of its own commands only when it's alone", () => {
+  const own = localCommandsFor(false);
+  expect(localCommandIn(" /clear ", own)).toBe("clear");
+  expect(localCommandIn("/clear the table", own)).toBeNull();
+  expect(localCommandIn("/compact", own)).toBeNull();
+  expect(localCommandIn("/compact", localCommandsFor(true))).toBe("compact");
+});
+
+it("reads what goes to the shell, but for an escaped one", () => {
+  expect(shellCommandIn("!git status\n")).toBe("git status");
+  expect(shellCommandIn("!for i in 1 2\ndo echo $i; done")).toContain("done");
+  expect(shellCommandIn(" !important")).toBeNull();
+  expect(shellCommandIn("! no")).toBeNull();
+  expect(shellCommandIn("!")).toBeNull();
+  expect(shellCommandIn("wow!")).toBeNull();
 });

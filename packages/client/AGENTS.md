@@ -25,10 +25,12 @@ the two: it reads a hook from here and passes what it gives to a view.
 src/threads/   an open thread's live state: threadStreams (createThreadStreams,
                one per host: loading, events, catching up), useThreadStream
                (its hooks), frameBatch (updates applied once per frame)
+src/compose/   what a message box needs: useQueue, useUploads (files on their way
+               to the host), useMentionSearch, fileSource
 src/testing/   createFakeHost, a HostApi in memory for tests
 ```
 
-Consumers import only `@ai-leash/client/threads` and
+Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/compose` and
 `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
 `@ai-leash/ui` does; relative imports have no extension.
 

@@ -295,5 +295,37 @@
       },
       "handoff": "telepathy"
     }
+  },
+  {
+    "type": "response",
+    "id": "c1",
+    "result": {
+      "agent": {
+        "id": "codex",
+        "name": "Codex"
+      },
+      "model": "",
+      "mode": {
+        "options": [
+          {
+            "value": "plan",
+            "name": "Plan"
+          }
+        ]
+      },
+      "permission": "dance_first",
+      "canRetry": false,
+      "canCompact": false,
+      "refusesImages": true,
+      "mood": "good"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "compose:t1",
+    "payload": {
+      "type": "mood_changed",
+      "mood": "good"
+    }
   }
 ]

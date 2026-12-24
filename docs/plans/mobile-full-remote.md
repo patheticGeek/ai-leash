@@ -148,7 +148,8 @@ Agreed with the user on 2026-12-24. The mockups are in
 ## Open questions
 
 - **Attachments.** Photos and files from the phone are sent to the computer
-  and staged there as attachments. Is there a size limit you want?
+  and staged there as attachments. Is there a size limit you want? Until that's
+  answered there's none but the ones the desktop has for its own attachments.
 
 ### Desktop: a phone's access (Task 178)
 

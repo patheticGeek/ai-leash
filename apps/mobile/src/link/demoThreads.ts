@@ -73,14 +73,16 @@ function toolStep(...call: Parameters<typeof tool>): DemoStep {
   };
 }
 
-/** A reply, a few words at a time. */
+/** A few at a time, as a reply comes. */
+export const inWords = (text: string): string[] =>
+  text.match(/(?:\S+\s*){1,6}/g) ?? [text];
+
 function replyStep(at: number, text: string): DemoStep {
-  const parts = text.match(/(?:\S+\s*){1,6}/g) ?? [text];
   return {
     item: reply(at, text),
     events: [
       { type: "message_break" },
-      ...parts.map((part) => ({ type: "text" as const, text: part })),
+      ...inWords(text).map((part) => ({ type: "text" as const, text: part })),
     ],
   };
 }

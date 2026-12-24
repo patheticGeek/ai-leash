@@ -4,6 +4,18 @@
 export type { ParsedAddress } from "./address.ts";
 export { parseHostAddress } from "./address.ts";
 export type {
+  AgentModels,
+  Choice,
+  Choices,
+  ComposeMethods,
+  ComposeOptions,
+  ComposePick,
+  ComposeTopicEvent,
+  MentionedThread,
+  PermissionChoice,
+  RemoteQueuedMessage,
+} from "./compose.ts";
+export type {
   ClientMessage,
   HostMessage,
   Offer,
@@ -15,6 +27,8 @@ export type {
 } from "./messages.ts";
 export { readRemoteState } from "./read.ts";
 export {
+  readAttachments,
+  readQueue,
   readRateLimit,
   readThreadEvent,
   readTranscript,
@@ -45,4 +59,8 @@ export {
   promptThreadId,
   waitingCount,
 } from "./state.ts";
-export type { ThreadTopicEvent, TranscriptItem } from "./transcript.ts";
+export type {
+  RemoteAttachment,
+  ThreadTopicEvent,
+  TranscriptItem,
+} from "./transcript.ts";

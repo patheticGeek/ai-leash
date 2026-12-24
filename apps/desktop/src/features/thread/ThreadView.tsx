@@ -1,5 +1,5 @@
 import { availableCommands } from "@ai-leash/core/text";
-import { userEntry } from "@ai-leash/core/transcript";
+import { untilLastMessage, userEntry } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
 import { UiSendContext } from "@ai-leash/ui/primitives";
 import {
@@ -11,6 +11,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { usePreference } from "../../data/preferences";
 import { useThreads } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
+import { host } from "../../lib/hostApi";
 import { api } from "../../lib/tauriApi";
 import { getThreadsRoot } from "../../lib/threadsRoot";
 import { useAppStore } from "../../store";
@@ -184,7 +185,7 @@ export default function ThreadView({
     if (name === "clear") {
       setThreadError(null);
       try {
-        await api.clearThread(threadId);
+        await host.compose.clear(threadId);
         setEntries([]);
         setUsage(null);
         // The backend also deletes any sub-agent this thread spawned
@@ -240,7 +241,7 @@ export default function ThreadView({
     if (!id) return;
     setSending(true);
     try {
-      await api.runShellCommand(id, command);
+      await host.compose.runCommand(id, command);
     } catch (e) {
       threadStreams.setError(id, String(e));
     }
@@ -308,7 +309,7 @@ export default function ThreadView({
 
   async function stop(): Promise<boolean> {
     if (!threadId) return true;
-    await api.cancelPrompt(threadId);
+    await host.compose.stop(threadId);
     setSending(false);
     return true;
   }
@@ -324,15 +325,7 @@ export default function ThreadView({
   async function retry() {
     if (!threadId || sending || !backend.caps.retry || !backend.ready) return;
     setThreadError(null);
-    setEntries((prev) => {
-      for (let idx = prev.length - 1; idx >= 0; idx--) {
-        const e = prev[idx];
-        if (e.kind === "text" && e.role === "user") {
-          return prev.slice(0, idx + 1);
-        }
-      }
-      return prev;
-    });
+    setEntries(untilLastMessage);
     setSending(true);
     try {
       await backend.retry(threadId);

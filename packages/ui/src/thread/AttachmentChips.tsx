@@ -375,7 +375,7 @@ export default function AttachmentChips({
 
   const actionsOf = (a: Attachment): RowAction[] => {
     const actions: RowAction[] = [];
-    if (a.kind === "image") {
+    if (isShown(a)) {
       actions.push({
         id: "view",
         label: "View",
@@ -414,10 +414,9 @@ export default function AttachmentChips({
     id: a.id,
     label: a.name,
     actions: actionsOf(a),
-    onActivate:
-      a.kind === "image"
-        ? () => setViewing(imageAttachments.indexOf(a))
-        : undefined,
+    onActivate: isShown(a)
+      ? () => setViewing(imageAttachments.indexOf(a))
+      : undefined,
     render: (option) => chip(a, option),
   }));
   return (

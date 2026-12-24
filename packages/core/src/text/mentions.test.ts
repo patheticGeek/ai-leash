@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   isPickedMention,
   isPickedThreadMention,
+  mentionQueryAt,
   mentionSpans,
+  mentionToken,
+  pickedMentionBefore,
   pickedMentionsIn,
+  placeMention,
+  rememberMention,
   rememberThreadMention,
   threadHandle,
   threadMentionText,
@@ -30,5 +35,31 @@ describe("threadMentionText", () => {
     // Not a file: no file chip for it.
     expect(isPickedMention(span.path)).toBe(false);
     expect(pickedMentionsIn(text)).toEqual([]);
+  });
+});
+
+describe("typing a mention", () => {
+  it("knows the one before the caret", () => {
+    expect(mentionQueryAt("see @lo", 7)).toEqual({ query: "lo", start: 4 });
+    expect(mentionQueryAt("see @lo now", 7)).toEqual({ query: "lo", start: 4 });
+    expect(mentionQueryAt("@", 1)).toEqual({ query: "", start: 0 });
+    expect(mentionQueryAt("see @lo now", 11)).toBeNull();
+    expect(mentionQueryAt("me@example", 10)).toBeNull();
+  });
+
+  it("puts the picked one in its place", () => {
+    const mention = mentionToken("src/login.tsx");
+    const placed = { text: "see @src/login.tsx now", caret: 19 };
+    expect(placeMention("see @lo now", 4, 7, mention)).toEqual(placed);
+    // The caret was inside the word.
+    expect(placeMention("see @login now", 4, 7, mention)).toEqual(placed);
+  });
+
+  it("finds a picked one right before the caret", () => {
+    rememberMention("src/a b.ts");
+    const text = 'see @"src/a b.ts" and @other';
+    expect(pickedMentionBefore(text, 17)).toMatchObject({ start: 4, end: 17 });
+    expect(pickedMentionBefore(text, 12)).toBeNull();
+    expect(pickedMentionBefore(text, text.length)).toBeNull();
   });
 });

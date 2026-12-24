@@ -1,6 +1,7 @@
 import type { RemoteSubAgent } from "@ai-leash/core/remote";
 import type { PanelEntry } from "@ai-leash/core/transcript";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import {
   attachment,
@@ -11,12 +12,15 @@ import {
   board,
   connection,
   loose,
+  models,
+  options,
   permission,
   phone,
   question,
+  queue,
   threads,
 } from "./storyFixtures";
-import { ThreadScreen } from "./ThreadScreen";
+import { ThreadScreen, type ThreadWriting } from "./ThreadScreen";
 
 const [tests, search, checkout] = threads;
 const NOW_SECONDS = search.updatedAt + 95;
@@ -41,6 +45,42 @@ const aside = {
   id: "aside",
   title: "What does the guard do?",
   updatedAt: NOW_SECONDS - 7200,
+};
+
+const READ_ONLY =
+  "This phone can only read. Give it Read & write on studio-laptop, in Settings > Connectivity.";
+
+const writing: ThreadWriting = {
+  value: "",
+  onChange: fn(),
+  onWrite: fn(),
+  onSend: fn(),
+  onStop: fn(),
+  options,
+  attachments: [],
+  uploads: [],
+  onCancelUpload: fn(),
+  onRemoveAttachment: fn(),
+  queue: [],
+  onSendQueuedNow: fn(),
+  onRemoveQueued: fn(),
+  onEdit: fn(),
+  onMove: fn(),
+  onMentionQuery: fn(),
+  mentions: { files: [], threads: [] },
+  error: null,
+  onDismissError: fn(),
+  isHelpOpen: false,
+  onCloseHelp: fn(),
+  onPick: fn(),
+  models,
+  modelsError: null,
+  onReloadModels: fn(),
+  usage: { usedTokens: 82_000, contextLength: 200_000 },
+  onPickPhotos: fn(),
+  onPickFiles: fn(),
+  onSendChoice: fn(),
+  onRetry: fn(),
 };
 
 const meta = {
@@ -68,8 +108,10 @@ const meta = {
     prompts: [],
     onAnswerPermission: fn(),
     onAnswerQuestion: fn(),
-    isToolsOpen: false,
-    onToolsOpenChange: fn(),
+    writing: null,
+    cannotWrite: READ_ONLY,
+    sheet: null,
+    onSheetChange: fn(),
     onOpenThread: fn(),
     onOpenRelated: fn(),
     onBack: fn(),
@@ -82,8 +124,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// A finished thread: each turn's work is folded, as on the desktop, and there's
-// no message box.
+// A finished thread on a phone that may only read: each turn's work is folded,
+// as on the desktop, and there's no message box.
 export const Reading: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText("Fix the flaky upload test")).toBeVisible();
@@ -94,11 +136,11 @@ export const Reading: Story = {
     await userEvent.click(work);
     await expect(await canvas.findByText("pnpm test auth")).toBeVisible();
     await expect(canvas.queryByRole("textbox")).toBeNull();
-    await expect(canvas.getByText(/You can only read here/)).toBeVisible();
+    await expect(canvas.getByText(READ_ONLY)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
 
     await userEvent.click(canvas.getByRole("button", { name: "Tools" }));
-    await expect(args.onToolsOpenChange).toHaveBeenCalledWith(true);
+    await expect(args.onSheetChange).toHaveBeenCalledWith("tools");
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
     await expect(args.onBack).toHaveBeenCalled();
   },
@@ -116,7 +158,7 @@ export const Running: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "1 sub-agent running" }),
     );
-    await expect(args.onToolsOpenChange).toHaveBeenCalledWith(true);
+    await expect(args.onSheetChange).toHaveBeenCalledWith("tools");
   },
 };
 
@@ -125,7 +167,7 @@ export const Tools: Story = {
     open: { kind: "thread", thread: checkout },
     subAgents: [auditor, reviewer],
     sideThreads: [aside],
-    isToolsOpen: true,
+    sheet: "tools",
   },
   play: async ({ args, userEvent }) => {
     const sheet = within(await screen.findByRole("dialog", { name: "Tools" }));
@@ -143,9 +185,312 @@ export const Tools: Story = {
 };
 
 export const NoTools: Story = {
-  args: { isToolsOpen: true },
+  args: { sheet: "tools" },
   play: async () => {
     await expect(await screen.findByText("Nothing here yet")).toBeVisible();
+  },
+};
+
+// The app keeps the text, and which sheet is open.
+function Held(args: Parameters<typeof ThreadScreen>[0]) {
+  const [value, setValue] = useState(args.writing?.value ?? "");
+  const [sheet, setSheet] = useState(args.sheet);
+  return (
+    <ThreadScreen
+      {...args}
+      writing={
+        args.writing && {
+          ...args.writing,
+          value,
+          onChange: (next) => {
+            setValue(next);
+            args.writing?.onChange(next);
+          },
+        }
+      }
+      sheet={sheet}
+      onSheetChange={(next) => {
+        setSheet(next);
+        args.onSheetChange(next);
+      }}
+    />
+  );
+}
+
+const box = () => screen.findByRole("textbox", { name: "Message" });
+
+// Enter is a new line on a phone: only the button sends.
+export const Writing: Story = {
+  args: { writing },
+  render: Held,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText(READ_ONLY)).toBeNull();
+    const send = canvas.getByRole("button", { name: /^Send/ });
+    await expect(send).toHaveAttribute("aria-disabled", "true");
+    const text = await box();
+    await expect(text).toHaveAttribute("placeholder", "Message Claude Code");
+    await userEvent.click(text);
+    await expect(writing.onWrite).toHaveBeenCalled();
+    await userEvent.type(text, "First{Enter}second");
+    await expect(text).toHaveValue("First\nsecond");
+    await expect(writing.onSend).not.toHaveBeenCalled();
+    await userEvent.click(send);
+    await expect(writing.onSend).toHaveBeenCalledTimes(1);
+  },
+};
+
+// Stop stays where it was; what's typed goes behind the turn.
+export const Queueing: Story = {
+  args: {
+    open: { kind: "thread", thread: checkout },
+    entries: runningEntries,
+    writing: {
+      ...writing,
+      onSend: fn(),
+      queue,
+      attachments: [attachment({ kind: "image", isRemote: true })],
+    },
+  },
+  render: Held,
+  play: async ({ args, canvas, userEvent }) => {
+    const { writing: w } = args;
+    if (!w) return;
+    // The buttons leave no room for the summary's words.
+    await expect(
+      canvas.getByRole("button", { name: "Opus · High · Auto-review" }),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Queue" }));
+    await expect(w.onSend).toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: /^Stop/ }));
+    await expect(w.onStop).toHaveBeenCalled();
+    const queued = canvas.getByRole("listbox", { name: "Queued messages" });
+    const rows = within(queued).getAllByRole("option");
+    await expect(rows).toHaveLength(2);
+    await userEvent.click(within(rows[1]).getByText("And open a PR"));
+    await expect(args.onSheetChange).toHaveBeenCalledWith("queued-8");
+  },
+};
+
+export const Queued: Story = {
+  args: {
+    open: { kind: "thread", thread: checkout },
+    writing: {
+      ...writing,
+      queue: [queue[0], { ...queue[1], error: "The agent is turned off." }],
+    },
+    sheet: "queued-8",
+  },
+  render: Held,
+  play: async ({ args, userEvent }) => {
+    const { writing: w } = args;
+    const sheet = within(
+      await screen.findByRole("dialog", { name: "Queued message" }),
+    );
+    await expect(sheet.getByText("2 of 2")).toBeVisible();
+    await expect(sheet.getByText("The agent is turned off.")).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Later" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.click(sheet.getByRole("button", { name: "Earlier" }));
+    await expect(w?.onMove).toHaveBeenCalledWith(8, 0);
+    await userEvent.type(sheet.getByRole("textbox"), " today");
+    await expect(sheet.queryByRole("button", { name: "Send now" })).toBeNull();
+    await userEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await expect(w?.onEdit).toHaveBeenCalledWith(8, "And open a PR today");
+    await expect(args.onSheetChange).toHaveBeenLastCalledWith(null);
+  },
+};
+
+export const Options: Story = {
+  args: { writing: { ...writing, onPick: fn() } },
+  render: Held,
+  play: async ({ args, canvas, userEvent }) => {
+    const { writing: w } = args;
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Opus · High · Auto-review" }),
+    );
+    const sheet = within(
+      await screen.findByRole("dialog", { name: "Message options" }),
+    );
+    await expect(sheet.getByText("41% · 82k of 200k")).toBeVisible();
+    await userEvent.click(sheet.getByRole("radio", { name: "Max" }));
+    await expect(w?.onPick).toHaveBeenLastCalledWith({ effort: "max" });
+    const levels = sheet.getByRole("listbox", { name: "Permission" });
+    await expect(
+      within(levels).getByRole("option", { selected: true }),
+    ).toHaveAttribute("data-row-label", "Auto-review");
+    await userEvent.click(within(levels).getByText("Full access"));
+    await expect(w?.onPick).toHaveBeenLastCalledWith({
+      permission: "full_access",
+    });
+
+    await userEvent.click(sheet.getByText("Opus"));
+    const list = within(await screen.findByRole("dialog", { name: "Models" }));
+    await userEvent.type(list.getByRole("textbox"), "sonnet");
+    await expect(list.queryByText("Opus")).toBeNull();
+    // One takes a model by any name.
+    await expect(list.getByText("Use “sonnet”")).toBeVisible();
+    await userEvent.click(list.getByText("Sonnet"));
+    await expect(w?.onPick).toHaveBeenLastCalledWith({
+      agent: "claude",
+      model: "sonnet",
+    });
+  },
+};
+
+// An agent with modes of its own has those in the permission levels' place, and
+// more effort levels than fit side by side are a list.
+export const AgentModes: Story = {
+  args: {
+    writing: {
+      ...writing,
+      options: {
+        agent: { id: "codex", name: "Codex" },
+        model: "",
+        effort: {
+          value: "e2",
+          options: ["Off", "Low", "Medium", "High", "Highest"].map(
+            (name, i) => ({ value: `e${i}`, name }),
+          ),
+        },
+        mode: { value: "plan", options: [{ value: "plan", name: "Plan" }] },
+        permission: "full_access",
+      },
+      usage: null,
+    },
+    sheet: "options",
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Codex · Medium · Plan")).toBeInTheDocument();
+    const lists = await screen.findAllByRole("listbox");
+    const names = lists.map((l) => l.getAttribute("aria-label"));
+    await expect(names).toEqual(["Model", "Effort", "Mode"]);
+    await expect(screen.queryByText("Context")).toBeNull();
+  },
+};
+
+export const ModelsUnknown: Story = {
+  args: {
+    writing: { ...writing, models: null, modelsError: "It took too long." },
+    sheet: "models",
+  },
+  play: async ({ args, userEvent }) => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+    await expect(args.writing?.onReloadModels).toHaveBeenCalled();
+  },
+};
+
+export const Attach: Story = {
+  args: { writing },
+  render: Held,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await box(), "Look at");
+    const open = () =>
+      userEvent.click(canvas.getByRole("button", { name: "Attach" }));
+    await open();
+    await userEvent.click(await screen.findByText("Photos"));
+    await expect(writing.onPickPhotos).toHaveBeenCalled();
+    await userEvent.click(screen.getByText("Files on this phone"));
+    await expect(writing.onPickFiles).toHaveBeenCalled();
+    await userEvent.click(screen.getByText("Mention a file or thread"));
+    await waitFor(async () => expect(await box()).toHaveValue("Look at @"));
+    await expect(writing.onMentionQuery).toHaveBeenLastCalledWith("");
+  },
+};
+
+export const NoImages: Story = {
+  args: {
+    writing: { ...writing, options: { ...options, refusesImages: true } },
+    sheet: "attach",
+  },
+  play: async () => {
+    const sheet = within(await screen.findByRole("dialog", { name: "Attach" }));
+    await expect(sheet.queryByText("Photos")).toBeNull();
+    await expect(
+      sheet.getByText("Claude Code doesn't accept images."),
+    ).toBeVisible();
+  },
+};
+
+// Nothing goes while a file is still on its way.
+export const Uploading: Story = {
+  args: {
+    writing: {
+      ...writing,
+      value: "What's this?",
+      uploads: [{ key: "a", name: "photo.jpg", progress: 0.4 }],
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("photo.jpg, 40%")).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: /^Send/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: /Remove photo\.jpg/ }),
+    );
+    await expect(writing.onCancelUpload).toHaveBeenCalledWith("a");
+  },
+};
+
+export const MentionsAndCommands: Story = {
+  args: {
+    writing: {
+      ...writing,
+      mentions: {
+        files: [{ path: "src/login.tsx", isDir: false }],
+        threads: [{ id: "t9", title: "Sign-up", taskNumber: 12, role: null }],
+      },
+    },
+  },
+  render: Held,
+  play: async ({ canvas, userEvent }) => {
+    const text = await box();
+    await userEvent.type(text, "See @log");
+    await expect(writing.onMentionQuery).toHaveBeenLastCalledWith("log");
+    await userEvent.click(await canvas.findByText("login.tsx"));
+    await waitFor(() => expect(text).toHaveValue("See @src/login.tsx "));
+    // A picked one goes as a whole.
+    await waitFor(() => expect(text).toHaveFocus());
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await waitFor(() => expect(text).toHaveValue("See "));
+
+    await userEvent.clear(text);
+    await userEvent.type(text, "/rev");
+    await userEvent.click(await canvas.findByText("/review"));
+    await expect(text).toHaveValue("/review ");
+  },
+};
+
+export const CannotSend: Story = {
+  args: {
+    writing: {
+      ...writing,
+      value: "Go on",
+      options: { ...options, blocked: "Claude Code is turned off." },
+      error: "Not connected to studio-laptop.",
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Claude Code is turned off.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: /^Send/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Dismiss" }));
+    await expect(args.writing?.onDismissError).toHaveBeenCalled();
+  },
+};
+
+export const Help: Story = {
+  args: { writing: { ...writing, isHelpOpen: true } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("/review")).toBeVisible();
+    await expect(canvas.getByText("!command")).toBeVisible();
   },
 };
 
@@ -154,10 +499,11 @@ export const Permission: Story = {
   args: {
     open: { kind: "thread", thread: checkout },
     entries: runningEntries,
+    writing,
     prompts: [permission],
   },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.queryByText(/You can only read here/)).toBeNull();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
     await expect(canvas.getByText("Now run the whole suite.")).toBeVisible();
     const allow = canvas.getByRole("button", { name: "Allow once" });
     await waitFor(async () => {

@@ -48,7 +48,7 @@ and subscription on another. A new message has to check `is_encrypted` itself, i
 
 What a screen of the phone asks for or follows is no new message: it's a method
 or a topic in `src/rpc.rs` and `rpc.ts` (what's in a thread: `transcript.rs` and
-`transcript.ts`), carried by `request` and `subscribe`.
+`transcript.ts`; writing in one: `compose.rs` and `compose.ts`), carried by `request` and `subscribe`.
 The rules above hold for what goes in and comes out, and:
 
 - **A method is named `<feature>.<what>`**, and a topic belongs to a feature too
@@ -65,7 +65,8 @@ The rules above hold for what goes in and comes out, and:
 - **`type` is written first.** The phone's service passes these on unread and
   tells them by how they begin; any other order works, but costs it a parse.
 - The computer's side is a line in `route` in `crates/core/src/remote/rpc.rs`, with
-  the access it needs. The demo's answer is in `apps/mobile/src/link/demoRpc.ts`.
+  the access it needs (`compose.…` has its own `route`, in `compose.rs`). The demo's answer is in `apps/mobile/src/link/demoRpc.ts`, or
+  `demoWriting.ts` for `compose.…`.
 
 ## Breaking changes
 

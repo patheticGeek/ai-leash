@@ -887,7 +887,7 @@ async fn the_user_says_how_much_a_phone_may_do() {
     /// Whether it may do what takes more than reading.
     async fn may_write(phone: &mut TestPhone) -> bool {
         phone
-            .say(json!({ "type": "request", "id": "a", "method": "threads.needs_write" }))
+            .say(json!({ "type": "request", "id": "a", "method": "compose.queue", "params": { "threadId": "t1" } }))
             .await;
         let response = phone.hear("response").await;
         let may = response["error"].is_null();
@@ -955,5 +955,465 @@ async fn the_user_says_how_much_a_phone_may_do() {
     let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
     answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
     assert_eq!(back.hear("welcome").await["access"], least);
+    stop(&t.ctx.state);
+}
+
+/// A model that answers over HTTP as OpenAI's do. It's done at once, unless the
+/// last message says to wait: then only when the turn is stopped.
+struct FakeModel {
+    url: String,
+    /// What it was asked, whole.
+    asked: Arc<Mutex<Vec<Value>>>,
+}
+
+impl FakeModel {
+    async fn start() -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let requests = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(Self::answer(stream, requests.clone()));
+            }
+        });
+        Self { url, asked }
+    }
+
+    async fn answer(stream: TcpStream, asked: Arc<Mutex<Vec<Value>>>) {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+        let mut stream = BufReader::new(stream);
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            let line = line.trim().to_lowercase();
+            if let Some(value) = line.strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap();
+            }
+            if line.is_empty() {
+                break;
+            }
+        }
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).await.unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        let last = body["messages"].as_array().unwrap().last().unwrap();
+        let waits = last["content"].to_string().contains("wait");
+        asked.lock().unwrap().push(body);
+        let begin =
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n\
+             data: {\"choices\":[{\"delta\":{\"content\":\"Fine\"}}]}\n\n";
+        stream.write_all(begin.as_bytes()).await.unwrap();
+        // Until the turn is stopped, which hangs up.
+        while waits && stream.write_all(b": wait\n").await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let _ = stream.write_all(b"data: [DONE]\n\n").await;
+    }
+
+    /// The last thing the user said, each time.
+    fn heard(&self) -> Vec<String> {
+        let asked = self.asked.lock().unwrap();
+        let last = asked.iter().map(|body| {
+            let messages = body["messages"].as_array().unwrap();
+            let said = messages.iter().rfind(|m| m["role"] == "user").unwrap();
+            said["content"].as_str().unwrap().to_string()
+        });
+        last.collect()
+    }
+}
+
+/// A thread `t1` in a folder of its own, whose agent is `model`, and a phone
+/// that may write in it.
+async fn writing_phone(t: &TestContext, model: &FakeModel) -> (Writer, tempfile::TempDir) {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("login.tsx"), "export {}").unwrap();
+    let root = folder.path().to_string_lossy();
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Fix the build".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    let state = &t.ctx.state;
+    db::save_message(&state.db, "t1", &root, &message);
+    let agent = json!({
+        "id": "local", "label": "My server", "kind": "openAiCompatible",
+        "baseUrl": model.url, "model": "small",
+    });
+    let other = json!({
+        "id": "off", "label": "Gone", "enabled": false, "kind": "openAiCompatible",
+        "baseUrl": model.url, "model": "",
+    });
+    {
+        let mut backends = state.backends.lock().unwrap();
+        backends.backends = [agent, other]
+            .map(|a| serde_json::from_value(a).unwrap())
+            .into();
+        backends.default_backend_id = "local".into();
+    }
+    db::set_thread_backend(&state.db, "t1", &root, "local", Some("small"), None, None);
+    init(&t.ctx, "1.2.3".into());
+    set(t, json!({ "enabled": true })).await;
+    let (mut phone, _) = TestPhone::open_encrypted(t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
+    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    phone.hear("snapshot").await;
+    let id = get_remote_status(&t.ctx).await.unwrap().phones[0]
+        .id
+        .clone();
+    let write = AccessLevel::ReadWrite;
+    set_phone_access(&t.ctx, id, write).await.unwrap();
+    phone.hear("access").await;
+    let events = Default::default();
+    (Writer { phone, events }, folder)
+}
+
+struct Writer {
+    phone: TestPhone,
+    /// What came before an answer that was waited for.
+    events: std::collections::VecDeque<Value>,
+}
+
+impl Writer {
+    /// The next message that's `wanted`.
+    async fn next(&mut self, wanted: &str) -> Value {
+        let next = async {
+            loop {
+                let frame = self.phone.0.next().await.expect("closed").unwrap();
+                let Message::Text(text) = frame else { continue };
+                let message: Value = serde_json::from_str(&text).unwrap();
+                if message["type"] == wanted {
+                    break message;
+                }
+                if message["type"] == "event" {
+                    self.events.push_back(message);
+                }
+            }
+        };
+        let next = timeout(Duration::from_secs(10), next).await;
+        next.unwrap_or_else(|_| panic!("no {wanted}"))
+    }
+
+    async fn request(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        let request = json!({ "type": "request", "id": "a", "method": method, "params": params });
+        self.phone.say(request).await;
+        let mut response = self.next("response").await;
+        match response["error"].take() {
+            Value::Null => Ok(response["result"].take()),
+            error => Err(error),
+        }
+    }
+
+    async fn compose(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.request(&format!("compose.{method}"), params).await
+    }
+
+    /// The next event of a kind on a topic, past any others.
+    async fn follows(&mut self, topic: &str, kind: &str) -> Value {
+        loop {
+            let event = match self.events.pop_front() {
+                Some(event) => event,
+                None => self.next("event").await,
+            };
+            if event["topic"] == topic && event["payload"]["type"] == kind {
+                return event["payload"].clone();
+            }
+        }
+    }
+}
+
+const T1: &str = "t1";
+
+fn on_t1(params: Value) -> Value {
+    let mut params = params;
+    params["threadId"] = json!(T1);
+    params
+}
+
+/// The texts in the queue.
+fn texts(queue: &Value) -> Vec<&str> {
+    let messages = queue["messages"].as_array().unwrap().iter();
+    messages.map(|m| m["text"].as_str().unwrap()).collect()
+}
+
+/// A message, one behind it, Stop and Send now, as the thread and its queue
+/// tell of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_sends_queues_and_stops() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, _folder) = writing_phone(&t, &model).await;
+    for topic in ["thread:t1", "compose:t1"] {
+        let subscribe = json!({ "type": "subscribe", "topic": topic });
+        phone.phone.say(subscribe).await;
+    }
+    let send = |text: &str| on_t1(json!({ "text": text }));
+
+    // The window hasn't opened the thread in this run: what was said before
+    // goes along all the same.
+    phone
+        .compose("send", send("Is it @login.tsx?"))
+        .await
+        .unwrap();
+    let said = phone.follows("thread:t1", "user").await;
+    assert_eq!(said["text"], "Is it @login.tsx?");
+    phone.follows("thread:t1", "done").await;
+    let asked = model.asked.lock().unwrap()[0].to_string();
+    assert!(asked.contains("Fix the build") && asked.contains("export {}"));
+    // A window that has the thread open shows it too.
+    let events = t.events.take();
+    let shown = events.iter().find(|(e, _)| e == "thread://t1/user_message");
+    assert_eq!(shown.unwrap().1["content"], "Is it @login.tsx?");
+
+    // Behind a turn that runs, it waits.
+    phone.compose("send", send("wait for it")).await.unwrap();
+    phone.follows("thread:t1", "text").await;
+    for text in ["one", "two", "three"] {
+        phone.compose("send", send(text)).await.unwrap();
+    }
+    let queue = phone.compose("queue", on_t1(json!({}))).await.unwrap();
+    assert_eq!(texts(&queue), ["one", "two", "three"]);
+    let id = |n: usize| queue["messages"][n]["id"].clone();
+    for (method, params) in [
+        ("queue_edit", json!({ "messageId": id(0), "text": "first" })),
+        ("queue_move", json!({ "messageId": id(2), "index": 0 })),
+        ("queue_remove", json!({ "messageId": id(1) })),
+    ] {
+        phone.compose(method, on_t1(params)).await.unwrap();
+    }
+    while texts(&phone.follows("compose:t1", "queue").await) != ["three", "first"] {}
+    let gone = phone.compose("queue_remove", on_t1(json!({ "messageId": id(1) })));
+    assert_eq!(gone.await.unwrap_err()["code"], "not_found");
+
+    // Not while a turn runs.
+    for method in ["clear", "retry", "compact"] {
+        let busy = phone.compose(method, on_t1(json!({}))).await.unwrap_err();
+        assert_eq!(busy["code"], "failed", "{method}");
+    }
+
+    // Stop leaves the queue alone; Send now takes one out of it.
+    phone.compose("stop", on_t1(json!({}))).await.unwrap();
+    while crate::thread::is_generating(&t.ctx.state, T1) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let queue = phone.compose("queue", on_t1(json!({}))).await.unwrap();
+    assert_eq!(texts(&queue), ["three", "first"]);
+    let now = on_t1(json!({ "messageId": queue["messages"][1]["id"] }));
+    phone.compose("queue_send_now", now).await.unwrap();
+    // Its turn's end sends the next.
+    while !texts(&phone.follows("compose:t1", "queue").await).is_empty() {}
+    while model.heard().len() < 4 || crate::thread::is_generating(&t.ctx.state, T1) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let heard = model.heard();
+    assert!(heard[0].starts_with("Is it @login.tsx?"));
+    assert_eq!(heard[1..], ["wait for it", "first", "three"]);
+
+    // Answered anew.
+    phone.compose("retry", on_t1(json!({}))).await.unwrap();
+    phone.follows("thread:t1", "done").await;
+    while model.heard().len() < 5 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(model.heard()[4], "three");
+
+    let run = json!({ "command": "echo $((40 + 2))" });
+    phone.compose("run_command", on_t1(run)).await.unwrap();
+    let history = phone.request("threads.history", on_t1(json!({}))).await;
+    let history = history.unwrap();
+    let last = history["items"].as_array().unwrap().last().unwrap();
+    assert!(last["result"].as_str().unwrap().contains("42"), "{last}");
+
+    phone.compose("clear", on_t1(json!({}))).await.unwrap();
+    phone.follows("thread:t1", "history_changed").await;
+    let events = t.events.take();
+    assert!(events.iter().any(|(e, _)| e == "thread://t1/replaced"));
+    stop(&t.ctx.state);
+}
+
+/// Who answers, and how, is the phone's to pick, and saved for the thread.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_picks_who_answers() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, _folder) = writing_phone(&t, &model).await;
+    let options = phone.compose("options", on_t1(json!({}))).await.unwrap();
+    let expected = json!({
+        "agent": { "id": "local", "name": "My server" }, "model": "small",
+        "permission": options["permission"],
+        "canRetry": true, "canCompact": true, "refusesImages": false,
+    });
+    assert_eq!(options, expected);
+    let models = phone.compose("models", on_t1(json!({}))).await.unwrap();
+    let agents =
+        json!([{ "id": "local", "name": "My server", "models": [], "takesAnyModel": true }]);
+    assert_eq!(models["agents"], agents);
+
+    let picks = json!({ "model": "large", "permission": "full_access" });
+    let picked = phone.compose("pick", on_t1(picks)).await.unwrap();
+    assert_eq!(picked["model"], "large");
+    assert_eq!(picked["permission"], "full_access");
+    let row = db::get_thread(&t.ctx.state.db, T1).unwrap();
+    assert_eq!(row.model.as_deref(), Some("large"));
+    assert_eq!(row.permission_mode.as_deref(), Some("full-access"));
+    let level = crate::tools::level_of(&t.ctx.state, T1);
+    assert_eq!(level, crate::tools::PermissionLevel::FullAccess);
+    // For a window that has the thread open.
+    let events = t.events.take();
+    let (_, told) = events.iter().find(|(e, _)| e == "thread://picked").unwrap();
+    assert_eq!(
+        (&told["threadId"], &told["model"]),
+        (&json!(T1), &json!("large"))
+    );
+
+    phone
+        .compose("send", on_t1(json!({ "text": "Hi" })))
+        .await
+        .unwrap();
+    while model.asked.lock().unwrap().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(model.asked.lock().unwrap()[0]["model"], "large");
+
+    // One that's off can't be picked, nor sent to.
+    let off = phone
+        .compose("pick", on_t1(json!({ "agent": "off" })))
+        .await;
+    assert_eq!(off.unwrap_err()["code"], "failed");
+    let state = &t.ctx.state;
+    db::set_thread_backend(&state.db, T1, &row.project_root, "off", None, None, None);
+    let options = phone.compose("options", on_t1(json!({}))).await.unwrap();
+    assert!(options["blocked"].as_str().unwrap().contains("turned off"));
+    let sent = phone.compose("send", on_t1(json!({ "text": "Hi" }))).await;
+    assert_eq!(sent.unwrap_err()["message"], options["blocked"]);
+
+    let files = phone
+        .compose("files", on_t1(json!({ "query": "login" })))
+        .await;
+    assert_eq!(files.unwrap()["files"], json!([{ "path": "login.tsx" }]));
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Another".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    db::save_message(&state.db, "t2", &row.project_root, &message);
+    let threads = phone.compose("threads", on_t1(json!({}))).await.unwrap();
+    let ids = threads["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| &t["id"]);
+    assert_eq!(Vec::from_iter(ids), ["t2"]);
+    let nowhere = json!({ "threadId": "gone", "text": "Hi" });
+    let gone = phone.compose("send", nowhere).await.unwrap_err();
+    assert_eq!(gone["code"], "not_found");
+    stop(&t.ctx.state);
+}
+
+/// A file comes in pieces, and is one of the computer's attachments then.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_sends_a_file_in_pieces() {
+    use base64::Engine;
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, _folder) = writing_phone(&t, &model).await;
+    let staged = || std::fs::read_dir(crate::attachments::root(&t.ctx.paths)).unwrap();
+    // More than one message holds.
+    let text = "0123456789".repeat(90_000);
+    let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+    let start = json!({ "name": "log.txt", "size": text.len() });
+    let upload = phone.compose("upload_start", start.clone()).await.unwrap();
+    let id = &upload["uploadId"];
+    let mut offset = 0;
+    for piece in text.as_bytes().chunks(500_000) {
+        let params = json!({ "uploadId": id, "offset": offset, "data": base64(piece) });
+        phone.compose("upload_piece", params.clone()).await.unwrap();
+        // Twice, or out of order.
+        let again = phone.compose("upload_piece", params).await.unwrap_err();
+        assert_eq!(again["code"], "invalid_params");
+        offset += piece.len();
+    }
+    let finish = json!({ "uploadId": id });
+    let finished = phone.compose("upload_finish", finish.clone()).await;
+    let attachment = finished.unwrap()["attachment"].take();
+    assert_eq!(attachment["name"], "log.txt");
+    assert_eq!(attachment["kind"], "text");
+    assert_eq!(attachment["size"], text.len());
+    assert!(attachment["storedPath"].is_null(), "where it lies is ours");
+    let id = attachment["id"].as_str().unwrap();
+    let saved = crate::attachments::load(&crate::attachments::root(&t.ctx.paths), id).unwrap();
+    let copy = std::fs::read_to_string(saved.best_path().unwrap()).unwrap();
+    assert!(copy == text);
+    assert_eq!(staged().count(), 1);
+    let twice = phone.compose("upload_finish", finish).await.unwrap_err();
+    assert_eq!(twice["code"], "not_found");
+
+    let send = on_t1(json!({ "text": "", "attachments": [id] }));
+    phone.compose("send", send).await.unwrap();
+    while model.asked.lock().unwrap().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let asked = model.asked.lock().unwrap()[0].to_string();
+    assert!(asked.contains("log.txt"));
+
+    // One that would be thrown away at the end isn't sent for nothing.
+    let huge = json!({ "name": "disk.img", "size": 60 * 1024 * 1024 });
+    let upload = phone.compose("upload_start", huge).await.unwrap();
+    let piece = json!({ "uploadId": upload["uploadId"], "offset": 0, "data": base64(&[0; 100]) });
+    let refused = phone.compose("upload_piece", piece).await.unwrap_err();
+    assert!(refused["message"].as_str().unwrap().contains("too large"));
+    let discard = json!({ "id": upload["uploadId"] });
+    phone.compose("upload_discard", discard).await.unwrap();
+    assert_eq!(staged().count(), 1);
+
+    // Half a file goes with the connection.
+    phone.compose("upload_start", start).await.unwrap();
+    assert_eq!(staged().count(), 2);
+    drop(phone);
+    while staged().count() > 1 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    stop(&t.ctx.state);
+}
+
+/// All of it takes Read & write, whatever it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_may_only_read_cannot_write() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, _folder) = writing_phone(&t, &model).await;
+    let topic = json!({ "type": "subscribe", "topic": "compose:t1" });
+    phone.phone.say(topic.clone()).await;
+    phone.compose("queue", on_t1(json!({}))).await.unwrap();
+    let id = get_remote_status(&t.ctx).await.unwrap().phones[0]
+        .id
+        .clone();
+    let read = AccessLevel::Read;
+    set_phone_access(&t.ctx, id, read).await.unwrap();
+    let ended = phone.next("unsubscribed").await;
+    assert_eq!(ended["topic"], "compose:t1");
+    assert_eq!(ended["error"]["code"], "not_allowed");
+    let fixture = include_str!("../../../protocol/fixtures/client.json");
+    let messages: Vec<Value> = serde_json::from_str(fixture).unwrap();
+    let requests = messages.into_iter().filter(|m| m["type"] == "request");
+    let mut refused = 0;
+    for request in requests {
+        let method = request["method"].as_str().unwrap().to_string();
+        let Some(name) = method.strip_prefix("compose.") else {
+            continue;
+        };
+        let error = phone.compose(name, request["params"].clone()).await;
+        assert_eq!(error.unwrap_err()["code"], "not_allowed", "{method}");
+        refused += 1;
+    }
+    assert!(refused >= 20);
+    phone.phone.say(topic).await;
+    let error = phone.next("unsubscribed").await["error"].take();
+    assert_eq!(error["code"], "not_allowed");
+    assert!(model.asked.lock().unwrap().is_empty());
     stop(&t.ctx.state);
 }

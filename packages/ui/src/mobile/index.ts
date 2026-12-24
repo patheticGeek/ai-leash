@@ -18,19 +18,25 @@ export { ComputersSheet } from "./ComputersSheet";
 export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";
 export { ConnectScreen } from "./ConnectScreen";
 export type { MobileComputer, MobileConnection } from "./computers";
+export type { MessageBoxProps, MessageUpload } from "./MessageBox";
 export type {
   MobileAccess,
   MobileSettingsScreenProps,
 } from "./MobileSettingsScreen";
 export { MobileSettingsScreen } from "./MobileSettingsScreen";
 export type { OpenThread } from "./openThread";
+export { isRunning } from "./openThread";
 export type { PairingScreenProps } from "./PairingScreen";
 export { PairingScreen } from "./PairingScreen";
 export type { TakeoverAccessDialogProps } from "./TakeoverAccessDialog";
 export { TakeoverAccessDialog } from "./TakeoverAccessDialog";
 export type { TakeoverScreenProps } from "./TakeoverScreen";
 export { TakeoverScreen } from "./TakeoverScreen";
-export type { ThreadScreenProps } from "./ThreadScreen";
+export type {
+  ThreadScreenProps,
+  ThreadSheet,
+  ThreadWriting,
+} from "./ThreadScreen";
 export { ThreadScreen } from "./ThreadScreen";
 export type { ThreadsScreenProps } from "./ThreadsScreen";
 export { ThreadsScreen } from "./ThreadsScreen";

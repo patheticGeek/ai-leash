@@ -3,6 +3,10 @@ import type { RelatedThreads, ThreadHost } from "./host/threadHosts";
 
 const NONE: RelatedThreads = { subAgents: [], sideThreads: [] };
 
+/** The computer tells of a turn's start and end a moment before it says the same
+ * here. */
+const AGAIN_AFTER_MS = 1000;
+
 /** The threads that belong to one, read again whenever `version` changes.
  * Null until they're known; what there was stays when they can't be read. */
 export function useRelatedThreads(
@@ -18,14 +22,18 @@ export function useRelatedThreads(
   useEffect(() => {
     if (!threadId) return;
     let isStale = false;
-    host.loadRelated(threadId).then(
-      (related) => {
-        if (!isStale) setRead({ threadId, related });
-      },
-      () => {},
-    );
+    const load = () =>
+      host.loadRelated(threadId).then(
+        (related) => {
+          if (!isStale) setRead({ threadId, related });
+        },
+        () => {},
+      );
+    load();
+    const timer = setTimeout(load, AGAIN_AFTER_MS);
     return () => {
       isStale = true;
+      clearTimeout(timer);
     };
   }, [host, threadId, version]);
   if (!threadId) return NONE;

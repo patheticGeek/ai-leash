@@ -120,7 +120,8 @@ the phone in its **Settings > Connectivity**.
   **Idle** is one that hasn't run since AI Leash was
   started on the computer, or that you stopped.
 - **Shows a thread** as it goes on, when you tap it
-  ([below](#reading-a-thread)).
+  ([below](#reading-a-thread)), and lets you
+  [write in it](#writing-in-a-thread) with **Read & write**.
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
@@ -169,13 +170,46 @@ to read it the same way. A sub-agent's name in the transcript opens it too, and
 so does the name of another thread in the list. While sub-agents run, a line at the bottom says how
 many.
 
-You can't write yet, only read and answer. Images and files in a thread are
-only named: they stay on the computer. A very long message or tool output is cut short, and says
+Images and files in a thread are only named: they stay on the computer. A very long message or tool output is cut short, and says
 so.
 
 Every phone that's allowed to connect can read threads, also one on
 **Read**. It takes an encrypted connection and a recent AI Leash on the
 computer; without one, the thread says what to update.
+
+## Writing in a thread
+
+With **Read & write** the thread has the message box of the computer's
+[thread](./threads.md) at the bottom. On **Read** it says where to change that
+instead, and with an AI Leash on the computer that's too old for it, that you
+should update it. A sub-agent has no message box: only its thread writes to it.
+
+- **Send** sends. **Enter** starts a new line, except while the list of `/` or `@`
+  is open: there it picks the first one.
+- **While a turn runs**, **Queue** is beside **Stop**. What you queue goes once
+  the turn has ended by itself, one message per turn. It's listed above the box: its
+  arrow sends it now, which ends the turn that runs, and the cross removes it.
+  Tap one to edit it, or to send it **Earlier** or **Later**. It's the same queue
+  as on the computer, and it goes on without the phone.
+- **One button** sums up who answers: the model, effort, and mode or permission.
+  It opens all of them, and how full the context is. What you pick also counts on
+  the computer, for that thread. **Model** lists those of every agent that's set
+  up there.
+- **The paperclip** attaches **Photos** or **Files on this phone**, or puts in an `@`
+  to mention a file or thread. You see how far a file is on its way, and can send
+  once it's there. The computer's own
+  [limits](./threads.md#attach-images-and-files) hold; the phone adds none, and
+  doesn't ask before it uses mobile data.
+- **`/`** lists the commands of the thread's agent, and `/clear`, `/model`, `/help` and
+  `/compact`. **`!command`** runs a command in the thread's folder right away,
+  without asking.
+- **What you've typed** stays on the phone, for each thread, until you send it, also
+  when the app is closed. The computer doesn't see it. If a message couldn't be
+  sent, it's back in the box. If the connection was lost while it was being sent, the
+  phone can't know whether it arrived, and says so.
+
+An agent that isn't running is started when you tap the box, as on the computer: only then
+does it say which commands it has.
 
 ## Distraction killer
 
@@ -212,7 +246,8 @@ still allows: elsewhere you get a notification. The settings then say so.
 buttons under **Demo** in the settings have it ask for permission, ask a question,
 finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
 lock the phone or open another app first. Its threads can be read, and the ones
-that run go on while you look.
+that run go on while you look. You can write in them too: a made-up reply
+comes, and files you attach stay on the phone.
 
 ## Releases
 
@@ -268,6 +303,16 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `threads` | `threads.history` `{threadId, before?, limit?}` | `{items, before?}`: the last page of what's saved of any thread, or the one before an earlier page's `before` |
 | `threads` | `threads.status` `{threadId}` | `{usage?, rateLimit?}`: how full its context is, and the usage limit it waits on |
 | `threads` | `threads.related` `{threadId}` | `{subAgents, sideThreads}`: the threads that belong to it |
+| `compose` | `compose.send` `{threadId, text, attachments?}` | sends it, or queues it while a turn runs |
+| `compose` | `compose.stop`, `.retry`, `.clear`, `.compact` `{threadId}`, `.run_command` `{threadId, command}` | what the desktop's buttons, `/` commands and `!command` do |
+| `compose` | `compose.queue` `{threadId}` | `{messages}`: what waits, next to go first |
+| `compose` | `compose.queue_edit` `{threadId, messageId, text}`, `.queue_move` `{…, index}`, `.queue_remove`, `.queue_send_now` | changes it; `not_found` for one that was sent meanwhile |
+| `compose` | `compose.options` `{threadId, isWriting?}` | who answers, and which efforts, modes, permission and commands there are; `isWriting` starts the agent |
+| `compose` | `compose.models` `{threadId}` | `{agents}`: every agent, with its models |
+| `compose` | `compose.pick` `{threadId, agent?, model?, effort?, mode?, permission?}` | picks those, and gives the options there are then |
+| `compose` | `compose.files` `{threadId, query}`, `compose.threads` `{threadId}` | what `@` can mention |
+| `compose` | `compose.upload_start` `{name, size}`, `.upload_piece` `{uploadId, offset, data}`, `.upload_finish` `{uploadId}`, `.upload_discard` `{id}` | a file for a message |
+| `compose` | topic `compose:<id>` | `queue` with what waits now, `options_changed` |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -307,6 +352,20 @@ those change with every version.
   (`replayEvents`), and reads the last page again at each turn's end.
 - `apps/mobile/src/host/` has the phone's side: `threadHosts.ts` one computer's
   open threads, over `remoteHost.ts` and `hostClient.ts`.
+
+**Writing** is `compose.…` (`packages/core/src/remote/compose.ts`, and
+`crates/core/src/remote/compose.rs` on the computer). All of it needs `read_write`.
+
+- The phone never says which agent answers, or whether a turn runs: the
+  computer goes by what's picked for the thread, and sends or queues.
+- A file goes in pieces of 512 KB, in base64, one after the other, since a message only
+  holds 1 MB. `offset` says where a piece belongs. The computer puts them together
+  among its attachments, and checks the file as it does one that's attached there. One
+  that isn't finished is gone with the connection; one that's never sent is
+  cleared away after a day.
+- `useWriting.ts` is what the message box does, over the same `HostApi` as the
+  desktop's. Picking an agent isn't in that: on the desktop the window holds what's
+  picked, so the phone's `threadHosts.ts` has its own (`MessagePicks`).
 
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
@@ -351,6 +410,7 @@ version, and the optional parts they know (`features`):
 | `send_to_phones` | `waitingFor`, for a thread whose prompts are kept from phones |
 | `threads` | the `threads.…` requests and the topic `thread:<id>` |
 | `access` | what the phone may do: `access` in `welcome`, and the message `access` |
+| `compose` | the `compose.…` requests and the topic `compose:<id>` |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -391,6 +451,7 @@ address moves it instead of listing it twice.
 
 - **Refusing unencrypted connections**, on both sides, once no supported version
   needs them.
-- **Writing in a thread**, and its diff, files, Actions and terminals under **Tools**.
+- **New threads**, and a thread's diff, files, Actions and terminals under **Tools**.
+- **Taking a photo** from the message box: pick one you've taken.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

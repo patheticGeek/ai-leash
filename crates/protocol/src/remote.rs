@@ -26,6 +26,8 @@ pub mod feature {
     pub const THREADS: &str = "threads";
     /// `Welcome::access` and `HostMessage::Access`.
     pub const ACCESS: &str = "access";
+    /// The `compose.…` requests, and the topic `compose:<id>` (`compose.rs`).
+    pub const COMPOSE: &str = "compose";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -34,6 +36,7 @@ pub const FEATURES: &[&str] = &[
     feature::SEND_TO_PHONES,
     feature::THREADS,
     feature::ACCESS,
+    feature::COMPOSE,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.

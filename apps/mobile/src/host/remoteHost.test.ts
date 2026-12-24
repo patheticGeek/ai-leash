@@ -1,5 +1,9 @@
 import { createThreadStreams } from "@ai-leash/client/threads";
-import type { RemoteThread, TranscriptItem } from "@ai-leash/core/remote";
+import {
+  MAX_MESSAGE_BYTES,
+  type RemoteThread,
+  type TranscriptItem,
+} from "@ai-leash/core/remote";
 import { expect, it, vi } from "vitest";
 import { type HostClient, RemoteError } from "../link/hostClient";
 import { createFakeTransport } from "./fakeTransport";
@@ -88,6 +92,113 @@ it("passes on the events asked for, less those it doesn't know", () => {
   all.close();
   some.close();
   expect(subscribed()).toEqual([]);
+});
+
+it("writes through the computer's queue, which says what's in it", async () => {
+  const send = vi.fn((_params: object) => ({}));
+  const move = vi.fn((_params: object) => ({}));
+  const { transport, emit, reconnect } = createFakeTransport({
+    "compose.send": send,
+    "compose.queue_move": move,
+    "compose.queue": () => ({ messages: [{ id: 4, text: "Next" }] }),
+    "compose.compact": () => ({}),
+    "compose.files": () => ({ files: [{ path: "a.ts" }] }),
+    "compose.threads": () => ({
+      threads: [
+        { id: "s", isSide: true },
+        { id: "b", isBoard: true },
+      ],
+    }),
+  });
+  const { compose } = createRemoteHost(transport, lists);
+  const message = { threadId: "a", text: "Hi", attachments: [], agent: null };
+  await compose.send(message);
+  await compose.queue({ ...message, attachments: ["f"] });
+  expect(send.mock.calls).toEqual([
+    [{ threadId: "a", text: "Hi" }],
+    [{ threadId: "a", text: "Hi", attachments: ["f"] }],
+  ]);
+  await compose.moveQueued({ threadId: "a", id: 4 }, 0);
+  expect(move).toHaveBeenCalledWith({ threadId: "a", messageId: 4, index: 0 });
+  const next = { id: 4, text: "Next", attachments: [], error: null };
+  expect(await compose.listQueue("a")).toMatchObject([next]);
+  expect(await compose.compact("a", null)).toBeNull();
+  const from = { threadId: "a", checkoutPath: null };
+  expect(await compose.searchFiles("a", from)).toEqual([
+    { path: "a.ts", isDir: false },
+  ]);
+  expect(await compose.listMentionThreads("a")).toEqual([
+    { id: "s", title: null, taskNumber: null, role: "side" },
+    { id: "b", title: null, taskNumber: null, role: "project" },
+  ]);
+
+  const onQueue = vi.fn();
+  const onMissed = vi.fn();
+  compose.subscribeQueue("a", onQueue, onMissed);
+  emit("compose:a", { type: "options_changed" });
+  expect(onQueue).not.toHaveBeenCalled();
+  emit("compose:a", { type: "queue", messages: [{ id: 4, text: "Next" }] });
+  expect(onQueue.mock.calls[0][0]).toMatchObject([next]);
+  reconnect();
+  expect(onMissed).toHaveBeenCalledTimes(1);
+});
+
+it("sends a file in pieces that fit in a message", async () => {
+  const size = 1_200_000;
+  const bytes = Uint8Array.from({ length: size }, (_, i) => i % 251);
+  const pieces: { offset: number; data: string }[] = [];
+  const discard = vi.fn((_params: { id: string }) => ({}));
+  let started = 0;
+  const { transport } = createFakeTransport({
+    "compose.upload_start": () => ({ uploadId: `u${++started}` }),
+    "compose.upload_piece": ({ offset, data }) => {
+      pieces.push({ offset, data });
+      return {};
+    },
+    "compose.upload_finish": () => ({
+      attachment: {
+        id: "f",
+        kind: "image",
+        name: "photo.jpg",
+        mime: "image/jpeg",
+        size,
+      },
+    }),
+    "compose.upload_discard": discard,
+  });
+  const { compose } = createRemoteHost(transport, lists);
+  const file = {
+    name: "photo.jpg",
+    size,
+    read: async (start: number, end: number) => bytes.slice(start, end),
+  };
+  const progress: number[] = [];
+  const attached = await compose.attach(file, {
+    onProgress: (done) => progress.push(done),
+  });
+  expect(attached).toMatchObject({ id: "f", isRemote: true });
+  let sent = 0;
+  for (const { offset, data } of pieces) {
+    expect(offset).toBe(sent);
+    expect(data.length).toBeLessThan(MAX_MESSAGE_BYTES * 0.9);
+    const piece = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    expect(piece).toEqual(bytes.slice(offset, offset + piece.length));
+    sent += piece.length;
+  }
+  expect(sent).toBe(size);
+  expect(pieces.length).toBe(3);
+  expect(progress.at(-1)).toBe(1);
+  expect(discard).not.toHaveBeenCalled();
+
+  // Called off after the first piece.
+  pieces.length = 0;
+  const signal = { aborted: false };
+  const onProgress = () => {
+    signal.aborted = true;
+  };
+  await expect(compose.attach(file, { signal, onProgress })).rejects.toThrow();
+  expect(pieces.length).toBe(1);
+  expect(discard).toHaveBeenCalledWith({ id: "u2" });
 });
 
 // The transcript both apps share, over the phone's connection.

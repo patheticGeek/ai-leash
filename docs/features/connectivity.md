@@ -78,8 +78,13 @@ You choose that for each phone, under **Paired devices**:
 | **Read** | see the projects and threads in the nav panel (their titles, state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions that wait, with the command or file they're about, and answer those. It can also read every thread, as it goes on, with its tool calls and what they gave, and its sub-agents and side threads. Nothing else: it can't write in a thread, start a turn or change a setting |
 | **Read & write** | also send messages, start agents and tasks, see diffs and files, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
 
-The phone app has no screens yet for what **Read & write** adds, so for now the choice
-makes no difference on the phone.
+Of what **Read & write** adds, the phone app has
+[writing in a thread](./mobile.md#writing-in-a-thread) so far, `!command`
+included. It has no screens yet for the rest.
+
+What's picked or done on the phone shows in this window too: another model,
+effort or permission for a thread that's open here, its queue, and a thread that was
+cleared or compacted.
 
 **Send to phones** is about what a phone is told by itself. A thread it opens
 shows everything in it, also with **Questions and permission requests** off: only
@@ -113,6 +118,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 | `tls.rs` | the certificate |
 | `rpc.rs` | what a phone asks for and follows, and whether it may |
 | `transcript.rs` | a thread's messages and events as a phone gets them, a page at a time |
+| `compose.rs` | writing in a thread: messages, the queue, who answers, mentions, files from the phone |
 | `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |
 
@@ -151,6 +157,11 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   `Read` or `ReadWrite`). What needs more than the phone
   has is answered `not_allowed`, as is every request on an unencrypted
   connection. Requests and subscriptions end with the connection.
+- **Writing** goes through the queue the window uses (`thread/queue.rs`), with the agent
+  that's saved for the thread. What a phone picks is saved there first, and
+  `thread://picked` tells the window, which holds the pick of a thread it has open.
+  `thread://<id>/replaced` has it read a thread anew that a phone cleared or
+  compacted. Those run to their end even if the phone goes meanwhile.
 - **What a phone may do** is in the database with the phone (`access` in
   `paired_phones`), and in memory (`AccessByPhone`) from when it
   connects: it's checked for every request, subscription and event, on the

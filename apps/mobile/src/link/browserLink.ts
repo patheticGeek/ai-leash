@@ -49,18 +49,24 @@ const NONE: LinkState = {
 };
 
 export function createBrowserLink(): HostLink {
+  // As the script has it, and as the user made it since.
   let state = NONE;
+  let shown = NONE;
   let asked = 0;
   // Goes up on every connection: a closed one's timers do nothing.
   let attempt = 0;
   const listeners = new Set<() => void>();
   const messageListeners = new Set<Parameters<HostLink["onMessage"]>[0]>();
-  const demoRpc = createDemoRpc((message) => {
-    for (const listener of messageListeners) listener(DEMO.id, message);
-  });
+  const demoRpc = createDemoRpc(
+    (message) => {
+      for (const listener of messageListeners) listener(DEMO.id, message);
+    },
+    () => set({}),
+  );
 
   function set(changes: Partial<LinkState>) {
     state = { ...state, ...changes };
+    shown = { ...state, computers: state.computers.map(demoRpc.shown) };
     for (const listener of listeners) listener();
     demoRpc.update(demo());
   }
@@ -138,7 +144,7 @@ export function createBrowserLink(): HostLink {
   }
 
   return {
-    getState: () => state,
+    getState: () => shown,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

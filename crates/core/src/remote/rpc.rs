@@ -7,12 +7,13 @@
 //! protocol's shapes. The user says how much that is, for each phone
 //! (`Remote::access`), and can change it while the phone is connected.
 
-use super::hub::{follow, Following, ThreadEvent};
+use super::compose::{self, Uploads};
+use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::transcript;
 use crate::app_context::AppContext;
 use crate::db;
 use crate::state::{blocking, AppState};
-use ai_leash_protocol::remote::{AccessLevel, Agreed, HostMessage, RemoteAccess};
+use ai_leash_protocol::remote::{feature, AccessLevel, Agreed, HostMessage, RemoteAccess};
 use ai_leash_protocol::rpc::{
     feature_of, method, ErrorCode, Request, RpcError, SideThread, SubAgent, SubAgentState,
     ThreadTopicEvent, ThreadsGetParams, ThreadsGetResult, ThreadsHistoryParams,
@@ -36,7 +37,7 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 
 /// Requests under way, and topics followed, per connection. What HTTP/2 says
 /// to allow at least (RFC 9113, `SETTINGS_MAX_CONCURRENT_STREAMS`).
-const AT_ONCE: usize = 100;
+pub(super) const AT_ONCE: usize = 100;
 
 /// What a phone may do on this computer, least first: each includes those
 /// before it.
@@ -99,9 +100,9 @@ impl Caller {
     }
 }
 
-type Answer = Result<Value, RpcError>;
+pub(super) type Answer = Result<Value, RpcError>;
 
-fn error(code: ErrorCode, message: impl Into<String>) -> RpcError {
+pub(super) fn error(code: ErrorCode, message: impl Into<String>) -> RpcError {
     RpcError {
         code,
         message: message.into(),
@@ -113,10 +114,16 @@ fn error(code: ErrorCode, message: impl Into<String>) -> RpcError {
 fn route(
     ctx: &AppContext,
     caller: &Caller,
+    uploads: &Uploads,
     request: Request,
 ) -> Option<(Access, BoxFuture<'static, Answer>)> {
-    if !caller.agreed.has(feature_of(&request.method)) {
+    let feature = feature_of(&request.method);
+    if !caller.agreed.has(feature) {
         return None;
+    }
+    if feature == feature::COMPOSE {
+        let work = compose::route(ctx, uploads, &request.method, request.params)?;
+        return Some((Access::ReadWrite, work));
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
@@ -126,9 +133,6 @@ fn route(
         method::THREADS_HISTORY => (Access::Read, Box::pin(threads_history(ctx, params))),
         method::THREADS_STATUS => (Access::Read, Box::pin(threads_status(ctx, params))),
         method::THREADS_RELATED => (Access::Read, Box::pin(threads_related(ctx, params))),
-        // Until there is a method that needs as much, for the tests.
-        #[cfg(test)]
-        "threads.needs_write" => (Access::ReadWrite, Box::pin(async { write(()) })),
         _ => return None,
     })
 }
@@ -146,7 +150,7 @@ async fn threads_get(ctx: AppContext, caller: Caller, params: Value) -> Answer {
 }
 
 /// `work` on `thread_id`, if there is such a thread, off the async runtime.
-async fn with_thread<T: Send + 'static>(
+pub(super) async fn with_thread<T: Send + 'static>(
     ctx: AppContext,
     thread_id: String,
     work: impl FnOnce(&AppContext, String) -> T + Send + 'static,
@@ -222,11 +226,11 @@ fn sub_agent(agent: db::SubAgentSummary) -> SubAgent {
     }
 }
 
-fn read<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
+pub(super) fn read<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
     serde_json::from_value(params).map_err(|e| error(ErrorCode::InvalidParams, e.to_string()))
 }
 
-fn write(result: impl Serialize) -> Answer {
+pub(super) fn write(result: impl Serialize) -> Answer {
     serde_json::to_value(result).map_err(|e| error(ErrorCode::Failed, e.to_string()))
 }
 
@@ -261,8 +265,10 @@ pub struct Rpc {
     under_way: JoinSet<HostMessage>,
     /// By the name the phone gave each.
     topics: HashMap<String, Followed>,
-    /// What happens in every thread a phone follows, this one or another.
-    thread_events: broadcast::Receiver<ThreadEvent>,
+    /// What happens on every topic a phone follows, this one or another.
+    topic_events: broadcast::Receiver<TopicEvent>,
+    /// Files it's sending, which go with it.
+    uploads: Uploads,
 }
 
 struct Followed {
@@ -279,7 +285,8 @@ impl Rpc {
             caller,
             under_way: JoinSet::new(),
             topics: HashMap::new(),
-            thread_events: ctx.state.remote.hub.thread_events(),
+            topic_events: ctx.state.remote.hub.topic_events(),
+            uploads: Uploads::default(),
         }
     }
 
@@ -325,7 +332,7 @@ impl Rpc {
         } else if self.under_way.len() >= AT_ONCE {
             error(ErrorCode::Busy, "The phone asked for too much at once.")
         } else {
-            match route(&self.ctx, &self.caller, request) {
+            match route(&self.ctx, &self.caller, &self.uploads, request) {
                 None => error(
                     ErrorCode::UnknownMethod,
                     "AI Leash on the computer can't do that. Update it there.",
@@ -343,7 +350,7 @@ impl Rpc {
     }
 
     /// What the phone is told next: an answer that's ready, or what happened
-    /// in a thread it follows. A request that panicked has no answer, and the
+    /// on a topic it follows. A request that panicked has no answer, and the
     /// phone stops waiting by itself.
     pub async fn next(&mut self) -> Vec<HostMessage> {
         tokio::select! {
@@ -354,7 +361,7 @@ impl Rpc {
                 messages.extend(answered);
                 messages
             }
-            event = self.thread_events.recv() => match event {
+            event = self.topic_events.recv() => match event {
                 Ok(event) => self.events(Some(event)),
                 Err(_) => self.lagged(),
             },
@@ -362,37 +369,34 @@ impl Rpc {
     }
 
     /// `first` and all that waits after it, as this phone follows it.
-    fn events(&mut self, first: Option<ThreadEvent>) -> Vec<HostMessage> {
-        let mut events: Vec<ThreadEvent> = Vec::new();
-        let mut next = first.map_or_else(|| self.thread_events.try_recv(), Ok);
+    fn events(&mut self, first: Option<TopicEvent>) -> Vec<HostMessage> {
+        let mut events: Vec<TopicEvent> = Vec::new();
+        let mut next = first.map_or_else(|| self.topic_events.try_recv(), Ok);
         loop {
             match next {
-                Ok((id, event)) => {
-                    let is_joined = events.last_mut().is_some_and(|(last, so_far)| {
-                        *last == id && transcript::join(so_far, &event)
-                    });
+                Ok((topic, event)) => {
+                    let is_joined = events
+                        .last_mut()
+                        .is_some_and(|(last, so_far)| *last == topic && join(so_far, &event));
                     if !is_joined {
-                        events.push((id, event));
+                        events.push((topic, event));
                     }
                 }
                 Err(TryRecvError::Lagged(_)) => return self.lagged(),
                 Err(TryRecvError::Empty | TryRecvError::Closed) => break,
             }
-            next = self.thread_events.try_recv();
+            next = self.topic_events.try_recv();
         }
         let told = events
             .into_iter()
-            .filter_map(|(id, event)| self.on_topic(&id, event));
+            .filter_map(|(topic, event)| self.on_topic(&topic, event));
         told.collect()
     }
 
-    /// `event` as an event of the topic this phone follows `thread_id` by, if
-    /// it does. If it may no longer, that's what it's told.
-    fn on_topic(&mut self, thread_id: &str, event: ThreadTopicEvent) -> Option<HostMessage> {
-        let (name, followed) = self
-            .topics
-            .iter()
-            .find(|(_, f)| matches!(&f.topic, Topic::Thread(id) if id == thread_id))?;
+    /// `event` as an event of `topic` as this phone named it, if it follows it.
+    /// If it may no longer, that's what it's told.
+    fn on_topic(&mut self, topic: &Topic, event: TopicPayload) -> Option<HostMessage> {
+        let (name, followed) = self.topics.iter().find(|(_, f)| f.topic == *topic)?;
         let (name, needs) = (name.clone(), followed.needs);
         if let Err(error) = authorize(&self.ctx.state, &self.caller, needs) {
             self.topics.remove(&name);
@@ -437,9 +441,8 @@ impl Rpc {
     }
 
     fn follow(&mut self, name: String, topic: Topic, needs: Access) {
-        let Topic::Thread(id) = &topic;
         let followed = Followed {
-            _following: follow(&self.ctx.state, id),
+            _following: follow(&self.ctx.state, &topic),
             topic,
             needs,
         };
@@ -457,7 +460,9 @@ impl Rpc {
             return None;
         };
         let limited = thread.clone().limited_to(&self.caller.agreed);
-        self.on_topic(&thread.id, ThreadTopicEvent::Thread { thread: limited })
+        let topic = Topic::Thread(thread.id.clone());
+        let event = ThreadTopicEvent::Thread { thread: limited };
+        self.on_topic(&topic, TopicPayload::Thread(event))
     }
 
     /// The phone missed some events, there's no telling which: it starts over
@@ -468,10 +473,10 @@ impl Rpc {
         messages
     }
 
-    /// The same, of what happened in the threads.
+    /// The same, of what happened on the topics.
     fn lagged(&mut self) -> Vec<HostMessage> {
         // What's left of it is about topics that end here.
-        self.thread_events = self.ctx.state.remote.hub.thread_events();
+        self.topic_events = self.ctx.state.remote.hub.topic_events();
         let ended = self
             .topics
             .drain()
@@ -487,6 +492,16 @@ fn needed_for(topic: &Topic) -> Access {
     match topic {
         // Every phone is told these changes anyway.
         Topic::Thread(_) => Access::Read,
+        Topic::Compose(_) => Access::ReadWrite,
+    }
+}
+
+/// Puts `next` into `last`, on the same topic, if one event can say both.
+fn join(last: &mut TopicPayload, next: &TopicPayload) -> bool {
+    match (last, next) {
+        (TopicPayload::Thread(last), TopicPayload::Thread(next)) => transcript::join(last, next),
+        (TopicPayload::Compose(last), TopicPayload::Compose(next)) => compose::join(last, next),
+        _ => false,
     }
 }
 

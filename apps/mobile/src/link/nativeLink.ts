@@ -17,25 +17,37 @@ const call = (command: string, args?: Record<string, unknown>) =>
   invoke<void>(`plugin:host-link|${command}`, args);
 
 export function createNativeLink(): HostLink {
+  // As the plugin has it, and with what the user did in the demo.
   let state: LinkState | null = null;
+  let shown: LinkState | null = null;
   const listeners = new Set<() => void>();
   const messageListeners = new Set<Parameters<HostLink["onMessage"]>[0]>();
   const receive = (computerId: string, message: HostMessage) => {
     for (const listener of messageListeners) listener(computerId, message);
   };
   const findDemo = () => state?.computers.find((c) => c.isDemo);
-  const demoRpc = createDemoRpc((message) => {
-    const demo = findDemo();
-    if (demo) receive(demo.id, message);
-  });
+  const demoRpc = createDemoRpc(
+    (message) => {
+      const demo = findDemo();
+      if (demo) receive(demo.id, message);
+    },
+    () => show(),
+  );
+  function show() {
+    shown = state && {
+      ...state,
+      computers: state.computers.map((c) => (c.isDemo ? demoRpc.shown(c) : c)),
+    };
+    for (const listener of listeners) listener();
+    demoRpc.update(findDemo());
+  }
   const setState = (next: LinkState) => {
     state = {
       ...next,
       computers: next.computers.map(readRemoteState),
       adding: next.adding && readRemoteState(next.adding),
     };
-    for (const listener of listeners) listener();
-    demoRpc.update(findDemo());
+    show();
   };
 
   const listening: Promise<PluginListener[]> = Promise.all([
@@ -53,7 +65,7 @@ export function createNativeLink(): HostLink {
     .then(setState);
 
   return {
-    getState: () => state,
+    getState: () => shown,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

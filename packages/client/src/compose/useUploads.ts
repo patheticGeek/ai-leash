@@ -1,0 +1,83 @@
+import type { ComposeApi, FileSource } from "@ai-leash/core/host";
+import type { Attachment } from "@ai-leash/core/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export interface Upload {
+  key: string;
+  name: string;
+  /** From 0 to 1. */
+  progress: number;
+}
+
+/** Files on their way to the host. One that's there goes to `onAttached`, and
+ * one that didn't get there to `onError`. Whatever is still under way when the
+ * component goes is called off. */
+export function useUploads(
+  compose: ComposeApi,
+  {
+    onAttached,
+    onError,
+  }: {
+    onAttached: (attachment: Attachment) => void;
+    onError: (message: string) => void;
+  },
+) {
+  const [uploads, setUploads] = useState<readonly Upload[]>([]);
+  const running = useRef(new Map<string, AbortController>());
+  const callbacks = useRef({ onAttached, onError });
+  useEffect(() => {
+    callbacks.current = { onAttached, onError };
+  });
+  useEffect(() => {
+    const all = running.current;
+    return () => {
+      for (const controller of all.values()) controller.abort();
+      all.clear();
+    };
+  }, []);
+
+  const attach = useCallback(
+    (files: readonly FileSource[]) => {
+      for (const file of files) {
+        const key = Math.random().toString(36).slice(2);
+        const controller = new AbortController();
+        running.current.set(key, controller);
+        const { signal } = controller;
+        setUploads((all) => [...all, { key, name: file.name, progress: 0 }]);
+        const onProgress = (progress: number) =>
+          setUploads((all) =>
+            all.map((u) => (u.key === key ? { ...u, progress } : u)),
+          );
+        const end = () => {
+          running.current.delete(key);
+          setUploads((all) => all.filter((u) => u.key !== key));
+        };
+        compose.attach(file, { signal, onProgress }).then(
+          (attachment) => {
+            if (signal.aborted) {
+              compose.discardAttachment(attachment.id).catch(() => {});
+              return;
+            }
+            end();
+            callbacks.current.onAttached(attachment);
+          },
+          (e: unknown) => {
+            if (signal.aborted) return;
+            end();
+            const why = e instanceof Error ? e.message : String(e);
+            callbacks.current.onError(`Couldn't attach ${file.name}: ${why}`);
+          },
+        );
+      }
+    },
+    [compose],
+  );
+
+  const cancel = useCallback((key: string) => {
+    running.current.get(key)?.abort();
+    running.current.delete(key);
+    setUploads((all) => all.filter((u) => u.key !== key));
+  }, []);
+
+  return { uploads, attach, cancel };
+}

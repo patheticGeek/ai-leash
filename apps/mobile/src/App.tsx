@@ -17,6 +17,7 @@ import {
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
+import { forgetDrafts } from "./drafts";
 import type { ThreadHosts } from "./host/threadHosts";
 import type {
   ComputerLink,
@@ -330,7 +331,7 @@ function Threads({
         showToast({ body: "Boards can't be opened on the phone yet." })
       }
       onOpenThread={(threadId) =>
-        openScreen({ threadId, parentId: null, isToolsOpen: false })
+        openScreen({ threadId, parentId: null, sheet: null })
       }
       onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}
@@ -367,6 +368,7 @@ function Settings({
         // Without a computer there are no settings to come back to.
         if (state.computers.length === 1) goBack();
         link.removeComputer(id);
+        forgetDrafts(id);
       }}
       access={state.access}
       onAllow={link.openSystemSetting}

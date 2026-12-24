@@ -1,7 +1,16 @@
-import type { HostApi } from "@ai-leash/core/host";
+import type {
+  AttachOptions,
+  FileSource,
+  HostApi,
+  MentionThread,
+  OutgoingMessage,
+} from "@ai-leash/core/host";
 import {
+  type MentionedThread,
   type RemoteProject,
   type RemoteThread,
+  readAttachments,
+  readQueue,
   readRateLimit,
   readThreadEvent,
   readTranscript,
@@ -10,6 +19,10 @@ import {
 import { THREAD_EVENT_TYPES } from "@ai-leash/core/transcript";
 import type { ProjectSummary, ThreadSummary } from "@ai-leash/core/types";
 import type { RemoteTransport } from "./remoteTransport";
+
+/** What a piece of a file holds: in base64, with what's around it, well under
+ * `MAX_MESSAGE_BYTES`. */
+const PIECE_BYTES = 512 * 1024;
 
 /** What a computer says of its threads by itself, whether asked or not. */
 export interface RemoteLists {
@@ -22,6 +35,15 @@ export function createRemoteHost(
   transport: RemoteTransport,
   getLists: () => RemoteLists,
 ): HostApi {
+  // The computer knows whether a turn runs, and who answers.
+  const send = async ({ threadId, text, attachments }: OutgoingMessage) => {
+    await transport.request("compose.send", {
+      threadId,
+      text,
+      ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+    });
+  };
+  let lastUpload: Promise<unknown> = Promise.resolve();
   return {
     threads: {
       list: async () => getLists().threads.map(threadSummary),
@@ -71,8 +93,160 @@ export function createRemoteHost(
           () => onMissed?.(),
         ),
     },
+    compose: {
+      send,
+      queue: send,
+      stop: async (threadId) => {
+        await transport.request("compose.stop", { threadId });
+      },
+      retry: async (threadId) => {
+        await transport.request("compose.retry", { threadId });
+      },
+      runCommand: async (threadId, command) => {
+        await transport.request("compose.run_command", { threadId, command });
+      },
+      clear: async (threadId) => {
+        await transport.request("compose.clear", { threadId });
+      },
+      compact: async (threadId) => {
+        await transport.request("compose.compact", { threadId });
+        return null;
+      },
+
+      listQueue: async (threadId) => {
+        const { messages } = await transport.request("compose.queue", {
+          threadId,
+        });
+        return readQueue(messages);
+      },
+      editQueued: async ({ threadId, id: messageId }, text) => {
+        await transport.request("compose.queue_edit", {
+          threadId,
+          messageId,
+          text,
+        });
+      },
+      removeQueued: async ({ threadId, id: messageId }) => {
+        await transport.request("compose.queue_remove", {
+          threadId,
+          messageId,
+        });
+      },
+      moveQueued: async ({ threadId, id: messageId }, index) => {
+        await transport.request("compose.queue_move", {
+          threadId,
+          messageId,
+          index,
+        });
+      },
+      sendQueuedNow: async ({ threadId, id: messageId }) => {
+        await transport.request("compose.queue_send_now", {
+          threadId,
+          messageId,
+        });
+      },
+      subscribeQueue: (threadId, onQueue, onMissed) =>
+        transport.subscribe(
+          `compose:${threadId}`,
+          (event) => {
+            if (event.type === "queue") onQueue(readQueue(event.messages));
+          },
+          () => onMissed?.(),
+        ),
+
+      searchFiles: async (query, { threadId }) => {
+        if (!threadId) return [];
+        const { files } = await transport.request("compose.files", {
+          threadId,
+          query,
+        });
+        return files.map(({ path, isDir = false }) => ({ path, isDir }));
+      },
+      listMentionThreads: async (threadId) => {
+        const { threads } = await transport.request("compose.threads", {
+          threadId,
+        });
+        return threads.map(mentionThread);
+      },
+
+      // One file after the other too.
+      attach: (file, options) => {
+        const attached = lastUpload.then(() =>
+          upload(transport, file, options),
+        );
+        lastUpload = attached.catch(() => {});
+        return attached;
+      },
+      discardAttachment: async (id) => {
+        await transport.request("compose.upload_discard", { id });
+      },
+    },
   };
 }
+
+/** One piece after the other: the next one waits until the computer has the
+ * last, so a slow network never has more than one under way. */
+async function upload(
+  transport: RemoteTransport,
+  { name, size, read }: FileSource,
+  { signal, onProgress }: AttachOptions = {},
+) {
+  const check = () => {
+    if (signal?.aborted) throw new Error("It was called off.");
+  };
+  check();
+  const { uploadId } = await transport.request("compose.upload_start", {
+    name,
+    size,
+  });
+  try {
+    for (let offset = 0; offset < size; offset += PIECE_BYTES) {
+      check();
+      const end = Math.min(offset + PIECE_BYTES, size);
+      const data = base64(await read(offset, end));
+      await transport.request("compose.upload_piece", {
+        uploadId,
+        offset,
+        data,
+      });
+      onProgress?.(end / size);
+    }
+    check();
+    const { attachment } = await transport.request("compose.upload_finish", {
+      uploadId,
+    });
+    return readAttachments([attachment])[0];
+  } catch (e) {
+    // Gone by itself if the connection is.
+    transport
+      .request("compose.upload_discard", { id: uploadId })
+      .catch(() => {});
+    throw e;
+  }
+}
+
+/** In parts: a call takes only so many arguments. */
+function base64(bytes: Uint8Array): string {
+  const PART = 0x8000;
+  let text = "";
+  for (let i = 0; i < bytes.length; i += PART) {
+    text += String.fromCharCode(...bytes.subarray(i, i + PART));
+  }
+  return btoa(text);
+}
+
+const mentionThread = ({
+  id,
+  title,
+  taskNumber,
+  isBoard,
+  isSide,
+}: MentionedThread): MentionThread => ({
+  id,
+  title: title ?? null,
+  taskNumber: taskNumber ?? null,
+  role: isBoard ? "project" : isSide ? "side" : null,
+});
 
 // What a phone isn't told is left as for a thread that has none.
 const threadSummary = (thread: RemoteThread): ThreadSummary => ({
