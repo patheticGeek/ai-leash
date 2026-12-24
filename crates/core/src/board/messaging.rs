@@ -175,7 +175,8 @@ fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
     Ok(row)
 }
 
-fn backend_id(state: &AppState, row: &ThreadSummary) -> String {
+/// The registry id of the agent `row`'s thread is on.
+pub(crate) fn backend_id(state: &AppState, row: &ThreadSummary) -> String {
     row.backend
         .clone()
         .unwrap_or_else(|| state.backends.lock().unwrap().default_backend_id.clone())

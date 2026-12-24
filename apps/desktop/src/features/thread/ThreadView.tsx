@@ -140,6 +140,7 @@ export default function ThreadView({
     rateLimit,
     autoResumeArmed,
     armAutoResume,
+    resumeRateLimitNow,
     dismissRateLimit,
     turnEndedAt,
   } = useThreadStream(threadId);
@@ -417,6 +418,7 @@ export default function ThreadView({
             rateLimit,
             autoResumeArmed: autoResumeArmed,
             onArmAutoResume: armAutoResume,
+            onAlreadyReset: resumeRateLimitNow,
             onDismiss: dismissRateLimit,
           }}
           compact={compact}

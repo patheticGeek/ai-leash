@@ -14,6 +14,8 @@ interface RateLimitBannerProps {
   rateLimit: RateLimit;
   autoResumeArmed: boolean;
   onArmAutoResume: () => void;
+  /** The limit reset before `resetAt` (the user had it lifted): resume now. */
+  onAlreadyReset: () => void;
   onDismiss: () => void;
 }
 
@@ -37,6 +39,7 @@ export default function RateLimitBanner({
   rateLimit,
   autoResumeArmed,
   onArmAutoResume,
+  onAlreadyReset,
   onDismiss,
 }: RateLimitBannerProps) {
   const { now: hostNow } = useUiHost();
@@ -59,6 +62,16 @@ export default function RateLimitBanner({
   const name = "Usage limit";
   const said = rateLimit.message.trim().replace(/[.\s]+$/, "");
 
+  const alreadyResetButton = !alreadyReset && (
+    <Button
+      variant="ghost"
+      size="sm"
+      label="Already reset"
+      tooltip="The limit was reset early: resume now, here and in other threads waiting on it"
+      onClick={onAlreadyReset}
+    />
+  );
+
   if (autoResumeArmed) {
     return (
       <Banner
@@ -75,12 +88,15 @@ export default function RateLimitBanner({
             : `Resets at ${resetsAt}. This turn picks up automatically then.`
         }
         endContent={
-          <Button
-            variant="ghost"
-            size="sm"
-            label="Don't resume"
-            onClick={onDismiss}
-          />
+          <HStack gap={1}>
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Don't resume"
+              onClick={onDismiss}
+            />
+            {alreadyResetButton}
+          </HStack>
         }
       />
     );
@@ -100,6 +116,7 @@ export default function RateLimitBanner({
       endContent={
         <HStack gap={1}>
           <Button variant="ghost" size="sm" label="No" onClick={onDismiss} />
+          {alreadyResetButton}
           <Button
             variant="primary"
             size="sm"

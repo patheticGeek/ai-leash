@@ -247,6 +247,7 @@ pub fn run() {
             commands::acp::get_rate_limit_resume,
             commands::acp::set_acp_debug_capture,
             commands::acp::arm_rate_limit_resume,
+            commands::acp::resume_rate_limit_now,
             commands::acp::dismiss_rate_limit_resume,
             commands::acp::clear_rate_limit,
             commands::acp::get_acp_session_options,

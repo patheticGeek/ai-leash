@@ -472,6 +472,49 @@ fn arm_pending(ctx: &AppContext, thread_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The user says the limit has already reset, before its time (they had it
+/// lifted, say): resumes `thread_id`'s turn now. A limit belongs to the
+/// agent's login, so every other thread waiting on the same agent's is over
+/// too, and does what it would at its reset time: an armed one resumes, one
+/// that still asks offers to continue now, and one the user declined stays
+/// as it is. With no live connection a resume stays armed and due, and goes
+/// out once there is one (`try_fire`). If the limit still holds, the prompts
+/// fail on it and it's recorded afresh.
+pub fn resume_rate_limit_now(ctx: &AppContext, thread_id: String) -> Result<(), String> {
+    let state = &ctx.state;
+    let now = now_ms();
+    let reset_at = now - GRACE_MS;
+    if !db::reset_rate_limit_early(&state.db, &thread_id, reset_at) {
+        return Err("No usage limit is pending.".into());
+    }
+    db::set_rate_limit_choice(&state.db, &thread_id, true);
+    let agent = agent_of(state, &thread_id);
+    let mut lifted = vec![thread_id];
+    if agent.is_some() {
+        for other in db::waiting_rate_limit_threads(&state.db, now) {
+            if agent_of(state, &other) == agent {
+                db::reset_rate_limit_early(&state.db, &other, reset_at);
+                lifted.push(other);
+            }
+        }
+    }
+    for id in &lifted {
+        cancel_timer(state, id);
+        publish(ctx, id);
+        try_fire(ctx, id);
+    }
+    Ok(())
+}
+
+/// The registry id of the agent `thread_id` runs on, so whose limit it hit.
+fn agent_of(state: &AppState, thread_id: &str) -> Option<String> {
+    if db::is_sub_agent(&state.db, thread_id) {
+        return crate::tools::sub_agent_tools::sub_agent_backend_id(&state.db, thread_id);
+    }
+    let row = db::get_thread(&state.db, thread_id)?;
+    Some(crate::board::messaging::backend_id(state, &row))
+}
+
 pub fn dismiss_rate_limit_resume(ctx: &AppContext, thread_id: String) {
     dismiss(ctx, &thread_id);
 }
@@ -699,6 +742,105 @@ mod tests {
         db::set_rate_limit_choice(&db, "conv", true);
         assert!(detect(&db, "conv").unwrap().armed);
         assert_eq!(db::armed_rate_limit_threads(&db), vec!["conv"]);
+    }
+
+    /// A connected ACP session for `thread_id`, and what it's sent.
+    fn connect(
+        state: &AppState,
+        thread_id: &str,
+    ) -> tokio::sync::mpsc::UnboundedReceiver<AcpCommand> {
+        let (sender, sent) = tokio::sync::mpsc::unbounded_channel();
+        let native = state.backends.lock().unwrap().default_native();
+        state.acp_sessions.lock().unwrap().insert(
+            thread_id.into(),
+            crate::state::AcpSession {
+                launch_command: String::new(),
+                sender,
+                current_prompt_cancel: Default::default(),
+                native,
+                connection: 1,
+                ready: true,
+                model_options: None,
+                effort_options: None,
+                mode_options: None,
+                available_commands: None,
+                images: false,
+                seeded: false,
+            },
+        );
+        sent
+    }
+
+    #[test]
+    fn an_early_reset_resumes_every_thread_waiting_on_that_agent() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        let db = &state.db;
+        let far = now_ms() + 3_600_000;
+        // (thread, its agent, the user's answer to its banner)
+        let threads = [
+            ("pressed", "claude", None),
+            ("armed", "claude", Some(true)),
+            ("asking", "claude", None),
+            ("declined", "claude", Some(false)),
+            ("other-agent", "copilot", Some(true)),
+        ];
+        let mut sessions = Vec::new();
+        for (id, agent, answer) in threads {
+            db::set_thread_backend(db, id, "/proj", agent, None, None, None);
+            db::set_pending_rate_limit(db, id, far, "limit");
+            if let Some(armed) = answer {
+                db::set_rate_limit_choice(db, id, armed);
+            }
+            sessions.push((id, connect(state, id)));
+        }
+        // A sub-agent has no connection between runs: its limit just reads
+        // as over.
+        db::record_sub_agent_started(db, "sub", "pressed", "do it", "", None);
+        db::save_sub_agent_runtime(
+            db,
+            "sub",
+            r#"{"backendId":"claude","model":null,"effort":null,"mode":null,"permissionLevel":"ask-first"}"#,
+        );
+        db::set_pending_rate_limit(db, "sub", far, "limit");
+
+        resume_rate_limit_now(&t.ctx, "pressed".into()).unwrap();
+
+        // The very message the reset itself would have sent.
+        for (id, sent) in &mut sessions {
+            let prompt = match sent.try_recv() {
+                Ok(AcpCommand::Prompt(text, ..)) => Some(text),
+                _ => None,
+            };
+            let resumes = matches!(*id, "pressed" | "armed");
+            let expected = resumes.then(|| resume_prompt(ResumeKind::Thread).to_string());
+            assert_eq!(prompt, expected, "{id}");
+        }
+        let reset_at = |id: &str| db::get_pending_rate_limit(db, id).map(|p| p.reset_at_ms);
+        assert_eq!(reset_at("pressed"), None);
+        assert_eq!(reset_at("armed"), None);
+        assert!(reset_at("asking").unwrap() < now_ms());
+        assert!(!detect(db, "asking").unwrap().armed);
+        assert!(reset_at("sub").unwrap() < now_ms());
+        assert_eq!(reset_at("declined"), Some(far));
+        assert_eq!(reset_at("other-agent"), Some(far));
+
+        assert!(resume_rate_limit_now(&t.ctx, "pressed".into()).is_err());
+    }
+
+    #[test]
+    fn an_early_reset_waits_for_a_connection() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        db::set_thread_backend(&state.db, "conv", "/proj", "claude", None, None, None);
+        db::set_pending_rate_limit(&state.db, "conv", now_ms() + 3_600_000, "limit");
+        resume_rate_limit_now(&t.ctx, "conv".into()).unwrap();
+        assert!(detect(&state.db, "conv").unwrap().armed);
+
+        let mut sent = connect(state, "conv");
+        try_fire(&t.ctx, "conv");
+        assert!(matches!(sent.try_recv(), Ok(AcpCommand::Prompt(..))));
+        assert!(detect(&state.db, "conv").is_none());
     }
 
     #[test]

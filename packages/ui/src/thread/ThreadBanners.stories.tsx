@@ -18,6 +18,7 @@ const meta = {
     rateLimit: null,
     autoResumeArmed: false,
     onArmAutoResume: fn(),
+    onAlreadyReset: fn(),
     onDismissRateLimit: fn(),
     helpOpen: false,
     commands: [],
@@ -77,6 +78,25 @@ export const RateLimited: Story = {
       canvas.getByRole("button", { name: "Yes, resume automatically" }),
     );
     await expect(args.onArmAutoResume).toHaveBeenCalled();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Already reset" }),
+    );
+    await expect(args.onAlreadyReset).toHaveBeenCalled();
+  },
+};
+
+// Past its time there's nothing to say early: only "Yes, continue".
+export const RateLimitReset: Story = {
+  args: {
+    rateLimit: { message: "", resetAt: NOW - 60_000 },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Yes, continue" }),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "Already reset" }),
+    ).toBeNull();
   },
 };
 
@@ -86,7 +106,11 @@ export const ResumingAutomatically: Story = {
     rateLimit: { message: "", resetAt: NOW + 3_600_000 },
     autoResumeArmed: true,
   },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Already reset" }),
+    );
+    await expect(args.onAlreadyReset).toHaveBeenCalled();
     time = NOW + 3_540_000;
     await waitFor(
       () => expect(canvas.getByText(/resuming in 1:00/)).toBeVisible(),

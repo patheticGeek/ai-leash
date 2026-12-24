@@ -54,6 +54,29 @@ pub fn set_rate_limit_choice(db: &Db, thread_id: &str, armed: bool) {
     );
 }
 
+/// The limit reset at `reset_at_ms` after all; the user's answer stays.
+/// `false` when none is pending.
+pub fn reset_rate_limit_early(db: &Db, thread_id: &str, reset_at_ms: i64) -> bool {
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "UPDATE rate_limits SET reset_at_ms = ?2 WHERE thread_id = ?1",
+        params![thread_id, reset_at_ms],
+    )
+    .is_ok_and(|rows| rows > 0)
+}
+
+/// The threads whose limit resets after `now_ms`, but for those the user
+/// declined to resume.
+pub fn waiting_rate_limit_threads(db: &Db, now_ms: i64) -> Vec<String> {
+    let conn = db.0.lock().unwrap();
+    conn.prepare(
+        "SELECT thread_id FROM rate_limits
+         WHERE reset_at_ms > ?1 AND armed IS NOT 0 ORDER BY thread_id",
+    )
+    .and_then(|mut stmt| stmt.query_map(params![now_ms], |row| row.get(0))?.collect())
+    .unwrap_or_default()
+}
+
 /// The limit is over: a new message went out or a turn completed.
 pub fn clear_pending_rate_limit(db: &Db, thread_id: &str) {
     let conn = db.0.lock().unwrap();
