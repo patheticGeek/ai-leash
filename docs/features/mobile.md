@@ -1,75 +1,211 @@
 # AI Leash on your phone
 
 An Android app that tells you when an agent needs you and lets you answer from
-the phone. It's a remote for the AI Leash on your computer: agents, projects
-and history stay there.
+the phone. It's a remote for the AI Leash on your computer, or on several:
+agents, projects and history stay there.
 
-**It's an early build.** The desktop app can't be connected to yet, so for now
-the phone app only works with its built-in demo. It isn't released; build it
-from `apps/mobile`.
+**It's an early build.** It isn't released; build it from `apps/mobile`.
+
+## Connecting
+
+On the computer, turn on **Allow connections from other devices** and **Let
+other devices find this computer** in **Settings > Connectivity**. On the phone,
+tap the computer under **Found on your network**. The phone waits, and once you
+press **Allow** on the computer it's connected.
+
+If the computer isn't listed, enter the address it shows, port included. That's
+also how to connect over Tailscale, which the list doesn't reach. Android 17
+asks before the app may look around the network.
+
+The list leaves out computers the phone already has: those are under its name at
+the top (see below).
+
+The computer only asks the first time, and again if you removed the phone there.
+If nobody answers within 2 minutes, or
+you press **Deny**, the phone says so and you can try again. If the computer's
+address changes, the phone doesn't follow it by itself: add it again at the
+new address, which replaces the old one. [Connectivity](./connectivity.md) has the
+computer's side.
+
+## Updating
+
+The app and AI Leash on your computer don't have to be the same version. An
+older one leaves out what it doesn't know. If an agent asks something your
+phone's app is too old to show, the thread says **Answer on your computer**.
+
+If they're too far apart to work together, the phone says **Update AI Leash on
+your phone** or **on your computer**, and stops trying to connect. Once you've
+updated, open the app: it tries again by itself.
+
+## Several computers
+
+The phone stays connected to every computer you add, and shows the threads of
+one. Its name at the top opens the list: a tick on the one you're looking at,
+how each connection is, and how many of its threads wait for you. Tap one to
+switch, or **Add a computer** for another. An installed and a development build
+on the same computer count as two.
+
+Notifications come from all of them and say which computer they're from.
+Tapping one opens the app on that computer.
+
+**Settings > Computers** has each computer's switch for the
+[distraction killer](#distraction-killer), and **Remove**. That's only on the phone: to have the computer ask again, also remove
+the phone in its **Settings > Connectivity**.
 
 ## What it does
 
-- **Connects to your computer** over the same network or Tailscale. You enter
-  its address and port, and a pairing code the first time. Nothing goes
-  through a server of ours. When the connection drops, it reconnects by
-  itself, waiting a little longer each time.
-- **Lists your threads**: which ones wait for you, run, finished or failed.
+- **Connects to your computers** over the same network or Tailscale. Nothing
+  goes through a server of ours. When the connection drops, it reconnects by
+  itself: after a few seconds, then waiting twice as long each time, up to an
+  hour. Opening the app or joining a network makes it try at once.
+- **Lists your threads** as the computer's nav panel does (see
+  [below](#the-list)), and how each one is: it waits for you, runs, finished,
+  failed or reached its usage limit. A thread also counts as running while a
+  sub-agent or background terminal of its does, though its own turn is over.
+  **Idle** is one that hasn't run since AI Leash was
+  started on the computer, or that you stopped.
   Reading a thread on the phone isn't possible yet.
-- **Notifies you** when an agent finishes, asks for permission or asks a
-  question. The three kinds can be silenced separately in Android's settings.
-- **Stays connected in the background.** While it does, Android shows a
-  notification with the state of the connection and a **Disconnect** button.
+- **Notifies you** when an agent finishes, fails (with what went wrong), reaches
+  its usage limit (with when that resets), or asks for permission or asks a
+  question. Android's settings can silence each of these four kinds. To not have
+  one sent at all, use **Send to phones** in the computer's **Settings >
+  Connectivity**.
+- **Stays connected in the background.** While it does, Android shows one silent
+  notification: "Connected to 2 computers", or "Disconnected" with the time of
+  the next try if that's a while off. It stays the same notification however
+  long your computers are off. Its **Disconnect** button (**Stop trying** when
+  none is connected) ends it all until you open the app again.
+
+## The list
+
+It has the sections, order and names of the computer's
+[nav panel](./project-board.md#in-the-nav-panel). The filter button beside
+**Projects** has the same choices:
+
+- **Grouped by project**: one line per thread under its project, the latest
+  first. Tap a project to fold it. Threads without a project are above, under
+  **Threads**. A project's own thread is its **Board** row, once it's in use.
+- **Flat list**: the projects, then every thread under **Threads**. A second
+  line says how the thread is and which project it's from, and counts what runs
+  under it: a robot for sub-agents, a terminal for background terminals.
+- **Task threads**: mixed in, at the top, or hidden.
+
+The projects have the nav panel's names and order: the five you opened last are
+listed, the rest under **More projects**. What you choose and fold is kept on
+the phone, for all your computers, and doesn't change the computer's nav panel.
 
 ## Distraction killer
 
-With **Settings > Distraction killer** on, a permission request or a question
-takes over the whole screen until you answer it or press **Not now**, which
-leaves it waiting. It needs two permissions from Android, which the settings
-ask for:
+The distraction killer has permission requests and questions take over the whole
+screen until you answer them or press **Not now**, which leaves them waiting. If
+several wait, you go through them one by one, and each says which computer it's
+from. Each computer under **Settings > Computers** has its own **Distraction
+killer** switch, at first off; the others only notify you.
 
-- **Over the lock screen** turns the screen on when the phone is locked.
-  Anyone holding the phone can then answer without unlocking it.
-- **Over other apps** opens it over the app you're using. Without it, you get
-  a notification there instead.
+**Pause distraction killer** in the ongoing notification stops it for all of them
+at once, and **Resume distraction killer** brings it back. You're still notified
+meanwhile, and what waits by then doesn't take over any more. The button is there
+once a computer uses the distraction killer. The **Distraction killer** switch at
+the top of the settings is the same thing. Neither changes the computers' own
+switches, but turning one of those on also ends the pause.
+
+Android has to allow it first. When you turn it on and something is missing,
+**Full-screen permission needed** asks for it: **Allow** opens Android's page, one
+after another if both are missing, and the distraction killer goes on once you
+come back with them allowed. **Cancel** leaves it off. Resuming from the
+notification opens the app for this. The two permissions are:
+
+- **Full-screen notifications** (Android 14 and later) turns the screen on when
+  the phone is locked. Anyone holding the phone can then answer without
+  unlocking it.
+- **Display over other apps** opens it over the app you're using.
+
+If you take one back later, the distraction killer stays on and does what Android
+still allows: elsewhere you get a notification. The settings then say so.
 
 ## The demo
 
 **Try the demo** on the first screen connects to a made-up computer. The
 buttons at the end of the settings have it ask for permission, ask a question,
-finish a turn or lose the connection. They act after 8 seconds, so you can
+finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
 lock the phone or open another app first.
 
 ## How it works
 
 A foreground service (`LinkService`, in the app's own `host-link` Tauri plugin)
-holds the connection, so it doesn't depend on a screen being open. The
-messages are JSON over one WebSocket, typed in `packages/core/src/remote/`:
+holds the connections (`Links`, a `Link` per computer), so they don't depend on
+a screen being open. The messages are JSON over a WebSocket, typed in `packages/core/src/remote/`:
 
 | From | Message | What it's for |
 |---|---|---|
-| phone | `hello` | opens: protocol version, the phone, its token or a pairing code |
-| computer | `welcome` | accepted; hands out the token after pairing |
-| computer | `refused` | not paired, wrong code, or versions too far apart; the phone waits for the user to connect again |
-| computer | `snapshot` | every thread and waiting prompt, after each connect |
+| phone | `hello` | opens: the versions and features it knows, the phone, its token; `pair` when its user just picked this computer |
+| computer | `pair_pending` | a new phone: the computer's user is being asked |
+| computer | `welcome` | accepted, with the versions and features the computer knows; hands out the token when the user just allowed the phone |
+| computer | `refused` | declined, nobody answered, asked too often, not paired, or one of the apps is too old (`phone_too_old`, `desktop_too_old`); the phone waits for its user |
+| computer | `snapshot` | every project, thread and waiting prompt, after each connect and when prompts are switched on or off |
+| computer | `projects` | another set of projects, or one was opened |
 | computer | `thread`, `thread_removed` | a thread changed |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
-| computer | `turn_finished` | what the desktop would notify about |
+| computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 | both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
 
-### What the desktop has to provide
+**With a computer off**, the phone waits with no connection open and nothing
+kept awake. `Backoff.kt` has the times (4 seconds, doubling up to an hour, each up to
+20% shorter), and `RetryClock.kt` an inexact alarm for the next try, which also comes
+in Doze, though Android may let it come late. The service stays up meanwhile: it costs
+nothing while the phone sleeps, and Android wouldn't let an alarm start it
+again from the background. An app opened or a network joined starts the times over.
 
-- **A WebSocket server** at `ws://<address>/remote`, off until the user turns
-  it on, that speaks the messages above from the events it already has
-  (`permission://request`, `elicitation://request` and their `resolved`, the
-  thread list, the turn ends that `notifications.rs` picks out).
-- **Pairing**: a code shown on the computer that a phone trades for a token of
-  its own, and a list of paired phones to revoke.
-- **Pings** of its own on an idle connection. A sleeping phone stops its
-  timers but wakes for what arrives, so the computer has to be the one to
-  notice a dead connection quickly.
+**Versions.** Both apps say in `hello` and `welcome` which versions of these
+messages they speak (`protocol`, the newest, and `minProtocol`), their app's
+version, and the optional parts they know (`features`):
+
+| Feature | What it covers |
+|---|---|
+| `projects` | the projects and their boards' threads |
+| `thread_counts` | sub-agents and background terminals under a thread |
+| `send_to_phones` | `waitingFor`, for a thread whose prompts are kept from phones |
+
+They use the highest version both speak, and the computer sends only the parts
+the phone listed. The distraction killer isn't one of them: it's all on the phone.
+Each side ignores fields and messages it doesn't know. The rules for changing
+a message:
+
+- Only add. A field is never renamed, removed or retyped, and never means
+  something else later.
+- A new field is optional and has a default. A new value, such as a thread
+  state, has something that older apps show instead.
+- What the other side has to act on goes behind a feature.
+- The version number goes up only for a change that breaks older apps, and the two
+  versions before it keep working.
+
+`crates/protocol/AGENTS.md` has them in full, with the example messages that
+the tests of both apps read.
+
+The rules of the list are the nav panel's own code (`navLists` and
+`threadWork` in `packages/core/src/workspace/`), run on the phone.
+
+The computer leaves out what its user switched off. A thread whose prompts are
+kept from the phone has `waitingFor`, so the list can still say it waits. The
+computer's side is in [Connectivity](./connectivity.md).
+
+**Found on your network** is Android's own service discovery (`Discovery.kt`)
+looking for `_ai-leash._tcp`, only while that screen is open. It's a list to
+pick from: the phone never connects, or sends its token, to a computer because
+of its name. Computers it already has are left out by the id they announce, not
+by name or address.
+
+Each computer has its own token on the phone, and hears its own id of the phone
+(`DeviceId.kt`), made from a random secret that never leaves it. A computer that
+still knows that id lets the phone in without asking. A computer also has an id that
+stays the same (`RemoteHost.id`), so adding one the phone already has at another
+address moves it instead of listing it twice.
+
+### Not done yet
+
 - **Encryption on a plain local network.** Tailscale encrypts; Wi-Fi traffic
   between two devices may not be, and the messages carry commands and the
-  token. A self-signed certificate whose fingerprint comes with the pairing
-  code would do. Until then the app allows unencrypted connections.
+  token. A self-signed certificate that the phone remembers from when it was
+  allowed would do. Until then the app allows unencrypted connections.
+- **Reading a thread** on the phone (`subscribe_thread`).

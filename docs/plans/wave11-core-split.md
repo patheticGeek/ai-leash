@@ -156,7 +156,7 @@ crates/
                            board, mcp_bridge, git, pty, actions, context, state, …
                            No tauri dependency
 apps/desktop/src-tauri/    the shell: windows, notifications, updates, the
-                           #[tauri::command] wrappers, and later the remote server
+                           #[tauri::command] wrappers
 ```
 
 `apps/mobile/src-tauri/` and its `plugins/host-link` are members too, so they share the lockfile, the profiles and one version of Tauri (2.13, which the phone app needs). They depend on neither crate: their Rust only opens windows and registers the plugin, and the phone's side of the protocol is Kotlin and TypeScript.
@@ -202,4 +202,4 @@ apps/desktop/src-tauri/    the shell: windows, notifications, updates, the
 
 ## Not in this wave
 
-The remote server, pairing and auth, and the mobile app.
+The remote server, pairing and auth, and the mobile app. They came after it: the server is `crates/core/src/remote/`, and its messages are `crates/protocol/src/remote.rs`.

@@ -1,0 +1,92 @@
+[
+  {
+    "type": "welcome",
+    "protocol": 3,
+    "minProtocol": 1,
+    "features": [
+      "projects",
+      "thread_counts",
+      "send_to_phones",
+      "mind_reading"
+    ],
+    "host": {
+      "id": "h1",
+      "name": "studio-laptop",
+      "version": "0.2.0",
+      "mood": "good"
+    },
+    "extra": {
+      "a": [
+        1
+      ]
+    }
+  },
+  {
+    "type": "weather",
+    "sky": "blue"
+  },
+  {
+    "type": "snapshot",
+    "projects": [
+      {
+        "id": "p1",
+        "name": "studio",
+        "lastOpenedAt": 1700000000,
+        "color": "red"
+      }
+    ],
+    "threads": [
+      {
+        "id": "t1",
+        "title": "Fix the build",
+        "projectId": "p1",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "dreaming",
+        "runningSince": null,
+        "lastReplyAt": null,
+        "updatedAt": 1700000000,
+        "mood": {
+          "is": "good"
+        }
+      },
+      {
+        "id": "t2",
+        "title": "Fix the build",
+        "projectId": "p1",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "idle",
+        "runningSince": null,
+        "lastReplyAt": null,
+        "updatedAt": 1700000000,
+        "waitingFor": "signature"
+      }
+    ],
+    "prompts": [
+      {
+        "kind": "signature",
+        "request": {
+          "id": "r1",
+          "threadId": "sub",
+          "ownerThreadId": "t1",
+          "document": "x"
+        },
+        "urgency": 9
+      }
+    ],
+    "extra": 1
+  },
+  {
+    "type": "turn_finished",
+    "threadId": "t1",
+    "outcome": "evaporated",
+    "degrees": 100
+  },
+  {
+    "type": "refused",
+    "reason": "full_moon",
+    "message": "Not tonight",
+    "until": 5
+  }
+]

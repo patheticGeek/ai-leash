@@ -1,25 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hostlink_channel_connection">Connection</string>
-    <string name="hostlink_channel_connection_description">Shows that AI Leash is connected to your computer</string>
+    <string name="hostlink_channel_connection_description">Shows whether AI Leash is connected to your computers</string>
     <string name="hostlink_channel_prompts">Needs you</string>
     <string name="hostlink_channel_prompts_description">An agent asks for permission or asks a question</string>
     <string name="hostlink_channel_finished">Finished</string>
-    <string name="hostlink_channel_finished_description">An agent finished its turn, or it failed</string>
+    <string name="hostlink_channel_finished_description">An agent finished its turn</string>
+    <string name="hostlink_channel_failed">Failed</string>
+    <string name="hostlink_channel_failed_description">A turn ended in an error</string>
+    <string name="hostlink_channel_usage_limit">Usage limit</string>
+    <string name="hostlink_channel_usage_limit_description">A thread reached its agent\'s usage limit</string>
 
-    <string name="hostlink_connecting">Connecting to %1$s</string>
-    <string name="hostlink_connected">Connected to %1$s</string>
-    <string name="hostlink_retrying">Connection lost, reconnecting</string>
-    <string name="hostlink_refused">%1$s refused the connection</string>
-    <string name="hostlink_your_computer">your computer</string>
+    <string name="hostlink_connected_one">Connected to 1 computer</string>
+    <string name="hostlink_connected_many">Connected to %1$d computers</string>
+    <string name="hostlink_disconnected">Disconnected</string>
+    <string name="hostlink_disconnected_until">Disconnected · next try %1$s</string>
+    <string name="hostlink_unreachable">Can\'t reach %1$s. %2$s</string>
+    <string name="hostlink_pairing_lost">Lost the connection to %1$s before it answered. Try again.</string>
+    <string name="hostlink_update_phone">Update AI Leash on your phone to connect to %1$s.</string>
+    <string name="hostlink_update_computer">Update AI Leash on %1$s to connect to it.</string>
     <string name="hostlink_demo">the demo</string>
     <string name="hostlink_disconnect">Disconnect</string>
+    <string name="hostlink_stop_trying">Stop trying</string>
+    <string name="hostlink_pause_takeover">Pause distraction killer</string>
+    <string name="hostlink_resume_takeover">Resume distraction killer</string>
+    <string name="hostlink_takeover_paused">Distraction killer paused</string>
 
     <!-- The same words as the desktop\'s notifications. -->
     <string name="hostlink_needs_permission">Needs permission: %1$s</string>
     <string name="hostlink_asked">Asked a question</string>
+    <string name="hostlink_answer_on_computer">Answer on your computer</string>
     <string name="hostlink_finished">Finished</string>
     <string name="hostlink_failed">Turn failed</string>
+    <string name="hostlink_failed_with">Turn failed: %1$s</string>
+    <string name="hostlink_usage_limit">Usage limit reached</string>
+    <string name="hostlink_usage_limit_until">Usage limit reached, resets %1$s</string>
     <string name="hostlink_task_title">Task %1$d: %2$s</string>
     <string name="hostlink_new_thread">New thread</string>
 </resources>

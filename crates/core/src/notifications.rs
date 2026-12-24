@@ -9,6 +9,7 @@
 //! - **Permission**: `on_permission`, from `tools::permissions`, the one
 //!   path every native and ACP permission request takes.
 //! - **Ask**: `on_ask`, from `acp::elicitation`'s form requests.
+//! - **A phone asks to connect**: `on_pair_request`, from `remote::server`.
 //!
 //! Nothing is sent for a thread the user is looking at: the window is focused
 //! and the frontend reported the thread as on screen (`set_visible_threads`).
@@ -54,14 +55,22 @@ impl Trigger {
 /// What to show the user, already worded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notification {
-    /// The thread a click opens.
-    pub thread_id: String,
+    /// What a click opens.
+    pub opens: Target,
     pub title: String,
     pub body: String,
     pub sound: bool,
     /// Also ask for attention on the taskbar or dock, until the app's window
     /// gets focus.
     pub attention: bool,
+}
+
+/// What a click on a notification opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    Thread(String),
+    /// Settings > Connectivity.
+    Connectivity,
 }
 
 /// Shows notifications: the host's side of this module, next to its
@@ -77,9 +86,12 @@ pub enum TurnOutcome {
     Completed,
     /// The user stopped it; they know.
     Cancelled,
-    Failed,
+    /// With what the window shows of it.
+    Failed(String),
     /// A failure `acp::rate_limit` recognised as a usage limit.
-    RateLimited,
+    RateLimited {
+        reset_at_ms: i64,
+    },
 }
 
 /// A burst of the same event on one thread (several permission requests in a
@@ -154,31 +166,41 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
     if thread.role.as_deref() == Some("sub-agent") {
         return;
     }
-    let task = db::task_for_thread(&state.db, thread_id);
-    let (trigger, reason) = match outcome {
-        TurnOutcome::Cancelled => return,
-        TurnOutcome::Failed => (Trigger::Error, "Turn failed".to_string()),
-        TurnOutcome::RateLimited => (Trigger::Error, "Hit a rate limit".to_string()),
+    let news = turn_news(&state.db, thread_id, &outcome, continues);
+    // Settings > Connectivity has its own switches for the phones: the user
+    // may be away from this window, or have its notifications off.
+    crate::remote::on_turn_finished(ctx, thread_id, outcome, news.is_some());
+    if let Some((trigger, reason)) = news {
+        notify(ctx, thread_id, trigger, reason.to_string());
+    }
+}
+
+/// What the end of a turn has to tell the user, if anything.
+fn turn_news(
+    db: &db::Db,
+    thread_id: &str,
+    outcome: &TurnOutcome,
+    continues: bool,
+) -> Option<(Trigger, &'static str)> {
+    match outcome {
+        TurnOutcome::Cancelled => None,
+        TurnOutcome::Failed(_) => Some((Trigger::Error, "Turn failed")),
+        TurnOutcome::RateLimited { .. } => Some((Trigger::Error, "Hit a rate limit")),
+        TurnOutcome::Completed if continues => None,
         TurnOutcome::Completed => {
-            if continues {
-                return;
+            let task = db::task_for_thread(db, thread_id);
+            if task.as_ref().is_some_and(|t| t.status == "review") {
+                return Some((Trigger::Complete, "Ready for review"));
             }
-            let in_review = task.as_ref().is_some_and(|t| t.status == "review");
             // A task the project thread started reports to it; the project
             // thread's own turn end is the one to hear about. Unless it's
             // done and waiting for the user's review.
-            if task.as_ref().is_some_and(|t| t.started_by_project) && !in_review {
-                return;
+            if task.is_some_and(|t| t.started_by_project) {
+                return None;
             }
-            let reason = if in_review {
-                "Ready for review"
-            } else {
-                "Finished"
-            };
-            (Trigger::Complete, reason.to_string())
+            Some((Trigger::Complete, "Finished"))
         }
-    };
-    notify(ctx, thread_id, trigger, reason);
+    }
 }
 
 /// A tool call on `thread_id` (or a sub-agent of it) is waiting for
@@ -192,6 +214,23 @@ pub fn on_permission(ctx: &AppContext, thread_id: &str, title: &str) {
 /// The agent on `thread_id` asked the user a question (an elicitation).
 pub fn on_ask(ctx: &AppContext, thread_id: &str) {
     notify(ctx, thread_id, Trigger::Ask, "Asked a question".to_string());
+}
+
+/// A phone called `name` waits for the user to let it connect. In the window
+/// a toast says so.
+pub fn on_pair_request(ctx: &AppContext, name: &str) {
+    let state = &ctx.state;
+    let prefs = state.preferences.lock().unwrap().clone();
+    if !prefs.notifications_enabled || state.notifications.focused.load(Ordering::Relaxed) {
+        return;
+    }
+    ctx.notifier().show(Notification {
+        opens: Target::Connectivity,
+        title: format!("{name} is trying to connect"),
+        body: "Allow or deny it in Settings > Connectivity".into(),
+        sound: prefs.notification_sound,
+        attention: prefs.notify_attention,
+    });
 }
 
 /// The thread the user answers `thread_id` in: a sub-agent's
@@ -224,7 +263,7 @@ fn notify(ctx: &AppContext, thread_id: &str, trigger: Trigger, body: String) {
     }
     ctx.notifier().show(Notification {
         title: thread_title(state, &target),
-        thread_id: target,
+        opens: Target::Thread(target),
         body,
         sound: prefs.notification_sound,
         attention: prefs.notify_attention && trigger.blocks(),
@@ -259,7 +298,7 @@ fn thread_title(state: &AppState, thread_id: &str) -> String {
 }
 
 /// `text` collapsed to one line of at most `max` characters.
-fn one_line(text: &str, max: usize) -> String {
+pub(crate) fn one_line(text: &str, max: usize) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= max {
         return flat;
@@ -280,7 +319,7 @@ mod tests {
         on_permission(&t.ctx, "t1", "Another, straight after");
         let shown = t.notifications.take();
         assert_eq!(shown.len(), 1);
-        assert_eq!(shown[0].thread_id, "t1");
+        assert_eq!(shown[0].opens, Target::Thread("t1".into()));
         assert_eq!(shown[0].body, "Needs permission: Run shell command");
         assert_eq!(shown[0].attention, Preferences::default().notify_attention);
 
@@ -299,7 +338,22 @@ mod tests {
         let parents = &t.ctx.state.sub_agent_parents;
         parents.lock().unwrap().insert("sub".into(), "main".into());
         on_ask(&t.ctx, "sub");
-        assert_eq!(t.notifications.take()[0].thread_id, "main");
+        assert_eq!(
+            t.notifications.take()[0].opens,
+            Target::Thread("main".into())
+        );
+    }
+
+    #[test]
+    fn a_phone_asking_to_connect_is_shown_unless_the_window_has_focus() {
+        let t = test_context();
+        on_pair_request(&t.ctx, "Pixel");
+        assert!(t.notifications.take().is_empty());
+        set_focused(&t.ctx.state, false);
+        on_pair_request(&t.ctx, "Pixel");
+        let shown = t.notifications.take();
+        assert_eq!(shown[0].opens, Target::Connectivity);
+        assert_eq!(shown[0].title, "Pixel is trying to connect");
     }
 
     #[test]

@@ -16,6 +16,15 @@ val tauriProperties = Properties().apply {
 
 android {
     compileSdk = 37
+    // The one Tauri builds with. Gradle strips nothing without an NDK, and
+    // wants its version next to its path.
+    System.getenv("NDK_HOME")?.let { ndk ->
+        val properties = Properties().apply {
+            file("$ndk/source.properties").inputStream().use { load(it) }
+        }
+        ndkPath = ndk
+        ndkVersion = properties.getProperty("Pkg.Revision")
+    }
     namespace = "dev.patheticgeek.aileash"
     defaultConfig {
         applicationId = "dev.patheticgeek.aileash"
@@ -28,13 +37,10 @@ android {
         getByName("debug") {
             isDebuggable = true
             isJniDebuggable = true
+            // The Rust library goes in stripped (11 MB, not 170): the desktop's
+            // dev profile, which it's built with, has full debug info. The one
+            // in the repo's target/ keeps its symbols, for ndk-stack.
             isMinifyEnabled = false
-            packaging {
-                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
-                jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
-            }
         }
         getByName("release") {
             optimization {

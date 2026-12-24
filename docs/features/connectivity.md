@@ -1,0 +1,148 @@
+# Connectivity
+
+**Settings > Connectivity** lets the AI Leash app on your phone reach this
+computer: it tells you when an agent needs you, and you answer from there. See
+[On your phone](./mobile.md) for the phone's side. It's off until you turn it
+on.
+
+## Pairing a phone
+
+1. On the computer, turn on **Allow connections from other devices** in
+   **Settings > Connectivity**.
+2. On the phone, tap the computer under **Found on your network** (that needs
+   **Let other devices find this computer**), or enter its address and tap
+   **Connect**.
+3. On the computer, press **Allow**.
+
+The request is listed under **Requests** in **Settings > Connectivity**, with
+the phone's name and address. When that page isn't open, a message says
+which phone is trying to connect, and its **Show** button takes you there. When AI
+Leash isn't the window you're in, you also get a desktop notification that does
+the same when clicked, unless notifications are off.
+
+A request goes away after 2 minutes, or when the phone cancels it. From then on
+an allowed phone connects by itself. If it has to be added again, because the
+app lost its settings for this computer or the address changed, it's let in
+without asking for as long as it's under **Paired devices**. A phone whose app was
+reinstalled is a new one. A phone picks its own name, so allow only
+a request you were expecting.
+
+## Settings
+
+- **Device name** is what other devices call this computer. Empty, it's the
+  computer's hostname, with "(dev)" after it in a development build.
+- **Allow connections from other devices** lets paired devices connect and new
+  ones ask to. The address it listens on is shown below it, with "also
+  reachable over Tailscale" if this computer is on one. Turning it off
+  disconnects every device; they stay paired.
+- **Let other devices find this computer** announces it on the local network,
+  so the phone app can list it. Off, which it is until you turn it on, a phone
+  needs the address typed in. It makes no difference to phones already paired.
+  It turns off by itself as soon as you allow a device, and when one that was
+  already paired connects. Turn it on again to add another. A device that was
+  connected all along doesn't count, so with nothing to add it stays on until
+  you turn it off.
+- **Send to phones** has a switch for each thing a phone is told, all on until
+  you turn one off. They're there while connections are allowed, and count for
+  every phone. This computer doesn't send what's off, so it never reaches a
+  phone:
+  - **Thread finished**: an agent finished its turn.
+  - **Thread failed**: a turn ended in an error, with a line of what went wrong.
+  - **Usage limit reached**: a thread ran into its agent's usage limit, and
+    when that resets.
+  - **Questions and permission requests**: off, the phone doesn't notify you of
+    them or show them, and you answer on the computer. Its thread list still
+    says that the thread waits.
+- **Paired devices** lists each phone, when it was paired and when it was last
+  connected. **Remove** disconnects it at once, and it has to ask again. Do that
+  when you no longer have the phone.
+
+Announcements reach only the network you're on. Over Tailscale, enter the
+computer's Tailscale address on the phone, with the same port.
+
+If a phone can't connect to an address that looks right, a firewall may be in
+the way. Let through the port shown in the settings (it stays the same) and,
+for the phone to find the computer by itself, mDNS (UDP port 5353).
+
+## What a phone can do
+
+A paired phone sees the projects and threads in the nav panel (their titles,
+state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions
+that wait, with the command or file they're about. It can answer those, and nothing else: it can't start a
+turn, read a thread or change a setting.
+
+An answer from the phone counts exactly like one in the window. Whichever
+comes first is used, and the request disappears from the other.
+
+**The connection isn't encrypted on a plain local network.** Someone on the
+same Wi-Fi who can record its traffic could read the requests and take over
+the phone's place. Tailscale encrypts, so use it on networks you don't trust.
+
+## How it works
+
+The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
+
+| File | What it does |
+|---|---|
+| `mod.rs` | the settings (`remote.json` in the config folder), starting and stopping, the commands Settings calls |
+| `hub.rs` | what phones are told; the only hook into the rest of the app |
+| `server.rs` | the WebSocket at `ws://<address>/remote` |
+| `pairing.rs` | requests and tokens |
+| `discovery.rs` | the mDNS announcement, and this computer's addresses |
+
+The messages are `crates/protocol/src/remote.rs`, as
+`packages/core/src/remote/messages.ts` defines them. A phone's app can be older
+or newer than this one: [AI Leash on your phone](./mobile.md#how-it-works) has
+how the two keep working together. The app adds only the
+commands (`commands/remote.rs`) and the wiring in `lib.rs`.
+
+- **One hook.** The app's `AppContext` sends every event to the window and to
+  `hub.rs`'s `PhoneSink` (through `event_sink::FanOut`), which picks what phones
+  need: `thread://changed`, `thread://generating`, `permission://request` and
+  `resolved`, `elicitation://request` and `resolved`, `board://changed`,
+  `sub_agent://lifecycle`, `bg-terminal://changed`.
+  `notifications.rs` tells it when a turn ends. What a phone sees of a thread
+  is compared with what it was last told, so it only hears of changes.
+- **What's switched off is left out in `hub.rs`**, the only place that sends. With
+  prompts off, a thread that waits has `waitingFor` instead. Switching prompts on or
+  off sends every phone a new snapshot, so one that waits right then appears or goes.
+- **The projects** are the ones the nav panel lists, by its names and in its order.
+  Only the window knows those, so it tells the backend (`set_nav_projects`)
+  whenever they change. Until it has, phones get the projects with threads, in
+  the order they were added.
+- **Usage limits** are the ones the app itself recognises, for the banner in the
+  thread (`acp/rate_limit.rs`).
+- **The same answers.** `server.rs` calls `respond_permission` and
+  `respond_elicitation`, the commands the window calls.
+- **The port** is one the system picks the first time, then kept, so the
+  address a phone remembers stays right. If something else has taken it, a new
+  one is picked. A development build keeps its settings, and so its port, apart
+  from an installed one's, so both can run at once.
+- **The announcement** is the DNS-SD service `_ai-leash._tcp`, named after the
+  device name. If something else on the network already has that name, it's
+  announced as "name (2)" (`mdns-sd` does this). Its TXT entry `id` is this
+  computer's id, so a phone can leave out the computers it has. It's taken back
+  when either switch goes off, a device is allowed or connects, or the app
+  quits.
+- **A request** lasts as long as the phone's connection, at most 2 minutes. A
+  phone only sends one when its user just picked this computer (`pair` in
+  `hello`): one that was removed and comes back by itself is turned away
+  without asking. One address can ask 5 times in 10 minutes (fail2ban's
+  defaults), counted anew once a request from it is allowed.
+- **This computer's id** is random, made when the server first starts, and goes to
+  phones with its name: a phone that adds it again at another address knows it's
+  the same one. It's no secret.
+- **A phone's token** is 32 random bytes, given to it once when it's allowed. The
+  database (`paired_phones`) keeps only its SHA-256.
+- **A phone's id** lets it back in without asking, when its user connects to this
+  computer and it's still in the list. It gets a new token then, and the old one
+  stops working. So the id is a secret too: the database and the settings have
+  only its SHA-256, and a phone says a different one to each computer, so one
+  computer can't use what it heard at another. To know which computer it's
+  talking to, the phone reads the header `X-AI-Leash-Id` in the WebSocket's
+  handshake.
+- **A phone that's gone** is nothing special, for however long: it isn't logged, and
+  the settings say when it was last connected.
+- **Pings** go out every 20 seconds; a phone silent for 20 more is
+  disconnected. A connection that says nothing useful in 10 seconds is
+  closed, and so is any from a web page (it has an `Origin` header).

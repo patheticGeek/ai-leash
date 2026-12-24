@@ -21,6 +21,7 @@
 // An app wraps it in a container that adds the live props (`activity`,
 // `iconSrc`…), as `ThreadRow`.
 
+import { hasThreadStatus, type ThreadActivity } from "@ai-leash/core/workspace";
 import { Icon } from "@astryxdesign/core/Icon";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
 import { HStack } from "@astryxdesign/core/Stack";
@@ -41,7 +42,6 @@ import { projectRowId } from "./navRows";
 import { projectIcon } from "./projectIcon";
 import type { NavRowPosition } from "./ThreadRow";
 import { ThreadStatus } from "./ThreadStatus";
-import { hasThreadStatus, type ThreadActivity } from "./threadActivity";
 
 export interface ProjectRowProps extends NavRowPosition {
   path: string;

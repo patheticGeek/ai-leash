@@ -105,7 +105,8 @@ function PermissionQueue({
       promptId={shown.id}
       icon={ShieldAlert}
       label="Permission request"
-      heading={KIND_HEADING[shown.kind]}
+      // A phone can hear of a kind that its app is too old for.
+      heading={KIND_HEADING[shown.kind] ?? "Wants permission"}
       detail={isSubAgent ? "from a sub-agent" : undefined}
       announcement={`${who} needs approval: ${shown.title}. Enter allows once, Escape denies.`}
       queue={{

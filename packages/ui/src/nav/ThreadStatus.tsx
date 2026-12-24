@@ -3,6 +3,11 @@
 // you" icon at its start.
 
 import { formatDuration, formatRelativeAge } from "@ai-leash/core/text";
+import {
+  type ThreadActivity,
+  type ThreadAttentionKind,
+  threadWork,
+} from "@ai-leash/core/workspace";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack } from "@astryxdesign/core/Stack";
@@ -15,7 +20,6 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { QuestionMark, ShieldAlert } from "lucide-react";
 import { useMinuteNow, useSecondNow } from "./clock";
-import type { ThreadActivity, ThreadAttentionKind } from "./threadActivity";
 import { toneStyles } from "./tones";
 
 const styles = stylex.create({
@@ -72,9 +76,9 @@ function ReplyAge({ lastReplyAt }: { lastReplyAt: number }) {
   );
 }
 
-// One status at a time: the timer while a turn runs; else a spinner while its
-// sub-agents or background terminals still run (its own turn is over, but it
-// isn't finished); else the last reply's age, for a thread's row (a
+// One status at a time (`threadWork`): the timer while a turn runs; else a
+// spinner while its sub-agents or background terminals still run; else the last
+// reply's age, for a thread's row (a
 // project's passes none: its board isn't a thread to catch up on).
 export function ThreadStatus({
   activity,
@@ -83,11 +87,12 @@ export function ThreadStatus({
   activity?: ThreadActivity;
   lastReplyAt?: number | null;
 }) {
-  if (activity?.startedAtMs != null) {
+  const work = threadWork(activity);
+  if (work === "turn" && activity?.startedAtMs != null) {
     return <RunningTime startedAtMs={activity.startedAtMs} />;
   }
-  if (activity?.runningUnder) {
-    return <Spinner size="sm" aria-label={activity.runningUnder} />;
+  if (work === "under") {
+    return <Spinner size="sm" aria-label={activity?.runningUnder} />;
   }
   if (lastReplyAt === null) return null;
   return <ReplyAge lastReplyAt={lastReplyAt} />;

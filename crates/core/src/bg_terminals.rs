@@ -155,6 +155,10 @@ impl BgTerminals {
         self.by_id.lock().unwrap().get(id).cloned()
     }
 
+    pub(crate) fn add(&self, term: Arc<BgTerminal>) {
+        self.by_id.lock().unwrap().insert(term.id.clone(), term);
+    }
+
     fn all(&self) -> Vec<Arc<BgTerminal>> {
         self.by_id.lock().unwrap().values().cloned().collect()
     }
@@ -340,12 +344,7 @@ pub fn start(ctx: &AppContext, spec: Spec) -> Result<Arc<BgTerminal>, String> {
         pty::kill(state, &pty_id);
     }
 
-    state
-        .bg_terminals
-        .by_id
-        .lock()
-        .unwrap()
-        .insert(id, term.clone());
+    state.bg_terminals.add(term.clone());
     crate::run::spawn_output_flusher(ctx.clone(), run);
     prune(&state.bg_terminals, &term.owner_id);
     emit_changed(ctx, &term);
@@ -729,7 +728,7 @@ pub(crate) mod tests {
     fn registry(terms: Vec<Arc<BgTerminal>>) -> BgTerminals {
         let reg = BgTerminals::default();
         for t in terms {
-            reg.by_id.lock().unwrap().insert(t.id.clone(), t);
+            reg.add(t);
         }
         reg
     }

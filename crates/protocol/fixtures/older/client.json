@@ -1,0 +1,20 @@
+[
+  {
+    "type": "hello",
+    "protocol": 1,
+    "device": {
+      "id": "d1",
+      "name": "Pixel"
+    },
+    "pair": true
+  },
+  {
+    "type": "hello",
+    "protocol": 1,
+    "device": {
+      "id": "d1",
+      "name": "Pixel"
+    },
+    "token": "secret"
+  }
+]

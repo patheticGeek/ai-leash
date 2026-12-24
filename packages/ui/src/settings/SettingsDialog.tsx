@@ -257,6 +257,9 @@ export interface SettingsDialogProps {
   /** The panel to open on, followed again on each open and on a new request
    * while open. */
   requestedPanel: PanelId;
+  /** The user went to another panel. Pass it back as `requestedPanel`, and
+   * the app knows what's shown and can ask for a panel left since. */
+  onPanelChange?: (panel: PanelId) => void;
   /** A card or row title on it to scroll into view. */
   requestedSetting: string | null;
   /** The message box's shortcuts, for the search results. */
@@ -274,6 +277,7 @@ export function SettingsDialog({
   isOpen: open,
   onClose,
   requestedPanel,
+  onPanelChange,
   requestedSetting,
   keys,
   renderPanel,
@@ -295,7 +299,11 @@ export function SettingsDialog({
     synced.requestedSetting !== requestedSetting
   ) {
     setSynced({ open, requestedPanel, requestedSetting });
-    if (open) {
+    const isShownAlready =
+      synced.open &&
+      requestedPanel === active &&
+      requestedSetting === synced.requestedSetting;
+    if (open && !isShownAlready) {
       setActive(requestedPanel);
       setScrollTarget(requestedSetting);
     }
@@ -312,13 +320,17 @@ export function SettingsDialog({
     });
     return () => cancelAnimationFrame(frame);
   }, [open, scrollTarget]);
+  const goTo = (panel: PanelId) => {
+    setActive(panel);
+    onPanelChange?.(panel);
+  };
   const { enter, newLine, send } = keys;
   const settings = useMemo(
     () => searchableSettings({ enter, newLine, send }),
     [enter, newLine, send],
   );
   const search = useSettingsSearch(settings, (setting) => {
-    setActive(setting.panel);
+    goTo(setting.panel);
     setScrollTarget(setting.row ?? setting.title);
   });
   const titleId = useId();
@@ -346,7 +358,7 @@ export function SettingsDialog({
                 titleId={titleId}
                 search={search}
                 active={active}
-                onSelect={setActive}
+                onSelect={goTo}
               />
             }
             content={

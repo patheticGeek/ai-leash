@@ -71,7 +71,8 @@ pub(super) async fn bridge_acp_elicitation_v2(
         .unwrap_or(v2::ElicitationAction::Cancel)
 }
 
-async fn ask(
+/// Shows the form and waits for `respond_elicitation`.
+pub(crate) async fn ask(
     ctx: &AppContext,
     thread_id: &str,
     message: String,
@@ -93,6 +94,7 @@ async fn ask(
         ElicitationRequest {
             id,
             thread_id: thread_id.to_string(),
+            owner_thread_id: crate::commands::owner_thread_id(state, thread_id),
             message,
             schema,
         },

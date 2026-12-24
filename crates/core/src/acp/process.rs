@@ -643,15 +643,15 @@ pub(super) fn end_turn(
             } else {
                 let _ = ctx.emit(&format!("thread://{thread_id}/error"), message.clone());
             }
-            let rate_limited =
-                crate::db::get_pending_rate_limit(&ctx.state.db, thread_id).is_some();
+            let limit = crate::db::get_pending_rate_limit(&ctx.state.db, thread_id);
             if let Some(tx) = done_tx {
-                let _ = tx.send(Err(message));
+                let _ = tx.send(Err(message.clone()));
             }
-            if rate_limited {
-                TurnOutcome::RateLimited
-            } else {
-                TurnOutcome::Failed
+            match limit {
+                Some(limit) => TurnOutcome::RateLimited {
+                    reset_at_ms: limit.reset_at_ms,
+                },
+                None => TurnOutcome::Failed(message),
             }
         }
     };

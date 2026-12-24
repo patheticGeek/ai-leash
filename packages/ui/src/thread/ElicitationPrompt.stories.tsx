@@ -143,6 +143,18 @@ export const MultiSelect: Story = {
   },
 };
 
+// Asked in the thread the sub-agent works for, so it says who's asking.
+export const FromASubAgent: Story = {
+  args: {
+    requests: [
+      { ...multiSelect, threadId: "sub-agent", ownerThreadId: "story" },
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("from a sub-agent")).toBeVisible();
+  },
+};
+
 // Two forms at once: `]` steps to the next, Escape declines the one shown,
 // and the composer isn't back until the last is answered.
 export const Several: Story = {

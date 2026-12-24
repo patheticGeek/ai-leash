@@ -1,13 +1,15 @@
 import type { ProjectSummary } from "@ai-leash/core/types";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
+import { useThreadsLoaded } from "./threads";
 
 // When each project was last opened, by root (`projects.last_opened_at`,
 // stamped by `set_project_root`) — what picks the nav panel's directly shown
-// projects (`lib/navPanelProjects.ts`). Refetched after every open
+// projects (`splitNavPanelProjects`). Refetched after every open
 // (`invalidateProjects`, called by `threadSlice.ts` right after
 // `api.setProjectRoot`).
 export function useProjectLastOpened(): Map<string, number> {
@@ -54,4 +56,17 @@ export function invalidateProjects(): void {
 // (`projects://changed`). Mounted once, in `GlobalSubscriptions`.
 export function useProjectsListener() {
   useTauriEvent("projects://changed", invalidateProjects);
+}
+
+// Tells the backend what the nav panel lists: phones list the same, and only
+// the window knows the order and the names. Not before the threads are here,
+// which add projects of their own.
+export function useTellNavProjects(
+  projects: readonly { path: string; name: string }[],
+): void {
+  const isLoaded = useThreadsLoaded();
+  const told = isLoaded ? JSON.stringify(projects) : null;
+  useEffect(() => {
+    if (told) void api.setNavProjects(JSON.parse(told));
+  }, [told]);
 }

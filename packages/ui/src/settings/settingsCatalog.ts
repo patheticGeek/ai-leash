@@ -11,6 +11,7 @@ import {
   Bot,
   Bug,
   CircleAlert,
+  CircleCheck,
   Code,
   EyeOff,
   Fingerprint,
@@ -18,17 +19,22 @@ import {
   Gauge,
   Info,
   Keyboard,
+  Laptop,
   Lightbulb,
   ListCollapse,
+  MessageCircleQuestionMark,
   MessagesSquare,
   MoveHorizontal,
   MoveVertical,
+  Radar,
   ScrollText,
+  Smartphone,
   SquareCode,
   SquareKanban,
   SquareTerminal,
   TimerReset,
   Type,
+  Wifi,
 } from "lucide-react";
 
 export type PanelId =
@@ -39,6 +45,7 @@ export type PanelId =
   | "editor"
   | "files"
   | "terminal"
+  | "connectivity"
   | "debug"
   | "crashlog"
   | "about";
@@ -103,6 +110,12 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Terminal",
         icon: SquareTerminal,
         description: "How much output terminal tabs keep.",
+      },
+      {
+        id: "connectivity",
+        label: "Connectivity",
+        icon: Smartphone,
+        description: "Phones that answer your agents from elsewhere.",
       },
       {
         id: "debug",
@@ -341,6 +354,69 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: ScrollText,
     row: "Scrollback",
     keywords: "history buffer lines output shell",
+  },
+  {
+    title: "Device name",
+    description: "What other devices call this computer",
+    panel: "connectivity",
+    icon: Laptop,
+    keywords: "hostname computer name phone mobile android remote",
+  },
+  {
+    title: "Allow connections from other devices",
+    description: "Paired phones can connect and new ones can ask to pair",
+    panel: "connectivity",
+    icon: Wifi,
+    keywords:
+      "phone pairing request network wifi lan tailscale server port listen address mobile android remote",
+  },
+  {
+    title: "Let other devices find this computer",
+    description: "Announces it on the local network to the phone app",
+    panel: "connectivity",
+    icon: Radar,
+    keywords:
+      "phone discover discoverable discovery mdns lan wifi network mobile android remote",
+  },
+  {
+    title: "Send to phones: thread finished",
+    row: "Send to phones",
+    description: "Tell the phone when an agent finishes its turn",
+    panel: "connectivity",
+    icon: CircleCheck,
+    keywords: "notification done complete mobile android remote",
+  },
+  {
+    title: "Send to phones: thread failed",
+    row: "Send to phones",
+    description: "Tell the phone when a turn ends in an error",
+    panel: "connectivity",
+    icon: CircleAlert,
+    keywords: "notification error mobile android remote",
+  },
+  {
+    title: "Send to phones: usage limit reached",
+    row: "Send to phones",
+    description: "Tell the phone when a thread is rate-limited",
+    panel: "connectivity",
+    icon: Gauge,
+    keywords: "notification rate limit quota reset mobile android remote",
+  },
+  {
+    title: "Send to phones: questions and permission requests",
+    row: "Send to phones",
+    description: "Answer them from the phone",
+    panel: "connectivity",
+    icon: MessageCircleQuestionMark,
+    keywords:
+      "notification prompts ask approve approval full screen takeover mobile android remote",
+  },
+  {
+    title: "Paired devices",
+    description: "The phones that may connect, and removing one",
+    panel: "connectivity",
+    icon: Smartphone,
+    keywords: "phones pair revoke forget disconnect mobile android remote",
   },
   {
     title: "Debug mode",

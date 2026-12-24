@@ -113,7 +113,7 @@ project. The listed projects keep their usual order (the order
 you added them), so moving between them never reshuffles the list. The
 recency is each project's last-opened time in the database
 (`projects.last_opened_at`); the rule is `splitNavPanelProjects` in
-`lib/navPanelProjects.ts`. **More projects** (and the Done group's **Show
+`splitNavPanelProjects` in `packages/core`. **More projects** (and the Done group's **Show
 all** / **Show less**, are a size smaller than the rows so they don't read as
 another project). The app remembers which groups you folded, including after a
 restart. The active entry is highlighted.

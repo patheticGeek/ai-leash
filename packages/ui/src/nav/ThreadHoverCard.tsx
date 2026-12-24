@@ -6,6 +6,7 @@
 import { STATUS_LABELS } from "@ai-leash/core/board";
 import { formatDateTime, threadLabel } from "@ai-leash/core/text";
 import type { OwnerUsage, Task, ThreadSummary } from "@ai-leash/core/types";
+import type { ThreadActivity } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import {
   MetadataList,
@@ -17,7 +18,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { PriorityBadge, STATUS_DOT } from "../board";
 import { HoverCardActivity, HoverCardCost } from "./hoverCardParts";
 import { hoverCardStyles } from "./hoverCardStyles";
-import type { ThreadActivity } from "./threadActivity";
 
 export interface ThreadHoverCardProps {
   thread: ThreadSummary;

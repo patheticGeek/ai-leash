@@ -5,9 +5,9 @@ import android.os.Handler
 import org.json.JSONObject
 
 /**
- * A made-up computer to connect to while the desktop app has no server: it
- * says what `assets/demo-host.json` says, in the real messages, so all that's
- * above it runs as it will. The browser build plays the same file
+ * A made-up computer, to try the app without one: it says what
+ * `assets/demo-host.json` says, in the real messages, so all that's above it
+ * runs as it would. The browser build plays the same file
  * (`apps/mobile/src/link/browserLink.ts`).
  */
 internal class DemoTransport(
@@ -22,7 +22,7 @@ internal class DemoTransport(
   private var asked = 0
 
   init {
-    after(0) { listener.onOpen() }
+    after(0) { listener.onOpen(null) }
   }
 
   override fun send(text: String): Boolean {
@@ -71,14 +71,16 @@ internal class DemoTransport(
   /** The script's times are seconds from now. */
   private fun date(message: JSONObject) {
     val now = System.currentTimeMillis() / 1000
-    val threads = message.optJSONArray("threads")
-    val all = (0 until (threads?.length() ?: 0)).map { threads!!.getJSONObject(it) } +
-      listOfNotNull(message.optJSONObject("thread"))
-    for (thread in all) {
-      for (key in listOf("lastReplyAt", "runningSince")) {
-        if (!thread.isNull(key)) thread.put(key, now + thread.getLong(key))
+    val all = listOf("projects", "threads").flatMap { key ->
+      val list = message.optJSONArray(key)
+      (0 until (list?.length() ?: 0)).map { list!!.getJSONObject(it) }
+    } + listOfNotNull(message.optJSONObject("thread"))
+    for (item in all) {
+      for (key in listOf("lastReplyAt", "runningSince", "updatedAt", "lastOpenedAt")) {
+        if (!item.isNull(key)) item.put(key, now + item.getLong(key))
       }
     }
+    if (message.has("resetsAt")) message.put("resetsAt", now + message.getLong("resetsAt"))
   }
 
   private fun after(delayMs: Long, block: () -> Unit) {

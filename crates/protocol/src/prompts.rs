@@ -59,6 +59,11 @@ pub enum PermissionKind {
 pub struct ElicitationRequest {
     pub id: String,
     pub thread_id: String,
+    /// As `PermissionRequest`'s: the thread a sub-agent works for, which is
+    /// where the user is asked. Left out for any other thread.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub owner_thread_id: Option<String>,
     pub message: String,
     #[cfg_attr(test, ts(type = "unknown"))]
     pub schema: serde_json::Value,

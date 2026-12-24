@@ -2,25 +2,29 @@ import type { ElicitationRequestPayload } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
 import type { AppStore } from "./index";
 
-// The oldest form still open for `threadId`, if any. An agent may have
-// several outstanding at once, so unlike permissions (one slot per thread)
-// these are keyed by request id and answered one at a time, oldest first.
-// Used by both `ThreadComposer` (to render the form) and `navRows.tsx` (to
-// mark the row) so the two never disagree about which project is being asked.
-export function elicitationForThread(
-  pending: Record<string, ElicitationRequestPayload>,
-  threadId: string,
-): ElicitationRequestPayload | null {
-  return Object.values(pending).find((p) => p.threadId === threadId) ?? null;
-}
-
-// Every form still open for `threadId`, oldest first — what
-// `ElicitationPrompt` steps through when there's more than one.
+// Every form `threadId` waits on, in the order `ElicitationPrompt` steps
+// through them: its own, then its sub-agents', whose threads have no composer
+// to ask in (as `permissionsForThread`). An agent may have several
+// outstanding at once, so these are keyed by request id; oldest first.
 export function elicitationsForThread(
   pending: Record<string, ElicitationRequestPayload>,
   threadId: string,
 ): ElicitationRequestPayload[] {
-  return Object.values(pending).filter((p) => p.threadId === threadId);
+  const all = Object.values(pending);
+  return [
+    ...all.filter((p) => p.threadId === threadId),
+    ...all.filter((p) => p.ownerThreadId === threadId),
+  ];
+}
+
+// The first of those, if any. Used by both `ThreadComposer` (to render the
+// form) and `navRows.tsx` (to mark the row) so the two never disagree about
+// which thread is being asked.
+export function elicitationForThread(
+  pending: Record<string, ElicitationRequestPayload>,
+  threadId: string,
+): ElicitationRequestPayload | null {
+  return elicitationsForThread(pending, threadId)[0] ?? null;
 }
 
 export interface ElicitationSlice {

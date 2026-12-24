@@ -33,6 +33,7 @@ pub mod preferences;
 pub mod project_icon;
 pub mod provider;
 pub mod pty;
+pub mod remote;
 pub mod run;
 pub mod state;
 pub mod terminals;

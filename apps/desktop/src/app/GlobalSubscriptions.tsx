@@ -7,6 +7,7 @@ import { useSubAgentsListener } from "../data/subAgents";
 import { useThreadsListener } from "../data/threads";
 import { useUsageListener } from "../data/usage";
 import { useActionEvents } from "../features/actions/useActions";
+import { useConnectRequests } from "../features/notifications/useConnectRequests";
 import { useNotifications } from "../features/notifications/useNotifications";
 import { useGitStatusInvalidator } from "../features/side-panel/tabs/gitStatus";
 import { useAgentOpenFile } from "../features/side-panel/tabs/useAgentOpenFile";
@@ -87,5 +88,7 @@ export default function GlobalSubscriptions() {
   // Always on — reports the threads on screen for desktop notifications and
   // opens the thread a clicked one names.
   useNotifications();
+  // Always on — a phone may ask to connect at any time.
+  useConnectRequests();
   return null;
 }

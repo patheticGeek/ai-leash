@@ -12,6 +12,7 @@ for the native agent and external (ACP) agents alike.
 | A turn finishes and the agent waits for you | **Finished**, or **Ready for review** for a task thread whose task is in Review | Yes |
 | The agent asks you a question | **Asked a question** | Yes |
 | A tool call needs your approval | **Needs permission:** and what it wants to do, such as **Needs permission: Run shell command** | Yes |
+| A phone asks to connect ([Connectivity](./connectivity.md)) | **Pixel 9 is trying to connect** (the phone's name) | Yes, while notifications are on |
 | A turn fails or hits a rate limit | **Turn failed** or **Hit a rate limit** | No |
 
 The title is the thread's name: `Task 12: Fix the build` for a task thread,
@@ -32,7 +33,7 @@ You don't get one when:
   task is in Review, its own thread notifies too. A task you started
   yourself notifies like any thread.
 - **It's a sub-agent's turn.** Its result goes back to the thread that
-  started it. A sub-agent's permission request notifies under that thread.
+  started it. A sub-agent's permission request or question notifies under that thread.
 
 A burst of the same event on one thread (several approvals in a row) makes one
 notification, not one each.
@@ -45,7 +46,7 @@ for a side thread, the thread whose side panel holds it.
 **Settings → Thread → Notifications**:
 
 - **Show notifications** turns them all on or off.
-- One switch per event above.
+- One switch per event above, except for a phone that asks to connect.
 - **Play a sound** plays the system's notification sound (off by default).
 - **Flash the taskbar icon**: while a question or approval waits in a
   background thread, the taskbar or dock icon asks for attention until you
@@ -74,7 +75,8 @@ The frontend tells the backend which threads are on screen
 whenever the open thread, tab or side panel changes. The backend tracks window
 focus itself from Tauri's window events. Bursts are coalesced per thread and
 event over 5 seconds. Clicking a notification emits `notification://open`,
-which the frontend answers by opening the thread.
+which the frontend answers by opening the thread (or Settings, for a phone that
+asks to connect).
 
 The backend's logic hands what to show to a `Notifier`; the app's is
 `apps/desktop/src-tauri/src/os_notifications.rs`. It sends with `notify-rust` rather than

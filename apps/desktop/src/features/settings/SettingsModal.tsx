@@ -3,6 +3,7 @@ import { useAppStore } from "../../store";
 import { COMPOSE_KEYS } from "./composeKeys";
 import AgentsPanel from "./tabs/AgentsPanel";
 import { AboutPanel, CrashLogPanel } from "./tabs/AppPanels";
+import ConnectivityPanel from "./tabs/ConnectivityPanel";
 import {
   DebugPanel,
   EditorPanel,
@@ -35,6 +36,8 @@ function PanelBody({
       return <FilesPanel />;
     case "terminal":
       return <TerminalPanel />;
+    case "connectivity":
+      return <ConnectivityPanel />;
     case "debug":
       return <DebugPanel />;
     case "crashlog":
@@ -48,6 +51,7 @@ export default function SettingsModal() {
   const isOpen = useAppStore((s) => s.settingsModalOpen);
   const setOpen = useAppStore((s) => s.setSettingsModalOpen);
   const requestedPanel = useAppStore((s) => s.settingsPanel);
+  const setPanel = useAppStore((s) => s.setSettingsPanel);
   const requestedSetting = useAppStore((s) => s.settingsTarget);
 
   return (
@@ -55,6 +59,7 @@ export default function SettingsModal() {
       isOpen={isOpen}
       onClose={() => setOpen(false)}
       requestedPanel={requestedPanel}
+      onPanelChange={setPanel}
       requestedSetting={requestedSetting}
       keys={COMPOSE_KEYS}
       renderPanel={(panel, onDirtyChange) => (

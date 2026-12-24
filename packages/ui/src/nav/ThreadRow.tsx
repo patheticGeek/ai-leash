@@ -18,6 +18,7 @@
 
 import { threadTitle } from "@ai-leash/core/text";
 import type { ThreadSummary } from "@ai-leash/core/types";
+import { hasThreadStatus, type ThreadActivity } from "@ai-leash/core/workspace";
 import { Item } from "@astryxdesign/core/Item";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
 import { HStack, Stack } from "@astryxdesign/core/Stack";
@@ -34,7 +35,6 @@ import {
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import { rowPropsFor } from "../primitives/useRowList";
 import { ThreadAttention, ThreadStatus } from "./ThreadStatus";
-import { hasThreadStatus, type ThreadActivity } from "./threadActivity";
 import { titleTone, toneStyles } from "./tones";
 
 const styles = stylex.create({

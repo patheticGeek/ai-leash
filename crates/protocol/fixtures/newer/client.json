@@ -1,0 +1,33 @@
+[
+  {
+    "type": "hello",
+    "protocol": 3,
+    "minProtocol": 1,
+    "features": [
+      "thread_counts",
+      "mind_reading"
+    ],
+    "device": {
+      "id": "d1",
+      "name": "Pixel",
+      "version": "9.0.0",
+      "color": "red"
+    },
+    "pair": true,
+    "extra": {
+      "a": [
+        1
+      ]
+    }
+  },
+  {
+    "type": "dance",
+    "steps": 3
+  },
+  {
+    "type": "answer_permission",
+    "requestId": "r1",
+    "approved": true,
+    "note": "ok"
+  }
+]

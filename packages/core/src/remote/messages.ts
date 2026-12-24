@@ -1,11 +1,21 @@
 // What a phone (`apps/mobile`) and the desktop app say to each other, as JSON
-// text over one WebSocket. A sketch: the desktop has no server yet, so
-// nothing but the phone's demo sends these. The shapes inside are the
-// desktop's own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
+// text over one WebSocket. The desktop's side is `crates/core/src/remote/`, and
+// `crates/protocol/src/remote.rs` mirrors these; the phone's demo plays them
+// from a script. The shapes inside are the desktop's
+// own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
 //
-// The phone opens with `hello`; the desktop answers `welcome` and a
-// `snapshot`, or `refused` and closes. After that the desktop sends what
-// changes. A `type` one side doesn't know is ignored, so either can be newer.
+// The handshake's answer has the desktop's `RemoteHost.id` in the header
+// `X-AI-Leash-Id`. The phone opens with `hello`; the desktop answers `welcome` and a
+// `snapshot`, or `refused` and closes. A new phone first hears `pair_pending`.
+// After that the desktop sends what changes, less what its user switched off
+// (Settings > Connectivity, "Send to phones").
+//
+// The two apps update apart, so either can be some versions older or newer.
+// `Offer` says what each can do, and the reader never minds what it doesn't
+// know: other fields and `type`s are ignored, and `read.ts` has what a value
+// it doesn't know stands for. How to change a message without breaking older
+// apps is in `crates/protocol/AGENTS.md`; `crates/protocol/fixtures/` has one
+// of each, which the tests of all three sides read.
 
 import type { ThreadEvent } from "../transcript/index.ts";
 import type {
@@ -14,30 +24,80 @@ import type {
   PermissionRequestPayload,
 } from "../types/index.ts";
 
-/** Goes up when an older side could no longer make sense of a newer one. */
-export const REMOTE_PROTOCOL = 1;
+/** What an app can do, in its `hello` or `welcome`. They speak the highest
+ * version both know; with none in common the desktop refuses, or the phone
+ * hangs up. */
+export interface Offer {
+  /** The newest version of these messages it knows. */
+  protocol: number;
+  /** The oldest it still speaks. Left out: `protocol` is the only one. */
+  minProtocol?: number;
+  /** The optional parts it knows (`feature` in `remote.rs`): only what both
+   * list is used. Left out by apps from before there was a list, which know
+   * the first three. */
+  features?: string[];
+}
 
 /** A thread as the phone's list shows it; not all of `ThreadSummary`. */
 export interface RemoteThread {
   id: string;
   title: string | null;
+  /** Its `RemoteProject.id`; null for a thread without a project. */
+  projectId: string | null;
   projectName: string | null;
+  /** It's its project's own thread, which the board shows. */
+  isBoard?: true;
   /** The board task it was started for. */
   taskNumber: number | null;
-  /** How it is, but for waiting on the user: its prompts say that. */
-  state: "idle" | "running" | "failed";
+  /** How it is, but for waiting on the user: its prompts say that. Not
+   * running, it's how the last turn ended; `idle` when there was none since
+   * the desktop app started, or the user stopped it. Also `idle`: one this
+   * app doesn't know. */
+  state: "idle" | "running" | "finished" | "failed" | "rate_limited";
   /** Epoch seconds, while it runs. */
   runningSince: number | null;
   /** Epoch seconds; null before the first reply. */
   lastReplyAt: number | null;
+  /** Epoch seconds. What the list is ordered by. */
+  updatedAt: number;
+  /** What it waits on the user for, set only while the desktop's user has
+   * prompts kept from phones: this is then all the phone hears of one. */
+  waitingFor?: RemotePrompt["kind"];
+  /** What runs under it, also while no turn of its own does. Left out when
+   * nothing. */
+  runningSubAgents?: number;
+  /** Background terminals, its sub-agents' included. */
+  runningTerminals?: number;
+}
+
+/** A project the desktop's nav panel lists. */
+export interface RemoteProject {
+  id: string;
+  /** As the nav panel shows it. */
+  name: string;
+  /** Epoch seconds. */
+  lastOpenedAt: number;
 }
 
 /** An agent standing still until the user answers. */
 export type RemotePrompt =
   | { kind: "permission"; request: PermissionRequestPayload }
-  | { kind: "question"; request: ElicitationRequestPayload };
+  | { kind: "question"; request: ElicitationRequestPayload }
+  // A newer desktop's, that this app can't show: it's to be answered there.
+  | { kind: "unknown"; request: UnknownRequest };
+
+/** What every request has, whatever its kind. */
+export interface UnknownRequest {
+  id: string;
+  threadId: string;
+  /** For a sub-agent's: the thread it works for. */
+  ownerThreadId?: string | null;
+}
 
 export interface RemoteHost {
+  /** Stays the same when the address or the name changes. Announced on the
+   * network too, so no secret. */
+  id: string;
   /** The computer's name. */
   name: string;
   /** The desktop app's version. */
@@ -46,18 +106,43 @@ export interface RemoteHost {
 
 /** The desktop to the phone. */
 export type HostMessage =
-  // `token` comes once, in return for a pairing code: the phone keeps it and
-  // says it in every later `hello`.
-  | { type: "welcome"; protocol: number; host: RemoteHost; token?: string }
-  // The phone doesn't try again by itself.
+  // `token` comes when the user allowed a new phone, or one that's still
+  // paired asked again: the phone keeps it and says it in every later `hello`.
+  // One it had before stops working.
+  | ({ type: "welcome"; host: RemoteHost; token?: string } & Offer)
+  // The user is being asked whether this phone may connect: `welcome` or
+  // `refused` follows. A phone that closes the connection takes its request
+  // back.
+  | { type: "pair_pending"; host: RemoteHost }
+  // `message` is for the phone's user. The phone doesn't try again by itself.
   | {
       type: "refused";
-      reason: "not_paired" | "wrong_code" | "protocol";
+      // `expired`: nobody answered. `too_many`: it, or another device at its
+      // address, asked too often lately.
+      // `phone_too_old` and `desktop_too_old`: no version in common until that
+      // one is updated. `protocol`: what the first desktops said for the
+      // latter.
+      reason:
+        | "not_paired"
+        | "declined"
+        | "expired"
+        | "too_many"
+        | "phone_too_old"
+        | "desktop_too_old"
+        | "protocol";
       message: string;
     }
   // Everything the phone shows, whole: after `welcome`, so also after every
-  // reconnect. Prompts oldest first.
-  | { type: "snapshot"; threads: RemoteThread[]; prompts: RemotePrompt[] }
+  // reconnect, and when the user switches prompts on or off. Prompts oldest first.
+  | {
+      type: "snapshot";
+      projects: RemoteProject[];
+      threads: RemoteThread[];
+      prompts: RemotePrompt[];
+    }
+  // Another set of projects, or one was opened: all of them, in the nav
+  // panel's order.
+  | { type: "projects"; projects: RemoteProject[] }
   // A thread is new or changed.
   | { type: "thread"; thread: RemoteThread }
   | { type: "thread_removed"; threadId: string }
@@ -67,24 +152,44 @@ export type HostMessage =
   | { type: "prompt_resolved"; requestId: string }
   // What the desktop would notify about (its `notifications.rs` rules: not a
   // turn the user stopped, nor a sub-agent's).
+  | { type: "turn_finished"; threadId: string; outcome: "completed" }
   | {
       type: "turn_finished";
       threadId: string;
-      outcome: "completed" | "failed";
+      outcome: "failed";
+      /** A line of what went wrong. */
+      error?: string;
+    }
+  // It hit the agent's usage limit.
+  | {
+      type: "turn_finished";
+      threadId: string;
+      outcome: "rate_limited";
+      /** Epoch seconds. */
+      resetsAt?: number;
     }
   // For a thread the phone subscribed to: its transcript, live. Not used yet.
   | { type: "thread_event"; threadId: string; event: ThreadEvent };
 
 /** The phone to the desktop. */
 export type ClientMessage =
-  | {
+  | ({
       type: "hello";
-      protocol: number;
-      /** `id` is random, made on first start. */
-      device: { id: string; name: string };
+      /** `id` is random, made on first start, and another one to each
+       * computer. It's a secret like the token: a phone that's still paired is
+       * let in by it. */
+      device: {
+        id: string;
+        name: string;
+        /** The phone app's version. */
+        version?: string;
+      };
       token?: string;
-      pairingCode?: string;
-    }
+      /** The phone's user just told it to connect here: without a token that
+       * works, ask the computer's user, unless the phone is still paired. Left out when it reconnects by
+       * itself. */
+      pair?: boolean;
+    } & Offer)
   // `respond_permission` and `respond_elicitation`. One that comes too late
   // is ignored: the phone hears `prompt_resolved` either way.
   | { type: "answer_permission"; requestId: string; approved: boolean }

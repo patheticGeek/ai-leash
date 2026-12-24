@@ -4,11 +4,12 @@ mod shell;
 mod updates;
 
 use ai_leash_core::app_context::AppContext;
+use ai_leash_core::event_sink::FanOut;
 use ai_leash_core::paths::AppPaths;
 use ai_leash_core::state::AppState;
 use ai_leash_core::{
     acp, attachments, backend, bg_terminals, crashlog, db, env, mcp_bridge, notifications,
-    preferences, project_icon, pty, terminals, tools,
+    preferences, project_icon, pty, remote, terminals, tools,
 };
 use std::sync::Arc;
 use tauri::Manager;
@@ -95,6 +96,7 @@ pub fn run() {
                 info.token,
             ));
             acp::rate_limit::rearm_all(&ctx);
+            remote::init(&ctx, app.package_info().version.to_string());
             // The built-in agents run adapters shipped as resources.
             if let Ok(dir) = app.path().resource_dir() {
                 backend::builtin::set_resource_dir(dir);
@@ -266,16 +268,25 @@ pub fn run() {
             commands::app::clear_crash_log,
             updates::check_for_update,
             commands::app::set_visible_threads,
+            commands::remote::get_remote_status,
+            commands::remote::set_remote_settings,
+            commands::remote::set_nav_projects,
+            commands::remote::answer_pair_request,
+            commands::remote::revoke_phone,
         ])
         .build(context)
         .expect("error while building tauri application");
     // Its sink needs the app's handle, so only now. Still before any window
     // exists (`run` creates them, then calls `.setup()`), so no command can
     // look for it too early.
+    let sink = FanOut(vec![
+        Arc::new(remote::PhoneSink(state.clone())),
+        Arc::new(shell::TauriSink(app.handle().clone())),
+    ]);
     app.manage(AppContext::new(
         state,
         paths,
-        Arc::new(shell::TauriSink(app.handle().clone())),
+        Arc::new(sink),
         Arc::new(os_notifications::OsNotifier(app.handle().clone())),
         tauri::async_runtime::handle().inner().clone(),
     ));
@@ -314,6 +325,7 @@ pub fn run() {
             for id in pty_ids {
                 pty::kill(state, &id);
             }
+            remote::stop(state);
             // Agents' background terminals too (`bg_terminals.rs`).
             bg_terminals::stop_all(state);
         }

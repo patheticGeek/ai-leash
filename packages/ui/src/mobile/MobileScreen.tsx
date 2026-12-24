@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 // actions, over the content, which scrolls. The phone's top band.
 export function MobileScreen({
   title,
+  heading,
   subtitle,
   onBack,
   end,
@@ -16,6 +17,8 @@ export function MobileScreen({
   children,
 }: {
   title: string;
+  // Takes the title's place, for one that does something.
+  heading?: ReactNode;
   subtitle?: string;
   // Android's own back does the same.
   onBack?: () => void;
@@ -39,23 +42,25 @@ export function MobileScreen({
               />
             )}
             <StackItem size="fill">
-              <VStack gap={0} paddingInline={onBack ? 0 : 2}>
-                <Text size="lg" maxLines={1}>
-                  {title}
-                </Text>
-                {subtitle && (
-                  <Text type="supporting" color="secondary" maxLines={1}>
-                    {subtitle}
+              {heading ?? (
+                <VStack gap={0} paddingInline={onBack ? 0 : 2}>
+                  <Text size="lg" maxLines={1}>
+                    {title}
                   </Text>
-                )}
-              </VStack>
+                  {subtitle && (
+                    <Text type="supporting" color="secondary" maxLines={1}>
+                      {subtitle}
+                    </Text>
+                  )}
+                </VStack>
+              )}
             </StackItem>
             {end}
           </HStack>
         </LayoutHeader>
       }
       content={
-        <LayoutContent padding={padding} role="main">
+        <LayoutContent padding={padding} role="main" aria-label={title}>
           {children}
         </LayoutContent>
       }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.provider.Settings
+import dev.patheticgeek.aileash.hostlink.Screens.about
 
 /**
  * The full-screen prompt. The activity is the app's (`TakeoverActivity`, a
@@ -20,11 +21,16 @@ import android.provider.Settings
 internal object Takeover {
   private const val ACTION = "dev.patheticgeek.aileash.TAKEOVER"
 
-  fun intent(context: Context): Intent =
-    Intent(ACTION).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  /** What waits at `computer` comes first in it. */
+  fun intent(context: Context, computer: Computer): Intent = Intent(ACTION)
+    .setPackage(context.packageName)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    .about(computer)
 
-  fun open(context: Context) {
-    if (isAppInFront() || Settings.canDrawOverlays(context)) context.startActivity(intent(context))
+  fun open(context: Context, computer: Computer) {
+    if (isAppInFront() || Settings.canDrawOverlays(context)) {
+      context.startActivity(intent(context, computer))
+    }
   }
 
   /**

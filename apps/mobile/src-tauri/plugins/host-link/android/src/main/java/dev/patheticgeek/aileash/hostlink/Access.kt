@@ -30,6 +30,10 @@ internal object Access {
         .isIgnoringBatteryOptimizations(context.packageName),
     )
 
+  /** Whether the distraction killer can take over the screen everywhere. */
+  fun allowsTakeover(context: Context) =
+    hasFullScreenIntent(context) && Settings.canDrawOverlays(context)
+
   private fun hasLocalNetwork(context: Context) =
     Build.VERSION.SDK_INT < API_LOCAL_NETWORK ||
       context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) ==

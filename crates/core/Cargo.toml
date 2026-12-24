@@ -39,6 +39,13 @@ sysinfo = { version = "0.40.4", default-features = false, features = ["system"] 
 notify-debouncer-full = "0.8.0"
 nucleo-matcher = "0.3.1"
 trash = "5"
+# The server phones connect to (`remote/`): the WebSocket, its announcement on
+# the local network, this computer's addresses, and pairing secrets.
+tokio-tungstenite = "0.30"
+mdns-sd = "0.23"
+if-addrs = "0.15"
+sha2 = "0.10"
+getrandom = "0.4"
 
 [dev-dependencies]
 tempfile = "3.27.0"

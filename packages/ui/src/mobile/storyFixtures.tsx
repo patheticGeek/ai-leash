@@ -1,8 +1,12 @@
-import type { RemotePrompt, RemoteThread } from "@ai-leash/core/remote";
+import type {
+  AnswerablePrompt,
+  RemoteProject,
+  RemoteThread,
+} from "@ai-leash/core/remote";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Decorator } from "@storybook/react-vite";
 import { createStaticUiHost, UiHostProvider } from "../host";
-import type { MobileConnection } from "./threadRows";
+import type { MobileComputer, MobileConnection } from "./computers";
 
 const NOW = Date.UTC(2026, 0, 12, 15, 30);
 const NOW_SECONDS = NOW / 1000;
@@ -22,37 +26,96 @@ export const connection: MobileConnection = {
   hostName: "studio-laptop",
 };
 
+export const laptop: MobileComputer = {
+  id: "laptop",
+  connection,
+  waiting: 1,
+  isTakeoverOn: true,
+};
+
+export const attic: MobileComputer = {
+  id: "attic",
+  connection: { phase: "retrying", hostName: "attic-server" },
+  waiting: 2,
+  isTakeoverOn: false,
+};
+
+export const projects: RemoteProject[] = [
+  { id: "studio", name: "studio", lastOpenedAt: NOW_SECONDS - 600 },
+  { id: "blog", name: "blog", lastOpenedAt: NOW_SECONDS - 60 },
+];
+
 export const threads: RemoteThread[] = [
   {
     id: "tests",
     title: "Fix the flaky upload test",
+    projectId: "studio",
     projectName: "studio",
     taskNumber: null,
-    state: "idle",
+    state: "finished",
     runningSince: null,
     lastReplyAt: NOW_SECONDS - 7200,
+    updatedAt: NOW_SECONDS - 7200,
   },
   {
     id: "search",
     title: "Add search to the gallery",
+    projectId: "studio",
     projectName: "studio",
     taskNumber: null,
     state: "running",
     runningSince: NOW_SECONDS - 95,
     lastReplyAt: null,
+    updatedAt: NOW_SECONDS - 95,
   },
   {
     id: "checkout",
     title: "Speed up the checkout page",
+    projectId: "studio",
     projectName: "studio",
     taskNumber: 12,
     state: "running",
     runningSince: NOW_SECONDS - 300,
     lastReplyAt: NOW_SECONDS - 600,
+    updatedAt: NOW_SECONDS - 300,
   },
 ];
 
-export const permission: RemotePrompt = {
+// Its turn is over, its sub-agent isn't.
+export const feed: RemoteThread = {
+  id: "feed",
+  title: "Add an RSS feed",
+  projectId: "blog",
+  projectName: "blog",
+  taskNumber: null,
+  state: "finished",
+  runningSince: null,
+  lastReplyAt: NOW_SECONDS - 180,
+  updatedAt: NOW_SECONDS - 180,
+  runningSubAgents: 1,
+};
+
+export const loose: RemoteThread = {
+  id: "loose",
+  title: "Which image format is smallest?",
+  projectId: null,
+  projectName: null,
+  taskNumber: null,
+  state: "idle",
+  runningSince: null,
+  lastReplyAt: NOW_SECONDS - 86_400,
+  updatedAt: NOW_SECONDS - 86_400,
+};
+
+// The project thread, once somebody wrote in it.
+export const board: RemoteThread = {
+  ...threads[0],
+  id: "board",
+  title: "studio board",
+  isBoard: true,
+};
+
+export const permission: AnswerablePrompt = {
   kind: "permission",
   request: {
     id: "permission",
@@ -65,7 +128,7 @@ export const permission: RemotePrompt = {
   },
 };
 
-export const question: RemotePrompt = {
+export const question: AnswerablePrompt = {
   kind: "question",
   request: {
     id: "question",

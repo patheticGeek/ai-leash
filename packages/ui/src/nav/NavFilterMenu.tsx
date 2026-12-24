@@ -1,4 +1,4 @@
-import type { Preferences } from "@ai-leash/core/types";
+import type { NavLayout, NavTaskThreads } from "@ai-leash/core/workspace";
 import {
   DropdownMenu,
   DropdownMenuGroup,
@@ -15,9 +15,6 @@ const styles = stylex.create({
   filterOn: { color: colorVars["--color-text-accent"] },
 });
 
-export type NavLayout = Preferences["sidebarLayout"];
-export type NavTaskThreads = Preferences["sidebarTaskThreads"];
-
 // Beside the Projects title: how threads are listed, and where the board
 // tasks' threads go.
 export function NavFilterMenu({
@@ -25,20 +22,25 @@ export function NavFilterMenu({
   onLayoutChange,
   taskThreads,
   onTaskThreadsChange,
+  label = "Filter the nav panel",
+  size = "sm",
 }: {
   layout: NavLayout;
   onLayoutChange: (layout: NavLayout) => void;
   taskThreads: NavTaskThreads;
   onTaskThreadsChange: (taskThreads: NavTaskThreads) => void;
+  // The phone's list isn't a nav panel, and is used with a finger.
+  label?: string;
+  size?: "sm" | "lg";
 }) {
   return (
     <DropdownMenu
       placement="below"
       alignment="end"
       button={{
-        label: "Filter the nav panel",
+        label,
         variant: "ghost",
-        size: "sm",
+        size,
         icon: <Icon icon={ListFilter} size="sm" />,
         isIconOnly: true,
         xstyle: taskThreads !== "all" ? styles.filterOn : undefined,

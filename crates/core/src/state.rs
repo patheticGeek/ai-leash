@@ -284,6 +284,8 @@ pub struct AppStateInner {
     /// the key. Kept after a run ends so its outcome and output stay
     /// readable. Action *definitions* live in `.ai-leash/actions.json`.
     pub runs: RunRegistry,
+    /// The server paired phones connect to — see `remote/`.
+    pub remote: crate::remote::Remote,
     /// Agents' background terminals — see `bg_terminals.rs`.
     pub bg_terminals: crate::bg_terminals::BgTerminals,
 }
@@ -299,6 +301,7 @@ impl AppState {
             sub_agent_parents: Default::default(),
             sub_agent_backends: Default::default(),
             notifications: Default::default(),
+            remote: Default::default(),
             ptys: Default::default(),
             terminals: Default::default(),
             thread_messages: Default::default(),

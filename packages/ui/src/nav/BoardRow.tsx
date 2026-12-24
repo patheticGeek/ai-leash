@@ -10,6 +10,7 @@
 //
 // Memoized, with the live props added by the app's container, as `ThreadRow`.
 
+import { hasThreadStatus, type ThreadActivity } from "@ai-leash/core/workspace";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
 import { AtSign, FolderMinus, LayoutDashboard } from "lucide-react";
 import { memo, type ReactNode } from "react";
@@ -20,7 +21,6 @@ import { boardRowId } from "./navRows";
 import { projectIcon } from "./projectIcon";
 import type { NavRowPosition } from "./ThreadRow";
 import { ThreadStatus } from "./ThreadStatus";
-import { hasThreadStatus, type ThreadActivity } from "./threadActivity";
 
 export interface BoardRowProps extends NavRowPosition {
   projectPath: string;

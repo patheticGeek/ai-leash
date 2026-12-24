@@ -1,12 +1,11 @@
 # apps/mobile
 
 `@ai-leash/mobile`: AI Leash on an Android phone, a Tauri v2 app. It's a
-**remote client only** to a desktop AI Leash: it never runs an agent and
-stores nothing but its own settings and pairing. The desktop has no server
-yet, so it only connects to its built-in demo.
-`docs/features/mobile.md` says what it does and what the desktop has to
-provide; the repo root's `AGENTS.md` has the repo-wide context. Paths here
-are relative to `apps/mobile/`.
+**remote client only** to one or more desktop AI Leashes: it never runs an agent and
+stores nothing but its own settings and pairing. `docs/features/mobile.md`
+says what it does, `docs/features/connectivity.md` has the desktop's side
+(`crates/core/src/remote/`); the repo root's `AGENTS.md` has the repo-wide
+context. Paths here are relative to `apps/mobile/`.
 
 ## Layout
 
@@ -17,11 +16,20 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   browserLink (the demo in a browser and in the tests)
 src-tauri/src/    a window per Android activity; nothing else
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
-  Link              the connection and its state: one per process
+  Links, Link       the connections, one per computer, and their state: once
+                    per process
+  Protocol          which versions of the messages it speaks
+  HostState         what a computer said, message by message
+  Computer, LinkStore   what the phone remembers of each computer
+  DeviceId          what it names itself to one: a secret, never shown or logged
   LinkService       the foreground service that keeps the process up
+  Backoff, RetryClock   how long until the next try, and what calls it
   Transport, DemoTransport   a WebSocket, or the script in
                     assets/demo-host.json
-  Notifications, Takeover, Access, HostLinkPlugin (the commands)
+  Discovery         the computers on the network, for the Connect screen
+  Notifications, Status (the ongoing one's words), Takeover, Access, HostLinkPlugin (the commands)
+  Screens           what the activities tell the plugin: which computer they
+                    were opened for
 src-tauri/gen/android/   the Android project. Checked in and edited by hand:
                   the manifest, MainActivity, TakeoverActivity, SystemBars
 ```
@@ -43,15 +51,21 @@ cd src-tauri/gen/android && ./gradlew :tauri-plugin-host-link:testDebugUnitTest
 The APK lands in
 `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Gradle needs
 the JDK in Android Studio (`JAVA_HOME=/opt/android-studio/jbr`); the Tauri
-CLI finds it by itself.
+CLI finds it by itself. Its Rust library is stripped; the one with symbols is
+`target/aarch64-linux-android/debug/libai_leash_mobile_lib.so`, for `ndk-stack`.
+Android's packaging leaves the space of what a build replaces in the APK, so to
+measure its size, delete the APK and `app/build/intermediates/incremental` first.
 
 ## Rules
 
 - **The connection lives in Kotlin, not in the page or in Rust.** Android
   ends the page whenever it likes and starts the service again without either.
   Anything that must work with no screen open (notifications, the takeover,
-  reconnecting) goes in the plugin; a screen only shows `Link`'s state, which
+  reconnecting) goes in the plugin; a screen only shows `Links`' state, which
   comes whole with every change.
+- **Waiting must cost nothing.** A computer can be off for days: no wake lock,
+  timer or open socket outlives an attempt, and the ongoing notification
+  changes only when `Status` does. Never post one of its own for a retry.
 - **Two activities, one page.** `TakeoverActivity` can be the first to start.
   `src-tauri/src/lib.rs` gives each activity Android starts a window
   (`RunEvent::ActivityRequested`, Tauri 2.13) and the page asks `screen_role`
@@ -60,8 +74,12 @@ CLI finds it by itself.
   service outlives. A command that opens or closes something on the screen it
   came from goes through `on_screen` in the plugin's `src/lib.rs` and uses
   `presentingActivity(invoke)`; `MainActivity` handles Back itself.
-- `Link.receive` (Kotlin) and `applyHostMessage` (core) do the same to a
-  state: change both. A new message goes into core's `messages.ts` first.
+- `HostState.apply` (Kotlin) and `applyHostMessage` (core) do the same to a
+  state: change both. A new message goes into core's `messages.ts` first,
+  then into `crates/protocol/src/remote.rs`.
+- **The computer's app can be older or newer than this one.** Read
+  `crates/protocol/AGENTS.md` before changing a message. Kotlin passes on what a
+  computer said as it came; core's `read.ts` makes it safe for the screens.
 - `demo-host.json` is played by the phone and by `browserLink`. It's made-up
   data: never real names, paths or addresses.
 - The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the

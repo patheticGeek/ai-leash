@@ -1,10 +1,11 @@
-import type { Preferences } from "@ai-leash/core/types";
+import type { Preferences, RemoteStatus } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import { AboutSettings } from "./AboutSettings";
+import { ConnectivitySettings } from "./ConnectivitySettings";
 import { CrashLogSettings } from "./CrashLogSettings";
 import { DebugSettings } from "./DebugSettings";
 import { EditorSettings } from "./EditorSettings";
@@ -167,6 +168,217 @@ export const Files: Story = {
     await expect(
       await canvas.findByText("“[” isn't a valid pattern"),
     ).toBeInTheDocument();
+  },
+};
+
+const OFF: RemoteStatus = {
+  enabled: false,
+  discoverable: false,
+  sendFinished: true,
+  sendFailed: true,
+  sendUsageLimit: true,
+  sendPrompts: true,
+  deviceName: "",
+  defaultName: "studio-laptop (dev)",
+  lanAddress: null,
+  tailscaleAddress: null,
+  error: null,
+  requests: [],
+  phones: [],
+};
+
+const renameDevice = fn();
+const changeSend = fn();
+const answerRequest = fn();
+const removePhone = fn();
+
+const PIXEL = {
+  id: "pixel",
+  name: "Pixel 9",
+  isConnected: true,
+  pairedAt: Date.UTC(2026, 10, 1, 12) / 1000,
+  lastSeenAt: Date.UTC(2026, 11, 20, 12) / 1000,
+};
+
+// Stands in for the server: on, it has an address; allowing a request pairs
+// the phone, which ends being found.
+function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
+  const [status, setStatus] = useState(initial);
+  const set = (patch: Partial<RemoteStatus>) =>
+    setStatus((s) => ({ ...s, ...patch }));
+  return (
+    <ConnectivitySettings
+      status={status}
+      onEnabledChange={(enabled) =>
+        set({ enabled, lanAddress: enabled ? "192.168.1.20:41234" : null })
+      }
+      onDiscoverableChange={(discoverable) => set({ discoverable })}
+      onDeviceNameChange={(deviceName) => {
+        renameDevice(deviceName);
+        set({ deviceName });
+      }}
+      onSendChange={(send) => {
+        changeSend(send);
+        set(send);
+      }}
+      onAnswerRequest={(id, isAllowed) => {
+        answerRequest(id, isAllowed);
+        const request = status.requests.find((r) => r.id === id);
+        set({
+          requests: status.requests.filter((r) => r.id !== id),
+          discoverable: status.discoverable && !isAllowed,
+          phones:
+            request && isAllowed
+              ? [...status.phones, { ...PIXEL, id, name: request.name }]
+              : status.phones,
+        });
+      }}
+      onRemove={(id) => {
+        removePhone(id);
+        set({ phones: status.phones.filter((phone) => phone.id !== id) });
+      }}
+    />
+  );
+}
+
+// The name is saved when the field loses focus; being found needs connections
+// allowed.
+export const Connectivity: Story = {
+  args: { panel: () => <ConnectivityDemo initial={OFF} /> },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    const name = canvas.getByLabelText("Device name");
+    await expect(name).toHaveFocus();
+    await expect(name).toHaveAttribute("placeholder", "studio-laptop (dev)");
+    await expect(
+      canvas.getByText(/it's “studio-laptop \(dev\)”/),
+    ).toBeVisible();
+    await userEvent.keyboard("Desk");
+    await expect(renameDevice).not.toHaveBeenCalled();
+    await expect(canvas.getByText(/None yet/)).toBeVisible();
+    const find = canvas.getByRole("switch", {
+      name: "Let other devices find this computer",
+    });
+    await expect(find).toHaveAttribute("aria-disabled", "true");
+    await userEvent.tab();
+    await expect(renameDevice).toHaveBeenCalledWith("Desk");
+    await userEvent.keyboard(" ");
+    await expect(
+      canvas.getByText(/Listening on 192\.168\.1\.20:41234/),
+    ).toBeVisible();
+    await expect(find).not.toHaveAttribute("aria-disabled", "true");
+    await expect(find).not.toBeChecked();
+    await userEvent.tab();
+    await userEvent.keyboard(" ");
+    await expect(find).toBeChecked();
+  },
+};
+
+// Only while phones can connect; each is its own switch.
+export const SendToPhones: Story = {
+  args: { panel: () => <ConnectivityDemo initial={OFF} /> },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText("Send to phones")).toBeNull();
+    canvas
+      .getByRole("switch", { name: "Allow connections from other devices" })
+      .focus();
+    await userEvent.keyboard(" ");
+    await expect(canvas.getByText("Send to phones")).toBeVisible();
+    const kinds = [
+      ["Thread finished", "sendFinished"],
+      ["Thread failed", "sendFailed"],
+      ["Usage limit reached", "sendUsageLimit"],
+      ["Questions and permission requests", "sendPrompts"],
+    ];
+    canvas.getByRole("switch", { name: kinds[0][0] }).focus();
+    for (const [name, key] of kinds) {
+      const kind = canvas.getByRole("switch", { name });
+      await expect(kind).toHaveFocus();
+      await expect(kind).toBeChecked();
+      await userEvent.keyboard(" ");
+      await expect(changeSend).toHaveBeenLastCalledWith({ [key]: false });
+      await expect(kind).not.toBeChecked();
+      await userEvent.tab();
+    }
+  },
+};
+
+// One phone is denied, the other allowed and so paired.
+export const ConnectRequests: Story = {
+  args: {
+    panel: () => (
+      <ConnectivityDemo
+        initial={{
+          ...OFF,
+          enabled: true,
+          discoverable: true,
+          lanAddress: "192.168.1.20:41234",
+          requests: [
+            {
+              id: "unknown",
+              name: "Somebody's phone",
+              address: "192.168.1.66",
+            },
+            { id: "new", name: "Pixel 9", address: "192.168.1.30" },
+          ],
+        }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/from 192\.168\.1\.66/)).toBeVisible();
+    canvas.getByRole("button", { name: "Deny Somebody's phone" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(answerRequest).toHaveBeenLastCalledWith("unknown", false);
+    const find = canvas.getByRole("switch", {
+      name: "Let other devices find this computer",
+    });
+    await expect(find).toBeChecked();
+    canvas.getByRole("button", { name: "Allow Pixel 9" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(answerRequest).toHaveBeenLastCalledWith("new", true);
+    await expect(canvas.queryByText("Requests")).toBeNull();
+    await expect(find).not.toBeChecked();
+    await expect(
+      canvas.getByText(/Turns off by itself once a device connects/),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Remove Pixel 9" }),
+    ).toBeVisible();
+  },
+};
+
+// Removing asks first.
+export const PairedDevices: Story = {
+  args: {
+    panel: () => (
+      <ConnectivityDemo
+        initial={{
+          ...OFF,
+          enabled: true,
+          lanAddress: "192.168.1.20:41234",
+          tailscaleAddress: "100.101.102.103:41234",
+          phones: [
+            PIXEL,
+            { ...PIXEL, id: "old", name: "Old phone", isConnected: false },
+          ],
+        }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(/also reachable over Tailscale/),
+    ).toBeVisible();
+    canvas.getByRole("button", { name: "Remove Old phone" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(removePhone).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole("button", { name: "Remove" });
+    confirm.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(removePhone).toHaveBeenCalledWith("old");
+    await waitFor(() => expect(canvas.queryByText("Old phone")).toBeNull());
+    await expect(canvas.getByText("Pixel 9")).toBeVisible();
   },
 };
 

@@ -1,4 +1,5 @@
 import type { ThreadSummary } from "@ai-leash/core/types";
+import type { NavLayout, NavTaskThreads } from "@ai-leash/core/workspace";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
@@ -6,7 +7,6 @@ import { expect, screen, waitFor } from "storybook/test";
 import { UiHostProvider } from "../host";
 import { ExpandNavPanelButton, Pane, TopBand, WorkspaceShell } from "../shell";
 import { BoardRow, type BoardRowProps } from "./BoardRow";
-import type { NavLayout, NavTaskThreads } from "./NavFilterMenu";
 import { NavPanel } from "./NavPanel";
 import {
   FIXTURE_ICON,

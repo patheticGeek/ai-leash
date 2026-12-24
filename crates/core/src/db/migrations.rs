@@ -41,6 +41,7 @@ const MIGRATIONS: &[Migration] = &[
     v22_project_icons,
     v23_thread_turns,
     v24_turn_model_details,
+    v25_paired_phones,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -586,6 +587,12 @@ fn v24_turn_model_details(conn: &Connection) {
     for (name, kind) in super::thread_turns::LATER_COLUMNS {
         add_column_if_missing(conn, "thread_turns", name, kind);
     }
+}
+
+/// The phones paired with this computer (`paired_phones.rs`).
+fn v25_paired_phones(conn: &Connection) {
+    conn.execute_batch(super::paired_phones::SCHEMA)
+        .expect("failed to create paired_phones");
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see

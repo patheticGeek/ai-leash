@@ -1,24 +1,26 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import { MobileSettingsScreen } from "./MobileSettingsScreen";
-import { connection, phone } from "./storyFixtures";
+import { attic, laptop, phone } from "./storyFixtures";
 
 const meta = {
   title: "Mobile/MobileSettingsScreen",
   component: MobileSettingsScreen,
   args: {
-    connection,
-    isTakeoverOn: true,
+    computers: [laptop, attic],
+    currentId: laptop.id,
+    isTakeoverPaused: false,
+    onTakeoverPausedChange: fn(),
     onTakeoverChange: fn(),
+    onRemove: fn(),
     access: {
       notifications: true,
       localNetwork: true,
       lockScreen: true,
-      overOtherApps: false,
+      overOtherApps: true,
       background: false,
     },
     onAllow: fn(),
-    onDisconnect: fn(),
     onBack: fn(),
   },
   decorators: [phone],
@@ -27,24 +29,92 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const TakeoverOn: Story = {
+// Each computer has its own say in the distraction killer, and is asked about
+// before it's removed.
+export const Computers: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Allow over other apps" }),
-    );
-    await expect(args.onAllow).toHaveBeenCalledWith("overOtherApps");
-    await userEvent.click(canvas.getByRole("switch"));
-    await expect(args.onTakeoverChange).toHaveBeenCalledWith(false);
-    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(
+      canvas.getByText("Connected · Showing its threads"),
+    ).toBeVisible();
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
     await expect(args.onBack).toHaveBeenCalled();
+    await userEvent.tab();
+    await userEvent.keyboard(" ");
+    await expect(args.onTakeoverPausedChange).toHaveBeenCalledWith(true);
+    await userEvent.tab();
+    await userEvent.tab();
+    const [, first, second] = canvas.getAllByRole("switch", {
+      name: /^Distraction killer/,
+    });
+    await expect(first).toHaveFocus();
+    await expect(first).toBeChecked();
+    await expect(second).not.toBeChecked();
+    await userEvent.keyboard(" ");
+    await expect(args.onTakeoverChange).toHaveBeenCalledWith("laptop", false);
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onRemove).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole("button", { name: "Remove" });
+    confirm.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onRemove).toHaveBeenCalledWith("attic");
   },
 };
 
-// What only the takeover needs isn't asked for while it's off.
-export const InTheDemo: Story = {
-  args: { isTakeoverOn: false, onDemoEvent: fn(), demoDelaySeconds: 8 },
+// The computers keep what they were set to.
+export const Paused: Story = {
+  args: { isTakeoverPaused: true },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.queryByText("Over other apps")).toBeNull();
+    const [all, first, second] = canvas.getAllByRole("switch", {
+      name: /^Distraction killer/,
+    });
+    await expect(all).not.toBeChecked();
+    await expect(first).toBeChecked();
+    await expect(second).not.toBeChecked();
+    await expect(
+      canvas.getByText("Paused, with every other computer's."),
+    ).toBeVisible();
+    all.focus();
+    await userEvent.keyboard(" ");
+    await expect(args.onTakeoverPausedChange).toHaveBeenCalledWith(false);
+  },
+};
+
+export const Access: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Allow while the phone sleeps" }),
+    );
+    await expect(args.onAllow).toHaveBeenCalledWith("background");
+  },
+};
+
+// On since before Android was asked, or Android took it back.
+export const Limited: Story = {
+  args: {
+    access: { ...meta.args.access, overOtherApps: false },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByText("Android limits the distraction killer"),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
+    await expect(args.onTakeoverPausedChange).toHaveBeenCalledWith(false);
+  },
+};
+
+// What only the takeover needs doesn't matter while it's off everywhere.
+export const InTheDemo: Story = {
+  args: {
+    computers: [attic],
+    access: { ...meta.args.access, overOtherApps: false },
+    currentId: attic.id,
+    onDemoEvent: fn(),
+    demoDelaySeconds: 8,
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.queryByText(/Android limits/)).toBeNull();
     await userEvent.click(
       canvas.getByRole("button", { name: "Play: Ask for permission" }),
     );

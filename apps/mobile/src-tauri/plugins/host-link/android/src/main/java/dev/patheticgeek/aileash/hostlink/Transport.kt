@@ -19,7 +19,8 @@ internal interface Transport {
 
   /** Called from any thread. `onClosed` comes once, also when it never opened. */
   interface Listener {
-    fun onOpen()
+    /** @param hostId which computer it says it is (`Computer.hostId`) */
+    fun onOpen(hostId: String?)
 
     fun onMessage(text: String)
 
@@ -29,10 +30,16 @@ internal interface Transport {
 
 /** A WebSocket to the desktop app. */
 internal class SocketTransport(url: String, private val listener: Transport.Listener) : Transport {
+  @Volatile
+  private var isOpen = false
+
   private val socket: WebSocket = client.newWebSocket(
     Request.Builder().url(url).build(),
     object : WebSocketListener() {
-      override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen()
+      override fun onOpen(webSocket: WebSocket, response: Response) {
+        isOpen = true
+        listener.onOpen(response.header(HOST_ID_HEADER))
+      }
 
       override fun onMessage(webSocket: WebSocket, text: String) = listener.onMessage(text)
 
@@ -51,11 +58,15 @@ internal class SocketTransport(url: String, private val listener: Transport.List
   override fun send(text: String) = socket.send(text)
 
   override fun close() {
-    socket.close(NORMAL_CLOSURE, null)
+    // One still connecting would go on with that first.
+    if (isOpen) socket.close(NORMAL_CLOSURE, null) else socket.cancel()
   }
 
   private companion object {
     const val NORMAL_CLOSURE = 1000
+
+    /** As in the desktop's `crates/protocol/src/remote.rs`. */
+    const val HOST_ID_HEADER = "x-ai-leash-id"
 
     // Pings find a connection that died without saying so (out of Wi-Fi
     // range, the laptop asleep).

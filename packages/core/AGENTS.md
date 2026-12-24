@@ -47,7 +47,9 @@ src/workspace/    what the side panel, Settings and the bars show, as data:
                   what runs under a thread (runningItems), Action and
                   terminal states, git markers, the Diff tab's sources
                   (diffModel), review comments, quota, spend, `isUsable`,
-                  the preferences' bounds
+                  the preferences' bounds, the nav panel's lists
+                  (navLists) and what a thread in them does
+                  (threadActivity); the phone's list uses both
 src/remote/       how the phone app talks to a desktop: the messages, the state
                   they add up to (applyHostMessage), the address the user types
 src/demo/         the web demo's recorded threads: the scenario format and

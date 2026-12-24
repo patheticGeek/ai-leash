@@ -160,12 +160,7 @@ async fn prompt(
 ) -> PermissionAnswer {
     let state = &ctx.state;
     let id = Uuid::new_v4().to_string();
-    let owner_thread_id = state
-        .sub_agent_parents
-        .lock()
-        .unwrap()
-        .get(thread_id)
-        .cloned();
+    let owner_thread_id = crate::commands::owner_thread_id(state, thread_id);
     let (tx, rx) = tokio::sync::oneshot::channel();
     state
         .pending_permissions

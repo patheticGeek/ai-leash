@@ -15,6 +15,7 @@ pub mod backend;
 pub mod board;
 pub mod files;
 pub mod git;
+pub mod remote;
 pub mod terminals;
 pub mod thread;
 

@@ -1,24 +1,56 @@
-import type { HostMessage, RemotePrompt, RemoteThread } from "./messages.ts";
+import type {
+  HostMessage,
+  RemoteProject,
+  RemotePrompt,
+  RemoteThread,
+} from "./messages.ts";
+import {
+  readProject,
+  readPrompts,
+  readRemoteState,
+  readThread,
+} from "./read.ts";
 
 /** What the desktop last said, as the phone holds it. */
 export interface RemoteState {
+  /** In the nav panel's order. */
+  projects: RemoteProject[];
   threads: RemoteThread[];
   /** Oldest first. */
   prompts: RemotePrompt[];
 }
 
-export const EMPTY_REMOTE_STATE: RemoteState = { threads: [], prompts: [] };
+export const EMPTY_REMOTE_STATE: RemoteState = {
+  projects: [],
+  threads: [],
+  prompts: [],
+};
+
+/** One this app can show, and so answer. */
+export type AnswerablePrompt = Exclude<RemotePrompt, { kind: "unknown" }>;
+
+export const isAnswerable = (
+  prompt: RemotePrompt,
+): prompt is AnswerablePrompt => prompt.kind !== "unknown";
 
 /** The thread a prompt shows under: a sub-agent's is its owner's. */
-export function promptThreadId({ kind, request }: RemotePrompt): string {
-  return kind === "permission"
-    ? (request.ownerThreadId ?? request.threadId)
-    : request.threadId;
+export function promptThreadId({ request }: RemotePrompt): string {
+  return request.ownerThreadId ?? request.threadId;
+}
+
+/** How many threads wait on the user. */
+export function waitingCount({
+  threads,
+  prompts,
+}: Pick<RemoteState, "threads" | "prompts">): number {
+  const waiting = threads.filter((t) => t.waitingFor).map((t) => t.id);
+  return new Set([...waiting, ...prompts.map(promptThreadId)]).size;
 }
 
 /**
  * The state after a message. On the phone the connection outlives the page,
- * so there Kotlin does this (`Link.kt` in `apps/mobile`): change both.
+ * so there Kotlin does this (`HostState.kt` in `apps/mobile`): change both.
+ * A `type` it doesn't know changes nothing.
  */
 export function applyHostMessage(
   state: RemoteState,
@@ -26,9 +58,15 @@ export function applyHostMessage(
 ): RemoteState {
   switch (message.type) {
     case "snapshot":
-      return { threads: message.threads, prompts: message.prompts };
+      return readRemoteState({
+        projects: message.projects,
+        threads: message.threads,
+        prompts: message.prompts,
+      });
+    case "projects":
+      return { ...state, projects: message.projects.map(readProject) };
     case "thread": {
-      const { thread } = message;
+      const thread = readThread(message.thread);
       const isKnown = state.threads.some((t) => t.id === thread.id);
       return {
         ...state,
@@ -43,9 +81,11 @@ export function applyHostMessage(
         threads: state.threads.filter((t) => t.id !== message.threadId),
       };
     case "prompt": {
-      const { id } = message.prompt.request;
-      if (state.prompts.some((p) => p.request.id === id)) return state;
-      return { ...state, prompts: [...state.prompts, message.prompt] };
+      const added = readPrompts([message.prompt]).filter(
+        ({ request }) =>
+          !state.prompts.some((p) => p.request.id === request.id),
+      );
+      return { ...state, prompts: [...state.prompts, ...added] };
     }
     case "prompt_resolved":
       return {
