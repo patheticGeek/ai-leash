@@ -251,9 +251,10 @@ When a newer GitHub release is available, an **Update available** button appears
 directly above **Settings**, in green so it's noticed. It checks GitHub on launch and every four hours
 afterward (using the public releases API at
 `/repos/patheticGeek/ai-leash/releases`), stays hidden when the check
-fails or the app is current, and opens the desktop releases
-(`/releases?q=desktop&expanded=true`, not the specific release the check found)
-in the system browser; AI Leash never downloads or installs updates itself.
+fails or the app is current, and opens the website's
+[download page](https://ai-leash.pgd.sh/download) (not the specific release the
+check found) in the system browser; AI Leash never downloads or installs updates
+itself.
 
 Each app has its own releases in the repo, tagged and titled
 `desktop-v<version>` by `.github/workflows/build-desktop.yml` and
@@ -280,8 +281,8 @@ rate-limited, malformed response, 5-second timeout), nothing shows.
 
 **If your version is 0.2.953 or older**, it doesn't notice the `desktop-v` releases:
 download the newest one from the
-[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true)
-and install it once by hand. From then on **Update available** works again.
+[download page](https://ai-leash.pgd.sh/download) and install it once by hand.
+From then on **Update available** works again.
 
 The nav panel can show activity while you are viewing another thread. A
 blue timer at the end of a thread's row means the agent is still processing it;
