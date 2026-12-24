@@ -355,6 +355,9 @@ threads, in either area, and a sub-agent's request marks the tab of the
 thread it works for. Opening the tab, where the prompt is, clears the mark.
 In code, both read `useThreadAttention` (`data/threadAttention.ts`).
 
+Point at a file's tab, or a preview of a file, to see the file's full path in
+a tooltip. Other tabs show one only when their title is too long to fit.
+
 When you point at a tab you can close, or move keyboard focus onto it, its
 icon turns into a **×** in the same spot, so the tab doesn't shift. To close
 a tab, click that **×** (hover it for a "Close …" tooltip), middle-click

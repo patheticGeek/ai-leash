@@ -117,6 +117,9 @@ export type TabIconTone =
 export interface StripTab {
   id: string;
   title: string;
+  // What hovering the tab shows (a file's full path), instead of its title
+  // when that's clipped.
+  tooltip?: string;
   icon: LucideIcon;
   iconTone?: TabIconTone;
   // Its thread waits for the user, and isn't on screen: the amber icon of the
@@ -269,11 +272,15 @@ function DrawnTab({
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const [isOverClose, setIsOverClose] = useState(false);
   const closeRef = useRef<HTMLElement>(null);
   const tabRef = useRef<HTMLElement | null>(null);
   const menuOpenedAt = useRef(Number.NEGATIVE_INFINITY);
   const { isDragging, ref: dragRef, ...dragProps } = drag;
   const closeLabel = `Close ${tab.title}`;
+  // A clipped title shows in full on hover.
+  const tooltip =
+    tab.tooltip ?? (isClippedTitle(tab.title) ? tab.title : undefined);
   const close = () => onClose?.(tabRef.current === document.activeElement);
 
   const actions: RowAction[] = [
@@ -332,6 +339,8 @@ function DrawnTab({
           ref={closeRef}
           aria-hidden
           align="center"
+          onPointerEnter={() => setIsOverClose(true)}
+          onPointerLeave={() => setIsOverClose(false)}
           // No drag, no press feedback, no focus move off the tab.
           onPointerDown={(e: PointerEvent) => {
             if (e.button === 0) e.stopPropagation();
@@ -346,7 +355,10 @@ function DrawnTab({
         >
           <Icon icon={X} size="sm" color="secondary" />
         </HStack>
-        <Tooltip anchorRef={closeRef} content={closeLabel} />
+        {/* A tab with a tooltip of its own says it there (below). */}
+        {tooltip === undefined && (
+          <Tooltip anchorRef={closeRef} content={closeLabel} />
+        )}
       </>
     ) : (
       <Icon
@@ -392,7 +404,10 @@ function DrawnTab({
       onKeyDown={onKeyDown}
       {...(onClose && {
         onPointerEnter: () => setIsHovered(true),
-        onPointerLeave: () => setIsHovered(false),
+        onPointerLeave: () => {
+          setIsHovered(false);
+          setIsOverClose(false);
+        },
         // Keyboard focus only: a click also focuses the tab, and that
         // shouldn't leave its × showing once the pointer moves off.
         onFocus: (e: FocusEvent<HTMLElement>) =>
@@ -411,11 +426,16 @@ function DrawnTab({
       })}
     />
   );
-  // A clipped title shows in full on hover.
-  const withTooltip = isClippedTitle(tab.title) ? (
+  // One tooltip for the tab and its ×, whose words follow the pointer: the
+  // × is inside the tab, so two would show at once.
+  const withTooltip = tooltip ? (
     <>
       {drawn}
-      <Tooltip anchorRef={tabRef} content={tab.title} placement="below" />
+      <Tooltip
+        anchorRef={tabRef}
+        content={isOverClose ? closeLabel : tooltip}
+        placement="below"
+      />
     </>
   ) : (
     drawn

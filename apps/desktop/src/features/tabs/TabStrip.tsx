@@ -19,6 +19,7 @@ import { useBgTerminals } from "@/data/bgTerminals";
 import { useThreadAttention } from "@/data/threadAttention";
 import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
 import { useGenerating } from "../../lib/generatingQuery";
+import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import {
   planRequestFor,
   tabTitle,
@@ -29,6 +30,7 @@ import { isPinnedTab } from "../../store/panelSlice";
 import { useActions } from "../actions/useActions";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { useShownSubAgents } from "../thread/hooks/useShownSubAgents";
+import { tabFilePath } from "./tabFilePath";
 import { tabIcon } from "./tabKinds";
 import { tabAttentionThreadId, tabThreadId } from "./tabThread";
 import { useSortableTab } from "./useTabDnd";
@@ -181,6 +183,7 @@ export default function TabStrip({
   // In a project's board view the primary tab is the Board, and the thread
   // that runs is its project thread tab.
   const isBoard = useIsBoardView();
+  const checkoutPath = useActiveCheckoutPath();
   const { actions } = useActions();
   const bgTerminals = useBgTerminals(activeThreadId);
   const { jobs: subAgentTasks } = useShownSubAgents();
@@ -202,6 +205,7 @@ export default function TabStrip({
   const stripTabs: StripTab[] = tabs.map((tab) => ({
     id: tab.id,
     title: tabTitle(tab, isBoard),
+    tooltip: tabFilePath(tab, checkoutPath),
     icon: tabIcon(tab, isBoard),
     iconTone:
       tab.kind === "action" && tab.path

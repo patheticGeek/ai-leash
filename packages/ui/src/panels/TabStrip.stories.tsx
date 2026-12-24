@@ -3,6 +3,7 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
+  FileCode,
   FileDiff,
   FolderTree,
   MessageSquare,
@@ -167,5 +168,42 @@ export const NeedsAttention: Story = {
     await expect(tab(waiting)).toHaveFocus();
     await userEvent.keyboard("{Delete}");
     await expect(canvas.getByText("Last: close side")).toBeInTheDocument();
+  },
+};
+
+const FILE_PATH = "/home/sam/projects/shop/src/cart/total.ts";
+const FILE_TABS: StripTab[] = [
+  { id: "files", title: "Files", icon: FolderTree, isClosable: true },
+  {
+    id: "file",
+    title: "total.ts",
+    tooltip: FILE_PATH,
+    icon: FileCode,
+    isClosable: true,
+  },
+];
+
+// Hovering a file's tab shows its full path, and its × says Close instead: one
+// tooltip at a time. A tab with nothing more to say has none.
+export const FilePathTooltip: Story = {
+  args: { initialTabs: FILE_TABS },
+  play: async ({ canvas, userEvent }) => {
+    const tab = (name: RegExp) => canvas.getByRole("button", { name });
+    const shown = () =>
+      screen
+        .queryAllByRole("tooltip", { hidden: true })
+        .map((el) => el.textContent)
+        .filter(Boolean);
+    await userEvent.hover(tab(/total\.ts/));
+    await waitFor(() => expect(shown()).toEqual([FILE_PATH]));
+    const close = tab(/total\.ts/).querySelector(".lucide-x");
+    await expect(close).not.toBeNull();
+    await userEvent.hover(close as Element);
+    await waitFor(() => expect(shown()).toEqual(["Close total.ts"]));
+    await userEvent.hover(tab(/total\.ts/));
+    await waitFor(() => expect(shown()).toEqual([FILE_PATH]));
+    await userEvent.unhover(tab(/total\.ts/));
+    await userEvent.hover(tab(/Files/));
+    await expect(tab(/Files/)).not.toHaveAccessibleDescription();
   },
 };
