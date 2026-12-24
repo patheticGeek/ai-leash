@@ -26,6 +26,13 @@ fn screen_role(window: WebviewWindow) -> &'static str {
     "main"
 }
 
+/// A build from source (`tauri android dev`, or `build --debug`) rather than a
+/// release: it shows a Dev badge and never asks to be updated.
+#[tauri::command]
+fn is_dev_build() -> bool {
+    cfg!(debug_assertions)
+}
+
 /// A webview for an activity Android started. Labels aren't reused: the old
 /// window may still be closing when its activity is started again.
 fn open_screen(app: &AppHandle, _activity_id: Option<i32>) -> tauri::Result<()> {
@@ -44,7 +51,7 @@ fn open_screen(app: &AppHandle, _activity_id: Option<i32>) -> tauri::Result<()> 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_host_link::init())
-        .invoke_handler(tauri::generate_handler![screen_role])
+        .invoke_handler(tauri::generate_handler![screen_role, is_dev_build])
         .setup(|app| {
             open_screen(app.handle(), None)?;
             Ok(())
