@@ -1,16 +1,15 @@
 use super::{paginate_lines, truncate, DEFAULT_READ_LIMIT};
 use crate::acp::AcpBackend;
+use crate::app_context::AppContext;
 use crate::backend::{Backend, BackgroundResult, NativeBackend};
 use crate::db;
 use crate::provider::EFFORT_LEVELS;
-use crate::shell::AppHandleExt;
 use crate::state::{AcpAgentCatalogEntry, AppState};
 use crate::tools::{level_of, map_level, set_level, PermissionLevel};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 pub(crate) fn spawn_sub_agent_def() -> Value {
@@ -230,8 +229,7 @@ fn with_parent_agent(
 /// thread) unless `agent` names another, and each one's result
 /// goes back through it (`Backend::deliver_background_result`).
 pub(super) fn spawn_sub_agent(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     call_id: Option<&str>,
     parent: &Arc<dyn Backend>,
@@ -239,6 +237,7 @@ pub(super) fn spawn_sub_agent(
 ) -> Result<String, String> {
     const JOB_SHAPE_HINT: &str = "Each entry in `jobs` must be an object with exactly two string fields: `description` (a short label) and `prompt` (full self-contained instructions for the sub-agent). Example: {\"jobs\": [{\"description\": \"count rs files\", \"prompt\": \"Count how many .rs files exist in the project and report the number.\"}]}. Retry the `spawn_sub_agent` call with that exact shape.";
 
+    let state = &ctx.state;
     let jobs = args
         .get("jobs")
         .and_then(|v| v.as_array())
@@ -393,8 +392,8 @@ pub(super) fn spawn_sub_agent(
             display_effort.as_deref(),
         );
         db::save_sub_agent_runtime(&state.db, &sub_thread_id, &saved);
-        emit_agent_lifecycle(app, &sub_thread_id, thread_id, "running");
-        let _ = app.emit(
+        emit_agent_lifecycle(ctx, &sub_thread_id, thread_id, "running");
+        let _ = ctx.emit(
             &format!("thread://{thread_id}/sub_agent_start"),
             json!({
                 "callId": call_id,
@@ -432,7 +431,7 @@ pub(super) fn spawn_sub_agent(
             .unwrap()
             .insert(sub_thread_id.clone(), runtime.clone());
         run_in_background(
-            app,
+            ctx,
             thread_id,
             &sub_thread_id,
             description,
@@ -604,7 +603,7 @@ pub(crate) fn interrupt_orphaned_sub_agents(state: &AppState) {
 /// (`cancel_prompt`) can target it alone. `link` ties it to its parent
 /// until the turn ends.
 fn run_in_background(
-    app: &AppHandle,
+    ctx: &AppContext,
     owner_thread_id: &str,
     sub_thread_id: &str,
     description: String,
@@ -612,11 +611,11 @@ fn run_in_background(
     runtime: SubAgentRuntime,
     link: crate::commands::SubAgentLink,
 ) {
-    let app = app.clone();
     let thread_id = owner_thread_id.to_string();
     let sub_thread_id = sub_thread_id.to_string();
-    tokio::spawn(async move {
-        let state = app.state::<AppState>();
+    let task_ctx = ctx.clone();
+    ctx.spawn(async move {
+        let state = &task_ctx.state;
         let cancel_flag = Arc::new(AtomicBool::new(false));
         state
             .cancellations
@@ -625,7 +624,7 @@ fn run_in_background(
             .insert(sub_thread_id.clone(), cancel_flag.clone());
         let outcome = runtime
             .backend
-            .run_task(app.ctx(), &thread_id, &sub_thread_id, &prompt, &cancel_flag)
+            .run_task(&task_ctx, &thread_id, &sub_thread_id, &prompt, &cancel_flag)
             .await;
         state.cancellations.lock().unwrap().remove(&sub_thread_id);
         let (status, result) = match outcome {
@@ -634,7 +633,7 @@ fn run_in_background(
         };
         db::record_sub_agent_finished(&state.db, &sub_thread_id, status);
         emit_agent_lifecycle(
-            &app,
+            &task_ctx,
             &sub_thread_id,
             &thread_id,
             if status == "error" {
@@ -655,7 +654,7 @@ fn run_in_background(
         runtime
             .parent
             .deliver_background_result(
-                app.ctx(),
+                &task_ctx,
                 &thread_id,
                 BackgroundResult {
                     tool: "sub_agent_result",
@@ -695,11 +694,11 @@ fn sub_agent_arg(state: &AppState, thread_id: &str, args: &Value) -> Result<Stri
 /// `thread_id`'s with `message`, on what it ran on before. Its new final
 /// reply comes back like its first result did.
 pub(super) fn message_sub_agent(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     let given = &sub_agent_arg(state, thread_id, args)?;
     let message = args
         .get("message")
@@ -724,9 +723,9 @@ pub(super) fn message_sub_agent(
 
     let link = crate::commands::SubAgentLink::new(state, thread_id, given);
     db::record_sub_agent_resumed(&state.db, given);
-    emit_agent_lifecycle(app, given, thread_id, "running");
+    emit_agent_lifecycle(ctx, given, thread_id, "running");
     run_in_background(
-        app,
+        ctx,
         thread_id,
         given,
         description.clone(),
@@ -745,8 +744,8 @@ pub(super) fn message_sub_agent(
 /// `thread://{id}/done`/`error` listeners the frontend can only register after
 /// `sub_agent_start` arrives, and so can miss for a sub-agent that finishes
 /// near-instantly.
-fn emit_agent_lifecycle(app: &AppHandle, thread_id: &str, owner_id: &str, lifecycle: &str) {
-    let _ = app.emit(
+fn emit_agent_lifecycle(ctx: &AppContext, thread_id: &str, owner_id: &str, lifecycle: &str) {
+    let _ = ctx.emit(
         "sub_agent://lifecycle",
         json!({
             "threadId": thread_id,

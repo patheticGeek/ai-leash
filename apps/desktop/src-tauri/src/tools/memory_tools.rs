@@ -1,20 +1,19 @@
 use super::{diff_text, fix_literal_escapes, request_permission};
+use crate::app_context::AppContext;
 use crate::context;
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
 
 pub(super) async fn update_memory(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     let scope = args
         .get("scope")
         .and_then(|v| v.as_str())
@@ -42,7 +41,7 @@ pub(super) async fn update_memory(
 
     let detail = diff_text(&old_content, &new_content);
     let approved = request_permission(
-        app.ctx(),
+        ctx,
         caller,
         thread_id,
         super::PermissionKind::Edit,

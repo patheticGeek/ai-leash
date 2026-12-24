@@ -9,17 +9,16 @@
 //! (`watch_exit`), so the agent never has to poll.
 
 use super::{request_permission, shell_tools, MAX_TOOL_OUTPUT};
+use crate::app_context::AppContext;
 use crate::backend::{Backend, BackgroundResult};
 use crate::bg_terminals::{self, BgTerminal, Origin};
 use crate::pty::PtyCommand;
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::AppHandle;
 
 /// The names of every terminal tool.
 pub(crate) const TERMINAL_TOOLS: &[&str] = &[
@@ -40,8 +39,7 @@ const EXIT_NOTICE_OUTPUT: usize = 4_000;
 /// our prompt (`permissions::needs_prompt`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn execute(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
@@ -49,19 +47,19 @@ pub(crate) async fn execute(
     name: &str,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     match name {
-        "shell" => shell(app, state, caller, thread_id, root, backend, args).await,
+        "shell" => shell(ctx, caller, thread_id, root, backend, args).await,
         "read_terminal" => read_terminal(state, thread_id, args),
-        "write_terminal" => write_terminal(app, state, caller, thread_id, args).await,
-        "stop_terminal" => stop_terminal(app, state, thread_id, args),
+        "write_terminal" => write_terminal(ctx, caller, thread_id, args).await,
+        "stop_terminal" => stop_terminal(ctx, thread_id, args),
         "list_terminals" => Ok(list_terminals(state, thread_id)),
         other => Err(format!("unknown tool `{other}`")),
     }
 }
 
 async fn shell(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
@@ -77,7 +75,7 @@ async fn shell(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let approved = request_permission(
-        app.ctx(),
+        ctx,
         caller,
         thread_id,
         super::PermissionKind::Shell,
@@ -105,7 +103,7 @@ async fn shell(
         return shell_tools::run_shell(command, root, Duration::from_secs(timeout)).await;
     }
     let term = bg_terminals::start(
-        app.ctx(),
+        ctx,
         bg_terminals::Spec {
             thread_id: thread_id.to_string(),
             command: PtyCommand::Shell(command.to_string()),
@@ -119,7 +117,7 @@ async fn shell(
             output_byte_limit: None,
         },
     )?;
-    watch_exit(app, state, backend, &term);
+    watch_exit(ctx, backend, &term);
     Ok(format!(
         "Started background terminal `{id}` running `{command}`. It keeps running after this call; the user sees it above their message box and can stop it. When it ends you'll get a message with its exit status and last output, so don't poll or wait for it: carry on, or end your turn. read_terminal (id \"{id}\") shows its output so far, write_terminal sends it input, stop_terminal ends it.",
         id = term.id
@@ -131,12 +129,8 @@ async fn shell(
 /// unless that thread stopped it itself or was closed (`BgTerminal::silence`).
 /// A sub-agent is a one-shot job that may have finished by then, so its
 /// terminals end quietly; it reads them with `read_terminal`.
-fn watch_exit(
-    app: &AppHandle,
-    state: &AppState,
-    backend: &Arc<dyn Backend>,
-    term: &Arc<BgTerminal>,
-) {
+fn watch_exit(ctx: &AppContext, backend: &Arc<dyn Backend>, term: &Arc<BgTerminal>) {
+    let state = &ctx.state;
     if state
         .sub_agent_parents
         .lock()
@@ -145,14 +139,14 @@ fn watch_exit(
     {
         return;
     }
-    let (app, backend, term) = (app.clone(), backend.clone(), term.clone());
-    tauri::async_runtime::spawn(async move {
+    let (task_ctx, backend, term) = (ctx.clone(), backend.clone(), term.clone());
+    ctx.spawn(async move {
         term.wait_exit(None).await;
         if term.is_quiet() {
             return;
         }
         backend
-            .deliver_background_result(app.ctx(), &term.thread_id, exit_notice(&term))
+            .deliver_background_result(&task_ctx, &term.thread_id, exit_notice(&term))
             .await;
     });
 }
@@ -253,19 +247,19 @@ fn read_text(term: &BgTerminal, since: Option<u64>) -> String {
 }
 
 async fn write_terminal(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     let term = find(state, thread_id, args)?;
     let input = args
         .get("input")
         .and_then(Value::as_str)
         .ok_or("missing `input`")?;
     let approved = request_permission(
-        app.ctx(),
+        ctx,
         caller,
         thread_id,
         super::PermissionKind::Shell,
@@ -285,16 +279,12 @@ async fn write_terminal(
     ))
 }
 
-fn stop_terminal(
-    app: &AppHandle,
-    state: &AppState,
-    thread_id: &str,
-    args: &Value,
-) -> Result<String, String> {
+fn stop_terminal(ctx: &AppContext, thread_id: &str, args: &Value) -> Result<String, String> {
+    let state = &ctx.state;
     let term = find(state, thread_id, args)?;
     // The agent asked for this; it needn't be told the command ended.
     term.silence();
-    if bg_terminals::stop(app.ctx(), &term) {
+    if bg_terminals::stop(ctx, &term) {
         Ok(format!(
             "Stopped terminal `{}`. Its output stays readable with read_terminal.",
             term.id

@@ -7,12 +7,11 @@
 //! The UI side is the `agent://open_file` event, handled by
 //! `useAgentOpenFile` in the frontend.
 
+use crate::app_context::AppContext;
 use crate::commands;
-use crate::state::AppState;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter};
 
 pub(crate) const EVENT: &str = "agent://open_file";
 
@@ -61,19 +60,18 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
 }
 
 pub(super) fn open_file(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
     let (path, line) = resolve(root, args)?;
     let payload = OpenFilePayload {
-        thread_id: commands::top_level_thread_id(state, thread_id),
+        thread_id: commands::top_level_thread_id(&ctx.state, thread_id),
         path: path.display().to_string(),
         line,
     };
-    app.emit(EVENT, &payload).map_err(|e| e.to_string())?;
+    ctx.emit(EVENT, &payload)?;
     let shown = path
         .strip_prefix(root.canonicalize().unwrap_or_default())
         .unwrap_or(&path);

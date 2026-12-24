@@ -2,15 +2,14 @@ use super::{
     diff_text, fix_literal_escapes, paginate_lines, request_permission, truncate,
     DEFAULT_READ_LIMIT,
 };
+use crate::app_context::AppContext;
 use crate::commands::{self, IGNORED_NAMES};
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use ignore::WalkBuilder;
 use regex::Regex;
 use serde_json::Value;
 use std::path::Path;
-use tauri::AppHandle;
 
 const MAX_GREP_RESULTS: usize = 200;
 
@@ -132,13 +131,13 @@ pub(super) fn grep(
 }
 
 pub(super) async fn edit_file(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     let path = args
         .get("path")
         .and_then(|v| v.as_str())
@@ -174,7 +173,7 @@ pub(super) async fn edit_file(
     let new_content = old_content.replacen(&old_string, &new_string, 1);
     let detail = diff_text(&old_content, &new_content);
     let approved = request_permission(
-        app.ctx(),
+        ctx,
         caller,
         thread_id,
         super::PermissionKind::Edit,
@@ -191,13 +190,13 @@ pub(super) async fn edit_file(
 }
 
 pub(super) async fn write_file(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
     args: &Value,
 ) -> Result<String, String> {
+    let state = &ctx.state;
     let path = args
         .get("path")
         .and_then(|v| v.as_str())
@@ -215,7 +214,7 @@ pub(super) async fn write_file(
 
     let detail = diff_text(&old_content, &new_content);
     let approved = request_permission(
-        app.ctx(),
+        ctx,
         caller,
         thread_id,
         super::PermissionKind::Edit,

@@ -15,13 +15,12 @@ use crate::app_context::AppContext;
 use crate::backend::registry::{self, BackendConfig};
 use crate::db::{self, AgentDefaults, Task};
 use crate::git::{self, WorktreeChanges};
-use crate::shell::AppHandleExt;
-use crate::state::{AppState, ThreadRoot};
+use crate::state::{blocking, ThreadRoot};
 use crate::thread::history::emit_thread_changed;
 use crate::tools::{set_level, PermissionLevel};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::State;
 use uuid::Uuid;
 
 /// How to start a task. Everything is optional; what's left out comes from
@@ -151,11 +150,11 @@ fn task_prompt(task: &Task, epic: Option<&str>) -> String {
 /// Starts `task_id`: its checkout, its thread, and its first turn (left
 /// running in the background). Returns the thread's thread id.
 pub(crate) fn start(
-    app: &AppHandle,
+    ctx: &AppContext,
     task_id: &str,
     options: StartOptions,
 ) -> Result<String, String> {
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
     if task.status == "done" {
         return Err(format!(
@@ -247,7 +246,7 @@ pub(crate) fn start(
         .unwrap_or_default();
     // Fails before anything is created if the backend is gone or off.
     let backend = registry::resolve(
-        &state,
+        state,
         &backend_id,
         &model,
         effort.as_deref(),
@@ -285,7 +284,7 @@ pub(crate) fn start(
         agent_mode.as_deref(),
     );
     if permission_level != PermissionLevel::default() {
-        set_level(&state, &thread_id, permission_level);
+        set_level(state, &thread_id, permission_level);
         db::set_thread_permission_mode(&state.db, &thread_id, &project_root, permission_level.id());
     }
     state.thread_roots.lock().unwrap().insert(
@@ -302,8 +301,8 @@ pub(crate) fn start(
         options.by_project_thread,
     );
     let task = db::move_task(&state.db, task_id, "in_progress", None)?;
-    emit_thread_changed(app.ctx(), &thread_id, "created");
-    emit_board_changed(app.ctx(), &project_root, Some(task_id), "started");
+    emit_thread_changed(ctx, &thread_id, "created");
+    emit_board_changed(ctx, &project_root, Some(task_id), "started");
 
     let epic = task
         .epic_id
@@ -315,12 +314,12 @@ pub(crate) fn start(
         })
         .map(|e| e.title);
     let prompt = task_prompt(&task, epic.as_deref());
-    let app = app.clone();
+    let task_ctx = ctx.clone();
     let id = thread_id.clone();
-    tauri::async_runtime::spawn(async move {
-        let _ = app.emit(&format!("thread://{id}/user_message"), &prompt);
+    ctx.spawn(async move {
+        let _ = task_ctx.emit(&format!("thread://{id}/user_message"), &prompt);
         // A failure shows on the thread's own error event.
-        let _ = backend.send(app.ctx(), &id, prompt, Vec::new()).await;
+        let _ = backend.send(&task_ctx, &id, prompt, Vec::new()).await;
     });
     Ok(thread_id)
 }
@@ -397,21 +396,22 @@ pub(crate) async fn finish(
 /// Runs off the main thread: starting a task runs `git worktree add`.
 #[tauri::command]
 pub async fn start_task(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     task_id: String,
     options: StartOptions,
 ) -> Result<String, String> {
-    crate::shell::off_main(&app, move |app, _| start(app, &task_id, options)).await
+    let ctx = ctx.inner().clone();
+    blocking(move || start(&ctx, &task_id, options)).await
 }
 
 #[tauri::command]
 pub async fn finish_task(
-    app: AppHandle,
+    ctx: State<'_, AppContext>,
     task_id: String,
     before_task_id: Option<String>,
     force: bool,
 ) -> Result<FinishOutcome, String> {
-    finish(app.ctx(), &task_id, before_task_id.as_deref(), force, None).await
+    finish(&ctx, &task_id, before_task_id.as_deref(), force, None).await
 }
 
 #[cfg(test)]

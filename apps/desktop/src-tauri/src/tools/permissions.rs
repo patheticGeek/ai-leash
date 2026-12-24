@@ -1,12 +1,10 @@
 use crate::app_context::AppContext;
 use crate::db;
-use crate::legacy_app::LegacyApp;
-use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use serde::Serialize;
 use serde_json::json;
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
 use uuid::Uuid;
 
 /// What a permission prompt is about, which decides how its `detail`
@@ -169,12 +167,11 @@ pub(crate) async fn request_permission(
     title: String,
     detail: String,
 ) -> bool {
-    let app = ctx.legacy_app();
     let state = &ctx.state;
     if !needs_prompt(caller, level_of(state, thread_id), project_edit) {
         return true;
     }
-    prompt(app, state, thread_id, kind, title, detail, None)
+    prompt(ctx, thread_id, kind, title, detail, None)
         .await
         .approved
 }
@@ -191,24 +188,23 @@ pub(crate) async fn request_permission_with_reason(
     detail: String,
     reason: Option<String>,
 ) -> PermissionAnswer {
-    let app = ctx.legacy_app();
     let state = &ctx.state;
     if level_of(state, thread_id) == PermissionLevel::FullAccess {
         return PermissionAnswer::approved();
     }
-    prompt(app, state, thread_id, kind, title, detail, reason).await
+    prompt(ctx, thread_id, kind, title, detail, reason).await
 }
 
 /// Shows the prompt and waits for `respond_permission`.
 async fn prompt(
-    app: &AppHandle,
-    state: &AppState,
+    ctx: &AppContext,
     thread_id: &str,
     kind: PermissionKind,
     title: String,
     detail: String,
     reason: Option<String>,
 ) -> PermissionAnswer {
+    let state = &ctx.state;
     let id = Uuid::new_v4().to_string();
     let owner_thread_id = state
         .sub_agent_parents
@@ -222,8 +218,8 @@ async fn prompt(
         .lock()
         .unwrap()
         .insert(id.clone(), (thread_id.to_string(), tx));
-    crate::notifications::on_permission(app.ctx(), thread_id, &title);
-    let _ = app.emit(
+    crate::notifications::on_permission(ctx, thread_id, &title);
+    let _ = ctx.emit(
         "permission://request",
         PermissionRequest {
             id,
@@ -268,24 +264,33 @@ pub(crate) fn reject_pending(ctx: &AppContext, thread_ids: &[String]) {
 /// carry `id` — the store already knows how to find which thread's entry
 /// that belongs to. `feedback`: what to change, with a rejected plan (blank
 /// is none); an ACP agent gets it in the response's `_meta`.
-#[tauri::command]
-pub fn respond_permission(
-    app: AppHandle,
-    state: State<AppState>,
-    id: String,
+pub(crate) fn respond(
+    ctx: &AppContext,
+    id: &str,
     approved: bool,
     feedback: Option<String>,
 ) -> Result<(), String> {
-    if let Some((_, tx)) = state.pending_permissions.lock().unwrap().remove(&id) {
+    let state = &ctx.state;
+    if let Some((_, tx)) = state.pending_permissions.lock().unwrap().remove(id) {
         let feedback = feedback
             .map(|f| f.trim().to_string())
             .filter(|f| !f.is_empty());
         let _ = tx.send(PermissionAnswer { approved, feedback });
-        let _ = app.emit("permission://resolved", json!({ "id": id }));
+        let _ = ctx.emit("permission://resolved", json!({ "id": id }));
         Ok(())
     } else {
         Err("no such permission request".into())
     }
+}
+
+#[tauri::command]
+pub fn respond_permission(
+    ctx: State<'_, AppContext>,
+    id: String,
+    approved: bool,
+    feedback: Option<String>,
+) -> Result<(), String> {
+    respond(&ctx, &id, approved, feedback)
 }
 
 /// Sets a thread's permission level (`PermissionLevel`), from the level
@@ -301,24 +306,23 @@ pub fn respond_permission(
 /// A still-unsent new thread never calls this at all: it has no thread id
 /// until its first message, when `threadSlice.promoteDraft` flushes
 /// its pick.
-#[tauri::command]
-pub fn set_permission_mode(
-    app: AppHandle,
-    state: State<AppState>,
-    thread_id: String,
-    project_root: String,
-    level: String,
+pub(crate) fn choose_level(
+    ctx: &AppContext,
+    thread_id: &str,
+    project_root: &str,
+    level: &str,
     persist: bool,
 ) -> Result<(), String> {
-    let level = PermissionLevel::parse(&level)
+    let state = &ctx.state;
+    let level = PermissionLevel::parse(level)
         .ok_or_else(|| format!("unknown permission level {level:?}"))?;
-    set_level(&state, &thread_id, level);
+    set_level(state, thread_id, level);
     if persist {
-        db::set_thread_permission_mode(&state.db, &thread_id, &project_root, level.id());
+        db::set_thread_permission_mode(&state.db, thread_id, project_root, level.id());
         // See `thread::history::emit_thread_changed`'s doc comment — same
         // event, inlined rather than shared across the module boundary for
         // one call site.
-        let _ = app.emit(
+        let _ = ctx.emit(
             "thread://changed",
             json!({ "threadId": thread_id, "reason": "permission" }),
         );
@@ -326,10 +330,64 @@ pub fn set_permission_mode(
     Ok(())
 }
 
+#[tauri::command]
+pub fn set_permission_mode(
+    ctx: State<'_, AppContext>,
+    thread_id: String,
+    project_root: String,
+    level: String,
+    persist: bool,
+) -> Result<(), String> {
+    choose_level(&ctx, &thread_id, &project_root, &level, persist)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{map_level, needs_prompt, PermissionLevel};
-    use crate::thread_context::BackendKind;
+    use super::*;
+    use crate::app_context::tests::test_context;
+
+    #[test]
+    fn an_answer_reaches_who_asked_and_closes_the_prompt() {
+        let t = test_context();
+        let (tx, mut rx) = tokio::sync::oneshot::channel();
+        t.ctx
+            .state
+            .pending_permissions
+            .lock()
+            .unwrap()
+            .insert("p1".into(), ("t1".into(), tx));
+
+        respond(&t.ctx, "p1", false, Some(" smaller steps ".into())).unwrap();
+        let answer = rx.try_recv().unwrap();
+        assert!(!answer.approved);
+        assert_eq!(answer.feedback.as_deref(), Some("smaller steps"));
+        assert_eq!(
+            t.events.take(),
+            [("permission://resolved".into(), json!({ "id": "p1" }))]
+        );
+
+        // Answered already: nothing to resolve a second time.
+        assert!(respond(&t.ctx, "p1", true, None).is_err());
+        assert!(t.events.take().is_empty());
+    }
+
+    #[test]
+    fn only_a_saved_level_is_announced() {
+        let t = test_context();
+        choose_level(&t.ctx, "t1", "/proj", "full-access", false).unwrap();
+        assert_eq!(level_of(&t.ctx.state, "t1"), PermissionLevel::FullAccess);
+        assert!(t.events.take().is_empty());
+
+        choose_level(&t.ctx, "t1", "/proj", "auto-review", true).unwrap();
+        assert_eq!(level_of(&t.ctx.state, "t1"), PermissionLevel::AutoReview);
+        assert_eq!(
+            t.events.take(),
+            [(
+                "thread://changed".into(),
+                json!({ "threadId": "t1", "reason": "permission" })
+            )]
+        );
+    }
 
     #[test]
     fn native_caller_is_prompted_by_level() {

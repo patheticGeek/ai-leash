@@ -22,7 +22,6 @@ pub(crate) mod terminal_tools;
 use crate::app_context::AppContext;
 use crate::backend::Backend;
 use crate::commands;
-use crate::legacy_app::LegacyApp;
 use crate::thread_context::BackendKind;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -157,7 +156,6 @@ pub async fn execute_tool(
     name: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let app = ctx.legacy_app();
     let state = &ctx.state;
     let root = commands::get_thread_cwd(state, thread_id)?;
 
@@ -189,38 +187,36 @@ pub async fn execute_tool(
         "read_file" => fs_tools::read_file(state, thread_id, &root, args),
         "list_dir" => fs_tools::list_dir(state, thread_id, &root, args),
         "grep" => fs_tools::grep(state, thread_id, &root, args),
-        "edit_file" => fs_tools::edit_file(app, state, caller, thread_id, &root, args).await,
-        "write_file" => fs_tools::write_file(app, state, caller, thread_id, &root, args).await,
-        "update_memory" => {
-            memory_tools::update_memory(app, state, caller, thread_id, &root, args).await
-        }
+        "edit_file" => fs_tools::edit_file(ctx, caller, thread_id, &root, args).await,
+        "write_file" => fs_tools::write_file(ctx, caller, thread_id, &root, args).await,
+        "update_memory" => memory_tools::update_memory(ctx, caller, thread_id, &root, args).await,
         term if terminal_tools::TERMINAL_TOOLS.contains(&term) => {
-            terminal_tools::execute(app, state, caller, thread_id, &root, backend, term, args).await
+            terminal_tools::execute(ctx, caller, thread_id, &root, backend, term, args).await
         }
         "spawn_sub_agent" => {
-            sub_agent_tools::spawn_sub_agent(app, state, thread_id, call_id, backend, args)
+            sub_agent_tools::spawn_sub_agent(ctx, thread_id, call_id, backend, args)
         }
-        "message_sub_agent" => sub_agent_tools::message_sub_agent(app, state, thread_id, args),
+        "message_sub_agent" => sub_agent_tools::message_sub_agent(ctx, thread_id, args),
         "list_sub_agents" => sub_agent_tools::list_sub_agents(state, thread_id),
         "read_sub_agent" => sub_agent_tools::read_sub_agent(state, thread_id, args),
         "list_agent_options" => sub_agent_tools::list_agent_options(state, backend.native()).await,
         "load_skill" => memory_tools::load_skill(state, thread_id, &root, args),
         "read_guide" => guides::read_guide(args),
-        "open_file" => open_file::open_file(app, state, thread_id, &root, args),
+        "open_file" => open_file::open_file(ctx, thread_id, &root, args),
         "attach_to_project" => attach_project::attach_to_project(ctx, thread_id, args),
         "thread_info" => Ok(thread_info::thread_info(
             &state.db, thread_id, &root, caller,
         )),
-        "create_action" => action_tools::create_action(app, caller, thread_id, &root, args).await,
-        "run_action" => action_tools::run_action(app, &root, args),
-        "stop_action" => action_tools::stop_action(app, &root, args),
-        "list_actions" => action_tools::list_actions(app, &root),
-        "read_action" => action_tools::read_action(app, &root, args),
+        "create_action" => action_tools::create_action(ctx, caller, thread_id, &root, args).await,
+        "run_action" => action_tools::run_action(ctx, &root, args),
+        "stop_action" => action_tools::stop_action(ctx, &root, args),
+        "list_actions" => action_tools::list_actions(ctx, &root),
+        "read_action" => action_tools::read_action(ctx, &root, args),
         main if main_thread::MAIN_THREAD_TOOLS.contains(&main) => {
             main_thread::execute(state, thread_id, main, args)
         }
         board if board_tools::BOARD_TOOLS.contains(&board) => {
-            board_tools::execute(app, thread_id, board, args).await
+            board_tools::execute(ctx, thread_id, board, args).await
         }
         other => Err(format!("unknown tool `{other}`")),
     }
