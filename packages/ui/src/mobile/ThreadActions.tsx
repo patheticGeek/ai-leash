@@ -10,6 +10,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import {
   Bot,
   Check,
+  CircleSlash,
   Eraser,
   FoldVertical,
   MessagesSquare,
@@ -21,6 +22,7 @@ import { type FormEvent, useState } from "react";
 import FinishTaskDialog from "../board/FinishTaskDialog";
 import { DeleteThreadDialog } from "../panels/dialogs";
 import { type PanelRow, PanelRows } from "../panels/PanelRows";
+import { useHostClock } from "../thread/useHostClock";
 import { isRunning, type OpenThread, openThreadTitle } from "./openThread";
 import type { ThreadActionSheet } from "./threadActionSheets";
 
@@ -34,6 +36,8 @@ export interface ThreadActionHandlers {
   onClear?: () => void;
   onCompact?: () => void;
   onDoneChange?: (isDone: boolean) => void;
+  // A sub-agent's: the thread won't have it go on.
+  onForgetLimit?: () => void;
   // A sub-agent, too.
   onDelete?: () => void;
 }
@@ -75,7 +79,8 @@ export function ThreadActionsSheets({
 }: ThreadActionsSheetsProps) {
   const { isWorking, losesWork, error, onRename, onClear, onDelete } = actions;
   const { onConfirmFinish } = actions;
-  const { title } = openThreadTitle(thread);
+  const now = useHostClock(null);
+  const { title } = openThreadTitle(thread, now);
   // Come back to later, it has nothing to confirm any more.
   const shown = sheet === "finish" && !losesWork && !error ? "menu" : sheet;
   const sheetProps = (name: ThreadActionSheet) => ({
@@ -146,11 +151,12 @@ function Menu({
   ...handlers
 }: ThreadActionsProps &
   Pick<ThreadActionsSheetsProps, "onSheetChange"> & { thread: OpenThread }) {
+  const now = useHostClock(null);
   const rows = rowsFor(thread, handlers, onSheetChange);
   return (
     <VStack gap={4}>
       <Text type="label" maxLines={2}>
-        {openThreadTitle(thread).title}
+        {openThreadTitle(thread, now).title}
       </Text>
       {rows.length > 0 && (
         <PanelRows
@@ -191,7 +197,9 @@ function rowsFor(
   const isBusy = isRunning(thread);
   const { onRename, onOpenSideThread, onChangeAgent, onClear, onCompact } =
     handlers;
-  const { onDoneChange, onDelete } = handlers;
+  const { onDoneChange, onForgetLimit, onDelete } = handlers;
+  const hasLimit =
+    kind === "sub-agent" && !isBusy && !!thread.subAgent.limitResetsAt;
   const afterTurn = {
     isDisabled: isBusy,
     description: isBusy ? "Once the agent has finished this turn" : undefined,
@@ -243,6 +251,14 @@ function rowsFor(
         label: isDone ? "Mark as not done" : "Mark as done",
         startContent: icon(isDone ? Undo2 : Check),
         run: () => onDoneChange(!isDone),
+      },
+    hasLimit &&
+      onForgetLimit && {
+        id: "forget-limit",
+        label: "Dismiss its usage limit",
+        description: "For one that doesn't have to go on",
+        startContent: icon(CircleSlash),
+        run: onForgetLimit,
       },
     !isBoard &&
       onDelete && {

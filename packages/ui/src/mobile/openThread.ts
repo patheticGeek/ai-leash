@@ -4,6 +4,7 @@ import type {
   RemoteThread,
 } from "@ai-leash/core/remote";
 import { taskLabel, threadLabel, threadTitle } from "@ai-leash/core/text";
+import { type RunningCounts, rateLimitText } from "@ai-leash/core/workspace";
 import type { StaticThread } from "../thread/threadSurface";
 
 /** The thread a screen shows: one of the list's, or one that belongs to one of
@@ -13,14 +14,43 @@ export type OpenThread =
   | { kind: "sub-agent"; subAgent: RemoteSubAgent }
   | { kind: "side-thread"; sideThread: RemoteSideThread };
 
-export const SUB_AGENT_STATE = {
+const SUB_AGENT_STATE = {
   running: { variant: "accent", label: "Running" },
   finished: { variant: "success", label: "Finished" },
   failed: { variant: "error", label: "Failed" },
 } as const;
 
-/** The bar's two lines. */
-export function openThreadTitle(open: OpenThread | null): {
+/** How a sub-agent is doing, in words and as a dot. `now`: epoch ms. */
+export function subAgentState(
+  { state, limitResetsAt }: RemoteSubAgent,
+  now: number,
+): { variant: "accent" | "success" | "error" | "warning"; label: string } {
+  return state !== "running" && limitResetsAt
+    ? { variant: "warning", label: rateLimitText(limitResetsAt * 1000, now) }
+    : SUB_AGENT_STATE[state];
+}
+
+/** What there is to say of a thread's sub-agents (`runningSummary`). */
+export function subAgentCounts(
+  subAgents: readonly RemoteSubAgent[],
+  now: number,
+): RunningCounts {
+  const ended = subAgents.filter((s) => s.state !== "running");
+  const limits = ended.flatMap((s) => s.limitResetsAt ?? []);
+  const limitReset = limits.filter((at) => at * 1000 <= now).length;
+  return {
+    subAgents: subAgents.length - ended.length,
+    limited: limits.length - limitReset,
+    limitReset,
+    commands: 0,
+  };
+}
+
+/** The bar's two lines. `now`: epoch ms. */
+export function openThreadTitle(
+  open: OpenThread | null,
+  now: number,
+): {
   title: string;
   subtitle?: string;
 } {
@@ -37,10 +67,10 @@ export function openThreadTitle(open: OpenThread | null): {
       };
     }
     case "sub-agent": {
-      const { description, state, model, effort } = open.subAgent;
+      const { description, model, effort } = open.subAgent;
       const about = [
         "Sub-agent",
-        SUB_AGENT_STATE[state].label,
+        subAgentState(open.subAgent, now).label,
         model && (effort ? `${model} (${effort})` : model),
       ];
       return {

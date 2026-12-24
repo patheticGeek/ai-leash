@@ -12,6 +12,7 @@ import {
   type RemoteThread,
   readAttachments,
   readQueue,
+  readQuota,
   readRateLimit,
   readThreadEvent,
   readTranscript,
@@ -260,6 +261,24 @@ export function createRemoteHost(
         await transport.request("thread_actions.delete_sub_agent", {
           threadId,
         });
+      },
+    },
+    usage: {
+      listQuotas: async () => {
+        const { agents } = await transport.request("usage.quota", {});
+        return agents.map(readQuota);
+      },
+      resumeAtReset: async (threadId) => {
+        await transport.request("usage.resume_at_reset", { threadId });
+      },
+      resumeNow: async (threadId) => {
+        await transport.request("usage.resume_now", { threadId });
+      },
+      dismissLimit: async (threadId) => {
+        await transport.request("usage.dismiss_limit", { threadId });
+      },
+      forgetLimit: async (threadId) => {
+        await transport.request("usage.forget_limit", { threadId });
       },
     },
   };

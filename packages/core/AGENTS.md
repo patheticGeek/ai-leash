@@ -61,7 +61,7 @@ src/remote/       how the phone app talks to a desktop: the messages, the state
                   they add up to (applyHostMessage), what the phone can ask for
                   and follow (rpc), writing in a thread (compose), starting one
                   (newThread), renaming, finishing and deleting them
-                  (threadActions), a thread's transcript as the desktop
+                  (threadActions), usage limits (usageLimits), a thread's transcript as the desktop
                   sends it (transcript) and as this app's own shapes
                   (readTranscript), the address the user types
 src/new-thread/   the new-thread screens' hints and what their links write, and a

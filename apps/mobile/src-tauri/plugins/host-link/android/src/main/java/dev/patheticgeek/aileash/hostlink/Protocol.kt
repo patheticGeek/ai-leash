@@ -24,6 +24,7 @@ internal object Protocol {
       "compose",
       "new_thread",
       "thread_actions",
+      "usage",
     )
 
   /** What only the page asked for: answers, and events on what it follows. */

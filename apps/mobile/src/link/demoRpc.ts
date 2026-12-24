@@ -2,8 +2,8 @@
 // phone and in a browser alike: from what its script has said so far, and
 // what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
 // these messages to the page. What the user writes is `demoWriting`'s,
-// what they start `demoNewThread`'s, and what they do to a thread itself
-// `demoThreadActions`'s.
+// what they start `demoNewThread`'s, what they do to a thread itself
+// `demoThreadActions`'s, and what's about usage limits `demoUsage`'s.
 
 import type {
   ClientMessage,
@@ -22,6 +22,7 @@ import {
   type ThreadActionsAnswers,
 } from "./demoThreadActions";
 import { DEMO_THREADS, type DemoItem } from "./demoThreads";
+import { createDemoUsage, type UsageAnswers } from "./demoUsage";
 import { type ComposeAnswers, createDemoWriting } from "./demoWriting";
 import type { ComputerLink } from "./hostLink";
 
@@ -29,21 +30,25 @@ import type { ComputerLink } from "./hostLink";
 const STEP_MS = 700;
 /** Fewer than a computer sends, so that the demo has a second page too. */
 const PAGE = 8;
-/** As in the script's `usage_limit`. */
-const LIMIT_SECONDS = 7200;
+const CONTEXT_LENGTH = 200_000;
+const TOKENS_PER_ITEM = 2600;
 
 type Answers = {
   /** Null: what it's about isn't there. */
   [M in Exclude<
     RemoteMethod,
-    keyof ComposeAnswers | keyof NewThreadAnswers | keyof ThreadActionsAnswers
+    | keyof ComposeAnswers
+    | keyof NewThreadAnswers
+    | keyof ThreadActionsAnswers
+    | keyof UsageAnswers
   >]: (
     demo: ComputerLink,
     params: RemoteMethods[M]["params"],
   ) => RemoteMethods[M]["result"] | null;
 } & ComposeAnswers &
   NewThreadAnswers &
-  ThreadActionsAnswers;
+  ThreadActionsAnswers &
+  UsageAnswers;
 
 const find = (demo: ComputerLink, id: string) =>
   demo.threads.find((t) => t.id === id);
@@ -74,6 +79,7 @@ export function createDemoRpc(
   });
   const newThread = createDemoNewThread(writing);
   const actions = createDemoThreadActions(writing, onChange);
+  const usage = createDemoUsage(writing, tell);
   const itemsOf = (demo: ComputerLink, id: string) =>
     writing.itemsOf(id) ?? scriptItemsOf(demo, id);
 
@@ -105,6 +111,7 @@ export function createDemoRpc(
     ...writing.answers,
     ...newThread.answers,
     ...actions.answers,
+    ...usage.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;
@@ -124,7 +131,18 @@ export function createDemoRpc(
     "threads.status": (demo, { threadId }) => {
       const row = find(demo, threadId);
       if (!row && !DEMO_THREADS[threadId]) return null;
-      return row?.state === "rate_limited" ? { rateLimit: limitOf(row) } : {};
+      const items = itemsOf(demo, threadId) ?? [];
+      return {
+        ...(items.length > 0
+          ? {
+              usage: {
+                promptTokens: items.length * TOKENS_PER_ITEM,
+                contextLength: CONTEXT_LENGTH,
+              },
+            }
+          : {}),
+        ...(row ? { rateLimit: usage.limitOf(row) } : {}),
+      };
     },
     "threads.related": (demo, { threadId }) => {
       const row = find(demo, threadId);
@@ -229,6 +247,7 @@ export function createDemoRpc(
         writing.forget();
         newThread.forget();
         actions.forget();
+        usage.forget();
       }
       if (from?.phase !== "connected") {
         for (const topic of [...topics.keys()]) unfollow(topic);
@@ -250,7 +269,7 @@ export function createDemoRpc(
           continue;
         }
         if (thread.state === "rate_limited") {
-          tell(own, { type: "rate_limit", rateLimit: limitOf(thread) });
+          tell(own, { type: "rate_limit", rateLimit: usage.limitOf(thread) });
         }
         tell(own, { type: "done" });
       }
@@ -258,8 +277,3 @@ export function createDemoRpc(
     },
   };
 }
-
-const limitOf = ({ updatedAt }: RemoteThread) => ({
-  message: "You've hit your 5-hour limit",
-  resetsAt: updatedAt + LIMIT_SECONDS,
-});

@@ -24,6 +24,7 @@ import {
   type RemotePrompt,
   type RemoteThread,
   readQueue,
+  readQuota,
   readResult,
   readRpcError,
   readThreadEvent,
@@ -379,6 +380,43 @@ describe("what the phone asks for and follows", () => {
     expect(readResult("thread_actions.set_done", asked)).toMatchObject({
       needsConfirmation: { uncommitted: [], unmergedCommits: [] },
     });
+  });
+
+  it("reads what each agent has used", () => {
+    const answer = hostMessages.find(
+      (m) => m.type === "response" && m.id === "u1",
+    );
+    const { agents } = readResult("usage.quota", answer?.result);
+    expect(agents.map(readQuota)).toMatchObject([
+      {
+        agentId: "claude",
+        receivedAt: agents[0].asOf * 1000,
+        pools: [
+          {
+            poolId: "plan",
+            meters: [
+              {
+                meterId: "five_hour",
+                status: "exceeded",
+                resetsAt: expect.stringMatching(/^\d{4}-.*Z$/),
+              },
+              { meterId: "seven_day", usedPercent: 41.5 },
+            ],
+          },
+          { poolId: "extra", meters: [{ used: 12.4, limit: 50, unit: "USD" }] },
+        ],
+      },
+      { agentId: "copilot", pools: [] },
+    ]);
+    // What a computer leaves out.
+    const agent = { id: "a", name: "A" };
+    const pools = [{ id: "plan" }];
+    expect(
+      readResult("usage.quota", { agents: [{ agent, asOf: 1, pools }] }),
+    ).toEqual({
+      agents: [{ agent, asOf: 1, pools: [{ id: "plan", meters: [] }] }],
+    });
+    expect(readResult("usage.quota", {})).toEqual({ agents: [] });
   });
 
   it("doesn't name a permission level it doesn't know", () => {

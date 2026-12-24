@@ -73,7 +73,7 @@ export default function RunningBanner({
     // to be continued like any finished sub-agent).
     onDismiss:
       status === "limited"
-        ? () => void api.clearRateLimit(agent.subThreadId)
+        ? () => void host.usage.forgetLimit(agent.subThreadId)
         : undefined,
     children: commands.map(command),
   });

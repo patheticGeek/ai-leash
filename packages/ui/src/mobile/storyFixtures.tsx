@@ -6,6 +6,7 @@ import type {
   RemoteProject,
   RemoteThread,
 } from "@ai-leash/core/remote";
+import type { QuotaSnapshot } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Decorator } from "@storybook/react-vite";
 import { fn } from "storybook/test";
@@ -226,6 +227,61 @@ export const models: AgentModels[] = [
   { id: "server", name: "My server", models: [], takesAnyModel: true },
 ];
 
+const inHours = (hours: number) =>
+  new Date(NOW + hours * 3_600_000).toISOString();
+
+export const quotas: QuotaSnapshot[] = [
+  {
+    agentId: "claude",
+    agentLabel: "Claude Code",
+    receivedAt: NOW - 60_000,
+    pools: [
+      {
+        poolId: "plan",
+        label: "Plan",
+        meters: [
+          {
+            meterId: "session",
+            window: "PT5H",
+            usedPercent: 100,
+            status: "exceeded",
+            resetsAt: inHours(1),
+            primary: false,
+          },
+          {
+            meterId: "week",
+            window: "P7D",
+            usedPercent: 42,
+            resetsAt: inHours(72),
+            primary: false,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    agentId: "codex",
+    agentLabel: "Codex",
+    receivedAt: NOW - 3_600_000,
+    pools: [
+      {
+        poolId: "credits",
+        label: "Credits",
+        meters: [
+          {
+            meterId: "credits",
+            label: "Credits",
+            used: 12.4,
+            limit: 50,
+            unit: "USD",
+            primary: false,
+          },
+        ],
+      },
+    ],
+  },
+];
+
 export const queue: QueueItem[] = [
   { id: 7, text: "Then run the tests", attachments: [], error: null },
   { id: 8, text: "And open a PR", attachments: [], error: null },
@@ -242,6 +298,7 @@ export const actions: ThreadActionsProps = {
   onClear: fn(),
   onCompact: fn(),
   onDoneChange: fn(),
+  onForgetLimit: fn(),
   onConfirmFinish: fn(),
   onDelete: fn(),
 };

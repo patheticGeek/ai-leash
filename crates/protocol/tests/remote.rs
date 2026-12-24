@@ -9,6 +9,7 @@ use ai_leash_protocol::thread_actions::*;
 use ai_leash_protocol::transcript::{
     AgentSwitch, AttachmentKind, Handoff, Plan, PlanApproval, PlanItemStatus, TranscriptEntry,
 };
+use ai_leash_protocol::usage_limits::*;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -120,6 +121,7 @@ fn reads_older_builds() {
             "compose",
             "new_thread",
             "thread_actions",
+            "usage",
         ] {
             assert!(!agreed.has(feature), "{feature}");
         }
@@ -434,6 +436,31 @@ fn requests_and_topics_have_the_shapes_they_say() {
             method::THREAD_ACTIONS_DELETE_SUB_AGENT,
             same::<ThreadActionParams>,
             same::<ThreadActionDone>,
+        ),
+        (
+            method::USAGE_QUOTA,
+            |params| assert_eq!(params, &json!({})),
+            same::<UsageQuotaResult>,
+        ),
+        (
+            method::USAGE_RESUME_AT_RESET,
+            same::<UsageThreadParams>,
+            same::<UsageDone>,
+        ),
+        (
+            method::USAGE_RESUME_NOW,
+            same::<UsageThreadParams>,
+            same::<UsageDone>,
+        ),
+        (
+            method::USAGE_DISMISS_LIMIT,
+            same::<UsageThreadParams>,
+            same::<UsageDone>,
+        ),
+        (
+            method::USAGE_FORGET_LIMIT,
+            same::<UsageThreadParams>,
+            same::<UsageDone>,
         ),
     ];
     // By the request's id, how its result reads.

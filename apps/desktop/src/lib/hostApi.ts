@@ -194,4 +194,11 @@ export const host: HostApi = {
     },
     deleteSubAgent: (subAgentId) => api.deleteSubAgent(subAgentId),
   },
+  usage: {
+    listQuotas: () => api.getQuotaSnapshots(),
+    resumeAtReset: (threadId) => api.armRateLimitResume(threadId),
+    resumeNow: (threadId) => api.resumeRateLimitNow(threadId),
+    dismissLimit: (threadId) => api.dismissRateLimitResume(threadId),
+    forgetLimit: (subAgentId) => api.clearRateLimit(subAgentId),
+  },
 };

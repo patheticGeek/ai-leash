@@ -141,7 +141,6 @@ export function useWriting({
     }
   }
 
-  const { usage } = stream;
   const queued = (id: number) => ({ threadId, id });
   return {
     value: draft.text,
@@ -180,10 +179,6 @@ export function useWriting({
     models,
     modelsError,
     onReloadModels: loadModels,
-    usage: usage && {
-      usedTokens: usage.prompt + usage.completion,
-      contextLength: usage.contextLength ?? null,
-    },
     onSendChoice: (text) => send({ text, attachments: [] }),
     onRetry: () => {
       setError(null);

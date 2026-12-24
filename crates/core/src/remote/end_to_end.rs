@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::acp::elicitation::{ask, respond_elicitation, ElicitationAnswer};
+use crate::acp::AcpCommand;
 use crate::app_context::tests::{test_context, TestContext};
 use crate::commands::SubAgentLink;
 use crate::git;
@@ -822,6 +823,8 @@ async fn an_unencrypted_phone_can_only_answer() {
         "threads.status",
         "threads.related",
         "threads.done",
+        "usage.quota",
+        "usage.resume_now",
         "threads.dance",
     ] {
         phone
@@ -1765,6 +1768,130 @@ async fn a_phone_opens_side_threads_and_deletes_sub_agents() {
     stop(state);
 }
 
+impl Writer {
+    async fn usage(&mut self, method: &str, thread_id: &str) -> Result<Value, Value> {
+        let params = json!({ "threadId": thread_id });
+        self.request(&format!("usage.{method}"), params).await
+    }
+
+    /// What t1 waits on, as reading it says.
+    async fn limit(&mut self) -> Value {
+        let status = self.request("threads.status", on_t1(json!({}))).await;
+        status.unwrap()["rateLimit"].take()
+    }
+}
+
+/// An ACP agent running for t1, and what it's sent.
+fn running_agent(state: &AppState) -> tokio::sync::mpsc::UnboundedReceiver<AcpCommand> {
+    let (sender, sent) = tokio::sync::mpsc::unbounded_channel();
+    let native = state.backends.lock().unwrap().default_native();
+    let session = crate::state::AcpSession {
+        launch_command: AGENT_COMMAND.into(),
+        sender,
+        current_prompt_cancel: Default::default(),
+        native,
+        connection: 1,
+        ready: true,
+        model_options: None,
+        effort_options: None,
+        mode_options: None,
+        available_commands: None,
+        images: false,
+        seeded: false,
+    };
+    let mut sessions = state.acp_sessions.lock().unwrap();
+    sessions.insert(T1.into(), session);
+    sent
+}
+
+/// How many messages the agent was sent, besides what's picked for it.
+fn prompts(sent: &mut tokio::sync::mpsc::UnboundedReceiver<AcpCommand>) -> usize {
+    std::iter::from_fn(|| sent.try_recv().ok())
+        .filter(|command| matches!(command, AcpCommand::Prompt(..)))
+        .count()
+}
+
+/// Never run: the agent that has it is there already.
+const AGENT_COMMAND: &str = "no-such-agent";
+
+/// A thread stopped at its agent's usage limit, as the banner's buttons on a
+/// phone have it go on or not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_resumes_from_a_usage_limit() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let agent =
+        json!({ "id": "vendor", "label": "Vendor", "kind": "acp", "launchCommand": AGENT_COMMAND });
+    let agent = serde_json::from_value(agent).unwrap();
+    state.backends.lock().unwrap().backends.push(agent);
+    let root = folder.path().to_string_lossy();
+    db::set_thread_backend(&state.db, T1, &root, "vendor", None, None, None);
+    let mut sent = running_agent(state);
+    let topic = json!({ "type": "subscribe", "topic": "thread:t1" });
+    phone.phone.say(topic).await;
+
+    for method in ["resume_at_reset", "resume_now"] {
+        let none = phone.usage(method, T1).await.unwrap_err();
+        assert_eq!(none["code"], "failed", "{method}");
+    }
+    let gone = phone.usage("resume_now", "nope").await.unwrap_err();
+    assert_eq!(gone["code"], "not_found");
+    assert_eq!(phone.limit().await, json!(null));
+
+    let hour = 3600;
+    let reset = chrono::Utc::now().timestamp() + hour;
+    let hit = || db::set_pending_rate_limit(&state.db, T1, reset * 1000, "Out of messages");
+    hit();
+    let limit = phone.limit().await;
+    assert_eq!(limit["resetsAt"], reset);
+    assert_eq!(limit["resumes"], false);
+    assert_eq!(phone.usage("resume_at_reset", T1).await, Ok(json!({})));
+    let event = phone.follows("thread:t1", "rate_limit").await;
+    assert_eq!(event["rateLimit"]["resumes"], true, "{event}");
+    assert_eq!(phone.limit().await["resumes"], true);
+    assert_eq!(prompts(&mut sent), 0);
+
+    assert_eq!(phone.usage("dismiss_limit", T1).await, Ok(json!({})));
+    let event = phone.follows("thread:t1", "rate_limit").await;
+    assert!(event["rateLimit"].is_null(), "{event}");
+    assert_eq!(phone.limit().await, json!(null));
+
+    // The next one asks again, and is said to be over before its time.
+    hit();
+    assert_eq!(phone.usage("resume_now", T1).await, Ok(json!({})));
+    assert_eq!(prompts(&mut sent), 1);
+    let said = phone.follows("thread:t1", "user").await;
+    assert!(!said["text"].as_str().unwrap().is_empty());
+    assert_eq!(phone.limit().await, json!(null));
+
+    // One that was to go on by itself is sent once, by connecting alone.
+    db::set_pending_rate_limit(&state.db, T1, 1000, "Out of messages");
+    db::set_rate_limit_choice(&state.db, T1, true);
+    state.acp_sessions.lock().unwrap().remove(T1);
+    let mut sent = running_agent(state);
+    phone.usage("resume_now", T1).await.unwrap();
+    assert_eq!(prompts(&mut sent), 1);
+
+    // A sub-agent goes on when its thread has it to. It can only be let go.
+    db::record_sub_agent_started(&state.db, "s1", T1, "Look around", "m", None);
+    db::set_pending_rate_limit(&state.db, "s1", reset * 1000, "Out of messages");
+    db::record_sub_agent_finished(&state.db, "s1", "error");
+    let related = phone.request("threads.related", on_t1(json!({}))).await;
+    assert_eq!(related.unwrap()["subAgents"][0]["limitResetsAt"], reset);
+    for method in ["resume_at_reset", "resume_now", "dismiss_limit"] {
+        let refused = phone.usage(method, "s1").await.unwrap_err();
+        assert_eq!(refused["code"], "failed", "{method}");
+    }
+    let refused = phone.usage("forget_limit", T1).await.unwrap_err();
+    assert_eq!(refused["code"], "failed");
+    phone.usage("forget_limit", "s1").await.unwrap();
+    let related = phone.request("threads.related", on_t1(json!({}))).await;
+    assert!(related.unwrap()["subAgents"][0]["limitResetsAt"].is_null());
+    stop(state);
+}
+
 /// All of it takes Read & write, whatever it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_that_may_only_read_cannot_write() {
@@ -1785,9 +1912,16 @@ async fn a_phone_that_may_only_read_cannot_write() {
     let fixture = include_str!("../../../protocol/fixtures/client.json");
     let messages: Vec<Value> = serde_json::from_str(fixture).unwrap();
     let requests = messages.into_iter().filter(|m| m["type"] == "request");
-    let mut refused = [("compose.", 0), ("new_thread.", 0), ("thread_actions.", 0)];
+    let groups = ["compose.", "new_thread.", "thread_actions.", "usage."];
+    let mut refused = groups.map(|group| (group, 0));
     for request in requests {
         let method = request["method"].as_str().unwrap();
+        // What an agent has used is there to read.
+        if method == "usage.quota" {
+            let quota = phone.request(method, json!({})).await.unwrap();
+            assert_eq!(quota, json!({ "agents": [] }));
+            continue;
+        }
         let group = refused.iter_mut().find(|(g, _)| method.starts_with(g));
         let Some((_, count)) = group else { continue };
         let error = phone.request(method, request["params"].clone()).await;
@@ -1795,6 +1929,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
         *count += 1;
     }
     assert!(refused[0].1 >= 20 && refused[1].1 >= 8 && refused[2].1 >= 5);
+    assert_eq!(refused[3].1, 4);
     assert_eq!(db::list_all_threads(&t.ctx.state.db).len(), 1);
     phone.phone.say(topic).await;
     let error = phone.next("unsubscribed").await["error"].take();

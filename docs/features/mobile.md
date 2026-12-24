@@ -183,8 +183,8 @@ You can scroll through the thread meanwhile.
 
 **Tools** in the top bar has the thread's **sub-agents** and **side threads**. Tap one
 to read it the same way. A sub-agent's name in the transcript opens it too, and
-so does the name of another thread in the list. While sub-agents run, a line at the bottom says how
-many.
+so does the name of another thread in the list. While sub-agents run, or have stopped at a
+usage limit, a line at the bottom says how many.
 
 Images and files in a thread are only named: they stay on the computer. A very long message or tool output is cut short, and says
 so.
@@ -192,6 +192,26 @@ so.
 Every phone that's allowed to connect can read threads, also one on
 **Read**. It takes an encrypted connection and a recent AI Leash on the
 computer; without one, the thread says what to update.
+
+### Usage limits
+
+When a turn stops at its agent's [usage limit](./threads.md#usage-limits), the thread
+says so above the message box, with when it resets. Usually the computer already has it
+resume by itself then, also without the phone: it counts down, and with **Read & write**
+**Don't resume** calls that off. If the computer asks each time instead, you can answer here:
+
+- **Yes, resume automatically** has the turn go on once the limit resets.
+- **No** leaves the turn as it is.
+
+**Already reset** resumes it now, for a limit that was lifted early. Other threads that wait on
+the same agent and were to resume go on too.
+
+A sub-agent that stopped at one says when it resets, under **Tools** and in its own thread. Its
+thread has it go on. If it doesn't have to, **Dismiss its usage limit** is under its **⋮**.
+
+**How much is used** of the context, and of the agent's own limits as it last said, is
+under the button that sums up who answers. On **Read** it's under **Tools**, for each of the
+computer's agents. Not every agent reports its limits.
 
 ## Writing in a thread
 
@@ -208,7 +228,8 @@ should update it. A sub-agent has no message box: only its thread writes to it.
   Tap one to edit it, or to send it **Earlier** or **Later**. It's the same queue
   as on the computer, and it goes on without the phone.
 - **One button** sums up who answers: the model, effort, and mode or permission.
-  It opens all of them, and how full the context is. What you pick also counts on
+  It opens all of them, how full the context is and how much is used of the agent's
+  [limits](#usage-limits). What you pick also counts on
   the computer, for that thread. **Model** lists those of every agent that's set
   up there.
 - **The paperclip** attaches **Photos** or **Files on this phone**, or puts in an `@`
@@ -244,7 +265,8 @@ can:
   changes or unmerged commits would be left behind, the phone asks first, as the computer does.
 - **Delete** it, for good, after you confirm. What runs in it is stopped.
 
-A sub-agent can only be deleted, once it has finished: open it from **Tools** and tap
+A sub-agent can only be deleted, once it has finished, or have its
+[usage limit](#usage-limits) dismissed: open it from **Tools** and tap
 its **⋮**. A side thread has all but **New side thread** and **Mark as done**. A project's own
 thread can't be renamed, finished or deleted, as on the computer.
 
@@ -315,7 +337,8 @@ finish or fail a turn, reach the usage limit or lose the connection. They act af
 lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
-rename, finish and delete its threads as well; that lasts until you leave the demo.
+rename, finish and delete its threads as well, and have one that reached the usage limit
+resume; that lasts until you leave the demo.
 
 ## Releases
 
@@ -395,6 +418,11 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `thread_actions` | `thread_actions.delete` `{threadId}` | deletes a thread or side thread |
 | `thread_actions` | `thread_actions.open_side_thread` `{threadId, sideThreadId}` | `{sideThread}`: a new one of that thread |
 | `thread_actions` | `thread_actions.delete_sub_agent` `{threadId}` | deletes a sub-agent that has finished |
+| `usage` | `usage.quota` | `{agents}`: how much of its limits each agent's account has used |
+| `usage` | `usage.resume_at_reset` `{threadId}` | the turn that stopped at a limit goes on once that resets |
+| `usage` | `usage.resume_now` `{threadId}` | it goes on now: the limit is over already |
+| `usage` | `usage.dismiss_limit` `{threadId}` | it doesn't go on |
+| `usage` | `usage.forget_limit` `{threadId}` | the same for a sub-agent, by its own id |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -531,6 +559,32 @@ time. All of it needs only `read`:
 - `done` and `done_threads` are only for a phone that lists `thread_actions`. One that doesn't
   hears of a done thread only while that runs or waits.
 
+**Usage limits** are `usage.…` (`packages/core/src/remote/usageLimits.ts`, and
+`crates/core/src/remote/usage_limits.rs` on the computer). `usage.quota` needs `read`, the others
+`read_write`. What a thread waits on is in `threads.status`, and each change to it is a
+`rate_limit` event of the thread, without a `rateLimit` once there's none:
+
+```json
+{"type": "request", "id": "10", "method": "usage.resume_at_reset", "params": {"threadId": "t1"}}
+{"type": "event", "topic": "thread:t1", "payload": {"type": "rate_limit", "rateLimit": {
+  "message": "You've hit your 5-hour limit", "resetsAt": 1700003600, "resumes": true
+}}}
+{"type": "response", "id": "10", "result": {}}
+{"type": "request", "id": "11", "method": "usage.quota", "params": {}}
+{"type": "response", "id": "11", "result": {"agents": [{
+  "agent": {"id": "claude", "name": "Claude Code"}, "asOf": 1700000000,
+  "pools": [{"id": "plan", "label": "Plan", "meters": [
+    {"id": "five_hour", "window": "PT5H", "usedPercent": 100, "status": "exceeded", "resetsAt": 1700003600}
+  ]}]
+}]}}
+```
+
+- A resumed turn needs its agent running. The computer's window starts it when the thread is
+  opened there; for a phone, `usage.resume_at_reset` and `usage.resume_now` do.
+- A sub-agent has `limitResetsAt` in `threads.related` while it's stopped at a limit.
+- Nothing tells of a new quota: the phone reads it each time it's looked at (`useQuotas.ts`).
+  `useUsageLimit.ts` is what the banner's buttons do.
+
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
 computer that doesn't say, or with a level the app doesn't know, it's
@@ -577,6 +631,7 @@ version, and the optional parts they know (`features`):
 | `compose` | the `compose.…` requests and the topic `compose:<id>` |
 | `new_thread` | the `new_thread.…` requests |
 | `thread_actions` | the `thread_actions.…` requests, and what's said of done threads: `isDone`, `done` and `done_threads` |
+| `usage` | the `usage.…` requests |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.

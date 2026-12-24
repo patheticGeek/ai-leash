@@ -12,6 +12,7 @@
 //! - `compose`: writing in one from a phone.
 //! - `new_thread`: starting one from there.
 //! - `thread_actions`: renaming, finishing and deleting one, and side threads.
+//! - `usage_limits`: how much of an agent's limits is used, and resuming.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -31,6 +32,7 @@ mod server;
 mod thread_actions;
 mod tls;
 mod transcript;
+mod usage_limits;
 
 pub use ai_leash_protocol::remote::AccessLevel;
 pub use hub::{

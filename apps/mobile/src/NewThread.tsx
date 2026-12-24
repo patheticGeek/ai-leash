@@ -6,6 +6,7 @@ import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { pickNewThreadHint } from "./newThreadHints";
 import { useNewThread } from "./useNewThread";
+import { useQuotas } from "./useQuotas";
 import {
   goBack,
   type NewThreadScreenRef,
@@ -50,6 +51,7 @@ export function NewThread({
       threads: current.threads.some((t) => t.projectId === thread.projectId),
     }),
   );
+  const quotas = useQuotas(host, current, sheet === "options");
   const { link: prefill } = hint;
   return (
     <NewThreadScreen
@@ -63,6 +65,7 @@ export function NewThread({
         },
       }}
       cannotWrite={cannotWrite ?? undefined}
+      quotas={quotas}
       sheet={sheet}
       onSheetChange={onSheetChange}
       onBack={goBack}

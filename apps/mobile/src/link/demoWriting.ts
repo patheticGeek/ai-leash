@@ -404,6 +404,9 @@ export function createDemoWriting({
     openSideThread: takeOver,
     /** Ends its turn, if one runs. */
     stop,
+    /** Has the turn that stopped go on, as a computer does: with a message. */
+    goOn: (demo: ComputerLink, id: string, text: string) =>
+      startTurn(demo, id, { text }),
     /** What's in a thread the user wrote in; undefined for the others. */
     itemsOf: (id: string) => own.get(id)?.items,
     /** Also of a side thread, which has no row. */

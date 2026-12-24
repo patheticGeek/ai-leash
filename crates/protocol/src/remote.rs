@@ -33,6 +33,8 @@ pub mod feature {
     /// The `thread_actions.…` requests (`thread_actions.rs`), and what's said
     /// of the threads that are done: `RemoteThread::is_done` and `DoneThreads`.
     pub const THREAD_ACTIONS: &str = "thread_actions";
+    /// The `usage.…` requests (`usage_limits.rs`).
+    pub const USAGE: &str = "usage";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -44,6 +46,7 @@ pub const FEATURES: &[&str] = &[
     feature::COMPOSE,
     feature::NEW_THREAD,
     feature::THREAD_ACTIONS,
+    feature::USAGE,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.

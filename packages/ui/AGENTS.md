@@ -89,7 +89,8 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   done to a thread, for the list and ThreadScreen) and
                   useThreadDoneToast; MessageSheets are those both message boxes open;
                   TakeoverScreen, MobileSettingsScreen, on
-                  MobileScreen's frame; ThreadLists (the nav panel for a
+                  MobileScreen's frame; UsageParts (context and limits, for a
+                  sheet); ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
                   TouchPromptsContext (thread/promptContext.ts)

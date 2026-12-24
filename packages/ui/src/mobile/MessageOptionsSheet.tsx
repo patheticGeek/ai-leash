@@ -4,36 +4,35 @@ import type {
   ComposePick,
   PermissionChoice,
 } from "@ai-leash/core/remote";
-import { formatTokenCount } from "@ai-leash/core/text";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@astryxdesign/core/SegmentedControl";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/Stack";
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
-import type { ContextUsageProps } from "../composer/ContextUsage";
 import { PanelRows } from "../panels/PanelRows";
 import { CheckRows } from "./CheckRows";
 import { modelName, PERMISSIONS } from "./messageOptions";
+import { SheetPart } from "./SheetPart";
+import { UsageParts, type UsagePartsProps } from "./UsageParts";
 
 /** As many levels as fit beside each other on a phone. */
 const MAX_SEGMENTS = 4;
 
-export interface MessageOptionsSheetProps {
+export interface MessageOptionsSheetProps
+  extends Pick<UsagePartsProps, "usage" | "quotas"> {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   options: ComposeOptions;
   onPick: (pick: ComposePick) => void;
   onOpenModels: () => void;
-  usage: ContextUsageProps | null;
 }
 
 // Who answers a thread and how, from the bottom of its screen: the desktop
-// composer's three pickers and its context meter in one place.
+// composer's three pickers and its context meter in one place, with what its
+// nav panel shows of the agent's own limits.
 export function MessageOptionsSheet({
   isOpen,
   onOpenChange,
@@ -41,6 +40,7 @@ export function MessageOptionsSheet({
   onPick,
   onOpenModels,
   usage,
+  quotas,
 }: MessageOptionsSheetProps) {
   const { agent, effort, mode, permission } = options;
   const model = modelName(options);
@@ -52,7 +52,7 @@ export function MessageOptionsSheet({
       height="hug"
     >
       <VStack gap={4}>
-        <Part label="Model">
+        <SheetPart label="Model">
           <PanelRows
             label="Model"
             isInset={false}
@@ -68,26 +68,26 @@ export function MessageOptionsSheet({
               },
             ]}
           />
-        </Part>
+        </SheetPart>
         {effort && effort.options.length > 0 && (
-          <Part label="Effort">
+          <SheetPart label="Effort">
             <Effort
               choices={effort}
               onChange={(value) => onPick({ effort: value })}
             />
-          </Part>
+          </SheetPart>
         )}
         {mode ? (
-          <Part label="Mode">
+          <SheetPart label="Mode">
             <CheckRows
               label="Mode"
               rows={mode.options}
               value={mode.value}
               onChange={(value) => onPick({ mode: value })}
             />
-          </Part>
+          </SheetPart>
         ) : (
-          <Part label="Permission">
+          <SheetPart label="Permission">
             <CheckRows
               label="Permission"
               rows={PERMISSIONS}
@@ -96,29 +96,11 @@ export function MessageOptionsSheet({
                 onPick({ permission: value as PermissionChoice })
               }
             />
-          </Part>
+          </SheetPart>
         )}
-        {usage && (
-          <HStack justify="between" align="center">
-            <Text type="supporting" color="secondary">
-              Context
-            </Text>
-            <Text type="supporting" hasTabularNumbers>
-              {usageText(usage)}
-            </Text>
-          </HStack>
-        )}
+        <UsageParts usage={usage} quotas={quotas} agentId={agent.id} />
       </VStack>
     </BottomSheet>
-  );
-}
-
-function Part({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <VStack gap={2}>
-      <Text type="label">{label}</Text>
-      {children}
-    </VStack>
   );
 }
 
@@ -152,11 +134,4 @@ function Effort({
       ))}
     </SegmentedControl>
   );
-}
-
-function usageText({ usedTokens, contextLength }: ContextUsageProps) {
-  const used = formatTokenCount(usedTokens);
-  if (!contextLength) return `${used} tokens`;
-  const percent = Math.min(100, Math.round((usedTokens / contextLength) * 100));
-  return `${percent}% · ${used} of ${formatTokenCount(contextLength)}`;
 }

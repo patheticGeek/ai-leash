@@ -95,6 +95,32 @@ it("asks what finishing a thread would lose, and then for it to be lost", async 
   });
 });
 
+it("deals with usage limits, each by its own method", async () => {
+  const asked = vi.fn(() => ({}));
+  const { transport } = createFakeTransport({
+    "usage.quota": () => ({
+      agents: [
+        { agent: { id: "claude", name: "Claude" }, asOf: 60, pools: [] },
+      ],
+    }),
+    "usage.resume_at_reset": asked,
+    "usage.resume_now": asked,
+    "usage.dismiss_limit": asked,
+    "usage.forget_limit": asked,
+  });
+  const { usage } = createRemoteHost(transport, lists);
+  expect(await usage.listQuotas()).toEqual([
+    { agentId: "claude", agentLabel: "Claude", receivedAt: 60_000, pools: [] },
+  ]);
+  await usage.resumeAtReset("a");
+  await usage.resumeNow("b");
+  await usage.dismissLimit("c");
+  await usage.forgetLimit("d");
+  expect(asked.mock.calls).toEqual(
+    ["a", "b", "c", "d"].map((threadId) => [{ threadId }]),
+  );
+});
+
 it("reads how full the context is and the limit it waits on", async () => {
   const { transport } = createFakeTransport({
     "threads.status": () => ({

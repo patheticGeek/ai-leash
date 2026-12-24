@@ -6,10 +6,11 @@
 //!
 //! `remote` is what the desktop and a paired phone say to each other, and
 //! `rpc` what the phone can ask for in it, with a thread's `transcript`, what it
-//! takes to `compose` a message and to start a `new_thread`, and its
-//! `thread_actions`. Their frontend types are written by
+//! takes to `compose` a message and to start a `new_thread`, its
+//! `thread_actions` and its `usage_limits`. Their frontend types are written by
 //! hand, in `packages/core/src/remote/` (`messages.ts`, `rpc.ts`,
-//! `transcript.ts`, `compose.ts`, `newThread.ts`, `threadActions.ts`).
+//! `transcript.ts`, `compose.ts`, `newThread.ts`, `threadActions.ts`,
+//! `usageLimits.ts`).
 //!
 //! Data only, with no tokio and no database, so any client can link it. What
 //! fills the shapes in is `ai-leash-core`.
@@ -25,3 +26,4 @@ pub mod thread_actions;
 pub mod thread_events;
 pub mod transcript;
 pub mod usage;
+pub mod usage_limits;

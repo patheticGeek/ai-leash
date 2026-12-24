@@ -3,15 +3,17 @@ import { formatRelativeAge } from "@ai-leash/core/text";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Text } from "@astryxdesign/core/Text";
 import { Wrench } from "lucide-react";
 import { PanelRows } from "../panels/PanelRows";
 import { PanelEmptyState } from "../panels/PanelStates";
 import { MetaText } from "../primitives";
 import { useHostClock } from "../thread/useHostClock";
-import { SUB_AGENT_STATE } from "./openThread";
+import { subAgentState } from "./openThread";
+import { SheetPart } from "./SheetPart";
+import { UsageParts, type UsagePartsProps } from "./UsageParts";
 
-export interface ThreadToolsSheetProps {
+export interface ThreadToolsSheetProps
+  extends Pick<UsagePartsProps, "usage" | "quotas"> {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   subAgents: readonly RemoteSubAgent[];
@@ -20,15 +22,21 @@ export interface ThreadToolsSheetProps {
 }
 
 // What goes with a thread, from the bottom of its screen: the threads that
-// belong to it. Its diff, files, Actions and terminals go in here too.
+// belong to it, and what it has used where there's no message box to say so. Its diff, files, Actions and terminals go in here too.
 export function ThreadToolsSheet({
   isOpen,
   onOpenChange,
   subAgents,
   sideThreads,
   onOpenThread,
+  usage,
+  quotas,
 }: ThreadToolsSheetProps) {
   const now = useHostClock(60_000);
+  const isEmpty =
+    subAgents.length + sideThreads.length === 0 &&
+    !usage &&
+    quotas.every((q) => q.pools.length === 0);
   const age = (at: number) => (
     <MetaText color="secondary">{formatRelativeAge(now / 1000 - at)}</MetaText>
   );
@@ -40,7 +48,7 @@ export function ThreadToolsSheet({
       height="hug"
     >
       <VStack gap={4}>
-        {subAgents.length + sideThreads.length === 0 && (
+        {isEmpty && (
           <PanelEmptyState
             icon={Wrench}
             title="Nothing here yet"
@@ -48,37 +56,34 @@ export function ThreadToolsSheet({
           />
         )}
         {subAgents.length > 0 && (
-          <VStack gap={2}>
-            <Text type="label">Sub-agents</Text>
+          <SheetPart label="Sub-agents">
             <PanelRows
               label="Sub-agents"
               isInset={false}
               onActivate={onOpenThread}
-              rows={subAgents.map(
-                ({ id, description, state, startedAt, finishedAt }) => {
-                  const { variant, label } = SUB_AGENT_STATE[state];
-                  return {
-                    id,
-                    label: `${description}, ${label}`,
-                    title: description,
-                    description: label,
-                    endContent: age(finishedAt ?? startedAt),
-                    startContent: (
-                      <StatusDot
-                        variant={variant}
-                        label={label}
-                        isPulsing={state === "running"}
-                      />
-                    ),
-                  };
-                },
-              )}
+              rows={subAgents.map((subAgent) => {
+                const { id, description, startedAt, finishedAt } = subAgent;
+                const { variant, label } = subAgentState(subAgent, now);
+                return {
+                  id,
+                  label: `${description}, ${label}`,
+                  title: description,
+                  description: label,
+                  endContent: age(finishedAt ?? startedAt),
+                  startContent: (
+                    <StatusDot
+                      variant={variant}
+                      label={label}
+                      isPulsing={subAgent.state === "running"}
+                    />
+                  ),
+                };
+              })}
             />
-          </VStack>
+          </SheetPart>
         )}
         {sideThreads.length > 0 && (
-          <VStack gap={2}>
-            <Text type="label">Side threads</Text>
+          <SheetPart label="Side threads">
             <PanelRows
               label="Side threads"
               isInset={false}
@@ -90,8 +95,9 @@ export function ThreadToolsSheet({
                 endContent: age(side.updatedAt),
               }))}
             />
-          </VStack>
+          </SheetPart>
         )}
+        <UsageParts usage={usage} quotas={quotas} />
       </VStack>
     </BottomSheet>
   );

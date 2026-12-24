@@ -39,6 +39,7 @@ export function useThreadActions({
   thread,
   sheet,
   canCompact,
+  onLimitForgotten,
 }: {
   host: ThreadHost;
   current: ComputerLink;
@@ -46,6 +47,8 @@ export function useThreadActions({
   /** Whichever is open. */
   sheet: string | null;
   canCompact: boolean;
+  /** A sub-agent isn't limited any more. */
+  onLimitForgotten?: () => void;
 }): ThreadActionsProps {
   const { compose, threadActions } = host.api;
   const showToast = useToast();
@@ -190,5 +193,16 @@ export function useThreadActions({
             }
           : {}),
       };
-  return { ...shared, ...actions, ...writing };
+  const canForget = !whyNot(current, "usage", "dismiss usage limits");
+  const limits: Partial<ThreadActionsProps> = canForget
+    ? {
+        onForgetLimit: () =>
+          run(async () => {
+            await host.api.usage.forgetLimit(id);
+            onLimitForgotten?.();
+            closeThreadActions(id);
+          }),
+      }
+    : {};
+  return { ...shared, ...actions, ...writing, ...limits };
 }

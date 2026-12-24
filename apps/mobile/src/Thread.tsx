@@ -7,13 +7,14 @@ import {
   ThreadScreen,
   type ThreadSheet,
 } from "@ai-leash/ui/mobile";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { draftKey } from "./drafts";
 import type { RelatedThreads, ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
+import { useQuotas } from "./useQuotas";
 import { useRelatedThreads } from "./useRelatedThreads";
 import {
   goBack,
@@ -24,6 +25,7 @@ import {
 } from "./useScreen";
 import { useThreadActions } from "./useThreadActions";
 import { useThreadRow } from "./useThreadRow";
+import { useUsageLimit } from "./useUsageLimit";
 import { useWriting } from "./useWriting";
 
 /** When the last turn began. */
@@ -66,11 +68,13 @@ export function Thread({
 
   // What the threads that belong to it are can only have changed with one of
   // these.
+  const [forgotten, setForgotten] = useState(0);
   const turn = lastTurnAt(stream.entries);
   const version = JSON.stringify([
     current.phase,
     turn && "time" in turn ? turn.time : null,
     stream.turnEndedAt,
+    forgotten,
     [thread, parent].map((t) => [t?.state, t?.runningSubAgents]),
   ]);
   const own = useRelatedThreads(host, threadId, version);
@@ -130,7 +134,15 @@ export function Thread({
     thread: open,
     sheet,
     canCompact: writing?.options?.canCompact === true,
+    onLimitForgotten: () => setForgotten((n) => n + 1),
   });
+  const { limitActions, cannotResume } = useUsageLimit(host, current, threadId);
+  const quotas = useQuotas(
+    host,
+    current,
+    sheet === "options" || (sheet === "tools" && !writing),
+  );
+  const { usage } = stream;
 
   return (
     <ThreadScreen
@@ -149,6 +161,16 @@ export function Thread({
       }}
       error={stream.error}
       rateLimit={stream.rateLimit}
+      limitActions={limitActions}
+      // Once is enough.
+      cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
+      usage={
+        usage && {
+          usedTokens: usage.prompt + usage.completion,
+          contextLength: usage.contextLength ?? null,
+        }
+      }
+      quotas={quotas}
       threads={threads}
       subAgents={own?.subAgents ?? []}
       sideThreads={own?.sideThreads ?? []}

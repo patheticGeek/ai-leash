@@ -7,6 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { host } from "../lib/hostApi";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
@@ -21,7 +22,7 @@ export function useQuotaSnapshots(): QuotaSnapshot[] {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: qk.quotaSnapshots,
-    queryFn: () => api.getQuotaSnapshots(),
+    queryFn: () => host.usage.listQuotas(),
   });
   useTauriEvent<QuotaSnapshot>("usage://quota", (snapshot) =>
     queryClient.setQueryData<QuotaSnapshot[]>(qk.quotaSnapshots, (prev) =>

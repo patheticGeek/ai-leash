@@ -115,6 +115,29 @@ export const MenuWhileRunning: Story = {
   },
 };
 
+// The desktop's X on a rate-limited one.
+export const LimitedSubAgentMenu: Story = {
+  args: {
+    thread: {
+      kind: "sub-agent",
+      subAgent: {
+        ...auditor,
+        state: "failed",
+        limitResetsAt: tests.updatedAt + 60,
+      },
+    },
+  },
+  play: async ({ args, userEvent }) => {
+    const sheet = await openSheet("Thread options");
+    await expect(rowLabels(sheet)).toEqual([
+      "Dismiss its usage limit",
+      "Delete sub-agent",
+    ]);
+    await userEvent.click(sheet.getByText("Dismiss its usage limit"));
+    await expect(args.onForgetLimit).toHaveBeenCalled();
+  },
+};
+
 // A project's own thread stays for as long as the project does.
 export const ProjectThreadMenu: Story = {
   args: { thread: { kind: "thread", thread: board } },

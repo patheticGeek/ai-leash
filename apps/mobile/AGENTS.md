@@ -21,6 +21,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   newThreadSettings (what's picked for it, beside its draft),
                   useThreadActions (renaming, finishing, deleting: from the
                   list and from a thread),
+                  useUsageLimit (resuming after one, or not), useQuotas (how
+                  much of their limits the agents have used),
                   newThreadHints, useAttaching (files for either),
                   access (why the phone may not), errors,
                   useMessageOptions (who answers), drafts (what's typed, in
@@ -35,7 +37,7 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   demoRpc (what the demo answers to that), demoThreads
                   (what's in its threads), demoWriting (what the user writes
                   there), demoNewThread (the threads they start), demoThreadActions (what they do to
-                  a thread itself),
+                  a thread itself), demoUsage (usage limits),
                   demoAgents (who can answer)
 src/host/         threadHosts (each computer's open threads, for the page),
                   remoteHost (one computer's `HostApi`, for

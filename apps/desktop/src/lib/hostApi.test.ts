@@ -211,6 +211,22 @@ it("does things to threads with the backend's commands", async () => {
   });
 });
 
+it("deals with usage limits with the backend's commands", async () => {
+  const { usage } = host;
+  await usage.listQuotas();
+  await usage.resumeAtReset("a");
+  await usage.resumeNow("a");
+  await usage.dismissLimit("a");
+  await usage.forgetLimit("c");
+  expect(invoke.mock.calls).toEqual([
+    ["get_quota_snapshots"],
+    ["arm_rate_limit_resume", { threadId: "a" }],
+    ["resume_rate_limit_now", { threadId: "a" }],
+    ["dismiss_rate_limit_resume", { threadId: "a" }],
+    ["clear_rate_limit", { threadId: "c" }],
+  ]);
+});
+
 it("stages a file's bytes under its name", async () => {
   const bytes = new Uint8Array([1, 2]);
   await host.compose.attach({

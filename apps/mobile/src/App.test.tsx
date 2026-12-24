@@ -243,6 +243,11 @@ const eventually = (check: () => void) =>
 const sees = (words: string) =>
   eventually(() => expect(text()).toContain(words));
 
+/** Any thread's screen, whose name the list has too. */
+const isOpen = () =>
+  eventually(() =>
+    expect(page.querySelector('button[aria-label="Back"]')).toBeTruthy(),
+  );
 const box = () => page.querySelector("textarea");
 const type = (words: string, into = box()) =>
   act(async () => {
@@ -462,7 +467,7 @@ it("starts a thread, and opens it live", async () => {
 
 it("begins with the project of the thread last looked at", async () => {
   await tap("Add an RSS feed");
-  await sees("blog");
+  await isOpen();
   await press("Back");
   await sees("Projects");
   await press("New thread");
@@ -613,7 +618,7 @@ it("renames a thread from the list, and from its own screen", async () => {
 
 it("marks a thread as done, and takes that back", async () => {
   await tap("Update the image library");
-  await sees("studio");
+  await isOpen();
   await openPicker("Thread options");
   await tap("Mark as done", dialog() as HTMLElement);
   await isHome();
@@ -770,6 +775,36 @@ it("changes a thread's agent and clears it from the list's menu", async () => {
   await sees("No messages yet");
 });
 
+it("has a thread go on after a usage limit", async () => {
+  await act(() => link.runDemoEvent("usage_limit", 0));
+  await tap("Add search to the gallery");
+  await sees("You've hit your 5-hour limit. Resume this turn automatically");
+  await press("Yes, resume automatically");
+  await sees("Usage limit reached · resuming in");
+  await press("Already reset");
+  await sees("The rate limit has reset.");
+  await sees("Working for");
+  expect(text()).not.toContain("Usage limit reached");
+});
+
+it("leaves a turn that stopped at a usage limit as it is", async () => {
+  await act(() => link.runDemoEvent("usage_limit", 0));
+  await tap("Add search to the gallery");
+  await sees("Usage limit reached");
+  await press("No");
+  await eventually(() => expect(text()).not.toContain("Usage limit reached"));
+  expect(box()).toBeTruthy();
+});
+
+it("shows how much is used of the context and the limits", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("Opus · Medium · Always ask");
+  await openPicker("Opus · Medium · Always ask");
+  await asked("of 200k");
+  await asked("7 days");
+  expect(dialog()?.textContent).toContain("64%");
+});
+
 // What only a phone can do: computers that aren't the demo.
 async function show(
   state: Partial<LinkState>,
@@ -877,6 +912,25 @@ it("says why nothing can be written", async () => {
   await on({ name: "laptop", features: ["threads"] });
   await sees("Update AI Leash on laptop to write from here.");
   expect(box()).toBeNull();
+});
+
+it("shows a usage limit it can do nothing about", async () => {
+  await act(() => link.runDemoEvent("usage_limit", 0));
+  const on = (changes: Partial<ComputerLink>) =>
+    show({
+      computers: [computer({ id: "demo", ...changes })],
+      currentId: "demo",
+    });
+  await on({ name: "laptop", access: { level: "read" } });
+  await tap("Add search to the gallery");
+  await sees("You've hit your 5-hour limit. Resets at");
+  expect(text()).not.toContain("Already reset");
+  // Said under it already.
+  expect(text()).not.toMatch(/Resets at [^.]*\. This phone/);
+  await press("Tools");
+  await asked("Claude Code limits");
+  await on({ name: "laptop", features: ["threads", "compose"] });
+  await sees("Update AI Leash on laptop to resume threads from here.");
 });
 
 it("says why nothing can be done to a thread", async () => {

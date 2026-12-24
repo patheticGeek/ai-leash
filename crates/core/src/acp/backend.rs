@@ -89,7 +89,8 @@ impl Backend for AcpBackend {
     }
 
     fn warm(&self, ctx: &AppContext, thread_id: &str) {
-        self.connect(ctx, thread_id);
+        // A resume that's due goes out on them too.
+        self.connect_with_picks(ctx, thread_id);
         rate_limit::try_fire(ctx, thread_id);
     }
 

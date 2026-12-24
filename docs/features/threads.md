@@ -2520,7 +2520,9 @@ instead. The limit ends when a message goes out — your own, a wake from the
 project thread, or the automatic resume — or when a turn completes.
 
 The banner shows in every thread but a sub-agent: normal threads, the project
-thread and board task threads, each with its own timer.
+thread and board task threads, each with its own timer. A
+[phone](./mobile.md#usage-limits) shows it too, and with **Read & write** has the same
+buttons.
 
 ## Connection status and errors
 

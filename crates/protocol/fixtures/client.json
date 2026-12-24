@@ -11,7 +11,8 @@
       "access",
       "compose",
       "new_thread",
-      "thread_actions"
+      "thread_actions",
+      "usage"
     ],
     "device": {
       "id": "d1",
@@ -473,6 +474,44 @@
     "method": "thread_actions.delete_sub_agent",
     "params": {
       "threadId": "s1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "u1",
+    "method": "usage.quota",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "u2",
+    "method": "usage.resume_at_reset",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "u3",
+    "method": "usage.resume_now",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "u4",
+    "method": "usage.dismiss_limit",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "u5",
+    "method": "usage.forget_limit",
+    "params": {
+      "threadId": "s3"
     }
   },
   {

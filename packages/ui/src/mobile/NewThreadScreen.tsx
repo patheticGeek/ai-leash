@@ -27,6 +27,7 @@ import {
 } from "./MessageSheets";
 import { MobileScreen } from "./MobileScreen";
 import { ProjectSheet } from "./ProjectSheet";
+import type { UsagePartsProps } from "./UsageParts";
 
 const styles = stylex.create({
   // What there is sits right over the message box, near the thumb. It scrolls
@@ -73,7 +74,7 @@ export interface NewThreadWriting
   isStarting: boolean;
 }
 
-export interface NewThreadScreenProps {
+export interface NewThreadScreenProps extends Pick<UsagePartsProps, "quotas"> {
   connection: MobileConnection;
   // The computer's.
   projects: readonly NewThreadProject[];
@@ -118,6 +119,7 @@ export function NewThreadScreen({
   hint,
   writing,
   cannotWrite,
+  quotas,
   sheet,
   onSheetChange,
   onBack,
@@ -284,6 +286,7 @@ export function NewThreadScreen({
           modelsError={writing.modelsError}
           onReloadModels={writing.onReloadModels}
           usage={null}
+          quotas={quotas}
           onPickPhotos={writing.onPickPhotos}
           onPickFiles={writing.onPickFiles}
           onMention={() => messageBox.current?.startMention()}

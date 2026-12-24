@@ -19,6 +19,7 @@ import {
   phone,
   question,
   queue,
+  quotas,
   threads,
 } from "./storyFixtures";
 import { ThreadScreen, type ThreadWriting } from "./ThreadScreen";
@@ -77,11 +78,16 @@ const writing: ThreadWriting = {
   models,
   modelsError: null,
   onReloadModels: fn(),
-  usage: { usedTokens: 82_000, contextLength: 200_000 },
   onPickPhotos: fn(),
   onPickFiles: fn(),
   onSendChoice: fn(),
   onRetry: fn(),
+};
+
+const limitActions = {
+  onArmAutoResume: fn(),
+  onAlreadyReset: fn(),
+  onDismiss: fn(),
 };
 
 const meta = {
@@ -103,6 +109,9 @@ const meta = {
     },
     error: null,
     rateLimit: null,
+    limitActions,
+    usage: { usedTokens: 82_000, contextLength: 200_000 },
+    quotas,
     threads: [...threads, board, loose],
     subAgents: [],
     sideThreads: [],
@@ -188,8 +197,20 @@ export const Tools: Story = {
   },
 };
 
-export const NoTools: Story = {
+// A phone that may only read has no message options to show them in.
+export const Usage: Story = {
   args: { sheet: "tools" },
+  play: async () => {
+    const sheet = within(await screen.findByRole("dialog", { name: "Tools" }));
+    await expect(sheet.getByText("41% · 82k of 200k")).toBeVisible();
+    await expect(sheet.getByText("Claude Code limits")).toBeVisible();
+    await expect(sheet.getByText("Codex limits")).toBeVisible();
+    await expect(sheet.queryByText("Nothing here yet")).toBeNull();
+  },
+};
+
+export const NoTools: Story = {
+  args: { sheet: "tools", writing },
   play: async () => {
     await expect(await screen.findByText("Nothing here yet")).toBeVisible();
   },
@@ -348,6 +369,10 @@ export const Options: Story = {
       await screen.findByRole("dialog", { name: "Message options" }),
     );
     await expect(sheet.getByText("41% · 82k of 200k")).toBeVisible();
+    // Only those of the agent that's picked.
+    await expect(sheet.getByText("Limits")).toBeInTheDocument();
+    await expect(sheet.getByText("resets in 1h")).toBeInTheDocument();
+    await expect(sheet.queryByText("$12.40 / $50.00")).toBeNull();
     await userEvent.click(sheet.getByRole("radio", { name: "Max" }));
     await expect(w?.onPick).toHaveBeenLastCalledWith({ effort: "max" });
     const levels = sheet.getByRole("listbox", { name: "Permission" });
@@ -391,8 +416,8 @@ export const AgentModes: Story = {
         mode: { value: "plan", options: [{ value: "plan", name: "Plan" }] },
         permission: "full_access",
       },
-      usage: null,
     },
+    usage: null,
     sheet: "options",
   },
   play: async ({ canvas }) => {
@@ -401,6 +426,7 @@ export const AgentModes: Story = {
     const names = lists.map((l) => l.getAttribute("aria-label"));
     await expect(names).toEqual(["Model", "Effort", "Mode"]);
     await expect(screen.queryByText("Context")).toBeNull();
+    await expect(screen.getByText("$12.40 / $50.00")).toBeInTheDocument();
   },
 };
 
@@ -684,16 +710,100 @@ export const Failed: Story = {
   },
 };
 
+const rateLimit = {
+  message: "You've hit your 5-hour limit",
+  resetAt: (NOW_SECONDS + 3600) * 1000,
+  armed: false,
+};
+
+// The desktop's banner, its buttons big enough for a finger.
 export const UsageLimit: Story = {
+  args: { rateLimit, writing },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Usage limit reached")).toBeVisible();
+    await expect(
+      canvas.getByText(/You've hit your 5-hour limit\. Resume this turn/),
+    ).toBeVisible();
+    const press = (name: string) =>
+      userEvent.click(canvas.getByRole("button", { name }));
+    await press("Yes, resume automatically");
+    await expect(limitActions.onArmAutoResume).toHaveBeenCalled();
+    await press("Already reset");
+    await expect(limitActions.onAlreadyReset).toHaveBeenCalled();
+    await press("No");
+    await expect(limitActions.onDismiss).toHaveBeenCalled();
+    // One can still write.
+    await expect(await box()).toBeVisible();
+  },
+};
+
+export const ResumingByItself: Story = {
+  args: { rateLimit: { ...rateLimit, armed: true }, writing },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/resuming in/)).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Don't resume" }),
+    ).toBeVisible();
+  },
+};
+
+export const UsageLimitReadOnly: Story = {
+  args: { rateLimit, limitActions: null },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/limit\. Resets at [^.]+\.$/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "No" })).toBeNull();
+    await expect(canvas.getByText(READ_ONLY)).toBeVisible();
+  },
+};
+
+export const UsageLimitOnOlderComputer: Story = {
   args: {
-    rateLimit: {
-      message: "You've hit your 5-hour limit",
-      resetAt: (NOW_SECONDS + 3600) * 1000,
-      armed: false,
-    },
+    rateLimit,
+    writing,
+    limitActions: null,
+    cannotResume:
+      "Update AI Leash on studio-laptop to resume threads from here.",
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Usage limit reached")).toBeVisible();
-    await expect(canvas.getByText(/on your computer/)).toBeVisible();
+    await expect(canvas.getByText(/to resume threads from here/)).toBeVisible();
+  },
+};
+
+const limited: RemoteSubAgent = {
+  ...reviewer,
+  limitResetsAt: NOW_SECONDS + 3600,
+};
+
+export const LimitedSubAgents: Story = {
+  args: {
+    open: { kind: "thread", thread: checkout },
+    entries: runningEntries,
+    subAgents: [
+      auditor,
+      limited,
+      { ...limited, id: "early", limitResetsAt: NOW_SECONDS - 3600 },
+    ],
+  },
+  render: Held,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", {
+        name: "1 sub-agent running · 1 sub-agent rate limited · 1 sub-agent was rate limited",
+      }),
+    );
+    const sheet = within(await screen.findByRole("dialog", { name: "Tools" }));
+    await expect(sheet.getByText(/^Rate limited · resets/)).toBeVisible();
+    await expect(sheet.getByText(/^Was rate limited · reset/)).toBeVisible();
+  },
+};
+
+// Its thread has it go on, or lets it go: there's nothing to answer here.
+export const LimitedSubAgent: Story = {
+  args: { open: { kind: "sub-agent", subAgent: limited }, rateLimit },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(/^Sub-agent · Rate limited · resets .* · opus$/),
+    ).toBeVisible();
+    await expect(canvas.queryByText("Usage limit reached")).toBeNull();
   },
 };

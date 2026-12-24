@@ -12,6 +12,7 @@ use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::new_thread;
 use super::thread_actions;
 use super::transcript;
+use super::usage_limits;
 use crate::app_context::AppContext;
 use crate::db;
 use crate::state::{blocking, AppState};
@@ -44,7 +45,7 @@ pub(super) const AT_ONCE: usize = 100;
 /// What a phone may do on this computer, least first: each includes those
 /// before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Access {
+pub(super) enum Access {
     /// What every paired phone can: see the list, read a thread, be notified,
     /// answer.
     Read,
@@ -134,6 +135,9 @@ fn route(
     if feature == feature::THREAD_ACTIONS {
         let work = thread_actions::route(ctx, &request.method, request.params)?;
         return Some((Access::ReadWrite, work));
+    }
+    if feature == feature::USAGE {
+        return usage_limits::route(ctx, &request.method, request.params);
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
@@ -251,6 +255,7 @@ fn sub_agent(agent: db::SubAgentSummary) -> SubAgent {
         effort: agent.effort,
         started_at: agent.started_at,
         finished_at: agent.finished_at,
+        limit_resets_at: agent.rate_limit_reset_at.map(|at| at / 1000),
     }
 }
 

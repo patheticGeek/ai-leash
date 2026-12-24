@@ -19,7 +19,8 @@
       "access",
       "compose",
       "new_thread",
-      "thread_actions"
+      "thread_actions",
+      "usage"
     ],
     "host": {
       "id": "h1",
@@ -514,7 +515,8 @@
           "state": "failed",
           "model": "",
           "startedAt": 1700000000,
-          "finishedAt": 1700000060
+          "finishedAt": 1700000060,
+          "limitResetsAt": 1700003600
         }
       ],
       "sideThreads": [
@@ -1037,6 +1039,85 @@
   {
     "type": "response",
     "id": "a7",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "u1",
+    "result": {
+      "agents": [
+        {
+          "agent": {
+            "id": "claude",
+            "name": "Claude Code"
+          },
+          "asOf": 1700000000,
+          "pools": [
+            {
+              "id": "plan",
+              "label": "Plan usage",
+              "description": "Max",
+              "state": "exhausted",
+              "meters": [
+                {
+                  "id": "five_hour",
+                  "label": "5-hour limit",
+                  "usedPercent": 100.0,
+                  "window": "PT5H",
+                  "resetsAt": 1700003600,
+                  "status": "exceeded"
+                },
+                {
+                  "id": "seven_day",
+                  "usedPercent": 41.5,
+                  "window": "P7D",
+                  "resetsAt": 1700400000
+                }
+              ]
+            },
+            {
+              "id": "extra",
+              "meters": [
+                {
+                  "id": "credits",
+                  "used": 12.4,
+                  "limit": 50.0,
+                  "unit": "USD",
+                  "status": "ok"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "agent": {
+            "id": "copilot",
+            "name": "Copilot"
+          },
+          "asOf": 1700000000,
+          "pools": []
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "u2",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "u3",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "u4",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "u5",
     "result": {}
   },
   {

@@ -15,6 +15,7 @@ import type {
   ContextUsagePayload,
   PersistedMessage,
   ProjectSummary,
+  QuotaSnapshot,
   RateLimitResume,
   ThreadSummary,
 } from "@ai-leash/core/types";
@@ -27,6 +28,7 @@ export interface FakeHostData {
   history: Record<string, PersistedMessage[]>;
   usage: Record<string, ContextUsagePayload>;
   rateLimits: Record<string, RateLimitResume>;
+  quotas: QuotaSnapshot[];
   /** Messages in a page of `history`; all of them when left out. */
   pageSize?: number;
   /** By thread id. `setQueue` changes one and says so. */
@@ -82,6 +84,7 @@ export function createFakeHost(
     history: {},
     usage: {},
     rateLimits: {},
+    quotas: [],
     queues: {},
     sent: [],
     checkouts: {},
@@ -97,6 +100,11 @@ export function createFakeHost(
       onMissed: (() => void) | undefined;
     }>
   >();
+  const emit = (id: string, event: ThreadEvent) => {
+    for (const { types, onEvent } of listening.get(id) ?? []) {
+      if (!types || types.includes(event.type)) onEvent(event);
+    }
+  };
   const queueOf = (id: string) => all.queues[id] ?? [];
   const setQueue = (id: string, messages: QueueItem[]) => {
     all.queues[id] = messages;
@@ -106,6 +114,11 @@ export function createFakeHost(
     queueOf(threadId).filter((m) => m.id !== id);
   const change = (id: string, to: Partial<ThreadSummary>) => {
     all.threads = all.threads.map((t) => (t.id === id ? { ...t, ...to } : t));
+  };
+  const setLimit = (id: string, limit: RateLimitResume | null) => {
+    if (limit) all.rateLimits[id] = limit;
+    else delete all.rateLimits[id];
+    emit(id, { type: "rate_limit", payload: limit });
   };
   const remove = async (id: string) => {
     all.threads = all.threads.filter((t) => t.id !== id);
@@ -206,12 +219,18 @@ export function createFakeHost(
       openSideThread: async () => {},
       deleteSubAgent: remove,
     },
-    setQueue,
-    emit: (id, event) => {
-      for (const { types, onEvent } of listening.get(id) ?? []) {
-        if (!types || types.includes(event.type)) onEvent(event);
-      }
+    usage: {
+      listQuotas: async () => all.quotas,
+      resumeAtReset: async (id) => {
+        const limit = all.rateLimits[id];
+        if (limit) setLimit(id, { ...limit, armed: true });
+      },
+      resumeNow: async (id) => setLimit(id, null),
+      dismissLimit: async (id) => setLimit(id, null),
+      forgetLimit: async (id) => setLimit(id, null),
     },
+    setQueue,
+    emit,
     miss: () => {
       for (const set of listening.values()) {
         for (const listener of set) listener.onMissed?.();

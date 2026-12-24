@@ -40,7 +40,7 @@ pub fn route(ctx: &AppContext, name: &str, params: Value) -> Option<BoxFuture<'s
 
 /// The thread, if there is one whose role is `fine`. Its role is None for a
 /// thread like any other.
-async fn thread_with(
+pub(super) async fn thread_with(
     ctx: &AppContext,
     thread_id: String,
     fine: fn(Option<&str>) -> bool,

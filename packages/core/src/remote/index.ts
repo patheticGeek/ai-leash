@@ -76,3 +76,5 @@ export type {
   ThreadTopicEvent,
   TranscriptItem,
 } from "./transcript.ts";
+export type { AgentQuota, UsageMethods } from "./usageLimits.ts";
+export { readQuota } from "./usageLimits.ts";

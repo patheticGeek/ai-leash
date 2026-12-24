@@ -1,3 +1,4 @@
+import { formatClockTime } from "../text/index.ts";
 import type { BgTerminalSummary } from "../types/index.ts";
 import type { SubAgentJob } from "./subAgentJob.ts";
 
@@ -151,6 +152,19 @@ export function runningSummary({
     );
   }
   return parts.join(" · ");
+}
+
+/** What a sub-agent that stopped at a usage limit shows. `resetsAt`: epoch ms,
+ * as `now`. */
+export function rateLimitText(
+  resetsAt: number | null | undefined,
+  now: number,
+): string {
+  if (!resetsAt) return "Rate limited";
+  const at = formatClockTime(resetsAt);
+  return resetsAt > now
+    ? `Rate limited · resets ${at}`
+    : `Was rate limited · reset ${at}`;
 }
 
 // Every id in a tree, depth first.

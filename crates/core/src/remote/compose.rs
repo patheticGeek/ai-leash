@@ -269,10 +269,16 @@ impl Picked {
         if self.is_native() || self.live.is_some() {
             return;
         }
-        let id = &self.row.backend_id;
-        if let Ok(backend) = registry::resolve(&ctx.state, id, "", None, None) {
+        let RowSelection {
+            backend_id,
+            model,
+            effort,
+            agent_mode,
+            ..
+        } = &self.row;
+        let (effort, mode) = (effort.as_deref(), agent_mode.as_deref());
+        if let Ok(backend) = registry::resolve(&ctx.state, backend_id, model, effort, mode) {
             backend.warm(ctx, thread_id);
-            self.apply_to_agent(ctx, thread_id);
         }
     }
 
@@ -527,6 +533,12 @@ fn ready(ctx: &AppContext, row: &ThreadSummary) -> Outcome<Picked> {
     picked.apply_level(ctx, &row.id);
     picked.apply_to_agent(ctx, &row.id);
     Ok(picked)
+}
+
+/// Has the thread's agent running, for a turn that goes on without a message.
+pub(super) fn connect(ctx: &AppContext, row: &ThreadSummary) -> Outcome<()> {
+    ready(ctx, row)?.warm(ctx, &row.id);
+    Ok(())
 }
 
 /// For what a turn that runs would come between.

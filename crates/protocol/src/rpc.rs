@@ -114,6 +114,25 @@ pub mod method {
     /// `ThreadActionParams`, the sub-agent's own, to `ThreadActionDone`. Not
     /// while it runs.
     pub const THREAD_ACTIONS_DELETE_SUB_AGENT: &str = "thread_actions.delete_sub_agent";
+
+    // And of these in `usage_limits.rs`. The first takes only Read. The next
+    // three are about the limit a thread waits on, which a sub-agent leaves to
+    // its thread.
+
+    /// Nothing to `UsageQuotaResult`.
+    pub const USAGE_QUOTA: &str = "usage.quota";
+    /// `UsageThreadParams` to `UsageDone`. The turn goes on by itself once the
+    /// limit resets, or now if it has.
+    pub const USAGE_RESUME_AT_RESET: &str = "usage.resume_at_reset";
+    /// `UsageThreadParams` to `UsageDone`. It was reset early, so whatever else
+    /// waits on that agent's limit is over too.
+    pub const USAGE_RESUME_NOW: &str = "usage.resume_now";
+    /// `UsageThreadParams` to `UsageDone`. The turn doesn't go on by itself, and
+    /// the thread no longer says that it waits.
+    pub const USAGE_DISMISS_LIMIT: &str = "usage.dismiss_limit";
+    /// `UsageThreadParams`, a sub-agent's own, to `UsageDone`. Its limit no
+    /// longer matters (`SubAgent::limit_resets_at`).
+    pub const USAGE_FORGET_LIMIT: &str = "usage.forget_limit";
 }
 
 /// The feature a method belongs to.
@@ -293,6 +312,10 @@ pub struct SubAgent {
     pub started_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at: Option<i64>,
+    /// It stopped on a usage limit, which resets then, or has. Until it goes on
+    /// or the user is done with it (`method::USAGE_FORGET_LIMIT`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_resets_at: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

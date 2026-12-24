@@ -18,6 +18,7 @@ import type {
   PersistedMessage,
   ProjectSummary,
   QueuedMessage,
+  QuotaSnapshot,
   RateLimitResume,
   StartingContext,
   ThreadSummary,
@@ -29,6 +30,7 @@ export interface HostApi {
   compose: ComposeApi;
   newThread: NewThreadApi;
   threadActions: ThreadActionsApi;
+  usage: UsageApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -261,6 +263,23 @@ export interface ThreadActionsApi {
   openSideThread: (threadId: string, sideThreadId: string) => Promise<void>;
   /** One that has ended. */
   deleteSubAgent: (subAgentId: string) => Promise<void>;
+}
+
+/** Usage limits: what's used of them, and a turn that stopped at one. What a
+ * thread waits on is `ThreadsApi.getRateLimitResume`; what each of these makes
+ * of it comes as the thread's `rate_limit` event. */
+export interface UsageApi {
+  /** Each agent's account, as it last said. */
+  listQuotas: () => Promise<QuotaSnapshot[]>;
+  /** The turn goes on by itself once the limit resets. */
+  resumeAtReset: (threadId: string) => Promise<void>;
+  /** The limit is over before its time: the turn goes on now, as do others that
+   * were to go on by themselves and wait on the same agent. */
+  resumeNow: (threadId: string) => Promise<void>;
+  /** The turn doesn't go on, and this limit isn't mentioned again. */
+  dismissLimit: (threadId: string) => Promise<void>;
+  /** A sub-agent's: nobody waits for it any more. */
+  forgetLimit: (subAgentId: string) => Promise<void>;
 }
 
 /** What finishing a task would take away with its worktree. */

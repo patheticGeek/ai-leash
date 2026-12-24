@@ -3,7 +3,7 @@ import {
   useThreadStream as useSharedThreadStream,
   useThreadStreamField as useSharedThreadStreamField,
 } from "@ai-leash/client/threads";
-import { api } from "../../../lib/tauriApi";
+import { host } from "../../../lib/hostApi";
 import { threadStreams } from "../threadStreams";
 
 // A thread's view of its stream (`@ai-leash/client/threads`), with what the
@@ -20,11 +20,11 @@ export function useThreadStream(threadId: string | null) {
     ...stream,
     autoResumeArmed: stream.rateLimit?.armed ?? false,
     armAutoResume: () =>
-      threadId ? api.armRateLimitResume(threadId) : Promise.resolve(),
+      threadId ? host.usage.resumeAtReset(threadId) : Promise.resolve(),
     resumeRateLimitNow: () =>
-      threadId ? api.resumeRateLimitNow(threadId) : Promise.resolve(),
+      threadId ? host.usage.resumeNow(threadId) : Promise.resolve(),
     dismissRateLimit: () =>
-      threadId ? api.dismissRateLimitResume(threadId) : Promise.resolve(),
+      threadId ? host.usage.dismissLimit(threadId) : Promise.resolve(),
   };
 }
 

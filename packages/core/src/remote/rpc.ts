@@ -24,6 +24,7 @@ import type {
   ThreadTopicEvent,
   TranscriptItem,
 } from "./transcript.ts";
+import { readAgentQuotas, type UsageMethods } from "./usageLimits.ts";
 
 /** The longest message either side takes, in bytes. A longer one ends the
  * connection. */
@@ -32,7 +33,8 @@ export const MAX_MESSAGE_BYTES = 1024 * 1024;
 export interface RemoteMethods
   extends ComposeMethods,
     NewThreadMethods,
-    ThreadActionsMethods {
+    ThreadActionsMethods,
+    UsageMethods {
   /** A thread as the list has it; `not_found` for one that's neither in it nor
    * done. */
   "threads.get": {
@@ -96,6 +98,9 @@ export interface RemoteSubAgent {
   /** Epoch seconds, as the next. */
   startedAt: number;
   finishedAt?: number;
+  /** It stopped at a usage limit that isn't dealt with, which resets then.
+   * Epoch seconds. */
+  limitResetsAt?: number;
 }
 
 export interface RemoteSideThread {
@@ -224,6 +229,11 @@ const RESULTS: {
   "thread_actions.delete": asItIs,
   "thread_actions.open_side_thread": asItIs,
   "thread_actions.delete_sub_agent": asItIs,
+  "usage.quota": readAgentQuotas,
+  "usage.resume_at_reset": asItIs,
+  "usage.resume_now": asItIs,
+  "usage.dismiss_limit": asItIs,
+  "usage.forget_limit": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */
