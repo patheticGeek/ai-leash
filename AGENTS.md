@@ -71,6 +71,10 @@ docs/features/    Per-feature reference docs — read these, not just
                   the code, when touching a feature they cover
 docs/design-guide.md  the desktop app's design guide
 packaging/        Arch Linux package (PKGBUILD, tarball script)
+.github/          checks.yml on every PR; build-desktop.yml and
+                  build-android.yml release each app from master
+                  (`desktop-v<version>`, `android-v<version>`); pr-build.yml
+                  and build-pr.yml build a PR's installers from its comment
 ```
 
 ## Commands

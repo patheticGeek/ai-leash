@@ -39,7 +39,7 @@ beforeEach(async () => {
   await act(async () => {
     root.render(
       <UiRoot host={createStaticUiHost()}>
-        <App link={link} role="main" />
+        <App link={link} role="main" version="0.2.0" />
       </UiRoot>,
     );
   });
@@ -211,7 +211,11 @@ async function show(
   await act(async () => {
     root.render(
       <UiRoot host={createStaticUiHost()}>
-        <App link={{ ...link, ...calls, getState: () => whole }} role={role} />
+        <App
+          link={{ ...link, ...calls, getState: () => whole }}
+          role={role}
+          version="0.2.0"
+        />
       </UiRoot>,
     );
   });

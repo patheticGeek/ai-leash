@@ -10,7 +10,7 @@ name: Retry jobs that got no runner
 # the run was for.
 on:
   workflow_run:
-    workflows: [Build, Checks]
+    workflows: [Build desktop, Build Android, Build PR installers, Checks]
     types: [completed]
 
 permissions:
@@ -46,7 +46,7 @@ jobs:
             exit 0
           fi
           # On a branch, a retry of an outdated commit would cancel the newer
-          # commit's run (`concurrency` in build.yml and checks.yml). Not on
+          # commit's run (`concurrency` in those workflows). Not on
           # master, where every commit gets its build and release.
           if [ "$HEAD_REPO" != "$REPO" ] || [ "$HEAD_BRANCH" != master ]; then
             tip=$(gh api "repos/$HEAD_REPO/git/ref/heads/$HEAD_BRANCH" --jq .object.sha || true)

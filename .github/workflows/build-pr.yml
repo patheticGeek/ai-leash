@@ -1,0 +1,108 @@
+name: Build PR installers
+
+# Builds what's ticked in a PR's comment (pr-build.yml starts it, on the PR's
+# branch), and puts the progress and the downloads in that comment. By hand
+# it does the same for the PR of the branch it's run on.
+on:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: macOS
+        type: boolean
+        default: false
+      windows:
+        description: Windows
+        type: boolean
+        default: false
+      linux:
+        description: Linux (deb and Arch)
+        type: boolean
+        default: false
+      android:
+        description: Android
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  RUN_ID: ${{ github.run_id }}
+  BRANCH: ${{ github.ref_name }}
+  SHA: ${{ github.sha }}
+  MACOS: ${{ inputs.macos }}
+  WINDOWS: ${{ inputs.windows }}
+  LINUX: ${{ inputs.linux }}
+  ANDROID: ${{ inputs.android }}
+
+jobs:
+  building:
+    name: Comment on the PR (building)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Update the PR's comment
+        run: .github/scripts/pr-build-comment.sh building
+
+  # Their `release` jobs never run here, but GitHub refuses the call unless it
+  # allows what they ask for. The build jobs give it up again.
+  desktop:
+    name: Desktop
+    if: inputs.macos || inputs.windows || inputs.linux
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build-desktop.yml
+    with:
+      macos: ${{ inputs.macos }}
+      windows: ${{ inputs.windows }}
+      linux: ${{ inputs.linux }}
+
+  android:
+    name: Android
+    if: inputs.android
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build-android.yml
+    # The signing key: Android installs no unsigned app.
+    secrets: inherit
+
+  finished:
+    name: Comment on the PR (downloads)
+    needs: [building, desktop, android]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Update the PR's comment
+        env:
+          # A platform that wasn't picked is `skipped`.
+          RESULTS: ${{ needs.desktop.result }} ${{ needs.android.result }}
+        run: |
+          case $RESULTS in
+            *failure*) result=failure ;;
+            *cancelled*) result=cancelled ;;
+            *) result=success ;;
+          esac
+          .github/scripts/pr-build-comment.sh finished "$result"

@@ -101,7 +101,8 @@ jobs:
       - name: Demo tests
         run: pnpm --filter @ai-leash/demo test
 
-      # The phone app against its demo's script. Its APK isn't built here.
+      # The phone app against its demo's script. Its APK is
+      # built by build-android.yml.
       - name: Mobile tests
         run: pnpm --filter @ai-leash/mobile test
 
@@ -160,7 +161,7 @@ jobs:
       - name: cargo test
         run: cargo test --workspace --all-features
 
-  # The full installer builds (build.yml) only run on master; this checks
+  # The full installer builds (build-desktop.yml) only run on master; this checks
   # the backend still compiles on the other platforms the app ships for.
   rust-platforms:
     name: Tauri cargo check (${{ matrix.os }})

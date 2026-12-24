@@ -1,6 +1,6 @@
 // "DEV" for a `cargo tauri dev`/`vite dev` build, "PR" for a CI build off a
 // pull request (`AI_LEASH_BUILD_CHANNEL`, set in
-// `.github/workflows/build.yml`), `null` for an actual release build — the
+// `.github/workflows/build-desktop.yml`), `null` for an actual release build — the
 // only case that should look exactly like what a user installs. Drives the
 // frame round the window (`WorkspaceShell`) and the badge next to the
 // wordmark (`NavPanel`), both in @ai-leash/ui; the

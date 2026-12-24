@@ -69,5 +69,8 @@ export function createNativeLink(): HostLink {
   };
 }
 
+/** Opens a web page in the phone's browser. */
+export const openUrl = (url: string) => call("open_url", { url });
+
 /** Which of the app's activities this page is in. */
 export const screenRole = () => invoke<"main" | "takeover">("screen_role");

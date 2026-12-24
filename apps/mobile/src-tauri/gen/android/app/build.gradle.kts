@@ -14,6 +14,14 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// The release key, only ever from the environment: ANDROID_KEYSTORE_FILE (a
+// path), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD.
+// Without the first, a release build comes out unsigned.
+fun signingValue(name: String): String? =
+    System.getenv(name)?.takeIf { it.isNotEmpty() }
+fun requiredSigningValue(name: String): String =
+    signingValue(name) ?: throw GradleException("ANDROID_KEYSTORE_FILE is set, but $name isn't")
+
 android {
     compileSdk = 37
     // The one Tauri builds with. Gradle strips nothing without an NDK, and
@@ -33,6 +41,16 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    signingConfigs {
+        signingValue("ANDROID_KEYSTORE_FILE")?.let { keystore ->
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = requiredSigningValue("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = requiredSigningValue("ANDROID_KEY_ALIAS")
+                keyPassword = requiredSigningValue("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             isDebuggable = true
@@ -43,6 +61,7 @@ android {
             isMinifyEnabled = false
         }
         getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
             optimization {
                enable = true
             }

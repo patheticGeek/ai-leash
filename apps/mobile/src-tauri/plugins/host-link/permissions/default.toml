@@ -19,6 +19,7 @@ permissions = [
     "allow-cancel-takeover-ask",
     "allow-request-access",
     "allow-open-system-setting",
+    "allow-open-url",
     "allow-open-takeover",
     "allow-close-takeover",
     "allow-retry-now",

@@ -2,18 +2,34 @@
 import "@ai-leash/ui/app.css";
 import { createStaticUiHost } from "@ai-leash/ui/host";
 import { UiRoot } from "@ai-leash/ui/shell";
+import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
-import { createNativeLink, screenRole } from "./link/nativeLink";
+import { createNativeLink, openUrl, screenRole } from "./link/nativeLink";
 
 // Outside the app (`pnpm dev` in a browser) there's only the demo.
-const [link, role] = isTauri()
-  ? await Promise.all([createNativeLink(), screenRole()])
-  : [(await import("./link/browserLink")).createBrowserLink(), "main" as const];
+const [link, role, version] = isTauri()
+  ? await Promise.all([createNativeLink(), screenRole(), getVersion()])
+  : [
+      (await import("./link/browserLink")).createBrowserLink(),
+      "main" as const,
+      "0.2.0",
+    ];
+
+// Android's webview opens no other page by itself.
+const host = createStaticUiHost(
+  isTauri()
+    ? {
+        openExternal: (url) => {
+          openUrl(url).catch((e) => console.error(`Couldn't open ${url}:`, e));
+        },
+      }
+    : {},
+);
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <UiRoot host={createStaticUiHost()}>
-    <App link={link} role={role} />
+  <UiRoot host={host}>
+    <App link={link} role={role} version={version} />
   </UiRoot>,
 );

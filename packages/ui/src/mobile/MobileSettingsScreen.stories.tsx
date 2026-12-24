@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen } from "storybook/test";
+import { createStaticUiHost, UiHostProvider } from "../host";
 import { MobileSettingsScreen } from "./MobileSettingsScreen";
 import { attic, laptop, phone } from "./storyFixtures";
+
+const openExternal = fn();
+const HOST = createStaticUiHost({ openExternal });
 
 const meta = {
   title: "Mobile/MobileSettingsScreen",
@@ -22,6 +26,7 @@ const meta = {
     },
     onAllow: fn(),
     onBack: fn(),
+    version: "0.2.57",
   },
   decorators: [phone],
 } satisfies Meta<typeof MobileSettingsScreen>;
@@ -87,6 +92,23 @@ export const Access: Story = {
       canvas.getByRole("button", { name: "Allow while the phone sleeps" }),
     );
     await expect(args.onAllow).toHaveBeenCalledWith("background");
+  },
+};
+
+export const About: Story = {
+  decorators: [
+    (Story) => (
+      <UiHostProvider host={HOST}>
+        <Story />
+      </UiHostProvider>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("0.2.57")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Releases" }));
+    await expect(openExternal).toHaveBeenCalledWith(
+      "https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true",
+    );
   },
 };
 

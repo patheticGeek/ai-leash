@@ -16,13 +16,19 @@ import {
   MessageCircleQuestionMark,
   Router,
   ShieldAlert,
+  Tag,
   Unplug,
 } from "lucide-react";
 import { useState } from "react";
+import { useUiHost } from "../host";
 import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import { missingForTakeover } from "./takeoverAccess";
+
+// The repo's releases, only the phone app's (`android-v<version>`).
+const RELEASES_URL =
+  "https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true";
 
 // What the phone's system has to allow, each on or off.
 export interface MobileAccess {
@@ -60,6 +66,8 @@ export interface MobileSettingsScreenProps {
   // Opens the system's screen for it.
   onAllow: (key: keyof MobileAccess) => void;
   onBack: () => void;
+  // The phone app's own.
+  version: string;
   // Only while connected to the demo: has it do something in a few seconds,
   // time enough to lock the phone or open another app.
   onDemoEvent?: (event: DemoEvent) => void;
@@ -76,9 +84,11 @@ export function MobileSettingsScreen({
   access,
   onAllow,
   onBack,
+  version,
   onDemoEvent,
   demoDelaySeconds,
 }: MobileSettingsScreenProps) {
+  const { openExternal } = useUiHost();
   const [removing, setRemoving] = useState<MobileComputer | null>(null);
   // It was on before Android allowed all of it, or Android no longer does.
   const isTakeoverLimited =
@@ -238,6 +248,21 @@ export function MobileSettingsScreen({
             {demoRow("drop", "Lose the connection", Unplug)}
           </SettingsCard>
         )}
+        <SettingsCard title="About">
+          <SettingsRow
+            title="Version"
+            icon={Tag}
+            description={version}
+            control={
+              <Button
+                variant="secondary"
+                size="lg"
+                label="Releases"
+                onClick={() => openExternal(RELEASES_URL)}
+              />
+            }
+          />
+        </SettingsCard>
       </VStack>
       <AlertDialog
         isOpen={removing !== null}

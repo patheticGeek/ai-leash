@@ -38,6 +38,11 @@ mod on_screen {
     }
 
     #[command]
+    pub async fn open_url<R: Runtime>(webview: Webview<R>, url: String) -> Result<()> {
+        run(webview, "openUrl", json!({ "url": url })).await
+    }
+
+    #[command]
     pub async fn open_takeover<R: Runtime>(webview: Webview<R>) -> Result<()> {
         run(webview, "openTakeover", json!({})).await
     }
@@ -55,6 +60,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     let builder = builder.invoke_handler(tauri::generate_handler![
         on_screen::request_access,
         on_screen::open_system_setting,
+        on_screen::open_url,
         on_screen::open_takeover,
         on_screen::close_takeover,
     ]);

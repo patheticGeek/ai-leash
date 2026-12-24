@@ -250,23 +250,38 @@ branch, hover card) comes from its own container in `app/navRows.tsx`.
 When a newer GitHub release is available, an **Update available** button appears
 directly above **Settings**, in green so it's noticed. It checks GitHub on launch and every four hours
 afterward (using the public releases API at
-`/repos/patheticGeek/ai-leash/releases/latest`), stays hidden when the check
-fails or the app is current, and opens the latest release page
-(`/releases/latest`, not the specific release the check found) in the system
-browser; AI Leash never downloads or installs updates itself.
+`/repos/patheticGeek/ai-leash/releases`), stays hidden when the check
+fails or the app is current, and opens the desktop releases
+(`/releases?q=desktop&expanded=true`, not the specific release the check found)
+in the system browser; AI Leash never downloads or installs updates itself.
 
-A released build's version is `0.2.<run_number>` (any other build is
-`0.2.0`), and the `release` job in `.github/workflows/build.yml` tags and
-titles its release `v<version>` (`v0.2.635`). The check compares the run
-numbers: the tag's last part, or the number in the older
-`build-<run_number>-<sha>` tags. Builds from before the `v` tags only read
-the older form, so they never offer a `v` release. The push-to-master
-build bakes its run number in through `AI_LEASH_BUILD_NUMBER` (read with
-`option_env!`); the Rust backend's `check_for_update`
-(`apps/desktop/src-tauri/src/updates.rs`) shows the button only when the latest release's
-tag carries a higher number. Local, dev and PR builds have no build number and
-never check. A tag in any other format, or a failed check (offline,
-rate-limited, malformed response, 5-second timeout), shows nothing.
+Each app has its own releases in the repo, tagged and titled
+`desktop-v<version>` by `.github/workflows/build-desktop.yml` and
+`android-v<version>` by `build-android.yml` ([the phone app](./mobile.md#releases)).
+Either workflow runs when a push to master changes its app or something it's
+built from. Both publish through `.github/scripts/create-release.sh`. GitHub's
+single "Latest" release is always the highest desktop one.
+
+A released desktop build's version is `0.2.<build number>` (any other build is
+`0.2.0`). The number is the workflow's run number plus 2000: GitHub started
+those over at 1 when the workflow replaced `build.yml`, whose last releases
+were around `v0.2.953`.
+
+The check goes through the releases, newest first, up to the first page (of 30)
+with a desktop one, and takes the highest build number there: the last part of
+`desktop-v<version>`, or of the older `v<version>` and
+`build-<number>-<sha>` tags. The phone app's releases are skipped. The
+push-to-master build bakes its own number in through `AI_LEASH_BUILD_NUMBER`
+(read with `option_env!`); the Rust backend's `check_for_update`
+(`apps/desktop/src-tauri/src/updates.rs`) shows the button only when the
+release's is higher. Local, dev and PR builds have no build number and
+never check. When no tag has a known format, or the check fails (offline,
+rate-limited, malformed response, 5-second timeout), nothing shows.
+
+**If your version is 0.2.953 or older**, it doesn't notice the `desktop-v` releases:
+download the newest one from the
+[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true)
+and install it once by hand. From then on **Update available** works again.
 
 The nav panel can show activity while you are viewing another thread. A
 blue timer at the end of a thread's row means the agent is still processing it;

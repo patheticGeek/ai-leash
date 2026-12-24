@@ -1,0 +1,175 @@
+name: Build Android
+
+# The phone app's APK, signed. On master it's published as a release,
+# `android-v<version>`. A PR's is built from the boxes in its comment
+# (build-pr.yml calls this).
+on:
+  push:
+    branches: [master]
+    # What the app is built from. The desktop app has its own build-desktop.yml.
+    paths:
+      - "apps/mobile/**"
+      - "crates/protocol/**"
+      - "packages/core/**"
+      - "packages/theme/**"
+      - "packages/ui/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/scripts/create-release.sh"
+      - ".github/scripts/set-version.mjs"
+      - ".github/workflows/build-android.yml"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# As in build-desktop.yml: each commit on master gets its release.
+concurrency:
+  group: build-android-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Version comes from package.json `packageManager`.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.7.0"
+          cache: "pnpm"
+
+      # The version Android Studio brings, which local builds use.
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo registry and compiled dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-release-android
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      # Only what the app needs (the root is one pnpm workspace).
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "@ai-leash/mobile..."
+
+      # A released build is 0.2.<build number>, as the desktop app's, but
+      # counted on its own. Android only updates to a higher versionCode,
+      # which Tauri makes from the version (major * 1000000 + minor * 1000 +
+      # patch): 0.2.57 is 2057. It goes up with the build number, also past
+      # 999, as long as the version's first two parts never go down. Any
+      # other build keeps the 0.2.0 in the file.
+      - name: Set the version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: node .github/scripts/set-version.mjs apps/mobile/src-tauri/tauri.conf.json "$GITHUB_RUN_NUMBER"
+
+      # The release key is only on disk until the build is done. Never `set -x`
+      # or print anything in these steps: they hold the key and its passwords.
+      - name: Get the release key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::The ANDROID_KEYSTORE_BASE64 secret isn't set, so the APK can't be signed"
+            exit 1
+          fi
+          umask 077
+          base64 -d <<< "$ANDROID_KEYSTORE_BASE64" > "$RUNNER_TEMP/android-release.jks"
+
+      # app/build.gradle.kts signs it when these are set.
+      - name: Build the signed APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export NDK_HOME=$ANDROID_NDK_LATEST_HOME
+          export ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/android-release.jks
+          pnpm --filter @ai-leash/mobile tauri android build --apk --target aarch64
+
+      - name: Delete the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-release.jks"
+
+      # Android only updates an app to one signed with the same key, so an APK
+      # with any other must never get out.
+      - name: Check the signature and collect the APK
+        env:
+          # PLACEHOLDER, nothing is published until it's replaced: the release
+          # key's certificate SHA-256, 64 lowercase hex digits without colons.
+          CERTIFICATE_SHA256: "8a383ef2d0540ea257fe05d8cb7fbee983a03ca3d3320319b53e3b1d6c82d3a0"
+        run: |
+          set -euo pipefail
+          if ! [[ $CERTIFICATE_SHA256 =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error file=.github/workflows/build-android.yml::CERTIFICATE_SHA256 is still a placeholder. Set it to the release key's certificate SHA-256 (64 lowercase hex digits, no colons), so only an APK signed with that key gets out."
+            exit 1
+          fi
+          apk=apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | tee signature.txt
+          if ! grep -q "certificate SHA-256 digest: $CERTIFICATE_SHA256" signature.txt; then
+            echo "::error::The APK isn't signed with the release key (CERTIFICATE_SHA256)"
+            exit 1
+          fi
+          VERSION=$(node -p "require('./apps/mobile/src-tauri/tauri.conf.json').version")
+          mkdir -p workflow-artifacts
+          cp "$apk" "workflow-artifacts/ai-leash_v${VERSION}_${GITHUB_SHA:0:7}_android-arm64.apk"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Android-apk
+          path: workflow-artifacts/ai-leash*.apk
+          archive: false
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ai-leash_v*
+          path: artifacts
+          merge-multiple: true
+
+      # The notes leave out the other app's name: the releases page's search
+      # (`?q=`), which both apps link to, looks in them too.
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          .github/scripts/create-release.sh android artifacts << EOF
+          AI Leash for Android phones, built from commit $SHA. It's a remote for the AI Leash on your computer.
+
+          Download the \`.apk\` on the phone and open it. Android asks once to allow installing apps from your browser. A newer release installs over an older one and keeps your computers.
+          EOF
