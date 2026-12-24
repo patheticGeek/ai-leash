@@ -333,6 +333,13 @@ function QuestionBody({
             {text}
           </Text>
         ))}
+        {/* Says what the pane is, and that it changes: before a pick it shows
+            the first one. */}
+        {lines > 0 && (
+          <Text size="sm" color="secondary">
+            Pick an option to see its preview
+          </Text>
+        )}
       </VStack>
       {lines > 0 ? (
         <VStack xstyle={styles.answers}>

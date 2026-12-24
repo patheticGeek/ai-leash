@@ -57,6 +57,9 @@ export const WithPreviews: Story = {
     await expect(
       canvas.getAllByText("How should the reports page be laid out?"),
     ).toHaveLength(1);
+    await expect(
+      canvas.getByText("Pick an option to see its preview"),
+    ).toBeVisible();
     // Before a pick, what the first one looks like.
     await expect(
       canvas.getByRole("region", {
@@ -132,6 +135,9 @@ export const SomeWithoutAPreview: Story = {
       name: "Preview: Nothing at all",
     });
     await expect(pane).toHaveTextContent("No preview for this option");
+    await expect(
+      canvas.getByText("Pick an option to see its preview"),
+    ).toBeVisible();
   },
 };
 

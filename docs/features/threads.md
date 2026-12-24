@@ -1280,7 +1280,8 @@ if you're in another thread.
 - **Previews.** Claude can send what an option would look like: a layout
   drawn in text, or some code. The one for the option you've picked (the first
   one that has a preview, until you pick) shows beside the options, or under them in a narrow
-  panel, and changes as you move the pick with `↑`/`↓`. A big one scrolls
+  panel, and changes as you move the pick with `↑`/`↓`. A line under the
+  question says so. A big one scrolls
   inside its own box. It's shown as text, never rendered as HTML.
 - When a question comes with a free-text box, for an answer that isn't among
   the options or a note on your pick, it sits under them. Where you can pick

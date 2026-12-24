@@ -423,7 +423,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   input under them ("Something else…"), no label.
 - **What an option looks like** (its preview) shows beside the options where
   the card is wide enough (a container query, 600px), under them where it
-  isn't: `OptionPreview`. It's the agent's text in the code font, never
+  isn't: `OptionPreview`. A muted line under the question, "Pick an option to
+  see its preview", says that it changes. It's the agent's text in the code font, never
   rendered as Markdown or HTML; only a fenced block is highlighted. It
   follows the pick, keeps the height of the question's longest preview (an
   option without one says so), so nothing moves, and scrolls inside itself.
