@@ -11,7 +11,9 @@ import {
   Bell,
   CircleAlert,
   CircleCheck,
+  Fingerprint,
   Gauge,
+  GitCommitHorizontal,
   Laptop,
   Maximize,
   MessageCircleQuestionMark,
@@ -21,6 +23,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { useState } from "react";
+import { AboutLinks } from "../settings/AboutSettings";
 import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
 import { DevBadge } from "./AppUpdate";
 import { connectionLabel, type MobileComputer } from "./computers";
@@ -65,6 +68,9 @@ export interface MobileSettingsScreenProps {
   onBack: () => void;
   // The phone app's own.
   version: string;
+  // The commit it was built from.
+  commit: string;
+  appId: string;
   // A newer one that's out, if any: only then can it be downloaded here.
   newerVersion?: string;
   // Known to be the newest: neither this nor a newer one while it can't tell.
@@ -89,6 +95,8 @@ export function MobileSettingsScreen({
   onAllow,
   onBack,
   version,
+  commit,
+  appId,
   newerVersion,
   onDownloadLatest,
   onDemoEvent,
@@ -259,7 +267,7 @@ export function MobileSettingsScreen({
             {demoRow("drop", "Lose the connection", Unplug)}
           </SettingsCard>
         )}
-        <SettingsCard title="About">
+        <SettingsCard title="Build">
           <SettingsRow
             title="Version"
             titleAccessory={
@@ -283,7 +291,18 @@ export function MobileSettingsScreen({
               )
             }
           />
+          <SettingsRow
+            title="Commit"
+            icon={GitCommitHorizontal}
+            control={<Text color="secondary">{commit}</Text>}
+          />
+          <SettingsRow
+            title="App id"
+            icon={Fingerprint}
+            control={<Text color="secondary">{appId}</Text>}
+          />
         </SettingsCard>
+        <AboutLinks buttonSize="lg" />
       </VStack>
       <AlertDialog
         isOpen={removing !== null}

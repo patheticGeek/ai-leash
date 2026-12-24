@@ -37,6 +37,8 @@ export function App({
   link,
   role,
   version,
+  commit,
+  appId,
   isDevBuild,
 }: {
   link: HostLink;
@@ -44,6 +46,9 @@ export function App({
   role: "main" | "takeover";
   // The app's own.
   version: string;
+  // What it was built from, for the settings.
+  commit: string;
+  appId: string;
   // Built from source: never asked to update.
   isDevBuild: boolean;
 }) {
@@ -80,6 +85,8 @@ export function App({
         state={state}
         screen={screen}
         version={version}
+        commit={commit}
+        appId={appId}
         isDevBuild={isDevBuild}
         update={update}
       />
@@ -104,6 +111,8 @@ export function App({
 
 interface UpdateProps {
   version: string;
+  commit: string;
+  appId: string;
   isDevBuild: boolean;
   update: AppUpdate;
 }
@@ -359,6 +368,8 @@ function Settings({
   state,
   current,
   version,
+  commit,
+  appId,
   isDevBuild,
   update,
 }: ScreenProps & { current: ComputerLink } & UpdateProps) {
@@ -378,6 +389,8 @@ function Settings({
       onAllow={link.openSystemSetting}
       onBack={goBack}
       version={version}
+      commit={commit}
+      appId={appId}
       newerVersion={update.notice?.newest.version}
       isLatest={update.isLatest}
       onDownloadLatest={update.download}

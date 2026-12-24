@@ -40,7 +40,14 @@ beforeEach(async () => {
   await act(async () => {
     root.render(
       <UiRoot host={createStaticUiHost()}>
-        <App link={link} role="main" version="0.2.0" isDevBuild />
+        <App
+          link={link}
+          role="main"
+          version="0.2.0"
+          commit="abc1234"
+          appId="dev.patheticgeek.aileash"
+          isDevBuild
+        />
       </UiRoot>,
     );
   });
@@ -216,6 +223,8 @@ async function show(
           link={{ ...link, ...calls, getState: () => whole }}
           role={role}
           version="0.2.0"
+          commit="abc1234"
+          appId="dev.patheticgeek.aileash"
           isDevBuild
         />
       </UiRoot>,
@@ -435,7 +444,14 @@ async function openApp(
     window.location.hash = hash;
     root.render(
       <UiRoot host={createStaticUiHost({ openExternal })}>
-        <App link={link} role="main" version="0.2.2" isDevBuild={isDevBuild} />
+        <App
+          link={link}
+          role="main"
+          version="0.2.2"
+          commit="abc1234"
+          appId="dev.patheticgeek.aileash"
+          isDevBuild={isDevBuild}
+        />
       </UiRoot>,
     );
   });

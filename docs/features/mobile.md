@@ -10,7 +10,9 @@ agents, projects and history stay there.
 your browser. It needs a 64-bit ARM phone, as nearly all are, with Android 8.1 or
 later.
 
-At the end of its settings, the version says **Update available** when there's
+At the end of its settings, as on the desktop, **Build** has the version, the
+commit it was built from and the app id, and **Links** opens the source code and
+the website. The version says **Update available** when there's
 a newer one, with **Download latest** to download its `.apk` in your browser,
 and **Latest** when it's the newest. Until the app has checked, it says neither.
 A newer version installs over the old one and keeps your computers.

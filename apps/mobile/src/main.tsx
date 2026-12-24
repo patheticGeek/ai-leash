@@ -2,7 +2,7 @@
 import "@ai-leash/ui/app.css";
 import { createStaticUiHost } from "@ai-leash/ui/host";
 import { UiRoot } from "@ai-leash/ui/shell";
-import { getVersion } from "@tauri-apps/api/app";
+import { getIdentifier, getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
@@ -14,17 +14,19 @@ import {
 } from "./link/nativeLink";
 
 // Outside the app (`pnpm dev` in a browser) there's only the demo.
-const [link, role, version, isDev] = isTauri()
+const [link, role, version, appId, isDev] = isTauri()
   ? await Promise.all([
       createNativeLink(),
       screenRole(),
       getVersion(),
+      getIdentifier(),
       isDevBuild(),
     ])
   : [
       (await import("./link/browserLink")).createBrowserLink(),
       "main" as const,
       "0.2.0",
+      "dev.patheticgeek.aileash",
       true,
     ];
 
@@ -41,6 +43,13 @@ const host = createStaticUiHost(
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <UiRoot host={host}>
-    <App link={link} role={role} version={version} isDevBuild={isDev} />
+    <App
+      link={link}
+      role={role}
+      version={version}
+      commit={`${__COMMIT_HASH__}${isDev ? " (dev)" : ""}`}
+      appId={appId}
+      isDevBuild={isDev}
+    />
   </UiRoot>,
 );

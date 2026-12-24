@@ -23,6 +23,8 @@ const meta = {
     onAllow: fn(),
     onBack: fn(),
     version: "0.2.57",
+    commit: "441c270",
+    appId: "dev.patheticgeek.aileash",
     onDownloadLatest: fn(),
   },
   decorators: [phone],
@@ -96,6 +98,11 @@ export const Access: Story = {
 export const About: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("0.2.57")).toBeVisible();
+    await expect(canvas.getByText("441c270")).toBeVisible();
+    await expect(canvas.getByText("dev.patheticgeek.aileash")).toBeVisible();
+    await expect(
+      canvas.getByText("github.com/patheticGeek/ai-leash"),
+    ).toBeVisible();
     await expect(
       canvas.queryByRole("button", { name: "Download latest" }),
     ).toBeNull();
