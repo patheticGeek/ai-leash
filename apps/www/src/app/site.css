@@ -385,7 +385,7 @@
 .download-platform:hover { border-color: #46464a; }
 
 /* Download links: on hover the button lifts a little and a sheen passes over
-   it, and its arrow bobs as if pointing at the download. */
+   it. */
 a.button-primary {
   position: relative;
   overflow: hidden;
@@ -400,18 +400,15 @@ a.button-primary::after {
   pointer-events: none;
   background: linear-gradient(105deg, transparent 30%, #a855f724 42%, #3b82f624 50%, #f9731624 58%, transparent 70%) -150% 0 / 250% 100% no-repeat;
 }
-a.button-primary > span { display: inline-block; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
 a.button-primary:hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 28px -10px #ffffff59;
 }
 a.button-primary:hover::after { animation: button-sheen .8s ease-out; }
-a.button-primary:hover > span { animation: arrow-bob 1.4s cubic-bezier(.45, 0, .55, 1) infinite; }
 a.button-primary:active { transform: translateY(0) scale(.985); box-shadow: none; }
 @keyframes button-sheen { to { background-position: 150% 0; } }
-@keyframes arrow-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) {
-  a.button-primary, a.button-primary > span { transition: background .15s; }
+  a.button-primary { transition: background .15s; }
   a.button-primary:hover { transform: none; }
-  a.button-primary:hover::after, a.button-primary:hover > span { animation: none; }
+  a.button-primary:hover::after { animation: none; }
 }
