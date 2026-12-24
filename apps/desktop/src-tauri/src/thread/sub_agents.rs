@@ -1,11 +1,13 @@
 use super::agent_loop::{push_message, run_agent_loop};
 use super::ChatMessage;
+use crate::app_context::AppContext;
 use crate::backend::{BackgroundResult, NativeBackend};
+use crate::legacy_app::LegacyApp;
 use crate::state::AppState;
 use crate::tools::{ToolCall, ToolCallFunction};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
 /// Runs one turn of an isolated sub-agent, for `spawn_sub_agent` and
@@ -39,7 +41,7 @@ use uuid::Uuid;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_sub_agent<'a>(
     app: &'a AppHandle,
-    state: &'a State<'a, AppState>,
+    state: &'a AppState,
     owner_thread_id: &'a str,
     sub_thread_id: &'a str,
     prompt: &'a str,
@@ -139,9 +141,9 @@ pub(crate) fn run_sub_agent<'a>(
 /// reload; its time (`db::set_message_duration`) and figures
 /// (`db::close_ledger_turn`) land on it, so they don't replace the turn
 /// before's. Never sent to a model as history (`thread::history`).
-pub(crate) fn save_turn_start(app: &AppHandle, thread_id: &str) {
-    let state = app.state::<AppState>();
-    if let Ok(root) = crate::commands::get_thread_root(state.inner(), thread_id) {
+pub(crate) fn save_turn_start(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
+    if let Ok(root) = crate::commands::get_thread_root(state, thread_id) {
         crate::db::save_message(
             &state.db,
             thread_id,
@@ -154,20 +156,25 @@ pub(crate) fn save_turn_start(app: &AppHandle, thread_id: &str) {
             },
         );
     }
-    let _ = app.emit(&format!("thread://{thread_id}/turn_start"), ());
+    let _ = ctx.emit(&format!("thread://{thread_id}/turn_start"), ());
 }
 
 /// Background results (a sub-agent's, a background terminal's exit)
 /// start the turn that reacts to them, for both backends: a `turn_start`,
 /// then each result. Call it only once the thread is idle and that turn is
 /// about to run, so the marker can't land inside another turn.
-pub(crate) fn open_background_turn(app: &AppHandle, thread_id: &str, results: &[BackgroundResult]) {
-    save_turn_start(app, thread_id);
-    let state = app.state::<AppState>();
+pub(crate) fn open_background_turn(
+    ctx: &AppContext,
+    thread_id: &str,
+    results: &[BackgroundResult],
+) {
+    let app = ctx.legacy_app();
+    save_turn_start(ctx, thread_id);
+    let state = &ctx.state;
     for result in results {
         record_background_result(
             app,
-            &state,
+            state,
             thread_id,
             result.tool,
             result.arguments.clone(),
@@ -192,7 +199,7 @@ pub(crate) fn open_background_turn(app: &AppHandle, thread_id: &str, results: &[
 /// that prompt would have no visible transcript entry in AI Leash at all.
 fn record_background_result(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     tool: &str,
     arguments: serde_json::Value,

@@ -19,6 +19,7 @@ mod fs_ops;
 mod git;
 mod git_diff;
 mod git_status;
+mod legacy_app;
 pub mod mcp_bridge;
 mod mentions;
 mod notifications;
@@ -41,7 +42,6 @@ mod updates;
 
 use app_context::AppContext;
 use paths::AppPaths;
-use shell::AppHandleExt;
 use state::AppState;
 use std::sync::Arc;
 use tauri::Manager;
@@ -113,21 +113,22 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state.clone())
         .setup(|app| {
+            let ctx = app.state::<AppContext>().inner().clone();
             // Sub-agents the last run quit in the middle of: marked
             // interrupted (and their parents told) before anything reads them.
-            tools::sub_agent_tools::interrupt_orphaned_sub_agents(&app.state::<AppState>());
+            tools::sub_agent_tools::interrupt_orphaned_sub_agents(&ctx.state);
             // Loopback listener external ACP agent subprocesses relay a
             // handful of tool calls through — see `mcp_bridge` and
             // `acp::connection_v1`/`connection_v2`, which attaches it to each ACP
             // session's `NewSessionRequest.mcp_servers`.
             let (std_listener, info) = mcp_bridge::server::bind()?;
-            *app.state::<AppState>().mcp_bridge.lock().unwrap() = Some(info.clone());
-            tauri::async_runtime::spawn(mcp_bridge::server::run(
-                app.handle().clone(),
+            *ctx.state.mcp_bridge.lock().unwrap() = Some(info.clone());
+            ctx.spawn(mcp_bridge::server::run(
+                ctx.clone(),
                 std_listener,
                 info.token,
             ));
-            acp::rate_limit::rearm_all(app.handle());
+            acp::rate_limit::rearm_all(&ctx);
             // The built-in agents run adapters shipped as resources.
             if let Ok(dir) = app.path().resource_dir() {
                 backend::builtin::set_resource_dir(dir);
@@ -136,13 +137,13 @@ pub fn run() {
             // One-time changes to saved agents (the presets becoming the
             // built-in agents), then which built-ins can run here, before
             // anything connects.
-            backend::registry::migrate_saved_registry(app.handle());
-            backend::registry::check_builtins(app.handle());
-            acp::sync_catalog_with_registry(app.handle());
+            backend::registry::migrate_saved_registry(&ctx);
+            backend::registry::check_builtins(&ctx);
+            acp::sync_catalog_with_registry(&ctx);
             // Off the main thread: the keychain may ask to be unlocked.
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                backend::registry::move_file_keys_to_keychain(&handle);
+            let keys_ctx = ctx.clone();
+            ctx.spawn_blocking(move || {
+                backend::registry::move_file_keys_to_keychain(&keys_ctx);
             });
             // Stored attachment copies are served to the webview over the
             // asset protocol (thumbnails, the image viewer); only their own
@@ -151,15 +152,15 @@ pub fn run() {
                 .allow_directory(attachments::root(), true)?;
             // Staged attachments no message references (removed before
             // sending, or their thread deleted).
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                attachments::sweep(&handle.state::<state::AppState>().db);
+            let sweep_ctx = ctx.clone();
+            ctx.spawn_blocking(move || {
+                attachments::sweep(sweep_ctx.db());
             });
             // Every project's icon, looked for again once per start, in the
             // background so startup doesn't wait on the folders.
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                project_icon::refresh_all(handle.ctx());
+            let icons_ctx = ctx.clone();
+            ctx.spawn_blocking(move || {
+                project_icon::refresh_all(&icons_ctx);
             });
 
             Ok(())
@@ -305,10 +306,12 @@ pub fn run() {
     // Its sink needs the app's handle, so only now. Still before any window
     // exists (`run` creates them, then calls `.setup()`), so no command can
     // look for it too early.
+    legacy_app::install(app.handle());
     app.manage(AppContext::new(
         state,
         paths,
         Arc::new(shell::TauriSink(app.handle().clone())),
+        tauri::async_runtime::handle().inner().clone(),
     ));
     app.run(|app_handle, event| {
         if let tauri::RunEvent::WindowEvent {

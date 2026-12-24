@@ -13,6 +13,7 @@
 
 use crate::bg_terminals::{self, BgTerminal, Origin};
 use crate::pty::PtyCommand;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use agent_client_protocol::v1::schema::{
     CreateTerminalRequest, CreateTerminalResponse, KillTerminalRequest, KillTerminalResponse,
@@ -66,7 +67,7 @@ pub(super) fn create(
         .filter(|c| c.is_absolute())
         .unwrap_or_else(|| default_cwd.to_path_buf());
     let term = bg_terminals::start(
-        app,
+        app.ctx(),
         bg_terminals::Spec {
             thread_id: thread_id.to_string(),
             command: pty_command(req),
@@ -127,7 +128,7 @@ pub(super) fn kill(
     req: &KillTerminalRequest,
 ) -> Result<KillTerminalResponse, Error> {
     let term = find(app, thread_id, &req.terminal_id)?;
-    bg_terminals::stop(app, &term);
+    bg_terminals::stop(app.ctx(), &term);
     Ok(KillTerminalResponse::new())
 }
 
@@ -140,7 +141,7 @@ pub(super) fn release(
 ) -> Result<ReleaseTerminalResponse, Error> {
     let term = find(app, thread_id, &req.terminal_id)?;
     term.release();
-    bg_terminals::stop(app, &term);
+    bg_terminals::stop(app.ctx(), &term);
     Ok(ReleaseTerminalResponse::new())
 }
 

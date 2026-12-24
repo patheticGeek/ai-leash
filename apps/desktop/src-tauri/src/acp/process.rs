@@ -2,11 +2,14 @@ use super::attachments::PromptCaps;
 use super::discovery::{apply_config_options, format_acp_error, ConfigKind, ConfigOption};
 use super::elicitation::cancel_pending_elicitations;
 use super::events::{close_segment, debug_json, emit_acp_debug, CurrentSegment, SharedMapper};
+use crate::app_context::AppContext;
 use crate::backend::{BackgroundResult, NativeBackend};
 use crate::commands;
 use crate::db;
+use crate::legacy_app::LegacyApp;
 use crate::mcp_bridge;
 use crate::notifications::TurnOutcome;
+use crate::shell::AppHandleExt;
 use crate::state::{AcpSession, AppState};
 use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
@@ -16,7 +19,7 @@ use serde_json::json;
 use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, oneshot, Notify};
 
 /// Sent from Tauri-command call sites into a running ACP connection actor
@@ -70,7 +73,7 @@ pub(super) fn open_background_turn(
     thread_id: &str,
     results: Vec<BackgroundResult>,
 ) -> AcpCommand {
-    crate::thread::open_background_turn(app, thread_id, &results);
+    crate::thread::open_background_turn(app.ctx(), thread_id, &results);
     AcpCommand::Prompt(background_prompt(&results), vec![], vec![], vec![], None)
 }
 
@@ -197,7 +200,7 @@ fn redact_env_value(value: &mut serde_json::Value, name: &str) {
 /// thread's agent live.
 pub(super) fn ensure_acp_session(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     launch_command: &str,
     native: NativeBackend,
@@ -595,7 +598,7 @@ pub(super) fn begin_turn(
 ) {
     *current_segment.lock().unwrap() = None;
     mapper.lock().unwrap().start_turn();
-    crate::thread::set_generating(app, thread_id, true, false);
+    crate::thread::set_generating(app.ctx(), thread_id, true, false);
 }
 
 /// How a prompt turn ended.
@@ -618,7 +621,7 @@ pub(super) fn end_turn(
 ) {
     set_prompt_cancel(app, thread_id, None);
     cancel_pending_elicitations(app, thread_id);
-    crate::thread::set_generating(app, thread_id, false, false);
+    crate::thread::set_generating(app.ctx(), thread_id, false, false);
     let outcome = match end {
         TurnEnd::Completed | TurnEnd::Cancelled => {
             // Whatever run was still open (reply or thinking) is done now
@@ -669,8 +672,8 @@ pub(super) fn end_turn(
     };
     // After `close_segment` has saved the reply, which the board's
     // turn-ended update quotes.
-    let continues = crate::board::messaging::on_turn_end(app, thread_id);
-    crate::notifications::on_turn_end(app, thread_id, outcome, continues);
+    let continues = crate::board::messaging::on_turn_end(app.ctx(), thread_id);
+    crate::notifications::on_turn_end(app.ctx(), thread_id, outcome, continues);
 }
 
 /// One `session/set_config_option` round trip, as each protocol version's
@@ -778,8 +781,8 @@ pub(super) fn ran_elsewhere_since(conn: &Connection) -> bool {
 
 /// Whether `thread_id`'s live connection runs `launch_command` and seeded
 /// its new session with the thread's earlier history.
-pub(super) fn seeded(app: &AppHandle, thread_id: &str, launch_command: &str) -> bool {
-    app.state::<AppState>()
+pub(super) fn seeded(ctx: &AppContext, thread_id: &str, launch_command: &str) -> bool {
+    ctx.state
         .acp_sessions
         .lock()
         .unwrap()
@@ -789,13 +792,14 @@ pub(super) fn seeded(app: &AppHandle, thread_id: &str, launch_command: &str) -> 
 
 /// `acp::model_name`.
 pub(super) fn model_name(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     launch_command: &str,
     value: &str,
 ) -> Option<String> {
-    let same = app
-        .state::<AppState>()
+    let app = ctx.legacy_app();
+    let same = ctx
+        .state
         .acp_sessions
         .lock()
         .unwrap()

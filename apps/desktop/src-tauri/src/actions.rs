@@ -5,9 +5,12 @@
 //! `mcp_bridge` for ACP agents). At most one live run per action — see
 //! `run_action`'s doc comment.
 
+use crate::app_context::AppContext;
 use crate::db;
+use crate::legacy_app::LegacyApp;
 use crate::pty;
 use crate::run::{Run, RunHandle, RunSnapshot};
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::tools::MAX_TOOL_OUTPUT;
 use serde::{Deserialize, Serialize};
@@ -139,11 +142,12 @@ fn run_key(root: &Path, action_id: &str) -> (String, String) {
 /// mid-flight process like a dev server out from under itself. Explicit
 /// `stop_action` + `run_action` restarts it. A finished run is replaced by
 /// the new one.
-pub fn run_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, String> {
+pub fn run_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, String> {
+    let app = ctx.legacy_app();
     let defs = load_actions(root);
     let def = find_def(&defs, key)?.clone();
 
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let key = run_key(root, &def.id);
     if let Some(run) = state.runs.get(&key) {
         let run = run.lock().unwrap();
@@ -165,7 +169,7 @@ pub fn run_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, Str
     let on_exit_key = key.clone();
     let pty_id = pty::spawn_command_pty(
         app,
-        &state,
+        state,
         Some(root.display().to_string()),
         &def.command,
         Box::new(move |chunk: &[u8]| on_data_run.lock().unwrap().output.append(chunk)),
@@ -204,11 +208,12 @@ const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
 /// `Run::finish_stopped`); if the output never ends (something still holds
 /// the pty open), the handle is dropped after `STOP_GRACE` and the line
 /// gets an unknown code instead.
-pub fn stop_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, String> {
+pub fn stop_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, String> {
+    let app = ctx.legacy_app();
     let defs = load_actions(root);
     let def = find_def(&defs, key)?;
 
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let key = run_key(root, &def.id);
     let Some(run) = state.runs.get(&key) else {
         return Ok(format!("Action `{}` is not running.", def.name));
@@ -222,7 +227,7 @@ pub fn stop_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, St
         emit_run_status(app, &key, &run);
         run.pty_id.clone()
     };
-    pty::kill_child(&state, &pty_id);
+    pty::kill_child(state, &pty_id);
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(STOP_GRACE);
@@ -230,7 +235,7 @@ pub fn stop_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, St
         if run.finish_stopped(None) {
             emit_run_status(&app, &key, &run);
             drop(run);
-            let _ = pty::terminal_kill(app.state::<AppState>(), pty_id);
+            pty::kill(&app.state::<AppState>(), &pty_id);
         }
     });
     Ok(format!("Stopped action `{}`.", def.name))
@@ -240,12 +245,12 @@ pub fn stop_action(app: &AppHandle, root: &Path, key: &str) -> Result<String, St
 /// gets structured data instead, via the `list_actions` Tauri command
 /// below (unfortunately named the same; they're in different namespaces
 /// and never called from the same context).
-pub fn list_actions_status(app: &AppHandle, root: &Path) -> String {
+pub fn list_actions_status(ctx: &AppContext, root: &Path) -> String {
     let defs = load_actions(root);
     if defs.is_empty() {
         return "No actions defined for this project.".to_string();
     }
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     defs.iter()
         .map(|def| {
             let status = state
@@ -266,14 +271,14 @@ pub fn list_actions_status(app: &AppHandle, root: &Path) -> String {
 /// header gives the offsets so the agent can page or poll for only new
 /// output next time.
 pub fn read_action_output(
-    app: &AppHandle,
+    ctx: &AppContext,
     root: &Path,
     key: &str,
     since: Option<u64>,
 ) -> Result<String, String> {
     let defs = load_actions(root);
     let def = find_def(&defs, key)?;
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let run = state
         .runs
         .get(&run_key(root, &def.id))
@@ -384,11 +389,12 @@ pub fn create_action(
 /// `tools.rs`'s `create_action` arm) — unlike `run_action`/`stop_action`,
 /// this introduces a *new* command the user hasn't vetted yet.
 pub fn create_action_tool(
-    app: &AppHandle,
+    ctx: &AppContext,
     root: &Path,
     name: &str,
     command: &str,
 ) -> Result<String, String> {
+    let app = ctx.legacy_app();
     let def = new_action(app, root, name.to_string(), command.to_string())?;
     Ok(format!(
         "Created action `{}` ({}). Run it with run_action.",
@@ -425,7 +431,7 @@ pub fn delete_action(
     id: String,
 ) -> Result<(), String> {
     let root = PathBuf::from(checkout_path);
-    let _ = stop_action(&app, &root, &id);
+    let _ = stop_action(app.ctx(), &root, &id);
     let mut defs = load_actions(&root);
     defs.retain(|a| a.id != id);
     save_actions(&root, &defs)?;
@@ -438,7 +444,7 @@ pub fn delete_action(
 #[tauri::command]
 pub fn run_action_cmd(app: AppHandle, checkout_path: String, id: String) -> Result<String, String> {
     let root = PathBuf::from(checkout_path);
-    run_action(&app, &root, &id)
+    run_action(app.ctx(), &root, &id)
 }
 
 #[tauri::command]
@@ -448,7 +454,7 @@ pub fn stop_action_cmd(
     id: String,
 ) -> Result<String, String> {
     let root = PathBuf::from(checkout_path);
-    stop_action(&app, &root, &id)
+    stop_action(app.ctx(), &root, &id)
 }
 
 /// Everything a run still holds, as a `run://output`-shaped chunk, and its

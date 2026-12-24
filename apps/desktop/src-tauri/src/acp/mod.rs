@@ -16,9 +16,12 @@ pub mod quota;
 pub mod rate_limit;
 mod terminals;
 
+use crate::app_context::AppContext;
 use crate::backend::registry::BackendKind;
 use crate::commands;
+use crate::legacy_app::LegacyApp;
 use crate::paths;
+use crate::shell::AppHandleExt;
 use crate::state::{AcpAgentCatalogEntry, AppState};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
@@ -40,19 +43,19 @@ pub(crate) use process::AcpCommand;
 
 /// Whether `thread_id`'s live connection runs `launch_command` and seeded
 /// its new session with the thread's earlier history.
-pub(crate) fn seeded(app: &tauri::AppHandle, thread_id: &str, launch_command: &str) -> bool {
-    process::seeded(app, thread_id, launch_command)
+pub(crate) fn seeded(ctx: &AppContext, thread_id: &str, launch_command: &str) -> bool {
+    process::seeded(ctx, thread_id, launch_command)
 }
 
 /// `value`'s name in the model option of `thread_id`'s live connection,
 /// when that connection runs `launch_command` and lists it.
 pub(crate) fn model_name(
-    app: &tauri::AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     launch_command: &str,
     value: &str,
 ) -> Option<String> {
-    process::model_name(app, thread_id, launch_command, value)
+    process::model_name(ctx, thread_id, launch_command, value)
 }
 use process::AcpSessionOptions;
 
@@ -97,7 +100,7 @@ pub async fn set_thread_model(
     send_set_config(&state, &thread_id, ConfigKind::Model, value)?;
     // The new model's window may differ from the one the last usage
     // figure was measured against.
-    crate::thread::usage::forget_context_length(&app, &state, &thread_id);
+    crate::thread::usage::forget_context_length(app.ctx(), &thread_id);
     Ok(())
 }
 
@@ -313,8 +316,9 @@ async fn discover_acp_options_v1(
 /// options while its launch command is unchanged; a new or re-pointed one
 /// is discovered in the background (once a project root exists to run it
 /// in — before that, `refresh_acp_catalog_in_background` covers it).
-pub(crate) fn sync_catalog_with_registry(app: &AppHandle) {
-    let state = app.state::<AppState>();
+pub(crate) fn sync_catalog_with_registry(ctx: &AppContext) {
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
     let registry = state.backends.lock().unwrap().clone();
     let agents: Vec<(String, String, String)> = registry
         .backends
@@ -370,14 +374,11 @@ pub(crate) fn sync_catalog_with_registry(app: &AppHandle) {
         (next, undiscovered)
     };
     save_acp_catalog_to_disk(&catalog);
-    let _ = app.emit("acp://catalog-updated", &catalog);
+    let _ = ctx.emit("acp://catalog-updated", &catalog);
 
     // First-run setup has no project yet; the home directory is a fine
     // place to ask an agent what it offers.
-    let Some(root) = commands::get_root_path(state.inner())
-        .ok()
-        .or_else(dirs::home_dir)
-    else {
+    let Some(root) = commands::get_root_path(state).ok().or_else(dirs::home_dir) else {
         for (id, launch_command) in undiscovered {
             finish_discovery(app, &id, &launch_command, None);
         }
@@ -480,34 +481,25 @@ fn save_acp_catalog_to_disk(entries: &[AcpAgentCatalogEntry]) {
 /// `model_options`/`effort_options` rather than blanking them — a
 /// transient failure (binary temporarily missing/busy) shouldn't erase a
 /// catalog entry that was working before this refresh happened to run.
-pub(crate) async fn refresh_acp_catalog_in_background(app: AppHandle) {
+pub(crate) async fn refresh_acp_catalog_in_background(ctx: AppContext) {
     // A built-in agent installed (or removed) since startup joins (or
     // leaves) the catalog first.
-    let handle = app.clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        crate::backend::registry::refresh_builtins(&handle)
-    })
-    .await;
-    let snapshot = {
-        let state = app.state::<AppState>();
-        let catalog = state.acp_agent_catalog.lock().unwrap().clone();
-        catalog
-    };
+    let refresh = ctx.clone();
+    let _ = ctx
+        .spawn_blocking(move || crate::backend::registry::refresh_builtins(&refresh))
+        .await;
+    let snapshot = ctx.state.acp_agent_catalog.lock().unwrap().clone();
     if snapshot.is_empty() {
         return;
     }
 
-    let root = {
-        let state = app.state::<AppState>();
-        match commands::get_root_path(state.inner()) {
-            Ok(root) => root,
-            Err(_) => return,
-        }
+    let Ok(root) = commands::get_root_path(&ctx.state) else {
+        return;
     };
 
     for entry in snapshot {
         if let Ok(options) = discover_acp_options(root.clone(), &entry.launch_command).await {
-            record_discovered(&app, &entry.id, &entry.launch_command, options);
+            record_discovered(ctx.legacy_app(), &entry.id, &entry.launch_command, options);
         }
     }
 }

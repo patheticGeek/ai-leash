@@ -4,13 +4,14 @@ use crate::commands;
 use crate::context;
 use crate::db;
 use crate::provider::{BackendError, TurnRequest};
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::{BackendKind, ThreadContext};
 use crate::tools;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter};
 
 const MAX_MALFORMED_TOOL_CALL_RETRIES: usize = 2;
 
@@ -53,13 +54,13 @@ fn thread_lock(state: &AppState, thread_id: &str) -> Arc<tokio::sync::Mutex<()>>
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_with_cancellation(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     scope_id: &str,
     native: &NativeBackend,
     autonomous: bool,
 ) -> Result<(), String> {
-    let lock = thread_lock(state.inner(), thread_id);
+    let lock = thread_lock(state, thread_id);
     let _guard = lock.lock().await;
 
     let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -68,14 +69,14 @@ pub(super) async fn run_with_cancellation(
         .lock()
         .unwrap()
         .insert(thread_id.to_string(), cancel_flag.clone());
-    super::set_generating(app, thread_id, true, autonomous);
+    super::set_generating(app.ctx(), thread_id, true, autonomous);
 
     let result = run_agent_loop(app, state, thread_id, scope_id, native, &cancel_flag).await;
 
     state.cancellations.lock().unwrap().remove(thread_id);
-    super::set_generating(app, thread_id, false, autonomous);
+    super::set_generating(app.ctx(), thread_id, false, autonomous);
     // After the reply is saved, which the board's turn-ended update quotes.
-    let continues = crate::board::messaging::on_turn_end(app, thread_id);
+    let continues = crate::board::messaging::on_turn_end(app.ctx(), thread_id);
     let outcome = match &result {
         Err(_) => crate::notifications::TurnOutcome::Failed,
         Ok(()) if cancel_flag.load(std::sync::atomic::Ordering::SeqCst) => {
@@ -83,14 +84,14 @@ pub(super) async fn run_with_cancellation(
         }
         Ok(()) => crate::notifications::TurnOutcome::Completed,
     };
-    crate::notifications::on_turn_end(app, thread_id, outcome, continues);
+    crate::notifications::on_turn_end(app.ctx(), thread_id, outcome, continues);
     result
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_agent_loop(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     scope_id: &str,
     native: &NativeBackend,
@@ -108,7 +109,7 @@ pub(super) async fn run_agent_loop(
     let tool_call_event = format!("thread://{}/tool_call", thread_id);
     let tool_result_event = format!("thread://{}/tool_result", thread_id);
 
-    let root = commands::get_thread_cwd(state.inner(), scope_id).ok();
+    let root = commands::get_thread_cwd(state, scope_id).ok();
     // What kind of thread this is — read once per turn, from this thread's
     // own row (a sub-agent's, not its parent's). It decides the guidance's
     // "This thread" section and which sub-agent and board tools are offered.
@@ -128,7 +129,7 @@ pub(super) async fn run_agent_loop(
             thread_id,
             &crate::db::TurnModels {
                 agent_label: (!native.id.is_empty())
-                    .then(|| super::agent_switch::agent_label(state.inner(), &native.id)),
+                    .then(|| super::agent_switch::agent_label(state, &native.id)),
                 selected_model: Some(model.to_string()),
                 replied_model: Some(model.to_string()),
                 replied_effort: effort.map(str::to_string),
@@ -213,8 +214,7 @@ pub(super) async fn run_agent_loop(
 
         if let (Some(p), Some(c)) = (turn.prompt_tokens, turn.completion_tokens) {
             super::usage::record(
-                app,
-                state.inner(),
+                app.ctx(),
                 thread_id,
                 super::usage::ContextUsage {
                     prompt_tokens: p,
@@ -284,8 +284,7 @@ pub(super) async fn run_agent_loop(
                 )
             } else {
                 tools::execute_tool(
-                    app,
-                    state,
+                    app.ctx(),
                     crate::thread_context::BackendKind::Native,
                     scope_id,
                     call.id.as_deref(),
@@ -331,7 +330,7 @@ pub(super) async fn run_agent_loop(
 /// a thread already started would never be picked up for that thread.
 fn refresh_system_prompt(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     root: &std::path::Path,
     touched_dirs: &[std::path::PathBuf],
@@ -365,7 +364,7 @@ fn refresh_system_prompt(
     }
 }
 
-fn touched_dirs_for(state: &State<'_, AppState>, thread_id: &str) -> Vec<std::path::PathBuf> {
+fn touched_dirs_for(state: &AppState, thread_id: &str) -> Vec<std::path::PathBuf> {
     state
         .touched_dirs
         .lock()
@@ -379,8 +378,8 @@ fn touched_dirs_for(state: &State<'_, AppState>, thread_id: &str) -> Vec<std::pa
 
 /// `pub(crate)` so `acp.rs` can persist ACP-backed turns through the same
 /// SQLite + in-memory path the built-in loop already uses.
-pub(crate) fn push_message(state: &State<'_, AppState>, thread_id: &str, message: ChatMessage) {
-    if let Ok(root) = commands::get_thread_root(state.inner(), thread_id) {
+pub(crate) fn push_message(state: &AppState, thread_id: &str, message: ChatMessage) {
+    if let Ok(root) = commands::get_thread_root(state, thread_id) {
         db::save_message(
             &state.db,
             thread_id,
@@ -396,11 +395,7 @@ pub(crate) fn push_message(state: &State<'_, AppState>, thread_id: &str, message
 /// turn to disk incrementally as it streams (see `TurnRequest::message_id`)
 /// rather than in one `save_message` INSERT at the end,
 /// so this is all that's left to do once the turn is fully known.
-pub(crate) fn remember_in_memory(
-    state: &State<'_, AppState>,
-    thread_id: &str,
-    message: ChatMessage,
-) {
+pub(crate) fn remember_in_memory(state: &AppState, thread_id: &str, message: ChatMessage) {
     state
         .thread_messages
         .lock()
@@ -418,10 +413,7 @@ pub(crate) fn remember_in_memory(
 /// when there's no resolvable project root (mirrors `push_message`'s own
 /// `commands::get_root_path` guard) — callers fall back to a plain
 /// `push_message` at the end in that case.
-pub(crate) fn start_streaming_assistant_message(
-    state: &State<'_, AppState>,
-    thread_id: &str,
-) -> Option<i64> {
+pub(crate) fn start_streaming_assistant_message(state: &AppState, thread_id: &str) -> Option<i64> {
     start_streaming_message(state, thread_id, "assistant")
 }
 
@@ -430,11 +422,11 @@ pub(crate) fn start_streaming_assistant_message(
 /// "assistant" one, since a single ACP turn can freely alternate between the
 /// two (and tool calls) any number of times before it resolves.
 pub(crate) fn start_streaming_message(
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     role: &str,
 ) -> Option<i64> {
-    let root = commands::get_thread_root(state.inner(), thread_id).ok()?;
+    let root = commands::get_thread_root(state, thread_id).ok()?;
     Some(db::start_streaming_message(
         &state.db,
         thread_id,

@@ -25,6 +25,7 @@
 use super::events::emit_acp_debug;
 use super::extension::NAMESPACE;
 use crate::db::{self, LedgerRow};
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread::usage::{TokenCounts, TurnReport, UsageAmount};
 use agent_client_protocol::v2::schema as v2;
@@ -458,7 +459,7 @@ pub(super) fn end_turn(
         model: shown,
     };
     let _ = app.emit(&format!("thread://{thread_id}/turn_report"), &report);
-    crate::thread::usage::emit_usage_changed(app, thread_id);
+    crate::thread::usage::emit_usage_changed(app.ctx(), thread_id);
 }
 
 /// What our `initialize` says under `capabilities._meta`: we take ledger

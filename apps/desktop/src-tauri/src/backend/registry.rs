@@ -10,8 +10,11 @@
 
 use super::{builtin, presets, secrets, Backend, NativeBackend};
 use crate::acp::AcpBackend;
+use crate::app_context::AppContext;
+use crate::legacy_app::LegacyApp;
 use crate::paths;
 use crate::provider::ProviderConfig;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -459,12 +462,13 @@ impl Registry {
 /// the same agent session (the adapter and the vendor's own ACP server
 /// share the vendor's session store); if that fails the thread starts a new
 /// one, as for any session the agent no longer knows.
-pub fn migrate_saved_registry(app: &AppHandle) {
+pub fn migrate_saved_registry(ctx: &AppContext) {
+    let app = ctx.legacy_app();
     if !registry_path().exists() {
         return;
     }
-    let pending = !app
-        .state::<AppState>()
+    let pending = !ctx
+        .state
         .backends
         .lock()
         .unwrap()
@@ -477,7 +481,7 @@ pub fn migrate_saved_registry(app: &AppHandle) {
         moved = r.migrate();
         Ok(())
     });
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     for (from, to) in moved {
         crate::db::copy_acp_agent_sessions(&state.db, &from, &to);
     }
@@ -486,8 +490,8 @@ pub fn migrate_saved_registry(app: &AppHandle) {
 /// Checks again whether each built-in agent can run here (`builtin::check`;
 /// it runs `node --version`, so call it off the main thread). Returns
 /// whether that changed; `refresh_builtins` also publishes the change.
-pub fn check_builtins(app: &AppHandle) -> bool {
-    let state = app.state::<AppState>();
+pub fn check_builtins(ctx: &AppContext) -> bool {
+    let state = &ctx.state;
     let backends = state.backends.lock().unwrap().backends.clone();
     let unavailable = builtin::check(&backends);
     let mut registry = state.backends.lock().unwrap();
@@ -500,18 +504,18 @@ pub fn check_builtins(app: &AppHandle) -> bool {
 
 /// `check_builtins`, then tells the frontend and brings the ACP catalog in
 /// line when anything changed (a just-installed agent gets discovered).
-pub fn refresh_builtins(app: &AppHandle) {
-    if !check_builtins(app) {
+pub fn refresh_builtins(ctx: &AppContext) {
+    if !check_builtins(ctx) {
         return;
     }
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     let view = state
         .backends
         .lock()
         .unwrap()
         .view(state.key_storage_error.lock().unwrap().clone());
-    let _ = app.emit("backends://changed", &view);
-    crate::acp::sync_catalog_with_registry(app);
+    let _ = ctx.emit("backends://changed", &view);
+    crate::acp::sync_catalog_with_registry(ctx);
 }
 
 /// Settings > Agents asks for this when it opens: the built-ins' state,
@@ -519,7 +523,7 @@ pub fn refresh_builtins(app: &AppHandle) {
 #[tauri::command]
 pub async fn refresh_builtin_agents(app: AppHandle) -> Result<RegistryView, String> {
     let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || refresh_builtins(&handle))
+    tauri::async_runtime::spawn_blocking(move || refresh_builtins(handle.ctx()))
         .await
         .map_err(|e| e.to_string())?;
     let state = app.state::<AppState>();
@@ -533,22 +537,18 @@ pub async fn refresh_builtin_agents(app: AppHandle) -> Result<RegistryView, Stri
 
 /// Keys an earlier build wrote into `backends.json` move to the keychain —
 /// run once at startup, off the main thread (the keychain may prompt).
-pub fn move_file_keys_to_keychain(app: &AppHandle) {
-    let has_file_keys = app
-        .state::<AppState>()
-        .backends
-        .lock()
-        .unwrap()
-        .backends
-        .iter()
-        .any(|b| matches!(&b.kind, BackendKind::OpenAiCompatible { api_key, .. } if !api_key.is_empty()));
+pub fn move_file_keys_to_keychain(ctx: &AppContext) {
+    let app = ctx.legacy_app();
+    let has_file_keys = ctx.state.backends.lock().unwrap().backends.iter().any(
+        |b| matches!(&b.kind, BackendKind::OpenAiCompatible { api_key, .. } if !api_key.is_empty()),
+    );
     if !has_file_keys {
         return;
     }
     let _ = update(app, |r| {
-        let state = app.state::<AppState>();
+        let state = &ctx.state;
         for b in &mut r.backends {
-            store_api_key(&state, b, None);
+            store_api_key(state, b, None);
         }
         Ok(())
     });
@@ -610,7 +610,7 @@ fn update(
     };
     let view = next.view(state.key_storage_error.lock().unwrap().clone());
     let _ = app.emit("backends://changed", &view);
-    crate::acp::sync_catalog_with_registry(app);
+    crate::acp::sync_catalog_with_registry(app.ctx());
     Ok(view)
 }
 

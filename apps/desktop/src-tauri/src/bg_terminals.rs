@@ -16,6 +16,8 @@
 //! deleted), with the ACP connection that created them (`release_acp`), and
 //! with the app (`stop_all`).
 
+use crate::app_context::AppContext;
+use crate::legacy_app::LegacyApp;
 use crate::pty::{self, PtyCommand};
 use crate::run::{Run, RunHandle};
 use crate::state::AppState;
@@ -287,8 +289,9 @@ fn shell_quote(word: &str) -> String {
 }
 
 /// Starts a background terminal and registers it.
-pub fn start(app: &AppHandle, spec: Spec) -> Result<Arc<BgTerminal>, String> {
-    let state = app.state::<AppState>();
+pub fn start(ctx: &AppContext, spec: Spec) -> Result<Arc<BgTerminal>, String> {
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
     let id = state.bg_terminals.new_id();
     let owner_id = state
         .sub_agent_parents
@@ -323,7 +326,7 @@ pub fn start(app: &AppHandle, spec: Spec) -> Result<Arc<BgTerminal>, String> {
     let exit_term = term.clone();
     let pty_id = pty::spawn_agent_pty(
         app,
-        &state,
+        state,
         &spec.cwd,
         &spec.command,
         &spec.env,
@@ -338,7 +341,7 @@ pub fn start(app: &AppHandle, spec: Spec) -> Result<Arc<BgTerminal>, String> {
     // A command that ended before its pty id was recorded couldn't drop
     // its handle in `on_process_end`.
     if ended_already {
-        let _ = pty::terminal_kill(app.state::<AppState>(), pty_id);
+        pty::kill(state, &pty_id);
     }
 
     state
@@ -372,9 +375,10 @@ fn on_process_end(app: &AppHandle, term: &BgTerminal, code: Option<u32>) {
 
 /// Kills a running terminal's process; it stays listed, `stopped`. Returns
 /// false if it wasn't running.
-pub fn stop(app: &AppHandle, term: &Arc<BgTerminal>) -> bool {
-    let state = app.state::<AppState>();
-    let Some(pty_id) = mark_stopped(&state, term, false) else {
+pub fn stop(ctx: &AppContext, term: &Arc<BgTerminal>) -> bool {
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
+    let Some(pty_id) = mark_stopped(state, term, false) else {
         return false;
     };
     finish_stop(app, term, pty_id);
@@ -439,12 +443,12 @@ pub fn kill_for_session(state: &AppState, thread_id: &str, forget: bool) {
 
 /// An ACP connection ended: the terminals it created (`ids`) are released
 /// and their processes killed, as ACP expects of a client. They stay listed.
-pub fn release_acp(app: &AppHandle, ids: &[String]) {
-    let state = app.state::<AppState>();
+pub fn release_acp(ctx: &AppContext, ids: &[String]) {
+    let state = &ctx.state;
     for id in ids {
         if let Some(term) = state.bg_terminals.get(id) {
             term.release();
-            stop(app, &term);
+            stop(ctx, &term);
         }
     }
 }

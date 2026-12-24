@@ -1,4 +1,7 @@
+use crate::app_context::AppContext;
 use crate::db;
+use crate::legacy_app::LegacyApp;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use serde::Serialize;
@@ -158,8 +161,7 @@ pub(crate) fn needs_prompt(
 /// `needs_prompt` for when it approves without asking.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn request_permission(
-    app: &AppHandle,
-    state: &State<'_, AppState>,
+    ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
     kind: PermissionKind,
@@ -167,6 +169,8 @@ pub(crate) async fn request_permission(
     title: String,
     detail: String,
 ) -> bool {
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
     if !needs_prompt(caller, level_of(state, thread_id), project_edit) {
         return true;
     }
@@ -180,14 +184,15 @@ pub(crate) async fn request_permission(
 /// agent asking the user, so it always prompts, bar a thread at Full access
 /// (a sub-agent given it by `spawn_sub_agent`).
 pub(crate) async fn request_permission_with_reason(
-    app: &AppHandle,
-    state: &State<'_, AppState>,
+    ctx: &AppContext,
     thread_id: &str,
     kind: PermissionKind,
     title: String,
     detail: String,
     reason: Option<String>,
 ) -> PermissionAnswer {
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
     if level_of(state, thread_id) == PermissionLevel::FullAccess {
         return PermissionAnswer::approved();
     }
@@ -197,7 +202,7 @@ pub(crate) async fn request_permission_with_reason(
 /// Shows the prompt and waits for `respond_permission`.
 async fn prompt(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     kind: PermissionKind,
     title: String,
@@ -217,7 +222,7 @@ async fn prompt(
         .lock()
         .unwrap()
         .insert(id.clone(), (thread_id.to_string(), tx));
-    crate::notifications::on_permission(app, thread_id, &title);
+    crate::notifications::on_permission(app.ctx(), thread_id, &title);
     let _ = app.emit(
         "permission://request",
         PermissionRequest {
@@ -235,7 +240,8 @@ async fn prompt(
 
 /// Rejects every prompt `thread_ids` wait on, for threads being deleted: a
 /// stopped native turn is still held by an open one.
-pub(crate) fn reject_pending(app: &AppHandle, state: &AppState, thread_ids: &[String]) {
+pub(crate) fn reject_pending(ctx: &AppContext, thread_ids: &[String]) {
+    let state = &ctx.state;
     let rejected: Vec<_> = {
         let mut pending = state.pending_permissions.lock().unwrap();
         let ids: Vec<String> = pending
@@ -249,7 +255,7 @@ pub(crate) fn reject_pending(app: &AppHandle, state: &AppState, thread_ids: &[St
     };
     for (tx, id) in rejected {
         let _ = tx.send(PermissionAnswer::default());
-        let _ = app.emit("permission://resolved", json!({ "id": id }));
+        let _ = ctx.emit("permission://resolved", json!({ "id": id }));
     }
 }
 

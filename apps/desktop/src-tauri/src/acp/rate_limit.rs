@@ -14,7 +14,9 @@
 //! is armed as soon as it's recorded, and the banner only offers to cancel.
 
 use super::AcpCommand;
+use crate::app_context::AppContext;
 use crate::db;
+use crate::legacy_app::LegacyApp;
 use crate::state::AppState;
 use crate::thread::{self, ChatMessage};
 use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
@@ -392,8 +394,9 @@ pub(crate) fn try_fire(app: &AppHandle, thread_id: &str) {
 }
 
 /// Re-arms every resume the user had armed before the app last closed.
-pub fn rearm_all(app: &AppHandle) {
-    let state = app.state::<AppState>();
+pub fn rearm_all(ctx: &AppContext) {
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
     for thread_id in db::armed_rate_limit_threads(&state.db) {
         if let Some(d) = detect(&state.db, &thread_id) {
             if d.armed {

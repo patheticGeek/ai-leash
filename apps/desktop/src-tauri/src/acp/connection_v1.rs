@@ -18,6 +18,7 @@ use super::process::{
     TurnEnd,
 };
 use crate::db;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
@@ -407,7 +408,7 @@ pub(super) async fn drive(
                 caps.image,
             );
             crate::thread::agent_switch::name_new_model(
-                &app,
+                app.ctx(),
                 &thread_id,
                 &launch_command,
                 conn.history_end,
@@ -424,7 +425,7 @@ pub(super) async fn drive(
                         // previous agent's handoff note.
                         let text = if std::mem::take(&mut needs_handoff) {
                             crate::thread::agent_switch::with_handoff(
-                                &app,
+                                app.ctx(),
                                 &thread_id,
                                 conn.history_end,
                                 text,
@@ -546,7 +547,7 @@ pub(super) async fn drive(
         .await;
     // Ended (closed, errored or replaced): its terminals go with it.
     let created = std::mem::take(&mut *created_terminals.lock().unwrap());
-    crate::bg_terminals::release_acp(&end_app, &created);
+    crate::bg_terminals::release_acp(end_app.ctx(), &created);
     result
 }
 

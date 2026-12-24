@@ -12,9 +12,10 @@
 //! and what a thread and its side threads and sub-agents add up to
 //! (`UsageTotals`, in `get_owner_usage`).
 
+use crate::app_context::AppContext;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 /// `thread://{id}/usage` (and `get_context_usage`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -156,8 +157,8 @@ pub struct UsageTotals {
 
 /// Tells the views that add up threads' usage (a thread's hover card, its
 /// sub-agents, Settings > Usage) that `thread_id`'s may have changed.
-pub fn emit_usage_changed(app: &AppHandle, thread_id: &str) {
-    let _ = app.emit("usage://changed", thread_id);
+pub fn emit_usage_changed(ctx: &AppContext, thread_id: &str) {
+    let _ = ctx.emit("usage://changed", thread_id);
 }
 
 /// A thread's own totals with its side threads', each of its sub-agents' and
@@ -188,14 +189,14 @@ pub async fn get_usage_report(
     .await
 }
 
-fn emit(app: &AppHandle, thread_id: &str, usage: Option<&ContextUsage>) {
-    let _ = app.emit(&format!("thread://{thread_id}/usage"), usage);
+fn emit(ctx: &AppContext, thread_id: &str, usage: Option<&ContextUsage>) {
+    let _ = ctx.emit(&format!("thread://{thread_id}/usage"), usage);
 }
 
 /// Stores `usage` as `thread_id`'s latest figure and tells its thread.
-pub fn record(app: &AppHandle, state: &AppState, thread_id: &str, usage: ContextUsage) {
-    emit(app, thread_id, Some(&usage));
-    state
+pub fn record(ctx: &AppContext, thread_id: &str, usage: ContextUsage) {
+    emit(ctx, thread_id, Some(&usage));
+    ctx.state
         .context_usage
         .lock()
         .unwrap()
@@ -204,34 +205,35 @@ pub fn record(app: &AppHandle, state: &AppState, thread_id: &str, usage: Context
 
 /// Drops `thread_id`'s figure (cleared or deleted) and tells its thread,
 /// which hides the indicator until the next turn reports one.
-pub fn forget(app: &AppHandle, state: &AppState, thread_id: &str) {
-    if state
+pub fn forget(ctx: &AppContext, thread_id: &str) {
+    if ctx
+        .state
         .context_usage
         .lock()
         .unwrap()
         .remove(thread_id)
         .is_some()
     {
-        emit(app, thread_id, None);
+        emit(ctx, thread_id, None);
     }
     // Its ledger rows no longer count as the thread's
     // (`db::clear_thread`).
-    emit_usage_changed(app, thread_id);
+    emit_usage_changed(ctx, thread_id);
 }
 
 /// After a model switch the used-token count still holds, but the window it
 /// was measured against may not: keep the count, drop the stale size (the
 /// composer falls back to the model's own) until the agent reports again.
-pub fn forget_context_length(app: &AppHandle, state: &AppState, thread_id: &str) {
+pub fn forget_context_length(ctx: &AppContext, thread_id: &str) {
     let updated = {
-        let mut all = state.context_usage.lock().unwrap();
+        let mut all = ctx.state.context_usage.lock().unwrap();
         all.get_mut(thread_id).and_then(|u| {
             u.context_length.take()?;
             Some(u.clone())
         })
     };
     if let Some(usage) = updated {
-        emit(app, thread_id, Some(&usage));
+        emit(ctx, thread_id, Some(&usage));
     }
 }
 

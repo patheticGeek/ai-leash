@@ -1,6 +1,7 @@
 use super::{truncate, ToolCall, ToolCallFunction};
 use crate::commands;
 use crate::platform::NoWindow;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::thread;
 use serde_json::json;
@@ -117,7 +118,7 @@ pub async fn run_shell_command(
         crate::thread::events::ToolResultEvent::new(&call_id, result.clone()),
     );
     // No turn ran, so no turn end sends what was queued behind it.
-    thread::queue::drain(&app, &thread_id);
+    thread::queue::drain(app.ctx(), &thread_id);
 
     Ok(result)
 }

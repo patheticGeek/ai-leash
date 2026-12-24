@@ -20,7 +20,9 @@
 //! and `notify-rust` (which the plugin wraps) reports them on all three
 //! platforms.
 
+use crate::app_context::AppContext;
 use crate::db;
+use crate::legacy_app::LegacyApp;
 use crate::preferences::Preferences;
 use crate::state::AppState;
 use serde_json::json;
@@ -137,8 +139,9 @@ pub fn set_focused(app: &AppHandle, focused: bool) {
 /// A turn on `thread_id` ended. `continues` is whether another turn
 /// started straight away on it (a queued message, a board message), in
 /// which case only a failure is worth saying.
-pub fn on_turn_end(app: &AppHandle, thread_id: &str, outcome: TurnOutcome, continues: bool) {
-    let state = app.state::<AppState>();
+pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, continues: bool) {
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
     let Some(thread) = db::get_thread(&state.db, thread_id) else {
         return;
     };
@@ -177,13 +180,15 @@ pub fn on_turn_end(app: &AppHandle, thread_id: &str, outcome: TurnOutcome, conti
 /// A tool call on `thread_id` (or a sub-agent of it) is waiting for
 /// approval. `title` is the request's own title ("Run shell command", a
 /// tool name), kept to one short line.
-pub fn on_permission(app: &AppHandle, thread_id: &str, title: &str) {
+pub fn on_permission(ctx: &AppContext, thread_id: &str, title: &str) {
+    let app = ctx.legacy_app();
     let reason = format!("Needs permission: {}", one_line(title, TITLE_CHARS));
     notify(app, thread_id, Trigger::Permission, reason);
 }
 
 /// The agent on `thread_id` asked the user a question (an elicitation).
-pub fn on_ask(app: &AppHandle, thread_id: &str) {
+pub fn on_ask(ctx: &AppContext, thread_id: &str) {
+    let app = ctx.legacy_app();
     notify(app, thread_id, Trigger::Ask, "Asked a question".to_string());
 }
 

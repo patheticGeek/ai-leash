@@ -5,9 +5,11 @@
 use super::discovery::ConfigKind;
 use super::process::{ensure_acp_session, session_ready, AcpCommand};
 use super::rate_limit;
+use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::backend::{Backend, BackgroundResult, BoxFuture, Capabilities, NativeBackend};
 use crate::db;
+use crate::legacy_app::LegacyApp;
 use crate::state::AppState;
 use crate::thread::{self, ChatMessage};
 use std::sync::atomic::AtomicBool;
@@ -96,27 +98,29 @@ impl Backend for AcpBackend {
         &self.native
     }
 
-    fn warm(&self, app: &AppHandle, thread_id: &str) {
+    fn warm(&self, ctx: &AppContext, thread_id: &str) {
+        let app = ctx.legacy_app();
         self.connect(app, thread_id);
         rate_limit::try_fire(app, thread_id);
     }
 
     fn send<'a>(
         &'a self,
-        app: &'a AppHandle,
+        ctx: &'a AppContext,
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
     ) -> BoxFuture<'a, Result<(), String>> {
+        let app = ctx.legacy_app();
         Box::pin(async move {
             let sender = self.connect_with_picks(app, thread_id);
             // `@thread:` mentions and `@path` mentions go as content
             // blocks after the text; the stored message only names them
             // (see `crate::board::thread_mentions` and `crate::mentions`).
-            let state = app.state::<AppState>();
-            let from = crate::commands::top_level_thread_id(&state, thread_id);
-            let refs = crate::board::thread_mentions::resolve(&state, &from, &message);
-            let mentions = crate::commands::get_thread_cwd(&state, thread_id)
+            let state = &ctx.state;
+            let from = crate::commands::top_level_thread_id(state, thread_id);
+            let refs = crate::board::thread_mentions::resolve(state, &from, &message);
+            let mentions = crate::commands::get_thread_cwd(state, thread_id)
                 .map(|root| crate::mentions::resolve(&root, &message))
                 .unwrap_or_default();
             let stored = crate::mentions::with_paths_only(
@@ -126,11 +130,8 @@ impl Backend for AcpBackend {
             let thread_mentions = crate::board::thread_mentions::acp_blocks(refs);
             // Board notes that arrived since its last turn ride along with
             // this prompt; the transcript keeps them as their own rows.
-            let prompt = crate::board::messaging::with_pending_notes(
-                &app.state::<AppState>(),
-                thread_id,
-                message.clone(),
-            );
+            let prompt =
+                crate::board::messaging::with_pending_notes(&ctx.state, thread_id, message.clone());
             // Before the prompt goes out, so a limit it hits again isn't
             // wiped by this.
             rate_limit::clear(app, thread_id);
@@ -149,9 +150,9 @@ impl Backend for AcpBackend {
             // Persist at command acceptance time so title lookup and
             // transcript updates do not race the ACP worker's asynchronous
             // prompt handling.
-            let state = app.state::<AppState>();
+            let state = &ctx.state;
             thread::push_message(
-                &state,
+                state,
                 thread_id,
                 ChatMessage {
                     role: "user".into(),
@@ -168,16 +169,13 @@ impl Backend for AcpBackend {
 
     fn continue_turn<'a>(
         &'a self,
-        app: &'a AppHandle,
+        ctx: &'a AppContext,
         thread_id: &'a str,
         prompt: String,
     ) -> BoxFuture<'a, Result<(), String>> {
+        let app = ctx.legacy_app();
         Box::pin(async move {
-            let prompt = crate::board::messaging::with_pending_notes(
-                &app.state::<AppState>(),
-                thread_id,
-                prompt,
-            );
+            let prompt = crate::board::messaging::with_pending_notes(&ctx.state, thread_id, prompt);
             // A woken turn ends the pending limit (and its live banner).
             rate_limit::clear(app, thread_id);
             self.connect_with_picks(app, thread_id)
@@ -196,20 +194,21 @@ impl Backend for AcpBackend {
     /// loop, so Stop reaches it as an ACP cancel instead.
     fn run_task<'a>(
         &'a self,
-        app: &'a AppHandle,
+        ctx: &'a AppContext,
         _owner_thread_id: &'a str,
         sub_thread_id: &'a str,
         prompt: &'a str,
         _cancel_flag: &'a Arc<AtomicBool>,
     ) -> BoxFuture<'a, Result<String, String>> {
+        let app = ctx.legacy_app();
         Box::pin(async move {
-            let state = app.state::<AppState>();
+            let state = &ctx.state;
             // Where this run starts: a sub-agent the parent continues
             // (`message_sub_agent`) already has earlier runs, and its result
             // is only this one's reply.
             let start = db::load_messages(&state.db, sub_thread_id).len();
             thread::push_message(
-                &state,
+                state,
                 sub_thread_id,
                 ChatMessage {
                     role: "user".into(),
@@ -281,14 +280,14 @@ impl Backend for AcpBackend {
             // a top-level thread's is: it's dropped as soon as this
             // prompt resolves, and `message_sub_agent` reconnects, resuming
             // the agent's stored session.
-            crate::backend::disconnect(&state, sub_thread_id);
+            crate::backend::disconnect(state, sub_thread_id);
 
             // A sub-agent's result is read as "its last message", so every
             // outcome leaves a real assistant message behind — same as the
             // native path (`thread::run_sub_agent`).
             if let Err(e) = &turn_result {
                 thread::push_message(
-                    &state,
+                    state,
                     sub_thread_id,
                     ChatMessage {
                         role: "assistant".into(),
@@ -311,7 +310,7 @@ impl Backend for AcpBackend {
                 None => {
                     let text = "Subtask finished without a final response.".to_string();
                     thread::push_message(
-                        &state,
+                        state,
                         sub_thread_id,
                         ChatMessage {
                             role: "assistant".into(),
@@ -339,10 +338,11 @@ impl Backend for AcpBackend {
     /// dropped meanwhile, this reconnects, like sending does.
     fn deliver_background_result<'a>(
         &'a self,
-        app: &'a AppHandle,
+        ctx: &'a AppContext,
         thread_id: &'a str,
         result: BackgroundResult,
     ) -> BoxFuture<'a, ()> {
+        let app = ctx.legacy_app();
         Box::pin(async move {
             let _ = self
                 .connect(app, thread_id)

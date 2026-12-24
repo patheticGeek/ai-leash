@@ -1,14 +1,13 @@
 use super::request_permission;
 use crate::actions;
-use crate::state::AppState;
+use crate::shell::AppHandleExt;
 use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::Path;
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 pub(super) async fn create_action(
     app: &AppHandle,
-    state: &State<'_, AppState>,
     caller: BackendKind,
     thread_id: &str,
     root: &Path,
@@ -23,8 +22,7 @@ pub(super) async fn create_action(
         .and_then(|v| v.as_str())
         .ok_or("missing `command`")?;
     let approved = request_permission(
-        app,
-        state,
+        app.ctx(),
         caller,
         thread_id,
         super::PermissionKind::Edit,
@@ -36,7 +34,7 @@ pub(super) async fn create_action(
     if !approved {
         return Ok("The user denied permission to add this action.".into());
     }
-    actions::create_action_tool(app, root, action_name, command)
+    actions::create_action_tool(app.ctx(), root, action_name, command)
 }
 
 pub(super) fn run_action(app: &AppHandle, root: &Path, args: &Value) -> Result<String, String> {
@@ -44,7 +42,7 @@ pub(super) fn run_action(app: &AppHandle, root: &Path, args: &Value) -> Result<S
         .get("name")
         .and_then(|v| v.as_str())
         .ok_or("missing `name`")?;
-    actions::run_action(app, root, action_name)
+    actions::run_action(app.ctx(), root, action_name)
 }
 
 pub(super) fn stop_action(app: &AppHandle, root: &Path, args: &Value) -> Result<String, String> {
@@ -52,11 +50,11 @@ pub(super) fn stop_action(app: &AppHandle, root: &Path, args: &Value) -> Result<
         .get("name")
         .and_then(|v| v.as_str())
         .ok_or("missing `name`")?;
-    actions::stop_action(app, root, action_name)
+    actions::stop_action(app.ctx(), root, action_name)
 }
 
 pub(super) fn list_actions(app: &AppHandle, root: &Path) -> Result<String, String> {
-    Ok(actions::list_actions_status(app, root))
+    Ok(actions::list_actions_status(app.ctx(), root))
 }
 
 pub(super) fn read_action(app: &AppHandle, root: &Path, args: &Value) -> Result<String, String> {
@@ -65,7 +63,7 @@ pub(super) fn read_action(app: &AppHandle, root: &Path, args: &Value) -> Result<
         .and_then(|v| v.as_str())
         .ok_or("missing `name`")?;
     let since = args.get("since").and_then(|v| v.as_u64());
-    actions::read_action_output(app, root, action_name, since)
+    actions::read_action_output(app.ctx(), root, action_name, since)
 }
 
 /// The native/bridge-shared definitions of every Action tool, in

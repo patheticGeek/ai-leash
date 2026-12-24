@@ -6,14 +6,16 @@ pub(crate) mod queue;
 mod sub_agents;
 pub(crate) mod usage;
 
+use crate::app_context::AppContext;
 use crate::backend::{self, NativeBackend};
 use crate::db;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use crate::tools::ToolCall;
 use history::emit_thread_changed;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, State};
 
 // `pub(crate)`, not `pub use`: `tools/shell_tools.rs`, `tools/sub_agent_tools.rs`,
 // and `acp/events.rs`/`acp/process.rs` reference these by their
@@ -52,9 +54,9 @@ pub struct TurnResult {
 /// payload). Every turn, native or ACP, goes through here, so
 /// `AppState::generating` always says what's running. `autonomous`: nobody
 /// typed this turn (see `agent_loop::run_with_cancellation`).
-pub(crate) fn set_generating(app: &AppHandle, thread_id: &str, active: bool, autonomous: bool) {
+pub(crate) fn set_generating(ctx: &AppContext, thread_id: &str, active: bool, autonomous: bool) {
     {
-        let state = app.state::<AppState>();
+        let state = &ctx.state;
         let mut generating = state.generating.lock().unwrap();
         if active {
             generating.insert(thread_id.to_string());
@@ -65,11 +67,11 @@ pub(crate) fn set_generating(app: &AppHandle, thread_id: &str, active: bool, aut
             generating.remove(thread_id);
             drop(generating);
             if state.reconnect_after_turn.lock().unwrap().remove(thread_id) {
-                crate::backend::disconnect(&state, thread_id);
+                crate::backend::disconnect(state, thread_id);
             }
         }
     }
-    let _ = app.emit(
+    let _ = ctx.emit(
         "thread://generating",
         json!({ "threadId": thread_id, "active": active, "autonomous": autonomous }),
     );
@@ -175,12 +177,12 @@ fn clear_thread_blocking(app: &AppHandle, state: &AppState, thread_id: &str) {
             .collect();
     for id in std::iter::once(thread_id.to_string()).chain(sub_agent_ids) {
         backend::close(state, &id, false);
-        usage::forget(app, state, &id);
+        usage::forget(app.ctx(), &id);
     }
     db::clear_thread(&state.db, thread_id);
     // The row itself stays (see `db::clear_thread`), but its sub-agents
     // and activity don't — let the nav panel refresh.
-    emit_thread_changed(app, thread_id, "cleared");
+    emit_thread_changed(app.ctx(), thread_id, "cleared");
 }
 
 /// The native backend's "/compact" (`Backend::compact`). An ACP agent's
@@ -200,7 +202,7 @@ fn clear_thread_blocking(app: &AppHandle, state: &AppState, thread_id: &str) {
 /// frontend can show it without a second round-trip through
 /// `load_thread_history`.
 pub(crate) async fn compact(
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     native: &NativeBackend,
 ) -> Result<String, String> {
@@ -239,7 +241,7 @@ pub(crate) async fn compact(
     // its summary; the next turn reports a fresh one.
     state.context_usage.lock().unwrap().remove(thread_id);
     db::clear_thread(&state.db, thread_id);
-    if let Ok(root) = crate::commands::get_thread_root(state.inner(), thread_id) {
+    if let Ok(root) = crate::commands::get_thread_root(state, thread_id) {
         db::save_message(
             &state.db,
             thread_id,
@@ -262,7 +264,7 @@ pub(crate) async fn compact(
 /// finished sub-agent's result (`autonomous`).
 pub(crate) async fn run_turn(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     native: &NativeBackend,
     autonomous: bool,
@@ -278,7 +280,7 @@ pub(crate) async fn run_turn(
 /// message again from scratch".
 pub(crate) async fn retry(
     app: &AppHandle,
-    state: &State<'_, AppState>,
+    state: &AppState,
     thread_id: &str,
     native: &NativeBackend,
 ) -> Result<(), String> {
@@ -309,6 +311,25 @@ pub(crate) mod tests {
 
     pub(crate) fn test_state() -> AppState {
         AppState::new(temp_db())
+    }
+
+    #[test]
+    fn set_generating_tracks_the_thread_and_tells_the_frontend() {
+        let t = crate::app_context::tests::test_context();
+        let event = |active| {
+            (
+                "thread://generating".to_string(),
+                json!({ "threadId": "t1", "active": active, "autonomous": false }),
+            )
+        };
+
+        set_generating(&t.ctx, "t1", true, false);
+        assert!(t.ctx.state.generating.lock().unwrap().contains("t1"));
+        assert_eq!(t.events.take(), [event(true)]);
+
+        set_generating(&t.ctx, "t1", false, false);
+        assert!(t.ctx.state.generating.lock().unwrap().is_empty());
+        assert_eq!(t.events.take(), [event(false)]);
     }
 
     #[test]

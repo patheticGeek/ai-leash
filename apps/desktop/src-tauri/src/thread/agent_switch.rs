@@ -15,8 +15,11 @@
 //! divider. The divider row is never sent to a model (`history`).
 
 use super::events::{AgentSide, AgentSwitchEvent, Handoff};
+use crate::app_context::AppContext;
 use crate::backend::registry::BackendKind;
 use crate::db;
+use crate::legacy_app::LegacyApp;
+use crate::shell::AppHandleExt;
 use crate::state::AppState;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -53,7 +56,7 @@ fn model_label(app: &AppHandle, thread_id: &str, backend_id: &str, model: &str) 
         _ => None,
     };
     launch
-        .and_then(|launch| crate::acp::model_name(app, thread_id, &launch, model))
+        .and_then(|launch| crate::acp::model_name(app.ctx(), thread_id, &launch, model))
         .or_else(|| Some(model.to_string()))
 }
 
@@ -83,7 +86,7 @@ pub(crate) fn note(app: &AppHandle, thread_id: &str, backend_id: &str, model: &s
     // before this message).
     let seeded = launch
         .as_deref()
-        .is_some_and(|launch| crate::acp::seeded(app, thread_id, launch));
+        .is_some_and(|launch| crate::acp::seeded(app.ctx(), thread_id, launch));
     let event = AgentSwitchEvent {
         from: AgentSide {
             agent: agent_label(&state, previous),
@@ -114,14 +117,15 @@ pub(crate) fn note(app: &AppHandle, thread_id: &str, backend_id: &str, model: &s
 /// as the agent lists it, when it only had the id (the agent wasn't
 /// connected yet when the divider was written).
 pub(crate) fn name_new_model(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     launch_command: &str,
     end: Option<i64>,
 ) {
+    let app = ctx.legacy_app();
     update(app, thread_id, end, |event| {
         let id = event.to.model.clone()?;
-        let name = crate::acp::model_name(app, thread_id, launch_command, &id)?;
+        let name = crate::acp::model_name(ctx, thread_id, launch_command, &id)?;
         (name != id).then(|| event.to.model = Some(name))
     });
 }
@@ -158,7 +162,8 @@ fn update(
 /// between it and `end`, where the history the connection handed over
 /// ends), and sends it again. A connection opened before the divider was
 /// written (warmed up when the agent was picked) is asked by `note` instead.
-pub(crate) fn set_handoff(app: &AppHandle, thread_id: &str, handoff: Handoff, end: Option<i64>) {
+pub(crate) fn set_handoff(ctx: &AppContext, thread_id: &str, handoff: Handoff, end: Option<i64>) {
+    let app = ctx.legacy_app();
     update(app, thread_id, end, |event| {
         event.handoff = Some(handoff);
         Some(())
@@ -177,22 +182,23 @@ const HANDOFF_REQUEST: &str = "The user is moving this thread to another AI agen
 /// `end` is where the history the connection hands over ends. Returns the
 /// prompt to send: `prompt` alone when there was no note to be had.
 pub(crate) async fn with_handoff(
-    app: &AppHandle,
+    ctx: &AppContext,
     thread_id: &str,
     end: Option<i64>,
     prompt: String,
 ) -> String {
-    let state = app.state::<AppState>();
+    let app = ctx.legacy_app();
+    let state = &ctx.state;
     let Some(previous) = db::last_turn(&state.db, thread_id, end.map(|e| e + 1)) else {
         return prompt;
     };
     let Some(backend_id) = previous.backend_id.clone() else {
         return prompt;
     };
-    let agent = agent_label(&state, &backend_id);
-    set_handoff(app, thread_id, Handoff::Generating, end);
+    let agent = agent_label(state, &backend_id);
+    set_handoff(ctx, thread_id, Handoff::Generating, end);
     let backend = crate::backend::registry::resolve(
-        &state,
+        state,
         &backend_id,
         previous.model.as_deref().unwrap_or_default(),
         None,
@@ -217,9 +223,9 @@ pub(crate) async fn with_handoff(
             );
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let result = backend
-                .run_task(app, thread_id, &helper, HANDOFF_REQUEST, &cancel)
+                .run_task(ctx, thread_id, &helper, HANDOFF_REQUEST, &cancel)
                 .await;
-            crate::backend::disconnect(&state, &helper);
+            crate::backend::disconnect(state, &helper);
             db::finish_handoff_thread(&state.db, &helper, thread_id);
             match result.map(|note| note.trim().to_string()) {
                 Ok(note) if note.is_empty() => Err(format!("{agent} wrote no handoff note.")),

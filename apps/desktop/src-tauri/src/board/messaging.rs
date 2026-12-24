@@ -36,9 +36,12 @@
 //! `MAX_AGENT_MESSAGES_IN_A_ROW` agent messages since a person last wrote
 //! in it, further ones arrive as notes until someone does.
 
+use crate::app_context::AppContext;
 use crate::backend::{registry, Backend};
 use crate::commands;
 use crate::db::{self, ThreadSummary};
+use crate::legacy_app::LegacyApp;
+use crate::shell::AppHandleExt;
 use crate::state::{AppState, ThreadRoot};
 use crate::thread::history::emit_thread_changed;
 use crate::thread::{self, ChatMessage};
@@ -264,7 +267,7 @@ pub(crate) fn note(app: &AppHandle, to: &str, from: &str, text: &str) -> Result<
         &format!("thread://{to}/board_note"),
         json!({ "from": from, "content": text, "notice": null }),
     );
-    emit_thread_changed(app, to, "message");
+    emit_thread_changed(app.ctx(), to, "message");
     Ok(())
 }
 
@@ -371,12 +374,12 @@ pub(crate) fn wake(
         &format!("thread://{to}/agent_message"),
         json!({ "from": from, "content": &text }),
     );
-    emit_thread_changed(app, to, "message");
+    emit_thread_changed(app.ctx(), to, "message");
     let app = app.clone();
     let to = to.to_string();
     tauri::async_runtime::spawn(async move {
         // A failure shows on the thread's own error event.
-        let _ = backend.continue_turn(&app, &to, text).await;
+        let _ = backend.continue_turn(app.ctx(), &to, text).await;
     });
     Ok(Delivered::Now)
 }
@@ -844,13 +847,14 @@ pub(crate) fn send_message(
 /// A turn on `thread_id` just ended (`thread::set_generating`). Anything
 /// that waited for it goes now — once: it's taken off the queue before it's
 /// sent. `true` when that starts another turn.
-pub(crate) fn on_turn_end(app: &AppHandle, thread_id: &str) -> bool {
+pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
+    let app = ctx.legacy_app();
     // The user's own queued message goes first; whatever else waited
     // waits for the turn it starts to end.
-    if thread::queue::on_turn_end(app, thread_id) {
+    if thread::queue::on_turn_end(ctx, thread_id) {
         return true;
     }
-    let state = app.state::<AppState>();
+    let state = &ctx.state;
     if let Some((from, text)) = state.mailroom.take_queued(thread_id) {
         let _ = wake(app, thread_id, &from, text);
         return true;
