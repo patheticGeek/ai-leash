@@ -67,7 +67,7 @@ export default function RateLimitBanner({
       variant="ghost"
       size="sm"
       label="Already reset"
-      tooltip="The limit was reset early: resume this turn now"
+      tooltip="The limit was reset early: resume now, here and in other threads waiting on it"
       onClick={onAlreadyReset}
     />
   );

@@ -2440,9 +2440,12 @@ isn't open (a background task thread, a sub-agent) is armed too.
 
 If the limit is lifted before its time (you had it reset, say), **Already
 reset** on the banner resumes the turn right away
-(`resume_rate_limit_now`), whether or not a resume was armed. It resumes this
-thread only: others waiting on the same limit each have their own button. If
-the limit still holds, the turn fails on it again and the banner comes back.
+(`resume_rate_limit_now`), whether or not a resume was armed. The limit
+belongs to the agent's login, so every other thread waiting on a limit of the
+same agent then does what it would have done at its reset time: one set to
+resume does so now, one that still asks offers **Yes, continue**, and one you
+declined stays as it is. All get the usual resume message. If the limit still
+holds, the turns fail on it again and their banners come back.
 
 The resume message tells the agent the limit has reset for this thread and for
 every other thread that uses the same agent, task threads and sub-agents

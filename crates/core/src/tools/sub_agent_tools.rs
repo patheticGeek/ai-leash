@@ -479,6 +479,13 @@ pub(crate) struct SavedRuntime {
     permission_level: String,
 }
 
+/// The registry id of the agent sub-agent `id` runs on, if it was saved.
+pub(crate) fn sub_agent_backend_id(db: &db::Db, id: &str) -> Option<String> {
+    let json = db::get_sub_agent_runtime(db, id)?;
+    let saved: SavedRuntime = serde_json::from_str(&json).ok()?;
+    Some(saved.backend_id)
+}
+
 /// Sub-agent `id`'s runtime: the one this run made (`sub_agent_backends`),
 /// else rebuilt from what its row saved and its parent's row — the agent it
 /// ran on, with the same model, effort, mode and permission level — and
