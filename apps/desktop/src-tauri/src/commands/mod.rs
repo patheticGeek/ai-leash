@@ -13,6 +13,7 @@ pub mod app;
 pub mod attachments;
 pub mod backend;
 pub mod board;
+pub mod browser;
 pub mod files;
 pub mod git;
 pub mod remote;

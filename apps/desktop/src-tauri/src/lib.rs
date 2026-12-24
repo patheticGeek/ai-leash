@@ -1,4 +1,10 @@
+#[cfg(target_os = "linux")]
+mod asset_protocol;
+mod browser;
 mod commands;
+#[cfg(target_os = "linux")]
+mod edge_resize;
+mod ipc_guard;
 mod os_notifications;
 mod shell;
 mod updates;
@@ -76,7 +82,12 @@ pub fn run() {
     *state.preferences.lock().unwrap() = preferences::load_preferences_from_disk(&paths);
     *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Only where another webview could ask; elsewhere Tauri's own serves it.
+    #[cfg(target_os = "linux")]
+    let builder =
+        builder.register_asynchronous_uri_scheme_protocol("asset", asset_protocol::respond);
+    let app = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -130,10 +141,11 @@ pub fn run() {
             ctx.spawn_blocking(move || {
                 project_icon::refresh_all(&icons_ctx);
             });
+            browser::setup(app.handle());
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(ipc_guard::main_only(tauri::generate_handler![
             commands::files::set_project_root,
             commands::files::get_project_root,
             commands::files::set_thread_root,
@@ -274,7 +286,19 @@ pub fn run() {
             commands::remote::set_nav_projects,
             commands::remote::answer_pair_request,
             commands::remote::revoke_phone,
-        ])
+            commands::browser::browser_supported,
+            commands::browser::browser_open,
+            commands::browser::browser_navigate,
+            commands::browser::browser_history,
+            commands::browser::browser_allow_once,
+            commands::browser::browser_dismiss_blocked,
+            commands::browser::browser_set_bounds,
+            commands::browser::browser_set_visible,
+            commands::browser::browser_focus,
+            commands::browser::browser_snapshot,
+            commands::browser::browser_close,
+            commands::browser::browser_clear_data,
+        ]))
         .build(context)
         .expect("error while building tauri application");
     // Its sink needs the app's handle, so only now. Still before any window
@@ -310,6 +334,7 @@ pub fn run() {
         // pre-existing behavior): only Actions get this treatment
         // since they're the ones meant to run unattended.
         if let tauri::RunEvent::Exit = event {
+            browser::shutdown();
             // Terminal tabs' shells end with the app (their output was
             // saved by the tabs as the window closed); stamp when.
             let state = &app_handle.state::<AppContext>().state;

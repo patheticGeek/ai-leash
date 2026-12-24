@@ -30,3 +30,25 @@ notify-rust = "4.18"
 serde.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
+
+# The Browser tab (`src/browser/`), Linux only for now. `unstable` is what lets
+# a window hold more than one webview; it also changes how the main one is
+# built (`edge_resize.rs`), so the other platforms go without it.
+[target.'cfg(target_os = "linux")'.dependencies]
+# `protocol-asset` is repeated because the Tauri CLI wants it wherever it finds `tauri`.
+tauri = { version = "2", features = ["protocol-asset", "unstable"] }
+# The versions Tauri uses: the webviews it hands out are these crates' types.
+gtk = "0.19"
+webkit2gtk = { version = "3", features = ["v2_40"] }
+# The picture of a page shown under a menu, and a lookup of newer WebKit calls.
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+libc = "0.2"
+# What Tauri's own `asset://` handler uses (`asset_protocol.rs`).
+getrandom = "0.4"
+http-range = "0.1"
+percent-encoding = "2"
+tokio = { version = "1", features = ["fs", "io-util", "sync", "time"] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tempfile = "3"
