@@ -284,7 +284,8 @@ While the agent is still working you see what it's up to rather than
 everything it has done: its latest message, and under it every tool call
 running right now (between steps, the one that just finished; or
 "Thinking…"). What came before sits above them in one **Earlier steps** row
-("4 tools used · 2 messages"); click it for all of it. While it's open, the
+("4 tools used · 2 messages", with a history icon rather than a finished
+tool's tick); click it for all of it. While it's open, the
 latest message sits in its place between the tool calls instead of under
 them; fold the row and it's back below. When a new message
 starts, the one before joins that row, and when the turn ends the row becomes

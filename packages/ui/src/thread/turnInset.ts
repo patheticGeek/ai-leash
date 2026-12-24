@@ -11,9 +11,13 @@ import * as stylex from "@stylexjs/stylex";
 // column (which aligns its children to the start); stretched, every tool
 // row and Worked-for row spans the column, so its hover fill and expanded
 // detail are one width down the transcript.
+// `row`: no margin of its own. `ChatToolCalls` puts one above itself and none
+// below, so a row would sit closer to the text under it than to the text over
+// it; the turn's gap (`ThreadTranscript`) is the only space between its parts.
 export const turnInset = stylex.create({
   inset: { paddingInline: spacingVars["--spacing-4"] },
   fullWidth: { alignSelf: "stretch", minWidth: 0 },
+  row: { marginBlockStart: 0 },
 });
 
 // The icon column of a transcript line, matched to a `ThreadToolCalls` row's

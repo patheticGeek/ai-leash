@@ -23,6 +23,7 @@ import type {
   TurnReport,
 } from "@ai-leash/core/types";
 import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
+import { VStack } from "@astryxdesign/core/VStack";
 import { memo, useContext } from "react";
 import {
   Markdown,
@@ -276,7 +277,8 @@ function ThreadEntry({
       );
     }
     return (
-      <>
+      // The footer belongs to its reply: closer than the turn's parts are.
+      <VStack gap={1} align="start" width="100%">
         <ChatMessageBubble variant="ghost" width="100%">
           {entry.content && (
             <Markdown content={entry.content} isStreaming={sending && isLast} />
@@ -287,7 +289,7 @@ function ThreadEntry({
           )}
         </ChatMessageBubble>
         {footer}
-      </>
+      </VStack>
     );
   }
 
@@ -316,7 +318,7 @@ function ThreadEntry({
     <ChatToolCalls
       {...transcriptToolRows}
       calls={[call]}
-      xstyle={[turnInset.inset, turnInset.fullWidth]}
+      xstyle={[turnInset.inset, turnInset.fullWidth, turnInset.row]}
     />
   ) : null;
 }

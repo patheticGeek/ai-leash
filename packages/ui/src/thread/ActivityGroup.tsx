@@ -4,7 +4,6 @@ import { ChatToolCalls } from "@astryxdesign/core/Chat";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   colorVars,
-  spacingVars,
   typeScaleVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -17,17 +16,15 @@ import { transcriptControl, transcriptToolRows } from "./useTranscriptKeys";
 
 const styles = stylex.create({
   // The rows stack like `ChatToolCalls`' own expanded list: no gap between
-  // rows, and the group keeps the one row's --spacing-2 above it.
+  // rows.
   // Stretched to the message column (which aligns its children to the
   // start): sized to its content instead, a row's `ChatToolCalls` cap
   // (`maxWidth: 100%`) would be a share of this stack, so a long terminal
   // or action line widened both and ran past the column's edge.
   group: {
-    marginBlockStart: spacingVars["--spacing-2"],
     alignSelf: "stretch",
     minWidth: 0,
   },
-  row: { marginBlockStart: 0 },
   toggle: { alignSelf: "flex-start" },
   // Muted like the nav panel's "More projects"/"Show all" (`showMore` in
   // `NavPanel.tsx`): secondary text, primary on hover, supporting size.
@@ -81,7 +78,7 @@ function ActivityGroup({
             {...transcriptToolRows}
             key={i}
             calls={[call]}
-            xstyle={[turnInset.inset, turnInset.fullWidth, styles.row]}
+            xstyle={[turnInset.inset, turnInset.fullWidth, turnInset.row]}
           />
         ) : null;
       })}

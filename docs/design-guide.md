@@ -528,6 +528,11 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - Every `ThreadToolCalls` row (tool steps, **Worked for**) spans the
   transcript's width (`turnInset.fullWidth`), not its content's, so hover
   fills and opened details line up down the turn.
+- The parts of a turn (its **Earlier steps** or **Worked for** row, each reply,
+  the tool rows, **Working for**) are all one gap apart, --spacing-2, set once on the
+  turn in `ThreadTranscript`. A part has no margin of its own (`turnInset.row`).
+- **Earlier steps** has a `History` icon in secondary, not a finished tool's
+  green tick, which it only gets as **Worked for**.
 - An answered question is a tool row too: "Asked you a question" and the
   question as its target ("2 questions" for several), its detail each question
   in `sm` secondary text with the answer under it in primary

@@ -674,10 +674,12 @@ export default function ThreadTranscript({
             xstyle={rowStyle}
           >
             {row.kind === "assistant" ? (
-              <>
+              // One gap between all the parts of a turn: its folded steps, its
+              // replies, its tool rows and "Working for" (`turnInset.row`).
+              <VStack gap={2} align="start" width="100%">
                 {row.items.map(renderItem)}
                 {workingInLastRow && r === rows.length - 1 && working}
-              </>
+              </VStack>
             ) : (
               renderItem(row.item)
             )}
