@@ -193,7 +193,7 @@ for instance from an `@path:12-18` mention, switches to Source to show them.
 
 Links in the preview to other files open them in the app: a relative link
 resolves against the Markdown file's own folder, an `.html` file opens in
-the HTML preview tab, and a `#L12-L20` anchor opens at those lines. Links
+a browser tab, and a `#L12-L20` anchor opens at those lines. Links
 outside the checkout open in another app only once you confirm. See [Links to
 files](./threads.md#links-to-files).
 
@@ -204,12 +204,11 @@ a file](./tools.md#show-you-a-file).
 ## Preview HTML
 
 An `.html` or `.htm` file opens as its source, with a **Preview** button in the
-tab's top-right corner. It opens the file in a preview tab in the side
-panel, opening the panel if it's collapsed; drag either tab to the centre to
-see the two side by side. The preview shows the saved file: save, then
-press **Preview** again (or the preview's **Reload**) to see your edits. It
-runs in the same sandbox as any other [HTML
-preview](./threads.md#html-previews), with no network.
+tab's top-right corner. It opens the file in a [browser
+tab](./browser.md#html-files) in the side panel, opening the panel if it's
+collapsed; drag either tab to the centre to see the two side by side. The page
+is the saved file: save, then press **Preview** again (or the page's
+**Reload**) to see your edits.
 
 ## Save your changes
 

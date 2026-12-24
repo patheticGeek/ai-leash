@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": [
+  "description": "Capability for the main webview, and no other webview in its window (the Browser tab's pages)",
+  "webviews": [
     "main"
   ],
   "permissions": [

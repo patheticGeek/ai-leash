@@ -411,8 +411,8 @@ instead of the browser:
   that file's own folder.
 - **Where they open**: a file opens in the side panel like a click in the
   file tree (code and text in the editor, Markdown in Preview, images and
-  PDFs in their viewers); an `.html`/`.htm` file opens in the in-app HTML
-  preview tab, the same one a tool call's **Preview** button opens. A
+  PDFs in their viewers); an `.html`/`.htm` file opens in a [browser
+  tab](./browser.md#html-files), the same one a tool call's **Preview** button opens. A
   `#L12` or `#L12-L20` anchor opens the file at those lines in Source; any
   other anchor is ignored.
 - **Outside the checkout**: a path outside it isn't read into the app. A
@@ -423,7 +423,7 @@ instead of the browser:
 - **What isn't opened**: a file that can't be read (missing, a folder)
   shows a quiet toast instead of falling back to the browser. A file that isn't text
   opens to the editor's usual "Binary file" note, and a missing HTML file to
-  the preview tab's "Couldn't read" line.
+  the browser tab's "Couldn't open this file" message.
 
 The routing is one function, `routeLink` in `lib/markdownLinks.ts`
 (external, file, preview or outside), called by `MarkdownLinkProvider`
@@ -2581,12 +2581,12 @@ for one complete, self-contained document in a fenced block tagged `html`.
 - **Open, Save, Copy.** **Open in a tab** shows it in a tab of its own in
   the side panel, beside the thread; **Save as file** writes it wherever you pick in a Save dialog;
   **Copy** copies the HTML.
-- **Files.** The agent can open an `.html` / `.htm` file it wrote in a preview
-  tab in the side panel with [`open_file`](./tools.md#show-you-a-file). A tool
+- **Files.** The agent can open an `.html` / `.htm` file it wrote in a
+  [browser tab](./browser.md#html-files) in the side panel with [`open_file`](./tools.md#show-you-a-file). A tool
   call that wrote (or read) one has a **Preview** button on its row, as does
   [the file's own tab](./editor.md#preview-html), which opens that file from the
-  thread's checkout in a preview tab there too, with **Reload** to pick up
-  later edits. A preview that's already open comes forward where it is, even if
+  thread's checkout in a browser tab there too, with **Reload** to pick up
+  later edits and **View source** to open the file in the editor. One that's already open comes forward where it is, even if
   you dragged it to the centre. Only the file itself is loaded — relative links to its CSS, scripts
   or images aren't, so a previewed file should inline them too.
 

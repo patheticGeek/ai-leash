@@ -6,6 +6,7 @@
 //! the plugin drops click actions on desktop, and `notify-rust` (which the
 //! plugin wraps) reports them on all three platforms.
 
+use crate::ipc_guard::MAIN;
 use ai_leash_core::notifications::{Notification, Notifier, Target};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, UserAttentionType};
@@ -50,8 +51,16 @@ fn show_and_wait(app: &AppHandle, notification: Notification) {
     });
 }
 
+/// The app's window. Not from `webview_windows()`, which leaves out a window
+/// with a second webview in it: ours, while a Browser tab is open.
+#[cfg(target_os = "linux")]
+fn main_window(app: &AppHandle) -> Option<tauri::Window> {
+    app.get_window(MAIN)
+}
+
+#[cfg(not(target_os = "linux"))]
 fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
-    app.webview_windows().into_values().next()
+    app.get_webview_window(MAIN)
 }
 
 /// Brings the window up and asks the frontend to open `target`.

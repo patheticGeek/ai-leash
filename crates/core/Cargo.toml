@@ -39,6 +39,8 @@ sysinfo = { version = "0.40.4", default-features = false, features = ["system"] 
 notify-debouncer-full = "0.8.0"
 nucleo-matcher = "0.3.1"
 trash = "5"
+# The Browser tab's allow list (`browser_sites.rs`).
+url = "2.5"
 # The server phones connect to (`remote/`): the WebSocket, its announcement on
 # the local network, this computer's addresses, and pairing secrets.
 tokio-tungstenite = "0.30"

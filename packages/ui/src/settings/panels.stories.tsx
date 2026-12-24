@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import { AboutSettings } from "./AboutSettings";
+import { BrowserSettings } from "./BrowserSettings";
 import { ConnectivitySettings } from "./ConnectivitySettings";
 import { CrashLogSettings } from "./CrashLogSettings";
 import { DebugSettings } from "./DebugSettings";
@@ -417,5 +418,84 @@ export const About: Story = {
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(openExternal).toHaveBeenCalled());
+  },
+};
+
+// Keeps the list as Rust would: sorted, once each.
+function BrowserDemo({ initial }: { initial: string[] }) {
+  const [sites, setSites] = useState(initial);
+  return (
+    <BrowserSettings
+      isSupported
+      sites={sites}
+      onSave={async (next) => {
+        const kept = [...new Set(next)].sort();
+        setSites(kept);
+        return kept;
+      }}
+      onClearData={async () => {}}
+    />
+  );
+}
+
+// A pasted URL is reduced to its host. The list is one tab stop: Delete
+// removes a site and focus moves to the next one, at last to the field.
+export const Browser: Story = {
+  render: () => <BrowserDemo initial={["docs.example.org"]} />,
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByLabelText("Add a site");
+    await userEvent.click(field);
+    await userEvent.keyboard("*.com{Enter}");
+    await expect(
+      canvas.getAllByText(/^Put a whole site after/)[0],
+    ).toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.keyboard("https://example.com/a?b{Enter}");
+    await expect(field).toHaveValue("");
+    await expect(canvas.queryByText(/^Put a whole site after/)).toBeNull();
+    await userEvent.keyboard("docs.example.org{Enter}");
+    await expect(
+      canvas.getAllByText("docs.example.org is already on the list.")[0],
+    ).toBeInTheDocument();
+
+    const site = (name: string) => canvas.getByRole("option", { name });
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard("{End}");
+    await expect(site("example.com")).toHaveFocus();
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(site("docs.example.org")).toHaveFocus());
+    await userEvent.keyboard("{Delete}");
+    await expect(field).toHaveFocus();
+    await expect(canvas.getByText(/^None yet/)).toBeInTheDocument();
+  },
+};
+
+export const BrowserClearData: Story = {
+  render: () => <BrowserDemo initial={[]} />,
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Clear browsing data" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const confirm = await screen.findByRole("button", { name: "Clear" });
+    confirm.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await canvas.findByText("Browsing data cleared."),
+    ).toBeInTheDocument();
+  },
+};
+
+export const BrowserUnsupported: Story = {
+  render: () => (
+    <BrowserSettings
+      isSupported={false}
+      sites={[]}
+      onSave={async (sites) => sites}
+      onClearData={async () => {}}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/only available on Linux/)).toBeVisible();
+    await expect(canvas.queryByLabelText("Add a site")).toBeNull();
   },
 };

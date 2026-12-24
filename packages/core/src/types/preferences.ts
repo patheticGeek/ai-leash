@@ -50,6 +50,10 @@ export interface Preferences {
   sidebarUsageAgents: string[] | null;
   // Glob patterns the file-tree watcher ignores (Settings > Files).
   watcherExclude: string[];
+  // The sites the Browser tab may open besides this computer's own servers
+  // (Settings > Browser): hosts, `*.` in front for every subdomain too. Rust
+  // normalises, dedupes and sorts it. Empty by default.
+  browserAllowedSites: string[];
   // Desktop notifications (Settings > Threads > Notifications): the master
   // switch, one per trigger, sound, and flashing the taskbar icon.
   notificationsEnabled: boolean;

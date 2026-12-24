@@ -118,6 +118,9 @@ pub struct Preferences {
     pub notification_sound: bool,
     /// Flashes the taskbar/dock icon while an ask or permission waits.
     pub notify_attention: bool,
+    /// The sites the Browser tab may load besides this computer's own
+    /// servers: hosts, see `browser_sites.rs`. Empty until the user adds one.
+    pub browser_allowed_sites: Vec<String>,
 }
 
 /// VS Code's `files.watcherExclude` default, verbatim (VS Code 1.147).
@@ -182,6 +185,7 @@ impl Default for Preferences {
             notify_on_error: false,
             notification_sound: false,
             notify_attention: true,
+            browser_allowed_sites: Vec::new(),
         }
     }
 }
@@ -283,6 +287,8 @@ impl Preferences {
                     .collect(),
             );
         }
+        self.browser_allowed_sites =
+            crate::browser_sites::normalize_list(std::mem::take(&mut self.browser_allowed_sites));
         for permission in [
             &mut self.side_thread_default_permission,
             &mut self.project_thread_default_permission,
@@ -454,6 +460,20 @@ mod tests {
         assert_eq!(next.ui_font_size, MAX_FONT_SIZE);
         assert_eq!(next.code_font_size, MIN_FONT_SIZE);
         assert_eq!(next.composer_max_rows, MAX_COMPOSER_ROWS);
+    }
+
+    #[test]
+    fn browser_sites_start_empty_and_are_normalised() {
+        assert!(Preferences::default().browser_allowed_sites.is_empty());
+        let next = Preferences::default()
+            .merged(json!({ "browserAllowedSites": [
+                "Example.com", "*", "*.com", "https://a.com", "*.docs.rs", "example.com."
+            ] }))
+            .unwrap();
+        assert_eq!(next.browser_allowed_sites, ["*.docs.rs", "example.com"]);
+        let hand_edited: Preferences =
+            serde_json::from_str(r#"{"browserAllowedSites": ["*", "B.com"]}"#).unwrap();
+        assert_eq!(hand_edited.sanitized().browser_allowed_sites, ["b.com"]);
     }
 
     #[test]

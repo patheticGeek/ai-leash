@@ -4,6 +4,7 @@
 
 export type * from "./agents.ts";
 export type * from "./board.ts";
+export type * from "./browser.ts";
 export type * from "./generated/threadEvents.ts";
 export type * from "./preferences.ts";
 export type * from "./remote.ts";

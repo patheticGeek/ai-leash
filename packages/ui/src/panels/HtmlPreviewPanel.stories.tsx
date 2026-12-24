@@ -10,17 +10,14 @@ const styles = stylex.create({
   panel: { width: "26rem", height: "18rem" },
 });
 
-function Demo({ html, error }: { html: string | null; error?: string }) {
+function Demo({ html }: { html: string }) {
   const [last, setLast] = useState("none");
   return (
     <VStack gap={2}>
       <VStack xstyle={styles.panel}>
         <HtmlPreviewPanel
           title="Prototype"
-          path="/r/prototype.html"
           html={html}
-          error={error}
-          onReload={() => setLast("reload")}
           onSave={() => setLast("save")}
         />
       </VStack>
@@ -42,20 +39,10 @@ type Story = StoryObj<typeof meta>;
 export const Keyboard: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.tab();
-    await expect(canvas.getByRole("button", { name: "Reload" })).toHaveFocus();
-    await userEvent.keyboard("{Enter}");
-    await expect(canvas.getByText("Last: reload")).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Save as file" }));
-    await expect(canvas.getByText("Last: save")).toBeInTheDocument();
-  },
-};
-
-export const Unreadable: Story = {
-  args: { html: null, error: "No such file" },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/No such file/)).toBeInTheDocument();
     await expect(
       canvas.getByRole("button", { name: "Copy HTML" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    ).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    await expect(canvas.getByText("Last: save")).toBeInTheDocument();
   },
 };

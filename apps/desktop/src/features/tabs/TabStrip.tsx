@@ -205,7 +205,7 @@ export default function TabStrip({
   const stripTabs: StripTab[] = tabs.map((tab) => ({
     id: tab.id,
     title: tabTitle(tab, isBoard),
-    tooltip: tabFilePath(tab, checkoutPath),
+    tooltip: tab.url || tabFilePath(tab, checkoutPath),
     icon: tabIcon(tab, isBoard),
     iconTone:
       tab.kind === "action" && tab.path

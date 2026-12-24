@@ -7,6 +7,8 @@ export type { ActionsPanelProps } from "./ActionsPanel";
 export { ActionsPanel } from "./ActionsPanel";
 export type { ActionsSplitButtonProps } from "./ActionsSplitButton";
 export { ActionsSplitButton } from "./ActionsSplitButton";
+export type { BrowserPanelProps } from "./BrowserPanel";
+export { BrowserPanel, BrowserUnavailable } from "./BrowserPanel";
 export { CommentThread } from "./CommentThread";
 export type { DebugEvent, DebugEventsPanelProps } from "./DebugEventsPanel";
 export { DebugEventsPanel } from "./DebugEventsPanel";
@@ -38,6 +40,8 @@ export type {
 } from "./FileView";
 export { BinaryFileView, FileEditorFrame, MediaFileView } from "./FileView";
 export { TabSlotBox, TerminalBox } from "./HostBox";
+export type { HtmlFilePanelProps } from "./HtmlFilePanel";
+export { HtmlFilePanel } from "./HtmlFilePanel";
 export type { HtmlPreviewPanelProps } from "./HtmlPreviewPanel";
 export { HtmlPreviewPanel } from "./HtmlPreviewPanel";
 export { OpenInEditorButton } from "./OpenInEditorButton";

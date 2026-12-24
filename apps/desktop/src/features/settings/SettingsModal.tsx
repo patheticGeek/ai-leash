@@ -5,6 +5,7 @@ import AgentsPanel from "./tabs/AgentsPanel";
 import { AboutPanel, CrashLogPanel } from "./tabs/AppPanels";
 import ConnectivityPanel from "./tabs/ConnectivityPanel";
 import {
+  BrowserPanel,
   DebugPanel,
   EditorPanel,
   FilesPanel,
@@ -36,6 +37,8 @@ function PanelBody({
       return <FilesPanel />;
     case "terminal":
       return <TerminalPanel />;
+    case "browser":
+      return <BrowserPanel />;
     case "connectivity":
       return <ConnectivityPanel />;
     case "debug":

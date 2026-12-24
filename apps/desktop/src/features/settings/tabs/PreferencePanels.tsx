@@ -1,6 +1,7 @@
 // The panels over the user's preferences: each reads the ones its view shows
 // and saves a change at once.
 import {
+  BrowserSettings,
   DebugSettings,
   EditorSettings,
   FilesSettings,
@@ -10,6 +11,7 @@ import {
   ThreadSettings,
 } from "@ai-leash/ui/settings";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useBrowserSupported } from "../../../data/browser";
 import { qk } from "../../../data/keys";
 import {
   usePreference,
@@ -18,6 +20,7 @@ import {
 } from "../../../data/preferences";
 import { queryClient } from "../../../lib/queryClient";
 import { api } from "../../../lib/tauriApi";
+import { useSaveAllowedSites } from "../../browser/useSaveAllowedSites";
 import { COMPOSE_KEYS } from "../composeKeys";
 
 export function ThreadPanelSettings() {
@@ -125,6 +128,21 @@ export function TerminalPanel() {
     <TerminalSettings
       values={usePreferences("terminalScrollbackLines")}
       onChange={useSetPreferences()}
+    />
+  );
+}
+
+export function BrowserPanel() {
+  const isSupported = useBrowserSupported();
+  const sites = usePreference("browserAllowedSites");
+  const onSave = useSaveAllowedSites();
+  if (isSupported === undefined) return null;
+  return (
+    <BrowserSettings
+      isSupported={isSupported}
+      sites={sites}
+      onSave={onSave}
+      onClearData={api.browserClearData}
     />
   );
 }

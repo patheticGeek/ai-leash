@@ -125,4 +125,6 @@ export const qk = {
   // Settings > Connectivity (`data/remote.ts`).
   remoteStatus: ["remote-status"] as const,
   systemFonts: ["system-fonts"] as const,
+  // Whether this build has the browser tab (`data/browser.ts`).
+  browserSupported: ["browser-supported"] as const,
 };

@@ -13,10 +13,12 @@ import {
   CircleAlert,
   CircleCheck,
   Code,
+  Eraser,
   EyeOff,
   Fingerprint,
   FolderTree,
   Gauge,
+  Globe,
   Info,
   Keyboard,
   Laptop,
@@ -28,6 +30,7 @@ import {
   MoveVertical,
   Radar,
   ScrollText,
+  ShieldCheck,
   Smartphone,
   SquareCode,
   SquareKanban,
@@ -45,6 +48,7 @@ export type PanelId =
   | "editor"
   | "files"
   | "terminal"
+  | "browser"
   | "connectivity"
   | "debug"
   | "crashlog"
@@ -110,6 +114,12 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Terminal",
         icon: SquareTerminal,
         description: "How much output terminal tabs keep.",
+      },
+      {
+        id: "browser",
+        label: "Browser",
+        icon: Globe,
+        description: "The sites the browser tab opens, and their data.",
       },
       {
         id: "connectivity",
@@ -355,6 +365,21 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: ScrollText,
     row: "Scrollback",
     keywords: "history buffer lines output shell",
+  },
+  {
+    title: "Allowed sites",
+    description: "The only sites the browser tab opens, besides localhost",
+    panel: "browser",
+    icon: ShieldCheck,
+    keywords:
+      "allow list allowlist whitelist block blocked domain host url web website page subdomain wildcard security",
+  },
+  {
+    title: "Clear browsing data",
+    description: "Delete the browser tab's cookies, storage and cache",
+    panel: "browser",
+    icon: Eraser,
+    keywords: "sign out log out logins sessions history web website",
   },
   {
     title: "Device name",
