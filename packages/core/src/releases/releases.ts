@@ -1,3 +1,5 @@
+import { formatBytes } from "../text/format.ts";
+
 const REPO = "patheticGeek/ai-leash";
 
 /** Every app's latest releases; needs no token, for 60 requests an hour. */
@@ -12,6 +14,8 @@ export const releasesPageUrl = (app: ReleaseApp) =>
 
 export interface ReleaseAsset {
   name: string;
+  /** In bytes. */
+  size: number;
   browser_download_url: string;
 }
 
@@ -90,3 +94,15 @@ export const releaseAsset = (
   file: ReleaseFile,
 ): ReleaseAsset | undefined =>
   release.assets.find(({ name }) => FILE_ENDINGS[file].test(name));
+
+/** What it's for and how big it is: "15 MB · x86_64". */
+export function describeAsset({ name, size }: ReleaseAsset): string {
+  let processor: string | undefined;
+  if (/x86_64|x64/.test(name)) processor = "x86_64";
+  else if (/aarch64|arm64/.test(name)) {
+    processor = FILE_ENDINGS.dmgAppleSilicon.test(name)
+      ? "Apple silicon"
+      : "arm64";
+  }
+  return [formatBytes(size), processor].filter(Boolean).join(" · ");
+}

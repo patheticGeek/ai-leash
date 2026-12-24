@@ -53,3 +53,11 @@ it("prefers what the browser says outright", () => {
   expect(says("Unknown")).toBe("macos");
   expect(says("")).toBe("macos");
 });
+
+it("believes a phone's user agent over a desktop platform", () => {
+  const says = (device: string, platform: string) =>
+    detectPlatform({ userAgent: `Mozilla/5.0 (${device})`, platform });
+  expect(says("Linux; Android 10; K", "Linux")).toBe("android");
+  expect(says("iPhone; CPU iPhone OS 18_5 like Mac OS X", "macOS")).toBe("ios");
+  expect(says("iPad; CPU OS 18_5 like Mac OS X", "macOS")).toBe("ios");
+});

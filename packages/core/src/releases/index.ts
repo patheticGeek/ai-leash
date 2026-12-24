@@ -12,6 +12,7 @@ export type {
   ReleaseFile,
 } from "./releases.ts";
 export {
+  describeAsset,
   isNewerVersion,
   newestRelease,
   RELEASES_API_URL,

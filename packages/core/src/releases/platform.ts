@@ -23,11 +23,12 @@ export function detectPlatform({
   platform,
   maxTouchPoints = 0,
 }: PlatformHints): Platform | null {
-  // "Unknown" and "" are what browsers say when they'd rather not.
-  if (platform && platform !== "Unknown") return BY_NAME[platform] ?? null;
-  // Android's says Linux too, and an iPhone's Mac OS X.
+  // Before the platform's name, which can say Linux on an Android phone. Its
+  // user agent says Linux too, and an iPhone's Mac OS X.
   if (/Android/.test(userAgent)) return "android";
   if (/iPhone|iPad|iPod/.test(userAgent)) return "ios";
+  // "Unknown" and "" are what browsers say when they'd rather not.
+  if (platform && platform !== "Unknown") return BY_NAME[platform] ?? null;
   if (/Windows NT/.test(userAgent)) return "windows";
   // An iPad says it's a Mac, but no Mac has a touch screen.
   if (/Macintosh/.test(userAgent)) return maxTouchPoints > 1 ? "ios" : "macos";

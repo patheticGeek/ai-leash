@@ -38,7 +38,8 @@ pnpm run sync  # what both run first: the docs content, and the web demo
   shares its header and footer (`site-chrome.jsx`). It asks GitHub for the
   releases in the browser; which one is the newest, which file is whose and what
   the visitor runs are `@ai-leash/core/releases`, which the phone app uses too.
-  Its install steps are the root README's Install section: change both.
+  Its install steps are the root README's Install section, and what you'll need
+  is from `docs/features/threads.md` ("Choose who answers"): change both.
 - The docs site is a static export served from the root of
   `https://ai-leash.pgd.sh` (GitHub Pages custom domain, DNS on
   Cloudflare), so there is no `basePath` — local assets are plain

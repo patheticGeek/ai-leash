@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  describeAsset,
   type GithubRelease,
   isNewerVersion,
   newestRelease,
@@ -19,8 +20,9 @@ const release = (
   ...changes,
 });
 
-const asset = (name: string) => ({
+const asset = (name: string, size = 0) => ({
   name,
+  size,
   browser_download_url: `https://example.com/${name}`,
 });
 
@@ -91,7 +93,11 @@ it("finds a release's files by their names", () => {
     apk: "ai-leash_v0.2.2_b42dfd7_android-arm64.apk",
   } as const;
   const found = newestRelease(
-    [release("desktop-v0.2.2001", { assets: Object.values(names).map(asset) })],
+    [
+      release("desktop-v0.2.2001", {
+        assets: Object.values(names).map((name) => asset(name)),
+      }),
+    ],
     "desktop",
   );
   if (!found) throw new Error("No release");
@@ -103,6 +109,18 @@ it("finds a release's files by their names", () => {
   expect(
     releaseAsset({ ...found, assets: [...found.assets, intel] }, "dmgIntel"),
   ).toBe(intel);
+});
+
+it("says how big a file is and what it's for", () => {
+  const says = (name: string) => describeAsset(asset(name, 16_083_674));
+  expect(says("ai-leash_v0.2.2001_81f4811_x86_64.deb")).toBe("15 MB · x86_64");
+  expect(says("ai-leash_v0.2.2001_81f4811_aarch64.dmg")).toBe(
+    "15 MB · Apple silicon",
+  );
+  expect(says("ai-leash_v0.2.2_b42dfd7_android-arm64.apk")).toBe(
+    "15 MB · arm64",
+  );
+  expect(says("ai-leash.deb")).toBe("15 MB");
 });
 
 it("links to one app's releases", () => {
