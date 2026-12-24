@@ -520,6 +520,11 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - Every `ThreadToolCalls` row (tool steps, **Worked for**) spans the
   transcript's width (`turnInset.fullWidth`), not its content's, so hover
   fills and opened details line up down the turn.
+- An answered question is a tool row too: "Asked you a question" and the
+  question as its target ("2 questions" for several), its detail each question
+  in `sm` secondary text with the answer under it in primary
+  (`QuestionDetail`). A call that can't be read as one keeps its raw input and
+  output (`ToolDetail`): never half of it.
 - A turn's figures (what it cost, permission denials, compactions) go in
   the footer of its closing reply (`MessageFooter`), each a muted
   supporting `Text` joined by the row's "·", before **Worked for**:

@@ -1311,6 +1311,16 @@ the one you left.
 Full access doesn't apply here — the agent is asking you, not
 requesting approval, so a form always waits for you.
 
+### In the transcript
+
+An answered question is one row among the turn's tool calls: "Asked you a
+question", then the question, or how many there were. Open it for each question
+with your answer under it, or that you skipped or declined it. The answers are
+read back from the text the agent's own tool returned (`questionCall` in
+`packages/core/src/transcript/questions.ts`), so it works for threads saved
+before; a result it can't read for certain shows as the plain call, with its
+input and output.
+
 ### How a form is read
 
 A question is a plain ACP form (`elicitation/create`), so any agent's works:

@@ -1,9 +1,15 @@
-import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import {
+  isToolError,
+  type PanelEntry,
+  type QuestionCall,
+} from "@ai-leash/core/transcript";
 import type { Plan, PlanItemStatus } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon, type IconColor } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import * as stylex from "@stylexjs/stylex";
 import {
   Circle,
   CircleCheck,
@@ -17,6 +23,11 @@ import { type KeyboardEvent, useContext } from "react";
 import { CodeBlock, Markdown } from "../primitives";
 import { ThreadSurfaceContext } from "./threadSurface";
 import { transcriptControl } from "./useTranscriptKeys";
+
+const styles = stylex.create({
+  // Agent- and user-written plain text: its line breaks kept, wrapped in full.
+  plain: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+});
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that
 // module exports no components and this one only components (Fast Refresh).
@@ -139,5 +150,39 @@ export function PlanDetail({ plan }: { plan: Plan }) {
         />
       ))}
     </List>
+  );
+}
+
+const NO_ANSWER: Record<QuestionCall["outcome"], string> = {
+  waiting: "Waiting for your answer",
+  answered: "Skipped",
+  declined: "You declined to answer",
+  unanswered: "No answer",
+};
+
+// A question row's expanded detail: each question, small, with its answer
+// under it.
+export function QuestionDetail({ call }: { call: QuestionCall }) {
+  return (
+    <VStack gap={3} width="100%">
+      {call.message && (
+        <Text size="sm" color="secondary" xstyle={styles.plain}>
+          {call.message}
+        </Text>
+      )}
+      {call.questions.map(({ question, answer }) => (
+        <VStack key={question} gap={0.5}>
+          <Text size="sm" color="secondary" xstyle={styles.plain}>
+            {question}
+          </Text>
+          <Text
+            color={answer === null ? "secondary" : "primary"}
+            xstyle={styles.plain}
+          >
+            {answer ?? NO_ANSWER[call.outcome]}
+          </Text>
+        </VStack>
+      ))}
+    </VStack>
   );
 }
