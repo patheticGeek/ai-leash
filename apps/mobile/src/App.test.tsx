@@ -478,7 +478,7 @@ it("says when a newer version is out, and downloads it", async () => {
       release("android-v0.2.2", "old.apk"),
     ]),
   );
-  expect(text()).toContain("0.2.2 · Update available: 0.2.5");
+  expect(text()).toContain("Update available: 0.2.5");
   await press("Download latest");
   expect(opened).toHaveBeenCalledWith("https://example.com/app.apk");
   expect(fetch).toHaveBeenCalledTimes(1);

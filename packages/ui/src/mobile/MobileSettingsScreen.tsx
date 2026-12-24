@@ -275,12 +275,9 @@ export function MobileSettingsScreen({
               !newerVersion && <Badge variant="success" label="Latest" />
             }
             icon={Tag}
-            description={
-              newerVersion
-                ? `${version} · Update available: ${newerVersion}`
-                : version
-            }
-            control={
+            description={newerVersion && `Update available: ${newerVersion}`}
+            control={<Text color="secondary">{version}</Text>}
+            detail={
               newerVersion && (
                 <Button
                   variant="primary"
