@@ -25,6 +25,7 @@ const press = (label: string, within: HTMLElement = page) =>
     if (!button) throw new Error(`No button "${label}" in: ${text()}`);
     button.click();
   });
+const dialog = () => document.querySelector<HTMLElement>("dialog[open]");
 const status = (label: string) => page.querySelector(`[aria-label="${label}"]`);
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -39,7 +40,7 @@ beforeEach(async () => {
   await act(async () => {
     root.render(
       <UiRoot host={createStaticUiHost()}>
-        <App link={link} role="main" version="0.2.0" />
+        <App link={link} role="main" version="0.2.0" isDevBuild />
       </UiRoot>,
     );
   });
@@ -215,6 +216,7 @@ async function show(
           link={{ ...link, ...calls, getState: () => whole }}
           role={role}
           version="0.2.0"
+          isDevBuild
         />
       </UiRoot>,
     );
@@ -425,27 +427,33 @@ it("goes through every computer's prompts, the current one's first", async () =>
 const RELEASES_PAGE =
   "https://github.com/patheticGeek/ai-leash/releases?q=android&expanded=true";
 
-// The settings as they open, with GitHub's answer; returns what's opened.
-async function openSettings(answer: () => Promise<Response>) {
+// The app as it opens on `hash`, with GitHub's answer; returns what's opened.
+async function openApp(
+  answer: () => Promise<Response>,
+  { hash = "settings", isDevBuild = false } = {},
+) {
   vi.stubGlobal("fetch", vi.fn(answer));
   const openExternal = vi.fn();
   await act(async () => {
-    window.location.hash = "settings";
+    window.location.hash = hash;
     root.render(
       <UiRoot host={createStaticUiHost({ openExternal })}>
-        <App link={link} role="main" version="0.2.2" />
+        <App link={link} role="main" version="0.2.2" isDevBuild={isDevBuild} />
       </UiRoot>,
     );
   });
   await wait(0);
   return openExternal;
 }
+const openSettings = (answer: () => Promise<Response>) => openApp(answer);
 
-const release = (tag_name: string, file: string) => ({
+const DAY = 24 * 60 * 60 * 1000;
+
+const release = (tag_name: string, file: string, daysAgo = 0) => ({
   tag_name,
   draft: false,
   prerelease: false,
-  published_at: "2026-12-24T00:50:24Z",
+  published_at: new Date(Date.now() - daysAgo * DAY).toISOString(),
   assets: [{ name: file, browser_download_url: `https://example.com/${file}` }],
 });
 
@@ -485,4 +493,55 @@ it("opens the releases page when GitHub doesn't answer", async () => {
   await press("Download latest");
   await wait(0);
   expect(opened).toHaveBeenCalledWith(RELEASES_PAGE);
+});
+
+const behind =
+  (...daysAgo: number[]) =>
+  async () =>
+    Response.json(
+      daysAgo.map((days, i) =>
+        release(`android-v0.2.${3 + i}`, `app-${i}.apk`, days),
+      ),
+    );
+
+it("shows a banner on the home screen two versions behind", async () => {
+  const opened = await openApp(behind(2, 1), { hash: "" });
+  expect(text()).toContain("Update available: 0.2.4");
+  expect(text()).toContain("2 versions behind");
+  await press("Update");
+  expect(opened).toHaveBeenCalledWith("https://example.com/app-1.apk");
+});
+
+it("reminds after two weeks, until the app opens again", async () => {
+  await openApp(behind(15), { hash: "" });
+  expect(dialog()?.textContent).toContain("In 6 days, this version stops");
+  await press("Later", dialog() ?? page);
+  expect(dialog()).toBeNull();
+  // The banner stays.
+  expect(text()).toContain("Update available: 0.2.3");
+});
+
+it("can't be used three weeks behind, even offline", async () => {
+  await openApp(behind(22), { hash: "" });
+  expect(text()).toContain("Update AI Leash to keep using it");
+  expect(text()).not.toContain("Settings");
+
+  // Opened again the same day: what it found is kept, and not looked up.
+  await act(async () => root.render(null));
+  await openApp(() => Promise.reject(new Error("offline")), { hash: "" });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(text()).toContain("Update AI Leash to keep using it");
+});
+
+it("never looks in a build from source, and previews instead", async () => {
+  await openApp(behind(30), { isDevBuild: true });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(text()).toContain("Dev");
+  await press("Show: Update required");
+  expect(text()).toContain("Update AI Leash to keep using it");
+  await press("End preview");
+  await press("Show: Update reminder");
+  expect(dialog()?.textContent).toContain("Update AI Leash");
+  await press("Later", dialog() ?? page);
+  expect(dialog()).toBeNull();
 });

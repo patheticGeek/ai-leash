@@ -12,11 +12,14 @@ export function MobileScreen({
   heading,
   subtitle,
   onBack,
+  titleEnd,
   end,
   padding = 4,
   children,
 }: {
   title: string;
+  // Right after the title, such as a badge.
+  titleEnd?: ReactNode;
   // Takes the title's place, for one that does something.
   heading?: ReactNode;
   subtitle?: string;
@@ -44,9 +47,12 @@ export function MobileScreen({
             <StackItem size="fill">
               {heading ?? (
                 <VStack gap={0} paddingInline={onBack ? 0 : 2}>
-                  <Text size="lg" maxLines={1}>
-                    {title}
-                  </Text>
+                  <HStack gap={2} align="center">
+                    <Text size="lg" maxLines={1}>
+                      {title}
+                    </Text>
+                    {titleEnd}
+                  </HStack>
                   {subtitle && (
                     <Text type="supporting" color="secondary" maxLines={1}>
                       {subtitle}

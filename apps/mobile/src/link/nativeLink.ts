@@ -74,3 +74,6 @@ export const openUrl = (url: string) => call("open_url", { url });
 
 /** Which of the app's activities this page is in. */
 export const screenRole = () => invoke<"main" | "takeover">("screen_role");
+
+/** Built from source rather than released. */
+export const isDevBuild = () => invoke<boolean>("is_dev_build");

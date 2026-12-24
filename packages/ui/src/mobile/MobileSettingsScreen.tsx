@@ -9,6 +9,7 @@ import {
   BatteryCharging,
   Bell,
   CircleAlert,
+  CircleArrowUp,
   CircleCheck,
   Gauge,
   Laptop,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
+import { DevBadge } from "./AppUpdate";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import { missingForTakeover } from "./takeoverAccess";
@@ -70,7 +72,14 @@ export interface MobileSettingsScreenProps {
   // time enough to lock the phone or open another app.
   onDemoEvent?: (event: DemoEvent) => void;
   demoDelaySeconds?: number;
+  // A build from source: it's never asked to update.
+  isDevBuild?: boolean;
+  // Shows what the app looks like when it's behind, without being.
+  onPreviewUpdate?: (level: PreviewedUpdate) => void;
 }
+
+/** What an update preview shows. */
+export type PreviewedUpdate = "banner" | "reminder" | "required";
 
 export function MobileSettingsScreen({
   computers,
@@ -87,6 +96,8 @@ export function MobileSettingsScreen({
   onDownloadLatest,
   onDemoEvent,
   demoDelaySeconds,
+  isDevBuild = false,
+  onPreviewUpdate,
 }: MobileSettingsScreenProps) {
   const [removing, setRemoving] = useState<MobileComputer | null>(null);
   // It was on before Android allowed all of it, or Android no longer does.
@@ -143,8 +154,35 @@ export function MobileSettingsScreen({
     />
   );
 
+  const previewRow = (
+    level: PreviewedUpdate,
+    title: string,
+    description: string,
+  ) => (
+    <SettingsRow
+      key={level}
+      title={title}
+      icon={CircleArrowUp}
+      description={description}
+      control={
+        <Button
+          variant="secondary"
+          size="lg"
+          label={`Show: ${title}`}
+          onClick={() => onPreviewUpdate?.(level)}
+        >
+          Show
+        </Button>
+      }
+    />
+  );
+
   return (
-    <MobileScreen title="Settings" onBack={onBack}>
+    <MobileScreen
+      title="Settings"
+      titleEnd={isDevBuild && <DevBadge />}
+      onBack={onBack}
+    >
       <VStack gap={5}>
         {isTakeoverLimited && (
           <Banner
@@ -245,6 +283,25 @@ export function MobileSettingsScreen({
             {demoRow("failed", "Fail a turn", CircleAlert)}
             {demoRow("usage_limit", "Reach the usage limit", Gauge)}
             {demoRow("drop", "Lose the connection", Unplug)}
+          </SettingsCard>
+        )}
+        {onPreviewUpdate && (
+          <SettingsCard title="Update previews">
+            {previewRow(
+              "banner",
+              "Update banner",
+              "Two versions or a week behind: on the home screen.",
+            )}
+            {previewRow(
+              "reminder",
+              "Update reminder",
+              "Two weeks behind: each time the app opens.",
+            )}
+            {previewRow(
+              "required",
+              "Update required",
+              "Three weeks behind: in place of the app.",
+            )}
           </SettingsCard>
         )}
         <SettingsCard title="About">

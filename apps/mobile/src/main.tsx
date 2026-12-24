@@ -6,15 +6,26 @@ import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
-import { createNativeLink, openUrl, screenRole } from "./link/nativeLink";
+import {
+  createNativeLink,
+  isDevBuild,
+  openUrl,
+  screenRole,
+} from "./link/nativeLink";
 
 // Outside the app (`pnpm dev` in a browser) there's only the demo.
-const [link, role, version] = isTauri()
-  ? await Promise.all([createNativeLink(), screenRole(), getVersion()])
+const [link, role, version, isDev] = isTauri()
+  ? await Promise.all([
+      createNativeLink(),
+      screenRole(),
+      getVersion(),
+      isDevBuild(),
+    ])
   : [
       (await import("./link/browserLink")).createBrowserLink(),
       "main" as const,
       "0.2.0",
+      true,
     ];
 
 // Android's webview opens no other page by itself.
@@ -30,6 +41,6 @@ const host = createStaticUiHost(
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <UiRoot host={host}>
-    <App link={link} role={role} version={version} />
+    <App link={link} role={role} version={version} isDevBuild={isDev} />
   </UiRoot>,
 );
