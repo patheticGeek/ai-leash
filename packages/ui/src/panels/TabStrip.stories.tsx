@@ -2,17 +2,19 @@ import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import * as stylex from "@stylexjs/stylex";
 import {
   FileCode,
   FileDiff,
   FolderTree,
+  Globe,
   MessageSquare,
   MessagesSquare,
   Pencil,
   SquareTerminal,
 } from "lucide-react";
 import { useState } from "react";
-import { expect, screen, waitFor } from "storybook/test";
+import { expect, screen, spyOn, waitFor } from "storybook/test";
 import { type StripTab, TabStrip } from "./TabStrip";
 
 const TABS: StripTab[] = [
@@ -168,6 +170,41 @@ export const NeedsAttention: Story = {
     await expect(tab(waiting)).toHaveFocus();
     await userEvent.keyboard("{Delete}");
     await expect(canvas.getByText("Last: close side")).toBeInTheDocument();
+  },
+};
+
+const styles = stylex.create({ narrow: { width: "14rem" } });
+
+function LoadingPage() {
+  const [title, setTitle] = useState("Browser");
+  return (
+    <VStack gap={2} xstyle={styles.narrow}>
+      <TabStrip
+        label="Side panel tabs"
+        hasScrollArrows={false}
+        tabs={[
+          { id: "files", title: "Files", icon: FolderTree, isClosable: true },
+          { id: "diff", title: "Diff", icon: FileDiff, isClosable: true },
+          { id: "page", title, icon: Globe, isClosable: true },
+        ]}
+        value="page"
+        onSelect={() => {}}
+        onClose={() => {}}
+      />
+      <Button label="Load" onClick={() => setTitle("Example Domain")} />
+    </VStack>
+  );
+}
+
+// The selected tab stays in view when its page's title makes it wider.
+export const TitleThatGrows: Story = {
+  render: () => <LoadingPage />,
+  play: async ({ canvas, userEvent }) => {
+    const reveal = spyOn(Element.prototype, "scrollIntoView");
+    await userEvent.click(canvas.getByRole("button", { name: "Load" }));
+    const tab = canvas.getByRole("button", { name: /Example Domain/ });
+    await expect(reveal.mock.contexts).toEqual([tab]);
+    reveal.mockRestore();
   },
 };
 

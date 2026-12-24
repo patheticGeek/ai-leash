@@ -203,6 +203,22 @@ export function TabStrip({
     next?.focus();
   }, [tabs]);
 
+  // A page names its tab once it has loaded, which can push the selected tab
+  // past the strip's edge; `TabList` only follows a new selection or width.
+  const selectedTitle = tabs.find((tab) => tab.id === value)?.title;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the selected tab's title changes
+  useEffect(() => {
+    const all =
+      stripRef.current?.querySelectorAll<HTMLElement>("[data-tab-value]");
+    [...(all ?? [])]
+      .find((el) => el.dataset.tabValue === value)
+      ?.scrollIntoView({
+        behavior: "instant",
+        block: "nearest",
+        inline: "nearest",
+      });
+  }, [selectedTitle]);
+
   const strip = (
     <TabList
       aria-label={label}
@@ -273,6 +289,8 @@ function DrawnTab({
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [isOverClose, setIsOverClose] = useState(false);
+  // No tooltip then: it would open over the menu.
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const closeRef = useRef<HTMLElement>(null);
   const tabRef = useRef<HTMLElement | null>(null);
   const menuOpenedAt = useRef(Number.NEGATIVE_INFINITY);
@@ -357,7 +375,11 @@ function DrawnTab({
         </HStack>
         {/* A tab with a tooltip of its own says it there (below). */}
         {tooltip === undefined && (
-          <Tooltip anchorRef={closeRef} content={closeLabel} />
+          <Tooltip
+            anchorRef={closeRef}
+            content={closeLabel}
+            isEnabled={!isMenuOpen}
+          />
         )}
       </>
     ) : (
@@ -435,6 +457,7 @@ function DrawnTab({
         anchorRef={tabRef}
         content={isOverClose ? closeLabel : tooltip}
         placement="below"
+        isEnabled={!isMenuOpen}
       />
     </>
   ) : (
@@ -448,6 +471,7 @@ function DrawnTab({
       triggerAs="span"
       triggerXstyle={styles.menuTrigger}
       items={rowMenuItems(actions)}
+      onOpenChange={setIsMenuOpen}
       onContextMenuCapture={(e: MouseEvent) => {
         // The browser's own menu event for the Shift+F10 handled above.
         if (
