@@ -151,7 +151,7 @@ export interface AnchoredComment {
 // The one message "Send review" posts: each comment as `@path:lines`
 // and its text, grouped by file in the order they were left, then the
 // overall note. The `@path:lines` token attaches the whole file once (#24,
-// `src-tauri/src/mentions.rs` drops the line range), so the code itself
+// `crates/core/src/mentions.rs` drops the line range), so the code itself
 // isn't quoted — except for an outdated comment (its lines say something
 // else now), a removed line's (the file no longer has it) and a file outside
 // the checkout (it can't be attached), which quote the code they're about. Plain markdown, so it reads the same to a

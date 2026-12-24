@@ -107,14 +107,13 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      # The compiled dependencies, so only our own crate (and its LTO) is
+      # The compiled dependencies, so only our own crates (and their LTO) are
       # built each time. The key covers the Rust version and Cargo.lock.
       # Kept apart from the caches in checks.yml, which hold debug builds.
       - name: Cache Cargo registry and compiled dependencies
         uses: Swatinem/rust-cache@v2
         with:
           prefix-key: v1-release
-          workspaces: apps/desktop/src-tauri
           # Branches read master's cache; their own would only use up the
           # repo's 10 GB, which evicts the ones master needs.
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -189,15 +188,15 @@ jobs:
             *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
           esac
           if [ "${{ runner.os }}" = "Linux" ]; then
-            cp apps/desktop/src-tauri/target/release/bundle/deb/*.deb \
+            cp target/release/bundle/deb/*.deb \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.deb"
             cp ai-leash-bin.tar.gz \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.tar.gz"
           elif [ "${{ runner.os }}" = "Windows" ]; then
-            cp apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe \
+            cp target/release/bundle/nsis/*-setup.exe \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}-setup.exe"
           else
-            cp apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg \
+            cp target/release/bundle/dmg/*.dmg \
               "workflow-artifacts/ai-leash_v${VERSION}_${COMMIT_HASH}_${ARCH}.dmg"
           fi
 

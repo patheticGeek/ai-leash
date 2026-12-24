@@ -1,48 +1,15 @@
-mod acp;
-mod actions;
-mod app_context;
-mod attachments;
-mod backend;
-#[cfg(test)]
-mod bench;
-mod bg_terminals;
-mod board;
 mod commands;
-mod context;
-mod crashlog;
-mod db;
-mod env;
-mod event_sink;
-mod file_context;
-mod fonts;
-mod fs_ops;
-mod git;
-mod git_diff;
-mod git_status;
-pub mod mcp_bridge;
-mod mentions;
-mod notifications;
 mod os_notifications;
-mod paths;
-mod platform;
-mod preferences;
-mod project_icon;
-mod provider;
-mod pty;
-mod run;
 mod shell;
-mod state;
-mod terminals;
-#[cfg(test)]
-mod test_support;
-mod thread;
-mod thread_context;
-mod tools;
 mod updates;
 
-use app_context::AppContext;
-use paths::AppPaths;
-use state::AppState;
+use ai_leash_core::app_context::AppContext;
+use ai_leash_core::paths::AppPaths;
+use ai_leash_core::state::AppState;
+use ai_leash_core::{
+    acp, attachments, backend, bg_terminals, crashlog, db, env, mcp_bridge, notifications,
+    preferences, project_icon, pty, terminals, tools,
+};
 use std::sync::Arc;
 use tauri::Manager;
 
@@ -93,7 +60,7 @@ pub fn run() {
     let paths = AppPaths::platform();
     let state = AppState::new(db::Db::open(db::db_path(&paths)));
     // Loads last-known-good ACP agent/model data from disk into the
-    // managed state *before* it's ever reachable by a command — doing
+    // state *before* it's ever reachable by a command — doing
     // this inside `.setup()` instead left a real window where the webview
     // could already be executing and calling `get_acp_agent_catalog` before
     // `.setup()` got around to populating it, returning an empty
@@ -111,7 +78,6 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(state.clone())
         .setup(|app| {
             let ctx = app.state::<AppContext>().inner().clone();
             // Sub-agents the last run quit in the middle of: marked
@@ -166,140 +132,140 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::set_project_root,
-            commands::get_project_root,
-            commands::set_thread_root,
-            commands::set_view_root,
-            commands::get_threads_root,
-            commands::list_dir,
-            fs_ops::open_checkout_folder,
-            fs_ops::reveal_checkout_entry,
-            fs_ops::create_file,
-            fs_ops::create_dir,
-            fs_ops::rename_path,
-            fs_ops::move_path,
-            fs_ops::delete_paths,
-            commands::get_starting_context,
-            commands::search_files,
-            git_status::git_status,
-            git_diff::git_diff,
-            mentions::search_mentions,
-            attachments::stage_attachment_path,
-            attachments::stage_attachment_bytes,
-            attachments::discard_attachment,
-            attachments::open_attachment,
-            commands::read_file_text,
-            commands::open_path_externally,
-            commands::read_file_bytes,
-            commands::open_file_externally,
-            commands::write_file_text,
-            commands::save_text_file_as,
-            commands::open_in_ide,
-            fonts::list_system_fonts,
-            preferences::get_preferences,
-            preferences::set_preferences,
-            commands::detect_agent_clis,
-            backend::registry::refresh_builtin_agents,
-            git::list_git_branches,
-            git::list_git_worktrees,
-            git::get_current_git_branch,
-            git::create_git_worktree,
-            git::delete_git_worktree,
-            git::delete_git_branch,
-            git::checkout_git_branch,
-            git::watch_git_branch,
-            pty::terminal_spawn,
-            pty::terminal_write,
-            pty::terminal_resize,
-            pty::terminal_kill,
-            pty::terminal_set_title,
-            pty::terminal_save_output,
-            pty::terminal_close,
-            pty::terminal_prune,
-            backend::registry::get_backends,
-            backend::registry::import_backends,
-            backend::registry::save_backend,
-            backend::registry::delete_backend,
-            backend::registry::set_default_backend,
-            backend::registry::list_backend_models,
-            backend::registry::model_supports_vision,
-            backend::registry::check_backend_connection,
-            backend::thread_commands::send_prompt,
-            backend::thread_commands::retry_last,
-            backend::thread_commands::compact_thread,
-            backend::thread_commands::warm_thread,
-            thread::cancel_prompt,
-            thread::queue::queue_message,
-            thread::queue::list_queued_messages,
-            thread::queue::edit_queued_message,
-            thread::queue::remove_queued_message,
-            thread::queue::move_queued_message,
-            thread::queue::send_queued_message_now,
-            thread::history::load_thread_history,
-            thread::history::set_message_duration,
-            thread::history::get_thread_title,
-            thread::history::set_thread_title,
-            thread::history::set_thread_done,
-            thread::history::set_thread_backend,
-            thread::clear_thread,
-            thread::usage::get_context_usage,
-            thread::usage::get_usage_report,
-            thread::usage::get_owner_usage,
-            acp::quota::get_quota_snapshots,
-            thread::history::list_sub_agents,
-            thread::history::get_sub_agent,
-            thread::history::find_sub_agent,
-            thread::history::list_running_under_threads,
-            thread::history::delete_sub_agent,
-            thread::history::list_threads,
-            thread::history::list_mention_threads,
-            thread::history::get_thread,
-            thread::history::list_projects,
-            thread::history::project_icon,
-            thread::history::delete_thread,
-            thread::history::open_side_thread,
-            board::get_board,
-            board::list_board_summaries,
-            board::open_project_thread,
-            board::create_task,
-            board::update_task,
-            board::move_task,
-            board::delete_task,
-            board::create_epic,
-            board::update_epic,
-            board::delete_epic,
-            board::set_parallel_main_checkout_tasks,
-            board::delete_project_board,
-            board::lifecycle::start_task,
-            board::lifecycle::finish_task,
-            tools::permissions::respond_permission,
-            tools::permissions::set_permission_mode,
-            acp::elicitation::respond_elicitation,
-            tools::shell_tools::run_shell_command,
-            acp::rate_limit::get_rate_limit_resume,
-            acp::set_acp_debug_capture,
-            acp::rate_limit::arm_rate_limit_resume,
-            acp::rate_limit::dismiss_rate_limit_resume,
-            acp::rate_limit::clear_rate_limit,
-            acp::get_acp_session_options,
-            acp::set_thread_model,
-            acp::set_thread_effort,
-            acp::set_thread_mode,
-            acp::get_acp_agent_catalog,
-            actions::list_actions,
-            actions::create_action,
-            actions::update_action,
-            actions::delete_action,
-            actions::run_action_cmd,
-            actions::stop_action_cmd,
-            actions::run_snapshot,
-            bg_terminals::list_bg_terminals,
-            bg_terminals::stop_bg_terminal,
-            crashlog::report_frontend_crash,
-            crashlog::get_crash_log,
-            crashlog::clear_crash_log,
+            commands::files::set_project_root,
+            commands::files::get_project_root,
+            commands::files::set_thread_root,
+            commands::files::set_view_root,
+            commands::files::get_threads_root,
+            commands::files::list_dir,
+            commands::files::open_checkout_folder,
+            commands::files::reveal_checkout_entry,
+            commands::files::create_file,
+            commands::files::create_dir,
+            commands::files::rename_path,
+            commands::files::move_path,
+            commands::files::delete_paths,
+            commands::files::get_starting_context,
+            commands::files::search_files,
+            commands::git::git_status,
+            commands::git::git_diff,
+            commands::files::search_mentions,
+            commands::attachments::stage_attachment_path,
+            commands::attachments::stage_attachment_bytes,
+            commands::attachments::discard_attachment,
+            commands::attachments::open_attachment,
+            commands::files::read_file_text,
+            commands::files::open_path_externally,
+            commands::files::read_file_bytes,
+            commands::files::open_file_externally,
+            commands::files::write_file_text,
+            commands::files::save_text_file_as,
+            commands::files::open_in_ide,
+            commands::app::list_system_fonts,
+            commands::app::get_preferences,
+            commands::app::set_preferences,
+            commands::files::detect_agent_clis,
+            commands::backend::refresh_builtin_agents,
+            commands::git::list_git_branches,
+            commands::git::list_git_worktrees,
+            commands::git::get_current_git_branch,
+            commands::git::create_git_worktree,
+            commands::git::delete_git_worktree,
+            commands::git::delete_git_branch,
+            commands::git::checkout_git_branch,
+            commands::git::watch_git_branch,
+            commands::terminals::terminal_spawn,
+            commands::terminals::terminal_write,
+            commands::terminals::terminal_resize,
+            commands::terminals::terminal_kill,
+            commands::terminals::terminal_set_title,
+            commands::terminals::terminal_save_output,
+            commands::terminals::terminal_close,
+            commands::terminals::terminal_prune,
+            commands::backend::get_backends,
+            commands::backend::import_backends,
+            commands::backend::save_backend,
+            commands::backend::delete_backend,
+            commands::backend::set_default_backend,
+            commands::backend::list_backend_models,
+            commands::backend::model_supports_vision,
+            commands::backend::check_backend_connection,
+            commands::thread::send_prompt,
+            commands::thread::retry_last,
+            commands::thread::compact_thread,
+            commands::thread::warm_thread,
+            commands::thread::cancel_prompt,
+            commands::thread::queue_message,
+            commands::thread::list_queued_messages,
+            commands::thread::edit_queued_message,
+            commands::thread::remove_queued_message,
+            commands::thread::move_queued_message,
+            commands::thread::send_queued_message_now,
+            commands::thread::load_thread_history,
+            commands::thread::set_message_duration,
+            commands::thread::get_thread_title,
+            commands::thread::set_thread_title,
+            commands::thread::set_thread_done,
+            commands::thread::set_thread_backend,
+            commands::thread::clear_thread,
+            commands::thread::get_context_usage,
+            commands::thread::get_usage_report,
+            commands::thread::get_owner_usage,
+            commands::acp::get_quota_snapshots,
+            commands::thread::list_sub_agents,
+            commands::thread::get_sub_agent,
+            commands::thread::find_sub_agent,
+            commands::thread::list_running_under_threads,
+            commands::thread::delete_sub_agent,
+            commands::thread::list_threads,
+            commands::thread::list_mention_threads,
+            commands::thread::get_thread,
+            commands::thread::list_projects,
+            commands::thread::project_icon,
+            commands::thread::delete_thread,
+            commands::thread::open_side_thread,
+            commands::board::get_board,
+            commands::board::list_board_summaries,
+            commands::board::open_project_thread,
+            commands::board::create_task,
+            commands::board::update_task,
+            commands::board::move_task,
+            commands::board::delete_task,
+            commands::board::create_epic,
+            commands::board::update_epic,
+            commands::board::delete_epic,
+            commands::board::set_parallel_main_checkout_tasks,
+            commands::board::delete_project_board,
+            commands::board::start_task,
+            commands::board::finish_task,
+            commands::thread::respond_permission,
+            commands::thread::set_permission_mode,
+            commands::acp::respond_elicitation,
+            commands::thread::run_shell_command,
+            commands::acp::get_rate_limit_resume,
+            commands::acp::set_acp_debug_capture,
+            commands::acp::arm_rate_limit_resume,
+            commands::acp::dismiss_rate_limit_resume,
+            commands::acp::clear_rate_limit,
+            commands::acp::get_acp_session_options,
+            commands::acp::set_thread_model,
+            commands::acp::set_thread_effort,
+            commands::acp::set_thread_mode,
+            commands::acp::get_acp_agent_catalog,
+            commands::actions::list_actions,
+            commands::actions::create_action,
+            commands::actions::update_action,
+            commands::actions::delete_action,
+            commands::actions::run_action_cmd,
+            commands::actions::stop_action_cmd,
+            commands::actions::run_snapshot,
+            commands::terminals::list_bg_terminals,
+            commands::terminals::stop_bg_terminal,
+            commands::app::report_frontend_crash,
+            commands::app::get_crash_log,
+            commands::app::clear_crash_log,
             updates::check_for_update,
-            notifications::set_visible_threads,
+            commands::app::set_visible_threads,
         ])
         .build(context)
         .expect("error while building tauri application");
@@ -319,7 +285,7 @@ pub fn run() {
             ..
         } = event
         {
-            notifications::set_focused(&app_handle.state::<AppState>(), focused);
+            notifications::set_focused(&app_handle.state::<AppContext>().state, focused);
             if focused {
                 os_notifications::clear_attention(app_handle);
             }
@@ -334,8 +300,8 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             // Terminal tabs' shells end with the app (their output was
             // saved by the tabs as the window closed); stamp when.
-            let state = app_handle.state::<AppState>();
-            terminals::finish_all(&state);
+            let state = &app_handle.state::<AppContext>().state;
+            terminals::finish_all(state);
             let pty_ids: Vec<String> = state
                 .runs
                 .all()
@@ -346,10 +312,10 @@ pub fn run() {
                 })
                 .collect();
             for id in pty_ids {
-                pty::kill(&state, &id);
+                pty::kill(state, &id);
             }
             // Agents' background terminals too (`bg_terminals.rs`).
-            bg_terminals::stop_all(&state);
+            bg_terminals::stop_all(state);
         }
     });
 }

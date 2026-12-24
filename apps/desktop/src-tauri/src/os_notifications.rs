@@ -6,7 +6,7 @@
 //! the plugin drops click actions on desktop, and `notify-rust` (which the
 //! plugin wraps) reports them on all three platforms.
 
-use crate::notifications::{Notification, Notifier};
+use ai_leash_core::notifications::{Notification, Notifier};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, UserAttentionType};
 

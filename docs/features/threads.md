@@ -1159,8 +1159,7 @@ threads through the same function (`@ai-leash/core/demo`, see
 
 The payloads of `thread://{id}/tool_call`, `tool_call_update`, `tool_result`,
 `plan`, `usage` and `rate_limit`, and of `permission://request` and
-`elicitation://request`, are Rust types in `thread/events.rs` (and the few it
-names elsewhere). The frontend's types for them are generated from those
+`elicitation://request`, are Rust types in `crates/protocol`. The frontend's types for them are generated from those
 into `packages/core/src/types/generated/threadEvents.ts` (`@ai-leash/core`) by ts-rs, a test-only
 dependency: the `generated_types_are_current` test fails when the file is
 out of date, and `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`
@@ -1553,7 +1552,7 @@ to eight `series`), `stats` (stat tiles with an optional change and tone),
 `divider`, `callout`, `code`, `card`, `tabs`, `stack` (vertical or
 horizontal) and `choices`. Tones are `neutral`, `info`, `success`, `warning`
 and `error`. The full field list is in `packages/core/src/text/uiSpec.ts`, which validates
-it, and in the built-in `rich-replies` guide (`apps/desktop/src-tauri/guides/rich-replies.md`)
+it, and in the built-in `rich-replies` guide (`crates/core/guides/rich-replies.md`)
 that agents read with `read_guide` before writing a block; the two are kept
 in sync, and a test checks the guide covers every node type.
 
@@ -1693,7 +1692,7 @@ it, and carries its attachments.
 - **Attachments** on a queued message are kept by the startup cleanup of
   unused attachments, however long they wait.
 
-How it works (`apps/desktop/src-tauri/src/thread/queue.rs`): queued messages are rows in
+How it works (`crates/core/src/thread/queue.rs`): queued messages are rows in
 the `queued_messages` table (`db/queued_messages.rs`), ordered by
 `position`. Commands queue, edit, remove, reorder, list and send one now.
 After every change the backend emits `thread://queue` with that thread's
@@ -1767,9 +1766,9 @@ badge, shows as a chip under the message instead.
 Under the hood, the stored message ends in an `<ai-leash-mentions>` trailer
 naming the paths (and, for the native agent, holding the contents). The
 transcript hides it and the thread title ignores it. The picker uses the
-`search_mentions` command; `apps/desktop/src-tauri/src/mentions.rs` finds the `@path`s and
+`search_mentions` command; `crates/core/src/mentions.rs` finds the `@path`s and
 writes the trailer. Reading the files and handing them to an agent is the
-shared `apps/desktop/src-tauri/src/file_context.rs` (size caps, `native_block` for the
+shared `crates/core/src/file_context.rs` (size caps, `native_block` for the
 native agent, `acp_blocks` for ACP), which any feature that attaches files
 to a prompt should use. The frontend side (`packages/core/src/text/mentions.ts`,
 `useMentionPicker`, `MentionMenu`) mirrors the slash-command menu, and
@@ -1917,7 +1916,7 @@ returns the ids as `threads`), and so do the thread title, `read_thread` and a s
 thread's `read_main_thread` (`mentions::strip_trailer` strips both trailers). A
 summary line that starts with `<ai-leash-` is indented by a space, so a
 reply quoting a trailer can't be taken for one. The code is
-`apps/desktop/src-tauri/src/board/thread_mentions.rs`, which shares
+`crates/core/src/board/thread_mentions.rs`, which shares
 `read_thread`'s header (`board/read_thread.rs`).
 
 Dragging works like this: every mounted composer registers its dock as a drop target in
@@ -2095,7 +2094,7 @@ An image an ACP agent sends back in its reply (an `image` content block in
 `agent_message_chunk`) is staged like a pasted one and shows under that
 message as an image chip.
 
-Under the hood, `apps/desktop/src-tauri/src/attachments.rs` stages each file as
+Under the hood, `crates/core/src/attachments.rs` stages each file as
 `<attachments>/<id>/` (the copy plus a `meta.json` holding its `Attachment`).
 It does this through `stage_attachment_path` or `stage_attachment_bytes`; the
 latter takes the raw file as the request body, with the name in an
@@ -2506,7 +2505,7 @@ demo — the thread shows it rendered, not just as code. This is plain reply
 text, so it works the same for the native agent and external agents; both
 are pointed at it (the native system prompt and the MCP server's
 instructions, `tools/guidance.rs`) and read the built-in `html-previews`
-guide (`apps/desktop/src-tauri/guides/html-previews.md`) with `read_guide`, which asks
+guide (`crates/core/guides/html-previews.md`) with `read_guide`, which asks
 for one complete, self-contained document in a fenced block tagged `html`.
 
 - **Preview / Code.** A fenced block tagged `html` (or `htm`) gets a

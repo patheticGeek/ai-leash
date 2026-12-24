@@ -1,4 +1,4 @@
-// `@path` file mentions (#24) — the frontend half of `src-tauri/src/mentions.rs`.
+// `@path` file mentions (#24) — the frontend half of `crates/core/src/mentions.rs`.
 // The backend reads every `@path` in a sent message and stores the message
 // with a trailer naming them (`MENTIONS_OPEN`, plus the attached contents for
 // our own agent loop); the transcript shows the text before it and the paths

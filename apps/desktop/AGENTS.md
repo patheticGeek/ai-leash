@@ -9,10 +9,10 @@ the repo root.
 ## Layout
 
 ```
-src-tauri/src/    Rust backend: thread/, tools/, provider/, acp/, db/,
-                  actions.rs, commands.rs, context.rs, pty.rs, state.rs,
-                  app_context.rs (what logic code takes instead of an
-                  AppHandle), event_sink.rs, shell.rs (their Tauri side)
+src-tauri/src/    the Tauri shell around the backend (`crates/core`, whose
+                  rules are in `crates/AGENTS.md`): lib.rs (startup, exit),
+                  commands/ (one file per area), shell.rs (events to the
+                  webview), os_notifications.rs, updates.rs
 src/              React frontend (Vite): app/, features/, lib/, store/,
                   data/, hooks/
 ```
@@ -35,7 +35,7 @@ pnpm tauri build      # installer/bundle
 pnpm typecheck        # frontend typecheck (tsc --noEmit)
 pnpm test             # vitest
 pnpm check:compiler   # list components/hooks the React Compiler skips (must be none)
-cd src-tauri && cargo check && cargo test   # backend
+cargo test --workspace   # the backend and the shell
 
 # regenerate src-tauri/icons/* after editing packages/theme/public/logo.svg
 pnpm tauri icon ../../packages/theme/public/logo.svg
@@ -44,17 +44,11 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
 
 ## Conventions
 
-- Rust tests that write files (a test `Db`, a fake project or repo) put
-  them under `crate::test_support::scratch_dir()`, never straight in
-  `std::env::temp_dir()`: nothing deletes a test's files when it ends, and
-  loose they piled up to gigabytes in `/tmp`. Each run's folder is swept
-  by a later run.
-- Sub-agent conventions and the always-async `spawn_sub_agent` model
-  are documented in the root `docs/features/threads.md` — check
-  there before changing anything in
-  `src-tauri/src/tools/sub_agent_tools.rs`'s sub-agent handling or the
-  `Backend` trait's `run_task`/`deliver_background_result`
-  (`backend/native.rs`, `acp/backend.rs`).
+- **A `#[tauri::command]` is a thin wrapper** in `src-tauri/src/commands/`:
+  it calls the function of the same name in `ai-leash-core` and is listed in
+  `lib.rs`'s `generate_handler!`. Only what the desktop does itself (opening
+  files in other apps, raw IPC bodies, windows, OS notifications, updates)
+  is written here.
 - **Read the root `docs/design-guide.md` before any UI change.** It is
   the app's design guide: the principles (keep the leash visible, speed, the work
   is the centre, calm defaults) and the concrete rules that follow from

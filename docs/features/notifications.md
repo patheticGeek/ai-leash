@@ -53,7 +53,7 @@ for a side thread, the thread whose side panel holds it.
 
 ## How it works
 
-The backend decides and sends every notification (`apps/desktop/src-tauri/src/notifications.rs`),
+The backend decides and sends every notification (`crates/core/src/notifications.rs`),
 from the points every trigger already goes through, so it works whether or
 not a thread is mounted in the UI:
 
@@ -77,7 +77,7 @@ event over 5 seconds. Clicking a notification emits `notification://open`,
 which the frontend answers by opening the thread.
 
 The backend's logic hands what to show to a `Notifier`; the app's is
-`os_notifications.rs`. It sends with `notify-rust` rather than
+`apps/desktop/src-tauri/src/os_notifications.rs`. It sends with `notify-rust` rather than
 `tauri-plugin-notification`: the plugin wraps the same crate but drops click
 events on desktop, and `notify-rust` reports them on all three platforms.
 

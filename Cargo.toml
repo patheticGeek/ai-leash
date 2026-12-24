@@ -1,0 +1,35 @@
+[workspace]
+members = ["apps/desktop/src-tauri", "crates/*"]
+resolver = "2"
+
+[workspace.package]
+version = "0.2.0"
+authors = ["geek"]
+edition = "2021"
+
+[workspace.dependencies]
+ai-leash-core = { path = "crates/core" }
+ai-leash-protocol = { path = "crates/protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", features = ["json", "stream"] }
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# `pnpm tauri dev` builds this profile. At the default opt-level 0 every
+# DB/JSON command ran 10-16x slower than release (opening a 2,111-message
+# chat: 113 ms vs 7 ms, see `crates/core/src/bench.rs`), and sync commands run on the
+# main thread. Dependencies are built once at opt-level 3; our own crates
+# at 1, since serde/rusqlite generics are instantiated in it. Costs ~6 s more
+# per incremental rebuild (about 10 s vs 4.5 s), and a one-off full rebuild.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

@@ -223,7 +223,7 @@ another one.
   (`db/terminals.rs`). A terminal that came back but whose shell hasn't
   started yet saves nothing, so it can't overwrite its saved output with an
   empty one.
-- `apps/desktop/src-tauri/src/terminals.rs` only tracks live shells: it stamps when each
+- `crates/core/src/terminals.rs` only tracks live shells: it stamps when each
   one ended, for the divider, and a one-second poller compares the
   terminal's foreground process group with the shell's pid (running vs
   idle) and reads the program's command line and the shell's cwd through the
@@ -290,7 +290,7 @@ another one.
 - Action terminals don't use any of this; they keep their last run's output as
   described in [Actions](./actions.md). Agents can't read terminal tabs'
   titles or output.
-- Background terminals (`apps/desktop/src-tauri/src/bg_terminals.rs`) are ptys started by
+- Background terminals (`crates/core/src/bg_terminals.rs`) are ptys started by
   `pty::spawn_agent_pty` (the command through `$SHELL -c`, PowerShell on Windows, or an ACP
   program with its arguments, with `PAGER=cat`/`GIT_PAGER=cat` since nobody
   is there to page). Their output goes into a `run::Run`, the same bounded,
@@ -327,7 +327,7 @@ another one.
   native agent and the MCP bridge. `read_terminal`'s text is
   `bg_terminals::plain_text`: escape sequences dropped, `\r\n` as `\n`, a
   line redrawn with `\r` kept as its last state.
-- ACP terminals (`apps/desktop/src-tauri/src/acp/terminals.rs`), on ACP v1
+- ACP terminals (`crates/core/src/acp/terminals.rs`), on ACP v1
   connections only (`acp/connection_v1.rs`): the client advertises
   `clientCapabilities.terminal`; `terminal/create` starts a background
   terminal (origin `acp`, in the request's `cwd` or the thread's checkout,
