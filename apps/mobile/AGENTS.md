@@ -15,7 +15,9 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   useAppUpdate (how far behind its newest release the app
                   is: the banner, reminder and block; About)
 src/link/         hostLink (the interface), nativeLink (the plugin),
-                  browserLink (the demo in a browser and in the tests)
+                  browserLink (the demo in a browser and in the tests),
+                  hostClient (asks a computer for something, or follows it),
+                  demoRpc (what the demo answers to that)
 src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once
@@ -96,6 +98,10 @@ releases it; "Releases" in `docs/features/mobile.md` has the versions and the ke
 - `HostState.apply` (Kotlin) and `applyHostMessage` (core) do the same to a
   state: change both. A new message goes into core's `messages.ts` first,
   then into `crates/protocol/src/remote.rs`.
+- **What a screen asks for or follows doesn't touch Kotlin.** It's a method or
+  topic (`rpc.ts` in core) through `hostClient`, and the plugin passes the
+  answers and events on unread. Only what has to work with no screen open is
+  a message `HostState` reads.
 - **The computer's app can be older or newer than this one.** Read
   `crates/protocol/AGENTS.md` before changing a message. Kotlin passes on what a
   computer said as it came; core's `read.ts` makes it safe for the screens.

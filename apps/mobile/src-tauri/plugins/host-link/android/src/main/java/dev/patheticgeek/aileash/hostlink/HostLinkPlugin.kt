@@ -55,7 +55,8 @@ internal class RunDemoEventArgs {
 
 /**
  * The screens' way to `Links`: commands in, and its whole state out as the
- * `state` event whenever it changes. See `apps/mobile/src/link/nativeLink.ts`,
+ * `state` event whenever it changes. What a computer says to the page's own
+ * requests goes out as `message`, unread. See `apps/mobile/src/link/nativeLink.ts`,
  * and `src/lib.rs` for the commands that need the screen they came from
  * (`presentingActivity`).
  */
@@ -69,6 +70,9 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   init {
     Links.init(activity)
     Links.onChange = { trigger("state", state()) }
+    Links.onMessage = { computerId, text ->
+      trigger("message", JSObject().put("computerId", computerId).put("text", text))
+    }
     // The app was opened again after Android or the user ended the service.
     Links.wake()
   }

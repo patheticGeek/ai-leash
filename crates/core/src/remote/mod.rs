@@ -7,6 +7,7 @@
 //!   app.
 //! - `server`: the WebSocket.
 //! - `tls`: the certificate it's encrypted with.
+//! - `rpc`: what a phone asks for and follows, and whether it may.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -19,6 +20,7 @@ mod discovery;
 mod end_to_end;
 mod hub;
 mod pairing;
+mod rpc;
 mod server;
 mod tls;
 

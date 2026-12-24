@@ -6,7 +6,8 @@
     "features": [
       "projects",
       "thread_counts",
-      "send_to_phones"
+      "send_to_phones",
+      "threads"
     ],
     "device": {
       "id": "d1",
@@ -44,5 +45,21 @@
     "answer": {
       "action": "cancel"
     }
+  },
+  {
+    "type": "request",
+    "id": "q1",
+    "method": "threads.get",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "subscribe",
+    "topic": "thread:t1"
+  },
+  {
+    "type": "unsubscribe",
+    "topic": "thread:t1"
   }
 ]

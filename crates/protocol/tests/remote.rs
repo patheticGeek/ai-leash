@@ -2,6 +2,9 @@
 //! those of older builds, and what a newer one could send.
 
 use ai_leash_protocol::remote::*;
+use ai_leash_protocol::rpc::{
+    feature_of, method, ErrorCode, ThreadTopicEvent, ThreadsGetParams, ThreadsGetResult, Topic,
+};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -44,21 +47,27 @@ fn every_message_is_in_the_fixtures() {
         HostMessage::Prompt { .. } => "prompt",
         HostMessage::PromptResolved { .. } => "prompt_resolved",
         HostMessage::TurnFinished { .. } => "turn_finished",
+        HostMessage::Response { .. } => "response",
+        HostMessage::Event { .. } => "event",
+        HostMessage::Unsubscribed { .. } => "unsubscribed",
         HostMessage::Unknown => panic!("a fixture this build doesn't know"),
     };
     let named: HashSet<String> = read(HOST).iter().map(|m| name(m).to_string()).collect();
     assert_eq!(golden::<HostMessage>(HOST), named);
-    assert_eq!(named.len(), 10);
+    assert_eq!(named.len(), 13);
 
     let name = |message: &ClientMessage| match message {
         ClientMessage::Hello(_) => "hello",
         ClientMessage::AnswerPermission { .. } => "answer_permission",
         ClientMessage::AnswerElicitation { .. } => "answer_elicitation",
+        ClientMessage::Request(_) => "request",
+        ClientMessage::Subscribe { .. } => "subscribe",
+        ClientMessage::Unsubscribe { .. } => "unsubscribe",
         ClientMessage::Unknown => panic!("a fixture this build doesn't know"),
     };
     let named: HashSet<String> = read(CLIENT).iter().map(|m| name(m).to_string()).collect();
     assert_eq!(golden::<ClientMessage>(CLIENT), named);
-    assert_eq!(named.len(), 3);
+    assert_eq!(named.len(), 6);
 }
 
 /// The script both demos (the phone's, the browser's) play.
@@ -99,6 +108,7 @@ fn reads_older_builds() {
         for feature in ["projects", "thread_counts", "send_to_phones"] {
             assert!(agreed.has(feature), "{feature}");
         }
+        assert!(!agreed.has("threads"));
     }
     let messages: Vec<HostMessage> = read(include_str!("../fixtures/older/host.json"));
     assert!(!messages.contains(&HostMessage::Unknown));
@@ -112,7 +122,7 @@ fn reads_older_builds() {
 #[test]
 fn reads_newer_builds() {
     let messages: Vec<ClientMessage> = read(include_str!("../fixtures/newer/client.json"));
-    let [ClientMessage::Hello(hello), ClientMessage::Unknown, ClientMessage::AnswerPermission { approved: true, .. }] =
+    let [ClientMessage::Hello(hello), ClientMessage::Unknown, ClientMessage::AnswerPermission { approved: true, .. }, ClientMessage::Request(unknown), ClientMessage::Request(request), ClientMessage::Subscribe { topic }] =
         &messages[..]
     else {
         panic!("{messages:?}");
@@ -121,11 +131,20 @@ fn reads_newer_builds() {
     assert_eq!(agreed.protocol, PROTOCOL);
     assert!(agreed.has("thread_counts"));
     assert!(!agreed.has("projects") && !agreed.has("mind_reading"));
+    assert_eq!(unknown.method, "threads.dance");
+    let params: ThreadsGetParams = serde_json::from_value(request.params.clone()).unwrap();
+    assert_eq!(params.thread_id, "t1");
+    assert_eq!(Topic::parse(topic), None);
 
     let messages: Vec<HostMessage> = read(include_str!("../fixtures/newer/host.json"));
     let [HostMessage::Welcome { .. }, HostMessage::Unknown, HostMessage::Snapshot {
         threads, prompts, ..
-    }, HostMessage::TurnFinished { outcome, .. }, HostMessage::Refused { reason, .. }] =
+    }, HostMessage::TurnFinished { outcome, .. }, HostMessage::Refused { reason, .. }, HostMessage::Response {
+        result: Some(result),
+        ..
+    }, HostMessage::Response {
+        error: Some(error), ..
+    }, HostMessage::Event { payload, .. }, HostMessage::Event { .. }, HostMessage::Unsubscribed { .. }] =
         &messages[..]
     else {
         panic!("{messages:?}");
@@ -136,6 +155,55 @@ fn reads_newer_builds() {
     assert_eq!((prompts[0].id(), prompts[0].thread_id()), ("r1", "t1"));
     assert_eq!(*outcome, Outcome::Unknown);
     assert_eq!(*reason, RefusedReason::Unknown);
+    let result: ThreadsGetResult = serde_json::from_value(result.clone()).unwrap();
+    assert_eq!(result.thread.state, ThreadState::Unknown);
+    assert_eq!(error.code, ErrorCode::Unknown);
+    let event: ThreadTopicEvent = serde_json::from_value(payload.clone()).unwrap();
+    assert_eq!(event, ThreadTopicEvent::Unknown);
+}
+
+/// What the fixtures ask for and are told is what the methods and topics
+/// take and give.
+#[test]
+fn requests_and_topics_have_the_shapes_they_say() {
+    fn same<T: DeserializeOwned + Serialize>(json: &Value) {
+        let read: T = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(read).unwrap(), json);
+    }
+    let mut asked = 0;
+    for message in read::<ClientMessage>(CLIENT) {
+        match message {
+            ClientMessage::Request(request) => {
+                assert_eq!(request.method, method::THREADS_GET);
+                assert!(FEATURES.contains(&feature_of(&request.method)));
+                same::<ThreadsGetParams>(&request.params);
+                asked += 1;
+            }
+            ClientMessage::Subscribe { topic } => {
+                let topic = Topic::parse(&topic).unwrap();
+                assert_eq!(topic, Topic::Thread("t1".into()));
+                assert!(FEATURES.contains(&topic.feature()));
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(asked, 1);
+    for message in read::<HostMessage>(HOST) {
+        match &message {
+            HostMessage::Response { result, error, .. } => {
+                assert!(result.is_some() != error.is_some());
+                result.iter().for_each(same::<ThreadsGetResult>);
+            }
+            HostMessage::Event { payload, .. } => same::<ThreadTopicEvent>(payload),
+            _ => continue,
+        }
+        // The phone's Kotlin tells these by how they begin, unread.
+        let text = serde_json::to_string(&message).unwrap();
+        assert!(text.starts_with(r#"{"type":""#), "{text}");
+    }
+    for topic in ["", "thread", "thread:", "threads:t1"] {
+        assert_eq!(Topic::parse(topic), None, "{topic}");
+    }
 }
 
 #[test]
@@ -175,8 +243,10 @@ fn a_phone_gets_only_the_features_it_lists() {
     let all: Vec<Value> = serde_json::from_str(HOST).unwrap();
     assert_eq!(with(FEATURES), all);
 
-    let none = with(&[]);
+    let mut none = with(&[]);
     assert_eq!(none.len(), all.len() - 1);
+    // Such a phone can't have asked for anything.
+    none.retain(|m| m["type"] != "response" && m["type"] != "event");
     let text = json!(none).to_string();
     for field in ["\"projects\":", "isBoard", "runningSubAgents", "waitingFor"] {
         assert!(!text.contains(field), "{field}");

@@ -53,7 +53,8 @@ src/workspace/    what the side panel, Settings and the bars show, as data:
                   (navLists) and what a thread in them does
                   (threadActivity); the phone's list uses both
 src/remote/       how the phone app talks to a desktop: the messages, the state
-                  they add up to (applyHostMessage), the address the user types
+                  they add up to (applyHostMessage), what the phone can ask for
+                  and follow (rpc), the address the user types
 src/releases/     the newest desktop or phone release in GitHub's list, its files,
                   and the visitor's platform: the website's download page and
                   the phone app's About

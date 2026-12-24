@@ -5,6 +5,7 @@
 //! with an older or a newer other. `fixtures/` has the messages, and
 //! `tests/remote.rs` reads them.
 
+use crate::rpc::{Request, RpcError};
 use serde::{Deserialize, Serialize};
 
 /// The newest version of the protocol this build speaks, and the oldest it
@@ -21,12 +22,15 @@ pub mod feature {
     pub const THREAD_COUNTS: &str = "thread_counts";
     /// `waitingFor`: the user can keep prompts from phones.
     pub const SEND_TO_PHONES: &str = "send_to_phones";
+    /// The `threads.…` requests, and the topic `thread:<id>` (`rpc.rs`).
+    pub const THREADS: &str = "threads";
 }
 
 pub const FEATURES: &[&str] = &[
     feature::PROJECTS,
     feature::THREAD_COUNTS,
     feature::SEND_TO_PHONES,
+    feature::THREADS,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.
@@ -158,6 +162,23 @@ pub struct RemoteThread {
     /// Background terminals, its sub-agents' included.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub running_terminals: usize,
+}
+
+impl RemoteThread {
+    /// It as a phone with only these features may get it.
+    pub fn limited_to(mut self, agreed: &Agreed) -> Self {
+        if !agreed.has(feature::PROJECTS) {
+            self.is_board = false;
+        }
+        if !agreed.has(feature::THREAD_COUNTS) {
+            self.running_sub_agents = 0;
+            self.running_terminals = 0;
+        }
+        if !agreed.has(feature::SEND_TO_PHONES) {
+            self.waiting_for = None;
+        }
+        self
+    }
 }
 
 /// A project with threads, as the nav panel lists it.
@@ -293,6 +314,25 @@ pub enum HostMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resets_at: Option<i64>,
     },
+    /// To a `ClientMessage::Request`: either a `result` or an `error`.
+    Response {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        result: Option<serde_json::Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<RpcError>,
+    },
+    /// On a topic the phone subscribed to.
+    Event {
+        topic: String,
+        payload: serde_json::Value,
+    },
+    /// The phone doesn't follow this topic, or no longer: it can't, or it
+    /// missed some of it (`ErrorCode::Lagged`) and has to start over.
+    Unsubscribed {
+        topic: String,
+        error: RpcError,
+    },
     /// A newer computer's message.
     #[serde(other)]
     Unknown,
@@ -300,35 +340,26 @@ pub enum HostMessage {
 
 impl HostMessage {
     /// It as a phone with only these features may get it; None if that's not
-    /// at all.
-    pub fn limited_to(mut self, agreed: &Agreed) -> Option<Self> {
+    /// at all. What answers a request or a subscription is limited before it
+    /// gets here: a phone can't ask for what it doesn't list.
+    pub fn limited_to(self, agreed: &Agreed) -> Option<Self> {
         let has_projects = agreed.has(feature::PROJECTS);
-        let limit = |thread: &mut RemoteThread| {
-            if !has_projects {
-                thread.is_board = false;
-            }
-            if !agreed.has(feature::THREAD_COUNTS) {
-                thread.running_sub_agents = 0;
-                thread.running_terminals = 0;
-            }
-            if !agreed.has(feature::SEND_TO_PHONES) {
-                thread.waiting_for = None;
-            }
-        };
-        match &mut self {
+        Some(match self {
             Self::Projects { .. } if !has_projects => return None,
             Self::Snapshot {
-                projects, threads, ..
-            } => {
-                if !has_projects {
-                    projects.clear();
-                }
-                threads.iter_mut().for_each(limit);
-            }
-            Self::Thread { thread } => limit(thread),
-            _ => {}
-        }
-        Some(self)
+                projects,
+                threads,
+                prompts,
+            } => Self::Snapshot {
+                projects: if has_projects { projects } else { Vec::new() },
+                threads: threads.into_iter().map(|t| t.limited_to(agreed)).collect(),
+                prompts,
+            },
+            Self::Thread { thread } => Self::Thread {
+                thread: thread.limited_to(agreed),
+            },
+            other => other,
+        })
     }
 }
 
@@ -376,8 +407,18 @@ pub enum ClientMessage {
         /// `ElicitationAnswer` in core.
         answer: serde_json::Value,
     },
-    /// A newer phone's, or one for something not here yet
-    /// (`subscribe_thread`): ignored.
+    /// Answered with a `HostMessage::Response`.
+    Request(Request),
+    /// Has the computer send `HostMessage::Event`s until it's told otherwise
+    /// or the connection ends. Nothing says that it began, but a request sent
+    /// after it is also answered after it.
+    Subscribe {
+        topic: String,
+    },
+    Unsubscribe {
+        topic: String,
+    },
+    /// A newer phone's: ignored.
     #[serde(other)]
     Unknown,
 }

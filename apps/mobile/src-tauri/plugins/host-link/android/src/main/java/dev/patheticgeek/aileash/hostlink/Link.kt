@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -53,6 +54,9 @@ internal class Link(private val app: Context, var computer: Computer) {
 
   /** Whose update a refused connection waits for. */
   private var outdated: Protocol.Outdated? = null
+
+  /** What it said it can do: `Offer.features`, as it came. */
+  private var features: JSONArray? = null
 
   /** When it's tried again, while `RETRYING`: in epoch ms, */
   var retryAt: Long? = null
@@ -139,9 +143,15 @@ internal class Link(private val app: Context, var computer: Computer) {
       }
 
       override fun onMessage(text: String) = onMain {
+        if (Protocol.isForPageUnread(text)) {
+          Links.passOn(this@Link, text)
+          return@onMain
+        }
         Awake.hold(app, MESSAGE_AWAKE_MS)
         try {
-          receive(JSONObject(text))
+          val message = JSONObject(text)
+          if (Protocol.isForPage(message.getString("type"))) Links.passOn(this@Link, text)
+          else receive(message)
         } catch (e: JSONException) {
           Log.w(TAG, "Not a message this app reads", e)
         }
@@ -236,6 +246,7 @@ internal class Link(private val app: Context, var computer: Computer) {
         Protocol.outdatedIn(message)?.let { return refuse(it) }
         isPairing = false
         retries = 0
+        features = message.optJSONArray("features")
         val host = message.getJSONObject("host")
         computer = computer.copy(
           name = host.getString("name"),
@@ -304,6 +315,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     .put("detail", detail ?: JSONObject.NULL)
     .put("outdated", outdated?.id ?: JSONObject.NULL)
     .put("retryAt", retryAt ?: JSONObject.NULL)
+    .put("features", features ?: JSONObject.NULL)
     .put("isTakeoverOn", computer.isTakeoverOn)
 
   fun playDemo(event: String, delayMs: Long) {
