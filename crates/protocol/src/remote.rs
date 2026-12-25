@@ -26,6 +26,15 @@ pub mod feature {
     pub const THREADS: &str = "threads";
     /// `Welcome::access` and `HostMessage::Access`.
     pub const ACCESS: &str = "access";
+    /// The `compose.…` requests, and the topic `compose:<id>` (`compose.rs`).
+    pub const COMPOSE: &str = "compose";
+    /// The `new_thread.…` requests (`new_thread.rs`).
+    pub const NEW_THREAD: &str = "new_thread";
+    /// The `thread_actions.…` requests (`thread_actions.rs`), and what's said
+    /// of the threads that are done: `RemoteThread::is_done` and `DoneThreads`.
+    pub const THREAD_ACTIONS: &str = "thread_actions";
+    /// The `usage.…` requests (`usage_limits.rs`).
+    pub const USAGE: &str = "usage";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -34,6 +43,10 @@ pub const FEATURES: &[&str] = &[
     feature::SEND_TO_PHONES,
     feature::THREADS,
     feature::ACCESS,
+    feature::COMPOSE,
+    feature::NEW_THREAD,
+    feature::THREAD_ACTIONS,
+    feature::USAGE,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.
@@ -147,6 +160,10 @@ pub struct RemoteThread {
     /// It's its project's own thread, which the board shows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_board: bool,
+    /// Marked done. In the list all the same while it runs or waits; the phone
+    /// asks for the others (`method::THREADS_DONE`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_done: bool,
     pub task_number: Option<i64>,
     pub state: ThreadState,
     pub running_since: Option<i64>,
@@ -180,8 +197,24 @@ impl RemoteThread {
         if !agreed.has(feature::SEND_TO_PHONES) {
             self.waiting_for = None;
         }
+        if !agreed.has(feature::THREAD_ACTIONS) {
+            self.is_done = false;
+        }
         self
     }
+}
+
+/// The threads that are done, without the threads themselves: those are
+/// `method::THREADS_DONE`'s.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DoneThreads {
+    pub count: usize,
+    /// Of those, the ones with a board task.
+    pub task_count: usize,
+    /// Another one whenever anything about any of them is different, for the
+    /// phone to know that what it has is out of date.
+    pub version: String,
 }
 
 /// A project with threads, as the nav panel lists it.
@@ -319,6 +352,8 @@ pub enum HostMessage {
         projects: Vec<RemoteProject>,
         threads: Vec<RemoteThread>,
         prompts: Vec<RemotePrompt>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        done: Option<DoneThreads>,
     },
     Projects {
         projects: Vec<RemoteProject>,
@@ -328,6 +363,9 @@ pub enum HostMessage {
     },
     ThreadRemoved {
         thread_id: String,
+    },
+    DoneThreads {
+        done: DoneThreads,
     },
     Prompt {
         prompt: RemotePrompt,
@@ -378,6 +416,7 @@ impl HostMessage {
         Some(match self {
             Self::Projects { .. } if !has_projects => return None,
             Self::Access { .. } if !agreed.has(feature::ACCESS) => return None,
+            Self::DoneThreads { .. } if !agreed.has(feature::THREAD_ACTIONS) => return None,
             Self::Welcome {
                 offer,
                 host,
@@ -393,10 +432,12 @@ impl HostMessage {
                 projects,
                 threads,
                 prompts,
+                done,
             } => Self::Snapshot {
                 projects: if has_projects { projects } else { Vec::new() },
                 threads: threads.into_iter().map(|t| t.limited_to(agreed)).collect(),
                 prompts,
+                done: done.filter(|_| agreed.has(feature::THREAD_ACTIONS)),
             },
             Self::Thread { thread } => Self::Thread {
                 thread: thread.limited_to(agreed),

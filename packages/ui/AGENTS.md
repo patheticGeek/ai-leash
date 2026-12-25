@@ -80,9 +80,17 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
                   useNavPanelCollapse), and UiRoot, what an app renders
                   inside: host, ErrorBoundary, theme, toasts' layer
 src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
-                  ThreadsScreen, ComputersSheet, TakeoverScreen,
-                  MobileSettingsScreen, on
-                  MobileScreen's frame; ThreadLists (the nav panel for a
+                  ThreadsScreen, ComputersSheet, ThreadScreen (a transcript
+                  over its MessageBox or what the thread waits for) and its
+                  sheets (ThreadToolsSheet, MessageOptionsSheet, ModelsSheet,
+                  AttachSheet, QueuedMessageSheet), NewThreadScreen (the
+                  message first) and its ProjectSheet and CheckoutSheet,
+                  SearchSheet; ThreadActionsSheets (the menu of what can be
+                  done to a thread, for the list and ThreadScreen) and
+                  useThreadDoneToast; MessageSheets are those both message boxes open;
+                  TakeoverScreen, MobileSettingsScreen, on
+                  MobileScreen's frame; UsageParts (context and limits, for a
+                  sheet); ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
                   TouchPromptsContext (thread/promptContext.ts)
@@ -253,6 +261,11 @@ Each virtual row (a message) spreads `rowProps(key)` from
 `transcriptControl`, and an Astryx `ChatToolCalls` `transcriptToolRows`, so
 the transcript stays one tab stop with → into a message's controls (design
 guide, "Lists and keyboard").
+
+A transcript that comes a page at a time (the phone's) passes `older`: it asks
+for the page before when less than a screen is left above, and what's being read
+stays in place. Every key is then an entry's index less `older.count`, which
+stays the same.
 
 `useVirtualRows` uses `@tanstack/virtual-core`, the one `@tanstack` import
 allowed here: it positions DOM rows and fetches nothing.

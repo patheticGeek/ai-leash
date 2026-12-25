@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What PhotoProvider can let another app at. -->
+<paths>
+    <cache-path
+        name="photos"
+        path="photos/" />
+</paths>

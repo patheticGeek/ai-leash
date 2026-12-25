@@ -1,10 +1,15 @@
 //! What this build makes of the messages in `fixtures/`: today's as they are,
 //! those of older builds, and what a newer one could send.
 
+use ai_leash_protocol::compose::*;
+use ai_leash_protocol::new_thread::*;
 use ai_leash_protocol::remote::*;
-use ai_leash_protocol::rpc::{
-    feature_of, method, ErrorCode, ThreadTopicEvent, ThreadsGetParams, ThreadsGetResult, Topic,
+use ai_leash_protocol::rpc::*;
+use ai_leash_protocol::thread_actions::*;
+use ai_leash_protocol::transcript::{
+    AgentSwitch, AttachmentKind, Handoff, Plan, PlanApproval, PlanItemStatus, TranscriptEntry,
 };
+use ai_leash_protocol::usage_limits::*;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -45,6 +50,7 @@ fn every_message_is_in_the_fixtures() {
         HostMessage::Projects { .. } => "projects",
         HostMessage::Thread { .. } => "thread",
         HostMessage::ThreadRemoved { .. } => "thread_removed",
+        HostMessage::DoneThreads { .. } => "done_threads",
         HostMessage::Prompt { .. } => "prompt",
         HostMessage::PromptResolved { .. } => "prompt_resolved",
         HostMessage::TurnFinished { .. } => "turn_finished",
@@ -55,7 +61,7 @@ fn every_message_is_in_the_fixtures() {
     };
     let named: HashSet<String> = read(HOST).iter().map(|m| name(m).to_string()).collect();
     assert_eq!(golden::<HostMessage>(HOST), named);
-    assert_eq!(named.len(), 14);
+    assert_eq!(named.len(), 15);
 
     let name = |message: &ClientMessage| match message {
         ClientMessage::Hello(_) => "hello",
@@ -109,7 +115,16 @@ fn reads_older_builds() {
         for feature in ["projects", "thread_counts", "send_to_phones"] {
             assert!(agreed.has(feature), "{feature}");
         }
-        assert!(!agreed.has("threads") && !agreed.has("access"));
+        for feature in [
+            "threads",
+            "access",
+            "compose",
+            "new_thread",
+            "thread_actions",
+            "usage",
+        ] {
+            assert!(!agreed.has(feature), "{feature}");
+        }
     }
     let messages: Vec<HostMessage> = read(include_str!("../fixtures/older/host.json"));
     assert!(!messages.contains(&HostMessage::Unknown));
@@ -152,8 +167,18 @@ fn reads_newer_builds() {
         ..
     }, HostMessage::Response {
         error: Some(error), ..
-    }, HostMessage::Event { payload, .. }, HostMessage::Event { .. }, HostMessage::Unsubscribed { .. }] =
-        &messages[..]
+    }, HostMessage::Event { payload, .. }, HostMessage::Event { .. }, HostMessage::Unsubscribed { .. }, HostMessage::Response {
+        result: Some(history),
+        ..
+    }, HostMessage::Response {
+        result: Some(related),
+        ..
+    }, HostMessage::Event { payload: plan, .. }, HostMessage::Event {
+        payload: switch, ..
+    }, HostMessage::Response {
+        result: Some(options),
+        ..
+    }, HostMessage::Event { payload: mood, .. }] = &messages[..]
     else {
         panic!("{messages:?}");
     };
@@ -170,6 +195,45 @@ fn reads_newer_builds() {
     assert_eq!(error.code, ErrorCode::Unknown);
     let event: ThreadTopicEvent = serde_json::from_value(payload.clone()).unwrap();
     assert_eq!(event, ThreadTopicEvent::Unknown);
+
+    let history: ThreadsHistoryResult = serde_json::from_value(history.clone()).unwrap();
+    assert_eq!(history.before, Some(1));
+    let entries: Vec<_> = history.items.iter().map(|item| &item.entry).collect();
+    let [TranscriptEntry::Unknown, TranscriptEntry::User { message, .. }, TranscriptEntry::Tool { call, .. }, TranscriptEntry::Plan(unknown), TranscriptEntry::Plan(todo), TranscriptEntry::Plan(written), TranscriptEntry::AgentSwitch(switched)] =
+        &entries[..]
+    else {
+        panic!("{entries:?}");
+    };
+    assert_eq!(message.attachments[0].kind, AttachmentKind::Unknown);
+    assert_eq!(call.name, "dance");
+    assert_eq!(unknown.plan, Some(Plan::Unknown));
+    assert!(matches!(
+        &todo.plan,
+        Some(Plan::Items { items }) if items[0].status == PlanItemStatus::Unknown
+    ));
+    assert!(matches!(
+        &written.plan,
+        Some(Plan::Text {
+            approval: Some(PlanApproval::Unknown),
+            ..
+        })
+    ));
+    assert_eq!(switched.handoff, Some(Handoff::Unknown));
+    let related: ThreadsRelatedResult = serde_json::from_value(related.clone()).unwrap();
+    assert_eq!(related.sub_agents[0].state, SubAgentState::Unknown);
+    let event = |payload: &Value| serde_json::from_value(payload.clone()).unwrap();
+    assert!(matches!(event(plan), ThreadTopicEvent::Plan(p) if p.plan == Some(Plan::Unknown)));
+    assert!(matches!(
+        event(switch),
+        ThreadTopicEvent::AgentSwitch(AgentSwitch {
+            handoff: Some(Handoff::Unknown),
+            ..
+        })
+    ));
+    let options: ComposeOptionsResult = serde_json::from_value(options.clone()).unwrap();
+    assert_eq!(options.permission, Some(PermissionLevel::Unknown));
+    let event: ComposeTopicEvent = serde_json::from_value(mood.clone()).unwrap();
+    assert_eq!(event, ComposeTopicEvent::Unknown);
 }
 
 /// What the fixtures ask for and are told is what the methods and topics
@@ -180,40 +244,354 @@ fn requests_and_topics_have_the_shapes_they_say() {
         let read: T = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(&serde_json::to_value(read).unwrap(), json);
     }
-    let mut asked = 0;
+    type Check = fn(&Value);
+    /// What goes in and comes out of each method.
+    const METHODS: &[(&str, Check, Check)] = &[
+        (
+            method::THREADS_GET,
+            same::<ThreadsGetParams>,
+            same::<ThreadsGetResult>,
+        ),
+        (
+            method::THREADS_HISTORY,
+            same::<ThreadsHistoryParams>,
+            same::<ThreadsHistoryResult>,
+        ),
+        (
+            method::THREADS_STATUS,
+            same::<ThreadsStatusParams>,
+            same::<ThreadsStatusResult>,
+        ),
+        (
+            method::THREADS_RELATED,
+            same::<ThreadsRelatedParams>,
+            same::<ThreadsRelatedResult>,
+        ),
+        (
+            method::THREADS_DONE,
+            same::<ThreadsDoneParams>,
+            same::<ThreadsDoneResult>,
+        ),
+        (
+            method::COMPOSE_SEND,
+            same::<ComposeSendParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_STOP,
+            same::<ComposeThreadParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_RETRY,
+            same::<ComposeThreadParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_RUN_COMMAND,
+            same::<ComposeRunCommandParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_CLEAR,
+            same::<ComposeThreadParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_COMPACT,
+            same::<ComposeThreadParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_QUEUE,
+            same::<ComposeThreadParams>,
+            same::<ComposeQueueResult>,
+        ),
+        (
+            method::COMPOSE_QUEUE_EDIT,
+            same::<ComposeQueueEditParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_QUEUE_REMOVE,
+            same::<ComposeQueueItemParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_QUEUE_MOVE,
+            same::<ComposeQueueMoveParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_QUEUE_SEND_NOW,
+            same::<ComposeQueueItemParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_OPTIONS,
+            same::<ComposeOptionsParams>,
+            same::<ComposeOptionsResult>,
+        ),
+        (
+            method::COMPOSE_MODELS,
+            same::<ComposeThreadParams>,
+            same::<ComposeModelsResult>,
+        ),
+        (
+            method::COMPOSE_PICK,
+            same::<ComposePickParams>,
+            same::<ComposeOptionsResult>,
+        ),
+        (
+            method::COMPOSE_FILES,
+            same::<ComposeFilesParams>,
+            same::<ComposeFilesResult>,
+        ),
+        (
+            method::COMPOSE_THREADS,
+            same::<ComposeThreadParams>,
+            same::<ComposeThreadsResult>,
+        ),
+        (
+            method::COMPOSE_UPLOAD_START,
+            same::<ComposeUploadStartParams>,
+            same::<ComposeUploadStartResult>,
+        ),
+        (
+            method::COMPOSE_UPLOAD_PIECE,
+            same::<ComposeUploadPieceParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_UPLOAD_FINISH,
+            same::<ComposeUploadFinishParams>,
+            same::<ComposeUploadFinishResult>,
+        ),
+        (
+            method::COMPOSE_UPLOAD_DISCARD,
+            same::<ComposeUploadDiscardParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::NEW_THREAD_PROJECTS,
+            |params| assert_eq!(params, &json!({})),
+            same::<NewThreadProjectsResult>,
+        ),
+        (
+            method::NEW_THREAD_OPTIONS,
+            same::<NewThreadOptionsParams>,
+            same::<ComposeOptionsResult>,
+        ),
+        (
+            method::NEW_THREAD_MODELS,
+            |params| assert_eq!(params, &json!({})),
+            same::<ComposeModelsResult>,
+        ),
+        (
+            method::NEW_THREAD_CHECKOUTS,
+            same::<NewThreadProjectParams>,
+            same::<NewThreadCheckoutsResult>,
+        ),
+        (
+            method::NEW_THREAD_STARTS_WITH,
+            same::<NewThreadCheckoutParams>,
+            same::<NewThreadStartsWithResult>,
+        ),
+        (
+            method::NEW_THREAD_FILES,
+            same::<NewThreadFilesParams>,
+            same::<ComposeFilesResult>,
+        ),
+        (
+            method::NEW_THREAD_THREADS,
+            same::<NewThreadProjectParams>,
+            same::<ComposeThreadsResult>,
+        ),
+        (
+            method::NEW_THREAD_START,
+            same::<NewThreadStartParams>,
+            same::<NewThreadStartResult>,
+        ),
+        (
+            method::THREAD_ACTIONS_RENAME,
+            same::<ThreadRenameParams>,
+            same::<ThreadActionDone>,
+        ),
+        (
+            method::THREAD_ACTIONS_SET_DONE,
+            same::<ThreadSetDoneParams>,
+            same::<ThreadSetDoneResult>,
+        ),
+        (
+            method::THREAD_ACTIONS_DELETE,
+            same::<ThreadActionParams>,
+            same::<ThreadActionDone>,
+        ),
+        (
+            method::THREAD_ACTIONS_OPEN_SIDE_THREAD,
+            same::<OpenSideThreadParams>,
+            same::<OpenSideThreadResult>,
+        ),
+        (
+            method::THREAD_ACTIONS_DELETE_SUB_AGENT,
+            same::<ThreadActionParams>,
+            same::<ThreadActionDone>,
+        ),
+        (
+            method::USAGE_QUOTA,
+            |params| assert_eq!(params, &json!({})),
+            same::<UsageQuotaResult>,
+        ),
+        (
+            method::USAGE_RESUME_AT_RESET,
+            same::<UsageThreadParams>,
+            same::<UsageDone>,
+        ),
+        (
+            method::USAGE_RESUME_NOW,
+            same::<UsageThreadParams>,
+            same::<UsageDone>,
+        ),
+        (
+            method::USAGE_DISMISS_LIMIT,
+            same::<UsageThreadParams>,
+            same::<UsageDone>,
+        ),
+        (
+            method::USAGE_FORGET_LIMIT,
+            same::<UsageThreadParams>,
+            same::<UsageDone>,
+        ),
+    ];
+    // By the request's id, how its result reads.
+    let mut asked = HashMap::new();
+    let mut named = HashSet::new();
+    let mut topics = Vec::new();
     for message in read::<ClientMessage>(CLIENT) {
         match message {
             ClientMessage::Request(request) => {
-                assert_eq!(request.method, method::THREADS_GET);
                 assert!(FEATURES.contains(&feature_of(&request.method)));
-                same::<ThreadsGetParams>(&request.params);
-                asked += 1;
+                let method = METHODS.iter().find(|(name, ..)| *name == request.method);
+                let (name, params, result) = method.expect("a method in the list");
+                params(&request.params);
+                named.insert(*name);
+                asked.insert(request.id, result);
             }
             ClientMessage::Subscribe { topic } => {
                 let topic = Topic::parse(&topic).unwrap();
-                assert_eq!(topic, Topic::Thread("t1".into()));
                 assert!(FEATURES.contains(&topic.feature()));
+                topics.push(topic);
             }
             _ => {}
         }
     }
-    assert_eq!(asked, 1);
+    assert_eq!(named.len(), METHODS.len());
+    let t1 = || "t1".to_string();
+    assert_eq!(topics, [Topic::Thread(t1()), Topic::Compose(t1())]);
     for message in read::<HostMessage>(HOST) {
         match &message {
-            HostMessage::Response { result, error, .. } => {
+            HostMessage::Response { id, result, error } => {
                 assert!(result.is_some() != error.is_some());
-                result.iter().for_each(same::<ThreadsGetResult>);
+                if let Some(result) = result {
+                    asked.remove(id).expect("an answer to a request")(result);
+                }
             }
-            HostMessage::Event { payload, .. } => same::<ThreadTopicEvent>(payload),
+            HostMessage::Event { topic, payload } => match Topic::parse(topic).unwrap() {
+                Topic::Thread(_) => same::<ThreadTopicEvent>(payload),
+                Topic::Compose(_) => same::<ComposeTopicEvent>(payload),
+            },
             _ => continue,
         }
         // The phone's Kotlin tells these by how they begin, unread.
         let text = serde_json::to_string(&message).unwrap();
         assert!(text.starts_with(r#"{"type":""#), "{text}");
     }
-    for topic in ["", "thread", "thread:", "threads:t1"] {
+    assert!(asked.is_empty(), "each has its answer");
+    for topic in ["", "thread", "thread:", "threads:t1", "compose:"] {
         assert_eq!(Topic::parse(topic), None, "{topic}");
     }
+}
+
+/// Each kind there is, in a thread's history and among its events.
+#[test]
+fn a_transcript_is_whole_in_the_fixtures() {
+    // As in `every_message_is_in_the_fixtures`.
+    let name = |entry: &TranscriptEntry| match entry {
+        TranscriptEntry::User { .. } => "user",
+        TranscriptEntry::Reply { .. } => "reply",
+        TranscriptEntry::Thinking { .. } => "thinking",
+        TranscriptEntry::Tool { .. } => "tool",
+        TranscriptEntry::Note(_) => "note",
+        TranscriptEntry::Status { .. } => "status",
+        TranscriptEntry::Plan(_) => "plan",
+        TranscriptEntry::TurnStart { .. } => "turn_start",
+        TranscriptEntry::Compaction(_) => "compaction",
+        TranscriptEntry::AgentSwitch(_) => "agent_switch",
+        TranscriptEntry::Unknown => panic!("a fixture this build doesn't know"),
+    };
+    let named: HashSet<&str> = read::<HostMessage>(HOST)
+        .into_iter()
+        .filter_map(|message| match message {
+            HostMessage::Response { result, .. } => serde_json::from_value(result?).ok(),
+            _ => None,
+        })
+        .flat_map(|history: ThreadsHistoryResult| history.items)
+        .map(|item| name(&item.entry))
+        .collect();
+    assert_eq!(named.len(), 10);
+
+    let name = |event: &ThreadTopicEvent| match event {
+        ThreadTopicEvent::Thread { .. } => "thread",
+        ThreadTopicEvent::User(_) => "user",
+        ThreadTopicEvent::Text { .. } => "text",
+        ThreadTopicEvent::Thinking { .. } => "thinking",
+        ThreadTopicEvent::MessageBreak => "message_break",
+        ThreadTopicEvent::Status { .. } => "status",
+        ThreadTopicEvent::Attachment { .. } => "attachment",
+        ThreadTopicEvent::ToolCall { .. } => "tool_call",
+        ThreadTopicEvent::ToolUpdate { .. } => "tool_update",
+        ThreadTopicEvent::ToolOutput { .. } => "tool_output",
+        ThreadTopicEvent::ToolResult { .. } => "tool_result",
+        ThreadTopicEvent::SubAgentStart { .. } => "sub_agent_start",
+        ThreadTopicEvent::Note(_) => "note",
+        ThreadTopicEvent::Plan(_) => "plan",
+        ThreadTopicEvent::TurnStart => "turn_start",
+        ThreadTopicEvent::TurnReport { .. } => "turn_report",
+        ThreadTopicEvent::Compaction(_) => "compaction",
+        ThreadTopicEvent::AgentSwitch(_) => "agent_switch",
+        ThreadTopicEvent::Usage { .. } => "usage",
+        ThreadTopicEvent::RateLimit { .. } => "rate_limit",
+        ThreadTopicEvent::Done => "done",
+        ThreadTopicEvent::Error { .. } => "error",
+        ThreadTopicEvent::HistoryChanged => "history_changed",
+        ThreadTopicEvent::Unknown => panic!("a fixture this build doesn't know"),
+    };
+    let named: HashSet<&str> = read::<HostMessage>(HOST)
+        .into_iter()
+        .filter_map(|message| match message {
+            HostMessage::Event { topic, payload } if topic == "thread:t1" => {
+                Some(name(&serde_json::from_value(payload).unwrap()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(named.len(), 23);
+
+    let name = |event: &ComposeTopicEvent| match event {
+        ComposeTopicEvent::Queue { .. } => "queue",
+        ComposeTopicEvent::OptionsChanged => "options_changed",
+        ComposeTopicEvent::Unknown => panic!("a fixture this build doesn't know"),
+    };
+    let named: HashSet<&str> = read::<HostMessage>(HOST)
+        .into_iter()
+        .filter_map(|message| match message {
+            HostMessage::Event { topic, payload } if topic == "compose:t1" => {
+                Some(name(&serde_json::from_value(payload).unwrap()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(named.len(), 2);
 }
 
 #[test]
@@ -254,14 +632,16 @@ fn a_phone_gets_only_the_features_it_lists() {
     assert_eq!(with(FEATURES), all);
 
     let mut none = with(&[]);
-    // `projects` and `access`.
-    assert_eq!(none.len(), all.len() - 2);
+    // `projects`, `access` and `done_threads`.
+    assert_eq!(none.len(), all.len() - 3);
     // Such a phone can't have asked for anything.
     none.retain(|m| m["type"] != "response" && m["type"] != "event");
     let text = json!(none).to_string();
     for field in [
         "\"projects\":",
         "isBoard",
+        "isDone",
+        "\"done\":",
         "runningSubAgents",
         "waitingFor",
         "\"access\":",

@@ -1,12 +1,18 @@
+import type { QueueItem } from "@ai-leash/core/host";
 import type {
+  AgentModels,
   AnswerablePrompt,
+  ComposeOptions,
   RemoteProject,
   RemoteThread,
 } from "@ai-leash/core/remote";
+import type { QuotaSnapshot } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Decorator } from "@storybook/react-vite";
+import { fn } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import type { MobileComputer, MobileConnection } from "./computers";
+import type { ThreadActionsProps } from "./ThreadActions";
 
 const NOW = Date.UTC(2026, 0, 12, 15, 30);
 const NOW_SECONDS = NOW / 1000;
@@ -107,6 +113,23 @@ export const loose: RemoteThread = {
   updatedAt: NOW_SECONDS - 86_400,
 };
 
+// One more than the Done group shows at first, the latest first.
+export const done: RemoteThread[] = [
+  "Add a dark theme",
+  "Rename the cart",
+  "Resize old photos",
+  "Fix the footer links",
+  "Update the readme",
+  "Remove the old banner",
+].map((title, i) => ({
+  ...threads[0],
+  id: `done-${i}`,
+  title,
+  updatedAt: NOW_SECONDS - 100_000 * (i + 1),
+  lastReplyAt: NOW_SECONDS - 100_000 * (i + 1),
+  isDone: true,
+}));
+
 // The project thread, once somebody wrote in it.
 export const board: RemoteThread = {
   ...threads[0],
@@ -170,4 +193,112 @@ export const question: AnswerablePrompt = {
       required: ["place"],
     },
   },
+};
+
+export const options: ComposeOptions = {
+  agent: { id: "claude", name: "Claude Code" },
+  model: "opus",
+  modelName: "Opus",
+  effort: {
+    value: "high",
+    options: [
+      { value: "low", name: "Low" },
+      { value: "medium", name: "Medium" },
+      { value: "high", name: "High" },
+      { value: "max", name: "Max" },
+    ],
+  },
+  permission: "auto_review",
+  commands: [
+    { name: "review", description: "Review a pull request", hint: "number" },
+  ],
+};
+
+export const models: AgentModels[] = [
+  {
+    id: "claude",
+    name: "Claude Code",
+    models: [
+      { value: "opus", name: "Opus", description: "For the hardest work" },
+      { value: "sonnet", name: "Sonnet", description: "Quicker" },
+    ],
+  },
+  { id: "codex", name: "Codex", models: [] },
+  { id: "server", name: "My server", models: [], takesAnyModel: true },
+];
+
+const inHours = (hours: number) =>
+  new Date(NOW + hours * 3_600_000).toISOString();
+
+export const quotas: QuotaSnapshot[] = [
+  {
+    agentId: "claude",
+    agentLabel: "Claude Code",
+    receivedAt: NOW - 60_000,
+    pools: [
+      {
+        poolId: "plan",
+        label: "Plan",
+        meters: [
+          {
+            meterId: "session",
+            window: "PT5H",
+            usedPercent: 100,
+            status: "exceeded",
+            resetsAt: inHours(1),
+            primary: false,
+          },
+          {
+            meterId: "week",
+            window: "P7D",
+            usedPercent: 42,
+            resetsAt: inHours(72),
+            primary: false,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    agentId: "codex",
+    agentLabel: "Codex",
+    receivedAt: NOW - 3_600_000,
+    pools: [
+      {
+        poolId: "credits",
+        label: "Credits",
+        meters: [
+          {
+            meterId: "credits",
+            label: "Credits",
+            used: 12.4,
+            limit: 50,
+            unit: "USD",
+            primary: false,
+          },
+        ],
+      },
+    ],
+  },
+];
+
+export const queue: QueueItem[] = [
+  { id: 7, text: "Then run the tests", attachments: [], error: null },
+  { id: 8, text: "And open a PR", attachments: [], error: null },
+];
+
+/** All of them, for a phone that may read and write. */
+export const actions: ThreadActionsProps = {
+  isWorking: false,
+  losesWork: null,
+  error: null,
+  onRename: fn(),
+  onOpenSideThread: fn(),
+  onChangeAgent: fn(),
+  onClear: fn(),
+  onCompact: fn(),
+  onDoneChange: fn(),
+  onForgetLimit: fn(),
+  onConfirmFinish: fn(),
+  onDelete: fn(),
 };

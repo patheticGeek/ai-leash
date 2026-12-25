@@ -15,6 +15,7 @@ import {
   FileText,
   FileWarning,
   FolderOpen,
+  ImageIcon,
   Maximize2,
   X,
 } from "lucide-react";
@@ -164,7 +165,7 @@ function details(a: Attachment) {
   return (
     <VStack gap={0}>
       <Text>{a.name}</Text>
-      <Text maxLines={3}>{a.originalPath ?? "Pasted"}</Text>
+      {!a.isRemote && <Text maxLines={3}>{a.originalPath ?? "Pasted"}</Text>}
       <Text>{size}</Text>
       {warning && <Text>{warning}</Text>}
     </VStack>
@@ -214,7 +215,7 @@ function ImageChip({
   );
 }
 
-// A non-image file: its name and size; clicking offers to open it or show
+// A non-image file, or an image that isn't here to show: its name and size; clicking offers to open it or show
 // it in the file manager.
 function FileChip({
   attachment,
@@ -230,6 +231,8 @@ function FileChip({
   const warning = attachmentWarning(attachment);
   const icon = warning ? (
     <FileWarning size={12} />
+  ) : attachment.kind === "image" ? (
+    <ImageIcon size={12} />
   ) : attachment.kind === "text" ? (
     <FileText size={12} />
   ) : (
@@ -329,7 +332,8 @@ export default function AttachmentChips({
   // What follows the chips (a `PendingThumbnail`).
   children?: ReactNode;
 }) {
-  const imageAttachments = attachments.filter((a) => a.kind === "image");
+  const isShown = (a: Attachment) => a.kind === "image" && !a.isRemote;
+  const imageAttachments = attachments.filter(isShown);
   const [viewing, setViewing] = useState<number | null>(null);
   const chip = (a: Attachment, option?: ChipOptionProps) => {
     const common = {
@@ -337,7 +341,7 @@ export default function AttachmentChips({
       onRemove: onRemove && (() => onRemove(a.id)),
       option,
     };
-    return a.kind === "image" ? (
+    return isShown(a) ? (
       <ImageChip
         key={a.id}
         {...common}
@@ -371,7 +375,7 @@ export default function AttachmentChips({
 
   const actionsOf = (a: Attachment): RowAction[] => {
     const actions: RowAction[] = [];
-    if (a.kind === "image") {
+    if (isShown(a)) {
       actions.push({
         id: "view",
         label: "View",
@@ -410,10 +414,9 @@ export default function AttachmentChips({
     id: a.id,
     label: a.name,
     actions: actionsOf(a),
-    onActivate:
-      a.kind === "image"
-        ? () => setViewing(imageAttachments.indexOf(a))
-        : undefined,
+    onActivate: isShown(a)
+      ? () => setViewing(imageAttachments.indexOf(a))
+      : undefined,
     render: (option) => chip(a, option),
   }));
   return (

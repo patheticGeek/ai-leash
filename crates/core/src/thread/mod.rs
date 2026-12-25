@@ -179,6 +179,7 @@ fn clear_thread_blocking(ctx: &AppContext, thread_id: &str) {
     // The row itself stays (see `db::clear_thread`), but its sub-agents
     // and activity don't — let the nav panel refresh.
     emit_thread_changed(ctx, thread_id, "cleared");
+    crate::remote::on_history_replaced(&ctx.state, thread_id);
 }
 
 /// The native backend's "/compact" (`Backend::compact`). An ACP agent's
@@ -251,6 +252,7 @@ pub(crate) async fn compact(
         );
     }
     remember_in_memory(state, thread_id, history::compaction_context(&summary));
+    crate::remote::on_history_replaced(state, thread_id);
 
     Ok(summary)
 }

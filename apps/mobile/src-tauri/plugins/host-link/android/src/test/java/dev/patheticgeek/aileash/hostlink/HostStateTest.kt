@@ -50,6 +50,18 @@ class HostStateTest {
   }
 
   @Test
+  fun keepsHowManyThreadsAreDone() {
+    fun done() = plain(state.putInto(JSONObject()).get("done"))
+    state.apply(Fixtures.messages("host").first { it.type == "snapshot" })
+    assertEquals(mapOf("count" to 3, "taskCount" to 1, "version" to "5e1f0c2a9b7d4e63"), done())
+    state.apply(Fixtures.messages("host").first { it.type == "done_threads" })
+    assertEquals(mapOf("count" to 4, "taskCount" to 2, "version" to "0a4be71c55d2f908"), done())
+    // An older one doesn't say.
+    state.apply(Fixtures.messages("older/host").first { it.type == "snapshot" })
+    assertEquals(JSONObject.NULL, done())
+  }
+
+  @Test
   fun readsEverythingTodaysDesktopSays() {
     assertEquals(emptyList<String>(), play("host"))
     assertEquals(listOf("p1", "p2"), ids("projects"))

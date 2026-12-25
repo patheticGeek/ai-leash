@@ -52,7 +52,8 @@ import { transcriptToolRows } from "./useTranscriptKeys";
 
 export interface ThreadEntryProps {
   entry: PanelEntry;
-  /** Its index in `entries` (a stable key for its tool-call row). */
+  /** Its index in `entries`, less the older ones put before it since (a
+   * stable key for its tool-call row). */
   index: number;
   isLast: boolean;
   sending: boolean;

@@ -4,6 +4,7 @@ import {
   groupRunning,
   nodeIds,
   type RunningNode,
+  rateLimitText,
   runningSummary,
 } from "./runningItems.ts";
 import { dropNode, mergeLeaving, type PresentNode } from "./runningPresence.ts";
@@ -39,6 +40,12 @@ describe("runningSummary", () => {
       runningSummary({ subAgents: 0, commands: 0, limited: 0, limitReset: 2 }),
     ).toBe("2 sub-agents were rate limited");
   });
+});
+
+it("says when a sub-agent's limit resets, or did", () => {
+  expect(rateLimitText(null, 5)).toBe("Rate limited");
+  expect(rateLimitText(6000, 5000)).toMatch(/^Rate limited · resets \d/);
+  expect(rateLimitText(5000, 5000)).toMatch(/^Was rate limited · reset \d/);
 });
 
 const agent = (

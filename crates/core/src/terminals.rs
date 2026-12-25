@@ -238,14 +238,14 @@ fn program_line(cmd: &[std::ffi::OsString]) -> Option<String> {
     Some(line)
 }
 
-#[cfg(unix)]
-fn tilde(path: &str) -> String {
+/// `path` as people write it: the home folder is `~`.
+pub(crate) fn tilde(path: &str) -> String {
     match dirs::home_dir() {
         Some(home) => {
             let home = home.to_string_lossy();
             match path.strip_prefix(home.as_ref()) {
                 Some("") => "~".into(),
-                Some(rest) if rest.starts_with('/') => format!("~{rest}"),
+                Some(rest) if rest.starts_with(std::path::MAIN_SEPARATOR) => format!("~{rest}"),
                 _ => path.to_string(),
             }
         }

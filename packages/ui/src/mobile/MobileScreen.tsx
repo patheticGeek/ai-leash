@@ -1,5 +1,10 @@
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
+import {
+  Layout,
+  LayoutContent,
+  LayoutFooter,
+  LayoutHeader,
+} from "@astryxdesign/core/Layout";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { ArrowLeft } from "lucide-react";
@@ -15,6 +20,8 @@ export function MobileScreen({
   titleEnd,
   end,
   padding = 4,
+  isScrollable = true,
+  footer,
   children,
 }: {
   title: string;
@@ -27,6 +34,10 @@ export function MobileScreen({
   onBack?: () => void;
   end?: ReactNode;
   padding?: 0 | 4;
+  // Off for content that scrolls by itself.
+  isScrollable?: boolean;
+  // Stays under the content.
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -66,9 +77,21 @@ export function MobileScreen({
         </LayoutHeader>
       }
       content={
-        <LayoutContent padding={padding} role="main" aria-label={title}>
+        <LayoutContent
+          padding={padding}
+          isScrollable={isScrollable}
+          role="main"
+          aria-label={title}
+        >
           {children}
         </LayoutContent>
+      }
+      footer={
+        footer && (
+          <LayoutFooter hasDivider padding={2}>
+            {footer}
+          </LayoutFooter>
+        )
       }
     />
   );

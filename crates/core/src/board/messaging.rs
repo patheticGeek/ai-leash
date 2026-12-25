@@ -163,7 +163,7 @@ pub(super) fn project_name(db: &db::Db, root: &str) -> String {
 /// in this run: its checkout registered and its in-memory history loaded
 /// from disk — before anything new is written, or that would be loaded
 /// twice.
-fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
+pub(crate) fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
     let row = db::get_thread(&state.db, thread_id).ok_or("that thread no longer exists")?;
     state
         .thread_roots
@@ -274,14 +274,19 @@ fn preference_role(row: &ThreadSummary) -> &'static str {
     }
 }
 
-/// The backend `row`'s thread answers on when Rust starts its turn
-/// (nobody sent from its thread toolbar): its saved agent, model, effort and mode,
-/// else Settings > Thread's defaults for its kind of thread. Also the
-/// permission level it runs at if its row has none.
-pub(crate) fn row_backend(
-    state: &AppState,
-    row: &ThreadSummary,
-) -> Result<(Arc<dyn Backend>, PermissionLevel), String> {
+/// Who answers a thread, and how, when nobody sent from its thread toolbar:
+/// what its row has, else Settings > Thread's defaults for its kind of thread.
+pub(crate) struct RowSelection {
+    pub(crate) backend_id: String,
+    /// Empty: none is picked.
+    pub(crate) model: String,
+    pub(crate) effort: Option<String>,
+    pub(crate) agent_mode: Option<String>,
+    /// The level the user chose for it, or that threads like it start with.
+    pub(crate) level: PermissionLevel,
+}
+
+pub(crate) fn row_selection(state: &AppState, row: &ThreadSummary) -> RowSelection {
     let role = preference_role(row);
     let id = backend_id(state, row);
     let (configured_applies, configured_model, configured_effort, configured_mode, level_default) = {
@@ -310,8 +315,33 @@ pub(crate) fn row_backend(
         .agent_mode
         .clone()
         .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
-    let backend = registry::resolve(state, &id, &model, effort.as_deref(), agent_mode.as_deref())?;
-    Ok((backend, level_default))
+    let chosen = row.permission_mode.as_deref();
+    RowSelection {
+        backend_id: id,
+        model,
+        effort,
+        agent_mode,
+        level: chosen
+            .and_then(PermissionLevel::parse)
+            .unwrap_or(level_default),
+    }
+}
+
+/// The backend `row`'s thread answers on when Rust starts its turn
+/// (`row_selection`), and the permission level it runs at if its row has none.
+pub(crate) fn row_backend(
+    state: &AppState,
+    row: &ThreadSummary,
+) -> Result<(Arc<dyn Backend>, PermissionLevel), String> {
+    let picked = row_selection(state, row);
+    let backend = registry::resolve(
+        state,
+        &picked.backend_id,
+        &picked.model,
+        picked.effort.as_deref(),
+        picked.agent_mode.as_deref(),
+    )?;
+    Ok((backend, picked.level))
 }
 
 /// Sends `text` to `to` from `from` and has it answer — now, or once its

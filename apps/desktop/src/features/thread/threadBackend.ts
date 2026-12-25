@@ -5,6 +5,7 @@ import {
   type BackendCapabilities,
   type BackendKind,
 } from "../../data/backends";
+import { host } from "../../lib/hostApi";
 import { api } from "../../lib/tauriApi";
 
 // Whoever answers this thread, as one object: what it can do (`caps`)
@@ -58,6 +59,7 @@ export function createThreadBackend(
   const kind = config?.kind ?? "ollama";
   const caps = BACKEND_CAPABILITIES[kind];
   const id = config?.id ?? "";
+  const agent = { backendId: id, model, effort, agentMode };
   return {
     id,
     kind,
@@ -67,31 +69,25 @@ export function createThreadBackend(
       isUsable(config) &&
       modelOffered &&
       (caps.ownsAgentLoop || !!model),
-    send: (threadId, message, attachments) =>
-      api.sendPrompt(
+    send: (threadId, text, attached) =>
+      host.compose.send({
         threadId,
-        id,
-        model,
-        effort,
-        agentMode,
-        message,
-        attachments.map((a) => a.id),
-      ),
-    queue: (threadId, message, attachments) =>
-      api.queueMessage(
+        text,
+        attachments: attached.map((a) => a.id),
+        agent,
+      }),
+    queue: (threadId, text, attached) =>
+      host.compose.queue({
         threadId,
-        message,
-        attachments.map((a) => a.id),
-        id,
-        model,
-        effort,
-        agentMode,
-      ),
+        text,
+        attachments: attached.map((a) => a.id),
+        agent,
+      }),
     retry: caps.retry
-      ? (threadId) => api.retryLast(threadId, id, model, effort)
+      ? (threadId) => host.compose.retry(threadId, agent)
       : unsupported("retry"),
     compact: caps.compaction
-      ? (threadId) => api.compactThread(threadId, id, model)
+      ? async (threadId) => (await host.compose.compact(threadId, agent)) ?? ""
       : unsupported("/compact"),
     warm: caps.warmup
       ? (threadId) => api.warmThread(threadId, id)

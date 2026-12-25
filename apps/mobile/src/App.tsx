@@ -1,31 +1,48 @@
 import {
   type AnswerablePrompt,
   isAnswerable,
-  promptThreadId,
   waitingCount,
 } from "@ai-leash/core/remote";
 import {
   ConnectScreen,
   type MobileComputer,
-  type MobileConnection,
   MobileSettingsScreen,
   PairingScreen,
   TakeoverAccessDialog,
   TakeoverScreen,
+  type ThreadActionSheet,
   ThreadsScreen,
   UpdateReminderDialog,
   UpdateRequiredScreen,
+  VISIBLE_DONE,
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { whyNot } from "./access";
+import { connectAgain, connectionOf, useSendAnswer } from "./connection";
+import { forgetDrafts } from "./drafts";
+import type { ThreadHost, ThreadHosts } from "./host/threadHosts";
 import type {
   ComputerLink,
   DemoEvent,
   HostLink,
   LinkState,
 } from "./link/hostLink";
+import { NewThread } from "./NewThread";
+import { prepareNewThread } from "./newThreadSettings";
+import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
-import { goBack, openScreen, replaceScreen, useScreen } from "./useScreen";
+import { useDoneThreads } from "./useDoneThreads";
+import {
+  closeThreadActions,
+  goBack,
+  openScreen,
+  replaceScreen,
+  type ThreadMenuRef,
+  useScreen,
+  useSheet,
+} from "./useScreen";
+import { useThreadActions } from "./useThreadActions";
 import { useThreadsView } from "./useThreadsView";
 
 /** Time to lock the phone or open another app before the demo acts. */
@@ -35,6 +52,7 @@ type AppUpdate = ReturnType<typeof useAppUpdate>;
 
 export function App({
   link,
+  hosts,
   role,
   version,
   commit,
@@ -42,6 +60,8 @@ export function App({
   isDevBuild,
 }: {
   link: HostLink;
+  // The threads of `link`'s computers.
+  hosts: ThreadHosts;
   // Which activity this page is in.
   role: "main" | "takeover";
   // The app's own.
@@ -82,6 +102,7 @@ export function App({
     <>
       <Main
         link={link}
+        hosts={hosts}
         state={state}
         screen={screen}
         version={version}
@@ -119,10 +140,14 @@ interface UpdateProps {
 
 function Main({
   link,
+  hosts,
   state,
   screen,
   ...updateProps
-}: ScreenProps & { screen: ReturnType<typeof useScreen> } & UpdateProps) {
+}: ScreenProps & {
+  hosts: ThreadHosts;
+  screen: ReturnType<typeof useScreen>;
+} & UpdateProps) {
   const current = state.computers.find((c) => c.id === state.currentId);
   if (!current || screen === "connect") {
     return (
@@ -138,12 +163,41 @@ function Main({
       <Settings link={link} state={state} current={current} {...updateProps} />
     );
   }
+  if (screen !== null && typeof screen === "object" && "newThread" in screen) {
+    return (
+      <NewThread
+        key={current.id}
+        link={link}
+        host={hosts.of(current.id)}
+        current={current}
+        screen={screen}
+      />
+    );
+  }
+  const menu =
+    screen !== null && typeof screen === "object" && "menuOf" in screen
+      ? screen
+      : null;
+  if (screen !== null && typeof screen === "object" && !("menuOf" in screen)) {
+    return (
+      <Thread
+        key={`${current.id} ${screen.threadId}`}
+        link={link}
+        host={hosts.of(current.id)}
+        current={current}
+        screen={screen}
+      />
+    );
+  }
   return (
     <Threads
       link={link}
+      host={hosts.of(current.id)}
       state={state}
       current={current}
+      menu={menu}
       isComputersOpen={screen === "computers"}
+      isSearchOpen={screen === "search"}
       update={updateProps.update}
       isDevBuild={updateProps.isDevBuild}
     />
@@ -153,24 +207,6 @@ function Main({
 interface ScreenProps {
   link: HostLink;
   state: LinkState;
-}
-
-const PHASE = {
-  off: "offline",
-  connecting: "connecting",
-  pairing: "pairing",
-  connected: "connected",
-  retrying: "retrying",
-  refused: "offline",
-} as const;
-
-function connectionOf(computer: ComputerLink): MobileConnection {
-  return {
-    phase: PHASE[computer.phase],
-    hostName: computer.name,
-    detail: computer.detail ?? undefined,
-    outdated: computer.outdated ?? undefined,
-  };
 }
 
 const computerOf = (computer: ComputerLink): MobileComputer => ({
@@ -291,36 +327,87 @@ function Connect({
   );
 }
 
-/** Why tapping a thread shows nothing. */
-function whyNotOpened(
-  { threads }: ComputerLink,
-  id: string,
-  hasPrompt: boolean,
-): string {
-  const waitingFor = threads.find((t) => t.id === id)?.waitingFor;
-  if (hasPrompt || waitingFor === "unknown") {
-    return "Answer this on your computer. This app is too old to show it.";
-  }
-  return waitingFor
-    ? "Answer this on your computer. Its settings keep questions and permission requests off phones."
-    : "Threads can't be read on the phone yet.";
+/** Whether the agent of the thread that was asked about last can sum it up, once
+ * the computer has said. */
+function useCanCompact({ picks }: ThreadHost, threadId: string | null) {
+  const [compactable, setCompactable] = useState<string | null>(null);
+  useEffect(() => {
+    if (!threadId) return;
+    let isStale = false;
+    picks.load(threadId, false).then(
+      ({ canCompact }) => {
+        if (!isStale) setCompactable(canCompact ? threadId : null);
+      },
+      // It's not offered then.
+      () => {},
+    );
+    return () => {
+      isStale = true;
+    };
+  }, [picks, threadId]);
+  return compactable;
 }
 
 function Threads({
   link,
+  host,
   state,
   current,
+  menu,
   isComputersOpen,
+  isSearchOpen,
   update,
   isDevBuild,
 }: ScreenProps & {
+  host: ThreadHost;
   current: ComputerLink;
+  menu: ThreadMenuRef | null;
   isComputersOpen: boolean;
+  isSearchOpen: boolean;
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
   const showToast = useToast();
   const listView = useThreadsView();
+  const isConnected = current.phase === "connected";
+  // It's still to be seen while its menu slides away.
+  const [menuOf, setMenuOf] = useState(menu?.menuOf ?? null);
+  if (menu && menu.menuOf !== menuOf) setMenuOf(menu.menuOf);
+  const [query, setQuery] = useState("");
+  const { done, prompts, projects, threads } = current;
+  const withoutTasks = listView.view.taskThreads === "hide";
+  const donePages = useDoneThreads(host, current, {
+    isOn: listView.isDoneOpen,
+    first: VISIBLE_DONE,
+    withoutTasks,
+  });
+  const isSearching = isSearchOpen && query.trim() !== "";
+  const found = useDoneThreads(host, current, { isOn: isSearching, query });
+  const menuThread =
+    [...threads, ...donePages.threads].find((t) => t.id === menuOf) ?? null;
+  const canWrite =
+    current.features !== null && whyNot(current, "compose", "write") === null;
+  const actions = useThreadActions({
+    host,
+    current,
+    thread: menuThread && { kind: "thread", thread: menuThread },
+    sheet: menu?.sheet ?? null,
+    canCompact:
+      useCanCompact(host, menu && canWrite ? menu.menuOf : null) === menuOf,
+  });
+  const onMenuSheetChange = useSheet(
+    menu?.sheet ?? null,
+    (sheet: ThreadActionSheet) => {
+      if (menu) replaceScreen({ ...menu, sheet });
+    },
+  );
+
+  // It was finished or deleted meanwhile.
+  const goneId = menu && !menuThread ? menu.menuOf : null;
+  useEffect(() => {
+    if (goneId) closeThreadActions(goneId);
+  }, [goneId]);
+
   return (
     <ThreadsScreen
       {...listView}
@@ -336,22 +423,52 @@ function Threads({
         goBack();
       }}
       onAddComputer={() => replaceScreen("connect")}
-      projects={current.projects}
-      threads={current.threads}
-      prompts={current.prompts}
+      projects={projects}
+      threads={threads}
+      prompts={prompts}
+      done={{
+        ...donePages,
+        count: done ? done.count - (withoutTasks ? done.taskCount : 0) : 0,
+        onLoadMore: donePages.loadMore,
+      }}
+      search={{
+        query,
+        onQueryChange: setQuery,
+        done: isSearching ? found.threads : [],
+        isLoading: found.isLoading,
+        note:
+          isSearching && done?.count && (found.error || !isConnected)
+            ? "Done threads couldn't be searched."
+            : undefined,
+      }}
       onOpenBoard={() =>
         showToast({ body: "Boards can't be opened on the phone yet." })
       }
-      onOpenThread={(id) => {
-        const prompts = current.prompts.filter((p) => promptThreadId(p) === id);
-        if (prompts.some(isAnswerable)) link.openTakeover();
-        else showToast({ body: whyNotOpened(current, id, prompts.length > 0) });
+      onOpenThread={(threadId) =>
+        openScreen({ threadId, parentId: null, sheet: null })
+      }
+      onOpenThreadMenu={(id) => openScreen({ menuOf: id, sheet: "menu" })}
+      menuThread={menuThread}
+      menuSheet={menu?.sheet ?? null}
+      onMenuSheetChange={onMenuSheetChange}
+      actions={actions}
+      onNewThread={(projectId) => {
+        prepareNewThread(current.id, projectId);
+        openScreen({ newThread: { sheet: null } });
       }}
+      isSearchOpen={isSearchOpen}
+      onSearchOpenChange={(isOpen) => {
+        if (isOpen) {
+          setQuery("");
+          openScreen("search");
+        } else if (isSearchOpen) goBack();
+      }}
+      onOpenFound={(threadId) =>
+        replaceScreen({ threadId, parentId: null, sheet: null })
+      }
       onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}
-      onConnect={() =>
-        current.isDemo ? link.connectDemo() : link.connect(current.address)
-      }
+      onConnect={() => connectAgain(link, current)}
       update={
         update.notice?.level === "banner" || update.notice?.level === "reminder"
           ? update.notice
@@ -384,6 +501,7 @@ function Settings({
         // Without a computer there are no settings to come back to.
         if (state.computers.length === 1) goBack();
         link.removeComputer(id);
+        forgetDrafts(id);
       }}
       access={state.access}
       onAllow={link.openSystemSetting}
@@ -432,7 +550,6 @@ function waitingPrompts({
 }
 
 function Takeover({ link, state }: ScreenProps) {
-  const showToast = useToast();
   const queue = waitingPrompts(state);
   // Another computer's prompt can come first in the queue at any time, but
   // never takes the place of the one under the user's finger.
@@ -449,15 +566,10 @@ function Takeover({ link, state }: ScreenProps) {
     if (isDone) link.closeTakeover();
   }, [isDone, link]);
 
+  const send = useSendAnswer(link, shown?.computer ?? null);
+
   if (!shown) return null;
   const { computer } = shown;
-  const send = (message: Parameters<HostLink["send"]>[1]) =>
-    link.send(computer.id, message).catch(() => {
-      showToast({
-        type: "error",
-        body: `Not connected to ${computer.name}, so your answer wasn't sent.`,
-      });
-    });
 
   return (
     <TakeoverScreen

@@ -4,7 +4,7 @@ import {
   type RemotePrompt,
   type RemoteThread,
 } from "@ai-leash/core/remote";
-import { taskLabel, threadTitle } from "@ai-leash/core/text";
+import { fuzzyFilter, taskLabel, threadTitle } from "@ai-leash/core/text";
 import {
   type NavLayout,
   type NavTaskThreads,
@@ -76,9 +76,11 @@ export interface ThreadRow {
   title: string;
   status: ThreadStatus;
   projectName: string;
+  taskNumber: number | null;
   /** What `status` says of its work, for the nav panel's own timer. */
   activity: ThreadActivity;
   lastReplyAt: number | null;
+  isDone: boolean;
   /** How many run under it. */
   subAgents: number;
   terminals: number;
@@ -105,8 +107,10 @@ function threadRow(
     title: thread.isBoard ? "Board" : threadTitle(thread),
     status: waitingFor ?? (threadWork(activity) ? "running" : thread.state),
     projectName: thread.projectName ?? "No project",
+    taskNumber: thread.taskNumber,
     activity,
     lastReplyAt: thread.lastReplyAt,
+    isDone: thread.isDone === true,
     subAgents: runningSubAgents,
     terminals: runningTerminals,
   };
@@ -133,29 +137,44 @@ export interface ThreadLists {
   projects: ProjectRow[];
   /** Behind "More projects". */
   moreProjects: ProjectRow[];
+  /** The Done group's, of every project: as many as were loaded. */
+  done: ThreadRow[];
 }
+
+/** Those with every word of `query` in their title, task or project, the best
+ * match first; all of them without one. */
+export const findThreads = (threads: readonly ThreadRow[], query: string) =>
+  fuzzyFilter(query, threads, ({ title, projectName, taskNumber }) => [
+    title,
+    projectName,
+    ...(taskNumber === null ? [] : [taskLabel(taskNumber)]),
+  ]);
 
 /** The nav panel's lists, by its own rules. */
 export function threadLists(
   {
     projects,
-    threads,
+    threads: listed,
     prompts,
+    doneThreads = [],
   }: {
     projects: readonly RemoteProject[];
     threads: readonly RemoteThread[];
     prompts: readonly RemotePrompt[];
+    /** Loaded apart. The list has those that run, and what it says is newer. */
+    doneThreads?: readonly RemoteThread[];
   },
   { layout, taskThreads }: ThreadsView,
 ): ThreadLists {
+  const known = new Set(listed.map((t) => t.id));
+  const threads = [...listed, ...doneThreads.filter((t) => !known.has(t.id))];
   const asked = new Map(prompts.map((p) => [promptThreadId(p), p.kind]));
   const lists = navLists(
     threads.map((thread) => ({
       projectRoot: thread.projectId,
       role: thread.isBoard ? "project" : null,
       taskId: thread.taskNumber === null ? null : `${thread.taskNumber}`,
-      // Of those, the phone hears only while they run or wait.
-      done: false,
+      done: thread.isDone === true,
       updatedAt: thread.updatedAt,
       row: threadRow(thread, asked.get(thread.id) ?? thread.waitingFor),
     })),
@@ -178,5 +197,6 @@ export function threadLists(
     ),
     projects: split.visible.map(projectRow),
     moreProjects: split.more.map(projectRow),
+    done: lists.doneThreads.map((t) => t.row),
   };
 }

@@ -4,7 +4,20 @@
 export type { ParsedAddress } from "./address.ts";
 export { parseHostAddress } from "./address.ts";
 export type {
+  AgentModels,
+  Choice,
+  Choices,
+  ComposeMethods,
+  ComposeOptions,
+  ComposePick,
+  ComposeTopicEvent,
+  MentionedThread,
+  PermissionChoice,
+  RemoteQueuedMessage,
+} from "./compose.ts";
+export type {
   ClientMessage,
+  DoneThreads,
   HostMessage,
   Offer,
   RemoteAccess,
@@ -13,14 +26,30 @@ export type {
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
-export { readRemoteState } from "./read.ts";
 export type {
+  NewThreadMethods,
+  NewThreadProject,
+  NewWorktree,
+  RemoteWorktree,
+} from "./newThread.ts";
+export { readRemoteState } from "./read.ts";
+export {
+  readAttachments,
+  readQueue,
+  readRateLimit,
+  readThreadEvent,
+  readTranscript,
+  readUsage,
+} from "./readTranscript.ts";
+export type {
+  DoneBefore,
   RemoteMethod,
   RemoteMethods,
+  RemoteSideThread,
+  RemoteSubAgent,
   RemoteTopic,
   RpcError,
   RpcErrorCode,
-  ThreadTopicEvent,
   TopicEvent,
 } from "./rpc.ts";
 export {
@@ -38,3 +67,14 @@ export {
   promptThreadId,
   waitingCount,
 } from "./state.ts";
+export type {
+  FinishConfirmation,
+  ThreadActionsMethods,
+} from "./threadActions.ts";
+export type {
+  RemoteAttachment,
+  ThreadTopicEvent,
+  TranscriptItem,
+} from "./transcript.ts";
+export type { AgentQuota, UsageMethods } from "./usageLimits.ts";
+export { readQuota } from "./usageLimits.ts";

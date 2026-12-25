@@ -15,7 +15,8 @@ const { host } = await import("./hostApi");
 
 beforeEach(() => {
   handlers.clear();
-  invoke.mockClear();
+  invoke.mockReset();
+  invoke.mockResolvedValue(null);
 });
 
 it("reads threads with the backend's commands", async () => {
@@ -60,4 +61,191 @@ it("listens only to the types asked for", async () => {
     "thread://a/chunk",
     "thread://a/tool_call",
   ]);
+});
+
+it("starts over when a phone cleared or compacted the thread", async () => {
+  const onReplaced = vi.fn();
+  const types = ["done"] as const;
+  const listener = { types, onEvent: vi.fn(), onReplaced };
+  await host.threads.subscribe("a", listener).ready;
+  handlers.get("thread://a/replaced")?.({ payload: null });
+  expect(onReplaced).toHaveBeenCalledTimes(1);
+});
+
+const agent = {
+  backendId: "claude",
+  model: "opus",
+  effort: "high",
+  agentMode: null,
+};
+
+it("writes in threads with the backend's commands", async () => {
+  const { compose } = host;
+  const message = { threadId: "a", text: "Hi", attachments: ["f"], agent };
+  const item = { threadId: "a", id: 7 };
+  await compose.send(message);
+  await compose.queue(message);
+  await compose.stop("a");
+  await compose.retry("a", agent);
+  await compose.runCommand("a", "git status");
+  await compose.clear("a");
+  await compose.compact("a", agent);
+  await compose.listQueue("a");
+  await compose.editQueued(item, "Hello");
+  await compose.removeQueued(item);
+  await compose.moveQueued(item, 0);
+  await compose.sendQueuedNow(item);
+  await compose.searchFiles("log", { threadId: "a", checkoutPath: "/code" });
+  await compose.listMentionThreads("a");
+  await compose.discardAttachment("f");
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "send_prompt",
+    "queue_message",
+    "cancel_prompt",
+    "retry_last",
+    "run_shell_command",
+    "clear_thread",
+    "compact_thread",
+    "list_queued_messages",
+    "edit_queued_message",
+    "remove_queued_message",
+    "move_queued_message",
+    "send_queued_message_now",
+    "search_mentions",
+    "list_mention_threads",
+    "discard_attachment",
+  ]);
+  expect(invoke.mock.calls[0][1]).toMatchObject({
+    threadId: "a",
+    backendId: "claude",
+    model: "opus",
+    effort: "high",
+    attachments: ["f"],
+  });
+  await expect(compose.send({ ...message, agent: null })).rejects.toThrow(
+    "Pick an agent first.",
+  );
+});
+
+it("starts a thread where it's to work, then sends its message", async () => {
+  const thread = {
+    threadId: "a",
+    projectRoot: "/code",
+    worktreePath: null,
+    newWorktree: { branch: "fix", base: "main" },
+    picks: { agent: "claude", permission: "auto_review" as const },
+    text: "Hi",
+    attachments: [],
+  };
+  invoke.mockImplementation(async (command) =>
+    command === "create_git_worktree" ? ("/code.worktrees/fix" as never) : null,
+  );
+  await host.newThread.start(thread);
+  await host.newThread.start({
+    ...thread,
+    newWorktree: undefined,
+    command: "git status",
+  });
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "create_git_worktree",
+    "set_thread_backend",
+    "set_permission_mode",
+    "set_thread_root",
+    "send_prompt",
+    "set_thread_backend",
+    "set_permission_mode",
+    "set_thread_root",
+    "run_shell_command",
+  ]);
+  expect(invoke.mock.calls[2][1]).toMatchObject({ level: "auto-review" });
+  expect(invoke.mock.calls[3][1]).toMatchObject({ cwd: "/code.worktrees/fix" });
+  expect(invoke.mock.calls[7][1]).toMatchObject({ cwd: "/code" });
+  const starting = host.newThread.start({ ...thread, picks: {} });
+  await expect(starting).rejects.toThrow("Pick an agent first.");
+});
+
+it("says where a new thread can work", async () => {
+  const answers: Record<string, unknown> = {
+    git_status: { files: [{}, {}] },
+    list_git_worktrees: [
+      { path: "/code", branch: "main", isPrimary: true },
+      { path: "/code.worktrees/fix", branch: "fix", isPrimary: false },
+    ],
+    list_git_branches: [{ name: "main", isCurrent: true }],
+  };
+  invoke.mockImplementation(async (command) => answers[command] as never);
+  expect(await host.newThread.listCheckouts("/code")).toMatchObject({
+    branch: "main",
+    changedFiles: 2,
+    worktrees: [{ path: "/code.worktrees/fix" }],
+    branches: ["main"],
+  });
+  answers.git_status = null;
+  expect(await host.newThread.listCheckouts("/code")).toBeNull();
+});
+
+it("does things to threads with the backend's commands", async () => {
+  const { threadActions } = host;
+  await threadActions.rename("a", "Mine");
+  await threadActions.delete("a");
+  await threadActions.openSideThread("a", "b");
+  await threadActions.deleteSubAgent("c");
+  expect(invoke.mock.calls).toEqual([
+    ["set_thread_title", { threadId: "a", title: "Mine" }],
+    ["delete_thread", { threadId: "a" }],
+    ["open_side_thread", { mainThreadId: "a", sideThreadId: "b" }],
+    ["delete_sub_agent", { subThreadId: "c" }],
+  ]);
+
+  const task = { id: "k", number: 12 };
+  const changes = { uncommitted: ["?? a"], unmergedCommits: [] };
+  const asks = { outcome: "needsConfirmation", task, changes };
+  invoke.mockResolvedValueOnce(asks as never);
+  expect(await threadActions.setDone("a", true)).toEqual({ task, changes });
+  invoke.mockResolvedValueOnce({ outcome: "done", task: null } as never);
+  expect(await threadActions.setDone("a", true, "k")).toBeNull();
+  expect(invoke).toHaveBeenLastCalledWith("set_thread_done", {
+    threadId: "a",
+    done: true,
+    confirmedTaskId: "k",
+  });
+});
+
+it("deals with usage limits with the backend's commands", async () => {
+  const { usage } = host;
+  await usage.listQuotas();
+  await usage.resumeAtReset("a");
+  await usage.resumeNow("a");
+  await usage.dismissLimit("a");
+  await usage.forgetLimit("c");
+  expect(invoke.mock.calls).toEqual([
+    ["get_quota_snapshots"],
+    ["arm_rate_limit_resume", { threadId: "a" }],
+    ["resume_rate_limit_now", { threadId: "a" }],
+    ["dismiss_rate_limit_resume", { threadId: "a" }],
+    ["clear_rate_limit", { threadId: "c" }],
+  ]);
+});
+
+it("stages a file's bytes under its name", async () => {
+  const bytes = new Uint8Array([1, 2]);
+  await host.compose.attach({
+    name: "a b.png",
+    size: 2,
+    read: async () => bytes,
+  });
+  expect(invoke).toHaveBeenCalledWith("stage_attachment_bytes", bytes, {
+    headers: { "x-attachment-name": "a%20b.png" },
+  });
+});
+
+it("hears only its own thread's queue", async () => {
+  const onQueue = vi.fn();
+  await host.compose.subscribeQueue("a", onQueue).ready;
+  const say = (threadId: string) =>
+    handlers.get("thread://queue")?.({ payload: { threadId, messages: [] } });
+  say("b");
+  expect(onQueue).not.toHaveBeenCalled();
+  say("a");
+  expect(onQueue).toHaveBeenCalledWith([]);
 });

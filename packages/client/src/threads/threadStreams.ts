@@ -1,4 +1,8 @@
-import type { HostApi, HostSubscription } from "@ai-leash/core/host";
+import type {
+  HistoryPage,
+  HostApi,
+  HostSubscription,
+} from "@ai-leash/core/host";
 import {
   addSubAgentThread,
   applyEntriesEvent,
@@ -7,11 +11,13 @@ import {
   EMPTY_THREAD_STATE,
   type EntriesUpdate,
   type Entry,
+  type HeardEvent,
   isSubAgentEvent,
   messagesToEntries,
   NO_PLANS,
   type PanelEntry,
   plansFromMessages,
+  replayEvents,
   SUB_AGENT_EVENT_TYPES,
   type SubAgentStartPayload,
   subAgentPromptEntry,
@@ -55,12 +61,24 @@ export interface ThreadStreamState extends ThreadState {
   // Why the saved transcript couldn't be read, if it couldn't; the
   // transcript shows it with a Try again (`reloadHistory`).
   historyError: string | null;
+  // Of a host that gives a page at a time: whether there are messages before
+  // those in `entries` (`loadOlder`), and how reading them goes.
+  hasOlder: boolean;
+  isLoadingOlder: boolean;
+  olderError: string | null;
+  // How many entries `loadOlder` has put before the first ones. An entry's
+  // index less this stays the same, whatever goes in above it.
+  olderCount: number;
 }
 
 const EMPTY_STATE: ThreadStreamState = {
   ...EMPTY_THREAD_STATE,
   historyLoaded: false,
   historyError: null,
+  hasOlder: false,
+  isLoadingOlder: false,
+  olderError: null,
+  olderCount: 0,
 };
 
 // What a thread with no id yet (a still-unsent new thread) reads.
@@ -89,9 +107,11 @@ export interface ThreadStreamsOptions {
     forget: (threadId: string) => void;
   };
   // What to do with a saved transcript that comes after the first live
-  // events. Off: they stay alone on screen, and it's dropped. On: it goes
-  // above them, and the turn's end reads it all again, as the last message
-  // can be in both. For a host over the network, where the read is slow.
+  // events. Off: they stay alone on screen, and it's dropped. On: it's read
+  // once events come, those that came while it was read are played on it
+  // (`replayEvents`), and each turn's end reads it again, as it's only then
+  // certain to be whole. For a host over the network, where the read is slow
+  // and events can get lost.
   keepsLateHistory?: boolean;
 }
 
@@ -104,6 +124,11 @@ interface ThreadStream {
   newThread: boolean;
   // Its listeners and loads, once started (`retain` with `start`).
   stop: (() => void) | null;
+  // What `entries` had when it was last read, and the page before it.
+  messages: PersistedMessage[];
+  before: number | undefined;
+  // For each read under way, the events since it began.
+  reads: Set<HeardEvent[]>;
   // Bumped per (re)load of the saved transcript, so a stale one is ignored.
   loadAttempt: number;
   // The same for `resync`.
@@ -168,6 +193,9 @@ export function createThreadStreams(
       refs: 0,
       newThread,
       stop: null,
+      messages: [],
+      before: undefined,
+      reads: new Set(),
       loadAttempt: 0,
       resyncAttempt: 0,
       resyncOnDone: false,
@@ -207,34 +235,66 @@ export function createThreadStreams(
     );
   }
 
-  function loadHistory(stream: ThreadStream) {
+  // Events from here on are kept for the read that's about to begin.
+  function beginRead(stream: ThreadStream): HeardEvent[] {
+    const heard: HeardEvent[] = [];
+    if (keepsLateHistory) stream.reads.add(heard);
+    return heard;
+  }
+
+  // What's on screen once `page` was read: with the older pages there were, if
+  // it still joins on to them, and the events since the read began.
+  function withPage(
+    stream: ThreadStream,
+    page: HistoryPage,
+    heard: readonly HeardEvent[],
+  ): Pick<ThreadStreamState, "entries" | "plans" | "hasOlder" | "olderCount"> {
+    const first = page.messages[0]?.id;
+    const joins =
+      page.before !== undefined &&
+      first !== undefined &&
+      stream.messages.some((m) => m.id >= first);
+    const older = joins ? stream.messages.filter((m) => m.id < first) : [];
+    stream.messages = [...older, ...page.messages];
+    if (older.length === 0) stream.before = page.before;
+    const saved = fromHistory(stream.messages);
+    return {
+      plans: saved.plans,
+      entries: replayEvents(saved.entries, heard),
+      hasOlder: stream.before !== undefined,
+      olderCount:
+        joins || stream.before === undefined ? stream.state.olderCount : 0,
+    };
+  }
+
+  function loadHistory(stream: ThreadStream, heard = beginRead(stream)) {
     const attempt = ++stream.loadAttempt;
     patch(stream, { historyLoaded: false, historyError: null });
     host.threads
       .loadHistory(stream.id)
-      .then((messages) => {
+      .then((page) => {
         if (stream.loadAttempt !== attempt) return;
-        const loaded = fromHistory(messages);
-        if (loaded.entries.length > 0) {
-          if (keepsLateHistory) stream.batch.flush();
-          // Doesn't clobber a live event that already arrived while this load
-          // was in flight.
-          if (stream.state.entries.length === 0) {
-            setEntries(stream.id, loaded.entries);
-          } else if (keepsLateHistory) {
-            stream.resyncOnDone = true;
-            setEntries(stream.id, (live) => [...loaded.entries, ...live]);
-          }
+        if (keepsLateHistory) {
+          stream.batch.flush();
+          patch(stream, withPage(stream, page, heard));
+          return;
+        }
+        const loaded = fromHistory(page.messages);
+        // Doesn't clobber a live event that already arrived while this load
+        // was in flight.
+        if (loaded.entries.length > 0 && stream.state.entries.length === 0) {
+          setEntries(stream.id, loaded.entries);
         }
         if (stream.state.plans === NO_PLANS)
           patch(stream, { plans: loaded.plans });
       })
       .catch((e: unknown) => {
         if (stream.loadAttempt === attempt) {
-          patch(stream, { historyError: String(e) });
+          patch(stream, { historyError: errorText(e) });
         }
       })
       .finally(() => {
+        stream.reads.delete(heard);
         if (stream.loadAttempt === attempt)
           patch(stream, { historyLoaded: true });
       });
@@ -244,22 +304,48 @@ export function createThreadStreams(
   // something.
   function resync(stream: ThreadStream) {
     const attempt = ++stream.resyncAttempt;
+    const heard = beginRead(stream);
     host.threads
       .loadHistory(stream.id)
-      .then((messages) => {
+      .then((page) => {
         if (!stream.stop || stream.resyncAttempt !== attempt) return;
-        const saved = fromHistory(messages);
-        if (saved.entries.length === 0) return;
+        if (page.messages.length === 0) return;
         // Newer than a first load still under way, or in place of one that
         // failed.
         if (!stream.state.historyLoaded || stream.state.historyError) {
           stream.loadAttempt++;
           patch(stream, { historyLoaded: true, historyError: null });
         }
-        stream.batch.push(() => saved.entries);
-        patch(stream, { plans: saved.plans });
+        if (keepsLateHistory) stream.batch.flush();
+        const { entries, ...rest } = withPage(stream, page, heard);
+        stream.batch.push(() => entries);
+        patch(stream, rest);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => stream.reads.delete(heard));
+  }
+
+  function loadOlder(stream: ThreadStream) {
+    const { before } = stream;
+    if (before === undefined || stream.state.isLoadingOlder) return;
+    patch(stream, { isLoadingOlder: true, olderError: null });
+    host.threads
+      .loadHistory(stream.id, before)
+      .then((page) => {
+        // Something else took the place of what this goes before.
+        if (stream.before !== before) return;
+        stream.batch.flush();
+        stream.messages = [...page.messages, ...stream.messages];
+        stream.before = page.before;
+        const older = messagesToEntries(page.messages);
+        patch(stream, {
+          entries: [...older, ...stream.state.entries],
+          olderCount: stream.state.olderCount + older.length,
+          hasOlder: page.before !== undefined,
+        });
+      })
+      .catch((e: unknown) => patch(stream, { olderError: errorText(e) }))
+      .finally(() => patch(stream, { isLoadingOlder: false }));
   }
 
   function startStream(stream: ThreadStream) {
@@ -278,11 +364,15 @@ export function createThreadStreams(
       stopped = true;
       stream.stop = null;
       stream.loadAttempt++;
+      stream.reads.clear();
       for (const s of subscriptions) s.close();
       for (const subThreadId of followed) followedSubAgents.delete(subThreadId);
     };
 
-    if (!stream.newThread) {
+    // Read once its events come, below: what it lacks comes as events then.
+    const firstRead =
+      keepsLateHistory && !stream.newThread ? beginRead(stream) : null;
+    if (!stream.newThread && !firstRead) {
       // Read again now, not just at creation: this is the freshest copy.
       const ahead = prefetched?.peek(id);
       if (ahead) {
@@ -343,7 +433,9 @@ export function createThreadStreams(
           return;
       }
       if (changesEntries(event.type)) {
-        update((prev) => applyEntriesEvent(prev, event, Date.now()));
+        const at = Date.now();
+        for (const heard of stream.reads) heard.push({ event, at });
+        update((prev) => applyEntriesEvent(prev, event, at));
       }
       const changes = threadStateChanges(stream.state, event, Date.now());
       if (changes) set(changes);
@@ -351,7 +443,9 @@ export function createThreadStreams(
       // from the host. `done` only marks when the turn ended (above), and
       // resyncs a transcript that may miss some of it: the host has saved
       // the whole turn by then.
-      if (event.type === "done" && stream.resyncOnDone) {
+      const isOver =
+        event.type === "done" || (keepsLateHistory && event.type === "error");
+      if (isOver && (keepsLateHistory || stream.resyncOnDone)) {
         stream.resyncOnDone = false;
         resync(stream);
       }
@@ -367,8 +461,26 @@ export function createThreadStreams(
       resync(stream);
     };
 
-    const own = host.threads.subscribe(id, { onEvent, onMissed });
+    const onReplaced = () => {
+      if (stopped) return;
+      stream.messages = [];
+      stream.before = undefined;
+      stream.resyncAttempt++;
+      stream.reads.clear();
+      setEntries(id, []);
+      set({ usage: null, hasOlder: false, olderCount: 0 });
+      loadHistory(stream);
+    };
+
+    const own = host.threads.subscribe(id, { onEvent, onMissed, onReplaced });
     subscriptions.push(own);
+    if (firstRead) {
+      // One that can't be followed can still be read, or says why not.
+      const read = () => {
+        if (!stopped) loadHistory(stream, firstRead);
+      };
+      own.ready.then(read, read);
+    }
 
     // A `spawn_sub_agent` tool call spawns an isolated sub-agent with its own
     // thread://{subThreadId}/... event stream, one per concurrently spawned
@@ -405,7 +517,7 @@ export function createThreadStreams(
           onMissed: () => {
             host.threads
               .loadHistory(subThreadId)
-              .then((messages) => {
+              .then(({ messages }) => {
                 const saved = messagesToEntries(messages);
                 if (stopped || saved.length === 0) return;
                 onSubAgentEntries(subThreadId, () => saved);
@@ -418,7 +530,10 @@ export function createThreadStreams(
 
     // Only the thread's own listeners — the sub-agents' are added later, from
     // inside `sub_agent_start`.
-    void own.ready.then(() => stream.markListening());
+    void own.ready.then(
+      () => stream.markListening(),
+      () => {},
+    );
   }
 
   return {
@@ -516,8 +631,17 @@ export function createThreadStreams(
       const stream = streams.get(id);
       if (stream?.stop) loadHistory(stream);
     },
+
+    /** Reads the page before the first one there is (`hasOlder`). Does nothing
+     * while one is being read. */
+    loadOlder: (id: string) => {
+      const stream = streams.get(id);
+      if (stream?.stop) loadOlder(stream);
+    },
   };
 }
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // A saved transcript's entries and the plans it leaves the thread with.
 function fromHistory(

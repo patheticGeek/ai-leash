@@ -103,6 +103,8 @@ export interface HostLink {
   /** Asks for the permissions Android asks about in a dialog. */
   requestAccess: () => Promise<void>;
   openSystemSetting: (key: keyof MobileAccess) => Promise<void>;
+  /** With the phone's camera app: null if the user took none. */
+  takePhoto: () => Promise<File | null>;
   openTakeover: () => Promise<void>;
   closeTakeover: () => Promise<void>;
 

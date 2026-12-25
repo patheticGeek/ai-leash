@@ -21,7 +21,11 @@ import {
 import { useGeneratingListener } from "../lib/generatingQuery";
 import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
 import { useTauriEvent } from "../lib/useTauriEvent";
-import { useAppStore } from "../store";
+import {
+  type PermissionMode,
+  type ThreadBackendSelection,
+  useAppStore,
+} from "../store";
 
 // Every app-wide listener and always-warm query, in a component of its own
 // that renders nothing: what they subscribe to (the thread list, the
@@ -39,8 +43,11 @@ export default function GlobalSubscriptions() {
   // per-thread one.
   useGeneratingListener();
   // Always on — keeps the thread list query live off the backend's
-  // `thread://changed` event (see its comment).
-  useThreadsListener();
+  // `thread://changed` event (see its comment). One can also be deleted on a
+  // phone.
+  useThreadsListener((threadId) => {
+    void useAppStore.getState().forgetDeletedThread(threadId);
+  });
   useProjectsListener();
   // Always on — an agent tied a thread without a project to one
   // (`attach_to_project`): the nav panel moves it, and if it's the thread shown,
@@ -52,6 +59,18 @@ export default function GlobalSubscriptions() {
   }>("thread://attached", (attached) => {
     void useAppStore.getState().handleThreadAttached(attached);
   });
+  // Always on — someone picked another agent, model, effort or permission level
+  // for a thread on their phone.
+  useTauriEvent<
+    ThreadBackendSelection & {
+      threadId: string;
+      permissionMode: PermissionMode;
+    }
+  >("thread://picked", ({ threadId, permissionMode, ...selection }) =>
+    useAppStore
+      .getState()
+      .takePickFromElsewhere(threadId, selection, permissionMode),
+  );
   // Always on — keeps every open board and the nav panel's board counts live
   // off `board://changed`.
   useBoardListener();

@@ -1,9 +1,12 @@
+import type { RemoteThread } from "@ai-leash/core/remote";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import {
+  actions,
   attic,
   board,
+  done,
   feed,
   laptop,
   loose,
@@ -12,7 +15,17 @@ import {
   projects,
   threads,
 } from "./storyFixtures";
+import type { DonePages } from "./ThreadLists";
 import { ThreadsScreen, type ThreadsScreenProps } from "./ThreadsScreen";
+
+const noneDone: DonePages = {
+  count: 0,
+  threads: [],
+  hasMore: false,
+  isLoading: false,
+  error: null,
+  onLoadMore: fn(),
+};
 
 const meta = {
   title: "Mobile/ThreadsScreen",
@@ -31,8 +44,21 @@ const meta = {
     onViewChange: fn(),
     collapsedProjects: [],
     onProjectCollapsedChange: fn(),
+    done: noneDone,
+    isDoneOpen: false,
+    onDoneOpenChange: fn(),
     onOpenThread: fn(),
+    onOpenThreadMenu: fn(),
+    menuThread: null,
+    menuSheet: null,
+    onMenuSheetChange: fn(),
+    actions,
     onOpenBoard: fn(),
+    onNewThread: fn(),
+    isSearchOpen: false,
+    onSearchOpenChange: fn(),
+    onOpenFound: fn(),
+    search: { query: "", onQueryChange: fn(), done: [], isLoading: false },
     onOpenSettings: fn(),
     onRetry: fn(),
     onConnect: fn(),
@@ -45,7 +71,7 @@ type Story = StoryObj<typeof meta>;
 type Canvas = Parameters<NonNullable<Story["play"]>>[0]["canvas"];
 
 // The filter menu has a group called Threads too.
-const rowsOf = (canvas: Canvas, list: "Projects" | "Threads") => [
+const rowsOf = (canvas: Canvas, list: "Projects" | "Threads" | "Done") => [
   ...canvas
     .getByLabelText(list, { selector: "[data-row-list]" })
     .querySelectorAll<HTMLElement>("[data-row-label]"),
@@ -53,9 +79,15 @@ const rowsOf = (canvas: Canvas, list: "Projects" | "Threads") => [
 const labels = (rows: HTMLElement[]) => rows.map((r) => r.dataset.rowLabel);
 
 // Keeps what the user changes, as the app does.
-function Kept(props: ThreadsScreenProps) {
+function Kept({
+  doneToLoad = [],
+  ...props
+}: ThreadsScreenProps & { doneToLoad?: readonly RemoteThread[] }) {
   const [view, setView] = useState(props.view);
   const [collapsed, setCollapsed] = useState(props.collapsedProjects);
+  const [isDoneOpen, setIsDoneOpen] = useState(props.isDoneOpen);
+  const [loaded, setLoaded] = useState(5);
+  const [query, setQuery] = useState(props.search.query);
   return (
     <ThreadsScreen
       {...props}
@@ -68,6 +100,33 @@ function Kept(props: ThreadsScreenProps) {
       onProjectCollapsedChange={(id, isCollapsed) => {
         props.onProjectCollapsedChange(id, isCollapsed);
         setCollapsed(isCollapsed ? [...collapsed, id] : []);
+      }}
+      done={{
+        ...props.done,
+        threads: isDoneOpen ? doneToLoad.slice(0, loaded) : [],
+        hasMore: loaded < doneToLoad.length,
+        onLoadMore: () => setLoaded(doneToLoad.length),
+      }}
+      search={{ ...props.search, query, onQueryChange: setQuery }}
+      isDoneOpen={isDoneOpen}
+      onDoneOpenChange={(isOpen) => {
+        props.onDoneOpenChange(isOpen);
+        setIsDoneOpen(isOpen);
+      }}
+    />
+  );
+}
+
+function WithMenu(props: ThreadsScreenProps) {
+  const [sheet, setSheet] = useState(props.menuSheet);
+  return (
+    <ThreadsScreen
+      {...props}
+      menuSheet={sheet}
+      onMenuSheetChange={setSheet}
+      onOpenThreadMenu={(id) => {
+        props.onOpenThreadMenu(id);
+        setSheet("menu");
       }}
     />
   );
@@ -147,6 +206,102 @@ export const FlatList: Story = {
     await expect(args.onOpenBoard).toHaveBeenCalledWith("blog");
     await userEvent.click(rowsOf(canvas, "Threads")[2]);
     await expect(args.onOpenThread).toHaveBeenCalledWith("checkout");
+  },
+};
+
+// Folded away at the bottom, as in the nav panel: the latest five, then all, as
+// they load.
+export const DoneThreads: Story = {
+  args: { done: { ...noneDone, count: 6 } },
+  render: (args) => <Kept {...args} doneToLoad={done} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const names = () => labels(rowsOf(canvas, "Done"));
+    await expect(names()).toEqual(["Done"]);
+    const [group] = rowsOf(canvas, "Done");
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expect(within(group).getByText("6")).toBeVisible();
+
+    await userEvent.click(group);
+    await expect(args.onDoneOpenChange).toHaveBeenCalledWith(true);
+    await expect(names()).toEqual([
+      "Done",
+      "Add a dark theme",
+      "Rename the cart",
+      "Resize old photos",
+      "Fix the footer links",
+      "Update the readme",
+      "Show all (6)",
+    ]);
+    await userEvent.click(canvas.getByText("Show all (6)"));
+    await expect(names().slice(-2)).toEqual([
+      "Remove the old banner",
+      "Show less",
+    ]);
+
+    await userEvent.click(canvas.getByText("Add a dark theme"));
+    await expect(args.onOpenThread).toHaveBeenCalledWith("done-0");
+    await userEvent.pointer({
+      keys: "[MouseRight]",
+      target: canvas.getByText("Rename the cart"),
+    });
+    await expect(args.onOpenThreadMenu).toHaveBeenCalledWith("done-1");
+
+    rowsOf(canvas, "Done")[1].focus();
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+    await expect(names()).toEqual(["Done"]);
+  },
+};
+
+// One of them runs, so the list has it too.
+export const DoneThreadsInTheFlatList: Story = {
+  args: {
+    threads: [...threads, { ...done[0], state: "running" }],
+    done: { ...noneDone, count: 1, threads: done.slice(0, 1) },
+    view: { layout: "flat", taskThreads: "all" },
+    isDoneOpen: true,
+  },
+  play: async ({ canvas }) => {
+    await expect(labels(rowsOf(canvas, "Threads"))).not.toContain(
+      "Add a dark theme",
+    );
+    const rows = rowsOf(canvas, "Done");
+    await expect(labels(rows)).toEqual(["Done", "Add a dark theme"]);
+    await expect(
+      within(rows[1]).getByRole("img", { name: "Running" }),
+    ).toBeVisible();
+  },
+};
+
+export const LoadingDoneThreads: Story = {
+  args: { done: { ...noneDone, count: 40, isLoading: true }, isDoneOpen: true },
+  play: async ({ canvas }) => {
+    await expect(labels(rowsOf(canvas, "Done"))).toEqual(["Done"]);
+    await expect(canvas.getByText("40")).toBeVisible();
+  },
+};
+
+export const DoneThreadsFailed: Story = {
+  args: {
+    done: { ...noneDone, count: 40, error: "The computer took too long." },
+    isDoneOpen: true,
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Couldn't load them. Try again"));
+    await expect(args.done.onLoadMore).toHaveBeenCalledOnce();
+  },
+};
+
+// With all of them shown, the next page is a tap away, or a scroll.
+export const MoreDoneThreads: Story = {
+  args: {
+    done: { ...noneDone, count: 40, threads: done, hasMore: true },
+    isDoneOpen: true,
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Show all (40)"));
+    await expect(args.done.onLoadMore).toHaveBeenCalled();
+    await expect(canvas.getByText("Remove the old banner")).toBeVisible();
+    await expect(canvas.getByText("Show more")).toBeVisible();
   },
 };
 
@@ -443,6 +598,99 @@ export const AskedAgain: Story = {
     await expect(
       canvas.getByText("Waiting for studio-laptop to accept"),
     ).toBeVisible();
+  },
+};
+
+// From the bar under the list, or in one project.
+export const NewThread: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const button = (name: string) => canvas.getByRole("button", { name });
+    await userEvent.click(button("New thread"));
+    await expect(args.onNewThread).toHaveBeenLastCalledWith();
+    await userEvent.click(button("New thread in blog"));
+    await expect(args.onNewThread).toHaveBeenLastCalledWith("blog");
+    // Its row does something else.
+    await expect(args.onProjectCollapsedChange).not.toHaveBeenCalled();
+    await userEvent.click(button("Search"));
+    await expect(args.onSearchOpenChange).toHaveBeenCalledWith(true);
+  },
+};
+
+// A long press, which is a context menu to the page, or Shift+F10.
+export const ThreadMenu: Story = {
+  args: { menuThread: threads[0], menuSheet: "menu" },
+  render: ({ menuSheet, ...args }) => <WithMenu {...args} menuSheet={null} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const [, search, checkout, , , rss] = rowsOf(canvas, "Projects");
+    await expect(search).toHaveAttribute("aria-keyshortcuts", "Shift+F10");
+    rss.focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect(args.onOpenThreadMenu).toHaveBeenLastCalledWith("feed");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: checkout });
+    await expect(args.onOpenThreadMenu).toHaveBeenLastCalledWith("checkout");
+    await expect(args.onOpenThread).not.toHaveBeenCalled();
+    await expect(
+      await screen.findByRole("dialog", { name: "Thread options" }),
+    ).toBeVisible();
+  },
+};
+
+export const Searching: Story = {
+  args: {
+    isSearchOpen: true,
+    search: {
+      query: "",
+      onQueryChange: fn(),
+      done: done.slice(0, 1),
+      isLoading: false,
+    },
+    // The list leaves task threads out; a search doesn't.
+    view: { layout: "project", taskThreads: "hide" },
+  },
+  render: (args) => <Kept {...args} />,
+  play: async ({ args, userEvent }) => {
+    const sheet = within(await screen.findByRole("dialog"));
+    const found = () =>
+      within(sheet.getByRole("listbox", { name: "Threads" }))
+        .getAllByRole("option")
+        .map((row) => row.dataset.rowLabel);
+    await expect(found()).toHaveLength(6);
+    await expect(found()[5]).toBe("Add a dark theme");
+    const field = sheet.getByRole("textbox", { name: "Search threads" });
+    await userEvent.type(field, "task 12");
+    await waitFor(() =>
+      expect(found()).toEqual(["Speed up the checkout page"]),
+    );
+    await userEvent.clear(field);
+    await userEvent.type(field, "blog");
+    await waitFor(() => expect(found()).toEqual(["Add an RSS feed"]));
+    await userEvent.click(sheet.getByText("Add an RSS feed"));
+    await expect(args.onOpenFound).toHaveBeenCalledWith("feed");
+    await userEvent.clear(field);
+    await userEvent.type(field, "zzz");
+    await expect(await sheet.findByText("No threads found")).toBeVisible();
+  },
+};
+
+// Nothing found yet isn't nothing there.
+export const SearchingDoneThreads: Story = {
+  args: {
+    isSearchOpen: true,
+    search: {
+      query: "zzz",
+      onQueryChange: fn(),
+      done: [],
+      isLoading: true,
+      note: "Without a connection, done threads aren't searched.",
+    },
+  },
+  play: async ({ args }) => {
+    const sheet = within(await screen.findByRole("dialog"));
+    await expect(sheet.queryByText("No threads found")).toBeNull();
+    await expect(sheet.getByText(args.search.note as string)).toBeVisible();
   },
 };
 

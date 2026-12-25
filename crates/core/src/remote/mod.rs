@@ -8,6 +8,11 @@
 //! - `server`: the WebSocket.
 //! - `tls`: the certificate it's encrypted with.
 //! - `rpc`: what a phone asks for and follows, and whether it may.
+//! - `transcript`: a thread as a phone reads it.
+//! - `compose`: writing in one from a phone.
+//! - `new_thread`: starting one from there.
+//! - `thread_actions`: renaming, finishing and deleting one, and side threads.
+//! - `usage_limits`: how much of an agent's limits is used, and resuming.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -15,17 +20,25 @@
 //! What both sides say is `ai_leash_protocol::remote`. This file holds the
 //! settings, starts and stops the server, and has the commands Settings calls.
 
+mod compose;
 mod discovery;
 #[cfg(test)]
 mod end_to_end;
 mod hub;
+mod new_thread;
 mod pairing;
 mod rpc;
 mod server;
+mod thread_actions;
 mod tls;
+mod transcript;
+mod usage_limits;
 
 pub use ai_leash_protocol::remote::AccessLevel;
-pub use hub::{on_project_opened, on_turn_finished, set_nav_projects, NavProject, PhoneSink};
+pub use hub::{
+    on_history_replaced, on_message_saved, on_project_opened, on_turn_finished, set_nav_projects,
+    NavProject, PhoneSink,
+};
 
 use crate::app_context::AppContext;
 use crate::db;
@@ -114,6 +127,8 @@ pub struct Remote {
     /// Connections per paired phone.
     connected: Mutex<HashMap<String, usize>>,
     access: AccessByPhone,
+    /// Held while a phone's new thread is created (`new_thread`).
+    starting: tokio::sync::Mutex<()>,
 }
 
 /// What each phone that connected since the start may do, as the database has

@@ -16,26 +16,69 @@ import type { HostLink, LinkState } from "./hostLink";
 const call = (command: string, args?: Record<string, unknown>) =>
   invoke<void>(`plugin:host-link|${command}`, args);
 
+/** What one call reads of a photo. */
+const PHOTO_PIECE_BYTES = 512 * 1024;
+
+/** What came of `take_photo`; empty: the user took none. */
+interface TakenPhoto {
+  name?: string;
+  size?: number;
+}
+
+async function takePhoto() {
+  const { name, size } = await invoke<TakenPhoto>(
+    "plugin:host-link|take_photo",
+  );
+  if (name === undefined || size === undefined) return null;
+  try {
+    const pieces: Uint8Array<ArrayBuffer>[] = [];
+    for (let start = 0; start < size; start += PHOTO_PIECE_BYTES) {
+      const end = Math.min(start + PHOTO_PIECE_BYTES, size);
+      const { data } = await invoke<{ data: string }>(
+        "plugin:host-link|read_photo",
+        { name, start, end },
+      );
+      pieces.push(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+    }
+    return new File(pieces, name, { type: "image/jpeg" });
+  } finally {
+    // The page has it now. What's left goes when the app starts again.
+    call("discard_photo", { name }).catch(() => {});
+  }
+}
+
 export function createNativeLink(): HostLink {
+  // As the plugin has it, and with what the user did in the demo.
   let state: LinkState | null = null;
+  let shown: LinkState | null = null;
   const listeners = new Set<() => void>();
   const messageListeners = new Set<Parameters<HostLink["onMessage"]>[0]>();
   const receive = (computerId: string, message: HostMessage) => {
     for (const listener of messageListeners) listener(computerId, message);
   };
   const findDemo = () => state?.computers.find((c) => c.isDemo);
-  const demoRpc = createDemoRpc((message) => {
-    const demo = findDemo();
-    if (demo) receive(demo.id, message);
-  });
+  const demoRpc = createDemoRpc(
+    (message) => {
+      const demo = findDemo();
+      if (demo) receive(demo.id, message);
+    },
+    () => show(),
+  );
+  function show() {
+    shown = state && {
+      ...state,
+      computers: state.computers.map((c) => (c.isDemo ? demoRpc.shown(c) : c)),
+    };
+    for (const listener of listeners) listener();
+    demoRpc.update(findDemo());
+  }
   const setState = (next: LinkState) => {
     state = {
       ...next,
       computers: next.computers.map(readRemoteState),
       adding: next.adding && readRemoteState(next.adding),
     };
-    for (const listener of listeners) listener();
-    demoRpc.update(findDemo());
+    show();
   };
 
   const listening: Promise<PluginListener[]> = Promise.all([
@@ -53,7 +96,7 @@ export function createNativeLink(): HostLink {
     .then(setState);
 
   return {
-    getState: () => state,
+    getState: () => shown,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -81,6 +124,7 @@ export function createNativeLink(): HostLink {
     cancelTakeoverAsk: () => call("cancel_takeover_ask"),
     requestAccess: () => call("request_access"),
     openSystemSetting: (key) => call("open_system_setting", { key }),
+    takePhoto,
     openTakeover: () => call("open_takeover"),
     closeTakeover: async () => {
       // This page goes away with its activity; the plugin stays.

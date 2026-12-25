@@ -1,3 +1,4 @@
+import type { MentionThread } from "@ai-leash/core/host";
 import type { ThreadSummary } from "@ai-leash/core/types";
 import {
   type UseQueryResult,
@@ -6,7 +7,6 @@ import {
 } from "@tanstack/react-query";
 import { host } from "../lib/hostApi";
 import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
@@ -38,11 +38,11 @@ export function useMentionThreads(
   threadId: string | null,
   projectRoot: string | null,
   enabled: boolean,
-): ThreadSummary[] {
+): MentionThread[] {
   const threads = useThreads();
   const { data } = useQuery({
     queryKey: qk.mentionThreads(threadId ?? ""),
-    queryFn: () => api.listMentionThreads(threadId ?? ""),
+    queryFn: () => host.compose.listMentionThreads(threadId ?? ""),
     enabled: enabled && !!threadId,
   });
   if (!threadId) return threads.filter((t) => t.projectRoot === projectRoot);
@@ -184,14 +184,15 @@ export function patchThread(
 // One shared `thread://changed` listener for the whole app — see
 // `useGeneratingListener`'s doc comment (`generatingQuery.ts`) for why one
 // always-mounted listener beats a per-thread one (the exact bug class
-// the thread stream's two old sub-agent fixes were about). `reason` isn't
-// consulted yet: every reason invalidates the whole list, since the payload
-// carries no new value to `setQueryData` with — Phase 3b starts patching
-// specific fields once mutations go through one shared helper.
-export function useThreadsListener() {
+// the thread stream's two old sub-agent fixes were about). Every reason
+// invalidates the whole list, since the payload carries no new value to
+// `setQueryData` with. `onDeleted` hears of a deleted one first, while it's
+// still listed: it may be on screen here.
+export function useThreadsListener(onDeleted: (threadId: string) => void) {
   useTauriEvent<{ threadId: string; reason: string }>(
     "thread://changed",
-    () => {
+    ({ threadId, reason }) => {
+      if (reason === "deleted") onDeleted(threadId);
       void queryClient.invalidateQueries({ queryKey: qk.threadsAll });
     },
   );

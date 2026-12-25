@@ -56,9 +56,11 @@ export default function ThreadBanners({
         <RateLimitBanner
           rateLimit={rateLimit}
           autoResumeArmed={autoResumeArmed}
-          onArmAutoResume={onArmAutoResume}
-          onAlreadyReset={onAlreadyReset}
-          onDismiss={onDismissRateLimit}
+          actions={{
+            onArmAutoResume,
+            onAlreadyReset,
+            onDismiss: onDismissRateLimit,
+          }}
         />
       )}
       {helpOpen && <HelpBanner commands={commands} onClose={onCloseHelp} />}

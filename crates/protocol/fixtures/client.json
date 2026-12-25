@@ -8,7 +8,11 @@
       "thread_counts",
       "send_to_phones",
       "threads",
-      "access"
+      "access",
+      "compose",
+      "new_thread",
+      "thread_actions",
+      "usage"
     ],
     "device": {
       "id": "d1",
@@ -56,11 +60,470 @@
     }
   },
   {
+    "type": "request",
+    "id": "q3",
+    "method": "threads.history",
+    "params": {
+      "threadId": "t1",
+      "before": 18,
+      "limit": 100
+    }
+  },
+  {
+    "type": "request",
+    "id": "q4",
+    "method": "threads.history",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "q5",
+    "method": "threads.status",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "q6",
+    "method": "threads.related",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "q7",
+    "method": "threads.done",
+    "params": {
+      "before": {
+        "updatedAt": 1700000100,
+        "id": "t5"
+      },
+      "limit": 5,
+      "query": "build",
+      "withoutTasks": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "q8",
+    "method": "threads.done",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "c1",
+    "method": "compose.send",
+    "params": {
+      "threadId": "t1",
+      "text": "Look at @src/login.tsx",
+      "attachments": [
+        "a1"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "c2",
+    "method": "compose.send",
+    "params": {
+      "threadId": "t1",
+      "text": "Go on"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c3",
+    "method": "compose.stop",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c4",
+    "method": "compose.retry",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c5",
+    "method": "compose.run_command",
+    "params": {
+      "threadId": "t1",
+      "command": "git status"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c6",
+    "method": "compose.clear",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c7",
+    "method": "compose.compact",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c8",
+    "method": "compose.queue",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c9",
+    "method": "compose.queue_edit",
+    "params": {
+      "threadId": "t1",
+      "messageId": 7,
+      "text": "Then run all tests"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c10",
+    "method": "compose.queue_remove",
+    "params": {
+      "threadId": "t1",
+      "messageId": 7
+    }
+  },
+  {
+    "type": "request",
+    "id": "c11",
+    "method": "compose.queue_move",
+    "params": {
+      "threadId": "t1",
+      "messageId": 8,
+      "index": 0
+    }
+  },
+  {
+    "type": "request",
+    "id": "c12",
+    "method": "compose.queue_send_now",
+    "params": {
+      "threadId": "t1",
+      "messageId": 8
+    }
+  },
+  {
+    "type": "request",
+    "id": "c13",
+    "method": "compose.options",
+    "params": {
+      "threadId": "t1",
+      "isWriting": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "c14",
+    "method": "compose.models",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c15",
+    "method": "compose.pick",
+    "params": {
+      "threadId": "t1",
+      "agent": "ollama"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c16",
+    "method": "compose.pick",
+    "params": {
+      "threadId": "t1",
+      "model": "opus",
+      "effort": "high",
+      "mode": "plan",
+      "permission": "full_access"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c17",
+    "method": "compose.files",
+    "params": {
+      "threadId": "t1",
+      "query": "login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c18",
+    "method": "compose.threads",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c19",
+    "method": "compose.upload_start",
+    "params": {
+      "name": "login.png",
+      "size": 48213
+    }
+  },
+  {
+    "type": "request",
+    "id": "c20",
+    "method": "compose.upload_piece",
+    "params": {
+      "uploadId": "u1",
+      "offset": 0,
+      "data": "aGVsbG8="
+    }
+  },
+  {
+    "type": "request",
+    "id": "c21",
+    "method": "compose.upload_finish",
+    "params": {
+      "uploadId": "u1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c22",
+    "method": "compose.upload_discard",
+    "params": {
+      "id": "a1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n1",
+    "method": "new_thread.projects",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "n2",
+    "method": "new_thread.options",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n3",
+    "method": "new_thread.options",
+    "params": {
+      "agent": "ollama",
+      "model": "qwen4",
+      "permission": "ask_first"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n4",
+    "method": "new_thread.models",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "n5",
+    "method": "new_thread.checkouts",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n6",
+    "method": "new_thread.checkouts",
+    "params": {
+      "projectId": "/code/blog"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n7",
+    "method": "new_thread.starts_with",
+    "params": {
+      "projectId": "p1",
+      "worktree": "/code/studio.worktrees/task-12"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n8",
+    "method": "new_thread.files",
+    "params": {
+      "projectId": "p1",
+      "query": "login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n9",
+    "method": "new_thread.threads",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "n10",
+    "method": "new_thread.start",
+    "params": {
+      "threadId": "7c1c2a1e-5f0b-4d8e-9a53-0d2f6a1b9c40",
+      "projectId": "p1",
+      "newWorktree": {
+        "branch": "fix/signup-mail",
+        "base": "main"
+      },
+      "agent": "claude",
+      "model": "opus",
+      "effort": "high",
+      "mode": "plan",
+      "permission": "auto_review",
+      "text": "Look at @src/login.tsx",
+      "attachments": [
+        "a1"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "n11",
+    "method": "new_thread.start",
+    "params": {
+      "threadId": "0b9e1c55-8a55-4f7c-8f0e-3d9f1a6f2e11",
+      "command": "git status"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a1",
+    "method": "thread_actions.rename",
+    "params": {
+      "threadId": "t1",
+      "title": "Faster login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a2",
+    "method": "thread_actions.set_done",
+    "params": {
+      "threadId": "t1",
+      "isDone": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "a3",
+    "method": "thread_actions.set_done",
+    "params": {
+      "threadId": "t1",
+      "isDone": true,
+      "confirmedTaskId": "k12"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a4",
+    "method": "thread_actions.set_done",
+    "params": {
+      "threadId": "t1",
+      "isDone": false
+    }
+  },
+  {
+    "type": "request",
+    "id": "a5",
+    "method": "thread_actions.delete",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a6",
+    "method": "thread_actions.open_side_thread",
+    "params": {
+      "threadId": "t1",
+      "sideThreadId": "5d0c7b1e-3a52-4f4e-8c57-1b9e60d2f7a3"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a7",
+    "method": "thread_actions.delete_sub_agent",
+    "params": {
+      "threadId": "s1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "u1",
+    "method": "usage.quota",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "u2",
+    "method": "usage.resume_at_reset",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "u3",
+    "method": "usage.resume_now",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "u4",
+    "method": "usage.dismiss_limit",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "u5",
+    "method": "usage.forget_limit",
+    "params": {
+      "threadId": "s3"
+    }
+  },
+  {
     "type": "subscribe",
     "topic": "thread:t1"
   },
   {
     "type": "unsubscribe",
     "topic": "thread:t1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "compose:t1"
   }
 ]

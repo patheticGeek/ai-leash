@@ -43,6 +43,7 @@ const MIGRATIONS: &[Migration] = &[
     v24_turn_model_details,
     v25_paired_phones,
     v26_phone_access,
+    v27_renamed_threads,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -601,6 +602,13 @@ fn v25_paired_phones(conn: &Connection) {
 fn v26_phone_access(conn: &Connection) {
     let (name, kind) = super::paired_phones::ACCESS_COLUMN;
     add_column_if_missing(conn, "paired_phones", name, kind);
+}
+
+/// The user named the thread (`db::rename_thread`): its agent no longer does.
+fn v27_renamed_threads(conn: &Connection) {
+    if has_table(conn, "threads") {
+        add_column_if_missing(conn, "threads", "is_renamed", "INTEGER NOT NULL DEFAULT 0");
+    }
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see

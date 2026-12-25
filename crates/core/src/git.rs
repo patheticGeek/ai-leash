@@ -241,6 +241,13 @@ impl WorktreeChanges {
     }
 }
 
+/// `git status --porcelain` lines: uncommitted and untracked files.
+pub(crate) fn uncommitted(checkout: &Path) -> Result<Vec<String>, String> {
+    let status = run_git(checkout, &["status", "--porcelain"])?;
+    let lines = status.lines().filter(|line| !line.is_empty());
+    Ok(lines.map(str::to_string).collect())
+}
+
 pub(crate) fn worktree_changes(worktree: &Path) -> Result<WorktreeChanges, String> {
     let lines = |out: String| -> Vec<String> {
         out.lines()
@@ -248,7 +255,7 @@ pub(crate) fn worktree_changes(worktree: &Path) -> Result<WorktreeChanges, Strin
             .filter(|l| !l.is_empty())
             .collect()
     };
-    let uncommitted = lines(run_git(worktree, &["status", "--porcelain"])?);
+    let uncommitted = uncommitted(worktree)?;
     let mut args = vec!["log", "--format=%h %s", "HEAD", "--not"];
     let exclude = current_branch(worktree)?.map(|b| format!("--exclude={b}"));
     if let Some(exclude) = &exclude {

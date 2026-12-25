@@ -1,10 +1,30 @@
-import type { HostApi } from "@ai-leash/core/host";
+import type { AgentPick, HostApi, QueueItem } from "@ai-leash/core/host";
 import {
   THREAD_EVENT_TYPES,
   type ThreadEvent,
 } from "@ai-leash/core/transcript";
-import { listen } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "./tauriApi";
+
+const subscription = (unlistens: Promise<UnlistenFn>[]) => ({
+  ready: Promise.all(unlistens).then(() => {}),
+  close: () => {
+    for (const unlisten of unlistens) unlisten.then((f) => f());
+  },
+});
+
+// The backend's commands take the pick with each call: the thread's own row can
+// be behind the picker, or say nothing yet.
+function need(agent: AgentPick | null): AgentPick {
+  if (!agent) throw new Error("Pick an agent first.");
+  return agent;
+}
+
+const PERMISSION_LEVELS = {
+  ask_first: "ask-first",
+  auto_review: "auto-review",
+  full_access: "full-access",
+} as const;
 
 // The desktop's `HostApi`: this app's own backend, over Tauri. What the phone
 // can do too is called through here (or handed to `@ai-leash/client`), so
@@ -15,22 +35,170 @@ export const host: HostApi = {
     list: () => api.listThreads(),
     listProjects: () => api.listProjects(),
     get: (threadId) => api.getThread(threadId),
-    loadHistory: (threadId) => api.loadThreadHistory(threadId),
+    loadHistory: async (threadId) => ({
+      messages: await api.loadThreadHistory(threadId),
+    }),
     getContextUsage: (threadId) => api.getContextUsage(threadId),
     getRateLimitResume: (threadId) => api.getRateLimitResume(threadId),
     // One Tauri listener per type: each is an event of its own.
-    subscribe: (threadId, { types = THREAD_EVENT_TYPES, onEvent }) => {
-      const unlistens = types.map((type) =>
-        listen<unknown>(`thread://${threadId}/${type}`, (e) =>
-          onEvent({ type, payload: e.payload } as ThreadEvent),
+    subscribe: (
+      threadId,
+      { types = THREAD_EVENT_TYPES, onEvent, onReplaced },
+    ) =>
+      subscription([
+        ...types.map((type) =>
+          listen<unknown>(`thread://${threadId}/${type}`, (e) =>
+            onEvent({ type, payload: e.payload } as ThreadEvent),
+          ),
         ),
+        ...(onReplaced
+          ? [listen(`thread://${threadId}/replaced`, () => onReplaced())]
+          : []),
+      ]),
+  },
+  compose: {
+    send: async ({ threadId, text, attachments, agent }) => {
+      const { backendId, model, effort, agentMode } = need(agent);
+      await api.sendPrompt(
+        threadId,
+        backendId,
+        model,
+        effort,
+        agentMode,
+        text,
+        [...attachments],
       );
+    },
+    queue: async ({ threadId, text, attachments, agent }) => {
+      const { backendId, model, effort, agentMode } = need(agent);
+      await api.queueMessage(
+        threadId,
+        text,
+        [...attachments],
+        backendId,
+        model,
+        effort,
+        agentMode,
+      );
+    },
+    stop: (threadId) => api.cancelPrompt(threadId),
+    retry: async (threadId, agent) => {
+      const { backendId, model, effort } = need(agent);
+      await api.retryLast(threadId, backendId, model, effort);
+    },
+    runCommand: async (threadId, command) => {
+      await api.runShellCommand(threadId, command);
+    },
+    clear: (threadId) => api.clearThread(threadId),
+    compact: async (threadId, agent) => {
+      const { backendId, model } = need(agent);
+      return api.compactThread(threadId, backendId, model);
+    },
+    listQueue: (threadId) => api.listQueuedMessages(threadId),
+    editQueued: ({ id }, text) => api.editQueuedMessage(id, text),
+    removeQueued: ({ id }) => api.removeQueuedMessage(id),
+    moveQueued: ({ id }, index) => api.moveQueuedMessage(id, index),
+    sendQueuedNow: ({ id }) => api.sendQueuedMessageNow(id),
+    // One event for every thread's queue.
+    subscribeQueue: (threadId, onQueue) =>
+      subscription([
+        listen<{ threadId: string; messages: QueueItem[] }>(
+          "thread://queue",
+          ({ payload }) => {
+            if (payload.threadId === threadId) onQueue(payload.messages);
+          },
+        ),
+      ]),
+    searchFiles: async (query, { checkoutPath }) =>
+      checkoutPath ? api.searchMentions(checkoutPath, query) : [],
+    listMentionThreads: (threadId) => api.listMentionThreads(threadId),
+    attach: async (file) =>
+      api.stageAttachmentBytes(file.name, await file.read(0, file.size)),
+    discardAttachment: (id) => api.discardAttachment(id),
+  },
+  newThread: {
+    listCheckouts: async (projectRoot) => {
+      const status = await api.gitStatus(projectRoot);
+      if (!status) return null;
+      const [worktrees, branches] = await Promise.all([
+        api.listGitWorktrees(projectRoot),
+        api.listGitBranches(projectRoot),
+      ]);
       return {
-        ready: Promise.all(unlistens).then(() => {}),
-        close: () => {
-          for (const unlisten of unlistens) unlisten.then((f) => f());
-        },
+        branch: branches.find((b) => b.isCurrent)?.name ?? null,
+        changedFiles: status.files.length,
+        worktrees: worktrees.filter((w) => !w.isPrimary),
+        branches: branches.map((b) => b.name),
       };
     },
+    getStartingContext: ({ projectRoot, worktreePath }) =>
+      api.getStartingContext(worktreePath ?? projectRoot),
+    searchFiles: async (query, { projectRoot, worktreePath }) =>
+      api.searchMentions(
+        worktreePath ?? projectRoot ?? (await api.getThreadsRoot()),
+        query,
+      ),
+    listMentionThreads: async (projectRoot) =>
+      (await api.listThreads()).filter((t) => t.projectRoot === projectRoot),
+    start: async (thread) => {
+      const { threadId, projectRoot, newWorktree, picks, command } = thread;
+      const { agent, model = null, effort = null, mode = null } = picks;
+      if (!agent) throw new Error("Pick an agent first.");
+      const worktreePath =
+        projectRoot !== null && newWorktree
+          ? await api.createGitWorktree(
+              projectRoot,
+              newWorktree.branch,
+              newWorktree.base ?? null,
+            )
+          : thread.worktreePath;
+      const cwd = worktreePath ?? projectRoot ?? (await api.getThreadsRoot());
+      await api.setThreadBackend(
+        threadId,
+        projectRoot,
+        agent,
+        model,
+        effort,
+        mode,
+      );
+      if (picks.permission) {
+        const level = PERMISSION_LEVELS[picks.permission];
+        await api.setPermissionMode(threadId, projectRoot, level, true);
+      }
+      await api.setThreadRoot(threadId, projectRoot, cwd);
+      if (command) return host.compose.runCommand(threadId, command);
+      const { text, attachments } = thread;
+      await host.compose.send({
+        threadId,
+        text,
+        attachments,
+        agent: {
+          backendId: agent,
+          model: model ?? "",
+          effort,
+          agentMode: mode,
+        },
+      });
+    },
+  },
+  threadActions: {
+    rename: (threadId, title) => api.setThreadTitle(threadId, title),
+    setDone: async (threadId, isDone, confirmedTaskId) => {
+      const result = await api.setThreadDone(threadId, isDone, confirmedTaskId);
+      if (result.outcome === "done") return null;
+      return { task: result.task, changes: result.changes };
+    },
+    delete: (threadId) => api.deleteThread(threadId),
+    openSideThread: async (threadId, sideThreadId) => {
+      await api.openSideThread(threadId, sideThreadId);
+    },
+    deleteSubAgent: (subAgentId) => api.deleteSubAgent(subAgentId),
+  },
+  usage: {
+    listQuotas: () => api.getQuotaSnapshots(),
+    resumeAtReset: (threadId) => api.armRateLimitResume(threadId),
+    resumeNow: (threadId) => api.resumeRateLimitNow(threadId),
+    dismissLimit: (threadId) => api.dismissRateLimitResume(threadId),
+    forgetLimit: (subAgentId) => api.clearRateLimit(subAgentId),
   },
 };

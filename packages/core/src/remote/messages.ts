@@ -48,6 +48,9 @@ export interface RemoteThread {
   projectName: string | null;
   /** It's its project's own thread, which the board shows. */
   isBoard?: true;
+  /** Marked done. In the list all the same while it runs or waits; the others
+   * are asked for (`threads.done`). */
+  isDone?: true;
   /** The board task it was started for. */
   taskNumber: number | null;
   /** How it is, but for waiting on the user: its prompts say that. Not
@@ -69,6 +72,16 @@ export interface RemoteThread {
   runningSubAgents?: number;
   /** Background terminals, its sub-agents' included. */
   runningTerminals?: number;
+}
+
+/** The threads that are done, without the threads themselves (`threads.done`). */
+export interface DoneThreads {
+  count: number;
+  /** Of those, the ones with a board task. */
+  taskCount: number;
+  /** Another one whenever anything about any of them is different: what was
+   * asked for before is out of date then. */
+  version: string;
 }
 
 /** A project the desktop's nav panel lists. */
@@ -158,6 +171,8 @@ export type HostMessage =
       projects: RemoteProject[];
       threads: RemoteThread[];
       prompts: RemotePrompt[];
+      /** Left out by a desktop that has no `threads.done`. */
+      done?: DoneThreads;
     }
   // Another set of projects, or one was opened: all of them, in the nav
   // panel's order.
@@ -165,6 +180,7 @@ export type HostMessage =
   // A thread is new or changed.
   | { type: "thread"; thread: RemoteThread }
   | { type: "thread_removed"; threadId: string }
+  | { type: "done_threads"; done: DoneThreads }
   | { type: "prompt"; prompt: RemotePrompt }
   // Answered, here or on the desktop, or gone with its turn
   // (`permission://resolved`, `elicitation://resolved`).

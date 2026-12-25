@@ -6,6 +6,7 @@ import { getIdentifier, getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
+import { createThreadHosts } from "./host/threadHosts";
 import {
   createNativeLink,
   isDevBuild,
@@ -30,6 +31,8 @@ const [link, role, version, appId, isDev] = isTauri()
       true,
     ];
 
+const hosts = createThreadHosts(link);
+
 // Android's webview opens no other page by itself.
 const host = createStaticUiHost(
   isTauri()
@@ -45,6 +48,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <UiRoot host={host}>
     <App
       link={link}
+      hosts={hosts}
       role={role}
       version={version}
       commit={`${__COMMIT_HASH__}${isDev ? " (dev)" : ""}`}

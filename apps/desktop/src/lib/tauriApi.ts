@@ -378,12 +378,10 @@ export const api = {
   // app's attachments folder.
   stageAttachmentPath: (path: string) =>
     invoke<Attachment>("stage_attachment_path", { path }),
-  stageAttachmentBytes: async (file: File) =>
-    invoke<Attachment>(
-      "stage_attachment_bytes",
-      new Uint8Array(await file.arrayBuffer()),
-      { headers: { "x-attachment-name": encodeURIComponent(file.name) } },
-    ),
+  stageAttachmentBytes: (name: string, bytes: Uint8Array) =>
+    invoke<Attachment>("stage_attachment_bytes", bytes, {
+      headers: { "x-attachment-name": encodeURIComponent(name) },
+    }),
   discardAttachment: (id: string) => invoke<void>("discard_attachment", { id }),
   // Opens it with the OS's default app, or shows it in the file manager.
   openAttachment: (id: string, reveal: boolean) =>

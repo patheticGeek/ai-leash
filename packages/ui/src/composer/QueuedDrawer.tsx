@@ -1,4 +1,4 @@
-import type { QueuedMessage } from "@ai-leash/core/types";
+import type { QueueItem } from "@ai-leash/core/host";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposerDrawer } from "@astryxdesign/core/Chat";
 import { Text } from "@astryxdesign/core/Text";
@@ -25,7 +25,7 @@ const MAX_LABEL_CHARS = 80;
 function labelOf({
   text,
   attachments,
-}: Pick<QueuedMessage, "text" | "attachments">): string {
+}: Pick<QueueItem, "text" | "attachments">): string {
   return text.trim()
     ? shortLabel(text)
     : shortLabel(attachments.map((a) => a.name).join(", "));
@@ -53,17 +53,22 @@ export default function QueuedDrawer({
   messages,
   onCancel,
   onSendNow,
+  onOpen,
   onFocusLost,
 }: {
-  messages: readonly QueuedMessage[];
+  messages: readonly QueueItem[];
   onCancel: (id: number) => void;
   onSendNow: (id: number) => void;
+  // A click or Enter on a message, for more to do with it than its buttons: the
+  // phone, which has no menu or tooltip on a chip. Else Enter opens its menu.
+  onOpen?: (id: number) => void;
   // The last message went with focus on it.
   onFocusLost?: () => void;
 }) {
   const rows: ChipRow[] = messages.map((message) => ({
     id: String(message.id),
     label: labelOf(message),
+    onActivate: onOpen && (() => onOpen(message.id)),
     actions: [
       {
         id: "send",
@@ -92,7 +97,17 @@ export default function QueuedDrawer({
         }
         delay={600}
       >
-        <ChipOption {...option}>
+        <ChipOption
+          {...option}
+          onClick={
+            onOpen &&
+            ((e) => {
+              // Not on the chip's own buttons.
+              if ((e.target as Element).closest("button")) return;
+              onOpen(message.id);
+            })
+          }
+        >
           <Token
             label={labelOf(message)}
             icon={

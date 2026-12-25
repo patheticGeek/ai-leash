@@ -47,14 +47,17 @@ and subscription on another. A new message has to check `is_encrypted` itself, i
 ## Methods and topics
 
 What a screen of the phone asks for or follows is no new message: it's a method
-or a topic in `src/rpc.rs` and `rpc.ts`, carried by `request` and `subscribe`.
+or a topic in `src/rpc.rs` and `rpc.ts` (what's in a thread: `transcript.rs` and
+`transcript.ts`; writing in one: `compose.rs` and `compose.ts`; starting one: `new_thread.rs` and
+`newThread.ts`; what's done to one itself: `thread_actions.rs` and `threadActions.ts`;
+usage limits: `usage_limits.rs` and `usageLimits.ts`), carried by `request` and `subscribe`.
 The rules above hold for what goes in and comes out, and:
 
 - **A method is named `<feature>.<what>`**, and a topic belongs to a feature too
   (`Topic::feature`, `featureOf`). A new group is a new feature. One added to a
   group that's already out is answered `unknown_method` by older computers, so
   the phone has to do without it.
-- **They're shapes of their own**, in `rpc.rs`: never a type of one of the
+- **They're shapes of their own**, in `rpc.rs` and `transcript.rs`: never a type of one of the
   desktop's commands or events, which change freely.
 - **Params, results and payloads are objects**, also with nothing in them, so
   they can get more fields. An event has a `type`, and one that's unknown is
@@ -64,7 +67,10 @@ The rules above hold for what goes in and comes out, and:
 - **`type` is written first.** The phone's service passes these on unread and
   tells them by how they begin; any other order works, but costs it a parse.
 - The computer's side is a line in `route` in `crates/core/src/remote/rpc.rs`, with
-  the access it needs. The demo's answer is in `apps/mobile/src/link/demoRpc.ts`.
+  the access it needs (`compose.…`, `new_thread.…`, `thread_actions.…` and `usage.…` have their own `route`, in
+  `compose.rs`, `new_thread.rs`, `thread_actions.rs` and `usage_limits.rs`). The demo's answer is in `apps/mobile/src/link/demoRpc.ts`, or
+  `demoWriting.ts` for `compose.…`, `demoNewThread.ts` for `new_thread.…`,
+  `demoThreadActions.ts` for `thread_actions.…` and `demoUsage.ts` for `usage.…`.
 
 ## Breaking changes
 

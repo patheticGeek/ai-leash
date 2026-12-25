@@ -102,6 +102,15 @@ describe("threads with no project", () => {
     expect(setThreadRoot).toHaveBeenCalledWith("loose", null, "/home/me");
   });
 
+  it("leaves one that was deleted on a phone", async () => {
+    await useAppStore.getState().openThread("loose");
+    await useAppStore.getState().forgetDeletedThread("loose");
+    const s = useAppStore.getState();
+    expect(getThreads()).toEqual([]);
+    expect(s.activeThreadId).toBeNull();
+    expect(s.draft?.projectRoot).toBeNull();
+  });
+
   it("moves under its project when an agent attaches it", async () => {
     await useAppStore.getState().openThread("loose");
     backendRows = [row("loose", "/proj/new")];

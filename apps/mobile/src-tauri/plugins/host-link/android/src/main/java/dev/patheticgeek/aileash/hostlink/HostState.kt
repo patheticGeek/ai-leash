@@ -22,6 +22,9 @@ internal class HostState(
   private var access: JSONObject? = null
   private val threads = LinkedHashMap<String, JSONObject>()
 
+  /** How many threads are done. Null for a computer that doesn't say. */
+  private var done: JSONObject? = null
+
   /** What waits on the user, oldest first, by request id. */
   private val prompts = LinkedHashMap<String, JSONObject>()
 
@@ -35,6 +38,7 @@ internal class HostState(
         projects = message.optJSONArray("projects") ?: JSONArray()
         threads.clear()
         message.getJSONArray("threads").objects().forEach(::putThread)
+        done = message.optJSONObject("done")
         val waiting = message.getJSONArray("prompts").objects().filter { it.isReadable }
         val ids = waiting.map { it.requestId }.toSet()
         prompts.keys.filter { it !in ids }.forEach(::resolve)
@@ -43,6 +47,7 @@ internal class HostState(
       "projects" -> projects = message.getJSONArray("projects")
       "thread" -> putThread(message.getJSONObject("thread"))
       "thread_removed" -> threads.remove(message.getString("threadId"))
+      "done_threads" -> done = message.getJSONObject("done")
       "prompt" -> message.getJSONObject("prompt").let { if (it.isReadable) ask(it) }
       "prompt_resolved" -> resolve(message.getString("requestId"))
       else -> return false
@@ -62,6 +67,7 @@ internal class HostState(
     projects = JSONArray()
     access = null
     threads.clear()
+    done = null
   }
 
   fun thread(id: String): JSONObject? = threads[id]
@@ -70,6 +76,7 @@ internal class HostState(
   fun putInto(link: JSONObject): JSONObject = link
     .put("projects", projects)
     .put("threads", JSONArray(threads.values))
+    .put("done", done ?: JSONObject.NULL)
     .put("prompts", JSONArray(prompts.values))
     .put("access", access ?: JSONObject.NULL)
 

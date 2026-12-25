@@ -1,23 +1,39 @@
+import type {
+  RemoteMethod,
+  RemoteMethods,
+  RemoteTopic,
+  TopicEvent,
+} from "@ai-leash/core/remote";
 import type { RemoteTransport } from "./remoteTransport";
 
-/** A computer's end of the channel for tests: `results` by method, and
+type Answers = {
+  [M in RemoteMethod]?: (
+    params: RemoteMethods[M]["params"],
+  ) => RemoteMethods[M]["result"];
+};
+
+/** A computer's end of the channel for tests: `answers` by method, and
  * `emit`/`reconnect` for what it sends by itself. */
-export function createFakeTransport(
-  results: Record<string, (params: object) => unknown>,
-) {
+export function createFakeTransport(answers: Answers) {
   const topics = new Map<
     string,
-    Set<{ onEvent: (payload: unknown) => void; onMissed: () => void }>
+    Set<{
+      onEvent: (event: TopicEvent<RemoteTopic>) => void;
+      onMissed: () => void;
+    }>
   >();
   const transport: RemoteTransport = {
     request: async (method, params) => {
-      const answer = results[method];
+      const answer = answers[method];
       if (!answer) throw new Error(`Unknown method: ${method}`);
       return answer(params);
     },
     subscribe: (topic, onEvent, onMissed) => {
       const set = topics.get(topic) ?? new Set();
-      const listener = { onEvent, onMissed };
+      const listener = {
+        onEvent: onEvent as (event: TopicEvent<RemoteTopic>) => void,
+        onMissed,
+      };
       topics.set(topic, set.add(listener));
       return {
         ready: Promise.resolve(),
@@ -27,8 +43,8 @@ export function createFakeTransport(
   };
   return {
     transport,
-    emit: (topic: string, payload: unknown) => {
-      for (const { onEvent } of topics.get(topic) ?? []) onEvent(payload);
+    emit: <T extends RemoteTopic>(topic: T, event: TopicEvent<T>) => {
+      for (const { onEvent } of topics.get(topic) ?? []) onEvent(event);
     },
     reconnect: () => {
       for (const set of topics.values()) {

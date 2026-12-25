@@ -1,6 +1,6 @@
 import type { Attachment } from "@ai-leash/core/types";
 import { useQueuedMessages } from "../../../data/queuedMessages";
-import { api } from "../../../lib/tauriApi";
+import { host } from "../../../lib/hostApi";
 import type { ThreadBackend } from "../threadBackend";
 
 // The open thread's view of its thread's queue. The queue itself — and
@@ -19,10 +19,10 @@ export function useMessageQueue(
       if (threadId) backend.queue(threadId, text, attachments).catch(report);
     },
     remove: (id: number) => {
-      api.removeQueuedMessage(id).catch(report);
+      if (threadId) host.compose.removeQueued({ threadId, id }).catch(report);
     },
     sendNow: (id: number) => {
-      api.sendQueuedMessageNow(id).catch(report);
+      if (threadId) host.compose.sendQueuedNow({ threadId, id }).catch(report);
     },
   };
 }

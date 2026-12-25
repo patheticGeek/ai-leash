@@ -270,7 +270,7 @@ pub async fn get_thread_title(
 }
 
 fn rename(ctx: &AppContext, thread_id: &str, title: Option<&str>) {
-    db::set_thread_title(ctx.db(), thread_id, title);
+    db::rename_thread(ctx.db(), thread_id, title);
     emit_thread_changed(ctx, thread_id, "title");
 }
 
@@ -295,10 +295,10 @@ pub async fn set_thread_title(
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackendSelection {
-    backend: String,
-    model: Option<String>,
-    effort: Option<String>,
-    agent_mode: Option<String>,
+    pub(crate) backend: String,
+    pub(crate) model: Option<String>,
+    pub(crate) effort: Option<String>,
+    pub(crate) agent_mode: Option<String>,
 }
 
 /// Persists which provider/ACP agent (and its model/effort/mode choice) a
@@ -319,7 +319,7 @@ pub async fn set_thread_backend(
     .await
 }
 
-fn choose_backend(
+pub(crate) fn choose_backend(
     ctx: &AppContext,
     thread_id: &str,
     project_root: &str,
@@ -584,7 +584,7 @@ pub async fn find_sub_agent(
 
 /// What runs under one thread while it may be idle itself: its running
 /// sub-agents and the background terminals it or they started.
-#[derive(Serialize, Default)]
+#[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct RunningUnder {
     pub sub_agents: usize,

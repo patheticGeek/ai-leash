@@ -5,21 +5,32 @@
 // use (`@ai-leash/client`) takes a `HostApi` and knows neither.
 //
 // Types only. It has what the phone can use so far, and grows with it: one
-// group per group of the phone's methods (`threads`, then `compose`, `board`,
+// group per group of the phone's methods (`threads`, `compose`, then `board`,
 // `review`, …). What only a desktop has (windows, fonts, updates) never goes
 // in here.
 
+import type { ComposePick, NewWorktree } from "../remote/index.ts";
 import type { ThreadEvent, ThreadEventType } from "../transcript/index.ts";
 import type {
+  Attachment,
   ContextUsagePayload,
+  MentionCandidate,
   PersistedMessage,
   ProjectSummary,
+  QueuedMessage,
+  QuotaSnapshot,
   RateLimitResume,
+  StartingContext,
   ThreadSummary,
+  WorktreeChanges,
 } from "../types/index.ts";
 
 export interface HostApi {
   threads: ThreadsApi;
+  compose: ComposeApi;
+  newThread: NewThreadApi;
+  threadActions: ThreadActionsApi;
+  usage: UsageApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -30,15 +41,24 @@ export interface ThreadsApi {
   /** One thread's row, also one `list` leaves out (a side thread); null once
    * it's gone. */
   get: (threadId: string) => Promise<ThreadSummary | null>;
-  /** The saved transcript, a sub-agent's too. While a turn runs it can be
-   * behind the events: a message is saved once it's whole. */
-  loadHistory: (threadId: string) => Promise<PersistedMessage[]>;
+  /** The saved transcript, a sub-agent's too: all of it, or its last page from
+   * a host that gives one at a time. `before` is an earlier page's, for the
+   * page before that. While a turn runs it can be behind the events: a message
+   * is saved once it's whole. */
+  loadHistory: (threadId: string, before?: number) => Promise<HistoryPage>;
   /** The latest there was; null until a turn has reported one. */
   getContextUsage: (threadId: string) => Promise<ContextUsagePayload | null>;
   /** The usage limit it waits on, if any. */
   getRateLimitResume: (threadId: string) => Promise<RateLimitResume | null>;
   /** Its events from now on, a sub-agent's too, in order. */
   subscribe: (threadId: string, listener: ThreadListener) => HostSubscription;
+}
+
+export interface HistoryPage {
+  /** Oldest first. */
+  messages: PersistedMessage[];
+  /** There are older ones: what to ask for the page with them. */
+  before?: number;
 }
 
 export interface ThreadListener {
@@ -49,11 +69,221 @@ export interface ThreadListener {
    * that never came: read again what they would have changed. Never called
    * by a host in the same app. */
   onMissed?: () => void;
+  /** What was in the thread is gone, or something else now (it was cleared, or
+   * compacted): start over. A host in the same app calls it only when that
+   * was done from elsewhere, such as a phone. */
+  onReplaced?: () => void;
 }
 
 export interface HostSubscription {
   /** Resolves once it's listening: nothing that happens after is missed.
-   * Stays pending while the host can't be reached. */
+   * Stays pending while the host can't be reached, and rejects when it won't
+   * say anything about the thread. */
   ready: Promise<void>;
   close: () => void;
+}
+
+/** Writing in threads. A call resolves once it's done or has started: what
+ * comes of it comes as the thread's events. It rejects with what the user is to
+ * know. */
+export interface ComposeApi {
+  /** To the thread's agent. */
+  send: (message: OutgoingMessage) => Promise<void>;
+  /** Behind the turn that runs, once that ends. A host far away does the same
+   * for both, as it alone knows whether one still runs. */
+  queue: (message: OutgoingMessage) => Promise<void>;
+  /** Ends the turn that runs. What's queued stays. */
+  stop: (threadId: string) => Promise<void>;
+  /** The last message once more. */
+  retry: (threadId: string, agent: AgentPick | null) => Promise<void>;
+  /** In the thread's folder; its output becomes part of the thread. */
+  runCommand: (threadId: string, command: string) => Promise<void>;
+  clear: (threadId: string) => Promise<void>;
+  /** Puts a summary in the transcript's place, and gives it. Null from a host
+   * that has its listeners start over instead (`onReplaced`). */
+  compact: (
+    threadId: string,
+    agent: AgentPick | null,
+  ) => Promise<string | null>;
+
+  /** Next to go first. */
+  listQueue: (threadId: string) => Promise<QueueItem[]>;
+  editQueued: (item: QueueItemRef, text: string) => Promise<void>;
+  removeQueued: (item: QueueItemRef) => Promise<void>;
+  /** `index`: its new place, 0 for the next to go. */
+  moveQueued: (item: QueueItemRef, index: number) => Promise<void>;
+  /** Ends a turn that runs, for it. */
+  sendQueuedNow: (item: QueueItemRef) => Promise<void>;
+  /** The whole queue after each change, whoever made it. `onMissed` as a
+   * `ThreadListener`'s. */
+  subscribeQueue: (
+    threadId: string,
+    onQueue: (messages: QueueItem[]) => void,
+    onMissed?: () => void,
+  ) => HostSubscription;
+
+  /** Files and folders to mention, the best match first. A host in the same app
+   * goes by the folder, which a thread that isn't sent yet has too; one far
+   * away by the thread, and keeps its folders to itself. */
+  searchFiles: (
+    query: string,
+    from: { threadId: string | null; checkoutPath: string | null },
+  ) => Promise<MentionCandidate[]>;
+  /** What can be mentioned in it: its project's threads and its own side
+   * threads. */
+  listMentionThreads: (threadId: string) => Promise<MentionThread[]>;
+
+  /** Puts a file where the thread's agent can read it, for a message that's
+   * sent next. */
+  attach: (file: FileSource, options?: AttachOptions) => Promise<Attachment>;
+  /** One that won't be sent after all. */
+  discardAttachment: (attachmentId: string) => Promise<void>;
+}
+
+export interface OutgoingMessage {
+  threadId: string;
+  text: string;
+  /** Ids of what `attach` gave. */
+  attachments: readonly string[];
+  agent: AgentPick | null;
+}
+
+/** Who answers, as the app's own picker has it. Null where the host keeps that:
+ * it takes what's picked for the thread. */
+export interface AgentPick {
+  backendId: string;
+  model: string;
+  effort: string | null;
+  agentMode: string | null;
+}
+
+export interface QueueItemRef {
+  threadId: string;
+  id: number;
+}
+
+export interface QueueItem
+  extends Pick<QueuedMessage, "id" | "text" | "attachments" | "error"> {
+  /** `text` is only its beginning: it can't be edited from this. */
+  isCut?: boolean;
+}
+
+export type MentionThread = Pick<
+  ThreadSummary,
+  "id" | "title" | "taskNumber" | "role"
+>;
+
+/** A file of the device the app runs on. */
+export interface FileSource {
+  name: string;
+  /** In bytes. */
+  size: number;
+  /** Those from `start` up to `end`. */
+  read: (start: number, end: number) => Promise<Uint8Array<ArrayBuffer>>;
+}
+
+export interface AttachOptions {
+  /** An `AbortSignal`: once it's `aborted`, the rest isn't sent. */
+  signal?: { readonly aborted: boolean };
+  /** How much has gone over, from 0 to 1. */
+  onProgress?: (done: number) => void;
+}
+
+/** Starting threads. There's no thread until its first message is sent, so
+ * what's asked before that is about the place it will work in. */
+export interface NewThreadApi {
+  /** Where a thread of the project can work. Null: it doesn't use git, and its
+   * folder is all there is. */
+  listCheckouts: (projectRoot: string) => Promise<ProjectCheckouts | null>;
+  /** What the agent is given there before it's asked anything. */
+  getStartingContext: (place: NewThreadPlace) => Promise<StartingContext>;
+  /** As `ComposeApi`'s, for one that isn't sent yet. */
+  searchFiles: (
+    query: string,
+    place: NewThreadPlace,
+  ) => Promise<MentionCandidate[]>;
+  listMentionThreads: (projectRoot: string | null) => Promise<MentionThread[]>;
+  /** Creates the thread and sends its first message. After a failure that
+   * leaves open whether it was done, the same `threadId` asks for the same
+   * thread again. */
+  start: (thread: NewThread) => Promise<void>;
+}
+
+/** Also a `ThreadSummary`'s two. */
+export interface NewThreadPlace {
+  /** Null: no project, in the user's home folder. */
+  projectRoot: string | null;
+  /** Null: the main checkout. */
+  worktreePath: string | null;
+}
+
+export interface ProjectCheckouts {
+  /** The main checkout's; null while no branch is checked out. */
+  branch: string | null;
+  /** Files in the main checkout with changes that aren't committed. */
+  changedFiles: number;
+  /** Besides the main checkout. */
+  worktrees: { path: string; branch: string | null }[];
+  /** The ones checked out last come first. */
+  branches: string[];
+}
+
+export interface NewThread extends NewThreadPlace {
+  /** A new UUID. */
+  threadId: string;
+  /** Made for it, in place of `worktreePath`. */
+  newWorktree?: NewWorktree;
+  /** Who answers. What's left out is as the host starts threads. */
+  picks: ComposePick;
+  text: string;
+  /** Ids of what `ComposeApi.attach` gave. */
+  attachments: readonly string[];
+  /** Runs in the thread's folder, in place of a message. */
+  command?: string;
+}
+
+/** What the user does to a thread itself. A call resolves once it's done, and
+ * rejects with what the user is to know. */
+export interface ThreadActionsApi {
+  /** Its agent leaves the name alone from then on. */
+  rename: (threadId: string, title: string) => Promise<void>;
+  /** Done also finishes the board task it works on, if any, and removes its
+   * worktree. When that would lose work, nothing is done and it resolves with
+   * what: once the user agreed, call it again with that task's id. */
+  setDone: (
+    threadId: string,
+    isDone: boolean,
+    confirmedTaskId?: string,
+  ) => Promise<LosesWork | null>;
+  /** For good, with its sub-agents and side threads. What runs is stopped
+   * first. A side thread, too. */
+  delete: (threadId: string) => Promise<void>;
+  /** Makes `sideThreadId`, a new UUID, a side thread of `threadId`, unless it
+   * is one already. */
+  openSideThread: (threadId: string, sideThreadId: string) => Promise<void>;
+  /** One that has ended. */
+  deleteSubAgent: (subAgentId: string) => Promise<void>;
+}
+
+/** Usage limits: what's used of them, and a turn that stopped at one. What a
+ * thread waits on is `ThreadsApi.getRateLimitResume`; what each of these makes
+ * of it comes as the thread's `rate_limit` event. */
+export interface UsageApi {
+  /** Each agent's account, as it last said. */
+  listQuotas: () => Promise<QuotaSnapshot[]>;
+  /** The turn goes on by itself once the limit resets. */
+  resumeAtReset: (threadId: string) => Promise<void>;
+  /** The limit is over before its time: the turn goes on now, as do others that
+   * were to go on by themselves and wait on the same agent. */
+  resumeNow: (threadId: string) => Promise<void>;
+  /** The turn doesn't go on, and this limit isn't mentioned again. */
+  dismissLimit: (threadId: string) => Promise<void>;
+  /** A sub-agent's: nobody waits for it any more. */
+  forgetLimit: (subAgentId: string) => Promise<void>;
+}
+
+/** What finishing a task would take away with its worktree. */
+export interface LosesWork {
+  task: { id: string; number: number };
+  changes: WorktreeChanges;
 }

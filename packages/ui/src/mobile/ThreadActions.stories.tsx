@@ -1,0 +1,304 @@
+import type { RemoteSideThread, RemoteSubAgent } from "@ai-leash/core/remote";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { actions, board, phone, threads } from "./storyFixtures";
+import {
+  type ThreadActionsProps,
+  ThreadActionsSheets,
+  type ThreadActionsSheetsProps,
+} from "./ThreadActions";
+import type { ThreadActionSheet } from "./threadActionSheets";
+
+const [tests, search, checkout] = threads;
+
+const auditor: RemoteSubAgent = {
+  id: "auditor",
+  description: "Audit the sign-up flow",
+  state: "finished",
+  startedAt: tests.updatedAt - 60,
+  finishedAt: tests.updatedAt,
+};
+const aside: RemoteSideThread = {
+  id: "aside",
+  title: "What does the guard do?",
+  updatedAt: tests.updatedAt,
+};
+
+const readOnly: ThreadActionsProps = {
+  isWorking: false,
+  losesWork: null,
+  error: null,
+  onConfirmFinish: fn(),
+  reason:
+    "This phone can only read. Give it Read & write on studio-laptop, in Settings > Connectivity.",
+};
+
+// The app keeps which sheet is open.
+function Held(props: ThreadActionsSheetsProps) {
+  const [sheet, setSheet] = useState(props.sheet);
+  return (
+    <ThreadActionsSheets
+      {...props}
+      sheet={sheet}
+      onSheetChange={(next: ThreadActionSheet | null) => {
+        props.onSheetChange(next);
+        setSheet(next);
+      }}
+    />
+  );
+}
+
+const meta = {
+  title: "Mobile/ThreadActions",
+  component: ThreadActionsSheets,
+  args: {
+    ...actions,
+    thread: { kind: "thread", thread: tests },
+    sheet: "menu",
+    onSheetChange: fn(),
+  },
+  render: (args) => <Held {...args} />,
+  decorators: [phone],
+} satisfies Meta<typeof ThreadActionsSheets>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const openSheet = async (name: string) =>
+  within(await screen.findByRole("dialog", { name }));
+const rowLabels = (sheet: {
+  queryAllByRole: (role: string) => HTMLElement[];
+}) => sheet.queryAllByRole("option").map((row) => row.dataset.rowLabel);
+
+export const Menu: Story = {
+  play: async ({ args, userEvent }) => {
+    const sheet = await openSheet("Thread options");
+    await expect(rowLabels(sheet)).toEqual([
+      "Rename",
+      "New side thread",
+      "Change agent or model",
+      "Compact",
+      "Clear history",
+      "Mark as done",
+      "Delete thread",
+    ]);
+    const press = (name: string) =>
+      userEvent.click(sheet.getByRole("option", { name }));
+    await press("New side thread");
+    await expect(args.onOpenSideThread).toHaveBeenCalled();
+    await press("Change agent or model");
+    await expect(args.onChangeAgent).toHaveBeenCalled();
+    await press("Compact");
+    await expect(args.onCompact).toHaveBeenCalled();
+    await press("Mark as done");
+    await expect(args.onDoneChange).toHaveBeenCalledWith(true);
+  },
+};
+
+// Its history can't be changed under a running turn.
+export const MenuWhileRunning: Story = {
+  args: { thread: { kind: "thread", thread: { ...search, isDone: true } } },
+  play: async ({ args, userEvent }) => {
+    const sheet = await openSheet("Thread options");
+    const compact = sheet.getByRole("option", { name: /^Compact/ });
+    await expect(compact).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      sheet.getAllByText("Once the agent has finished this turn"),
+    ).toHaveLength(2);
+    compact.click();
+    await expect(args.onCompact).not.toHaveBeenCalled();
+    await userEvent.click(
+      sheet.getByRole("option", { name: "Mark as not done" }),
+    );
+    await expect(args.onDoneChange).toHaveBeenCalledWith(false);
+  },
+};
+
+// The desktop's X on a rate-limited one.
+export const LimitedSubAgentMenu: Story = {
+  args: {
+    thread: {
+      kind: "sub-agent",
+      subAgent: {
+        ...auditor,
+        state: "failed",
+        limitResetsAt: tests.updatedAt + 60,
+      },
+    },
+  },
+  play: async ({ args, userEvent }) => {
+    const sheet = await openSheet("Thread options");
+    await expect(rowLabels(sheet)).toEqual([
+      "Dismiss its usage limit",
+      "Delete sub-agent",
+    ]);
+    await userEvent.click(sheet.getByText("Dismiss its usage limit"));
+    await expect(args.onForgetLimit).toHaveBeenCalled();
+  },
+};
+
+// A project's own thread stays for as long as the project does.
+export const ProjectThreadMenu: Story = {
+  args: { thread: { kind: "thread", thread: board } },
+  play: async () => {
+    const sheet = await openSheet("Thread options");
+    await expect(rowLabels(sheet)).toEqual([
+      "New side thread",
+      "Change agent or model",
+      "Compact",
+      "Clear history",
+    ]);
+  },
+};
+
+export const SideThreadMenu: Story = {
+  args: { thread: { kind: "side-thread", sideThread: aside } },
+  play: async () => {
+    const sheet = await openSheet("Thread options");
+    await expect(rowLabels(sheet)).toEqual([
+      "Rename",
+      "Change agent or model",
+      "Compact",
+      "Clear history",
+      "Delete side thread",
+    ]);
+  },
+};
+
+export const SubAgent: Story = {
+  args: { thread: { kind: "sub-agent", subAgent: auditor } },
+  play: async ({ args, userEvent }) => {
+    const sheet = await openSheet("Thread options");
+    await expect(rowLabels(sheet)).toEqual(["Delete sub-agent"]);
+    await userEvent.click(
+      sheet.getByRole("option", { name: "Delete sub-agent" }),
+    );
+    await expect(
+      await screen.findByText("Delete sub-agent?"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await expect(args.onDelete).toHaveBeenCalled();
+  },
+};
+
+export const RunningSubAgent: Story = {
+  args: {
+    thread: { kind: "sub-agent", subAgent: { ...auditor, state: "running" } },
+  },
+  play: async () => {
+    const sheet = await openSheet("Thread options");
+    await expect(
+      sheet.getByRole("option", { name: /^Delete sub-agent/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await expect(sheet.getByText("Once it has finished")).toBeVisible();
+  },
+};
+
+// Nothing is offered, and the menu says what would change that.
+export const ReadOnly: Story = {
+  render: ({ thread, sheet, onSheetChange }) => (
+    <Held
+      {...readOnly}
+      thread={thread}
+      sheet={sheet}
+      onSheetChange={onSheetChange}
+    />
+  ),
+  play: async () => {
+    const sheet = await openSheet("Thread options");
+    await expect(rowLabels(sheet)).toEqual([]);
+    await expect(sheet.getByText(/This phone can only read/)).toBeVisible();
+  },
+};
+
+export const Rename: Story = {
+  play: async ({ args, userEvent }) => {
+    const menu = await openSheet("Thread options");
+    await userEvent.click(menu.getByRole("option", { name: "Rename" }));
+    await expect(args.onSheetChange).toHaveBeenLastCalledWith("rename");
+    const sheet = await openSheet("Rename thread");
+    const field = sheet.getByRole("textbox", { name: "Name" });
+    await expect(field).toHaveValue("Fix the flaky upload test");
+    await userEvent.clear(field);
+    await expect(sheet.getByRole("button", { name: "Rename" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.type(field, " Steady uploads {Enter}");
+    await expect(args.onRename).toHaveBeenCalledWith("Steady uploads");
+  },
+};
+
+export const RenameFailed: Story = {
+  args: { sheet: "rename", error: "The connection was lost." },
+  play: async () => {
+    const sheet = await openSheet("Rename thread");
+    await expect(sheet.getByText("Not renamed")).toBeVisible();
+    await expect(sheet.getByText("The connection was lost.")).toBeVisible();
+  },
+};
+
+export const Clear: Story = {
+  args: { sheet: "clear" },
+  play: async ({ args, userEvent }) => {
+    await expect(
+      await screen.findByText("Clear this thread's history?"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await expect(args.onClear).toHaveBeenCalled();
+  },
+};
+
+// Its task's worktree goes with it.
+export const FinishLosesWork: Story = {
+  args: {
+    thread: { kind: "thread", thread: checkout },
+    sheet: "finish",
+    losesWork: {
+      task: { id: "task", number: 12 },
+      changes: { uncommitted: [" M src/photos.tsx"], unmergedCommits: [] },
+    },
+  },
+  play: async ({ args, userEvent }) => {
+    await expect(
+      await screen.findByText("Finish Task 12 with uncommitted changes?"),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove worktree" }),
+    );
+    await expect(args.onConfirmFinish).toHaveBeenCalled();
+  },
+};
+
+export const FinishFailed: Story = {
+  args: { sheet: "finish", error: "The connection was lost." },
+  play: async ({ args, userEvent }) => {
+    await expect(
+      await screen.findByText("Couldn't finish thread"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "OK" }));
+    await expect(args.onSheetChange).toHaveBeenCalledWith(null);
+  },
+};
+
+// Opened again with nothing left to confirm, as after the page was reloaded.
+export const NothingToFinish: Story = {
+  args: { sheet: "finish" },
+  play: async () => {
+    await openSheet("Thread options");
+  },
+};
+
+export const Delete: Story = {
+  args: { thread: { kind: "thread", thread: search }, sheet: "delete" },
+  play: async ({ args, userEvent }) => {
+    await expect(await screen.findByText("Delete thread?")).toBeInTheDocument();
+    await expect(screen.getByText(/still running/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(args.onSheetChange).toHaveBeenLastCalledWith(null),
+    );
+    await expect(args.onDelete).not.toHaveBeenCalled();
+  },
+};

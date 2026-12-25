@@ -504,7 +504,9 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
   const entries: Entry[] = [];
   for (const message of messages) {
     if (message.role === "user") {
-      const { text, mentions, threads } = splitMentions(message.content);
+      const split = splitMentions(message.content);
+      const { text, mentions } = split;
+      const threads = message.threads ?? split.threads;
       entries.push({
         kind: "text",
         role: "user",
@@ -591,14 +593,15 @@ export function messagesToEntries(messages: PersistedMessage[]): Entry[] {
         timeTurn(entries, message.durationSeconds);
       }
       for (const call of message.toolCalls ?? []) {
+        const entry = toolEntry(
+          call.id,
+          call.function.name,
+          call.function.arguments,
+          call.kind,
+          call.locations,
+        );
         entries.push(
-          toolEntry(
-            call.id,
-            call.function.name,
-            call.function.arguments,
-            call.kind,
-            call.locations,
-          ),
+          call.result == null ? entry : { ...entry, result: call.result },
         );
       }
     } else if (message.role === "tool") {

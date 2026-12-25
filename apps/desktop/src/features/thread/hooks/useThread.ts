@@ -336,6 +336,21 @@ export function useThread(
     setSelection((s) => (s.agentMode === mode ? s : { ...s, agentMode: mode }));
   }, [agentModeChange]);
 
+  // The same for a pick made on a phone, which Rust has already given the agent.
+  const pickedElsewhere = useAppStore((s) =>
+    threadId ? s.pickedElsewhere[threadId] : undefined,
+  );
+  const seenPickElsewhere = useRef(pickedElsewhere);
+  useEffect(() => {
+    if (!pickedElsewhere || pickedElsewhere === seenPickElsewhere.current) {
+      return;
+    }
+    seenPickElsewhere.current = pickedElsewhere;
+    const { model, effort, agentMode } = pickedElsewhere;
+    Object.assign(appliedRef.current, { model, effort, agentMode });
+    setSelection(pickedElsewhere);
+  }, [pickedElsewhere]);
+
   // Every enabled backend in one picker, grouped by backend (`section`):
   // one row per model where its models are known — an Ollama connection's
   // live list, an ACP agent's cached catalog (or, for the agent this

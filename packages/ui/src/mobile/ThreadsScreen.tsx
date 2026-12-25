@@ -4,33 +4,52 @@ import type {
   RemotePrompt,
   RemoteThread,
 } from "@ai-leash/core/remote";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { HStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, MessagesSquare, Settings } from "lucide-react";
+import {
+  ChevronDown,
+  MessagesSquare,
+  Search,
+  Settings,
+  SquarePen,
+} from "lucide-react";
 import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
 import { DevBadge, UpdateBanner } from "./AppUpdate";
 import { ComputersSheet } from "./ComputersSheet";
-import {
-  connectionLabel,
-  type MobileComputer,
-  type MobileConnection,
-} from "./computers";
+import { ConnectionBanner } from "./ConnectionBanner";
+import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
+import { SearchSheet } from "./SearchSheet";
+import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
 import { ThreadLists, type ThreadListsProps } from "./ThreadLists";
+import type { ThreadActionSheet } from "./threadActionSheets";
 import { threadLists } from "./threadRows";
 
 const styles = stylex.create({
   // A long name is cut short, never the state next to it.
   name: { minWidth: 0 },
   state: { flexShrink: 0 },
+  fill: { width: "100%" },
 });
 
-export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
+export interface ThreadSearch {
+  query: string;
+  onQueryChange: (query: string) => void;
+  // The done threads the computer found for it, and maybe others: they're
+  // ranked with the rest here.
+  done: readonly RemoteThread[];
+  // More of those are on their way.
+  isLoading: boolean;
+  // Why some that match may not be there.
+  note?: string;
+}
+
+export interface ThreadsScreenProps
+  extends Omit<ThreadListsProps, "lists" | "onNewThread"> {
   computers: readonly MobileComputer[];
   // The one whose threads these are.
   current: MobileComputer;
@@ -42,6 +61,18 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   projects: readonly RemoteProject[];
   threads: readonly RemoteThread[];
   prompts: readonly RemotePrompt[];
+  // In the project, or wherever the last one was.
+  onNewThread: (projectId?: string) => void;
+  isSearchOpen: boolean;
+  onSearchOpenChange: (isOpen: boolean) => void;
+  // The thread whose menu is open, and which of its steps.
+  menuThread: RemoteThread | null;
+  menuSheet: ThreadActionSheet | null;
+  onMenuSheetChange: (sheet: ThreadActionSheet | null) => void;
+  actions: ThreadActionsProps;
+  // One that was searched for.
+  onOpenFound: (id: string) => void;
+  search: ThreadSearch;
   onOpenSettings: () => void;
   onRetry: () => void;
   // Once it's offline.
@@ -51,17 +82,6 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   onUpdate?: () => void;
   // A build from source: it's never asked to update.
   isDevBuild?: boolean;
-}
-
-function offlineTitle({ hostName, outdated }: MobileConnection): string {
-  switch (outdated) {
-    case "phone":
-      return "Update AI Leash on your phone";
-    case "computer":
-      return "Update AI Leash on your computer";
-    default:
-      return `Not connected to ${hostName}`;
-  }
 }
 
 // The phone's main screen: one computer's projects and threads, and how each
@@ -76,6 +96,15 @@ export function ThreadsScreen({
   projects,
   threads,
   prompts,
+  onNewThread,
+  isSearchOpen,
+  onSearchOpenChange,
+  menuThread,
+  menuSheet,
+  onMenuSheetChange,
+  actions,
+  onOpenFound,
+  search,
   onOpenSettings,
   onRetry,
   onConnect,
@@ -85,6 +114,15 @@ export function ThreadsScreen({
   ...listProps
 }: ThreadsScreenProps) {
   const { connection } = current;
+  // Whatever the filter leaves out.
+  const everyThread = { layout: "flat", taskThreads: "all" } as const;
+  const every =
+    isSearchOpen &&
+    threadLists(
+      { projects, threads, prompts, doneThreads: search.done },
+      everyThread,
+    );
+  const searchable = every ? [...every.threads, ...every.done] : [];
   return (
     <MobileScreen
       title={connection.hostName}
@@ -110,6 +148,29 @@ export function ThreadsScreen({
         </HStack>
       }
       padding={0}
+      footer={
+        <HStack gap={2}>
+          <Button
+            variant="ghost"
+            size="lg"
+            label="Search"
+            aria-haspopup="dialog"
+            aria-expanded={isSearchOpen}
+            icon={<Icon icon={Search} />}
+            onClick={() => onSearchOpenChange(true)}
+          />
+          <StackItem size="fill">
+            <Button
+              variant="primary"
+              size="lg"
+              label="New thread"
+              icon={<Icon icon={SquarePen} />}
+              xstyle={styles.fill}
+              onClick={() => onNewThread()}
+            />
+          </StackItem>
+        </HStack>
+      }
       end={
         <HStack gap={1} align="center">
           {isDevBuild && <DevBadge />}
@@ -126,53 +187,18 @@ export function ThreadsScreen({
       {update && onUpdate && (
         <UpdateBanner notice={update} onUpdate={onUpdate} />
       )}
-      {connection.phase === "retrying" && (
-        <Banner
-          status="error"
-          container="section"
-          title={`Can't reach ${connection.hostName}`}
-          description={connection.detail}
-          endContent={
-            <Button
-              variant="secondary"
-              size="sm"
-              label="Retry now"
-              onClick={onRetry}
-            />
-          }
-        />
-      )}
-      {connection.phase === "pairing" && (
-        <Banner
-          status="info"
-          container="section"
-          title={`Waiting for ${connection.hostName} to accept`}
-          description="Allow this phone on your computer, in Settings > Connectivity."
-        />
-      )}
-      {connection.phase === "offline" && (
-        <Banner
-          status="warning"
-          container="section"
-          title={offlineTitle(connection)}
-          description={
-            connection.outdated
-              ? `This version doesn't work with the one on ${connection.outdated === "phone" ? connection.hostName : "your phone"}.`
-              : connection.detail
-          }
-          endContent={
-            <Button
-              variant="secondary"
-              size="sm"
-              label={connection.outdated ? "Try again" : "Connect"}
-              onClick={onConnect}
-            />
-          }
-        />
-      )}
-      {projects.length + threads.length > 0 ? (
+      <ConnectionBanner
+        connection={connection}
+        onRetry={onRetry}
+        onConnect={onConnect}
+      />
+      {projects.length + threads.length + listProps.done.count > 0 ? (
         <ThreadLists
-          lists={threadLists({ projects, threads, prompts }, listProps.view)}
+          lists={threadLists(
+            { projects, threads, prompts, doneThreads: listProps.done.threads },
+            listProps.view,
+          )}
+          onNewThread={onNewThread}
           {...listProps}
         />
       ) : connection.phase === "connecting" ? (
@@ -181,9 +207,22 @@ export function ThreadsScreen({
         <PanelEmptyState
           icon={MessagesSquare}
           title="No threads yet"
-          description="Threads you start on your computer show up here."
+          description="Start one here or on your computer."
         />
       )}
+      <SearchSheet
+        isOpen={isSearchOpen}
+        onOpenChange={onSearchOpenChange}
+        {...search}
+        threads={searchable}
+        onOpenThread={onOpenFound}
+      />
+      <ThreadActionsSheets
+        {...actions}
+        thread={menuThread && { kind: "thread", thread: menuThread }}
+        sheet={menuSheet}
+        onSheetChange={onMenuSheetChange}
+      />
       <ComputersSheet
         isOpen={isComputersOpen}
         onOpenChange={onComputersOpenChange}

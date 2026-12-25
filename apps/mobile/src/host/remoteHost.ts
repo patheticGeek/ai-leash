@@ -1,63 +1,404 @@
-import type { HostApi } from "@ai-leash/core/host";
+import type {
+  AttachOptions,
+  FileSource,
+  HostApi,
+  MentionThread,
+  NewThreadPlace,
+  OutgoingMessage,
+} from "@ai-leash/core/host";
 import {
-  THREAD_EVENT_TYPES,
-  type ThreadEvent,
-} from "@ai-leash/core/transcript";
-import type { ThreadSummary } from "@ai-leash/core/types";
+  type MentionedThread,
+  type RemoteProject,
+  type RemoteThread,
+  readAttachments,
+  readQueue,
+  readQuota,
+  readRateLimit,
+  readThreadEvent,
+  readTranscript,
+  readUsage,
+} from "@ai-leash/core/remote";
+import { THREAD_EVENT_TYPES } from "@ai-leash/core/transcript";
+import type { ProjectSummary, ThreadSummary } from "@ai-leash/core/types";
 import type { RemoteTransport } from "./remoteTransport";
 
-// The names of the computer's methods and topics. The only place that has
-// them: `crates/protocol` decides what they are.
-const METHODS = {
-  list: "threads.list",
-  listProjects: "threads.list_projects",
-  get: "threads.get",
-  loadHistory: "threads.load_history",
-  getContextUsage: "threads.get_context_usage",
-  getRateLimitResume: "threads.get_rate_limit_resume",
-} as const;
-const threadTopic = (threadId: string) => `thread:${threadId}`;
+/** What a piece of a file holds: in base64, with what's around it, well under
+ * `MAX_MESSAGE_BYTES`. */
+const PIECE_BYTES = 512 * 1024;
 
-/** One computer's `HostApi`, over its connection. Not connected to the app
- * yet: the plugin has no request channel. */
-export function createRemoteHost(transport: RemoteTransport): HostApi {
-  // A result is always an object, with what was asked for under a name. That's
-  // taken for core's type as it is: once the protocol has a shape of its own
-  // for each, this is where one becomes the other.
-  const call = async <T>(method: string, name: string, params: object = {}) =>
-    ((await transport.request(method, params)) as Record<string, T>)[name];
+/** What a computer says of its threads by itself, whether asked or not. */
+export interface RemoteLists {
+  threads: readonly RemoteThread[];
+  projects: readonly RemoteProject[];
+}
+
+/** One computer's `HostApi`, over its connection. */
+export function createRemoteHost(
+  transport: RemoteTransport,
+  getLists: () => RemoteLists,
+): HostApi {
+  // The computer knows whether a turn runs, and who answers.
+  const send = async ({ threadId, text, attachments }: OutgoingMessage) => {
+    await transport.request("compose.send", {
+      threadId,
+      text,
+      ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+    });
+  };
+  let lastUpload: Promise<unknown> = Promise.resolve();
   return {
     threads: {
-      list: () => call(METHODS.list, "threads"),
-      listProjects: () => call(METHODS.listProjects, "projects"),
-      get: (threadId) =>
-        call<ThreadSummary>(METHODS.get, "thread", { threadId }).catch(
-          (e: unknown) => {
-            if ((e as { code?: string } | null)?.code === "not_found")
-              return null;
-            throw e;
-          },
-        ),
-      loadHistory: (threadId) =>
-        call(METHODS.loadHistory, "messages", { threadId }),
-      getContextUsage: (threadId) =>
-        call(METHODS.getContextUsage, "usage", { threadId }),
-      getRateLimitResume: (threadId) =>
-        call(METHODS.getRateLimitResume, "rateLimit", { threadId }),
+      list: async () => getLists().threads.map(threadSummary),
+      listProjects: async () => getLists().projects.map(projectSummary),
+      get: async (threadId) => {
+        try {
+          const { thread } = await transport.request("threads.get", {
+            threadId,
+          });
+          return threadSummary(thread);
+        } catch (e) {
+          if ((e as { code?: string } | null)?.code === "not_found")
+            return null;
+          throw e;
+        }
+      },
+      loadHistory: async (threadId, before) => {
+        const page = await transport.request("threads.history", {
+          threadId,
+          before,
+        });
+        return { messages: readTranscript(page.items), before: page.before };
+      },
+      getContextUsage: async (threadId) => {
+        const { usage } = await transport.request("threads.status", {
+          threadId,
+        });
+        return readUsage(usage);
+      },
+      getRateLimitResume: async (threadId) => {
+        const { rateLimit } = await transport.request("threads.status", {
+          threadId,
+        });
+        return readRateLimit(rateLimit);
+      },
       subscribe: (
         threadId,
-        { types = THREAD_EVENT_TYPES, onEvent, onMissed },
+        { types = THREAD_EVENT_TYPES, onEvent, onMissed, onReplaced },
       ) =>
         transport.subscribe(
-          threadTopic(threadId),
-          (payload) => {
-            // Also leaves out what the topic has besides, or a newer computer
-            // sends.
-            const event = payload as ThreadEvent;
-            if (types.includes(event.type)) onEvent(event);
+          `thread:${threadId}`,
+          (event) => {
+            if (event.type === "history_changed") return onReplaced?.();
+            const read = readThreadEvent(event);
+            if (read && types.includes(read.type)) onEvent(read);
           },
           () => onMissed?.(),
         ),
     },
+    compose: {
+      send,
+      queue: send,
+      stop: async (threadId) => {
+        await transport.request("compose.stop", { threadId });
+      },
+      retry: async (threadId) => {
+        await transport.request("compose.retry", { threadId });
+      },
+      runCommand: async (threadId, command) => {
+        await transport.request("compose.run_command", { threadId, command });
+      },
+      clear: async (threadId) => {
+        await transport.request("compose.clear", { threadId });
+      },
+      compact: async (threadId) => {
+        await transport.request("compose.compact", { threadId });
+        return null;
+      },
+
+      listQueue: async (threadId) => {
+        const { messages } = await transport.request("compose.queue", {
+          threadId,
+        });
+        return readQueue(messages);
+      },
+      editQueued: async ({ threadId, id: messageId }, text) => {
+        await transport.request("compose.queue_edit", {
+          threadId,
+          messageId,
+          text,
+        });
+      },
+      removeQueued: async ({ threadId, id: messageId }) => {
+        await transport.request("compose.queue_remove", {
+          threadId,
+          messageId,
+        });
+      },
+      moveQueued: async ({ threadId, id: messageId }, index) => {
+        await transport.request("compose.queue_move", {
+          threadId,
+          messageId,
+          index,
+        });
+      },
+      sendQueuedNow: async ({ threadId, id: messageId }) => {
+        await transport.request("compose.queue_send_now", {
+          threadId,
+          messageId,
+        });
+      },
+      subscribeQueue: (threadId, onQueue, onMissed) =>
+        transport.subscribe(
+          `compose:${threadId}`,
+          (event) => {
+            if (event.type === "queue") onQueue(readQueue(event.messages));
+          },
+          () => onMissed?.(),
+        ),
+
+      searchFiles: async (query, { threadId }) => {
+        if (!threadId) return [];
+        const { files } = await transport.request("compose.files", {
+          threadId,
+          query,
+        });
+        return files.map(mentionedFile);
+      },
+      listMentionThreads: async (threadId) => {
+        const { threads } = await transport.request("compose.threads", {
+          threadId,
+        });
+        return threads.map(mentionThread);
+      },
+
+      // One file after the other too.
+      attach: (file, options) => {
+        const attached = lastUpload.then(() =>
+          upload(transport, file, options),
+        );
+        lastUpload = attached.catch(() => {});
+        return attached;
+      },
+      discardAttachment: async (id) => {
+        await transport.request("compose.upload_discard", { id });
+      },
+    },
+    newThread: {
+      listCheckouts: async (projectId) => {
+        const { main, worktrees, branches } = await transport.request(
+          "new_thread.checkouts",
+          { projectId },
+        );
+        if (!main) return null;
+        return {
+          branch: main.branch ?? null,
+          changedFiles: main.changedFiles ?? 0,
+          worktrees: worktrees.map(({ path, branch = null }) => ({
+            path,
+            branch,
+          })),
+          branches,
+        };
+      },
+      getStartingContext: (place) =>
+        transport.request("new_thread.starts_with", placeParams(place)),
+      searchFiles: async (query, place) => {
+        const { files } = await transport.request("new_thread.files", {
+          ...placeParams(place),
+          query,
+        });
+        return files.map(mentionedFile);
+      },
+      listMentionThreads: async (projectRoot) => {
+        const { threads } = await transport.request(
+          "new_thread.threads",
+          projectParams(projectRoot),
+        );
+        return threads.map(mentionThread);
+      },
+      start: async ({ threadId, newWorktree, picks, command, ...thread }) => {
+        const { text, attachments } = thread;
+        await transport.request("new_thread.start", {
+          threadId,
+          ...placeParams(thread),
+          ...(newWorktree ? { newWorktree } : {}),
+          ...picks,
+          ...(command ? { command } : { text }),
+          ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+        });
+      },
+    },
+    threadActions: {
+      rename: async (threadId, title) => {
+        await transport.request("thread_actions.rename", { threadId, title });
+      },
+      setDone: async (threadId, isDone, confirmedTaskId) => {
+        const { needsConfirmation: asked } = await transport.request(
+          "thread_actions.set_done",
+          {
+            threadId,
+            isDone,
+            ...(confirmedTaskId ? { confirmedTaskId } : {}),
+          },
+        );
+        if (!asked) return null;
+        const { taskId, taskNumber, uncommitted, unmergedCommits } = asked;
+        return {
+          task: { id: taskId, number: taskNumber },
+          changes: { uncommitted, unmergedCommits },
+        };
+      },
+      delete: async (threadId) => {
+        await transport.request("thread_actions.delete", { threadId });
+      },
+      openSideThread: async (threadId, sideThreadId) => {
+        await transport.request("thread_actions.open_side_thread", {
+          threadId,
+          sideThreadId,
+        });
+      },
+      deleteSubAgent: async (threadId) => {
+        await transport.request("thread_actions.delete_sub_agent", {
+          threadId,
+        });
+      },
+    },
+    usage: {
+      listQuotas: async () => {
+        const { agents } = await transport.request("usage.quota", {});
+        return agents.map(readQuota);
+      },
+      resumeAtReset: async (threadId) => {
+        await transport.request("usage.resume_at_reset", { threadId });
+      },
+      resumeNow: async (threadId) => {
+        await transport.request("usage.resume_now", { threadId });
+      },
+      dismissLimit: async (threadId) => {
+        await transport.request("usage.dismiss_limit", { threadId });
+      },
+      forgetLimit: async (threadId) => {
+        await transport.request("usage.forget_limit", { threadId });
+      },
+    },
   };
 }
+
+/** One piece after the other: the next one waits until the computer has the
+ * last, so a slow network never has more than one under way. */
+async function upload(
+  transport: RemoteTransport,
+  { name, size, read }: FileSource,
+  { signal, onProgress }: AttachOptions = {},
+) {
+  const check = () => {
+    if (signal?.aborted) throw new Error("It was called off.");
+  };
+  check();
+  const { uploadId } = await transport.request("compose.upload_start", {
+    name,
+    size,
+  });
+  try {
+    for (let offset = 0; offset < size; offset += PIECE_BYTES) {
+      check();
+      const end = Math.min(offset + PIECE_BYTES, size);
+      const data = base64(await read(offset, end));
+      await transport.request("compose.upload_piece", {
+        uploadId,
+        offset,
+        data,
+      });
+      onProgress?.(end / size);
+    }
+    check();
+    const { attachment } = await transport.request("compose.upload_finish", {
+      uploadId,
+    });
+    return readAttachments([attachment])[0];
+  } catch (e) {
+    // Gone by itself if the connection is.
+    transport
+      .request("compose.upload_discard", { id: uploadId })
+      .catch(() => {});
+    throw e;
+  }
+}
+
+/** In parts: a call takes only so many arguments. */
+function base64(bytes: Uint8Array): string {
+  const PART = 0x8000;
+  let text = "";
+  for (let i = 0; i < bytes.length; i += PART) {
+    text += String.fromCharCode(...bytes.subarray(i, i + PART));
+  }
+  return btoa(text);
+}
+
+/** A project's root is its id here (`projectSummary`). */
+export const projectParams = (projectRoot: string | null) =>
+  projectRoot === null ? {} : { projectId: projectRoot };
+
+const placeParams = ({ projectRoot, worktreePath }: NewThreadPlace) => ({
+  ...projectParams(projectRoot),
+  ...(worktreePath === null ? {} : { worktree: worktreePath }),
+});
+
+const mentionedFile = ({
+  path,
+  isDir = false,
+}: {
+  path: string;
+  isDir?: boolean;
+}) => ({
+  path,
+  isDir,
+});
+
+const mentionThread = ({
+  id,
+  title,
+  taskNumber,
+  isBoard,
+  isSide,
+}: MentionedThread): MentionThread => ({
+  id,
+  title: title ?? null,
+  taskNumber: taskNumber ?? null,
+  role: isBoard ? "project" : isSide ? "side" : null,
+});
+
+// What a phone isn't told is left as for a thread that has none.
+const threadSummary = (thread: RemoteThread): ThreadSummary => ({
+  id: thread.id,
+  title: thread.title,
+  projectId: thread.projectId,
+  // The computer's folders are its own business: this only tells them apart.
+  projectRoot: thread.projectId,
+  updatedAt: thread.updatedAt,
+  lastReplyAt: thread.lastReplyAt,
+  done: thread.isDone === true,
+  worktreePath: null,
+  backend: null,
+  model: null,
+  effort: null,
+  agentMode: null,
+  permissionMode: null,
+  role: thread.isBoard ? "project" : null,
+  taskId: null,
+  taskNumber: thread.taskNumber,
+});
+
+const projectSummary = ({
+  id,
+  name,
+  lastOpenedAt,
+}: RemoteProject): ProjectSummary => ({
+  id,
+  rootPath: id,
+  name,
+  createdAt: lastOpenedAt,
+  updatedAt: lastOpenedAt,
+  lastOpenedAt,
+  iconPath: null,
+});

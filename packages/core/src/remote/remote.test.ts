@@ -11,6 +11,7 @@ import newerMessages from "../../../../crates/protocol/fixtures/newer/host.json"
 import olderMessages from "../../../../crates/protocol/fixtures/older/host.json" with {
   type: "json",
 };
+import { messagesToEntries } from "../transcript/index.ts";
 import {
   applyHostMessage,
   EMPTY_REMOTE_STATE,
@@ -18,11 +19,18 @@ import {
   type HostMessage,
   parseHostAddress,
   promptThreadId,
+  type RemoteMethod,
+  type RemoteMethods,
   type RemotePrompt,
   type RemoteThread,
+  readQueue,
+  readQuota,
   readResult,
   readRpcError,
+  readThreadEvent,
   readTopicEvent,
+  readTranscript,
+  type TranscriptItem,
   waitingCount,
 } from "./index.ts";
 
@@ -82,6 +90,18 @@ describe("applyHostMessage", () => {
     expect(play(snapshot, { type: "projects", projects }).projects).toEqual(
       projects,
     );
+  });
+
+  it("counts the done threads, if the desktop does", () => {
+    const done = { count: 3, taskCount: 1, version: "a" };
+    expect(play(snapshot).done).toBeNull();
+    expect(play({ ...snapshot, done }).done).toEqual(done);
+    const more = { ...done, count: 4, version: "b" };
+    expect(
+      play({ ...snapshot, done }, { type: "done_threads", done: more }).done,
+    ).toEqual(more);
+    // One that no longer says.
+    expect(play({ ...snapshot, done }, snapshot).done).toBeNull();
   });
 
   it("holds a prompt once, until it's resolved", () => {
@@ -196,18 +216,25 @@ describe("other versions", () => {
 });
 
 describe("what the phone asks for and follows", () => {
+  // The fixtures' requests, by their ids.
+  const METHODS = Object.fromEntries(
+    clientMessages.flatMap((m) => (m.id ? [[m.id, m.method]] : [])),
+  ) as Record<string, RemoteMethod>;
   const read = (messages: unknown) => {
-    const read = { results: [], errors: [], events: [] } as {
+    const read = { results: [], errors: [], events: [], composed: [] } as {
       results: unknown[];
       errors: unknown[];
       events: unknown[];
+      composed: unknown[];
     };
     for (const m of messages as HostMessage[]) {
       if (m.type === "response" && m.error) read.errors.push(m.error);
       else if (m.type === "response") {
-        read.results.push(readResult("threads.get", m.result));
+        read.results.push(readResult(METHODS[m.id], m.result));
       } else if (m.type === "event") {
-        read.events.push(readTopicEvent(m.topic as "thread:t1", m.payload));
+        const event = readTopicEvent(m.topic as "thread:t1", m.payload);
+        if (m.topic.startsWith("compose:")) read.composed.push(event);
+        else read.events.push(event);
       }
     }
     return read;
@@ -216,20 +243,232 @@ describe("what the phone asks for and follows", () => {
   it("reads today's desktop's answers and events", () => {
     const { results, errors, events } = read(hostMessages);
     const thread = { id: "t3", state: "failed" };
-    expect(results).toMatchObject([{ thread }]);
+    expect(results.slice(0, 7)).toMatchObject([
+      { thread },
+      { before: 1 },
+      { items: [] },
+      { usage: { promptTokens: 42_000 }, rateLimit: { resumes: true } },
+      { subAgents: [{ state: "running" }, {}, {}], sideThreads: [{}, {}] },
+      { threads: [{ id: "t4", isDone: true }], before: { id: "t4" } },
+      { threads: [] },
+    ]);
     expect(errors.map((e) => readRpcError(e as never).code)).toEqual([
       "unknown_method",
     ]);
-    expect(events).toMatchObject([{ type: "thread", thread }]);
+    expect(events[0]).toMatchObject({ type: "thread", thread });
+    // Every other one is something the transcript takes, but for the one that
+    // says to read it again.
+    const unread = events.filter((e) => !readThreadEvent(e as never));
+    expect(unread).toEqual([events[0], { type: "history_changed" }]);
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
-    const { results, errors, events } = read(newerMessages);
-    expect(results).toMatchObject([{ thread: { id: "t1", state: "idle" } }]);
+    const { results, errors, events, composed } = read(newerMessages);
+    expect(results.slice(0, 3)).toMatchObject([
+      { thread: { id: "t1", state: "idle" } },
+      { before: 1 },
+      { subAgents: [{ id: "s1", state: "finished" }], sideThreads: [] },
+    ]);
     expect(errors.map((e) => readRpcError(e as never))).toEqual([
       { code: "failed", message: "Put the kettle on" },
     ]);
-    expect(events).toEqual([null, null]);
+    const known = events.map((e) => e && readThreadEvent(e as never)?.type);
+    expect(known).toEqual([undefined, null, undefined, "agent_switch"]);
+    expect(composed).toEqual([null]);
+  });
+
+  it("reads what there is to write a message with", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("c")
+        ? [[m.id, readResult(METHODS[m.id], m.result)] as const]
+        : [],
+    );
+    const { c8, c13, c14, c15, c16, c17, c18, c21, ...rest } =
+      Object.fromEntries(answers) as Record<string, never>;
+    // The rest only says that it's done, or gives an upload its id.
+    expect(Object.values(rest).filter((r) => Object.keys(r).length)).toEqual([
+      { uploadId: "u1" },
+    ]);
+    expect(answers).toHaveLength(22);
+
+    const { messages } = c8 as RemoteMethods["compose.queue"]["result"];
+    expect(readQueue(messages)).toMatchObject([
+      { id: 7, attachments: [], error: null, isCut: false },
+      {
+        id: 8,
+        attachments: [{ name: "login.png", isRemote: true }],
+        error: "Claude Code is turned off.",
+        isCut: true,
+      },
+    ]);
+    expect(c13).toMatchObject({
+      agent: { id: "claude", name: "Claude Code" },
+      effort: { value: "high", options: [{ name: "Low" }, { name: "High" }] },
+      permission: "auto_review",
+      commands: [{ name: "review", hint: "number" }, { name: "init" }],
+    });
+    expect(c14).toMatchObject({
+      agents: [{ models: [{ value: "opus" }] }, { takesAnyModel: true }],
+    });
+    expect(c15).toMatchObject({ blocked: "Pick a model first.", model: "" });
+    expect(c16).toMatchObject({ mode: { options: [{ value: "plan" }] } });
+    expect(c17).toMatchObject({ files: [{}, { isDir: true }] });
+    expect(c18).toMatchObject({
+      threads: [{ taskNumber: 12 }, { isBoard: true }, { isSide: true }],
+    });
+    expect(c21).toMatchObject({ attachment: { id: "a1" } });
+    expect(read(hostMessages).composed).toMatchObject([
+      { type: "queue", messages: [{ id: 7 }, { id: 8 }] },
+      { type: "options_changed" },
+    ]);
+  });
+
+  it("reads what there is to start a thread with", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("n")
+        ? [readResult(METHODS[m.id], m.result)]
+        : [],
+    );
+    expect(answers).toMatchObject([
+      { projects: [{ id: "p1", path: "~/code/studio" }, { name: "blog" }] },
+      { agent: { id: "claude" }, permission: "auto_review", isExternal: true },
+      { model: "qwen4" },
+      { agents: [{ models: [{ value: "opus" }] }] },
+      {
+        main: { branch: "main", changedFiles: 2 },
+        worktrees: [{ branch: "task/12-login" }, {}],
+        branches: ["main", "task/12-login", "pricing"],
+      },
+      { worktrees: [], branches: [] },
+      { agentsMd: ["Global AGENTS.md", "AGENTS.md"], skills: 1, actions: 3 },
+      { files: [{ path: "src/login.tsx" }] },
+      { threads: [{ id: "t2" }] },
+      { threadId: expect.any(String) },
+      { threadId: expect.any(String) },
+    ]);
+    // What a computer leaves out.
+    expect(readResult("new_thread.starts_with", {})).toMatchObject({
+      agentsMd: [],
+      skills: 0,
+    });
+  });
+
+  it("reads what came of doing something to a thread", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("a")
+        ? [readResult(METHODS[m.id], m.result)]
+        : [],
+    );
+    expect(answers).toEqual([
+      {},
+      {
+        needsConfirmation: {
+          taskId: "k12",
+          taskNumber: 12,
+          uncommitted: [" M src/login.tsx", "?? notes.md"],
+          unmergedCommits: ["4fb30b9 Try a cache"],
+        },
+      },
+      {},
+      {},
+      {},
+      { sideThread: { id: expect.any(String), updatedAt: 1000 } },
+      {},
+    ]);
+    // What a computer leaves out.
+    const asked = { needsConfirmation: { taskId: "k1", taskNumber: 1 } };
+    expect(readResult("thread_actions.set_done", asked)).toMatchObject({
+      needsConfirmation: { uncommitted: [], unmergedCommits: [] },
+    });
+  });
+
+  it("reads what each agent has used", () => {
+    const answer = hostMessages.find(
+      (m) => m.type === "response" && m.id === "u1",
+    );
+    const { agents } = readResult("usage.quota", answer?.result);
+    expect(agents.map(readQuota)).toMatchObject([
+      {
+        agentId: "claude",
+        receivedAt: agents[0].asOf * 1000,
+        pools: [
+          {
+            poolId: "plan",
+            meters: [
+              {
+                meterId: "five_hour",
+                status: "exceeded",
+                resetsAt: expect.stringMatching(/^\d{4}-.*Z$/),
+              },
+              { meterId: "seven_day", usedPercent: 41.5 },
+            ],
+          },
+          { poolId: "extra", meters: [{ used: 12.4, limit: 50, unit: "USD" }] },
+        ],
+      },
+      { agentId: "copilot", pools: [] },
+    ]);
+    // What a computer leaves out.
+    const agent = { id: "a", name: "A" };
+    const pools = [{ id: "plan" }];
+    expect(
+      readResult("usage.quota", { agents: [{ agent, asOf: 1, pools }] }),
+    ).toEqual({
+      agents: [{ agent, asOf: 1, pools: [{ id: "plan", meters: [] }] }],
+    });
+    expect(readResult("usage.quota", {})).toEqual({ agents: [] });
+  });
+
+  it("doesn't name a permission level it doesn't know", () => {
+    const newer = newerMessages.find((m) => m.id === "c1");
+    const options = readResult("compose.options", newer?.result);
+    expect(options).toMatchObject({ agent: { id: "codex" } });
+    expect(options.permission).toBeUndefined();
+  });
+
+  const entries = (messages: unknown) =>
+    (messages as HostMessage[]).flatMap((m) =>
+      m.type === "response" && METHODS[m.id] === "threads.history"
+        ? messagesToEntries(
+            readTranscript((m.result as { items: TranscriptItem[] }).items),
+          )
+        : [],
+    );
+
+  it("shows today's desktop's transcript as the window does", () => {
+    const shown = entries(hostMessages);
+    expect(shown.map((e) => e.kind)).toEqual([
+      ...["text", "thinking", "text", "tool", "tool", "status", "plan"],
+      ...["plan", "compaction", "compaction", "agent_switch", "note", "note"],
+      ...["turn_start", "turn_start", "text", "text"],
+    ]);
+    expect(shown[0]).toMatchObject({
+      content: "Fix the login form",
+      threads: ["t2"],
+      attachments: [{ name: "login.png" }, {}, { kind: "binary" }],
+      report: { costs: [{ unit: "USD" }, {}], model: { auto: true } },
+      time: 1_700_000_001_000,
+    });
+    expect(shown[3]).toMatchObject({
+      callId: "c1",
+      toolKind: "read",
+      result: "export function Login() {}",
+    });
+    // Its own result, not the next one there is.
+    expect(shown[4]).not.toHaveProperty("result");
+    expect(shown[10]).toMatchObject({ change: { handoff: "handedOff" } });
+    expect(shown[15]).toMatchObject({ from: "t2" });
+    expect(shown[16]).toMatchObject({ durationSeconds: 74 });
+  });
+
+  it("shows what it can of a newer one's", () => {
+    expect(entries(newerMessages)).toMatchObject([
+      { kind: "text", attachments: [{ kind: "binary", name: "cube" }] },
+      { kind: "tool", name: "dance", result: "Danced" },
+      { kind: "plan", plan: { entries: [{ status: "pending" }] } },
+      { kind: "plan", plan: { text: "Dance", approval: null } },
+      { kind: "agent_switch" },
+    ]);
   });
 
   it("knows the feature each belongs to", () => {

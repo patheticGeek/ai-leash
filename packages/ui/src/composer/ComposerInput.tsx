@@ -22,8 +22,8 @@ import {
   useState,
 } from "react";
 
-// The box's height with little or nothing in it, in lines (the least the
-// desktop's "maximum height" preference offers: `COMPOSER_MIN_ROWS`).
+// The desktop's height with little or nothing in it, in lines (the least its
+// "maximum height" preference offers: `COMPOSER_MIN_ROWS`).
 const MIN_ROWS = 3;
 
 const styles = stylex.create({
@@ -189,9 +189,12 @@ export default function ComposerInput({
   textareaRef,
   isShellMode,
   command,
+  minRows = MIN_ROWS,
   maxRows,
   sendKeys,
+  placeholder = placeholderText(sendKeys ?? ""),
   focusKeys,
+  onFocus,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -203,12 +206,16 @@ export default function ComposerInput({
   command: string | null;
   // It grows with the text up to this many lines, then scrolls.
   maxRows: number;
-  // The keys to send, as symbols ("⌃↵" in compose mode, "↵" otherwise).
-  sendKeys: string;
+  minRows?: number;
+  // The keys to send, as symbols ("⌃↵" in compose mode, "↵" otherwise), for the
+  // default `placeholder`.
+  sendKeys?: string;
+  placeholder?: string;
   // The app's shortcut to this field, as `Kbd`'s `keys`; no hint without it.
   focusKeys?: string;
+  onFocus?: () => void;
 }) {
-  useAutoGrow(textareaRef, value, MIN_ROWS, maxRows);
+  useAutoGrow(textareaRef, value, minRows, maxRows);
 
   // Lets a click on the composer's empty space focus this field.
   const composer = useChatComposerContext();
@@ -235,11 +242,14 @@ export default function ComposerInput({
         onChange={(next) => onChange(next)}
         onKeyDown={(e) => onKeyDown(e as KeyboardEvent<HTMLTextAreaElement>)}
         onPaste={onPaste}
-        placeholder={placeholderText(sendKeys)}
-        rows={MIN_ROWS}
+        placeholder={placeholder}
+        rows={minRows}
         startIcon={isShellMode ? SquareTerminal : undefined}
         controlXstyle={styles.bareControl}
-        onFocus={() => setIsFocused(true)}
+        onFocus={() => {
+          setIsFocused(true);
+          onFocus?.();
+        }}
         onBlur={() => setIsFocused(false)}
       />
       {hint && <Kbd keys={hint} aria-hidden xstyle={styles.focusHint} />}

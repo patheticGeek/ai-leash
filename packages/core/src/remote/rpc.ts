@@ -7,33 +7,120 @@
 // have to list. What goes in and comes out is always an object, so either can
 // get more fields.
 
+import {
+  type AgentModels,
+  type ComposeMethods,
+  type ComposeTopicEvent,
+  readComposeEvent,
+  readComposeOptions,
+} from "./compose.ts";
 import type { RemoteThread } from "./messages.ts";
+import { type NewThreadMethods, readStartsWith } from "./newThread.ts";
 import { readThread } from "./read.ts";
+import { readSetDone, type ThreadActionsMethods } from "./threadActions.ts";
+import type {
+  RemoteContextUsage,
+  RemoteRateLimit,
+  ThreadTopicEvent,
+  TranscriptItem,
+} from "./transcript.ts";
+import { readAgentQuotas, type UsageMethods } from "./usageLimits.ts";
 
 /** The longest message either side takes, in bytes. A longer one ends the
  * connection. */
 export const MAX_MESSAGE_BYTES = 1024 * 1024;
 
-export interface RemoteMethods {
-  /** A thread as the list has it; `not_found` for one that isn't in it. */
+export interface RemoteMethods
+  extends ComposeMethods,
+    NewThreadMethods,
+    ThreadActionsMethods,
+    UsageMethods {
+  /** A thread as the list has it; `not_found` for one that's neither in it nor
+   * done. */
   "threads.get": {
     params: { threadId: string };
     result: { thread: RemoteThread };
   };
+  /** A page of what's saved of any thread, also one that isn't in the list: a
+   * sub-agent's, a side thread. From the end, or before an earlier page's
+   * `before`. While a turn runs it can have what also came as an event, or
+   * lack the last of it; after `done` it has everything. */
+  "threads.history": {
+    /** `limit`: about how many messages. */
+    params: { threadId: string; before?: number; limit?: number };
+    /** `items` are oldest first. No `before`: there's nothing older. */
+    result: { items: TranscriptItem[]; before?: number };
+  };
+  /** What the topic's `usage` and `rate_limit` last said. */
+  "threads.status": {
+    params: { threadId: string };
+    result: { usage?: RemoteContextUsage; rateLimit?: RemoteRateLimit };
+  };
+  /** The threads that belong to one, and aren't in the list themselves. */
+  "threads.related": {
+    params: { threadId: string };
+    result: { subAgents: RemoteSubAgent[]; sideThreads: RemoteSideThread[] };
+  };
+  /** A page of the threads that are done, those that run too: from the latest,
+   * or below an earlier page. What came is out of date once
+   * `DoneThreads.version` is another. */
+  "threads.done": {
+    params: {
+      before?: DoneBefore;
+      /** How many threads. A page can have fewer, to fit in a message. */
+      limit?: number;
+      /** Only those with every word of it in their title, project or task, also
+       * with other letters in between. In the same order: ranking them is up to
+       * the phone. */
+      query?: string;
+      /** Leaves out those with a board task. */
+      withoutTasks?: true;
+    };
+    /** No `before`: there are no more. */
+    result: { threads: RemoteThread[]; before?: DoneBefore };
+  };
+}
+
+/** Where a page of done threads begins: right after this one, whether that's
+ * still there or not. */
+export interface DoneBefore {
+  updatedAt: number;
+  id: string;
+}
+
+export interface RemoteSubAgent {
+  /** Its thread's. */
+  id: string;
+  description: string;
+  state: "running" | "finished" | "failed";
+  model?: string;
+  effort?: string;
+  /** Epoch seconds, as the next. */
+  startedAt: number;
+  finishedAt?: number;
+  /** It stopped at a usage limit that isn't dealt with, which resets then.
+   * Epoch seconds. */
+  limitResetsAt?: number;
+}
+
+export interface RemoteSideThread {
+  id: string;
+  title?: string;
+  /** Epoch seconds, as the next. */
+  updatedAt: number;
+  /** While a turn runs in it. */
+  runningSince?: number;
 }
 
 export type RemoteMethod = keyof RemoteMethods;
 
-/** `thread:<id>`: that thread. */
-export type RemoteTopic = `thread:${string}`;
+/** `thread:<id>`: that thread, a sub-agent's or a side thread too.
+ * `compose:<id>`: what changes around its message box. */
+export type RemoteTopic = `thread:${string}` | `compose:${string}`;
 
-/** How it's listed changed. */
-export type ThreadTopicEvent = { type: "thread"; thread: RemoteThread };
-
-/** Its events. With more topics: by the topic's name. */
 export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
   ? ThreadTopicEvent
-  : never;
+  : ComposeTopicEvent;
 
 const ERROR_CODES = [
   // The desktop doesn't have it, or this phone didn't list its feature.
@@ -73,12 +160,80 @@ export function readRpcError(error: RpcError): RpcError {
   };
 }
 
+const SUB_AGENT_STATES: readonly RemoteSubAgent["state"][] = [
+  "running",
+  "finished",
+  "failed",
+];
+
+const asItIs = <T extends object>(result: T): T => ({ ...result });
+
+const readModels = ({ agents }: { agents: AgentModels[] }) => ({
+  agents: agents.map((agent) => ({ ...agent, models: agent.models ?? [] })),
+});
+
 const RESULTS: {
   [M in RemoteMethod]: (
     result: RemoteMethods[M]["result"],
   ) => RemoteMethods[M]["result"];
 } = {
   "threads.get": (result) => ({ ...result, thread: readThread(result.thread) }),
+  // What's in one is read where it's shown (`readTranscript`).
+  "threads.history": (result) => ({ ...result, items: [...result.items] }),
+  "threads.status": asItIs,
+  "threads.related": ({ subAgents = [], sideThreads = [] }) => ({
+    subAgents: subAgents.map((agent) => ({
+      ...agent,
+      state: SUB_AGENT_STATES.includes(agent.state) ? agent.state : "finished",
+    })),
+    sideThreads,
+  }),
+  "threads.done": (result) => ({
+    ...result,
+    threads: result.threads.map(readThread),
+  }),
+  "compose.send": asItIs,
+  "compose.stop": asItIs,
+  "compose.retry": asItIs,
+  "compose.run_command": asItIs,
+  "compose.clear": asItIs,
+  "compose.compact": asItIs,
+  "compose.queue": ({ messages }) => ({ messages: [...messages] }),
+  "compose.queue_edit": asItIs,
+  "compose.queue_remove": asItIs,
+  "compose.queue_move": asItIs,
+  "compose.queue_send_now": asItIs,
+  "compose.options": readComposeOptions,
+  "compose.models": readModels,
+  "compose.pick": readComposeOptions,
+  "compose.files": ({ files }) => ({ files: [...files] }),
+  "compose.threads": ({ threads }) => ({ threads: [...threads] }),
+  "compose.upload_start": asItIs,
+  "compose.upload_piece": asItIs,
+  "compose.upload_finish": asItIs,
+  "compose.upload_discard": asItIs,
+  "new_thread.projects": ({ projects }) => ({ projects: [...projects] }),
+  "new_thread.options": readComposeOptions,
+  "new_thread.models": readModels,
+  "new_thread.checkouts": ({ main, worktrees = [], branches = [] }) => ({
+    ...(main ? { main } : {}),
+    worktrees,
+    branches,
+  }),
+  "new_thread.starts_with": readStartsWith,
+  "new_thread.files": ({ files }) => ({ files: [...files] }),
+  "new_thread.threads": ({ threads }) => ({ threads: [...threads] }),
+  "new_thread.start": asItIs,
+  "thread_actions.rename": asItIs,
+  "thread_actions.set_done": readSetDone,
+  "thread_actions.delete": asItIs,
+  "thread_actions.open_side_thread": asItIs,
+  "thread_actions.delete_sub_agent": asItIs,
+  "usage.quota": readAgentQuotas,
+  "usage.resume_at_reset": asItIs,
+  "usage.resume_now": asItIs,
+  "usage.dismiss_limit": asItIs,
+  "usage.forget_limit": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */
@@ -89,17 +244,28 @@ export function readResult<M extends RemoteMethod>(
   return RESULTS[method](result as RemoteMethods[M]["result"]);
 }
 
-/** A topic's event as this app can use it; null for one it doesn't know. */
+/** A topic's event as this app can use it; null for one that isn't any. A
+ * thread's that it doesn't know comes as it is, and `readThreadEvent` makes
+ * nothing of it. */
 export function readTopicEvent<T extends RemoteTopic>(
   topic: T,
   payload: unknown,
 ): TopicEvent<T> | null {
-  const event = payload as ThreadTopicEvent;
-  if (!topic.startsWith("thread:") || event?.type !== "thread") return null;
-  return { ...event, thread: readThread(event.thread) } as TopicEvent<T>;
+  const event = payload as ThreadTopicEvent | ComposeTopicEvent;
+  if (!event?.type) return null;
+  if (topic.startsWith("compose:")) {
+    return readComposeEvent(event as ComposeTopicEvent) as TopicEvent<T> | null;
+  }
+  if (!topic.startsWith("thread:")) return null;
+  return (
+    event.type === "thread"
+      ? { ...event, thread: readThread(event.thread) }
+      : event
+  ) as TopicEvent<T>;
 }
 
 /** The feature (`Offer.features`) the desktop has to list for it. */
 export function featureOf(name: RemoteMethod | RemoteTopic): string {
-  return name.startsWith("thread:") ? "threads" : name.split(".")[0];
+  if (name.startsWith("thread:")) return "threads";
+  return name.split(/[.:]/)[0];
 }

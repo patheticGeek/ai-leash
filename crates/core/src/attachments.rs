@@ -232,6 +232,23 @@ struct PreparedImage {
     downscaled: bool,
 }
 
+/// A phone's camera often stores a photo sideways and says in its EXIF data how
+/// to turn it. Re-encoding drops that, so the turn is made here.
+fn decode_upright(
+    bytes: &[u8],
+    format: image::ImageFormat,
+) -> image::ImageResult<image::DynamicImage> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::with_format(Cursor::new(bytes), format).into_decoder()?;
+    // Unreadable EXIF data is no reason to refuse the image.
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = image::DynamicImage::from_decoder(decoder)?;
+    img.apply_orientation(orientation);
+    Ok(img)
+}
+
 fn prepare_image(bytes: Vec<u8>, format: image::ImageFormat) -> Result<PreparedImage, String> {
     let reader = image::ImageReader::with_format(Cursor::new(&bytes), format);
     let (width, height) = reader
@@ -258,8 +275,8 @@ fn prepare_image(bytes: Vec<u8>, format: image::ImageFormat) -> Result<PreparedI
         }
         return Err("GIFs larger than 5 MB can't be attached.".into());
     }
-    let img = image::load_from_memory_with_format(&bytes, format)
-        .map_err(|e| format!("Couldn't decode the image: {e}"))?;
+    let img =
+        decode_upright(&bytes, format).map_err(|e| format!("Couldn't decode the image: {e}"))?;
     let mut edge = IMAGE_MAX_EDGE.min(width.max(height));
     for _ in 0..6 {
         let scaled = if img.width().max(img.height()) > edge {
@@ -410,8 +427,53 @@ fn stage_image(
     write_staged(root, a, Some(&prepared.bytes), None)
 }
 
+/// Whether a file of `size` bytes that begins with `head` can be attached when
+/// it isn't on this computer yet, so it isn't sent for nothing. `stage_upload`
+/// has the last word.
+pub fn check_upload(name: &str, size: u64, head: &[u8]) -> Result<(), String> {
+    let start = &head[..head.len().min(SNIFF_BYTES)];
+    if image_format(start).is_some() {
+        if size > IMAGE_READ_CAP {
+            return Err(too_large_an_image(name));
+        }
+        return Ok(());
+    }
+    let is_kept = size <= BINARY_COPY_CAP || is_text(cap_text(head), true);
+    is_kept.then_some(()).ok_or_else(|| too_large_a_copy(name))
+}
+
+fn too_large_an_image(name: &str) -> String {
+    format!("{name} is too large to attach as an image.")
+}
+
+fn too_large_a_copy(name: &str) -> String {
+    let megabytes = BINARY_COPY_CAP / (1024 * 1024);
+    format!("{name} is too large: AI Leash keeps files of up to {megabytes} MB.")
+}
+
+/// Stages a file that came from elsewhere and lies at `path` only until this is
+/// done, as `name`.
+pub fn stage_upload(root: &Path, path: &Path, name: &str) -> Result<Attachment, String> {
+    stage_file(root, path, name, None)
+}
+
 /// Stages the file at `path` (dropped or picked in the file dialog).
 pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "attachment".into());
+    let original = Some(path.to_string_lossy().into_owned());
+    stage_file(root, path, &name, original)
+}
+
+/// `original`: where the user has it, if it stays there.
+fn stage_file(
+    root: &Path,
+    path: &Path,
+    name: &str,
+    original: Option<String>,
+) -> Result<Attachment, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if meta.is_dir() {
         return Err(format!(
@@ -420,11 +482,6 @@ pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
         ));
     }
     let size = meta.len();
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "attachment".into());
-    let original = Some(path.to_string_lossy().into_owned());
     let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     // Enough to tell an image from text from anything else, and to hold a
     // whole capped text file.
@@ -435,28 +492,31 @@ pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
         .map_err(|e| e.to_string())?;
     if let Some(format) = image_format(&head[..head.len().min(SNIFF_BYTES)]) {
         if size > IMAGE_READ_CAP {
-            return Err(format!("{name} is too large to attach as an image."));
+            return Err(too_large_an_image(name));
         }
         file.read_to_end(&mut head).map_err(|e| e.to_string())?;
-        return stage_image(root, &name, size, head, format, original);
+        return stage_image(root, name, size, head, format, original);
     }
     let cut = (head.len() as u64) < size || head.len() > TEXT_CAP;
     let kept = cap_text(&head);
     if is_text(kept, cut) {
-        let mut a = new_attachment(AttachmentKind::Text, &name, text_mime(&name).into(), size);
+        let mut a = new_attachment(AttachmentKind::Text, name, text_mime(name).into(), size);
         a.original_path = original;
         a.truncated = (kept.len() as u64) < size;
         return write_staged(root, a, Some(kept), None);
     }
     let mut a = new_attachment(
         AttachmentKind::Binary,
-        &name,
+        name,
         binary_mime(&head[..head.len().min(SNIFF_BYTES)]),
         size,
     );
     a.original_path = original;
     if size <= BINARY_COPY_CAP {
         write_staged(root, a, None, Some(path))
+    } else if a.original_path.is_none() {
+        // There'd be nothing left to refer to.
+        Err(too_large_a_copy(name))
     } else {
         write_staged(root, a, None, None)
     }
@@ -627,6 +687,40 @@ mod tests {
         assert_eq!(a.height, Some(IMAGE_MAX_EDGE / 2));
         assert!(a.stored_size as usize <= IMAGE_CAP);
         assert_eq!(a.name, "big.png");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_downscaled_photo_is_turned_upright() {
+        use image::ImageEncoder;
+        let root = temp_root();
+        // Lies on its side: the left half, which is red, belongs at the top.
+        let img = image::RgbImage::from_fn(3000, 1500, |x, _| {
+            image::Rgb(if x < 1500 { [255, 0, 0] } else { [0, 0, 255] })
+        });
+        // A TIFF header, then one entry: orientation (0x0112), a short, 6 (turn it
+        // clockwise).
+        let exif = [
+            &b"II*\0\x08\0\0\0"[..],
+            b"\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0",
+        ]
+        .concat();
+        let mut jpeg = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut jpeg);
+        encoder.set_exif_metadata(exif).unwrap();
+        encoder.encode_image(&img).unwrap();
+
+        let a = stage_bytes(&root, "photo.jpg", jpeg).unwrap();
+        assert!(a.downscaled);
+        assert_eq!(
+            (a.width, a.height),
+            (Some(IMAGE_MAX_EDGE / 2), Some(IMAGE_MAX_EDGE))
+        );
+        let stored = image::open(a.stored_path.as_ref().unwrap())
+            .unwrap()
+            .to_rgb8();
+        assert!(stored.get_pixel(500, 100)[0] > 200);
+        assert!(stored.get_pixel(500, 1900)[2] > 200);
         let _ = std::fs::remove_dir_all(&root);
     }
 

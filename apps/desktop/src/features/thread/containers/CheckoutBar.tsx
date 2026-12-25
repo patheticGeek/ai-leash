@@ -1,10 +1,10 @@
+import { randomBranchName } from "@ai-leash/core/new-thread";
 import type { GitWorktree } from "@ai-leash/core/types";
 import { CheckoutBar as CheckoutBarView } from "@ai-leash/ui/composer";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/tauriApi";
 import { useCurrentGitBranch } from "@/lib/useCurrentGitBranch";
 import { useGitBranches } from "../hooks/useGitBranches";
-import { randomBranchName } from "../randomBranchName";
 
 export interface CheckoutBarProps {
   projectRoot: string;

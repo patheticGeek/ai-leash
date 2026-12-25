@@ -56,4 +56,5 @@ export { transcriptWidthStyles } from "./transcriptWidth.stylex";
 export type { ComposerInset } from "./useComposerInset";
 export { useComposerInset } from "./useComposerInset";
 export { useHostClock } from "./useHostClock";
+export type { OlderMessages } from "./useOlderMessages";
 export { useTurnDurations } from "./useTurnDurations";

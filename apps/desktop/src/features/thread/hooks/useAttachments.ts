@@ -1,3 +1,4 @@
+import { fileSource } from "@ai-leash/client/compose";
 import type { Attachment } from "@ai-leash/core/types";
 import type { PendingAttachment } from "@ai-leash/ui/composer";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -10,6 +11,7 @@ import {
   useState,
 } from "react";
 import { filePathsIn } from "../../../lib/fileUris";
+import { host } from "../../../lib/hostApi";
 import { api } from "../../../lib/tauriApi";
 
 function baseName(path: string): string {
@@ -50,7 +52,7 @@ export function useAttachments(
       const refused =
         attachment.kind === "image" ? imagesReasonRef.current : null;
       if (refused) {
-        void api.discardAttachment(attachment.id).catch(() => {});
+        void host.compose.discardAttachment(attachment.id).catch(() => {});
         onErrorRef.current(`Couldn't attach ${name}: ${refused}`);
         return;
       }
@@ -72,7 +74,9 @@ export function useAttachments(
 
   function addFiles(files: File[]) {
     for (const file of files) {
-      void stage(file.name || "pasted", () => api.stageAttachmentBytes(file));
+      void stage(file.name || "pasted", () =>
+        host.compose.attach(fileSource(file)),
+      );
     }
   }
 
@@ -156,7 +160,7 @@ export function useAttachments(
     // A chip's remove button: the staged copy goes too.
     remove(id: string) {
       setAttachments((prev) => prev.filter((a) => a.id !== id));
-      void api.discardAttachment(id).catch(() => {});
+      void host.compose.discardAttachment(id).catch(() => {});
     },
     // Hands what's attached to a message being sent, leaving the box empty.
     take(): Attachment[] {

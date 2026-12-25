@@ -1,27 +1,54 @@
 import { createThreadStreams } from "@ai-leash/client/threads";
+import {
+  MAX_MESSAGE_BYTES,
+  type RemoteThread,
+  type TranscriptItem,
+} from "@ai-leash/core/remote";
 import { expect, it, vi } from "vitest";
+import { type HostClient, RemoteError } from "../link/hostClient";
 import { createFakeTransport } from "./fakeTransport";
 import { createRemoteHost } from "./remoteHost";
+import { createClientTransport } from "./remoteTransport";
 
-const row = (id: number, role: string, content: string) => ({
+const thread: RemoteThread = {
+  id: "a",
+  title: "Fix the build",
+  projectId: "p",
+  projectName: "studio",
+  taskNumber: 12,
+  state: "running",
+  runningSince: 1,
+  lastReplyAt: null,
+  updatedAt: 2,
+};
+const lists = () => ({
+  threads: [thread],
+  projects: [{ id: "p", name: "studio", lastOpenedAt: 3 }],
+});
+
+const user = (id: number, text: string): TranscriptItem => ({
+  type: "user",
   id,
-  role,
-  content,
-  toolCalls: null,
-  createdAt: id,
-  durationSeconds: null,
-  attachments: [],
+  at: id,
+  text,
+});
+const reply = (id: number, text: string): TranscriptItem => ({
+  type: "reply",
+  id,
+  at: id,
+  text,
 });
 
 it("asks the computer, and passes on what it refuses", async () => {
-  const get = vi.fn((_params: object): object => ({ thread: { id: "a" } }));
-  const { transport } = createFakeTransport({
-    "threads.list": () => ({ threads: [{ id: "a" }] }),
-    "threads.get": get,
-  });
-  const { threads } = createRemoteHost(transport);
-  expect(await threads.list()).toEqual([{ id: "a" }]);
-  expect(await threads.get("a")).toEqual({ id: "a" });
+  const get = vi.fn((_params: { threadId: string }) => ({ thread }));
+  const { transport } = createFakeTransport({ "threads.get": get });
+  const { threads } = createRemoteHost(transport, lists);
+  const summary = { id: "a", projectRoot: "p", taskNumber: 12 };
+  expect(await threads.list()).toMatchObject([summary]);
+  expect(await threads.listProjects()).toMatchObject([
+    { rootPath: "p", name: "studio" },
+  ]);
+  expect(await threads.get("a")).toMatchObject(summary);
   expect(get).toHaveBeenCalledWith({ threadId: "a" });
   const refuse = (code: string) =>
     get.mockImplementationOnce(() => {
@@ -31,32 +58,284 @@ it("asks the computer, and passes on what it refuses", async () => {
   expect(await threads.get("gone")).toBeNull();
   refuse("not_allowed");
   await expect(threads.get("a")).rejects.toMatchObject({ code: "not_allowed" });
-  await expect(threads.listProjects()).rejects.toThrow("Unknown method");
+  await expect(threads.loadHistory("a")).rejects.toThrow("Unknown method");
+});
+
+it("asks what finishing a thread would lose, and then for it to be lost", async () => {
+  const setDone = vi.fn(({ confirmedTaskId }: { confirmedTaskId?: string }) =>
+    confirmedTaskId
+      ? {}
+      : {
+          needsConfirmation: {
+            taskId: "t",
+            taskNumber: 12,
+            uncommitted: [" M a.ts"],
+            unmergedCommits: [],
+          },
+        },
+  );
+  const { transport } = createFakeTransport({
+    "thread_actions.set_done": setDone,
+  });
+  const { threadActions, threads } = createRemoteHost(transport, () => ({
+    ...lists(),
+    threads: [{ ...thread, isDone: true }],
+  }));
+  expect(await threads.list()).toMatchObject([{ done: true }]);
+  expect(await threadActions.setDone("a", true)).toEqual({
+    task: { id: "t", number: 12 },
+    changes: { uncommitted: [" M a.ts"], unmergedCommits: [] },
+  });
+  expect(setDone).toHaveBeenLastCalledWith({ threadId: "a", isDone: true });
+  expect(await threadActions.setDone("a", true, "t")).toBeNull();
+  expect(setDone).toHaveBeenLastCalledWith({
+    threadId: "a",
+    isDone: true,
+    confirmedTaskId: "t",
+  });
+});
+
+it("deals with usage limits, each by its own method", async () => {
+  const asked = vi.fn(() => ({}));
+  const { transport } = createFakeTransport({
+    "usage.quota": () => ({
+      agents: [
+        { agent: { id: "claude", name: "Claude" }, asOf: 60, pools: [] },
+      ],
+    }),
+    "usage.resume_at_reset": asked,
+    "usage.resume_now": asked,
+    "usage.dismiss_limit": asked,
+    "usage.forget_limit": asked,
+  });
+  const { usage } = createRemoteHost(transport, lists);
+  expect(await usage.listQuotas()).toEqual([
+    { agentId: "claude", agentLabel: "Claude", receivedAt: 60_000, pools: [] },
+  ]);
+  await usage.resumeAtReset("a");
+  await usage.resumeNow("b");
+  await usage.dismissLimit("c");
+  await usage.forgetLimit("d");
+  expect(asked.mock.calls).toEqual(
+    ["a", "b", "c", "d"].map((threadId) => [{ threadId }]),
+  );
+});
+
+it("reads how full the context is and the limit it waits on", async () => {
+  const { transport } = createFakeTransport({
+    "threads.status": () => ({
+      usage: { promptTokens: 5 },
+      rateLimit: { message: "Slow down", resetsAt: 60, resumes: true },
+    }),
+  });
+  const { threads } = createRemoteHost(transport, lists);
+  expect(await threads.getContextUsage("a")).toMatchObject({ promptTokens: 5 });
+  expect(await threads.getRateLimitResume("a")).toEqual({
+    message: "Slow down",
+    resetAt: 60_000,
+    armed: true,
+  });
 });
 
 it("passes on the events asked for, less those it doesn't know", () => {
   const { transport, emit, subscribed } = createFakeTransport({});
-  const { threads } = createRemoteHost(transport);
+  const { threads } = createRemoteHost(transport, lists);
   const onEvent = vi.fn();
-  const all = threads.subscribe("a", { onEvent });
+  const onReplaced = vi.fn();
+  const all = threads.subscribe("a", { onEvent, onReplaced });
   const some = threads.subscribe("a", { types: ["done"], onEvent });
-  emit("thread:a", { type: "chunk", payload: "Hello" });
-  emit("thread:a", { type: "from_a_newer_computer", payload: 1 });
+  emit("thread:a", { type: "text", text: "Hello" });
+  emit("thread:a", { type: "from_a_newer_computer" } as never);
   expect(onEvent.mock.calls).toEqual([[{ type: "chunk", payload: "Hello" }]]);
+  emit("thread:a", { type: "history_changed" });
+  expect(onReplaced).toHaveBeenCalledTimes(1);
   all.close();
   some.close();
   expect(subscribed()).toEqual([]);
 });
 
+it("writes through the computer's queue, which says what's in it", async () => {
+  const send = vi.fn((_params: object) => ({}));
+  const move = vi.fn((_params: object) => ({}));
+  const { transport, emit, reconnect } = createFakeTransport({
+    "compose.send": send,
+    "compose.queue_move": move,
+    "compose.queue": () => ({ messages: [{ id: 4, text: "Next" }] }),
+    "compose.compact": () => ({}),
+    "compose.files": () => ({ files: [{ path: "a.ts" }] }),
+    "compose.threads": () => ({
+      threads: [
+        { id: "s", isSide: true },
+        { id: "b", isBoard: true },
+      ],
+    }),
+  });
+  const { compose } = createRemoteHost(transport, lists);
+  const message = { threadId: "a", text: "Hi", attachments: [], agent: null };
+  await compose.send(message);
+  await compose.queue({ ...message, attachments: ["f"] });
+  expect(send.mock.calls).toEqual([
+    [{ threadId: "a", text: "Hi" }],
+    [{ threadId: "a", text: "Hi", attachments: ["f"] }],
+  ]);
+  await compose.moveQueued({ threadId: "a", id: 4 }, 0);
+  expect(move).toHaveBeenCalledWith({ threadId: "a", messageId: 4, index: 0 });
+  const next = { id: 4, text: "Next", attachments: [], error: null };
+  expect(await compose.listQueue("a")).toMatchObject([next]);
+  expect(await compose.compact("a", null)).toBeNull();
+  const from = { threadId: "a", checkoutPath: null };
+  expect(await compose.searchFiles("a", from)).toEqual([
+    { path: "a.ts", isDir: false },
+  ]);
+  expect(await compose.listMentionThreads("a")).toEqual([
+    { id: "s", title: null, taskNumber: null, role: "side" },
+    { id: "b", title: null, taskNumber: null, role: "project" },
+  ]);
+
+  const onQueue = vi.fn();
+  const onMissed = vi.fn();
+  compose.subscribeQueue("a", onQueue, onMissed);
+  emit("compose:a", { type: "options_changed" });
+  expect(onQueue).not.toHaveBeenCalled();
+  emit("compose:a", { type: "queue", messages: [{ id: 4, text: "Next" }] });
+  expect(onQueue.mock.calls[0][0]).toMatchObject([next]);
+  reconnect();
+  expect(onMissed).toHaveBeenCalledTimes(1);
+});
+
+it("starts a thread where it was told to", async () => {
+  const start = vi.fn(({ threadId }: { threadId: string }) => ({ threadId }));
+  const checkouts = vi.fn((_params: { projectId?: string }) => ({
+    main: { branch: "main" },
+    worktrees: [{ path: "/w/dark" }],
+    branches: ["main"],
+  }));
+  const files = vi.fn(() => ({ files: [{ path: "src/app.ts" }] }));
+  const { transport } = createFakeTransport({
+    "new_thread.start": start,
+    "new_thread.checkouts": checkouts,
+    "new_thread.files": files,
+  });
+  const { newThread } = createRemoteHost(transport, lists);
+  expect(await newThread.listCheckouts("p")).toEqual({
+    branch: "main",
+    changedFiles: 0,
+    worktrees: [{ path: "/w/dark", branch: null }],
+    branches: ["main"],
+  });
+  // It has no git.
+  checkouts.mockReturnValueOnce({ worktrees: [], branches: [] } as never);
+  expect(await newThread.listCheckouts("q")).toBeNull();
+
+  const place = { projectRoot: "p", worktreePath: "/w/dark" };
+  expect(await newThread.searchFiles("app", place)).toEqual([
+    { path: "src/app.ts", isDir: false },
+  ]);
+  expect(files).toHaveBeenCalledWith({
+    projectId: "p",
+    worktree: "/w/dark",
+    query: "app",
+  });
+
+  await newThread.start({
+    threadId: "t",
+    projectRoot: "p",
+    worktreePath: null,
+    newWorktree: { branch: "dark", base: "main" },
+    picks: { agent: "claude" },
+    text: "Add a dark theme",
+    attachments: ["f1"],
+  });
+  expect(start).toHaveBeenLastCalledWith({
+    threadId: "t",
+    projectId: "p",
+    newWorktree: { branch: "dark", base: "main" },
+    agent: "claude",
+    text: "Add a dark theme",
+    attachments: ["f1"],
+  });
+  // Without a project, and a command instead of a message.
+  await newThread.start({
+    threadId: "u",
+    projectRoot: null,
+    worktreePath: null,
+    picks: {},
+    text: "!ls",
+    attachments: [],
+    command: "ls",
+  });
+  expect(start).toHaveBeenLastCalledWith({ threadId: "u", command: "ls" });
+});
+
+it("sends a file in pieces that fit in a message", async () => {
+  const size = 1_200_000;
+  const bytes = Uint8Array.from({ length: size }, (_, i) => i % 251);
+  const pieces: { offset: number; data: string }[] = [];
+  const discard = vi.fn((_params: { id: string }) => ({}));
+  let started = 0;
+  const { transport } = createFakeTransport({
+    "compose.upload_start": () => ({ uploadId: `u${++started}` }),
+    "compose.upload_piece": ({ offset, data }) => {
+      pieces.push({ offset, data });
+      return {};
+    },
+    "compose.upload_finish": () => ({
+      attachment: {
+        id: "f",
+        kind: "image",
+        name: "photo.jpg",
+        mime: "image/jpeg",
+        size,
+      },
+    }),
+    "compose.upload_discard": discard,
+  });
+  const { compose } = createRemoteHost(transport, lists);
+  const file = {
+    name: "photo.jpg",
+    size,
+    read: async (start: number, end: number) => bytes.slice(start, end),
+  };
+  const progress: number[] = [];
+  const attached = await compose.attach(file, {
+    onProgress: (done) => progress.push(done),
+  });
+  expect(attached).toMatchObject({ id: "f", isRemote: true });
+  let sent = 0;
+  for (const { offset, data } of pieces) {
+    expect(offset).toBe(sent);
+    expect(data.length).toBeLessThan(MAX_MESSAGE_BYTES * 0.9);
+    const piece = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    expect(piece).toEqual(bytes.slice(offset, offset + piece.length));
+    sent += piece.length;
+  }
+  expect(sent).toBe(size);
+  expect(pieces.length).toBe(3);
+  expect(progress.at(-1)).toBe(1);
+  expect(discard).not.toHaveBeenCalled();
+
+  // Called off after the first piece.
+  pieces.length = 0;
+  const signal = { aborted: false };
+  const onProgress = () => {
+    signal.aborted = true;
+  };
+  await expect(compose.attach(file, { signal, onProgress })).rejects.toThrow();
+  expect(pieces.length).toBe(1);
+  expect(discard).toHaveBeenCalledWith({ id: "u2" });
+});
+
 // The transcript both apps share, over the phone's connection.
 it("keeps a thread's transcript over a lost connection", async () => {
-  let history = [row(1, "user", "Fix it")];
+  let items = [user(3, "Fix it")];
   const { transport, emit, reconnect, subscribed } = createFakeTransport({
-    "threads.load_history": () => ({ messages: history }),
-    "threads.get_context_usage": () => ({ usage: null }),
-    "threads.get_rate_limit_resume": () => ({ rateLimit: null }),
+    "threads.history": ({ before }) =>
+      before === undefined
+        ? { items, before: 3 }
+        : { items: [user(1, "Hello"), reply(2, "Hi")] },
+    "threads.status": () => ({}),
   });
-  const streams = createThreadStreams(createRemoteHost(transport), {
+  const streams = createThreadStreams(createRemoteHost(transport, lists), {
     isRunning: () => true,
     keepsLateHistory: true,
   });
@@ -67,13 +346,47 @@ it("keeps a thread's transcript over a lost connection", async () => {
 
   const release = streams.retain("a", { start: true });
   await vi.waitFor(() => expect(texts()).toEqual(["Fix it"]));
-  emit("thread:a", { type: "chunk", payload: "Look" });
+  emit("thread:a", { type: "text", text: "Look" });
   await vi.waitFor(() => expect(texts()).toEqual(["Fix it", "Look"]));
+  streams.loadOlder("a");
+  const older = ["Hello", "Hi"];
+  await vi.waitFor(() => expect(texts()).toEqual([...older, "Fix it", "Look"]));
+  expect(streams.getState("a").hasOlder).toBe(false);
 
-  history = [...history, row(2, "assistant", "Looking")];
+  items = [...items, reply(4, "Looking")];
   reconnect();
-  await vi.waitFor(() => expect(texts()).toEqual(["Fix it", "Looking"]));
+  await vi.waitFor(() =>
+    expect(texts()).toEqual([...older, "Fix it", "Looking"]),
+  );
 
   release();
   await vi.waitFor(() => expect(subscribed()).toEqual([]));
+});
+
+it("tells the first start of a subscription from the ones after it", async () => {
+  let listener: Parameters<HostClient["subscribe"]>[2] = { onEvent: () => {} };
+  const close = vi.fn();
+  const client = {
+    subscribe: (_id: string, _topic: string, l: typeof listener) => {
+      listener = l;
+      return close;
+    },
+  } as unknown as HostClient;
+  const transport = createClientTransport(client, "c1");
+  const onMissed = vi.fn();
+  const first = transport.subscribe("thread:a", () => {}, onMissed);
+  listener.onStart?.();
+  await first.ready;
+  expect(onMissed).not.toHaveBeenCalled();
+  listener.onStart?.();
+  expect(onMissed).toHaveBeenCalledTimes(1);
+  first.close();
+  expect(close).toHaveBeenCalled();
+
+  // Refused, until a later connection takes it.
+  const refused = transport.subscribe("thread:a", () => {}, onMissed);
+  listener.onError?.(new RemoteError("unsupported", "Update AI Leash"));
+  await expect(refused.ready).rejects.toThrow("Update AI Leash");
+  listener.onStart?.();
+  expect(onMissed).toHaveBeenCalledTimes(2);
 });
