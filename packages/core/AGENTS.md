@@ -68,7 +68,8 @@ src/remote/       how the phone app talks to a desktop: the messages, the state
                   worktrees (git), the computer's preferences (preferences), what's
                   written in its message boxes (drafts), a thread's transcript as the desktop
                   sends it (transcript) and as this app's own shapes
-                  (readTranscript), the address the user types
+                  (readTranscript), which of the two apps is older (protocol),
+                  the address the user types
 src/new-thread/   the new-thread screens' hints and what their links write, and a
                   new worktree's branch name
 src/host/         the HostApi: what an app asks of the AI Leash that runs the

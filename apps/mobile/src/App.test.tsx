@@ -1581,19 +1581,100 @@ it("waits for the computer to accept", async () => {
   expect(text()).toContain("Found on your network");
 });
 
-it("says which app to update when their versions have nothing in common", async () => {
+it("has only the update for a computer it has no version in common with", async () => {
   const connect = vi.fn(async () => {});
   const old = computer({ id: "a", name: "laptop", address: "10.0.0.5:1" });
-  const refused = { ...old, phase: "refused", outdated: "computer" } as const;
-  await show({ computers: [refused], currentId: "a" }, { connect });
-  expect(text()).toContain("Update AI Leash on your computer");
-  await show(
-    { computers: [{ ...refused, outdated: "phone" }], currentId: "a" },
-    { connect },
+  const other = computer({ id: "b", name: "attic" });
+  const refused: ComputerLink = {
+    ...old,
+    phase: "refused",
+    outdated: "computer",
+    // As the plugin has it: they go with the connection.
+    threads: [],
+    projects: [],
+    prompts: [],
+  };
+  const on = (laptop: ComputerLink) =>
+    show({ computers: [laptop, other], currentId: "a" }, { connect });
+  await on(refused);
+  expect(text()).toContain("Update AI Leash on laptop");
+  expect(text()).not.toContain("Download update");
+
+  await on({ ...refused, outdated: "phone" });
+  expect(text()).toContain(
+    "Update AI Leash on your phone to connect to laptop",
   );
-  expect(text()).toContain("Update AI Leash on your phone");
+  // A build from source looks for a release only now.
+  const release = {
+    tag_name: "android-v0.3.0",
+    draft: false,
+    prerelease: false,
+    published_at: "2026-12-24T12:00:00Z",
+    assets: [
+      { name: "ai-leash.apk", browser_download_url: "https://a.b/c.apk" },
+    ],
+  };
+  const fetched = vi.fn(async (_url: string) => Response.json([release]));
+  vi.stubGlobal("fetch", fetched);
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  await press("Download update");
+  expect(fetched).toHaveBeenCalledTimes(1);
+  expect(open.mock.calls[0][0]).toBe("https://a.b/c.apk");
   await press("Try again");
   expect(connect).toHaveBeenCalledWith("10.0.0.5:1");
+
+  // Also in place of a thread that was open, with a way to the others.
+  await act(async () => {
+    window.location.hash = "thread?id=demo-search";
+  });
+  await sees("Update AI Leash on your phone to connect to laptop");
+  await press("laptop, Update needed. Switch computer");
+  await asked("attic");
+});
+
+it("says which app to update for a computer that's being added", async () => {
+  const connect = vi.fn(async () => {});
+  const cancelAdding = vi.fn(async () => {});
+  const address = "192.168.1.20:4000";
+  const adding = computer({
+    id: "new",
+    address,
+    name: address,
+    phase: "refused",
+    outdated: "phone",
+  });
+  await show(
+    { computers: [], currentId: null, adding },
+    { connect, cancelAdding },
+  );
+  expect(text()).toContain(
+    `Update AI Leash on your phone to connect to ${address}`,
+  );
+  await press("Try again");
+  expect(connect).toHaveBeenCalledWith(address);
+  await press("Back");
+  expect(cancelAdding).toHaveBeenCalled();
+});
+
+it("says which app is behind while they still work together", async () => {
+  const on = (changes: Partial<ComputerLink>) =>
+    show({
+      computers: [computer({ id: "a", name: "laptop", ...changes })],
+      currentId: "a",
+    });
+  const isNewer = "laptop has a newer AI Leash";
+  const isOlder = "Update AI Leash on laptop for everything this app can do.";
+  await on({ protocols: { phone: 1, computer: 2 } });
+  expect(text()).toContain(isNewer);
+  expect(text()).toContain("Speed up the checkout page");
+  await on({ protocols: { phone: 2, computer: 1 } });
+  expect(text()).toContain(isOlder);
+  expect(text()).not.toContain(isNewer);
+  await on({ protocols: { phone: 2, computer: 2 } });
+  expect(text()).not.toContain(isOlder);
+  // There's no telling once it's gone.
+  await on({ protocols: { phone: 1, computer: 2 }, phase: "retrying" });
+  expect(text()).not.toContain(isNewer);
 });
 
 it("leaves what it can't show to the computer", async () => {

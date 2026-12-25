@@ -68,6 +68,8 @@ export type {
   RemoteThreadDefaults,
 } from "./preferences.ts";
 export { readPreferences, writePreferences } from "./preferences.ts";
+export type { ProtocolSide, ProtocolVersions } from "./protocol.ts";
+export { olderApp } from "./protocol.ts";
 export { readRemoteState } from "./read.ts";
 export {
   readAttachments,

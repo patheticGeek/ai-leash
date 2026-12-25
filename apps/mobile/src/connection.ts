@@ -1,3 +1,4 @@
+import { olderApp } from "@ai-leash/core/remote";
 import type { MobileConnection } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -17,6 +18,12 @@ export function connectionOf(computer: ComputerLink): MobileConnection {
     hostName: computer.name,
     detail: computer.detail ?? undefined,
     outdated: computer.outdated ?? undefined,
+    // The demo is as new as the app it's in.
+    behind:
+      (computer.phase === "connected" &&
+        !computer.isDemo &&
+        olderApp(computer.protocols)) ||
+      undefined,
   };
 }
 

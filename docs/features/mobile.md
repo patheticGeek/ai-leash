@@ -36,8 +36,9 @@ counted after GitHub's list (the latest 50 of every app) no longer has them.
 Notifications keep coming while it's blocked.
 
 A build from source (`tauri android dev`, or `build --debug`) never asks
-GitHub and never asks to be updated. It shows a **Dev** badge next to the
-settings button and the settings' title.
+GitHub on its own and is never asked to update because of a release, only when a
+computer needs it (see [Updating](#updating)). It shows a **Dev** badge next to
+the settings button and the settings' title.
 
 ## Connecting
 
@@ -66,9 +67,21 @@ The app and AI Leash on your computer don't have to be the same version. An
 older one leaves out what it doesn't know. If an agent asks something your
 phone's app is too old to show, the thread says **Answer on your computer**.
 
-If they're too far apart to work together, the phone says **Update AI Leash on
-your phone** or **on your computer**, and stops trying to connect. Once you've
-updated, open the app: it tries again by itself.
+Each app says how new its side is when they connect, so the phone knows which one
+is behind. It looks at this on every connection, whatever GitHub's releases say,
+and in a build from source too:
+
+| | The home screen |
+| --- | --- |
+| The computer has a newer AI Leash, and they still work together | a banner: *studio-laptop has a newer AI Leash*, with **Update** |
+| The phone has the newer one, and they still work together | a line: *Update AI Leash on studio-laptop for everything this app can do* |
+| The phone's is too old for the computer | in place of its threads: **Update AI Leash on your phone to connect to studio-laptop**, with **Download update** |
+| The computer's is too old for the phone | in place of its threads: **Update AI Leash on studio-laptop** |
+
+In the last two the phone stops trying to connect. Once you've updated, open the
+app: it tries again by itself, or press **Try again**. Your other computers aren't
+affected: they're under the name at the top. A computer you're only adding says
+the same.
 
 ## Encryption
 
@@ -1050,7 +1063,9 @@ version, and the optional parts they know (`features`):
 | `drafts` | the `drafts.…` requests and the topics `drafts:…` |
 
 They use the highest version both speak, and the computer sends only the parts
-the phone listed. The distraction killer isn't one of them: it's all on the phone.
+the phone listed. `Link.kt` gives the page the newest version of each
+(`ComputerLink.protocols`), and `olderApp` in core says which app is behind; with none
+in common there's `outdated` instead, from `refused` or the `welcome` itself. The distraction killer isn't one of them: it's all on the phone.
 Each side ignores fields and messages it doesn't know. The rules for changing
 a message:
 

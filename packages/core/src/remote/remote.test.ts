@@ -20,6 +20,7 @@ import {
   featureOf,
   type HostMessage,
   joinHunks,
+  olderApp,
   parseHostAddress,
   promptThreadId,
   type RemoteMethod,
@@ -820,4 +821,18 @@ describe("parseHostAddress", () => {
       expect(parseHostAddress(text).ok).toBe(false);
     },
   );
+});
+
+describe("olderApp", () => {
+  it("is the one whose newest version is lower", () => {
+    expect(olderApp({ phone: 1, computer: 2 })).toBe("phone");
+    expect(olderApp({ phone: 3, computer: 2 })).toBe("computer");
+  });
+
+  it("is neither with the same one, or before the computer has said", () => {
+    expect(olderApp({ phone: 2, computer: 2 })).toBeNull();
+    expect(olderApp(null)).toBeNull();
+    // From a plugin that doesn't say.
+    expect(olderApp(undefined)).toBeNull();
+  });
 });

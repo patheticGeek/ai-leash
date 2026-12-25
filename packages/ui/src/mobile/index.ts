@@ -4,11 +4,14 @@
 
 export { VISIBLE_DONE } from "../nav/navRows";
 export type {
+  ComputerUpdateBlockProps,
   UpdateBannerProps,
   UpdateReminderDialogProps,
   UpdateRequiredScreenProps,
+  VersionNoticeProps,
 } from "./AppUpdate";
 export {
+  ComputerUpdateScreen,
   DevBadge,
   UpdateBanner,
   UpdateReminderDialog,

@@ -20,7 +20,12 @@ import {
   SquarePen,
 } from "lucide-react";
 import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
-import { DevBadge, UpdateBanner } from "./AppUpdate";
+import {
+  ComputerUpdateBlock,
+  DevBadge,
+  UpdateBanner,
+  VersionNotice,
+} from "./AppUpdate";
 import { ComputersSheet } from "./ComputersSheet";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { ConnectionState } from "./ConnectionState";
@@ -97,8 +102,9 @@ export interface ThreadsScreenProps
   onLimitsOpenChange: (isOpen: boolean) => void;
   // When the app is behind enough for a banner.
   update?: UpdateNotice;
-  onUpdate?: () => void;
-  // A build from source: it's never asked to update.
+  // Downloads the app's newest version.
+  onUpdate: () => void;
+  // A build from source: it's asked to update only for a computer that needs it.
   isDevBuild?: boolean;
 }
 
@@ -137,6 +143,8 @@ export function ThreadsScreen({
   ...listProps
 }: ThreadsScreenProps) {
   const { connection } = current;
+  // Nothing of the computer's is here then, nor will be.
+  const isBlocked = connection.outdated !== undefined;
   // Whatever the filter leaves out.
   const everyThread = { layout: "flat", taskThreads: "all" } as const;
   const every =
@@ -172,36 +180,38 @@ export function ThreadsScreen({
       }
       padding={0}
       footer={
-        <VStack gap={1}>
-          <LimitsRow
-            agents={limits}
-            isOpen={isLimitsOpen}
-            onOpen={() => onLimitsOpenChange(true)}
-          />
-          <HStack gap={2}>
-            <StackItem size="fill">
-              <Button
-                variant="secondary"
-                size="lg"
-                label="Search"
-                aria-haspopup="dialog"
-                aria-expanded={isSearchOpen}
-                icon={<Icon icon={Search} size="md" color="secondary" />}
-                xstyle={styles.search}
-                onClick={() => onSearchOpenChange(true)}
-              >
-                <Text color="secondary">Search</Text>
-              </Button>
-            </StackItem>
-            <Button
-              variant="primary"
-              size="lg"
-              label="New thread"
-              icon={<Icon icon={SquarePen} size="md" />}
-              onClick={() => onNewThread()}
+        isBlocked ? undefined : (
+          <VStack gap={1}>
+            <LimitsRow
+              agents={limits}
+              isOpen={isLimitsOpen}
+              onOpen={() => onLimitsOpenChange(true)}
             />
-          </HStack>
-        </VStack>
+            <HStack gap={2}>
+              <StackItem size="fill">
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  label="Search"
+                  aria-haspopup="dialog"
+                  aria-expanded={isSearchOpen}
+                  icon={<Icon icon={Search} size="md" color="secondary" />}
+                  xstyle={styles.search}
+                  onClick={() => onSearchOpenChange(true)}
+                >
+                  <Text color="secondary">Search</Text>
+                </Button>
+              </StackItem>
+              <Button
+                variant="primary"
+                size="lg"
+                label="New thread"
+                icon={<Icon icon={SquarePen} size="md" />}
+                onClick={() => onNewThread()}
+              />
+            </HStack>
+          </VStack>
+        )
       }
       end={
         <HStack gap={1} align="center">
@@ -216,31 +226,48 @@ export function ThreadsScreen({
         </HStack>
       }
     >
-      {update && onUpdate && (
-        <UpdateBanner notice={update} onUpdate={onUpdate} />
-      )}
-      <ConnectionBanner
-        connection={connection}
-        onRetry={onRetry}
-        onConnect={onConnect}
-      />
-      {projects.length + threads.length + listProps.done.count > 0 ? (
-        <ThreadLists
-          lists={threadLists(
-            { projects, threads, prompts, doneThreads: listProps.done.threads },
-            listProps.view,
-          )}
-          onNewThread={onNewThread}
-          {...listProps}
+      {isBlocked ? (
+        <ComputerUpdateBlock
+          connection={connection}
+          onUpdate={onUpdate}
+          onRetry={onConnect}
         />
-      ) : connection.phase === "connecting" ? (
-        <PanelSkeletonRows />
       ) : (
-        <PanelEmptyState
-          icon={MessagesSquare}
-          title="No threads yet"
-          description="Start one here or on your computer."
-        />
+        <>
+          {/* One of the two asks for the update. */}
+          {update && connection.behind !== "phone" && (
+            <UpdateBanner notice={update} onUpdate={onUpdate} />
+          )}
+          <VersionNotice connection={connection} onUpdate={onUpdate} />
+          <ConnectionBanner
+            connection={connection}
+            onRetry={onRetry}
+            onConnect={onConnect}
+          />
+          {projects.length + threads.length + listProps.done.count > 0 ? (
+            <ThreadLists
+              lists={threadLists(
+                {
+                  projects,
+                  threads,
+                  prompts,
+                  doneThreads: listProps.done.threads,
+                },
+                listProps.view,
+              )}
+              onNewThread={onNewThread}
+              {...listProps}
+            />
+          ) : connection.phase === "connecting" ? (
+            <PanelSkeletonRows />
+          ) : (
+            <PanelEmptyState
+              icon={MessagesSquare}
+              title="No threads yet"
+              description="Start one here or on your computer."
+            />
+          )}
+        </>
       )}
       <FilterSheet
         isOpen={listProps.isFilterOpen}

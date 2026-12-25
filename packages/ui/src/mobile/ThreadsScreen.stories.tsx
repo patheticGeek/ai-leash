@@ -69,6 +69,7 @@ const meta = {
     onOpenSettings: fn(),
     onRetry: fn(),
     onConnect: fn(),
+    onUpdate: fn(),
   },
   decorators: [phone],
 } satisfies Meta<typeof ThreadsScreen>;
@@ -596,7 +597,8 @@ export const Offline: Story = {
   },
 };
 
-// The two apps' versions have nothing in common: it waits for an update.
+// The two apps' versions have nothing in common: it waits for an update, and
+// has none of the computer's threads.
 export const PhoneTooOld: Story = {
   args: {
     current: {
@@ -604,18 +606,36 @@ export const PhoneTooOld: Story = {
       connection: {
         phase: "offline",
         hostName: "studio-laptop",
-        detail: "It's too old for the version on studio-laptop.",
+        detail: "Update AI Leash on your phone to connect to studio-laptop.",
         outdated: "phone",
       },
     },
+    projects: [],
+    threads: [],
+    prompts: [],
   },
   play: async ({ args, canvas, userEvent }) => {
     await expect(
-      canvas.getByText("Update AI Leash on your phone"),
+      canvas.getByText(
+        "Update AI Leash on your phone to connect to studio-laptop",
+      ),
     ).toBeVisible();
     await expect(canvas.getByText("Update needed")).toBeVisible();
+    await expect(canvas.queryByText("No threads yet")).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "New thread" }),
+    ).toBeNull();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Download update" }),
+    );
+    await expect(args.onUpdate).toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
     await expect(args.onConnect).toHaveBeenCalled();
+    // The other computers are still a tap away.
+    await userEvent.click(
+      canvas.getByRole("button", { name: /Switch computer$/ }),
+    );
+    await expect(args.onComputersOpenChange).toHaveBeenCalledWith(true);
   },
 };
 
@@ -626,15 +646,68 @@ export const ComputerTooOld: Story = {
       connection: {
         phase: "offline",
         hostName: "studio-laptop",
-        detail: "The version on studio-laptop is too old for this phone.",
+        detail: "Update AI Leash on studio-laptop to connect to it.",
         outdated: "computer",
       },
+    },
+    projects: [],
+    threads: [],
+    prompts: [],
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByText("Update AI Leash on studio-laptop"),
+    ).toBeVisible();
+    // This one is new enough.
+    await expect(
+      canvas.queryByRole("button", { name: "Download update" }),
+    ).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(args.onConnect).toHaveBeenCalled();
+  },
+};
+
+// They work together, but not with all that the computer can do.
+export const PhoneBehind: Story = {
+  args: {
+    current: {
+      ...laptop,
+      connection: { ...laptop.connection, behind: "phone" },
+    },
+    // The banner for it takes this one's place.
+    update: {
+      level: "banner",
+      newest: { version: "0.2.7", publishedAt: null, assets: [] },
+      behind: 2,
+      outSince: null,
+      daysLeft: null,
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByText("studio-laptop has a newer AI Leash"),
+    ).toBeVisible();
+    await expect(canvas.queryByText("0.2.7 is available")).toBeNull();
+    await expect(rowsOf(canvas, "Projects").length).toBeGreaterThan(0);
+    await userEvent.click(canvas.getByRole("button", { name: "Update" }));
+    await expect(args.onUpdate).toHaveBeenCalled();
+  },
+};
+
+export const ComputerBehind: Story = {
+  args: {
+    current: {
+      ...laptop,
+      connection: { ...laptop.connection, behind: "computer" },
     },
   },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText("Update AI Leash on your computer"),
+      canvas.getByText(
+        "Update AI Leash on studio-laptop for everything this app can do.",
+      ),
     ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Update" })).toBeNull();
   },
 };
 

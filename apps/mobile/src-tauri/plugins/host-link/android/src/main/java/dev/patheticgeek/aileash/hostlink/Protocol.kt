@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 internal object Protocol {
   /** The newest version it knows, and the oldest it still speaks. */
-  private const val NEWEST = 1
+  const val NEWEST = 1
   private const val OLDEST = 1
 
   /** The optional parts it can use: a computer sends no others. */

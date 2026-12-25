@@ -89,6 +89,9 @@ it: the first builds of both apps read it as one.
 
 With no version in common the desktop refuses with `phone_too_old` or
 `desktop_too_old`, and the phone says which app to update and stops trying.
+While they have one, but not the same newest, the phone's home screen says which app
+is behind. So a new `PROTOCOL` asks every user of an older phone app to update:
+don't raise it for what can be added.
 Keep `refused` and its `reason` and `message` as they are in every version:
 it's the one message that has to get through.
 
