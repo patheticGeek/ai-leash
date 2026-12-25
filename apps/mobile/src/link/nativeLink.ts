@@ -1,14 +1,16 @@
 // The `host-link` plugin's commands (`HostLinkPlugin.kt`). Its state comes
 // whole with every change, so there's nothing to keep in step here. What a
 // computer said is in it as it came, which can be more or less than this app
-// knows.
+// knows. Answers and events (`onMessage`) aren't in it: the plugin passes them
+// on as text, unread.
 
-import { readRemoteState } from "@ai-leash/core/remote";
+import { type HostMessage, readRemoteState } from "@ai-leash/core/remote";
 import {
   addPluginListener,
   invoke,
   type PluginListener,
 } from "@tauri-apps/api/core";
+import { createDemoRpc } from "./demoRpc";
 import type { HostLink, LinkState } from "./hostLink";
 
 const call = (command: string, args?: Record<string, unknown>) =>
@@ -17,6 +19,15 @@ const call = (command: string, args?: Record<string, unknown>) =>
 export function createNativeLink(): HostLink {
   let state: LinkState | null = null;
   const listeners = new Set<() => void>();
+  const messageListeners = new Set<Parameters<HostLink["onMessage"]>[0]>();
+  const receive = (computerId: string, message: HostMessage) => {
+    for (const listener of messageListeners) listener(computerId, message);
+  };
+  const findDemo = () => state?.computers.find((c) => c.isDemo);
+  const demoRpc = createDemoRpc((message) => {
+    const demo = findDemo();
+    if (demo) receive(demo.id, message);
+  });
   const setState = (next: LinkState) => {
     state = {
       ...next,
@@ -24,13 +35,18 @@ export function createNativeLink(): HostLink {
       adding: next.adding && readRemoteState(next.adding),
     };
     for (const listener of listeners) listener();
+    demoRpc.update(findDemo());
   };
 
-  const listening: Promise<PluginListener> = addPluginListener(
-    "host-link",
-    "state",
-    setState,
-  );
+  const listening: Promise<PluginListener[]> = Promise.all([
+    addPluginListener("host-link", "state", setState),
+    addPluginListener(
+      "host-link",
+      "message",
+      ({ computerId, text }: { computerId: string; text: string }) =>
+        receive(computerId, JSON.parse(text)),
+    ),
+  ]);
   // Asked for once listening, so no change falls in between.
   listening
     .then(() => invoke<LinkState>("plugin:host-link|get_state"))
@@ -50,8 +66,15 @@ export function createNativeLink(): HostLink {
     retryNow: () => call("retry_now"),
     startDiscovery: () => call("start_discovery"),
     stopDiscovery: () => call("stop_discovery"),
-    send: (computerId, message) =>
-      call("send_message", { computerId, message }),
+    send: async (computerId, message) => {
+      const demo = findDemo();
+      if (demo?.id === computerId && demoRpc.hear(demo, message)) return;
+      await call("send_message", { computerId, message });
+    },
+    onMessage: (listener) => {
+      messageListeners.add(listener);
+      return () => messageListeners.delete(listener);
+    },
     setTakeover: (computerId, isOn) =>
       call("set_takeover", { computerId, isOn }),
     setTakeoverPaused: (isPaused) => call("set_takeover_paused", { isPaused }),
@@ -61,7 +84,7 @@ export function createNativeLink(): HostLink {
     openTakeover: () => call("open_takeover"),
     closeTakeover: async () => {
       // This page goes away with its activity; the plugin stays.
-      await (await listening).unregister();
+      for (const listener of await listening) await listener.unregister();
       await call("close_takeover");
     },
     runDemoEvent: (event, delayMs) =>

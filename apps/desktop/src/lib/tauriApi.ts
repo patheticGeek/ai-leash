@@ -29,6 +29,7 @@ import type {
   NewEpic,
   NewTask,
   OwnerUsage,
+  PairedPhone,
   PermissionLevel,
   PersistedMessage,
   Preferences,
@@ -553,6 +554,9 @@ export const api = {
   answerPairRequest: (id: string, isAllowed: boolean) =>
     invoke<void>("answer_pair_request", { id, isAllowed }),
   revokePhone: (id: string) => invoke<RemoteStatus>("revoke_phone", { id }),
+  // Counts at once, also for a connected phone.
+  setPhoneAccess: (id: string, access: PairedPhone["access"]) =>
+    invoke<RemoteStatus>("set_phone_access", { id, access }),
   // The Browser tab (`src-tauri/src/browser`). Rust decides what may load, and
   // reports every change of a tab's page on `browser://state`. Pages are
   // driven through `lib/browserPages.ts`, which puts these in order.

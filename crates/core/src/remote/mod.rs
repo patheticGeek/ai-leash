@@ -6,6 +6,8 @@
 //! - `hub`: what the phones are told, and the only hook into the rest of the
 //!   app.
 //! - `server`: the WebSocket.
+//! - `tls`: the certificate it's encrypted with.
+//! - `rpc`: what a phone asks for and follows, and whether it may.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -18,8 +20,11 @@ mod discovery;
 mod end_to_end;
 mod hub;
 mod pairing;
+mod rpc;
 mod server;
+mod tls;
 
+pub use ai_leash_protocol::remote::AccessLevel;
 pub use hub::{on_project_opened, on_turn_finished, set_nav_projects, NavProject, PhoneSink};
 
 use crate::app_context::AppContext;
@@ -108,6 +113,46 @@ pub struct Remote {
     pairing: pairing::Pairing,
     /// Connections per paired phone.
     connected: Mutex<HashMap<String, usize>>,
+    access: AccessByPhone,
+}
+
+/// What each phone that connected since the start may do, as the database has
+/// it: a connection asks for every message, and mustn't wait for that.
+#[derive(Default)]
+struct AccessByPhone {
+    by_phone: Mutex<HashMap<String, AccessLevel>>,
+    /// Held while the database and `by_phone` are brought in line, so an older
+    /// read can't undo a newer change.
+    changing: Mutex<()>,
+}
+
+impl AccessByPhone {
+    /// None: the phone isn't paired (any more).
+    fn of(&self, phone_id: &str) -> Option<AccessLevel> {
+        self.by_phone.lock().unwrap().get(phone_id).copied()
+    }
+
+    /// Runs `change` on the database, and keeps what the phone may do after.
+    fn after(
+        &self,
+        phone_id: &str,
+        change: impl FnOnce() -> Result<Option<AccessLevel>, String>,
+    ) -> Result<Option<AccessLevel>, String> {
+        let _changing = self.changing.lock().unwrap();
+        let access = change()?;
+        let mut by_phone = self.by_phone.lock().unwrap();
+        match access {
+            Some(access) => by_phone.insert(phone_id.to_string(), access),
+            None => by_phone.remove(phone_id),
+        };
+        Ok(access)
+    }
+
+    /// Of a phone that connects.
+    fn load(&self, db: &db::Db, phone_id: &str) -> Option<AccessLevel> {
+        self.after(phone_id, || Ok(db::phone_access(db, phone_id)))
+            .ok()?
+    }
 }
 
 impl Remote {
@@ -166,6 +211,7 @@ struct Phone {
     /// Both epoch seconds.
     paired_at: i64,
     last_seen_at: i64,
+    access: AccessLevel,
 }
 
 fn settings_path(ctx: &AppContext) -> PathBuf {
@@ -251,6 +297,7 @@ fn apply(ctx: &AppContext) {
 /// The server, with what's wrong if it's up but can't be found.
 fn start(ctx: &AppContext, port: Option<u16>) -> io::Result<(Running, Option<String>)> {
     let state = &ctx.state;
+    let tls = tls::acceptor(&ctx.paths.versioned_file("remote-certificate", "pem"))?;
     let listener = bind(port)?;
     // tokio takes only a non-blocking one.
     listener.set_nonblocking(true)?;
@@ -268,7 +315,7 @@ fn start(ctx: &AppContext, port: Option<u16>) -> io::Result<(Running, Option<Str
     let (announcement, error) = announce(state, port);
     let running = Running {
         port,
-        task: ctx.spawn(server::run(ctx.clone(), listener)),
+        task: ctx.spawn(server::run(ctx.clone(), listener, tls)),
         announcement,
     };
     Ok((running, error))
@@ -333,6 +380,7 @@ fn status(state: &AppState) -> RemoteStatus {
                 name: phone.name,
                 paired_at: phone.paired_at,
                 last_seen_at: phone.last_seen_at,
+                access: phone.access,
             })
             .collect(),
     }
@@ -491,8 +539,31 @@ pub async fn revoke_phone(ctx: &AppContext, id: String) -> Result<RemoteStatus, 
     let ctx = ctx.clone();
     blocking(move || {
         let state = &ctx.state;
-        db::delete_phone(&state.db, &id)?;
+        state.remote.access.after(&id, || {
+            db::delete_phone(&state.db, &id)?;
+            Ok(None)
+        })?;
         state.remote.hub.revoke(&id);
+        emit_changed(&ctx);
+        Ok(status(state))
+    })
+    .await
+}
+
+/// What a phone may do from now on, also while it's connected.
+pub async fn set_phone_access(
+    ctx: &AppContext,
+    id: String,
+    access: AccessLevel,
+) -> Result<RemoteStatus, String> {
+    let ctx = ctx.clone();
+    blocking(move || {
+        let state = &ctx.state;
+        let change = || db::set_phone_access(&state.db, &id, access);
+        if state.remote.access.after(&id, change)?.is_none() {
+            return Err("That phone is no longer paired.".into());
+        }
+        state.remote.hub.on_access_changed(&id);
         emit_changed(&ctx);
         Ok(status(state))
     })

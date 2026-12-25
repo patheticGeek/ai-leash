@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useAppStore } from "../../store";
-import { retainThreadStream } from "./threadStreams";
+import { threadStreams } from "./threadStreams";
 
 // Holds a thread tab's stream (`threadStreams.ts`) open for as long as the tab
 // is, while its `ThreadView` is paused: rendered by `TabContentHost` beside
@@ -20,7 +20,7 @@ export default function ThreadStreamKeeper({
   const id = active ? activeThreadId : threadId;
   useEffect(() => {
     if (!id) return;
-    return retainThreadStream(id, { start: false });
+    return threadStreams.retain(id, { start: false });
   }, [id]);
   return null;
 }

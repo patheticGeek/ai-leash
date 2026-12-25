@@ -23,12 +23,7 @@ import { useBackendWarmup } from "./hooks/useBackendWarmup";
 import { useThread } from "./hooks/useThread";
 import { TranscriptProjectContext } from "./hooks/useThreadSource";
 import { useThreadStream } from "./hooks/useThreadStream";
-import {
-  setThreadStreamEntries,
-  setThreadStreamError,
-  startNewThreadStream,
-  whenThreadStreamListening,
-} from "./threadStreams";
+import { threadStreams } from "./threadStreams";
 
 // A thread: its stream, its session, and what a send, a stop and a local
 // command do to it. `ThreadPanel` lays it out.
@@ -152,7 +147,7 @@ export default function ThreadView({
   const setThreadError = useCallback(
     (message: string | null) =>
       threadId
-        ? setThreadStreamError(threadId, message)
+        ? threadStreams.setError(threadId, message)
         : setDraftError(message),
     [threadId],
   );
@@ -247,7 +242,7 @@ export default function ThreadView({
     try {
       await api.runShellCommand(id, command);
     } catch (e) {
-      setThreadStreamError(id, String(e));
+      threadStreams.setError(id, String(e));
     }
     setSending(false);
   }
@@ -272,7 +267,7 @@ export default function ThreadView({
       const title = await api.getThreadTitle(id);
       setThreadTitle(id, title);
     } catch (e) {
-      setThreadStreamError(id, String(e));
+      threadStreams.setError(id, String(e));
       setSending(false);
     }
   }
@@ -290,11 +285,11 @@ export default function ThreadView({
     const id = promoteDraft();
     if (!id) return null;
     // Its stream starts from what's on screen — no history to load. From
-    // here on its errors go to that stream (`setThreadStreamError(id, …)`):
+    // here on its errors go to that stream (`threadStreams.setError(id, …)`):
     // this closure's `threadId` is still null.
-    startNewThreadStream(id);
+    threadStreams.startNew(id);
     if (text !== undefined) {
-      setThreadStreamEntries(id, (prev) => [
+      threadStreams.setEntries(id, (prev) => [
         ...prev,
         userEntry(text, Date.now(), attachments),
       ]);
@@ -302,10 +297,10 @@ export default function ThreadView({
     }
     try {
       await api.setThreadRoot(id, projectRoot, cwd);
-      await whenThreadStreamListening(id);
+      await threadStreams.whenListening(id);
       return id;
     } catch (e) {
-      setThreadStreamError(id, String(e));
+      threadStreams.setError(id, String(e));
       setSending(false);
       return null;
     }

@@ -2,9 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Cleartext: the computer is reached at a bare address on the local
-         network or over Tailscale, where no public certificate can be had
-         (docs/features/mobile.md, "What the desktop has to provide").
+    <!-- Cleartext: only for a computer whose AI Leash is too old to encrypt
+         (docs/features/mobile.md, "Encryption").
          No backups: they'd hold the pairing token. -->
     <application
         android:allowBackup="false"

@@ -292,6 +292,7 @@ pub fn run() {
             commands::remote::set_nav_projects,
             commands::remote::answer_pair_request,
             commands::remote::revoke_phone,
+            commands::remote::set_phone_access,
             commands::browser::browser_supported,
             commands::browser::browser_open,
             commands::browser::browser_navigate,

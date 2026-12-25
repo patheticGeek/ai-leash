@@ -70,6 +70,28 @@ If they're too far apart to work together, the phone says **Update AI Leash on
 your phone** or **on your computer**, and stops trying to connect. Once you've
 updated, open the app: it tries again by itself.
 
+## Encryption
+
+Once a computer has let the phone in, the phone knows it by its certificate, and
+the connection is encrypted. If something else answers at its address, the phone
+says **This isn't the … your phone knows**, sends it nothing and stops trying.
+That's also what you see after AI Leash was set up anew on the computer. Then
+remove the computer in the phone's settings and add it again.
+
+The first time, the phone can't tell your computer from another device that
+pretends to be it. So add a computer on a network you trust, or over
+Tailscale.
+
+It takes a recent AI Leash on both sides. If either is older, they connect as they
+used to: unencrypted, unless Tailscale does it. Once both are updated, the phone
+switches over by itself, without asking on the computer, and never goes back.
+
+## What it may do
+
+Each computer decides what your phone may do there, under **Paired devices** in its
+**Settings > Connectivity**: **Read**, as every phone starts, or **Read & write**.
+[Connectivity](./connectivity.md#what-a-phone-can-do) has what each allows. It can't be changed from the phone.
+
 ## Several computers
 
 The phone stays connected to every computer you add, and shows the threads of
@@ -87,8 +109,8 @@ the phone in its **Settings > Connectivity**.
 
 ## What it does
 
-- **Connects to your computers** over the same network or Tailscale. Nothing
-  goes through a server of ours. When the connection drops, it reconnects by
+- **Connects to your computers** over the same network or Tailscale,
+  [encrypted](#encryption). Nothing goes through a server of ours. When the connection drops, it reconnects by
   itself: after a few seconds, then waiting twice as long each time, up to an
   hour. Opening the app or joining a network makes it try at once.
 - **Lists your threads** as the computer's nav panel does (see
@@ -193,7 +215,8 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 |---|---|---|
 | phone | `hello` | opens: the versions and features it knows, the phone, its token; `pair` when its user just picked this computer |
 | computer | `pair_pending` | a new phone: the computer's user is being asked |
-| computer | `welcome` | accepted, with the versions and features the computer knows; hands out the token when the user just allowed the phone |
+| computer | `welcome` | accepted, with the versions and features the computer knows, and what the phone may do (`access`); hands out the token when the user just allowed the phone |
+| computer | `access` | the computer's user changed what the phone may do |
 | computer | `refused` | declined, nobody answered, asked too often, not paired, or one of the apps is too old (`phone_too_old`, `desktop_too_old`); the phone waits for its user |
 | computer | `snapshot` | every project, thread and waiting prompt, after each connect and when prompts are switched on or off |
 | computer | `projects` | another set of projects, or one was opened |
@@ -201,7 +224,60 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
 | computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
-| both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
+| phone | `request` | asks for something: `id`, `method`, `params` |
+| computer | `response` | the answer to the request with that `id`: a `result`, or an `error` with a `code` and a `message` |
+| phone | `subscribe`, `unsubscribe` | follows a `topic`, or no longer |
+| computer | `event` | something happened on a topic the phone follows: its `payload` |
+| computer | `unsubscribed` | the phone can't follow that topic, or missed some of it and has to start over: `error`, as in `response` |
+
+**Requests and topics** are for what a screen needs beyond the list. No screen
+uses them yet. `packages/core/src/remote/rpc.ts` has them all:
+
+| Feature | Method or topic | What it gives |
+|---|---|---|
+| `threads` | `threads.get` `{threadId}` | `{thread}`: a thread as the list has it |
+| `threads` | topic `thread:<id>` | `{type: "thread", thread}` whenever that changes |
+
+- A method's name starts with its feature. The phone doesn't ask a computer that
+  doesn't list it, and one that's asked for something it doesn't have answers
+  `unknown_method`.
+- The computer checks for each request and topic whether the phone may
+  (`rpc.rs`); if not, it answers `not_allowed`. When its user takes some of that
+  back, the topics it covered end with `unsubscribed` and `not_allowed`. Over an unencrypted connection
+  that's every one of them: there a phone only gets the list and answers prompts.
+- Answers come in any order. The computer gives itself 60 seconds for one, and
+  the phone waits 65. A message is at most 1 MB, either way. A phone can have 100
+  requests under way and follow 100 topics.
+- What a phone follows ends with the connection. `hostClient.ts` subscribes
+  again on the next one and tells the screen to read anew, since it may
+  have missed something. It follows nothing while the app isn't in front.
+- The service passes `response`, `event` and `unsubscribed` on to the page
+  unread (`Protocol.isForPage`), and keeps nothing of them.
+
+**Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
+computer (`ComputerLink.access`), to show only what's possible there. From a
+computer that doesn't say, or with a level the app doesn't know, it's
+`read`. The computer doesn't rely on any of this: it checks by itself.
+
+**Encryption.** The WebSocket is `wss://`, with a certificate the computer made
+itself. Its SHA-256 is all the phone looks at (`CertificatePin.kt`), and keeps from
+the first `welcome` over it (`Computer.certificate`):
+
+| The phone | It connects |
+|---|---|
+| knows the computer's certificate | encrypted, to that certificate only |
+| doesn't, as for a new computer or one paired before there was encryption | encrypted, to any certificate, which it then keeps |
+| doesn't, and the computer hangs up on that | unencrypted: its app is too old |
+
+The computer's answer to an unencrypted WebSocket has the header `X-AI-Leash-TLS`
+when it can encrypt. The phone hangs up on seeing it, before it says its token:
+something kept the encrypted connection from working. It tries again later as
+usual.
+
+A phone paired before there was encryption has said its id and its token for
+anyone on the network to read. So the first time it comes encrypted, it goes by a
+new id (`DeviceId.kt` makes it from the certificate) and gets a new token, and
+the old ones stop working.
 
 **With a computer off**, the phone waits with no connection open and nothing
 kept awake. `Backoff.kt` has the times (4 seconds, doubling up to an hour, each up to
@@ -219,6 +295,8 @@ version, and the optional parts they know (`features`):
 | `projects` | the projects and their boards' threads |
 | `thread_counts` | sub-agents and background terminals under a thread |
 | `send_to_phones` | `waitingFor`, for a thread whose prompts are kept from phones |
+| `threads` | the `threads.…` requests and the topic `thread:<id>` |
+| `access` | what the phone may do: `access` in `welcome`, and the message `access` |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -257,8 +335,6 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **Encryption on a plain local network.** Tailscale encrypts; Wi-Fi traffic
-  between two devices may not be, and the messages carry commands and the
-  token. A self-signed certificate that the phone remembers from when it was
-  allowed would do. Until then the app allows unencrypted connections.
-- **Reading a thread** on the phone (`subscribe_thread`).
+- **Refusing unencrypted connections**, on both sides, once no supported version
+  needs them.
+- **Reading a thread** on the phone.

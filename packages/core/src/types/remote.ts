@@ -45,4 +45,7 @@ export interface PairedPhone {
   /** Both epoch seconds. */
   pairedAt: number;
   lastSeenAt: number;
+  /** What it may do here. `read`: look, be notified and answer prompts.
+   * `read_write`: everything, terminals and commands of its own included. */
+  access: "read" | "read_write";
 }

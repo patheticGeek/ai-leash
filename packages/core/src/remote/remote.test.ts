@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import clientMessages from "../../../../crates/protocol/fixtures/client.json" with {
+  type: "json",
+};
 import hostMessages from "../../../../crates/protocol/fixtures/host.json" with {
   type: "json",
 };
@@ -11,11 +14,15 @@ import olderMessages from "../../../../crates/protocol/fixtures/older/host.json"
 import {
   applyHostMessage,
   EMPTY_REMOTE_STATE,
+  featureOf,
   type HostMessage,
   parseHostAddress,
   promptThreadId,
   type RemotePrompt,
   type RemoteThread,
+  readResult,
+  readRpcError,
+  readTopicEvent,
   waitingCount,
 } from "./index.ts";
 
@@ -111,7 +118,9 @@ describe("other versions", () => {
   const played = (messages: unknown) => play(...(messages as HostMessage[]));
 
   it("reads everything today's desktop says", () => {
-    const { projects, threads, prompts } = played(hostMessages);
+    const { projects, threads, prompts, access } = played(hostMessages);
+    // Changed since the welcome, and kept through the snapshot.
+    expect(access).toEqual({ level: "read_write" });
     // Named by the nav panel, whatever its folder is called.
     expect(projects.map((p) => p.name)).toEqual(["studio", "My blog"]);
     expect(threads.map((t) => [t.id, t.state])).toEqual([
@@ -130,7 +139,8 @@ describe("other versions", () => {
   });
 
   it("fills in what an older one leaves out", () => {
-    const { projects, threads, prompts } = played(olderMessages);
+    const { projects, threads, prompts, access } = played(olderMessages);
+    expect(access).toEqual({ level: "read" });
     expect(projects).toEqual([]);
     expect(threads).toMatchObject([
       { id: "t1", projectId: "studio", updatedAt: 1_700_000_000 },
@@ -151,7 +161,12 @@ describe("other versions", () => {
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
-    const { projects, threads, prompts } = played(newerMessages);
+    const { projects, threads, prompts, access } = played(newerMessages);
+    // A level it doesn't know is the least.
+    expect(access).toEqual({ level: "read" });
+    expect(played(newerMessages.slice(0, 1)).access).toMatchObject({
+      level: "read_write",
+    });
     expect(projects.map((p) => p.name)).toEqual(["studio"]);
     expect(threads.map((t) => [t.id, t.state, t.waitingFor])).toEqual([
       ["t1", "idle", undefined],
@@ -163,9 +178,67 @@ describe("other versions", () => {
     expect(waitingCount({ threads, prompts })).toBe(2);
   });
 
+  it("goes back to the least with a desktop that no longer says", () => {
+    const access = { level: "read_write" };
+    const [, welcome] = hostMessages;
+    expect(
+      played([
+        { type: "access", access },
+        { ...welcome, access: undefined },
+      ]).access,
+    ).toEqual({ level: "read" });
+  });
+
   it("drops a prompt that doesn't say what it's about", () => {
     const prompt = { kind: "signature", document: "x" };
     expect(played([{ type: "prompt", prompt }]).prompts).toEqual([]);
+  });
+});
+
+describe("what the phone asks for and follows", () => {
+  const read = (messages: unknown) => {
+    const read = { results: [], errors: [], events: [] } as {
+      results: unknown[];
+      errors: unknown[];
+      events: unknown[];
+    };
+    for (const m of messages as HostMessage[]) {
+      if (m.type === "response" && m.error) read.errors.push(m.error);
+      else if (m.type === "response") {
+        read.results.push(readResult("threads.get", m.result));
+      } else if (m.type === "event") {
+        read.events.push(readTopicEvent(m.topic as "thread:t1", m.payload));
+      }
+    }
+    return read;
+  };
+
+  it("reads today's desktop's answers and events", () => {
+    const { results, errors, events } = read(hostMessages);
+    const thread = { id: "t3", state: "failed" };
+    expect(results).toMatchObject([{ thread }]);
+    expect(errors.map((e) => readRpcError(e as never).code)).toEqual([
+      "unknown_method",
+    ]);
+    expect(events).toMatchObject([{ type: "thread", thread }]);
+  });
+
+  it("makes do with what it doesn't know of a newer one's", () => {
+    const { results, errors, events } = read(newerMessages);
+    expect(results).toMatchObject([{ thread: { id: "t1", state: "idle" } }]);
+    expect(errors.map((e) => readRpcError(e as never))).toEqual([
+      { code: "failed", message: "Put the kettle on" },
+    ]);
+    expect(events).toEqual([null, null]);
+  });
+
+  it("knows the feature each belongs to", () => {
+    const hello = clientMessages.find((m) => m.type === "hello");
+    const names = clientMessages.flatMap((m) => m.method ?? m.topic ?? []);
+    expect(names).toContain("threads.get");
+    for (const name of names) {
+      expect(hello?.features).toContain(featureOf(name as "threads.get"));
+    }
   });
 });
 

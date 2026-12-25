@@ -9,6 +9,7 @@ import {
   type HostMessage,
 } from "@ai-leash/core/remote";
 import demoHost from "../../src-tauri/plugins/host-link/android/src/main/assets/demo-host.json";
+import { createDemoRpc } from "./demoRpc";
 import type { ComputerLink, DemoEvent, HostLink, LinkState } from "./hostLink";
 
 type ScriptEvent = keyof typeof demoHost;
@@ -27,6 +28,7 @@ const DEMO: ComputerLink = {
   detail: null,
   outdated: null,
   retryAt: null,
+  features: null,
   isTakeoverOn: false,
 };
 
@@ -52,10 +54,15 @@ export function createBrowserLink(): HostLink {
   // Goes up on every connection: a closed one's timers do nothing.
   let attempt = 0;
   const listeners = new Set<() => void>();
+  const messageListeners = new Set<Parameters<HostLink["onMessage"]>[0]>();
+  const demoRpc = createDemoRpc((message) => {
+    for (const listener of messageListeners) listener(DEMO.id, message);
+  });
 
   function set(changes: Partial<LinkState>) {
     state = { ...state, ...changes };
     for (const listener of listeners) listener();
+    demoRpc.update(demo());
   }
 
   // There's no other computer.
@@ -72,7 +79,13 @@ export function createBrowserLink(): HostLink {
 
   function receive(message: HostMessage) {
     if (message.type === "welcome") {
-      setDemo({ phase: "connected", name: message.host.name, detail: null });
+      setDemo({
+        ...applyHostMessage(demo(), message),
+        phase: "connected",
+        name: message.host.name,
+        detail: null,
+        features: message.features ?? null,
+      });
       return;
     }
     setDemo(applyHostMessage(demo(), message));
@@ -160,6 +173,7 @@ export function createBrowserLink(): HostLink {
     startDiscovery: async () => {},
     stopDiscovery: async () => {},
     send: async (_computerId, message: ClientMessage) => {
+      if (demoRpc.hear(demo(), message)) return;
       if (demo()?.phase !== "connected") throw new Error("Not connected");
       if (
         message.type !== "answer_permission" &&
@@ -175,6 +189,10 @@ export function createBrowserLink(): HostLink {
             : "question_answered",
         ),
       );
+    },
+    onMessage: (listener) => {
+      messageListeners.add(listener);
+      return () => messageListeners.delete(listener);
     },
     setTakeover: async (_computerId, isTakeoverOn) => {
       setDemo({ isTakeoverOn });

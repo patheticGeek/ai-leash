@@ -2,7 +2,7 @@
 
 use ai_leash_core::{
     app_context::AppContext,
-    remote::{self, NavProject, RemoteSettingsPatch, RemoteStatus},
+    remote::{self, AccessLevel, NavProject, RemoteSettingsPatch, RemoteStatus},
 };
 use tauri::State;
 
@@ -36,4 +36,13 @@ pub fn answer_pair_request(
 #[tauri::command]
 pub async fn revoke_phone(ctx: State<'_, AppContext>, id: String) -> Result<RemoteStatus, String> {
     remote::revoke_phone(&ctx, id).await
+}
+
+#[tauri::command]
+pub async fn set_phone_access(
+    ctx: State<'_, AppContext>,
+    id: String,
+    access: AccessLevel,
+) -> Result<RemoteStatus, String> {
+    remote::set_phone_access(&ctx, id, access).await
 }

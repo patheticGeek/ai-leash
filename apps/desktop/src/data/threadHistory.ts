@@ -1,6 +1,6 @@
 import type { PersistedMessage } from "@ai-leash/core/types";
+import { host } from "../lib/hostApi";
 import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
 import { qk } from "./keys";
 
 // A thread's saved transcript, fetched by `openThread` alongside
@@ -38,7 +38,7 @@ export function prefetchThreadHistory(
 ): Promise<PersistedMessage[]> {
   return queryClient.fetchQuery({
     queryKey: qk.threadHistory(threadId),
-    queryFn: () => api.loadThreadHistory(threadId),
+    queryFn: () => host.threads.loadHistory(threadId),
     staleTime: maxAgeMs,
   });
 }

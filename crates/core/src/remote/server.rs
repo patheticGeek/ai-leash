@@ -4,28 +4,36 @@
 //! the window calls (`respond_permission`, `respond_elicitation`), so both
 //! resolve the same request and hear the same `…://resolved`.
 //!
+//! It's encrypted (`tls`), but for phones from before that: those connect to the
+//! same port and are told apart by the first byte.
+//!
 //! The phone's app is updated apart from this one: `hello` says what it can do,
-//! and it's only sent that much (`HostMessage::limited_to`).
+//! and it's only sent that much (`HostMessage::limited_to`). What it asks for
+//! and follows by itself is `rpc.rs`'s.
 
 use super::hub::Event;
 use super::pairing::{self, Admission, Refusal};
-use super::{emit_changed, Connected};
+use super::rpc::{Caller, Rpc};
+use super::{emit_changed, tls, Connected};
 use crate::acp::elicitation::respond_elicitation;
 use crate::app_context::AppContext;
 use crate::state::blocking;
 use crate::tools::permissions::respond_permission;
 use ai_leash_protocol::remote::{
-    Agreed, ClientMessage, Device, HostMessage, Offer, RemoteHost, HOST_ID_HEADER,
+    Agreed, ClientMessage, Device, HostMessage, Offer, RemoteHost, HOST_ID_HEADER, TLS_HEADER,
 };
+use ai_leash_protocol::rpc::MAX_MESSAGE_BYTES;
 use futures_util::{SinkExt, StreamExt};
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinSet;
 use tokio::time::{interval_at, timeout, Instant};
+use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::{header, HeaderValue, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
@@ -42,13 +50,15 @@ const PONG_WITHIN: Duration = Duration::from_secs(20);
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
 /// How long a phone waits for the user to allow or deny it.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
-/// Far more than an answer's text; a stranger can't make us hold more.
-const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
-type Socket = WebSocketStream<TcpStream>;
+/// The connection, encrypted or not.
+pub(super) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
+
+type Socket = WebSocketStream<Box<dyn Stream>>;
 
 /// Serves phones until its task is aborted, which closes every connection.
-pub async fn run(ctx: AppContext, listener: std::net::TcpListener) {
+pub async fn run(ctx: AppContext, listener: std::net::TcpListener, tls: TlsAcceptor) {
     let listener = match TcpListener::from_std(listener) {
         Ok(listener) => listener,
         Err(e) => {
@@ -61,7 +71,7 @@ pub async fn run(ctx: AppContext, listener: std::net::TcpListener) {
         tokio::select! {
             accepted = listener.accept() => match accepted {
                 Ok((stream, from)) => {
-                    connections.spawn(connection(ctx.clone(), stream, from.ip()));
+                    connections.spawn(connection(ctx.clone(), stream, from.ip(), tls.clone()));
                 }
                 // Out of file descriptors, say: don't spin on it.
                 Err(_) => tokio::time::sleep(Duration::from_secs(1)).await,
@@ -76,6 +86,7 @@ fn check_request(
     request: &Request,
     mut response: Response,
     host_id: &str,
+    is_encrypted: bool,
 ) -> Result<Response, ErrorResponse> {
     let refuse = |status| {
         let mut response = ErrorResponse::new(None);
@@ -93,18 +104,37 @@ fn check_request(
     if let Ok(id) = HeaderValue::from_str(host_id) {
         response.headers_mut().insert(HOST_ID_HEADER, id);
     }
+    if !is_encrypted {
+        let yes = HeaderValue::from_static("1");
+        response.headers_mut().insert(TLS_HEADER, yes);
+    }
     Ok(response)
 }
 
-async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
+/// Opens the WebSocket, and says whether it's encrypted.
+async fn accept(stream: TcpStream, tls: TlsAcceptor, host_id: &str) -> Option<(Socket, bool)> {
+    let mut first = [0];
+    stream.peek(&mut first).await.ok()?;
+    let is_encrypted = first[0] == tls::FIRST_BYTE;
+    let stream: Box<dyn Stream> = if is_encrypted {
+        Box::new(tls.accept(stream).await.ok()?)
+    } else {
+        Box::new(stream)
+    };
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE_BYTES))
         .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    let host_id = ctx.state.remote.id();
     #[allow(clippy::result_large_err)] // as `check_request`
-    let check = |request: &Request, response| check_request(request, response, &host_id);
-    let accepting = accept_hdr_async_with_config(stream, check, Some(config));
-    let Ok(Ok(mut socket)) = timeout(HELLO_WITHIN, accepting).await else {
+    let check =
+        |request: &Request, response| check_request(request, response, host_id, is_encrypted);
+    let socket = accept_hdr_async_with_config(stream, check, Some(config)).await;
+    Some((socket.ok()?, is_encrypted))
+}
+
+async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAcceptor) {
+    let host_id = ctx.state.remote.id();
+    let accepting = accept(stream, tls, &host_id);
+    let Ok(Some((mut socket, is_encrypted))) = timeout(HELLO_WITHIN, accepting).await else {
         return;
     };
     let hello = match timeout(HELLO_WITHIN, socket.next()).await {
@@ -127,7 +157,8 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
         Err(side) => return refuse(&mut socket, Refusal::too_old(side, &name)).await,
     };
     let state = ctx.state.clone();
-    let admitted = blocking(move || Ok(pairing::admit(&state.db, &hello, &name))).await;
+    let admitted =
+        blocking(move || Ok(pairing::admit(&state.db, &hello, &name, is_encrypted))).await;
     let token = match admitted {
         Ok(Ok(Admission::Known)) => None,
         Ok(Ok(Admission::Renewed(token))) => Some(token),
@@ -142,13 +173,29 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
     // Before the snapshot, so nothing falls in between.
     let mut events = ctx.state.remote.hub.subscribe();
     let phone_id = pairing::phone_id(&device);
+    let (state, id) = (ctx.state.clone(), phone_id.clone());
+    match blocking(move || Ok(state.remote.access.load(&state.db, &id))).await {
+        Ok(Some(_)) => {}
+        // Removed since it was let in.
+        Ok(None) => return refuse(&mut socket, Refusal::removed(&host.name)).await,
+        Err(_) => return,
+    }
     let _connected = Connected::new(&ctx, &phone_id);
+    let caller = Caller {
+        phone_id: phone_id.clone(),
+        agreed: agreed.clone(),
+        is_encrypted,
+    };
+    let mut rpc = Rpc::new(&ctx, caller);
     let welcome = HostMessage::Welcome {
         offer: Offer::ours(),
         host,
         token,
+        access: Some(rpc.access()),
     };
-    if send(&mut socket, &welcome).await.is_err()
+    if send_all(&mut socket, welcome.limited_to(&agreed))
+        .await
+        .is_err()
         || send_snapshot(&ctx, &mut socket, &agreed).await.is_err()
     {
         return;
@@ -163,28 +210,49 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr) {
                 Some(Err(_)) | None => return,
                 Some(Ok(Message::Text(text))) => {
                     heard = Instant::now();
-                    match answer(&ctx, &text) {
-                        Some(late) => send(&mut socket, &late).await,
-                        None => Ok(()),
-                    }
+                    let reply = match serde_json::from_str(&text) {
+                        Ok(ClientMessage::Request(request)) => rpc.request(request),
+                        Ok(ClientMessage::Subscribe { topic }) => rpc.subscribe(topic),
+                        Ok(ClientMessage::Unsubscribe { topic }) => {
+                            rpc.unsubscribe(&topic);
+                            None
+                        }
+                        _ => answer(&ctx, &text),
+                    };
+                    send_all(&mut socket, reply).await
                 }
                 Some(Ok(_)) => {
                     heard = Instant::now();
                     Ok(())
                 }
             },
+            Some(response) = rpc.next_response() => send(&mut socket, &response).await,
             event = events.recv() => match event {
-                Ok(Event::Message(message)) => match message.limited_to(&agreed) {
-                    Some(message) => send(&mut socket, &message).await,
-                    None => Ok(()),
-                },
+                Ok(Event::Message(message)) => {
+                    let event = rpc.event_for(&message);
+                    let messages = message.limited_to(&agreed).into_iter().chain(event);
+                    send_all(&mut socket, messages).await
+                }
                 Ok(Event::Revoked(id)) if id == phone_id => {
                     let name = super::device_name(&ctx.state);
                     return refuse(&mut socket, Refusal::removed(&name)).await;
                 }
-                Ok(Event::Revoked(_)) => Ok(()),
-                // It fell behind: everything as it is now, instead.
-                Err(RecvError::Lagged(_)) => send_snapshot(&ctx, &mut socket, &agreed).await,
+                Ok(Event::Access(id)) if id == phone_id => {
+                    send_all(&mut socket, rpc.on_access_changed()).await
+                }
+                Ok(Event::Revoked(_) | Event::Access(_)) => Ok(()),
+                // It fell behind: everything as it is now, instead. Among what
+                // it missed can be that it was removed.
+                Err(RecvError::Lagged(_)) => {
+                    if ctx.state.remote.access.of(&phone_id).is_none() {
+                        let name = super::device_name(&ctx.state);
+                        return refuse(&mut socket, Refusal::removed(&name)).await;
+                    }
+                    match send_snapshot(&ctx, &mut socket, &agreed).await {
+                        Ok(()) => send_all(&mut socket, rpc.fell_behind()).await,
+                        gone => gone,
+                    }
+                }
                 Err(RecvError::Closed) => return,
             },
             _ = ping.tick() => {
@@ -302,7 +370,11 @@ fn answer(ctx: &AppContext, text: &str) -> Option<HostMessage> {
             note_unknown(text);
             return None;
         }
-        ClientMessage::Hello(_) => return None,
+        // Said once, and the loop's.
+        ClientMessage::Hello(_)
+        | ClientMessage::Request(_)
+        | ClientMessage::Subscribe { .. }
+        | ClientMessage::Unsubscribe { .. } => return None,
     };
     answered
         .is_err()
@@ -351,6 +423,16 @@ async fn refuse(socket: &mut Socket, refusal: Refusal) {
     if send(socket, &refused).await.is_ok() {
         let _ = timeout(PONG_WITHIN, socket.close(None)).await;
     }
+}
+
+async fn send_all(
+    socket: &mut Socket,
+    messages: impl IntoIterator<Item = HostMessage>,
+) -> Result<(), ()> {
+    for message in messages {
+        send(socket, &message).await?;
+    }
+    Ok(())
 }
 
 async fn send(socket: &mut Socket, message: &HostMessage) -> Result<(), ()> {

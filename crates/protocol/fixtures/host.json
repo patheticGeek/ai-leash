@@ -14,14 +14,19 @@
     "features": [
       "projects",
       "thread_counts",
-      "send_to_phones"
+      "send_to_phones",
+      "threads",
+      "access"
     ],
     "host": {
       "id": "h1",
       "name": "studio-laptop",
       "version": "0.2.0"
     },
-    "token": "secret"
+    "token": "secret",
+    "access": {
+      "level": "read"
+    }
   },
   {
     "type": "snapshot",
@@ -73,6 +78,12 @@
         }
       }
     ]
+  },
+  {
+    "type": "access",
+    "access": {
+      "level": "read_write"
+    }
   },
   {
     "type": "projects",
@@ -184,6 +195,59 @@
     "threadId": "t1",
     "outcome": "rate_limited",
     "resetsAt": 1700003600
+  },
+  {
+    "type": "response",
+    "id": "q1",
+    "result": {
+      "thread": {
+        "id": "t3",
+        "title": "studio board",
+        "projectId": "p1",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "failed",
+        "runningSince": null,
+        "lastReplyAt": null,
+        "updatedAt": 1700000000,
+        "isBoard": true
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "q2",
+    "error": {
+      "code": "unknown_method",
+      "message": "This computer can't do that. Update AI Leash there."
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "thread",
+      "thread": {
+        "id": "t3",
+        "title": "studio board",
+        "projectId": "p1",
+        "projectName": "studio",
+        "taskNumber": null,
+        "state": "failed",
+        "runningSince": null,
+        "lastReplyAt": null,
+        "updatedAt": 1700000000,
+        "isBoard": true
+      }
+    }
+  },
+  {
+    "type": "unsubscribed",
+    "topic": "thread:t1",
+    "error": {
+      "code": "lagged",
+      "message": "The phone fell behind."
+    }
   },
   {
     "type": "refused",

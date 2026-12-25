@@ -1,4 +1,8 @@
-import type { ClientMessage, RemoteState } from "@ai-leash/core/remote";
+import type {
+  ClientMessage,
+  HostMessage,
+  RemoteState,
+} from "@ai-leash/core/remote";
 import type { FoundComputer, MobileAccess } from "@ai-leash/ui/mobile";
 
 /** The connection to one computer and what that last said (`Link.state` in
@@ -29,6 +33,9 @@ export interface ComputerLink extends RemoteState {
   outdated: "phone" | "computer" | null;
   /** Epoch ms, while `retrying`. */
   retryAt: number | null;
+  /** What it said it can do (`Offer.features`); null until it has, and for one
+   * from before there was a list. */
+  features: string[] | null;
   /** Its prompts take over the whole screen, unless that's paused. */
   isTakeoverOn: boolean;
 }
@@ -82,6 +89,11 @@ export interface HostLink {
   stopDiscovery: () => Promise<void>;
   /** Rejects when it isn't connected. */
   send: (computerId: string, message: ClientMessage) => Promise<void>;
+  /** What a computer says to this app's requests and on what it follows, which
+   * isn't in the state: `hostClient` makes sense of it. */
+  onMessage: (
+    listener: (computerId: string, message: HostMessage) => void,
+  ) => () => void;
 
   /** On, it also ends the pause. Either may first set `isTakeoverAsked`. */
   setTakeover: (computerId: string, isOn: boolean) => Promise<void>;

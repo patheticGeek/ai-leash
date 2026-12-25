@@ -1150,9 +1150,10 @@ function, `applyThreadEvent` in `@ai-leash/core/transcript`'s
 `threadEvents.ts`, over a `ThreadEvent` union of them all (`{ type:
 "chunk", payload }`). It has two halves because the desktop applies them
 at different moments: `applyEntriesEvent` (the transcript, batched once per
-frame in `features/thread/threadStreams.ts`) and `threadStateChanges` (plans,
+frame in `@ai-leash/client`'s `threadStreams.ts`) and `threadStateChanges` (plans,
 usage, the error banner and the rest, applied at once). What reaches
-outside the thread's own state stays in `threadStreams.ts`: an agent-picked
+outside the thread's own state stays in `threadStreams.ts`, which the desktop
+wires to its store in `features/thread/threadStreams.ts`: an agent-picked
 `title` goes to the store, a `sub_agent_start` seeds the sub-agent's thread
 in the store and follows its stream (`applySubAgentEvent`), and a `done`
 re-reads a transcript opened mid-turn. The web demo replays recorded

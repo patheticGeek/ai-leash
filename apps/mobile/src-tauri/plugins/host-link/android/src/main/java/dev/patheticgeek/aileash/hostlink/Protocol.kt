@@ -14,7 +14,24 @@ internal object Protocol {
   private const val OLDEST = 1
 
   /** The optional parts it can use: a computer sends no others. */
-  private val FEATURES = listOf("projects", "thread_counts", "send_to_phones")
+  private val FEATURES =
+    listOf("projects", "thread_counts", "send_to_phones", "threads", "access")
+
+  /** What only the page asked for: answers, and events on what it follows. */
+  private val FOR_PAGE = setOf("response", "event", "unsubscribed")
+
+  /** How a message begins that has its type first, as a computer writes them. */
+  private val TYPE = Regex("^\\s*\\{\\s*\"type\"\\s*:\\s*\"([a-z_]+)\"")
+
+  fun isForPage(type: String) = type in FOR_PAGE
+
+  /**
+   * Whether a message is only passed on to the page, told without reading it:
+   * it can be long, and there can be many. False if its type isn't at the
+   * start; once read, `isForPage` tells.
+   */
+  fun isForPageUnread(text: String): Boolean =
+    TYPE.matchAt(text, 0)?.let { isForPage(it.groupValues[1]) } == true
 
   /** Whose app has to be updated before the two can talk. */
   enum class Outdated(val id: String, val text: Int) {

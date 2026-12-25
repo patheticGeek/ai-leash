@@ -7,12 +7,29 @@ export type {
   ClientMessage,
   HostMessage,
   Offer,
+  RemoteAccess,
   RemoteHost,
   RemoteProject,
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
 export { readRemoteState } from "./read.ts";
+export type {
+  RemoteMethod,
+  RemoteMethods,
+  RemoteTopic,
+  RpcError,
+  RpcErrorCode,
+  ThreadTopicEvent,
+  TopicEvent,
+} from "./rpc.ts";
+export {
+  featureOf,
+  MAX_MESSAGE_BYTES,
+  readResult,
+  readRpcError,
+  readTopicEvent,
+} from "./rpc.ts";
 export type { AnswerablePrompt, RemoteState } from "./state.ts";
 export {
   applyHostMessage,

@@ -8,7 +8,8 @@ import org.json.JSONObject
  * A made-up computer, to try the app without one: it says what
  * `assets/demo-host.json` says, in the real messages, so all that's above it
  * runs as it would. The browser build plays the same file
- * (`apps/mobile/src/link/browserLink.ts`).
+ * (`apps/mobile/src/link/browserLink.ts`). What the page asks for it answers
+ * itself (`demoRpc.ts`), so none of that comes here.
  */
 internal class DemoTransport(
   context: Context,
@@ -22,7 +23,7 @@ internal class DemoTransport(
   private var asked = 0
 
   init {
-    after(0) { listener.onOpen(null) }
+    after(0) { listener.onOpen(null, null) }
   }
 
   override fun send(text: String): Boolean {

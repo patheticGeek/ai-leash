@@ -8,6 +8,10 @@
 //! lost its token, or added this computer again) is let in by its id, with a new
 //! token. So that id is as secret as a token: `phone_id` is all that's kept or
 //! shown of it.
+//!
+//! Phones from before the connection was encrypted said both for anyone on the
+//! network to read. The first time such a phone comes encrypted it goes by
+//! another id (`DeviceId.kt`) and gets another token, so neither works any more.
 
 use crate::db::{self, Db};
 use ai_leash_protocol::remote::{Device, Hello, RefusedReason, TooOld};
@@ -58,7 +62,8 @@ pub struct PairRequest {
 pub enum Admission {
     /// Its token is good.
     Known,
-    /// It was allowed before: the new token it's told once.
+    /// It was allowed before, and needs a new token: this one, which it's
+    /// told once.
     Renewed(String),
     /// The user has to say.
     Asks,
@@ -120,7 +125,7 @@ impl Refusal {
 
 /// Whether the phone that said `hello` may stay, or has to ask. `host` is
 /// this computer's name, for what a refused one shows.
-pub fn admit(db: &Db, hello: &Hello, host: &str) -> Result<Admission, Refusal> {
+pub fn admit(db: &Db, hello: &Hello, host: &str, is_encrypted: bool) -> Result<Admission, Refusal> {
     let not_paired = || {
         Refusal::new(
             RefusedReason::NotPaired,
@@ -132,19 +137,23 @@ pub fn admit(db: &Db, hello: &Hello, host: &str) -> Result<Admission, Refusal> {
         return Err(not_paired());
     }
     let (id, name) = (phone_id(device), name(device));
+    let mut is_known = false;
     if let Some(token) = &hello.token {
-        if db::touch_phone(db, &hash(token), &id, &name) {
+        // An encrypted phone's id changes only when it wasn't before.
+        let is_id_new = db::list_phones(db).iter().all(|phone| phone.id != id);
+        is_known = db::touch_phone(db, &hash(token), &id, &name);
+        if is_known && !(is_encrypted && is_id_new) {
             return Ok(Admission::Known);
         }
     }
-    if !hello.pair {
+    if !is_known && !hello.pair {
         return Err(not_paired());
     }
     let renewed = new_token()
         .and_then(|token| Ok(db::renew_phone(db, &id, &name, &hash(&token))?.then_some(token)));
     match renewed {
         Ok(Some(token)) => {
-            eprintln!("[remote] {name} was allowed before, so it's paired again");
+            eprintln!("[remote] {name} was allowed before, so it gets a new token");
             Ok(Admission::Renewed(token))
         }
         Ok(None) => Ok(Admission::Asks),
@@ -299,21 +308,24 @@ mod tests {
     #[test]
     fn an_allowed_phone_comes_back_with_its_token_until_removed() {
         let db = temp_db();
-        assert_eq!(admit(&db, &hello(None, true), "pc"), Ok(Admission::Asks));
+        assert_eq!(
+            admit(&db, &hello(None, true), "pc", true),
+            Ok(Admission::Asks)
+        );
         let token = pair(&db, &device("p1")).unwrap();
         assert_eq!(
-            admit(&db, &hello(Some(&token), false), "pc"),
+            admit(&db, &hello(Some(&token), false), "pc", true),
             Ok(Admission::Known)
         );
 
         db::delete_phone(&db, &phone_id(&device("p1"))).unwrap();
         // By itself it's turned away; only its user can have it ask again.
         assert_eq!(
-            reason(admit(&db, &hello(Some(&token), false), "pc")),
+            reason(admit(&db, &hello(Some(&token), false), "pc", true)),
             RefusedReason::NotPaired
         );
         assert_eq!(
-            admit(&db, &hello(Some(&token), true), "pc"),
+            admit(&db, &hello(Some(&token), true), "pc", true),
             Ok(Admission::Asks)
         );
     }
@@ -325,7 +337,7 @@ mod tests {
         let old = pair(&db, &device("p1")).unwrap();
         let mut asking = hello(None, true);
         asking.device.name = "Pixel 10".into();
-        let Ok(Admission::Renewed(new)) = admit(&db, &asking, "pc") else {
+        let Ok(Admission::Renewed(new)) = admit(&db, &asking, "pc", true) else {
             panic!("it had to ask");
         };
         let phones = db::list_phones(&db);
@@ -333,27 +345,64 @@ mod tests {
         // What Settings gets isn't what lets a phone in.
         assert_ne!(phones[0].id, "p1");
         assert_eq!(
-            reason(admit(&db, &hello(Some(&old), false), "pc")),
+            reason(admit(&db, &hello(Some(&old), false), "pc", true)),
             RefusedReason::NotPaired
         );
         assert_eq!(
-            admit(&db, &hello(Some(&new), false), "pc"),
+            admit(&db, &hello(Some(&new), false), "pc", true),
             Ok(Admission::Known)
         );
 
         // Not by itself, not another phone, and not one that says the hash.
         assert_eq!(
-            reason(admit(&db, &hello(None, false), "pc")),
+            reason(admit(&db, &hello(None, false), "pc", true)),
             RefusedReason::NotPaired
         );
         for other in ["p2", &phones[0].id] {
             asking.device.id = other.into();
-            assert_eq!(admit(&db, &asking, "pc"), Ok(Admission::Asks));
+            assert_eq!(admit(&db, &asking, "pc", true), Ok(Admission::Asks));
         }
 
         // Once the user removed it, it's a stranger.
         db::delete_phone(&db, &phones[0].id).unwrap();
-        assert_eq!(admit(&db, &hello(None, true), "pc"), Ok(Admission::Asks));
+        assert_eq!(
+            admit(&db, &hello(None, true), "pc", true),
+            Ok(Admission::Asks)
+        );
+    }
+
+    /// What was said unencrypted, anyone may have heard.
+    #[test]
+    fn a_phone_that_comes_encrypted_leaves_its_old_id_and_token_behind() {
+        let db = temp_db();
+        let old = pair(&db, &device("p1")).unwrap();
+        assert_eq!(
+            admit(&db, &hello(Some(&old), false), "pc", false),
+            Ok(Admission::Known)
+        );
+
+        let encrypted = |token: &str| {
+            let mut hello = hello(Some(token), false);
+            hello.device.id = "p1 encrypted".into();
+            admit(&db, &hello, "pc", true)
+        };
+        let Ok(Admission::Renewed(new)) = encrypted(&old) else {
+            panic!("it kept its token");
+        };
+        assert_eq!(encrypted(&new), Ok(Admission::Known));
+        assert_eq!(db::list_phones(&db).len(), 1);
+
+        for is_encrypted in [false, true] {
+            let overheard = hello(Some(&old), false);
+            assert_eq!(
+                reason(admit(&db, &overheard, "pc", is_encrypted)),
+                RefusedReason::NotPaired
+            );
+            assert_eq!(
+                admit(&db, &hello(Some(&old), true), "pc", is_encrypted),
+                Ok(Admission::Asks)
+            );
+        }
     }
 
     #[test]

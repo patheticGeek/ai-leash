@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { qk } from "../../data/keys";
 import { useThreadSummary } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
+import { host } from "../../lib/hostApi";
 import { api } from "../../lib/tauriApi";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
@@ -18,7 +19,7 @@ function useLastReply(threadId: string | null, isWorking: boolean) {
   const query = useQuery({
     queryKey: qk.taskLastReply(threadId ?? ""),
     queryFn: async () => {
-      const history = await api.loadThreadHistory(threadId ?? "");
+      const history = await host.threads.loadHistory(threadId ?? "");
       for (let i = history.length - 1; i >= 0; i--) {
         const m = history[i];
         if (m.role === "assistant" && m.content.trim()) return m;
