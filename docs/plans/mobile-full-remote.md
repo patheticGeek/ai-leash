@@ -89,8 +89,9 @@ one counts.
 
 **Navigation** ([navigation.html](./mobile-mocks/navigation.html))
 
-- One stack of screens, no bottom tabs. Home is today's list, and a project's
-  **Board** row opens its board.
+- One stack of screens, no bottom tabs. Home is today's list. Tapping a
+  project opens its board and a chevron on its row folds it, as on the desktop (changed on
+  2026-12-25: it had a **Board** row of its own under it, and a tap folded it).
 - A **Tools** button in the top bar of each thread and each board opens a sheet
   with **Diff**, **Files**, **Actions** and **Terminals**: a thread's are of its
   own checkout, a board's of the project's main checkout. A thread's sheet also

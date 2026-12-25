@@ -64,6 +64,7 @@ const meta = {
     checkout: { kind: "main" },
     onCheckoutChange: fn(),
     onManageCheckouts: fn(),
+    onSwitchBranch: fn(async () => {}),
     suggestBranch: () => "brave-otter",
     startsWith: {
       agentsMd: ["AGENTS.md"],
@@ -135,7 +136,7 @@ export const Ready: Story = {
       }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole("button", { name: "Worktree: Main checkout" }),
+      canvas.getByRole("button", { name: "Worktree: primary" }),
     ).toBeVisible();
     for (const item of ["AGENTS.md", "Project memory", "1 skill", "3 actions"])
       await expect(canvas.getByText(item)).toBeVisible();
@@ -157,6 +158,7 @@ export const PickingAProject: Story = {
     await expect(
       sheet.getAllByRole("option").map((row) => row.dataset.rowLabel),
     ).toEqual(["No project", "blog", "studio"]);
+    await expect(sheet.getByText("Recent projects")).toBeVisible();
     await expect(sheet.getByText("~/code/blog")).toBeVisible();
     await userEvent.click(sheet.getByText("blog"));
     await expect(args.onProjectChange).toHaveBeenCalledWith("blog");
@@ -169,12 +171,12 @@ export const PickingAProject: Story = {
 export const InANewWorktree: Story = {
   args: { sheet: "checkout" },
   play: async ({ args, canvas, userEvent }) => {
-    const sheet = await sheetOf("Works in");
+    const sheet = await sheetOf("Worktrees");
     await expect(sheet.getByText("main · 2 uncommitted changes")).toBeVisible();
     // A page of its own.
-    await userEvent.click(sheet.getByText("New worktree"));
+    await userEvent.click(sheet.getByText("New worktree…"));
     const form = await sheetOf("New worktree");
-    const name = form.getByRole("textbox", { name: "Branch" });
+    const name = form.getByRole("textbox", { name: "New branch name" });
     await expect(name).toHaveValue("brave-otter");
     await userEvent.clear(name);
     await userEvent.type(name, "new-gallery");
@@ -211,7 +213,7 @@ export const InANewWorktree: Story = {
 export const InAnExistingWorktree: Story = {
   args: { sheet: "checkout" },
   play: async ({ args, canvas, userEvent }) => {
-    const sheet = await sheetOf("Works in");
+    const sheet = await sheetOf("Worktrees");
     await userEvent.click(
       sheet.getByRole("option", { name: "Branches and worktrees" }),
     );
@@ -226,6 +228,80 @@ export const InAnExistingWorktree: Story = {
         name: "Worktree: task-12",
       }),
     ).toBeVisible();
+  },
+};
+
+// What's checked out where it is to work: another branch, or a new one.
+export const SwitchingTheBranch: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Branch: main" }));
+    const sheet = await sheetOf("Branches");
+    await expect(
+      sheet.getAllByRole("option").map((row) => row.dataset.rowLabel),
+    ).toEqual([...checkouts.branches, "New branch…", "Branches and worktrees"]);
+    // Git has one checked out in one place only.
+    await expect(sheet.getByText("Checked out in task-12")).toBeVisible();
+    await userEvent.click(sheet.getByText("New branch…"));
+    const form = await sheetOf("New branch");
+    await userEvent.type(
+      form.getByRole("textbox", { name: "New branch name" }),
+      "dark-mode",
+    );
+    await userEvent.click(rowOf(form, "Base branch: main"));
+    await userEvent.click(
+      (await sheetOf("Base branch")).getByRole("option", {
+        name: "new-gallery",
+      }),
+    );
+    await userEvent.click(
+      (await sheetOf("New branch")).getByRole("button", { name: "Create" }),
+    );
+    await expect(args.onSwitchBranch).toHaveBeenLastCalledWith(
+      "dark-mode",
+      "new-gallery",
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+// It stays open and says why.
+export const BranchNotSwitched: Story = {
+  args: {
+    sheet: "branches",
+    onSwitchBranch: fn(async () => {
+      throw new Error("Your local changes would be overwritten.");
+    }),
+  },
+  play: async ({ args, userEvent }) => {
+    const sheet = await sheetOf("Branches");
+    await userEvent.click(sheet.getByText("new-gallery"));
+    await expect(args.onSwitchBranch).toHaveBeenCalledWith("new-gallery", null);
+    await expect(
+      await sheet.findByText("Couldn't switch branch"),
+    ).toBeVisible();
+    await expect(
+      sheet.getByText("Your local changes would be overwritten."),
+    ).toBeVisible();
+  },
+};
+
+// The button next to the worktree has it all picked at once.
+export const QuickNewWorktree: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New worktree" }));
+    await expect(args.onCheckoutChange).toHaveBeenCalledWith({
+      kind: "new",
+      branch: "brave-otter",
+      base: "main",
+    });
+    // Its branch is named where the worktree is.
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Branch: brave-otter" }),
+    );
+    const form = await sheetOf("New worktree");
+    await expect(
+      form.getByRole("textbox", { name: "New branch name" }),
+    ).toHaveValue("brave-otter");
   },
 };
 
@@ -246,7 +322,7 @@ export const NoProject: Story = {
   },
   play: async ({ canvas }) => {
     await expect(rowOf(canvas, "Project: No project")).toBeVisible();
-    await expect(canvas.queryByText(/Main checkout/)).toBeNull();
+    await expect(canvas.queryByRole("group", { name: "Checkout" })).toBeNull();
     await expect(canvas.queryByText("Global memory")).toBeNull();
     await expect(
       canvas.getByText("No Actions or skills in this project yet"),
@@ -322,7 +398,7 @@ export const Failed: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: /already exists/ }),
     );
-    const sheet = await sheetOf("That didn't work");
+    const sheet = await sheetOf("Error");
     await expect(sheet.getByText(/already exists/)).toBeVisible();
     await userEvent.click(sheet.getByRole("button", { name: "Dismiss" }));
     await expect(writing.onDismissError).toHaveBeenCalled();

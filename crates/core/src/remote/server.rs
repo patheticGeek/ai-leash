@@ -217,7 +217,7 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
                             rpc.unsubscribe(&topic);
                             None
                         }
-                        _ => answer(&ctx, &text),
+                        _ => answer(&ctx, &text, is_encrypted),
                     };
                     send_all(&mut socket, reply).await
                 }
@@ -352,13 +352,16 @@ async fn say_goodbye(socket: &mut Socket) {
 /// Answers a waiting request as the window would. One that's no longer
 /// waiting was answered elsewhere: the phone is told it's resolved, in case
 /// it missed that.
-fn answer(ctx: &AppContext, text: &str) -> Option<HostMessage> {
+fn answer(ctx: &AppContext, text: &str, is_encrypted: bool) -> Option<HostMessage> {
     let (request_id, answered) = match serde_json::from_str(text).ok()? {
         ClientMessage::AnswerPermission {
             request_id,
             approved,
+            feedback,
         } => {
-            let answered = respond_permission(ctx, request_id.clone(), approved, None);
+            // The phones that don't encrypt are from before there was any.
+            let feedback = feedback.filter(|_| is_encrypted);
+            let answered = respond_permission(ctx, request_id.clone(), approved, feedback);
             (request_id, answered)
         }
         ClientMessage::AnswerElicitation { request_id, answer } => {
@@ -473,17 +476,36 @@ mod tests {
             "answer": { "action": "accept", "content": { "place": "page" } },
         })
         .to_string();
-        assert!(answer(&t.ctx, &text).is_none());
+        assert!(answer(&t.ctx, &text, true).is_none());
         assert!(matches!(form.try_recv(), Ok(ElicitationAction::Accept(_))));
         let resolved = ("elicitation://resolved".into(), json!({ "id": "r1" }));
         assert_eq!(t.events.take(), [resolved]);
 
         // It's no longer waiting: only the phone needs to know.
         assert!(matches!(
-            answer(&t.ctx, &text),
+            answer(&t.ctx, &text, true),
             Some(HostMessage::PromptResolved { request_id }) if request_id == "r1"
         ));
         assert!(t.events.take().is_empty());
-        assert!(answer(&t.ctx, "not JSON").is_none());
+        assert!(answer(&t.ctx, "not JSON", true).is_none());
+    }
+
+    #[test]
+    fn a_plan_is_turned_down_with_what_to_change() {
+        let t = test_context();
+        let text = json!({
+            "type": "answer_permission", "requestId": "r1",
+            "approved": false, "feedback": "Smaller steps",
+        })
+        .to_string();
+        for (is_encrypted, feedback) in [(true, Some("Smaller steps")), (false, None)] {
+            let (tx, mut plan) = tokio::sync::oneshot::channel();
+            let asked = &t.ctx.state.pending_permissions;
+            asked.lock().unwrap().insert("r1".into(), ("t1".into(), tx));
+            assert!(answer(&t.ctx, &text, is_encrypted).is_none());
+            let answered = plan.try_recv().unwrap();
+            assert!(!answered.approved);
+            assert_eq!(answered.feedback.as_deref(), feedback);
+        }
     }
 }

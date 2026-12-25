@@ -1,4 +1,5 @@
-import type { RemotePrompt, RemoteSubAgent } from "@ai-leash/core/remote";
+import type { RemotePrompt } from "@ai-leash/core/remote";
+import { type RunningCounts, runningNames } from "@ai-leash/core/workspace";
 import { useElapsed } from "../board/useElapsed";
 import { useHostClock } from "../thread/useHostClock";
 import {
@@ -14,11 +15,12 @@ import { isWaiting, THREAD_STATUS, threadRowOf } from "./threadRows";
 // at it, or else where it is and how it ended. A sub-agent's has its model.
 export function ThreadSubtitle({
   open,
-  subAgents,
+  running,
   prompts,
 }: {
   open: OpenThread | null;
-  subAgents: readonly RemoteSubAgent[];
+  // How many run under it.
+  running: RunningCounts;
   // Those it waits on the user for.
   prompts: readonly RemotePrompt[];
 }) {
@@ -38,17 +40,11 @@ export function ThreadSubtitle({
     const { label } = subAgentState(open.subAgent, now);
     return [model ?? "Sub-agent", label].join(" · ");
   }
-  const running = subAgents.filter((s) => s.state === "running").length;
-  const count =
-    running > 0
-      ? running === 1
-        ? "1 sub-agent"
-        : `${running} sub-agents`
-      : undefined;
-  if (since !== null) return <Running since={since} after={count} />;
+  const names = runningNames(running);
+  if (since !== null) return <Running since={since} after={names} />;
   const state =
     status && status !== "idle" ? THREAD_STATUS[status].label : undefined;
-  return [...openThreadPlace(open), state, count].filter(Boolean).join(" · ");
+  return [...openThreadPlace(open), state, names].filter(Boolean).join(" · ");
 }
 
 function Running({

@@ -5,6 +5,7 @@ import {
   nodeIds,
   type RunningNode,
   rateLimitText,
+  runningNames,
   runningSummary,
 } from "./runningItems.ts";
 import { dropNode, mergeLeaving, type PresentNode } from "./runningPresence.ts";
@@ -40,6 +41,13 @@ describe("runningSummary", () => {
       runningSummary({ subAgents: 0, commands: 0, limited: 0, limitReset: 2 }),
     ).toBe("2 sub-agents were rate limited");
   });
+});
+
+it("names what runs", () => {
+  expect(runningNames(counts(0, 0, 1))).toBe("");
+  expect(runningNames(counts(2, 1))).toBe(
+    "2 sub-agents and 1 background terminal",
+  );
 });
 
 it("says when a sub-agent's limit resets, or did", () => {

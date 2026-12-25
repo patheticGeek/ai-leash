@@ -28,7 +28,13 @@ export interface TakeoverScreenProps {
   // One is shown at a time, the first, with the computer and thread it's from.
   // The rest only count, and can be other computers'.
   prompts: readonly AnswerablePrompt[];
-  onAnswerPermission: (requestId: string, isApproved: boolean) => void;
+  onAnswerPermission: (
+    requestId: string,
+    isApproved: boolean,
+    feedback?: string,
+  ) => void;
+  // The computer takes feedback on a plan.
+  canRejectWithFeedback?: boolean;
   onAnswerQuestion: (requestId: string, answer: ElicitationAnswer) => void;
   // Leaves everything waiting.
   onDismiss: () => void;
@@ -42,6 +48,7 @@ export function TakeoverScreen({
   threads,
   prompts,
   onAnswerPermission,
+  canRejectWithFeedback,
   onAnswerQuestion,
   onDismiss,
 }: TakeoverScreenProps) {
@@ -83,8 +90,9 @@ export function TakeoverScreen({
             {prompt.kind === "permission" ? (
               <PermissionPrompt
                 requests={[prompt.request]}
-                onRespond={(isApproved, id) =>
-                  onAnswerPermission(id, isApproved)
+                canRejectWithFeedback={canRejectWithFeedback}
+                onRespond={(isApproved, id, ...feedback) =>
+                  onAnswerPermission(id, isApproved, ...feedback)
                 }
               />
             ) : (

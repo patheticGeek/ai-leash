@@ -106,6 +106,7 @@ const BLOG: Seed[] = [
 export function createDemoBoard({
   writing,
   finishThread,
+  removeProject,
   onChange,
 }: {
   writing: DemoWriting;
@@ -115,6 +116,8 @@ export function createDemoBoard({
     threadId: string,
     isConfirmed: boolean,
   ) => { needsConfirmation?: FinishConfirmation } | null;
+  /** All but its board. */
+  removeProject: (demo: ComputerLink, projectId: string) => void;
   onChange: () => void;
 }) {
   let tasks: DemoTask[] = [];
@@ -197,8 +200,12 @@ export function createDemoBoard({
       mode: nameOf(mode),
       permission,
       ...(projectId === "demo-studio"
-        ? { worktree: `task-${number}`, branch: branchOf(task) }
-        : {}),
+        ? {
+            worktree: `task-${number}`,
+            checkoutPath: `/home/demo/code/studio.worktrees/task-${number}`,
+            branch: branchOf(task),
+          }
+        : { checkoutPath: "/home/demo/code/blog" }),
     };
   }
 
@@ -354,6 +361,12 @@ export function createDemoBoard({
         t.epicId === epicId ? { ...t, epicId: undefined } : t,
       );
       onChange();
+      return {};
+    },
+    "board.remove_project": (demo, { projectId }) => {
+      tasks = tasks.filter((t) => t.projectId !== projectId);
+      epics = epics.filter((e) => e.projectId !== projectId);
+      removeProject(demo, projectId);
       return {};
     },
   };

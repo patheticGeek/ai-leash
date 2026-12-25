@@ -45,6 +45,12 @@ export interface ThreadActionsMethods {
   };
   /** By its own id. Not while it runs. */
   "thread_actions.delete_sub_agent": { params: OnThread; result: Done };
+  /** A background terminal (`RemoteTerminal`). Its agent is told that it was the
+   * user. Nothing happens to one that has ended. */
+  "thread_actions.stop_terminal": {
+    params: { terminalId: string };
+    result: Done;
+  };
 }
 
 /** A worktree with work in it that's nowhere else. */

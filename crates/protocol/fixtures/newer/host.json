@@ -267,6 +267,15 @@
           "mood": "good"
         }
       ],
+      "terminals": [
+        {
+          "id": "ab12",
+          "threadId": "s1",
+          "name": "Dev server",
+          "startedAt": 1700000000,
+          "shell": "fish"
+        }
+      ],
       "twins": []
     }
   },

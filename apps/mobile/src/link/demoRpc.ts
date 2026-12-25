@@ -32,6 +32,7 @@ import { createDemoReview, type ReviewAnswers } from "./demoReview";
 import {
   createDemoThreadActions,
   type ThreadActionsAnswers,
+  terminalsOf,
 } from "./demoThreadActions";
 import { DEMO_THREADS, type DemoItem } from "./demoThreads";
 import { createDemoUsage, type UsageAnswers } from "./demoUsage";
@@ -101,7 +102,7 @@ export function createDemoRpc(
     tell,
     onChange,
   });
-  const git = createDemoGit();
+  const git = createDemoGit(onChange);
   const newThread = createDemoNewThread(writing, git);
   const actions = createDemoThreadActions(writing, onChange);
   const usage = createDemoUsage(writing, tell);
@@ -117,6 +118,7 @@ export function createDemoRpc(
         isDone: true,
         ...(isConfirmed ? { confirmedTaskId: `task-${threadId}` } : {}),
       }),
+    removeProject: actions.removeProject,
     onChange,
   });
   /** The boards followed, by topic: how each was last said to be. */
@@ -215,6 +217,15 @@ export function createDemoRpc(
           updatedAt: startedAt + at,
           runningSince: writing.runningSince(id),
         })),
+        // As its row says: none once its turn is over.
+        terminals: (row?.runningTerminals ? terminalsOf(threadId) : []).map(
+          ({ id, name, at, startedBy = threadId }) => ({
+            id,
+            threadId: startedBy,
+            name,
+            startedAt: startedAt + at,
+          }),
+        ),
       });
     },
   };
@@ -275,8 +286,24 @@ export function createDemoRpc(
   }
 
   /** The demo with what the user did in it. */
-  const all = (demo: ComputerLink): ComputerLink =>
-    actions.rowsOf({ ...demo, threads: writing.rowsOf(demo.threads) });
+  function all(demo: ComputerLink): ComputerLink {
+    const own = actions.rowsOf({
+      ...demo,
+      threads: writing.rowsOf(demo.threads),
+    });
+    return {
+      ...own,
+      threads: own.threads.map((thread) => {
+        const branch = thread.isDone ? undefined : git.branchOf(own, thread.id);
+        return branch ? { ...thread, branch } : thread;
+      }),
+      projects: own.projects.map((project) => ({
+        ...project,
+        threadCount: own.threads.filter((t) => t.projectId === project.id)
+          .length,
+      })),
+    };
+  }
   const threadOn = (demo: ComputerLink, topic: string) =>
     demo.threads.find((t) => `thread:${t.id}` === topic);
 

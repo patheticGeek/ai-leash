@@ -14,8 +14,6 @@ import { PhoneRows } from "./PhoneRows";
 import { PhoneSheet, SheetForm } from "./PhoneSheet";
 import { useCloseWhen } from "./useCloseWhen";
 
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
-
 // Writing a comment on lines of a file, and changing one that's there.
 export function CommentSheets({
   sheet,
@@ -50,9 +48,7 @@ export function CommentSheets({
         onClose={close}
         title={
           target
-            ? capital(
-                `${target.isRemoved ? "removed " : ""}${lineLabel(target.startLine, target.endLine)}`,
-              )
+            ? `Comment on ${target.isRemoved ? "removed " : ""}${lineLabel(target.startLine, target.endLine)}`
             : "Comment"
         }
         isForm
@@ -63,7 +59,7 @@ export function CommentSheets({
           <CommentForm
             text={text}
             onTextChange={setText}
-            saveLabel="Add comment"
+            saveLabel="Comment"
             onCancel={() => {
               setText("");
               close();

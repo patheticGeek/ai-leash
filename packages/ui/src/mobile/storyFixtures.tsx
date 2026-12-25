@@ -188,6 +188,22 @@ export const permission: AnswerablePrompt = {
   },
 };
 
+export const planApproval: AnswerablePrompt = {
+  kind: "permission",
+  request: {
+    id: "plan",
+    threadId: "checkout",
+    ownerThreadId: null,
+    kind: "plan",
+    title: "Ready to code?",
+    detail: `# Resize the photos once
+
+1. Add \`sharp\` and resize at build time.
+2. Serve what fits the screen.
+3. Drop the resizing in the request.`,
+  },
+};
+
 export const question: AnswerablePrompt = {
   kind: "question",
   request: {

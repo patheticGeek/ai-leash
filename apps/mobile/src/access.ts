@@ -27,3 +27,8 @@ export function whyNot(
     ? `This phone can only read. Give it Read & write on ${name}, in Settings > Connectivity.`
     : null;
 }
+
+/** Whether what to change can go with a plan that's turned down: an older
+ * computer would lose it. */
+export const takesPlanFeedback = ({ features }: ComputerLink): boolean =>
+  features?.includes("plan_feedback") === true;

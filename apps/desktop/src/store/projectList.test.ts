@@ -65,3 +65,14 @@ it("lists a project once", () => {
   expect(invoke).toHaveBeenCalledWith("add_projects", { roots: ["/c"] });
   expect(listed().map((p) => p.path)).toEqual(["/b", "/a", "/c"]);
 });
+
+it("forgets a project that a phone removed", () => {
+  invoke.mockClear();
+  useAppStore.setState({ projectRoot: "/a", activeThreadId: "t1" });
+  useAppStore.getState().forgetRemovedProject("/a");
+  expect(listed().map((p) => p.path)).toEqual(["/b", "/c"]);
+  const { projectRoot, activeThreadId } = useAppStore.getState();
+  expect([projectRoot, activeThreadId]).toEqual([null, null]);
+  // The computer has done it already.
+  expect(invoke).not.toHaveBeenCalledWith("remove_project", expect.anything());
+});

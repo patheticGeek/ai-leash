@@ -1,5 +1,5 @@
 import type { LosesWork } from "@ai-leash/core/host";
-import { threadTitle } from "@ai-leash/core/text";
+import { insertQuote, threadTitle } from "@ai-leash/core/text";
 import {
   type OpenThread,
   type ThreadActionsProps,
@@ -8,15 +8,23 @@ import {
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useRef, useState } from "react";
 import { whyNot } from "./access";
+import { changeDraft } from "./drafts";
 import { codeOf, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink } from "./link/hostLink";
 import { newId } from "./newId";
 import {
   closeThreadActions,
+  isStillAt,
   openFromThreadActions,
+  openScreen,
   showThreadAction,
+  whereIsIt,
 } from "./useScreen";
+
+/** The side thread last opened here of a thread. The computer lists one only
+ * once something is written in it. */
+const lastSideThread = new Map<string, string>();
 
 const idOf = (open: OpenThread) => {
   switch (open.kind) {
@@ -150,6 +158,7 @@ export function useThreadActions({
             const sideId = sideThread.current.id;
             await threadActions.openSideThread(id, sideId);
             sideThread.current = null;
+            lastSideThread.set(id, sideId);
             openFromThreadActions(id, {
               threadId: sideId,
               parentId: id,
@@ -204,4 +213,47 @@ export function useThreadActions({
       }
     : {};
   return { ...shared, ...actions, ...writing, ...limits };
+}
+
+/** Quotes a text into the thread's newest side thread, or one opened for it, and
+ * goes there. Undefined when this phone can't open one. */
+export function useQuoteInSideThread(
+  host: ThreadHost,
+  current: ComputerLink,
+  threadId: string,
+): ((text: string) => void) | undefined {
+  const showToast = useToast();
+  if (
+    !current.features ||
+    whyNot(current, "thread_actions", "open side threads") ||
+    whyNot(current, "compose", "write")
+  ) {
+    return undefined;
+  }
+
+  async function quote(text: string) {
+    const place = whereIsIt();
+    const { sideThreads } = await host.loadRelated(threadId);
+    const [newest] = [...sideThreads].sort((a, b) => b.updatedAt - a.updatedAt);
+    const sideId = newest?.id ?? lastSideThread.get(threadId) ?? newId();
+    if (!newest) {
+      await host.api.threadActions.openSideThread(threadId, sideId);
+      lastSideThread.set(threadId, sideId);
+    }
+    const box = { drafts: host.drafts, of: { threadId: sideId } };
+    changeDraft(box, (draft) => {
+      const end = draft.text.length;
+      return { ...draft, text: insertQuote(draft.text, end, end, text).value };
+    });
+    if (!isStillAt(place)) return;
+    openScreen({
+      threadId: sideId,
+      parentId: threadId,
+      sheet: null,
+      isNew: !newest,
+    });
+  }
+  return (text) => {
+    quote(text).catch((e) => showToast({ type: "error", body: messageOf(e) }));
+  };
 }

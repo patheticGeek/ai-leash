@@ -101,7 +101,7 @@ it("keeps how the threads are listed", async () => {
   const row = (label: string) =>
     page.querySelector<HTMLElement>(`[data-row-label="${label}"]`);
   const pick = async (label: string) => {
-    await openPicker("Filter threads");
+    await openPicker("Filter the nav panel");
     await tap(label, dialog() as HTMLElement);
     await act(async () => window.history.back());
     await eventually(() => expect(dialog()).toBeNull());
@@ -111,7 +111,7 @@ it("keeps how the threads are listed", async () => {
     await show({});
   };
   expect(status("1 sub-agent running")).toBeTruthy();
-  await act(async () => row("blog")?.click());
+  await press("Collapse project", row("blog") as HTMLElement);
   expect(row("Add an RSS feed")).toBeNull();
   await reopen();
   expect(row("Speed up the checkout page")).toBeTruthy();
@@ -119,9 +119,11 @@ it("keeps how the threads are listed", async () => {
 
   await pick("Flat list");
   await reopen();
-  // Every thread has its project at its end.
+  // Every thread has its project and its branch on a second line.
   expect(row("Add an RSS feed")?.textContent).toContain("blog");
-  // In the flat list a project's row is its board's.
+  expect(row("Fix the flaky upload test")?.textContent).toContain(
+    "studiotask/9-flaky-upload-test",
+  );
   await act(async () => row("blog")?.click());
   expect(window.location.hash).toBe("#board?project=demo-blog");
 });
@@ -376,9 +378,9 @@ it("stops a turn, and changes what waits for it", async () => {
   await wait(2000);
   expect(text()).not.toContain("Working for");
   // It stays until it's sent.
-  expect(text()).toContain("Much later");
   expect(text()).not.toContain(DEMO_REPLY);
   await openStrip("1 queued");
+  await asked("Much later");
   await press("Send now", dialog() as HTMLElement);
   await eventually(() => expect(dialog()).toBeNull());
   await wait(8000);
@@ -529,7 +531,7 @@ it("starts a thread, and opens it live", async () => {
   const before = demo().threads.length;
   await newThreadIn("studio");
   expect(hasRow("Project: studio")).toBeTruthy();
-  await sees("Main checkout");
+  await sees("primary");
   await say("Add a dark theme");
   await sees("Working for");
   expect(text()).toContain("Add a dark theme");
@@ -582,14 +584,14 @@ it("begins with the project of the thread last looked at", async () => {
   await press("New thread");
   await eventually(() => expect(hasRow("Project: blog")).toBeTruthy());
   // It doesn't use git.
-  expect(text()).not.toContain("Main checkout");
+  expect(text()).not.toContain("primary");
 });
 
 it("keeps what's written for a new thread, and what's picked", async () => {
   await newThreadIn("studio");
-  await sees("Main checkout");
+  await sees("primary");
   await type("Half a thought");
-  await openPicker("Worktree: Main checkout");
+  await openPicker("Worktree: primary");
   await tap("task-12");
   await eventually(() => expect(dialog()).toBeNull());
   await press("Back");
@@ -608,7 +610,7 @@ it("keeps what's written for a new thread, and what's picked", async () => {
 
 it("keeps the message when the thread couldn't start, and sends the same again", async () => {
   await newThreadIn("studio");
-  await sees("Main checkout");
+  await sees("primary");
   const api = hosts.of("demo").api.newThread;
   const start = vi.spyOn(api, "start");
   const lost = Object.assign(new Error("The connection was lost."), {
@@ -631,7 +633,7 @@ it("keeps the message when the thread couldn't start, and sends the same again",
 
 it("opens the thread by itself when only the answer was lost", async () => {
   await newThreadIn("studio");
-  await sees("Main checkout");
+  await sees("primary");
   const api = hosts.of("demo").api.newThread;
   const { start } = api;
   vi.spyOn(api, "start").mockImplementationOnce(async (thread) => {
@@ -646,7 +648,7 @@ it("opens the thread by itself when only the answer was lost", async () => {
 it("runs a new thread's local commands itself", async () => {
   const before = demo().threads.length;
   await newThreadIn("studio");
-  await sees("Main checkout");
+  await sees("primary");
   await say("/model");
   await eventually(() => expect(dialog()?.textContent).toContain("gemma3:12b"));
   await tap("gemma3:12b");
@@ -698,6 +700,59 @@ const isHome = () =>
     expect(window.location.hash).toBe("");
     expect(text()).toContain("Projects");
   });
+
+it("finds a project's board, and Back is home", async () => {
+  await press("Search");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("blog Board", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(window.location.hash).toBe("#board?project=demo-blog"),
+  );
+  await press("Back");
+  await isHome();
+});
+
+it("mentions a thread in the message that was written last", async () => {
+  const mention = async (label: string) => {
+    await hold(label);
+    await tap("Mention in thread", dialog() as HTMLElement);
+    await eventually(() => expect(box()).toBeTruthy());
+  };
+  await tap("Add an RSS feed");
+  await isOpen();
+  await press("Back");
+  await isHome();
+  await mention("Fix the flaky upload test");
+  expect(window.location.hash).toContain("id=demo-feed");
+  await eventually(() => expect(box()?.value).toBe("@thread:demo-tes "));
+  await press("Back");
+  await isHome();
+  // Not in its own: a new one's, in its project.
+  await mention("Add an RSS feed");
+  expect(window.location.hash).toBe("#new-thread");
+  await eventually(() => expect(box()?.value).toBe("@thread:demo-fee "));
+  expect(text()).toContain("blog");
+});
+
+it("removes a project once that's confirmed", async () => {
+  await eventually(() =>
+    expect(
+      page.querySelector('[data-row-label="studio"] img[src^="blob:"]'),
+    ).toBeTruthy(),
+  );
+  await hold("studio");
+  await tap("Remove project", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(document.body.textContent).toContain("Remove project?"),
+  );
+  expect(document.body.textContent).toMatch(/its board and its \d+ threads/);
+  expect(isListed("Fix the flaky upload test")).toBe(true);
+  await press("Remove project", dialog() as HTMLElement);
+  await eventually(() => expect(isListed("studio")).toBe(false));
+  await isHome();
+  expect(isListed("Fix the flaky upload test")).toBe(false);
+  expect(isListed("blog")).toBe(true);
+});
 
 it("renames a thread from the list, and from its own screen", async () => {
   await hold("Fix the flaky upload test");
@@ -839,6 +894,93 @@ it("opens a side thread, and Back is to its main thread", async () => {
   await eventually(() => expect(dialog()?.textContent).toContain("Why 50 ms?"));
 });
 
+/** As holding a word and dragging the selection's ends does. */
+const select = (words: string) =>
+  act(async () => {
+    // Not what's quoted in the message box already.
+    const shown = page.querySelectorAll('[aria-label="Transcript"] *');
+    const element = [...shown].findLast((e) => e.textContent?.includes(words));
+    if (!element) throw new Error(`No "${words}" in: ${text()}`);
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+
+it("quotes into a thread's message, and into its side thread", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  await select("It waited 50 ms for three uploads");
+  await press("Quote");
+  await eventually(() => expect(box()?.value).toMatch(/^> .*It waited 50 ms/s));
+
+  await select("It waited 50 ms for three uploads");
+  await press("Side thread");
+  await sees("Ask a quick side question");
+  await eventually(() => expect(box()?.value).toMatch(/^> .*It waited 50 ms/s));
+  const side = window.location.hash;
+  // One of its own can't have any.
+  await say("Why?");
+  await sees("Working for");
+  await wait(8000);
+  await select(DEMO_REPLY);
+  expect(status("Selected text")?.textContent).toBe("Quote");
+
+  // The next goes to the same one.
+  await press("Back");
+  await sees("It waited 50 ms for three uploads");
+  await select("It waited 50 ms for three uploads");
+  await press("Side thread");
+  await sees(DEMO_REPLY);
+  const idIn = (hash: string) => /id=([^&]+)/.exec(hash)?.[1];
+  expect(idIn(window.location.hash)).toBe(idIn(side));
+});
+
+it("dismisses a thread's error", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  const threadId = /id=([^&]+)/.exec(window.location.hash)?.[1] ?? "";
+  await act(async () =>
+    hosts.of("demo").streams.setError(threadId, "The provider is overloaded"),
+  );
+  await openStrip("The provider is overloaded");
+  await press("Dismiss", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(text()).not.toContain("The provider is overloaded"),
+  );
+  expect(dialog()).toBeNull();
+});
+
+it("stops a sub-agent from its thread", async () => {
+  await tap("Speed up the checkout page");
+  await openStrip("2 sub-agents and 1 background terminal running");
+  const { compose } = hosts.of("demo").api;
+  const stop = vi.spyOn(compose, "stop").mockResolvedValue();
+  await press("Stop sub-agent", dialog() as HTMLElement);
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(window.location.hash).toContain("sheet=running");
+});
+
+it("stops a background terminal from its thread", async () => {
+  await tap("Speed up the checkout page");
+  await sees("· 2 sub-agents and 1 background terminal");
+  await openStrip("2 sub-agents and 1 background terminal running");
+  const rows = [...(dialog()?.querySelectorAll("[role=treeitem]") ?? [])];
+  expect(rows.map((row) => row.getAttribute("data-row-label"))).toEqual([
+    "Check the cart's photos",
+    "Dev server",
+    "Check the receipt's photos",
+  ]);
+  await press("Stop terminal", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(dialog()?.textContent).not.toContain("Dev server"),
+  );
+  // What else runs is still there.
+  expect(dialog()?.textContent).toContain("2 sub-agents running");
+  expect(dialog()?.textContent).toContain("Check the cart's photos");
+});
+
 it("deletes a sub-agent that has finished", async () => {
   await tap("Speed up the checkout page");
   await sees("· 2 sub-agents");
@@ -960,7 +1102,7 @@ const cards = () =>
 const hasCards = (titles: string[]) =>
   eventually(() => expect(cards()).toEqual(titles));
 const openBoard = async () => {
-  await tap("Board", page);
+  await tap("studio", page);
   await hasCards(["Speed up the checkout page"]);
 };
 const openColumn = (label: string) =>
@@ -996,8 +1138,19 @@ it("opens a board on what's in progress, then on the column last looked at", asy
   await hasCards(todo);
   await press("Back");
   await isHome();
-  await tap("Board", page);
+  await tap("studio", page);
   await hasCards(todo);
+});
+
+it("folds a project with its chevron, and stays home", async () => {
+  const studio = () =>
+    page.querySelector('[data-row-label="studio"]') as HTMLElement;
+  expect(text()).toContain("Fix the flaky upload test");
+  await press("Collapse project", studio());
+  expect(text()).not.toContain("Fix the flaky upload test");
+  await press("Expand project", studio());
+  expect(text()).toContain("Fix the flaky upload test");
+  expect(window.location.hash).toBe("");
 });
 
 it("moves a card to another column from its menu", async () => {
@@ -1019,11 +1172,12 @@ it("puts a card back when it couldn't be moved, and says why", async () => {
   await pressOn("Speed up the checkout page", "Task actions");
   await asked("Move to");
   await moveTo("Review");
+  await sees("Couldn't move the task");
   await sees("No room");
   await hasCards(["Speed up the checkout page"]);
 });
 
-it("asks who works on a task when its card starts it, then opens its thread", async () => {
+it("asks who works on a task when its card starts it, then opens its thread if asked to", async () => {
   await openBoard();
   await openColumn("Todo");
   const { board } = hosts.of("demo").api;
@@ -1038,6 +1192,10 @@ it("asks who works on a task when its card starts it, then opens its thread", as
     expect(dialog()?.getAttribute("aria-label")).toBe("Start Task 15"),
   );
   await asked("Sonnet");
+  const opensThread =
+    dialog()?.querySelector<HTMLInputElement>("[role=switch]");
+  expect(opensThread?.checked).toBe(false);
+  await act(async () => opensThread?.click());
   await press("Start", dialog() as HTMLElement);
   await isThread();
   expect(startTask).toHaveBeenCalledWith(
@@ -1049,6 +1207,17 @@ it("asks who works on a task when its card starts it, then opens its thread", as
   await press("Back");
   await hasCards(["Let people sign in with a passkey"]);
   expect(dialog()).toBeNull();
+});
+
+it("stays on the board when a card starts a task, as the desktop does", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  await pressOn("Serve the photos as AVIF", "Start");
+  await asked("Opus");
+  await press("Start", dialog() as HTMLElement);
+  await hasCards(["Let people sign in with a passkey"]);
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(window.location.hash).toBe("#board?project=demo-studio");
 });
 
 it("asks before a task that's moved to Done loses work", async () => {
@@ -1066,7 +1235,7 @@ it("asks before a task that's moved to Done loses work", async () => {
   );
 });
 
-it("shows a task, saves what's changed and starts it at once", async () => {
+it("shows a task, saves what's changed and starts it at once, staying on it", async () => {
   await openBoard();
   await openColumn("Todo");
   await tap("Let people sign in with a passkey", page);
@@ -1082,11 +1251,12 @@ it("shows a task, saves what's changed and starts it at once", async () => {
   });
   const startTask = vi.spyOn(board, "startTask");
   await press("Start");
-  await isThread();
-  // With what's set for it.
-  expect(startTask).toHaveBeenCalledWith("demo-studio-14", null);
-  await press("Back");
+  // With what's set for it, and as on the desktop it doesn't open its thread.
+  await eventually(() =>
+    expect(startTask).toHaveBeenCalledWith("demo-studio-14", null),
+  );
   await sees("Working for");
+  expect(window.location.hash).toMatch(/^#task\?/);
   await sees("task/14-let-people-sign-in-with-a-passkey");
 });
 
@@ -1094,7 +1264,7 @@ it("deletes a task once that's confirmed, and is back at its board", async () =>
   await openBoard();
   await openColumn("Todo");
   await tap("Serve the photos as AVIF", page);
-  await sees("Changes save as you make them.");
+  await sees("Not started");
   await openPicker("Task actions");
   await tap("Delete task", dialog() as HTMLElement);
   await asked("Delete Task 15?");
@@ -1122,7 +1292,7 @@ it("keeps what's written of a new task until it's on the board", async () => {
   await press("Back");
   await hasCards(["Speed up the checkout page"]);
   await openColumn("Backlog");
-  await press("New task in Backlog");
+  await press("Add a task to Backlog");
   await eventually(() => expect(titleField()?.value).toBe("Add a site map"));
   const { board } = hosts.of("demo").api;
   vi.spyOn(board, "createTask").mockRejectedValueOnce(new Error("No room"));
@@ -1164,7 +1334,7 @@ const comment = async (row: number, words: string) => {
     expect(dialog()?.querySelector("textarea")).toBeTruthy(),
   );
   await type(words, dialog()?.querySelector("textarea"));
-  await press("Add comment", dialog() as HTMLElement);
+  await press("Comment", dialog() as HTMLElement);
   await eventually(() => expect(dialog()).toBeNull());
   await sees(words);
 };
@@ -1177,9 +1347,9 @@ it("shows what changed in a thread's checkout, and sends comments on it", async 
   await tap("src/upload/upload.test.ts", page);
   await sees("await sleep(50);");
   await comment(3, "Say how long it may take.");
-  expect(text()).toContain("You · line 22");
+  expect(text()).toContain("Comment on line 22");
   await comment(2, "Where else is this?");
-  expect(text()).toContain("You · removed line 22");
+  expect(text()).toContain("Comment on removed line 22");
   await openPicker("Comment actions");
   await tap("Delete", dialog() as HTMLElement);
   await eventually(() => expect(text()).toContain("Send review (1)"));
@@ -1308,7 +1478,7 @@ it("comments on a file's line, and shows a page as it reads", async () => {
     expect(page.querySelector('[data-diff-row="0"]')).toBeTruthy(),
   );
   await comment(1, "Is this still needed?");
-  expect(text()).toContain("You · line 2");
+  expect(text()).toContain("Comment on line 2");
   await press("Back");
   await press("Back");
   await press("Back");
@@ -1417,7 +1587,7 @@ it("switches a thread's branch, and says why it can't", async () => {
       "old-prices",
     ]),
   );
-  expect(text()).toContain("Checked out in Main checkout");
+  expect(text()).toContain("Checked out in primary");
   await tap("old-prices", page);
   await eventually(() => expect(gitRows()[0]).toBe("✓old-prices"));
   const { git } = hosts.of("demo").api;
@@ -1449,7 +1619,7 @@ it("says at the message box where a thread works and how much is asked, and lead
   await press("Back");
   await isThread();
   await eventually(() => expect(place()).toBe("Branch: old-prices"));
-  await openPicker("Mode: Always ask");
+  await openPicker("Permission: Always ask");
   expect(window.location.hash).toMatch(/sheet=permission$/);
 });
 
@@ -1473,8 +1643,8 @@ it("deletes a branch, by force once git refuses", async () => {
 
 it("makes a worktree, and starts a thread there", async () => {
   await press("New thread");
-  await sees("Main checkout");
-  await openPicker("Worktree: Main checkout");
+  await sees("primary");
+  await openPicker("Worktree: primary");
   await tap("Branches and worktrees", dialog() as HTMLElement);
   await eventually(() => expect(gitRows()).toContain("old-prices"));
   await openColumn("Worktrees");
@@ -1498,6 +1668,29 @@ it("makes a worktree, and starts a thread there", async () => {
       page.querySelector('[aria-label="Worktree: new-gallery"]'),
     ).toBeTruthy(),
   );
+});
+
+it("picks a new worktree for a thread at once, or switches the branch", async () => {
+  await newThreadIn("studio");
+  await openPicker("Branch: main");
+  await tap("New branch…", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()?.querySelector("input")).toBeTruthy());
+  await typeName("dark-mode");
+  await press("Create", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await eventually(() => expect(status("Branch: dark-mode")).toBeTruthy());
+  // In a worktree it's that one's.
+  await openPicker("Worktree: primary");
+  await tap("task-9", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await openPicker("Branch: task/9-flaky-upload-test");
+  await tap("old-prices", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await eventually(() => expect(status("Branch: old-prices")).toBeTruthy());
+
+  await press("New worktree");
+  await eventually(() => expect(status("Worktree: New worktree")).toBeTruthy());
+  expect(window.location.hash).toBe("#new-thread");
 });
 
 it("only shows the branches to a phone that may only read", async () => {
@@ -1860,6 +2053,44 @@ it("finds only computers it doesn't have yet", async () => {
   // Removed from the phone, it's one to find again.
   await show({ computers: [], currentId: null, found: [same] });
   expect(rows()).toEqual(["moved"]);
+});
+
+it("turns a plan down with what to change, on a computer that takes it", async () => {
+  const send = vi.fn(async () => {});
+  const asks = prompt("a", "Resize the photos");
+  const plan = {
+    ...asks,
+    request: { ...asks.request, kind: "plan" },
+  } as typeof asks;
+  const laptop = computer({ id: "laptop", name: "laptop", prompts: [plan] });
+  const on = (features: string[]) =>
+    show(
+      { computers: [{ ...laptop, features }], currentId: "laptop" },
+      { send },
+      "takeover",
+    );
+  await on(["threads"]);
+  await wait(1000);
+  expect(text()).toContain("Approve");
+  expect(text()).not.toContain("Reject with feedback");
+
+  await on(["threads", "plan_feedback"]);
+  await press("Reject with feedback");
+  const field = page.querySelector("textarea") as HTMLTextAreaElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set?.call(field, "Keep the originals");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await press("Reject with feedback");
+  expect(send).toHaveBeenCalledWith("laptop", {
+    type: "answer_permission",
+    requestId: "a",
+    approved: false,
+    feedback: "Keep the originals",
+  });
 });
 
 it("goes through every computer's prompts, the current one's first", async () => {

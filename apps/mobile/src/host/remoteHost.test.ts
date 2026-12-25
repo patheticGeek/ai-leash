@@ -121,6 +121,16 @@ it("deals with usage limits, each by its own method", async () => {
   );
 });
 
+it("stops a background terminal by its own id", async () => {
+  const stop = vi.fn(() => ({}));
+  const { transport } = createFakeTransport({
+    "thread_actions.stop_terminal": stop,
+  });
+  const { threadActions } = createRemoteHost(transport, lists);
+  await threadActions.stopTerminal("ab12");
+  expect(stop.mock.calls).toEqual([[{ terminalId: "ab12" }]]);
+});
+
 it("reads how full the context is and the limit it waits on", async () => {
   const { transport } = createFakeTransport({
     "threads.status": () => ({
@@ -619,12 +629,15 @@ it("puts the pages of the branches together, and says what's done to them", asyn
   expect(await git.listWorktrees(ofThread)).toBeNull();
   await git.switchBranch(ofThread, "main", null);
   await git.switchBranch(ofThread, "new", "main");
+  const worktree = { threadId: null, projectRoot: "p", checkoutPath: "/w/new" };
+  await git.switchBranch(worktree, "main", null);
   expect(await git.createWorktree(ofThread, "new", null)).toBe("/w/new");
   await git.deleteWorktree(ofThread, "/w/new", false);
   await git.deleteBranch(ofThread, "new", true);
   expect(asked).toEqual([
     ["switch", { threadId: "a", branch: "main" }],
     ["switch", { threadId: "a", branch: "new", base: "main" }],
+    ["switch", { projectId: "p", worktreePath: "/w/new", branch: "main" }],
     ["create", { threadId: "a", branch: "new" }],
     ["delete", { threadId: "a", path: "/w/new" }],
     ["delete branch", { threadId: "a", branch: "new", isForced: true }],

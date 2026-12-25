@@ -1,17 +1,15 @@
+import { effortForSize } from "@ai-leash/core/board";
 import { taskLabel } from "@ai-leash/core/text";
 import type { Task } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
 import { Play } from "lucide-react";
 import type { OptionPage } from "./messageSheets";
 import { OptionsSheet } from "./OptionsSheet";
-import { PhoneDivider, PhoneNote, SwitchRow } from "./PhoneRows";
+import { PhoneDivider, PhoneNote, PhoneSection, SwitchRow } from "./PhoneRows";
 import { type OnSheetChange, SheetForm } from "./PhoneSheet";
 import { type TaskAgentPicks, TaskAgentRows } from "./TaskAgent";
-import { startNote } from "./taskNotes";
 
 export interface StartingTask {
   picks: TaskAgentPicks;
@@ -29,7 +27,6 @@ export interface StartTaskSheetProps extends StartingTask {
   sheet: string | null;
   onSheetChange: OnSheetChange<OptionPage>;
   task: Task;
-  isSharedCheckout: boolean;
 }
 
 // How to start a task, asked by its card's Start as on the desktop: who works
@@ -38,7 +35,6 @@ export function StartTaskSheet({
   sheet,
   onSheetChange,
   task,
-  isSharedCheckout,
   picks,
   opensThread,
   onOpensThreadChange,
@@ -46,6 +42,7 @@ export function StartTaskSheet({
   error,
   onStart,
 }: StartTaskSheetProps) {
+  const sizeEffort = effortForSize(task.size);
   return (
     <OptionsSheet
       sheet={sheet}
@@ -61,11 +58,28 @@ export function StartTaskSheet({
         content: (
           <>
             <PhoneNote>{task.title}</PhoneNote>
-            <TaskAgentRows
-              picks={picks}
-              isDisabled={isStarting}
-              onOpen={onSheetChange}
-            />
+            <PhoneNote>
+              The task gets its own thread, which starts working on it straight
+              away. In a git repository it also gets its own worktree, on a new
+              task/{task.number}-… branch.
+            </PhoneNote>
+            <PhoneSection title="Agent">
+              <TaskAgentRows
+                picks={picks}
+                isDisabled={isStarting}
+                onOpen={onSheetChange}
+              />
+              <PhoneNote>
+                Default choices use saved task values, then Settings &gt;
+                Threads &gt; Task thread.
+              </PhoneNote>
+              {!picks.agent.effort && sizeEffort && (
+                <PhoneNote>
+                  The native agent uses {sizeEffort} effort for a task this size
+                  unless you pick otherwise.
+                </PhoneNote>
+              )}
+            </PhoneSection>
             <PhoneDivider />
             <SwitchRow
               label="Open its thread after starting"
@@ -81,20 +95,15 @@ export function StartTaskSheet({
                   description={error}
                 />
               )}
-              <VStack gap={2}>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  width="100%"
-                  label={isStarting ? "Starting…" : "Start"}
-                  icon={<Icon icon={Play} size="md" />}
-                  isDisabled={isStarting}
-                  onClick={onStart}
-                />
-                <Text type="supporting" color="secondary" justify="center">
-                  {startNote(task, isSharedCheckout)}
-                </Text>
-              </VStack>
+              <Button
+                variant="primary"
+                size="lg"
+                width="100%"
+                label={isStarting ? "Starting…" : "Start"}
+                icon={<Icon icon={Play} size="md" />}
+                isDisabled={isStarting}
+                onClick={onStart}
+              />
             </SheetForm>
           </>
         ),

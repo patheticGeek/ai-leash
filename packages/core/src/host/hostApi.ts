@@ -297,6 +297,9 @@ export interface ThreadActionsApi {
   openSideThread: (threadId: string, sideThreadId: string) => Promise<void>;
   /** One that has ended. */
   deleteSubAgent: (subAgentId: string) => Promise<void>;
+  /** A background terminal of its or a sub-agent's. The agent is told that it
+   * was the user. */
+  stopTerminal: (terminalId: string) => Promise<void>;
 }
 
 /** Usage limits: what's used of them, and a turn that stopped at one. What a
@@ -368,6 +371,9 @@ export interface BoardApi {
   updateEpic: (epicId: string, patch: EpicPatch) => Promise<void>;
   /** Its tasks stay, without one. */
   deleteEpic: (epicId: string) => Promise<void>;
+  /** Takes it out of the app, with its board and every thread in it. Its folder
+   * stays. */
+  removeProject: (projectRoot: string) => Promise<void>;
   /** Says when `get` may have something else to say, whoever changed it.
    * `onMissed` as a `ThreadListener`'s. */
   subscribe: (
@@ -419,8 +425,9 @@ export interface ReviewApi {
 }
 
 /** A host in the same app goes by the folder, which a thread that isn't sent yet
- * has too. One far away goes by the thread, or else by the project, and keeps
- * its folders to itself. */
+ * has too. One far away goes by the thread, or else by the project, whose main
+ * checkout it is then: only `GitApi.switchBranch` takes another worktree's
+ * `checkoutPath` there. */
 export interface HostCheckout {
   threadId: string | null;
   projectRoot: string | null;

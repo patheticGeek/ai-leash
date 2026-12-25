@@ -49,6 +49,8 @@ pub mod feature {
     /// The `drafts.…` requests, and the topics `drafts:thread:<id>`,
     /// `drafts:project:<id>` and `drafts:no_project` (`drafts.rs`).
     pub const DRAFTS: &str = "drafts";
+    /// `ClientMessage::AnswerPermission::feedback`: without it, it would be lost.
+    pub const PLAN_FEEDBACK: &str = "plan_feedback";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -67,6 +69,7 @@ pub const FEATURES: &[&str] = &[
     feature::GIT,
     feature::PREFERENCES,
     feature::DRAFTS,
+    feature::PLAN_FEEDBACK,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.
@@ -177,6 +180,10 @@ pub struct RemoteThread {
     /// Its `RemoteProject::id`; none for a thread without a project.
     pub project_id: Option<String>,
     pub project_name: Option<String>,
+    /// What's checked out where it works. None: nothing is, or it's done, or
+    /// has no project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     /// It's its project's own thread, which the board shows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_board: bool,
@@ -244,6 +251,14 @@ pub struct RemoteProject {
     pub id: String,
     pub name: String,
     pub last_opened_at: i64,
+    /// The image its folder uses as its icon, from there on: `files.bytes` has
+    /// it. None: there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_path: Option<String>,
+    /// All of its threads, those too that are done, and its own: what goes with
+    /// it (`method::BOARD_REMOVE_PROJECT`). Left out when none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub thread_count: usize,
 }
 
 fn is_zero(count: &usize) -> bool {
@@ -505,6 +520,9 @@ pub enum ClientMessage {
     AnswerPermission {
         request_id: String,
         approved: bool,
+        /// What to change, with a rejected plan.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        feedback: Option<String>,
     },
     AnswerElicitation {
         request_id: String,

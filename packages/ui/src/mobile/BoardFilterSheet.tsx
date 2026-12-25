@@ -5,7 +5,7 @@ import { EpicToken } from "../board/TaskMeta";
 import { PhoneDivider, PhoneRows, RadioRows, SwitchRow } from "./PhoneRows";
 import { PhoneSheet } from "./PhoneSheet";
 
-// Which epic's tasks the board shows and whether they're in groups, with a way
+// Which epic's tasks the board shows (the desktop's `EpicFilter`) and whether they're in groups, with a way
 // to the epics themselves.
 export function BoardFilterSheet({
   isOpen,
@@ -33,14 +33,12 @@ export function BoardFilterSheet({
         label="Epic"
         rows={[
           { value: ALL_EPICS, name: "All epics" },
-          ...epics
-            .filter((e) => !e.archived || e.id === value)
-            .map((epic) => ({
-              value: epic.id,
-              name: epic.title,
-              title: <EpicToken epic={epic} size="md" />,
-            })),
           { value: NO_EPIC, name: "No epic" },
+          ...epics.map((epic) => ({
+            value: epic.id,
+            name: epic.title,
+            title: <EpicToken epic={epic} size="md" />,
+          })),
         ]}
         value={value}
         onChange={onChange}
@@ -53,9 +51,7 @@ export function BoardFilterSheet({
       />
       <PhoneRows
         label="Epics"
-        rows={[
-          { id: "epics", label: "Edit epics", icon: Layers, hasChevron: true },
-        ]}
+        rows={[{ id: "epics", label: "Epics", icon: Layers, hasChevron: true }]}
         onActivate={onOpenEpics}
       />
     </PhoneSheet>

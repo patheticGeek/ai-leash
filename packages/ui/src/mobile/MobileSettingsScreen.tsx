@@ -269,8 +269,8 @@ export function MobileSettingsScreen({
         <PhoneDivider />
         <PhoneSection title="Threads on this phone">
           <SwitchRow
-            label="New-thread hints"
-            description="Show a tip when a new thread opens."
+            label="Show hints"
+            description="A one-line tip under the heading each time a new thread opens."
             value={preferences.showNewThreadHints}
             onChange={(showNewThreadHints) =>
               onPreferencesChange({ showNewThreadHints })

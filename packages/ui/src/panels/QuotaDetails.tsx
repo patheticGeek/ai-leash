@@ -19,6 +19,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment } from "react";
 import MeterBar from "../primitives/MeterBar";
+import { poolNote } from "./poolNote";
 
 // One agent's account quota, compact, as it last reported it: one tight row
 // per meter — its name, a thin bar, the figure (used / limit, or %) and when
@@ -34,16 +35,6 @@ const styles = stylex.create({
       "minmax(0, max-content) minmax(2.5rem, 1fr) max-content max-content",
   },
 });
-
-function poolNote(pool: QuotaPoolView): string | null {
-  const state =
-    pool.state === "exhausted"
-      ? "Used up"
-      : pool.state === "unavailable"
-        ? "Unavailable"
-        : null;
-  return [pool.description, state].filter(Boolean).join(" · ") || null;
-}
 
 /** A pool that's just its one meter under the same name: no heading. */
 function isFolded(pool: QuotaPoolView): boolean {

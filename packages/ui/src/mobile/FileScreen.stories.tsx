@@ -98,9 +98,9 @@ export const Code: Story = {
     await expect(args.onMention).toHaveBeenCalled();
 
     await userEvent.click(numberOf(canvasElement, 2));
-    const sheet = await sheetOf("Line 3");
+    const sheet = await sheetOf("Comment on line 3");
     await userEvent.type(sheet.getByRole("textbox"), "Why?");
-    await userEvent.click(sheet.getByRole("button", { name: "Add comment" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Comment" }));
     await expect(args.onAdd).toHaveBeenCalledWith(
       PATH,
       expect.objectContaining({ startLine: 3, endLine: 3 }),
@@ -113,7 +113,7 @@ export const Code: Story = {
 export const WithComments: Story = {
   args: { comments, marked: { startLine: 4, endLine: 6 }, isReadOnly: true },
   play: async ({ args, canvas, canvasElement, userEvent }) => {
-    await expect(canvas.getByText("You · lines 10–11")).toBeVisible();
+    await expect(canvas.getByText("Comment on lines 10–11")).toBeVisible();
     await userEvent.click(numberOf(canvasElement, 2));
     await expect(screen.queryByRole("dialog")).toBeNull();
     await expect(args.onAdd).not.toHaveBeenCalled();
@@ -142,7 +142,7 @@ export const LongFile: Story = {
     );
     await expect(args.onPageChange).toHaveBeenCalledWith(0);
     await userEvent.click(numberOf(canvasElement, 0));
-    await sheetOf("Line 3001");
+    await sheetOf("Comment on line 3001");
   },
 };
 

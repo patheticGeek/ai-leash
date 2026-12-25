@@ -190,11 +190,13 @@ it("does things to threads with the backend's commands", async () => {
   await threadActions.delete("a");
   await threadActions.openSideThread("a", "b");
   await threadActions.deleteSubAgent("c");
+  await threadActions.stopTerminal("ab12");
   expect(invoke.mock.calls).toEqual([
     ["set_thread_title", { threadId: "a", title: "Mine" }],
     ["delete_thread", { threadId: "a" }],
     ["open_side_thread", { mainThreadId: "a", sideThreadId: "b" }],
     ["delete_sub_agent", { subThreadId: "c" }],
+    ["stop_bg_terminal", { id: "ab12" }],
   ]);
 
   const task = { id: "k", number: 12 };

@@ -1,6 +1,7 @@
 import type { MentionThread } from "@ai-leash/core/host";
 import type { ComposeOptions } from "@ai-leash/core/remote";
 import {
+  insertQuote,
   leadingCommand,
   mentionQueryAt,
   mentionToken,
@@ -30,7 +31,7 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import {
   ArrowUp,
-  ListPlus,
+  Clock,
   Plus,
   ShieldCheck,
   ShieldOff,
@@ -201,6 +202,8 @@ export interface MessageBoxHandle {
   startMention: () => void;
   // The caret goes to the end of what's there.
   focusEnd: () => void;
+  // Puts a text in at the caret, as a quote, with the caret after it.
+  quote: (text: string) => void;
 }
 
 // The phone's message box: the text, one line high at rest, over one row of
@@ -254,7 +257,23 @@ export function MessageBox({
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
   };
-  useImperativeHandle(ref, () => ({ startMention: mention.start, focusEnd }));
+  const quote = (text: string) => {
+    const el = textarea.current;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    const next = insertQuote(value, start, end, text);
+    onChange(next.value);
+    // Once it's there.
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(next.caret, next.caret);
+    });
+  };
+  useImperativeHandle(ref, () => ({
+    startMention: mention.start,
+    focusEnd,
+    quote,
+  }));
 
   const focusEndRef = useRef(focusEnd);
   useEffect(() => {
@@ -374,7 +393,7 @@ export function MessageBox({
               variant="primary"
               size="lg"
               label="Queue"
-              icon={<Icon icon={ListPlus} size="md" />}
+              icon={<Icon icon={Clock} size="md" />}
               isDisabled={!canSend}
               onClick={onSend}
               xstyle={styles.queue}
@@ -446,7 +465,7 @@ function Permission({
         {...composerControl}
         variant="ghost"
         size="lg"
-        label={`${options.mode ? "Mode" : "Permission"}: ${mode}`}
+        label={`Permission: ${mode}`}
         aria-haspopup="dialog"
         isDisabled={isDisabled}
         onClick={onOpen}

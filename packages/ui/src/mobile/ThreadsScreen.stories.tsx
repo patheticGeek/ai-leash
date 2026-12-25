@@ -56,16 +56,33 @@ const meta = {
     menuSheet: null,
     onMenuSheetChange: fn(),
     actions,
+    menuProject: null,
+    projectMenuSheet: null,
+    onProjectMenuSheetChange: fn(),
+    projectActions: {
+      onMention: fn(),
+      onRemove: fn(),
+      isRemoving: false,
+    },
+    projectIcons: {},
+    onOpenProjectMenu: fn(),
     onOpenBoard: fn(),
     onNewThread: fn(),
     isSearchOpen: false,
     onSearchOpenChange: fn(),
     onOpenFound: fn(),
+    onOpenFoundBoard: fn(),
     quotas,
     limits: quotas,
     isLimitsOpen: false,
     onLimitsOpenChange: fn(),
-    search: { query: "", onQueryChange: fn(), done: [], isLoading: false },
+    search: {
+      query: "",
+      onQueryChange: fn(),
+      done: [],
+      withTasks: [],
+      isLoading: false,
+    },
     onOpenSettings: fn(),
     onRetry: fn(),
     onConnect: fn(),
@@ -82,9 +99,11 @@ const rowsOf = (
   canvas: Canvas,
   list: "Waiting for you" | "Projects" | "Threads" | "Done",
 ) => [
-  ...canvas
-    .getByLabelText(list, { selector: "[data-row-list]" })
-    .querySelectorAll<HTMLElement>("[data-row-label]"),
+  ...(canvas
+    .getAllByLabelText(list, { selector: "[data-row-list]" })
+    // The filter has a list of that name too.
+    .find((found) => !found.closest("dialog"))
+    ?.querySelectorAll<HTMLElement>("[data-row-label]") ?? []),
 ];
 // How a row's thread is, which only its icon says.
 const statusOf = (row: HTMLElement) =>
@@ -164,16 +183,14 @@ export const GroupedByProject: Story = {
     ]);
     await expect(labels(rowsOf(canvas, "Projects"))).toEqual([
       "studio",
-      "Board",
       "Add search to the gallery",
       "Speed up the checkout page",
       "Fix the flaky upload test",
       "blog",
-      "Board",
       "Add an RSS feed",
     ]);
     // A sub-agent's request counts for its owner.
-    const [, , search, checkout, tests, , , rss] = rowsOf(canvas, "Projects");
+    const [, search, checkout, tests, , rss] = rowsOf(canvas, "Projects");
     await expect(
       within(checkout).getByRole("img", { name: "Needs permission" }),
     ).toBeVisible();
@@ -197,20 +214,34 @@ export const GroupedByProject: Story = {
     await expect(labels(rowsOf(canvas, "Projects"))).toEqual([
       "studio",
       "blog",
-      "Board",
       "Add an RSS feed",
     ]);
-    await userEvent.click(rowsOf(canvas, "Projects")[0]);
-    await expect(rowsOf(canvas, "Projects")).toHaveLength(8);
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    // The chevron does the same; the row opens its board.
+    const chevron = within(rowsOf(canvas, "Projects")[0]).getByRole("button", {
+      name: "Expand project",
+    });
+    await userEvent.click(chevron);
+    await expect(rowsOf(canvas, "Projects")).toHaveLength(6);
+    await expect(args.onOpenBoard).not.toHaveBeenCalled();
+    rowsOf(canvas, "Projects")[0].focus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(args.onOpenThread).toHaveBeenCalledWith("search");
+    await userEvent.click(rowsOf(canvas, "Projects")[0]);
+    await expect(args.onOpenBoard).toHaveBeenCalledWith("studio");
+    await expect(rowsOf(canvas, "Projects")).toHaveLength(6);
   },
 };
 
-// Every thread in one list, each with a second line: how it is, its project, and
-// what runs under it.
+// Every thread in one list, each with a second line: its project, what runs under
+// it, and its branch.
 export const FlatList: Story = {
-  args: { view: { layout: "flat", taskThreads: "all" } },
+  args: {
+    view: { layout: "flat", taskThreads: "all" },
+    threads: [
+      { ...threads[0], branch: "steady-uploads" },
+      ...threads.slice(1),
+    ].concat(feed, loose),
+  },
   play: async ({ args, canvas, userEvent }) => {
     await expect(labels(rowsOf(canvas, "Projects"))).toEqual([
       "studio",
@@ -231,12 +262,13 @@ export const FlatList: Story = {
       "Finished",
       "Idle",
     ]);
-    await expect(within(rows[1]).getByText("Running · blog")).toBeVisible();
+    await expect(within(rows[1]).getByText("blog")).toBeVisible();
     await expect(
       within(rows[1]).getAllByRole("img", { name: "1 sub-agent running" })[1],
     ).toHaveTextContent("1");
-    await expect(within(rows[3]).getByText("Finished · studio")).toBeVisible();
-    await expect(within(rows[4]).getByText("Idle · No project")).toBeVisible();
+    await expect(within(rows[3]).getByText("studio")).toBeVisible();
+    await expect(within(rows[3]).getByText("steady-uploads")).toBeVisible();
+    await expect(within(rows[4]).getByText("No project")).toBeVisible();
     await userEvent.click(rowsOf(canvas, "Projects")[1]);
     await expect(args.onOpenBoard).toHaveBeenCalledWith("blog");
     await userEvent.click(rowsOf(canvas, "Threads")[2]);
@@ -345,10 +377,10 @@ export const Filtering: Story = {
   render: (args) => <Kept {...args} />,
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByRole("button", { name: "Filter threads" }),
+      canvas.getByRole("button", { name: "Filter the nav panel" }),
     );
     const sheet = within(
-      await screen.findByRole("dialog", { name: "Show threads" }),
+      await screen.findByRole("dialog", { name: "Filter the nav panel" }),
     );
     const pick = async (name: string) => {
       const row = sheet.getByRole("option", { name });
@@ -369,7 +401,7 @@ export const Filtering: Story = {
     await expect(labels(rowsOf(canvas, "Threads"))).toContain(
       "Add an RSS feed",
     );
-    await pick("At the top");
+    await pick("Grouped at the top");
     await waitFor(() =>
       expect(labels(rowsOf(canvas, "Threads"))[0]).toBe(
         "Speed up the checkout page",
@@ -394,8 +426,8 @@ export const Filtering: Story = {
   },
 };
 
-// A project's own thread is behind its board, whose row says how it is: the Board
-// row, and in the flat list the project's.
+// A project's own thread is behind its board, which the project's row opens: that
+// says how the thread is.
 export const ProjectThread: Story = {
   args: {
     threads: [board, feed],
@@ -410,12 +442,10 @@ export const ProjectThread: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(labels(rowsOf(canvas, "Projects"))).toEqual([
       "studio",
-      "Board",
       "blog",
-      "Board",
       "Add an RSS feed",
     ]);
-    const [, row] = rowsOf(canvas, "Projects");
+    const [row] = rowsOf(canvas, "Projects");
     await expect(
       within(row).getByRole("img", { name: "Needs permission" }),
     ).toBeVisible();
@@ -459,20 +489,15 @@ export const ManyProjects: Story = {
     const names = () => labels(rowsOf(canvas, "Projects"));
     await expect(names()).toEqual([
       "studio",
-      "Board",
       "blog",
-      "Board",
       "Add an RSS feed",
       "b",
-      "Board",
       "c",
-      "Board",
       "d",
-      "Board",
       "More projects (1)",
     ]);
     await userEvent.click(canvas.getByText("More projects"));
-    await expect(names().slice(-3)).toEqual(["a", "Board", "Show less"]);
+    await expect(names().slice(-2)).toEqual(["a", "Show less"]);
   },
 };
 
@@ -749,7 +774,7 @@ export const ThreadMenu: Story = {
   args: { menuThread: threads[0], menuSheet: "menu" },
   render: ({ menuSheet, ...args }) => <WithMenu {...args} menuSheet={null} />,
   play: async ({ args, canvas, userEvent }) => {
-    const [, , search, checkout, , , , rss] = rowsOf(canvas, "Projects");
+    const [, search, checkout, , , rss] = rowsOf(canvas, "Projects");
     await expect(search).toHaveAttribute("aria-keyshortcuts", "Shift+F10");
     rss.focus();
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
@@ -766,6 +791,76 @@ export const ThreadMenu: Story = {
   },
 };
 
+function WithProjectMenu(props: ThreadsScreenProps) {
+  const [sheet, setSheet] = useState(props.projectMenuSheet);
+  return (
+    <ThreadsScreen
+      {...props}
+      projectMenuSheet={sheet}
+      onProjectMenuSheetChange={setSheet}
+      onOpenProjectMenu={(id) => {
+        props.onOpenProjectMenu(id);
+        setSheet("menu");
+      }}
+    />
+  );
+}
+
+const OWN_ICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%237c3aed'/%3E%3C/svg%3E";
+
+// The desktop's, on a project's row. A folder that has a picture of its own shows
+// that.
+export const ProjectMenu: Story = {
+  args: {
+    menuProject: { ...projects[0], threadCount: 3 },
+    projectIcons: { [projects[0].id]: OWN_ICON },
+  },
+  render: (args) => <WithProjectMenu {...args} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const { id, name } = projects[0];
+    const header = rowsOf(canvas, "Projects").find(
+      (row) => row.dataset.rowLabel === name,
+    ) as HTMLElement;
+    await expect(header.querySelector("img")).toHaveAttribute("src", OWN_ICON);
+    await expect(header).toHaveAttribute("aria-keyshortcuts", "Shift+F10");
+    await userEvent.pointer({ keys: "[MouseRight]", target: header });
+    await expect(args.onOpenProjectMenu).toHaveBeenCalledWith(id);
+    const menu = within(await screen.findByRole("dialog", { name }));
+    await expect(
+      menu.getAllByRole("option").map((row) => row.dataset.rowLabel),
+    ).toEqual(["Mention in thread", "Remove project"]);
+    await userEvent.click(menu.getByText("Mention in thread"));
+    await expect(args.projectActions.onMention).toHaveBeenCalled();
+    await userEvent.click(menu.getByText("Remove project"));
+    await expect(
+      await screen.findByText(/its board and its 3 threads will be deleted/),
+    ).toBeInTheDocument();
+    await expect(args.projectActions.onRemove).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove project" }),
+    );
+    await expect(args.projectActions.onRemove).toHaveBeenCalled();
+  },
+};
+
+// A phone that may only read says what would change that.
+export const ProjectMenuReadOnly: Story = {
+  args: {
+    menuProject: projects[0],
+    projectMenuSheet: "menu",
+    projectActions: {
+      isRemoving: false,
+      reason: "This phone can only read.",
+    },
+  },
+  play: async () => {
+    const menu = within(await screen.findByRole("dialog"));
+    await expect(menu.queryAllByRole("option")).toEqual([]);
+    await expect(menu.getByText("This phone can only read.")).toBeVisible();
+  },
+};
+
 export const Searching: Story = {
   args: {
     isSearchOpen: true,
@@ -773,6 +868,7 @@ export const Searching: Story = {
       query: "",
       onQueryChange: fn(),
       done: done.slice(0, 1),
+      withTasks: [],
       isLoading: false,
     },
     // The list leaves task threads out; a search doesn't.
@@ -785,9 +881,19 @@ export const Searching: Story = {
       within(sheet.getByRole("listbox", { name: "Threads" }))
         .getAllByRole("option")
         .map((row) => row.dataset.rowLabel);
+    const boards = sheet.getByRole("listbox", { name: "Projects" });
+    await expect(
+      within(boards)
+        .getAllByRole("option")
+        .map((row) => row.dataset.rowLabel),
+    ).toEqual(["studio Board", "blog Board"]);
+    await userEvent.click(within(boards).getByText("blog Board"));
+    await expect(args.onOpenFoundBoard).toHaveBeenCalledWith("blog");
     await expect(found()).toHaveLength(6);
     await expect(found()[5]).toBe("Add a dark theme");
-    const field = sheet.getByRole("textbox", { name: "Search threads" });
+    const field = sheet.getByRole("textbox", {
+      name: "Jump to a thread or board",
+    });
     await userEvent.type(field, "task 12");
     await waitFor(() =>
       expect(found()).toEqual(["Speed up the checkout page"]),
@@ -799,7 +905,7 @@ export const Searching: Story = {
     await expect(args.onOpenFound).toHaveBeenCalledWith("feed");
     await userEvent.clear(field);
     await userEvent.type(field, "zzz");
-    await expect(await sheet.findByText("No threads found")).toBeVisible();
+    await expect(await sheet.findByText("No matches.")).toBeVisible();
   },
 };
 
@@ -811,13 +917,14 @@ export const SearchingDoneThreads: Story = {
       query: "zzz",
       onQueryChange: fn(),
       done: [],
+      withTasks: [],
       isLoading: true,
       note: "Without a connection, done threads aren't searched.",
     },
   },
   play: async ({ args }) => {
     const sheet = within(await screen.findByRole("dialog"));
-    await expect(sheet.queryByText("No threads found")).toBeNull();
+    await expect(sheet.queryByText("No matches.")).toBeNull();
     await expect(sheet.getByText(args.search.note as string)).toBeVisible();
   },
 };
@@ -842,12 +949,27 @@ export const Limits: Story = {
 };
 
 export const LimitsOpen: Story = {
-  args: { limits: quotas.slice(0, 1), isLimitsOpen: true },
+  args: {
+    quotas: quotas.map((agent, i) => ({
+      ...agent,
+      pools: agent.pools.map((pool) => ({
+        ...pool,
+        state: "exhausted",
+        ...(i === 1 ? { description: "Bought once" } : {}),
+      })),
+    })),
+    limits: quotas.slice(0, 1),
+    isLimitsOpen: true,
+  },
   play: async () => {
     const sheet = within(await screen.findByRole("dialog", { name: "Limits" }));
     await expect(sheet.getByText("Claude Code limits")).toBeVisible();
     // Also those the row leaves out.
     await expect(sheet.getByText("Codex limits")).toBeVisible();
+    // What there is to say of a pool: over its meters, or on its only one.
+    await expect(sheet.getByText("Plan: Used up")).toBeVisible();
+    await expect(sheet.getByText("Bought once · Used up")).toBeVisible();
+    await expect(sheet.getAllByText(/^As of /)).toHaveLength(2);
   },
 };
 

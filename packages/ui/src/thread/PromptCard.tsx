@@ -89,6 +89,7 @@ export function ButtonKbd({ keys }: { keys: string }) {
 export function PromptButton({
   keys,
   tooltip,
+  isDisabled = false,
   ...props
 }: {
   variant: "primary" | "secondary" | "ghost";
@@ -96,6 +97,7 @@ export function PromptButton({
   onClick: () => void;
   tooltip?: string;
   keys?: string;
+  isDisabled?: boolean;
 }) {
   const isTouch = useContext(TouchPromptsContext);
   const isArmed = useContext(PromptArmedContext);
@@ -103,13 +105,14 @@ export function PromptButton({
     <Button
       {...props}
       size="lg"
-      isDisabled={!isArmed}
+      isDisabled={isDisabled || !isArmed}
       xstyle={styles.touchButton}
     />
   ) : (
     <Button
       {...props}
       size="sm"
+      isDisabled={isDisabled}
       tooltip={tooltip}
       endContent={keys && <ButtonKbd keys={keys} />}
     />

@@ -12,7 +12,6 @@ import { useFinishTask } from "./useFinishTask";
 import {
   goBack,
   goBackFrom,
-  isStillAt,
   openScreen,
   replaceScreen,
   sheetDepth,
@@ -90,13 +89,13 @@ export function Task({
     else openScreen(next);
   };
 
+  // As on the desktop, it stays here: its thread shows on this screen once it
+  // has one.
   async function start() {
-    const place = whereIsIt();
     setIsStarting(true);
     setProblem(null);
     try {
-      const id = await api.board.startTask(taskId, null);
-      if (isStillAt(place)) openThread(id);
+      await api.board.startTask(taskId, null);
     } catch (e) {
       setProblem(
         isUncertain(e)
@@ -174,10 +173,11 @@ function useLastReply(
   const ask = useCallback(async () => {
     if (!threadId) return null;
     const { messages } = await api.threads.loadHistory(threadId);
-    const reply = messages.findLast(
-      (m) => m.role === "assistant" && m.content.trim() !== "",
+    return (
+      messages.findLast(
+        (m) => m.role === "assistant" && m.content.trim() !== "",
+      ) ?? null
     );
-    return reply?.content ?? null;
   }, [api, threadId, at]);
   return useAnswer(threadId ?? "", threadId ? ask : null).answer;
 }

@@ -46,7 +46,7 @@ export function TouchComment({
         <HStack align="center" xstyle={styles.header}>
           <StackItem size="fill">
             <Text type="supporting" color="secondary" maxLines={1}>
-              {`You · ${where}${isOutdated ? " · the code changed" : ""}`}
+              {`Comment on ${where}${isOutdated ? " · outdated, the code changed" : ""}`}
             </Text>
           </StackItem>
           {onOpen && (

@@ -12,7 +12,13 @@ import {
 import { isStartable } from "../board/cards";
 import { STATUS_DOT } from "../board/taskColors";
 import type { BoardSheet } from "./boardSheets";
-import { PhoneNote, type PhoneRow, PhoneRows, RadioRows } from "./PhoneRows";
+import {
+  PhoneDivider,
+  PhoneNote,
+  type PhoneRow,
+  PhoneRows,
+  RadioRows,
+} from "./PhoneRows";
 import { type OnSheetChange, PhoneSheet } from "./PhoneSheet";
 import { useLastShown } from "./useLastShown";
 
@@ -90,18 +96,6 @@ export function TaskMenuSheet({
           },
         ]
       : []),
-    ...(cannotChange
-      ? []
-      : [
-          {
-            id: "move",
-            label: "Move to",
-            value: STATUS_LABELS[task.status],
-            icon: ArrowRightLeft,
-            hasChevron: true,
-            run: () => onSheetChange("move"),
-          },
-        ]),
   ];
   return (
     <PhoneSheet
@@ -141,7 +135,27 @@ export function TaskMenuSheet({
             }))}
             onActivate={(id) => rows.find((r) => r.id === id)?.run()}
           />
-          {cannotChange && <PhoneNote>{cannotChange}</PhoneNote>}
+          {cannotChange ? (
+            <PhoneNote>{cannotChange}</PhoneNote>
+          ) : (
+            <>
+              <PhoneDivider />
+              <PhoneRows
+                label="Move task"
+                rows={[
+                  {
+                    id: "move",
+                    label: "Move to",
+                    value: STATUS_LABELS[task.status],
+                    icon: ArrowRightLeft,
+                    hasChevron: true,
+                    isDisabled: isWorking,
+                  },
+                ]}
+                onActivate={() => onSheetChange("move")}
+              />
+            </>
+          )}
         </>
       )}
     </PhoneSheet>

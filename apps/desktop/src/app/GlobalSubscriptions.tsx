@@ -3,7 +3,7 @@ import { useBackendModels, useBackendsListener } from "../data/backends";
 import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
 import { usePreferencesListener } from "../data/preferences";
-import { useProjectsListener } from "../data/projects";
+import { invalidateProjects, useProjectsListener } from "../data/projects";
 import { useQueuedMessagesListener } from "../data/queuedMessages";
 import { useSubAgentsListener } from "../data/subAgents";
 import { useThreadsListener } from "../data/threads";
@@ -50,6 +50,15 @@ export default function GlobalSubscriptions() {
     void useAppStore.getState().forgetDeletedThread(threadId);
   });
   useProjectsListener();
+  // Always on — a project can also be removed on a phone, which deletes its
+  // threads one by one first.
+  useTauriEvent<{ projectRoot: string }>(
+    "project://removed",
+    ({ projectRoot }) => {
+      useAppStore.getState().forgetRemovedProject(projectRoot);
+      invalidateProjects();
+    },
+  );
   // Always on — an agent tied a thread without a project to one
   // (`attach_to_project`): the nav panel moves it, and if it's the thread shown,
   // its project becomes the open one.

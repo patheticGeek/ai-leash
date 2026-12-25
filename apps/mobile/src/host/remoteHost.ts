@@ -297,6 +297,9 @@ export function createRemoteHost(
           threadId,
         });
       },
+      stopTerminal: async (terminalId) => {
+        await transport.request("thread_actions.stop_terminal", { terminalId });
+      },
     },
     usage: {
       listQuotas: async () => {
@@ -426,6 +429,9 @@ export function createRemoteHost(
       },
       deleteEpic: async (epicId) => {
         await transport.request("board.delete_epic", { epicId });
+      },
+      removeProject: async (projectId) => {
+        await transport.request("board.remove_project", { projectId });
       },
       subscribe: (projectId, onChange, onMissed) =>
         transport.subscribe(`board:${projectId}`, onChange, () => onMissed?.()),
@@ -574,8 +580,12 @@ export function createRemoteHost(
         return isNotARepository ? null : worktrees.map(readWorktree);
       },
       switchBranch: async (checkout, branch, base) => {
+        const { threadId, checkoutPath } = checkout;
         await transport.request("git.switch", {
           ...checkoutParams(checkout),
+          ...(threadId === null && checkoutPath !== null
+            ? { worktreePath: checkoutPath }
+            : {}),
           branch,
           ...(base === null ? {} : { base }),
         });
@@ -827,6 +837,7 @@ const projectSummary = ({
   id,
   name,
   lastOpenedAt,
+  iconPath,
 }: RemoteProject): ProjectSummary => ({
   id,
   rootPath: id,
@@ -834,6 +845,6 @@ const projectSummary = ({
   createdAt: lastOpenedAt,
   updatedAt: lastOpenedAt,
   lastOpenedAt,
-  iconPath: null,
+  iconPath: iconPath ?? null,
   listPosition: null,
 });

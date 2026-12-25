@@ -13,7 +13,6 @@ import {
 import { bgTerminalName, useBgTerminals } from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
 import { host } from "@/lib/hostApi";
-import { api } from "@/lib/tauriApi";
 import { useAppStore } from "@/store";
 
 // What runs under this thread, in the banner above the composer
@@ -51,7 +50,7 @@ export default function RunningBanner({
     startedAt: t.startedAt * 1000,
     onOpen: () =>
       openPanelTab("bgterminal", { path: t.id, label: bgTerminalName(t) }),
-    onStop: () => void api.stopBgTerminal(t.id),
+    onStop: () => void host.threadActions.stopTerminal(t.id),
   });
   const subAgent = ({
     agent,

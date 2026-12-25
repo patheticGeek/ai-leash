@@ -9,10 +9,13 @@ export type CheckoutPick =
   /** One that's made for it. Without `base` its branch is there already. */
   | ({ kind: "new" } & BranchPick);
 
-/** Where a new thread works, and the pages it leads to. */
+/** Where a new thread works, what's checked out there, and the pages those lead
+ * to. */
 export const CHECKOUT_SHEETS = [
   "checkout",
   "worktree",
+  "branches",
+  "new-branch",
   ...BRANCH_PAGES,
 ] as const;
 export type CheckoutSheetName = (typeof CHECKOUT_SHEETS)[number];
@@ -23,12 +26,15 @@ export interface CheckoutName {
   branch: string | null;
 }
 
+/** The project's own folder, as the desktop's pickers call it. */
+export const PRIMARY = "primary";
+
 export const worktreeName = ({
   path,
   branch,
   isPrimary,
 }: HostWorktree): CheckoutName => ({
-  name: isPrimary ? "Main checkout" : folderName(path),
+  name: isPrimary ? PRIMARY : folderName(path),
   branch,
 });
 
@@ -36,7 +42,7 @@ export function pickName(
   pick: CheckoutPick,
   { branch, worktrees }: ProjectCheckouts,
 ): CheckoutName {
-  if (pick.kind === "main") return { name: "Main checkout", branch };
+  if (pick.kind === "main") return { name: PRIMARY, branch };
   if (pick.kind === "new") return { name: "New worktree", branch: pick.branch };
   const worktree = worktrees.find((w) => w.path === pick.path);
   return { name: folderName(pick.path), branch: worktree?.branch ?? null };
@@ -50,8 +56,31 @@ export function mainCheckoutDetail({
     changedFiles === 0
       ? "no uncommitted changes"
       : `${changedFiles} uncommitted ${changedFiles === 1 ? "change" : "changes"}`;
-  return `${branch ?? "No branch"} · ${changes}`;
+  return `${branch ?? "detached"} · ${changes}`;
 }
+
+/** Where else than in `pick` a branch is checked out, by its name. */
+export function branchesElsewhere(
+  pick: CheckoutPick,
+  { branch, worktrees }: ProjectCheckouts,
+): Map<string, string> {
+  const elsewhere = new Map<string, string>();
+  if (pick.kind !== "main" && branch) elsewhere.set(branch, PRIMARY);
+  for (const { path, branch: name } of worktrees) {
+    const isIt = pick.kind === "worktree" && pick.path === path;
+    if (name && !isIt) elsewhere.set(name, folderName(path));
+  }
+  return elsewhere;
+}
+
+/** For a new worktree: made off what the project's own folder is on. */
+export const newBranchOf = (
+  { branch, branches }: ProjectCheckouts,
+  suggestBranch: () => string,
+): BranchPick => ({
+  branch: suggestBranch(),
+  base: branch ?? branches[0] ?? "HEAD",
+});
 
 /** Git has a branch checked out in one place only. */
 export const freeBranches = ({

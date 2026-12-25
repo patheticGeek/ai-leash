@@ -110,16 +110,16 @@ export const NewBranch: Story = {
     const sheet = await sheetOf("New branch");
     const create = sheet.getByRole("button", { name: "Create" });
     await expect(create).toHaveAttribute("aria-disabled", "true");
-    const name = sheet.getByRole("textbox", { name: "Branch" });
+    const name = sheet.getByRole("textbox", { name: "New branch name" });
     await userEvent.type(name, "main");
     await expect(
       sheet.getByText("There's a branch with that name."),
     ).toBeVisible();
     await userEvent.type(name, "-2");
     // What it's made off has a page of its own.
-    await userEvent.click(rowOf(sheet, "Starts from: main"));
+    await userEvent.click(rowOf(sheet, "Base branch: main"));
     await userEvent.click(
-      (await sheetOf("Starts from")).getByRole("option", {
+      (await sheetOf("Base branch")).getByRole("option", {
         name: "dark-theme",
       }),
     );
@@ -139,9 +139,8 @@ const showWorktrees = async (
 export const Worktrees: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await showWorktrees(canvas, userEvent);
-    await expect(canvas.getByText("No branch")).toBeVisible();
     await expect(
-      canvas.queryByRole("button", { name: "Delete Main checkout" }),
+      canvas.queryByRole("button", { name: "Delete primary" }),
     ).toBeNull();
     await userEvent.click(row(canvas, /^task-12/));
     await expect(args.onUseWorktree).toHaveBeenCalledWith(worktrees[1]);
@@ -150,9 +149,9 @@ export const Worktrees: Story = {
       canvas.getByRole("button", { name: "New worktree…" }),
     );
     const sheet = await sheetOf("New worktree");
-    await expect(sheet.getByRole("textbox", { name: "Branch" })).toHaveValue(
-      "brave-otter",
-    );
+    await expect(
+      sheet.getByRole("textbox", { name: "New branch name" }),
+    ).toHaveValue("brave-otter");
     await userEvent.click(
       sheet.getByRole("option", { name: "Use an existing branch" }),
     );

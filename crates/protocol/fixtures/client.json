@@ -18,7 +18,8 @@
       "files",
       "git",
       "preferences",
-      "drafts"
+      "drafts",
+      "plan_feedback"
     ],
     "device": {
       "id": "d1",
@@ -32,6 +33,12 @@
     "type": "answer_permission",
     "requestId": "r1",
     "approved": true
+  },
+  {
+    "type": "answer_permission",
+    "requestId": "r3",
+    "approved": false,
+    "feedback": "Split it into smaller steps"
   },
   {
     "type": "answer_elicitation",
@@ -500,6 +507,14 @@
   },
   {
     "type": "request",
+    "id": "a8",
+    "method": "thread_actions.stop_terminal",
+    "params": {
+      "terminalId": "ab12"
+    }
+  },
+  {
+    "type": "request",
     "id": "u1",
     "method": "usage.quota",
     "params": {}
@@ -758,6 +773,14 @@
     "method": "board.delete_epic",
     "params": {
       "epicId": "e2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b24",
+    "method": "board.remove_project",
+    "params": {
+      "projectId": "p2"
     }
   },
   {
@@ -1082,6 +1105,16 @@
       "projectId": "p1",
       "branch": "faster-login",
       "base": "main"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g14",
+    "method": "git.switch",
+    "params": {
+      "projectId": "p1",
+      "worktreePath": "/home/sam/website.worktrees/fix-login",
+      "branch": "main"
     }
   },
   {

@@ -60,7 +60,10 @@ export function Board({
     includeOlderDone: view.includeOlderDone,
     isOn,
   });
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const sheetTask = board?.tasks.find((t) => t.id === taskId) ?? null;
 
@@ -98,10 +101,16 @@ export function Board({
     onAsk: (task) => openOnTask("finish", task),
   });
 
+  const move = (task: Task, status: TaskStatus, beforeId: string | null) => {
+    setProblem(null);
+    moveTask(task.id, status, beforeId).catch((e) =>
+      setProblem({ title: "Couldn't move the task", message: messageOf(e) }),
+    );
+  };
   function onMove(task: Task, status: TaskStatus) {
     if (status === "done") return finishTask(task);
     onSheetChange(null, true);
-    moveTask(task.id, status, null).catch((e) => setProblem(messageOf(e)));
+    move(task, status, null);
   }
   const starting = useStarting({
     host,
@@ -123,7 +132,10 @@ export function Board({
       if (isStillAt(place)) use(threadId);
     } catch (e) {
       goBackFrom(place, sheetDepth());
-      setProblem(messageOf(e));
+      setProblem({
+        title: "Couldn't open the project thread",
+        message: messageOf(e),
+      });
     }
     setIsWorking(false);
   }
@@ -161,11 +173,7 @@ export function Board({
         prepareNewTask(current.id, projectId, at);
         openScreen({ newTaskIn: projectId, sheet: null });
       }}
-      onReorder={(task, beforeId) => {
-        moveTask(task.id, task.status, beforeId).catch((e) =>
-          setProblem(messageOf(e)),
-        );
-      }}
+      onReorder={(task, beforeId) => move(task, task.status, beforeId)}
       problem={problem}
       onDismissProblem={() => setProblem(null)}
       sheet={sheet}
@@ -230,7 +238,7 @@ function useStarting({
   const isOpen = task !== null && (sheet === "start" || isOptionPage(sheet));
   const taskId = task?.id ?? "";
   const [picked, setPicked] = useState<TaskAgentSettings | null>(null);
-  const [opensThread, setOpensThread] = useState(true);
+  const [opensThread, setOpensThread] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Fresh choices every time it opens.

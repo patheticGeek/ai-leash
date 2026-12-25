@@ -14,6 +14,9 @@ const SHEETS = [
   "review",
   "access",
   "queue",
+  "todos",
+  "running",
+  "plan",
   // What the desktop has banners for.
   "session",
   "history",

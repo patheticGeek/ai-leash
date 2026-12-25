@@ -6,13 +6,9 @@ import type {
 } from "@ai-leash/core/remote";
 import { Icon } from "@astryxdesign/core/Icon";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Brain, Gauge, Search, ShieldCheck } from "lucide-react";
+import { Bot, Gauge, Search, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import {
-  PanelEmptyState,
-  PanelErrorState,
-  PanelSkeletonRows,
-} from "../panels/PanelStates";
+import { PanelErrorState, PanelSkeletonRows } from "../panels/PanelStates";
 import {
   findModels,
   modelName,
@@ -39,14 +35,14 @@ export function OptionRows({
   isDisabled?: boolean;
   onOpen: (page: OptionPage) => void;
 }) {
-  const { agent, mode } = options;
+  const { agent } = options;
   const names = optionNames(options);
   const model = modelName(options);
   const rows = [
     {
       id: "models" as const,
       label: "Model",
-      icon: Brain,
+      icon: Bot,
       picked: model === agent.name ? model : `${model} · ${agent.name}`,
     },
     ...(options.effort && options.effort.options.length > 0
@@ -61,7 +57,8 @@ export function OptionRows({
       : []),
     {
       id: "permission" as const,
-      label: mode ? "Mode" : "Permission",
+      // Also an agent's own modes, as on the desktop.
+      label: "Permission",
       icon: ShieldCheck,
       picked: names.mode ?? "The agent's own",
     },
@@ -148,9 +145,7 @@ export function OptionsSheet({
               ? "Model"
               : page === "effort"
                 ? "Effort"
-                : options.mode
-                  ? "Mode"
-                  : "Permission",
+                : "Permission",
           content:
             page === "models" ? (
               <Models
@@ -176,7 +171,7 @@ export function OptionsSheet({
               </>
             ) : options.mode ? (
               <RadioRows
-                label="Mode"
+                label="Permission"
                 rows={options.mode.options}
                 value={options.mode.value}
                 onChange={(mode) => pick({ mode })}
@@ -251,13 +246,7 @@ function Models({
   }
   const found = findModels(agents, query);
   if (found.length === 0) {
-    return (
-      <PanelEmptyState
-        icon={Search}
-        title="No models found"
-        description="Try another name."
-      />
-    );
+    return <PhoneNote>No matches.</PhoneNote>;
   }
   return found.map((agent) => (
     <PhoneSection key={agent.id} title={agent.name}>
@@ -273,7 +262,7 @@ function Models({
   ));
 }
 
-function rowsOf({ models, takesAnyModel }: AgentModels, query: string) {
+function rowsOf({ name, models, takesAnyModel }: AgentModels, query: string) {
   if (takesAnyModel && query && !models.some((m) => m.value === query)) {
     return [...models, { value: query, name: `Use “${query}”` }];
   }
@@ -281,7 +270,7 @@ function rowsOf({ models, takesAnyModel }: AgentModels, query: string) {
   return [
     {
       value: "",
-      name: "Its own default",
+      name: `${name}'s default`,
       ...(takesAnyModel ? { description: "Or type a model's name above" } : {}),
     },
   ];

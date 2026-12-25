@@ -277,7 +277,11 @@ describe("what the phone asks for and follows", () => {
       { before: 1 },
       { items: [] },
       { usage: { promptTokens: 42_000 }, rateLimit: { resumes: true } },
-      { subAgents: [{ state: "running" }, {}, {}], sideThreads: [{}, {}] },
+      {
+        subAgents: [{ state: "running" }, {}, {}],
+        sideThreads: [{}, {}],
+        terminals: [{ threadId: "s1", name: "Dev server" }, { threadId: "t1" }],
+      },
       { threads: [{ id: "t4", isDone: true }], before: { id: "t4" } },
       { threads: [] },
     ]);
@@ -310,7 +314,11 @@ describe("what the phone asks for and follows", () => {
     expect(results.slice(0, 3)).toMatchObject([
       { thread: { id: "t1", state: "idle" } },
       { before: 1 },
-      { subAgents: [{ id: "s1", state: "finished" }], sideThreads: [] },
+      {
+        subAgents: [{ id: "s1", state: "finished" }],
+        sideThreads: [],
+        terminals: [{ id: "ab12" }],
+      },
     ]);
     expect(errors.map((e) => readRpcError(e as never))).toEqual([
       { code: "failed", message: "Put the kettle on" },
@@ -517,6 +525,7 @@ describe("what the phone asks for and follows", () => {
       {},
       { sideThread: { id: expect.any(String), updatedAt: 1000 } },
       {},
+      {},
     ]);
     // What a computer leaves out.
     const asked = { needsConfirmation: { taskId: "k1", taskNumber: 1 } };
@@ -565,7 +574,7 @@ describe("what the phone asks for and follows", () => {
       { needsConfirmation: asked },
       {},
     ]);
-    expect(answers).toHaveLength(23);
+    expect(answers).toHaveLength(24);
     expect(read(hostMessages).boards).toEqual([{ type: "changed" }]);
     // What a computer leaves out.
     expect(

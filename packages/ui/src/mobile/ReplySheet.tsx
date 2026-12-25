@@ -1,6 +1,6 @@
 import { formatDuration, uiBlocksToText } from "@ai-leash/core/text";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
-import { Check, Copy, RotateCw } from "lucide-react";
+import { Check, Copy, RotateCcw } from "lucide-react";
 import { useCopyToClipboard } from "../primitives/useCopyToClipboard";
 import type { ReplyDetails } from "../thread/threadSurface";
 import { PhoneFacts } from "./PhoneFacts";
@@ -46,7 +46,9 @@ export function ReplySheet({
             label: copied ? "Copied" : "Copy",
             icon: copied ? Check : Copy,
           },
-          ...(onRetry ? [{ id: "retry", label: "Retry", icon: RotateCw }] : []),
+          ...(onRetry
+            ? [{ id: "retry", label: "Retry", icon: RotateCcw }]
+            : []),
         ]}
         onActivate={(id) => {
           if (id === "copy") {

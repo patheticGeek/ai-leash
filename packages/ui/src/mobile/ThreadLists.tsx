@@ -1,7 +1,7 @@
 import type { RemoteThread } from "@ai-leash/core/remote";
 import { threadWork } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Icon, type IconType } from "@astryxdesign/core/Icon";
+import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Item } from "@astryxdesign/core/Item";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
@@ -14,7 +14,6 @@ import {
   ChevronRight,
   ChevronUp,
   Folder,
-  LayoutDashboard,
   ListFilter,
   Plus,
 } from "lucide-react";
@@ -28,6 +27,7 @@ import {
   projectRowId,
   VISIBLE_DONE,
 } from "../nav/navRows";
+import { ProjectImage } from "../nav/ProjectImage";
 import type { NavRowPosition } from "../nav/ThreadRow";
 import { ThreadStatus } from "../nav/ThreadStatus";
 import { PanelSkeletonRows } from "../panels/PanelStates";
@@ -88,14 +88,18 @@ export interface ThreadListsProps {
   onOpenBoard: (projectId: string) => void;
   // What can be done to one: a long press, or Shift+F10.
   onOpenThreadMenu: (id: string) => void;
+  // The same, to a project.
+  onOpenProjectMenu: (id: string) => void;
   // One in that project.
   onNewThread: (projectId: string) => void;
+  // Each project's own picture, by its id, of those that have one.
+  projectIcons: Readonly<Record<string, string>>;
 }
 
 // The desktop's nav panel for a finger: the same lists, words and order, under
-// what waits for the user. Grouped, a thread is one line, a project's row folds its
-// threads, and its board is a row of its own under it. In the flat layout a thread
-// has a second line, as there.
+// what waits for the user. A project's row opens its board. Grouped, a thread is one
+// line under its project, whose chevron folds them. In the flat layout a thread has a
+// second line, as there.
 export function ThreadLists({
   lists: { waiting, threads, projects, moreProjects, done: doneRows },
   view,
@@ -109,7 +113,9 @@ export function ThreadLists({
   onOpenThread,
   onOpenThreadMenu,
   onOpenBoard,
+  onOpenProjectMenu,
   onNewThread,
+  projectIcons,
 }: ThreadListsProps) {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const isFlat = view.layout === "flat";
@@ -167,7 +173,7 @@ export function ThreadLists({
         <IconButton
           variant="ghost"
           size="lg"
-          label="Filter threads"
+          label="Filter the nav panel"
           aria-haspopup="dialog"
           aria-expanded={isFilterOpen}
           icon={
@@ -194,9 +200,7 @@ export function ThreadLists({
                 ? [boardRowId(p.id)]
                 : [
                     projectRowId(p.id),
-                    ...(isExpanded(p)
-                      ? [boardRowId(p.id), ...p.threads.map((t) => t.id)]
-                      : []),
+                    ...(isExpanded(p) ? p.threads.map((t) => t.id) : []),
                   ],
             ),
             ...(hasMoreRow ? [MORE_PROJECTS_ROW] : []),
@@ -211,10 +215,13 @@ export function ThreadLists({
             isFlat ? (
               <ProjectItem
                 key={project.id}
+                id={boardRowId(project.id)}
                 project={project}
+                iconSrc={projectIcons[project.id]}
                 posInSet={i + 1}
                 setSize={rowCount}
                 onOpen={() => onOpenBoard(project.id)}
+                onOpenMenu={() => onOpenProjectMenu(project.id)}
                 onNewThread={() => onNewThread(project.id)}
               />
             ) : (
@@ -222,13 +229,15 @@ export function ThreadLists({
                 {i > 0 && <PhoneDivider />}
                 <ProjectGroup
                   project={project}
+                  iconSrc={projectIcons[project.id]}
                   isExpanded={isExpanded(project)}
                   posInSet={i + 1}
                   setSize={rowCount}
                   onExpandedChange={(isOpen) =>
                     onProjectCollapsedChange(project.id, !isOpen)
                   }
-                  onOpenBoard={() => onOpenBoard(project.id)}
+                  onOpen={() => onOpenBoard(project.id)}
+                  onOpenMenu={() => onOpenProjectMenu(project.id)}
                   onOpenThread={onOpenThread}
                   onOpenThreadMenu={onOpenThreadMenu}
                   onNewThread={() => onNewThread(project.id)}
@@ -480,128 +489,153 @@ function NewThreadButton({
   );
 }
 
-// A board's row has a sign of its own, unless the project's thread waits for the
-// user.
-function BoardIcon({
-  board,
-  icon,
-}: {
-  board: ThreadRow | undefined;
-  icon: IconType;
-}) {
-  return board && isWaiting(board.status) ? (
-    <ThreadStatusIcon
-      status={board.status}
-      label={THREAD_STATUS[board.status].label}
-    />
+interface ProjectProps {
+  project: ProjectRow;
+  // The picture its folder uses as its icon. None: a folder.
+  iconSrc: string | undefined;
+  // Its board.
+  onOpen: () => void;
+  onOpenMenu: () => void;
+  onNewThread: () => void;
+}
+
+function ProjectIcon({
+  project: { name },
+  iconSrc,
+}: Pick<ProjectProps, "project" | "iconSrc">) {
+  return iconSrc ? (
+    // As big as an `Icon` at `lg`.
+    <ProjectImage src={iconSrc} name={name} size={24} />
   ) : (
-    <Icon icon={icon} size="lg" color="secondary" />
+    <Icon icon={Folder} size="lg" color="secondary" />
   );
 }
 
-const BoardWork = ({ board }: { board: ThreadRow | undefined }) =>
-  board && threadWork(board.activity) ? (
-    <ThreadStatus activity={board.activity} />
-  ) : null;
+// Its own target beside the row's, which opens the board. No tab stop: ← and →
+// on the row fold it too.
+function FoldButton({
+  isExpanded,
+  onExpandedChange,
+}: {
+  isExpanded: boolean;
+  onExpandedChange: (isExpanded: boolean) => void;
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="lg"
+      tabIndex={-1}
+      label={isExpanded ? "Collapse project" : "Expand project"}
+      icon={
+        <Icon
+          icon={isExpanded ? ChevronDown : ChevronRight}
+          size="lg"
+          color="secondary"
+        />
+      }
+      onClick={(e) => {
+        // Not also the row's own.
+        e.stopPropagation();
+        onExpandedChange(!isExpanded);
+      }}
+    />
+  );
+}
 
-// A project in the flat layout: its board's row, named after it.
+// A project, which opens its board and says how its own thread is. With threads
+// under it (`isExpanded` is set), a chevron folds them.
 function ProjectItem({
+  id,
   project,
+  iconSrc,
+  isExpanded,
+  onExpandedChange,
   onOpen,
+  onOpenMenu,
   onNewThread,
   ...position
-}: {
-  project: ProjectRow;
-  onOpen: () => void;
-  onNewThread: () => void;
+}: ProjectProps & {
+  id: string;
+  isExpanded?: boolean;
+  onExpandedChange?: (isExpanded: boolean) => void;
 } & NavRowPosition) {
-  const { board } = project;
+  const { board, name } = project;
   return (
     <Item
-      {...rowProps(boardRowId(project.id), project.name, position)}
+      {...rowProps(id, name, { ...position, hasMenu: true }, isExpanded)}
       xstyle={[rowFocusStyles.ring, phoneRow.base, phoneRow.hasEndButton]}
-      startContent={<BoardIcon board={board} icon={Folder} />}
-      label={project.name}
+      startContent={
+        board && isWaiting(board.status) ? (
+          <ThreadStatusIcon
+            status={board.status}
+            label={THREAD_STATUS[board.status].label}
+          />
+        ) : (
+          <ProjectIcon project={project} iconSrc={iconSrc} />
+        )
+      }
+      label={
+        isExpanded === undefined ? (
+          name
+        ) : (
+          <Text weight="medium" maxLines={1}>
+            {name}
+          </Text>
+        )
+      }
       labelLines={1}
       endContent={
         <>
-          <BoardWork board={board} />
+          {board && threadWork(board.activity) && (
+            <ThreadStatus activity={board.activity} />
+          )}
+          {isExpanded !== undefined && onExpandedChange && (
+            <FoldButton
+              isExpanded={isExpanded}
+              onExpandedChange={onExpandedChange}
+            />
+          )}
           <NewThreadButton project={project} onClick={onNewThread} />
         </>
       }
       onClick={onOpen}
+      // What a long press is, too.
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (!isEchoOfKeyboardMenu(e)) onOpenMenu();
+      }}
     />
   );
 }
 
 function ProjectGroup({
-  project,
   isExpanded,
-  onExpandedChange,
-  onOpenBoard,
   onOpenThread,
   onOpenThreadMenu,
-  onNewThread,
-  ...position
-}: {
-  project: ProjectRow;
+  ...props
+}: ProjectProps & {
   isExpanded: boolean;
   onExpandedChange: (isExpanded: boolean) => void;
-  onOpenBoard: () => void;
   onOpenThread: (id: string) => void;
   onOpenThreadMenu: (id: string) => void;
-  onNewThread: () => void;
 } & NavRowPosition) {
-  const place = { ...position, level: 1 };
-  const { board, threads } = project;
-  const setSize = threads.length + 1;
+  const { id, threads } = props.project;
   return (
     <VStack>
-      <Item
-        {...rowProps(projectRowId(project.id), project.name, place, isExpanded)}
-        xstyle={[rowFocusStyles.ring, phoneRow.base, phoneRow.hasEndButton]}
-        startContent={
-          <Icon
-            icon={isExpanded ? ChevronDown : ChevronRight}
-            size="lg"
-            color="secondary"
-          />
-        }
-        label={
-          <Text weight="medium" maxLines={1}>
-            {project.name}
-          </Text>
-        }
-        endContent={<NewThreadButton project={project} onClick={onNewThread} />}
-        onClick={() => onExpandedChange(!isExpanded)}
+      <ProjectItem
+        {...props}
+        id={projectRowId(id)}
+        level={1}
+        isExpanded={isExpanded}
       />
-      {isExpanded && (
+      {isExpanded && threads.length > 0 && (
         <VStack>
-          <Item
-            {...rowProps(boardRowId(project.id), "Board", {
-              posInSet: 1,
-              setSize,
-              level: 2,
-              hasMenu: board !== undefined,
-            })}
-            xstyle={[rowFocusStyles.ring, phoneRow.base]}
-            startContent={<BoardIcon board={board} icon={LayoutDashboard} />}
-            label="Board"
-            labelLines={1}
-            endContent={<BoardWork board={board} />}
-            onClick={onOpenBoard}
-            // What can be done to the project's own thread.
-            onContextMenu={(e) => {
-              e.preventDefault();
-              if (board && !isEchoOfKeyboardMenu(e)) onOpenThreadMenu(board.id);
-            }}
-          />
           {threads.map((row, i) => (
             <ThreadItem
               key={row.id}
               row={row}
-              posInSet={i + 2}
-              setSize={setSize}
+              posInSet={i + 1}
+              setSize={threads.length}
               level={2}
               onOpen={onOpenThread}
               onOpenMenu={onOpenThreadMenu}

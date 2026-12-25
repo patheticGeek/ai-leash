@@ -9,14 +9,16 @@
 use super::compose::{failed, see_through, Outcome};
 use super::rpc::{error, read, side_thread, with_thread, write, Answer};
 use crate::app_context::AppContext;
+use crate::bg_terminals;
 use crate::board::messaging;
 use crate::db::{self, ThreadSummary};
 use crate::git::WorktreeChanges;
 use crate::thread::history::{self, BackendSelection, ThreadDoneOutcome};
 use ai_leash_protocol::rpc::{method, ErrorCode, RpcError};
 use ai_leash_protocol::thread_actions::{
-    FinishConfirmation, OpenSideThreadParams, OpenSideThreadResult, ThreadActionDone,
-    ThreadActionParams, ThreadRenameParams, ThreadSetDoneParams, ThreadSetDoneResult,
+    FinishConfirmation, OpenSideThreadParams, OpenSideThreadResult, StopTerminalParams,
+    ThreadActionDone, ThreadActionParams, ThreadRenameParams, ThreadSetDoneParams,
+    ThreadSetDoneResult,
 };
 use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
@@ -34,6 +36,7 @@ pub fn route(ctx: &AppContext, name: &str, params: Value) -> Option<BoxFuture<'s
         method::THREAD_ACTIONS_DELETE => Box::pin(delete(ctx, params)),
         method::THREAD_ACTIONS_OPEN_SIDE_THREAD => Box::pin(open_side_thread(ctx, params)),
         method::THREAD_ACTIONS_DELETE_SUB_AGENT => Box::pin(delete_sub_agent(ctx, params)),
+        method::THREAD_ACTIONS_STOP_TERMINAL => Box::pin(stop_terminal(ctx, params)),
         _ => return None,
     })
 }
@@ -205,5 +208,12 @@ async fn delete_sub_agent(ctx: AppContext, params: Value) -> Answer {
             "lifecycle": "deleted",
         }),
     );
+    write(ThreadActionDone {})
+}
+
+async fn stop_terminal(ctx: AppContext, params: Value) -> Answer {
+    let StopTerminalParams { terminal_id } = read(params)?;
+    bg_terminals::stop_bg_terminal(&ctx, terminal_id)
+        .map_err(|_| error(ErrorCode::NotFound, "That background terminal is gone."))?;
     write(ThreadActionDone {})
 }

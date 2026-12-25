@@ -1,5 +1,9 @@
-import type { RemoteSubAgent } from "@ai-leash/core/remote";
-import type { PanelEntry } from "@ai-leash/core/transcript";
+import type { RemoteSubAgent, RemoteTerminal } from "@ai-leash/core/remote";
+import {
+  NO_PLANS,
+  type PanelEntry,
+  type ThreadPlans,
+} from "@ai-leash/core/transcript";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
@@ -19,6 +23,7 @@ import {
   options,
   permission,
   phone,
+  planApproval,
   question,
   queue,
   quotas,
@@ -47,6 +52,27 @@ const reviewer: RemoteSubAgent = {
   startedAt: NOW_SECONDS - 900,
   finishedAt: NOW_SECONDS - 600,
 };
+// Named by its agent, or else by its command.
+const terminals: RemoteTerminal[] = [
+  {
+    id: "own",
+    threadId: "checkout",
+    name: "pnpm storybook",
+    startedAt: NOW_SECONDS - 240,
+  },
+  {
+    id: "server",
+    threadId: "auditor",
+    name: "Dev server",
+    startedAt: NOW_SECONDS - 30,
+  },
+  {
+    id: "watcher",
+    threadId: "reviewer",
+    name: "Tests",
+    startedAt: NOW_SECONDS - 720,
+  },
+];
 const aside = {
   id: "aside",
   title: "What does the guard do?",
@@ -112,7 +138,9 @@ const meta = {
       error: null,
       onLoad: fn(),
     },
+    plans: NO_PLANS,
     error: null,
+    onDismissError: fn(),
     sessionLost: null,
     isHistoryHidden: false,
     onDismissHistory: fn(),
@@ -127,6 +155,11 @@ const meta = {
     threads: [...threads, board, loose],
     subAgents: [],
     sideThreads: [],
+    terminals: [],
+    onStopSubAgent: fn(),
+    onForgetSubAgentLimit: fn(),
+    onStopTerminal: fn(),
+    onQuoteInSideThread: fn(),
     prompts: [],
     onAnswerPermission: fn(),
     onAnswerQuestion: fn(),
@@ -188,11 +221,14 @@ export const Running: Story = {
     open: { kind: "thread", thread: checkout },
     entries: runningEntries,
     subAgents: [auditor, reviewer],
+    terminals: terminals.slice(0, 1),
   },
   play: async ({ args, canvas, userEvent }) => {
     // One line under its name, which gives way at its end.
     await expect(
-      canvas.getByText("Running for 5m 0s · 1 sub-agent"),
+      canvas.getByText(
+        "Running for 5m 0s · 1 sub-agent and 1 background terminal",
+      ),
     ).toBeVisible();
     await expect(canvas.getByText(/Working for/)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Tools" }));
@@ -624,7 +660,14 @@ export const AgentModes: Story = {
     const sheet = await sheetOf("Message options");
     await expect(
       sheet.getAllByRole("option").map((row) => row.dataset.rowLabel),
-    ).toEqual(["Model: Codex", "Effort: Medium", "Mode: Plan", "Limits"]);
+    ).toEqual(["Model: Codex", "Effort: Medium", "Permission: Plan", "Limits"]);
+    await userEvent.click(rowOf(sheet, "Permission: Plan"));
+    const modes = await sheetOf("Permission");
+    await expect(modes.getByRole("option", { selected: true })).toHaveAttribute(
+      "data-row-label",
+      "Plan",
+    );
+    await userEvent.click(modes.getByRole("button", { name: "Back" }));
     await userEvent.click(rowOf(sheet, "Limits"));
     await expect(
       (await sheetOf("Limits")).getByText("$12.40 / $50.00"),
@@ -756,7 +799,7 @@ export const CannotSend: Story = {
       canvas.getByRole("button", { name: "Not connected to studio-laptop." }),
     );
     await userEvent.click(
-      (await sheetOf("That didn't work")).getByRole("button", {
+      (await sheetOf("Error")).getByRole("button", {
         name: "Dismiss",
       }),
     );
@@ -770,6 +813,9 @@ export const Help: Story = {
   play: async ({ userEvent }) => {
     const sheet = await sheetOf("Commands");
     await expect(sheet.getByText("!command")).toBeVisible();
+    await expect(
+      sheet.getByText(/^Run a shell command directly: no permission prompt/),
+    ).toBeVisible();
     // Picked, it's there to send.
     await userEvent.click(sheet.getByText("/review"));
     await expect(await box()).toHaveValue("/review ");
@@ -795,6 +841,33 @@ export const Permission: Story = {
         true,
       );
     });
+  },
+};
+
+// A plan is answered as in the desktop's Plan tab.
+export const PlanToApprove: Story = {
+  args: {
+    open: { kind: "thread", thread: checkout },
+    entries: runningEntries,
+    writing,
+    prompts: [planApproval],
+    canRejectWithFeedback: true,
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Wants to start on this plan")).toBeVisible();
+    await waitFor(async () => {
+      await userEvent.click(
+        canvas.getByRole("button", { name: "Reject with feedback" }),
+      );
+      await expect(canvas.getByLabelText("Feedback")).toHaveFocus();
+    });
+    const prompt = within(
+      canvas.getByRole("region", { name: "Plan approval" }),
+    );
+    await userEvent.click(prompt.getByRole("button", { name: "Back" }));
+    await expect(args.onAnswerPermission).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    await expect(args.onAnswerPermission).toHaveBeenCalledWith("plan", true);
   },
 };
 
@@ -957,15 +1030,46 @@ export const Empty: Story = {
   args: { entries: [] },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("No messages yet")).toBeVisible();
+    await expect(
+      canvas.getByText(/^Ask about your code, plan a change/),
+    ).toBeVisible();
   },
 };
 
 export const Failed: Story = {
-  args: { error: "The provider is overloaded" },
-  play: async ({ canvas }) => {
-    await expect(
+  args: { error: "The provider is overloaded", onDismissError: fn() },
+  render: Held,
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
       canvas.getByRole("button", { name: "The provider is overloaded" }),
-    ).toBeVisible();
+    );
+    const sheet = await sheetOf("Error");
+    await expect(sheet.queryByRole("button", { name: "Continue" })).toBeNull();
+    await userEvent.click(sheet.getByRole("button", { name: "Dismiss" }));
+    await expect(args.onDismissError).toHaveBeenCalled();
+  },
+};
+
+const STOPPED =
+  "Stopped after 50 agent iterations without finishing. Send Continue to keep going.";
+
+// The app's own agent, after as many steps as it may take in one turn.
+export const StoppedShort: Story = {
+  args: {
+    error: STOPPED,
+    writing: {
+      ...writing,
+      onSendChoice: fn(),
+      options: { ...options, canRetry: true },
+    },
+  },
+  render: Held,
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: STOPPED }));
+    await userEvent.click(
+      (await sheetOf("Error")).getByRole("button", { name: "Continue" }),
+    );
+    await expect(args.writing?.onSendChoice).toHaveBeenCalledWith("Continue.");
   },
 };
 
@@ -1060,6 +1164,9 @@ const limited: RemoteSubAgent = {
   limitResetsAt: NOW_SECONDS + 3600,
 };
 
+const LIMITED =
+  "1 sub-agent running · 1 sub-agent rate limited · 1 sub-agent was rate limited";
+
 export const LimitedSubAgents: Story = {
   args: {
     open: { kind: "thread", thread: checkout },
@@ -1071,15 +1178,270 @@ export const LimitedSubAgents: Story = {
     ],
   },
   render: Held,
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", {
+        name: LIMITED,
+      }),
+    );
+    const sheet = await sheetOf(LIMITED);
+    const rows = sheet.getAllByRole("treeitem");
+    await expect(rows.map((row) => row.dataset.rowLabel)).toEqual([
+      "Review the tests",
+      "Review the tests",
+      "Audit the sign-up flow",
+    ]);
+    await expect(sheet.getByText(/^Rate limited · resets/)).toBeVisible();
+    await expect(sheet.getByText(/^Was rate limited · reset/)).toBeVisible();
+    await userEvent.click(
+      within(rows[0]).getByRole("button", { name: "Remove from the list" }),
+    );
+    await expect(args.onForgetSubAgentLimit).toHaveBeenCalledWith("reviewer");
+  },
+};
+
+// What runs under it, each with its own Stop; a finished one isn't there.
+export const RunningSubAgents: Story = {
+  args: {
+    open: { kind: "thread", thread: checkout },
+    entries: runningEntries,
+    subAgents: [auditor, reviewer],
+  },
+  render: Held,
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "1 sub-agent running" }),
+    );
+    const sheet = await sheetOf("1 sub-agent running");
+    const rows = sheet.getAllByRole("treeitem");
+    await expect(rows).toHaveLength(1);
+    await expect(within(rows[0]).getByText("48s")).toBeVisible();
+    await userEvent.click(
+      within(rows[0]).getByRole("button", { name: "Stop sub-agent" }),
+    );
+    await expect(args.onStopSubAgent).toHaveBeenCalledWith("auditor");
+    await expect(args.onOpenRelated).not.toHaveBeenCalled();
+    await userEvent.click(within(rows[0]).getByText("Audit the sign-up flow"));
+    await expect(args.onOpenRelated).toHaveBeenCalledWith("auditor");
+  },
+};
+
+export const RunningSubAgentsReadOnly: Story = {
+  args: {
+    ...RunningSubAgents.args,
+    onStopSubAgent: undefined,
+    sheet: "running",
+  },
+  play: async () => {
+    const sheet = await sheetOf("1 sub-agent running");
+    await expect(sheet.getByText("Audit the sign-up flow")).toBeVisible();
+    await expect(
+      sheet.queryByRole("button", { name: "Stop sub-agent" }),
+    ).toBeNull();
+  },
+};
+
+const RUNNING = "1 sub-agent and 3 background terminals running";
+
+// Under whoever started them, then the thread's own. A sub-agent that has
+// finished is only there for what it left running.
+export const BackgroundTerminals: Story = {
+  args: {
+    open: { kind: "thread", thread: checkout },
+    entries: runningEntries,
+    subAgents: [auditor, reviewer],
+    terminals,
+  },
+  render: Held,
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: RUNNING }));
+    const sheet = await sheetOf(RUNNING);
+    const rows = sheet.getAllByRole("treeitem");
+    await expect(
+      rows.map((row) => [row.getAttribute("aria-level"), row.dataset.rowLabel]),
+    ).toEqual([
+      ["1", "Review the tests"],
+      ["2", "Tests"],
+      ["1", "Audit the sign-up flow"],
+      ["2", "Dev server"],
+      ["1", "pnpm storybook"],
+    ]);
+    await expect(within(rows[0]).getByText("Waiting")).toBeVisible();
+    await expect(within(rows[0]).queryByRole("button")).toBeNull();
+    await expect(within(rows[4]).getByText("4m 0s")).toBeVisible();
+    // It leads nowhere.
+    await userEvent.click(within(rows[4]).getByText("pnpm storybook"));
+    await expect(args.onOpenRelated).not.toHaveBeenCalled();
+    const stop = within(rows[3]).getByRole("button", { name: "Stop terminal" });
+    await userEvent.click(stop);
+    await expect(args.onStopTerminal).toHaveBeenCalledWith("server");
+    await userEvent.click(within(rows[0]).getByText("Review the tests"));
+    await expect(args.onOpenRelated).toHaveBeenCalledWith("reviewer");
+  },
+};
+
+export const BackgroundTerminalsReadOnly: Story = {
+  args: {
+    open: { kind: "thread", thread: checkout },
+    terminals: terminals.slice(0, 1),
+    onStopTerminal: undefined,
+    sheet: "running",
+  },
+  play: async () => {
+    const sheet = await sheetOf("1 background terminal running");
+    await expect(sheet.getByText("pnpm storybook")).toBeVisible();
+    await expect(
+      sheet.queryByRole("button", { name: "Stop terminal" }),
+    ).toBeNull();
+  },
+};
+
+const plans: ThreadPlans = {
+  todo: {
+    planId: "todo",
+    entries: [
+      { content: "Read the guard", status: "completed" },
+      { content: "Move it to the layout", status: "in_progress" },
+      { content: "Test the redirect", status: "pending" },
+    ],
+  },
+  proposal: {
+    planId: "plan",
+    text: "## Move the guard\n\nOnly the layout needs it.",
+    approval: "approved",
+  },
+};
+
+export const Todos: Story = {
+  args: { writing, plans },
+  render: Held,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       canvas.getByRole("button", {
-        name: "1 sub-agent rate limited · 1 sub-agent was rate limited",
+        name: /^1 of 3 done.*Move it to the layout/,
       }),
     );
-    const sheet = await sheetOf("Tools");
-    await expect(sheet.getByText(/^Rate limited · resets/)).toBeVisible();
-    await expect(sheet.getByText(/^Was rate limited · reset/)).toBeVisible();
+    const sheet = await sheetOf("To-dos");
+    await expect(
+      sheet.getAllByRole("option").map((row) => row.dataset.rowLabel),
+    ).toEqual(["Read the guard", "Move it to the layout", "Test the redirect"]);
+  },
+};
+
+// Once all of it is done and the turn is over, only the transcript has it.
+export const TodosDone: Story = {
+  args: {
+    writing,
+    plans: {
+      proposal: null,
+      todo: {
+        planId: "todo",
+        entries: [{ content: "Read the guard", status: "completed" }],
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await box()).toBeVisible();
+    await expect(canvas.queryByText("1 of 1 done")).toBeNull();
+  },
+};
+
+export const Plan: Story = {
+  args: { writing, plans },
+  render: Held,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Tools" }));
+    await userEvent.click(rowOf(await sheetOf("Tools"), "Plan"));
+    const sheet = await sheetOf("Plan");
+    await expect(
+      sheet.getByRole("heading", { name: "Move the guard" }),
+    ).toBeVisible();
+    await expect(sheet.getByText("Approved")).toBeVisible();
+  },
+};
+
+// The desktop's order: its banners, then its message box's drawers.
+export const EverythingAtOnce: Story = {
+  args: {
+    error: "The provider is overloaded",
+    sessionLost: "The session wasn't found",
+    isHistoryHidden: true,
+    rateLimit,
+    subAgents: [auditor],
+    plans,
+    writing: {
+      ...writing,
+      options: { ...options, blocked: "Claude Code is turned off." },
+      noVisionModel: "llama3.2",
+      queue,
+      review: {
+        comments,
+        onOpen: fn(),
+        onDelete: fn(),
+        onSend: fn(),
+        isSending: false,
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    const labels = [
+      "The provider is overloaded",
+      "Couldn't restore the agent session",
+      "Claude Code is turned off.",
+      "Earlier history not shared",
+      "This model can't see images",
+      "Usage limit reached",
+      "1 sub-agent running",
+      "1 of 3 done",
+      "2 comments",
+      "2 queued",
+    ];
+    const buttons = canvas
+      .getAllByRole("button")
+      .map((b) => labels.findIndex((label) => b.textContent?.startsWith(label)))
+      .filter((index) => index >= 0);
+    await expect(buttons).toEqual(labels.map((_, i) => i));
+  },
+};
+
+// Holding a text selects it, which nothing but the selection itself tells of.
+const select = async (element: HTMLElement) => {
+  const doc = element.ownerDocument;
+  const range = doc.createRange();
+  range.selectNodeContents(element);
+  doc.getSelection()?.removeAllRanges();
+  doc.getSelection()?.addRange(range);
+  doc.dispatchEvent(new Event("selectionchange"));
+};
+
+export const Quoting: Story = {
+  args: { writing: { ...writing, value: "Why this?" } },
+  render: Held,
+  play: async ({ args, canvas, userEvent }) => {
+    const text = canvas.getByText("Do that, and add a test.");
+    await select(text);
+    await userEvent.click(await canvas.findByRole("button", { name: "Quote" }));
+    await waitFor(async () =>
+      expect(await box()).toHaveValue(
+        "Why this?\n\n> Do that, and add a test.\n\n",
+      ),
+    );
+    await expect(canvas.queryByRole("button", { name: "Quote" })).toBeNull();
+    await select(text);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Side thread" }),
+    );
+    await expect(args.onQuoteInSideThread).toHaveBeenCalledWith(
+      "Do that, and add a test.",
+    );
+  },
+};
+
+// There's nowhere for it to go.
+export const NoQuotingOnReadOnly: Story = {
+  play: async ({ canvas }) => {
+    await select(canvas.getByText("Do that, and add a test."));
+    await expect(canvas.queryByRole("button", { name: "Quote" })).toBeNull();
   },
 };
 

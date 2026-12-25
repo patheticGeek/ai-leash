@@ -125,6 +125,9 @@ export interface BoardMethods {
   };
   /** Its tasks stay, without one. */
   "board.delete_epic": { params: { epicId: string }; result: Done };
+  /** Takes it out of the app, with its board and its threads. Its folder
+   * stays. */
+  "board.remove_project": { params: { projectId: string }; result: Done };
 }
 
 export interface RemoteBoard {
@@ -200,6 +203,8 @@ export interface RemoteTaskThread {
   permission?: PermissionChoice;
   /** The folder's name. None: it works in the project's own. */
   worktree?: string;
+  /** The full path of where it works. None: an older computer. */
+  checkoutPath?: string;
   /** None: none is checked out there. */
   branch?: string;
 }

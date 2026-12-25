@@ -200,7 +200,7 @@ export function DiffScreen({
   } else if (error) {
     body = (
       <PanelErrorState
-        title="Couldn't load the diff"
+        title="Couldn't read the diff"
         error={error}
         onRetry={onReload}
       />
@@ -307,8 +307,7 @@ export function DiffScreen({
                 id: "compare",
                 label: `Compare: ${sourceLabel}`,
                 title: sourceLabel,
-                description:
-                  diff && files.length > 0 ? diffSummary(diff) : "Compare",
+                description: comparison(diff),
                 icon: GitCompare,
                 hasChevron: true,
               },
@@ -363,6 +362,16 @@ export function DiffScreen({
     </TouchPromptsContext>
   );
 }
+
+// What it's compared with, as the desktop's own summary has it, and how much
+// changed.
+const comparison = (diff: HostDiff | null | undefined) =>
+  [
+    diff?.base && `vs ${diff.base}`,
+    diff && diff.files.length > 0 && diffSummary(diff),
+  ]
+    .filter(Boolean)
+    .join(" · ") || "Compare";
 
 function Files({
   diff: { files },

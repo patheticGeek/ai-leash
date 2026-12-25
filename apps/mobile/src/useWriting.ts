@@ -99,11 +99,16 @@ export function useWriting({
   );
   if (!isOn) return null;
 
+  // As on the desktop, a turn's own goes too once something else is asked for.
+  const clearErrors = () => {
+    setError(null);
+    host.streams.setError(threadId, null);
+  };
   const fail = (e: unknown) => setError(explainSending(e));
   const setText = (text: string) => changeDraft(box, (d) => ({ ...d, text }));
 
   function send(message: Draft) {
-    setError(null);
+    clearErrors();
     const { text, attachments } = message;
     compose
       .send({
@@ -120,6 +125,7 @@ export function useWriting({
 
   // One of the app's own commands, or a shell's.
   function run(text: string, work: () => Promise<unknown>) {
+    clearErrors();
     work().catch((e) => {
       // The computer sees it through, however long it takes.
       if (codeOf(e) === "timeout") {
@@ -214,7 +220,7 @@ export function useWriting({
     },
     onSendChoice: (text) => send({ text, attachments: [] }),
     onRetry: () => {
-      setError(null);
+      clearErrors();
       stream.setEntries(untilLastMessage);
       compose.retry(threadId, null).catch((e) => {
         stream.reloadHistory();

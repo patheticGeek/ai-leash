@@ -100,7 +100,8 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   Markdown, ImageView or PdfView); GitScreen (branches and worktrees; gitTool is
                   its row in Tools, BranchForm makes one, also in CheckoutSheet);
                   ThreadActionsSheets (the menu of what can be
-                  done to a thread, for the list and ThreadScreen) and
+                  done to a thread, for the list and ThreadScreen),
+                  ProjectActionsSheets (the same for a project's row) and
                   useThreadDoneToast; MessageSheets are those both message boxes open;
                   TakeoverScreen, MobileSettingsScreen, on
                   MobileScreen's frame ("Phone" below has what they're made

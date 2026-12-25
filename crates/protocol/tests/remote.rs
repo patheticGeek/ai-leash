@@ -134,6 +134,7 @@ fn reads_older_builds() {
             "git",
             "preferences",
             "drafts",
+            "plan_feedback",
         ] {
             assert!(!agreed.has(feature), "{feature}");
         }
@@ -515,6 +516,11 @@ fn requests_and_topics_have_the_shapes_they_say() {
             same::<ThreadActionDone>,
         ),
         (
+            method::THREAD_ACTIONS_STOP_TERMINAL,
+            same::<StopTerminalParams>,
+            same::<ThreadActionDone>,
+        ),
+        (
             method::USAGE_QUOTA,
             |params| assert_eq!(params, &json!({})),
             same::<UsageQuotaResult>,
@@ -607,6 +613,11 @@ fn requests_and_topics_have_the_shapes_they_say() {
         (
             method::BOARD_DELETE_EPIC,
             same::<BoardEpicParams>,
+            same::<BoardDone>,
+        ),
+        (
+            method::BOARD_REMOVE_PROJECT,
+            same::<BoardProjectParams>,
             same::<BoardDone>,
         ),
         (

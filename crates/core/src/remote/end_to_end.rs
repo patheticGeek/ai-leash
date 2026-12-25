@@ -680,6 +680,9 @@ async fn a_phone_reads_a_thread_live() {
     db::ensure_side_thread(&state.db, "side", "t1").unwrap();
     save("side", "user", "What does this do?");
     db::ensure_side_thread(&state.db, "unused", "t1").unwrap();
+    let term = |id: &str, ended| crate::bg_terminals::tests::term(id, "t1", 7, ended);
+    state.bg_terminals.add(term("ab12", None));
+    state.bg_terminals.add(term("ended", Some(8)));
     init(&t.ctx, "1.2.3".into());
     set(&t, json!({ "enabled": true })).await;
     let (mut phone, _) = TestPhone::open_encrypted(&t, None, "p1", None).await;
@@ -725,6 +728,9 @@ async fn a_phone_reads_a_thread_live() {
     assert_eq!(related["subAgents"][0]["state"], "running");
     assert_eq!(related["sideThreads"].as_array().unwrap().len(), 1);
     assert_eq!(related["sideThreads"][0]["title"], "What does this do");
+    // Without a title, its command names it. One that has ended isn't there.
+    let terminal = json!({ "id": "ab12", "threadId": "t1", "name": "true", "startedAt": 7 });
+    assert_eq!(related["terminals"], json!([terminal]));
     let sub = ask(&mut phone, "history", json!({ "threadId": "sub" })).await;
     assert_eq!(texts(&sub), ["Look around in src"]);
     let status = ask(&mut phone, "status", json!({ "threadId": "t1" })).await;
@@ -1770,6 +1776,33 @@ async fn a_phone_opens_side_threads_and_deletes_sub_agents() {
     stop(state);
 }
 
+/// As in the window: its agent hears that it was the user.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_stops_background_terminals() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, _folder) = writing_phone(&t, &model).await;
+    let term = crate::bg_terminals::tests::term("ab12", T1, 0, None);
+    state.bg_terminals.add(term.clone());
+    let changed = json!({ "ownerId": T1, "threadId": T1, "terminalId": "ab12" });
+    t.ctx.emit("bg-terminal://changed", changed).unwrap();
+    assert_eq!(phone.next("thread").await["thread"]["runningTerminals"], 1);
+
+    let terminal = json!({ "terminalId": "ab12" });
+    let stopped = phone.act("stop_terminal", terminal.clone()).await;
+    assert_eq!(stopped.unwrap(), json!({}));
+    assert!(phone.next("thread").await["thread"]["runningTerminals"].is_null());
+    let related = phone.request("threads.related", on_t1(json!({}))).await;
+    assert_eq!(related.unwrap()["terminals"], json!([]));
+    assert!(term.is_stopped_by_user());
+    // It has ended already.
+    phone.act("stop_terminal", terminal).await.unwrap();
+    let gone = phone.act("stop_terminal", json!({ "terminalId": "gone" }));
+    assert_eq!(gone.await.unwrap_err()["code"], "not_found");
+    stop(state);
+}
+
 impl Writer {
     async fn usage(&mut self, method: &str, thread_id: &str) -> Result<Value, Value> {
         let params = json!({ "threadId": thread_id });
@@ -2082,16 +2115,17 @@ async fn a_phone_starts_and_finishes_a_task() {
 
     let task = phone.board("task", json!({ "taskId": ids[0] })).await;
     let task = task.unwrap();
+    let worktree = db::get_thread(&state.db, &thread).unwrap().worktree_path;
     assert_eq!(task["task"]["status"], "in_progress");
     assert_eq!(task["task"]["threadId"], thread);
     let expected = json!({
         "agent": { "id": "local", "name": "My server" }, "model": "large",
         "permission": task["thread"]["permission"],
         "worktree": "task-1-faster-login", "branch": "task/1-faster-login",
+        "checkoutPath": worktree,
     });
     assert_eq!(task["thread"], expected);
 
-    let worktree = db::get_thread(&state.db, &thread).unwrap().worktree_path;
     let worktree = std::path::PathBuf::from(worktree.unwrap());
     std::fs::write(worktree.join("notes.md"), "Not yet").unwrap();
     let finish = json!({ "taskId": ids[0] });
@@ -2551,6 +2585,45 @@ async fn a_phone_looks_at_a_checkouts_files() {
     stop(state);
 }
 
+/// With every thread in it, and its board. Its folder stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_removes_a_project() {
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let root = folder.path().to_string_lossy().into_owned();
+    db::add_projects(&state.db, std::slice::from_ref(&root));
+    let project = db::ensure_project(&state.db, &root);
+    let own = json!({ "projectId": project });
+    let id = get_remote_status(&t.ctx).await.unwrap().phones[0]
+        .id
+        .clone();
+    set_phone_access(&t.ctx, id.clone(), AccessLevel::Read)
+        .await
+        .unwrap();
+    let refused = phone.board("remove_project", own.clone()).await;
+    assert_eq!(refused.unwrap_err()["code"], "not_allowed");
+    assert!(db::get_thread(&state.db, T1).is_some());
+
+    set_phone_access(&t.ctx, id, AccessLevel::ReadWrite)
+        .await
+        .unwrap();
+    // Asked again, when its answer was lost: it's gone already.
+    for _ in 0..2 {
+        let removed = phone.board("remove_project", own.clone()).await;
+        assert_eq!(removed.unwrap(), json!({}));
+    }
+    assert!(db::get_thread(&state.db, T1).is_none());
+    assert!(state.remote.hub.projects(state).is_empty());
+    let told = t.events.take().into_iter();
+    let told: Vec<_> = told.filter(|(e, _)| e == "project://removed").collect();
+    let payload = json!({ "projectRoot": root });
+    assert_eq!(told, [("project://removed".to_string(), payload)]);
+    assert!(folder.path().join("login.tsx").exists());
+    stop(state);
+}
+
 /// What a checkout is on, and the project's other checkouts.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_switches_branches_and_manages_worktrees() {
@@ -2606,11 +2679,23 @@ async fn a_phone_switches_branches_and_manages_worktrees() {
     let mine = std::fs::read_to_string(folder.join("login.tsx")).unwrap();
     assert_eq!(mine, "mine");
 
+    // Read from its files alone, in a folder of it too.
+    let checked_out = super::git::checked_out;
+    std::fs::create_dir(folder.join("src")).unwrap();
+    for inside in [folder.to_path_buf(), folder.join("src")] {
+        assert_eq!(checked_out(&inside).as_deref(), Some("main"));
+    }
+
     // Worktrees, on a branch that's there and on a new one.
     let made = phone.git("create_worktree", on("faster", json!({})));
     let faster = made.await.unwrap()["path"].clone();
     let made = phone.git("create_worktree", on("dark", json!({ "base": "main" })));
     let dark = made.await.unwrap()["path"].clone();
+    let at = std::path::Path::new(dark.as_str().unwrap());
+    assert_eq!(checked_out(at).as_deref(), Some("dark"));
+    run_git(at, &["checkout", "--detach"]);
+    assert_eq!(checked_out(at), None);
+    run_git(at, &["checkout", "dark"]);
     let there = phone.git("worktrees", on_t1(json!({}))).await.unwrap();
     let main = folder.canonicalize().unwrap();
     let all = json!([
@@ -2666,8 +2751,22 @@ async fn a_phone_switches_branches_and_manages_worktrees() {
     let there = phone.git("branches", own.clone()).await.unwrap();
     let names = json!([{ "name": "main", "isCurrent": true }, { "name": "dark" }]);
     assert_eq!(there["branches"], names);
-    let there = phone.git("worktrees", own).await.unwrap();
+    let there = phone.git("worktrees", own.clone()).await.unwrap();
     assert_eq!(there["worktrees"].as_array().unwrap().len(), 2);
+
+    // And another worktree of its, which leaves that one as it is.
+    let there = |path: &Value| {
+        let mut params = own.clone();
+        params["worktreePath"] = path.clone();
+        params["branch"] = json!("darker");
+        params["base"] = json!("dark");
+        params
+    };
+    let gone = phone.git("switch", there(&faster)).await.unwrap_err();
+    assert_eq!(gone["code"], "not_found");
+    phone.git("switch", there(&dark)).await.unwrap();
+    assert_eq!(checked_out(at).as_deref(), Some("darker"));
+    assert_eq!(checked_out(folder).as_deref(), Some("main"));
     let worktrees = std::path::Path::new(dark.as_str().unwrap()).parent();
     std::fs::remove_dir_all(worktrees.unwrap()).unwrap();
     stop(state);
@@ -2855,7 +2954,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
     assert_eq!(refused[3].1, 4);
     assert!(refused[4].1 >= 10);
     assert_eq!(refused[5].1, 6);
-    assert_eq!(refused[6].1, 8);
+    assert_eq!(refused[6].1, 9);
     assert_eq!((refused[7].1, refused[8].1), (2, 6));
     let unchanged = crate::preferences::get_host_preferences(&t.ctx);
     assert_eq!(unchanged, Default::default());

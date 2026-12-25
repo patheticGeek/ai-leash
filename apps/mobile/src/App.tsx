@@ -9,6 +9,7 @@ import {
   type MobileComputer,
   MobileSettingsScreen,
   PairingScreen,
+  type ProjectActionSheet,
   TakeoverAccessDialog,
   TakeoverScreen,
   type ThreadActionSheet,
@@ -17,8 +18,8 @@ import {
   UpdateRequiredScreen,
   VISIBLE_DONE,
 } from "@ai-leash/ui/mobile";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { whyNot } from "./access";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { takesPlanFeedback, whyNot } from "./access";
 import { Board } from "./Board";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { Diff } from "./Diff";
@@ -41,13 +42,18 @@ import { NewThread } from "./NewThread";
 import { prepareNewThread } from "./newThreadSettings";
 import { Task } from "./Task";
 import { Thread } from "./Thread";
+import { useAnswer } from "./useAnswer";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
+import { rememberMessageBox, useMentionThread } from "./useMentionThread";
+import { useProjectActions } from "./useProjectActions";
+import { useProjectIcons } from "./useProjectIcons";
 import { useHomeLimits, useQuotas } from "./useQuotas";
 import {
   closeThreadActions,
   goBack,
   openScreen,
+  type ProjectMenuRef,
   replaceScreen,
   type ThreadMenuRef,
   useScreen,
@@ -160,6 +166,10 @@ function Main({
   screen: ReturnType<typeof useScreen>;
 } & UpdateProps) {
   const current = state.computers.find((c) => c.id === state.currentId);
+  const currentId = current?.id;
+  useEffect(() => {
+    if (currentId) rememberMessageBox(currentId, screen);
+  }, [currentId, screen]);
   if (!current || screen === "connect") {
     return (
       <AddComputer
@@ -182,13 +192,14 @@ function Main({
       />
     );
   }
-  const threadsScreen = (menu: ThreadMenuRef | null) => (
+  const threadsScreen = (menu: ThreadMenuRef | ProjectMenuRef | null) => (
     <Threads
       link={link}
       host={hosts.of(current.id)}
       state={state}
       current={current}
-      menu={menu}
+      menu={menu && "menuOf" in menu ? menu : null}
+      projectMenu={menu && "menuOfProject" in menu ? menu : null}
       isComputersOpen={screen === "computers"}
       isSearchOpen={screen === "search"}
       isFilterOpen={screen === "filter"}
@@ -211,11 +222,10 @@ function Main({
       />
     );
   }
-  const menu =
-    screen !== null && typeof screen === "object" && "menuOf" in screen
-      ? screen
-      : null;
-  if (screen !== null && typeof screen === "object" && !("menuOf" in screen)) {
+  if (screen !== null && typeof screen === "object") {
+    if ("menuOf" in screen || "menuOfProject" in screen) {
+      return threadsScreen(screen);
+    }
     const shared = { link, host: hosts.of(current.id), current };
     if ("boardOf" in screen) {
       return (
@@ -288,7 +298,7 @@ function Main({
       />
     );
   }
-  return threadsScreen(menu);
+  return threadsScreen(null);
 }
 
 interface ScreenProps {
@@ -454,6 +464,7 @@ function Threads({
   state,
   current,
   menu,
+  projectMenu,
   isComputersOpen,
   isSearchOpen,
   isFilterOpen,
@@ -464,6 +475,7 @@ function Threads({
   host: ThreadHost;
   current: ComputerLink;
   menu: ThreadMenuRef | null;
+  projectMenu: ProjectMenuRef | null;
   isComputersOpen: boolean;
   isSearchOpen: boolean;
   isFilterOpen: boolean;
@@ -499,6 +511,30 @@ function Threads({
     canCompact:
       useCanCompact(host, menu && canWrite ? menu.menuOf : null) === menuOf,
   });
+  const mention = useMentionThread(host, current);
+  const [menuOfProject, setMenuOfProject] = useState(
+    projectMenu?.menuOfProject ?? null,
+  );
+  if (projectMenu && projectMenu.menuOfProject !== menuOfProject) {
+    setMenuOfProject(projectMenu.menuOfProject);
+  }
+  const projectActions = useProjectActions({
+    host,
+    current,
+    projectId: menuOfProject,
+    onMention: mention,
+  });
+  const onProjectMenuSheetChange = useSheet(
+    projectMenu?.sheet ?? null,
+    (sheet: ProjectActionSheet) => {
+      if (projectMenu) replaceScreen({ ...projectMenu, sheet });
+    },
+  );
+  const { board } = host.api;
+  const askBoards = useCallback(() => board.listSummaries(), [board]);
+  const hasBoards = isConnected && current.features?.includes("board") === true;
+  const boards = useAnswer("", isSearchOpen && hasBoards ? askBoards : null);
+  const projectIcons = useProjectIcons(host, current);
   const onMenuSheetChange = useSheet(
     menu?.sheet ?? null,
     (sheet: ThreadActionSheet) => {
@@ -550,6 +586,9 @@ function Threads({
         query,
         onQueryChange: setQuery,
         done: isSearching ? found.threads : [],
+        withTasks: (boards.answer ?? [])
+          .filter((b) => b.backlog + b.todo + b.inProgress + b.review + b.done)
+          .map((b) => b.projectRoot),
         isLoading: found.isLoading,
         note:
           isSearching && done?.count && (found.error || !isConnected)
@@ -564,7 +603,19 @@ function Threads({
       menuThread={menuThread}
       menuSheet={menu?.sheet ?? null}
       onMenuSheetChange={onMenuSheetChange}
-      actions={actions}
+      actions={{
+        ...actions,
+        onMention:
+          menuThread && mention ? () => mention(menuThread.id) : undefined,
+      }}
+      projectIcons={projectIcons}
+      onOpenProjectMenu={(id) =>
+        openScreen({ menuOfProject: id, sheet: "menu" })
+      }
+      menuProject={projects.find((p) => p.id === menuOfProject) ?? null}
+      projectMenuSheet={projectMenu?.sheet ?? null}
+      onProjectMenuSheetChange={onProjectMenuSheetChange}
+      projectActions={projectActions}
       onNewThread={(projectId) => {
         prepareNewThread(host.drafts, current.id, projectId);
         openScreen({ newThread: { sheet: null } });
@@ -579,6 +630,7 @@ function Threads({
       onOpenFound={(threadId) =>
         replaceScreen({ threadId, parentId: null, sheet: null })
       }
+      onOpenFoundBoard={(boardOf) => replaceScreen({ boardOf, sheet: null })}
       onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}
       onConnect={() => connectAgain(link, current)}
@@ -707,9 +759,10 @@ function Takeover({ link, state }: ScreenProps) {
       prompts={[shown, ...queue.filter((w) => w !== shown)].map(
         ({ prompt }) => prompt,
       )}
-      onAnswerPermission={(requestId, approved) =>
-        send({ type: "answer_permission", requestId, approved })
+      onAnswerPermission={(requestId, approved, feedback) =>
+        send({ type: "answer_permission", requestId, approved, feedback })
       }
+      canRejectWithFeedback={takesPlanFeedback(computer)}
       onAnswerQuestion={(requestId, answer) =>
         send({ type: "answer_elicitation", requestId, answer })
       }

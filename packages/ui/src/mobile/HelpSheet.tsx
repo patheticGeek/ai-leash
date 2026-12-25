@@ -49,8 +49,8 @@ export function HelpSheet({
               id: "shell",
               label: "!command",
               description:
-                "Runs a shell command right away, with no permission request. Start with a space to send a “!” as text.",
-              descriptionLines: 3,
+                'Run a shell command directly: no permission prompt, the result is shown as a tool call. Start with a space (" !…") to send a literal message instead.',
+              descriptionLines: 5,
               icon: SquareTerminal,
             },
           ]}

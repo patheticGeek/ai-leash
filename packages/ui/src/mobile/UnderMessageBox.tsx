@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon, type IconType } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -12,6 +13,7 @@ const styles = stylex.create({
   // Each gives way, the longer the more, as the desktop's pickers do.
   part: { flexShrink: 1, minWidth: 0, display: "flex" },
   button: { minWidth: 0, paddingInline: spacingVars["--spacing-2"] },
+  worktree: { flexShrink: 1, minWidth: 0 },
   names: { minWidth: 0 },
   icon: { flexShrink: 0 },
 });
@@ -24,6 +26,9 @@ export interface WorksIn extends CheckoutName {
   onOpen?: () => void;
   // Where the branch is switched. Left out where it can only be read.
   onOpenBranch?: () => void;
+  // Has it work in a new one, on a new branch with a name of its own. Left out
+  // where the worktree can't be changed.
+  onQuickNew?: () => void;
 }
 
 // The line under a message box, as the desktop's: the worktree the thread works
@@ -37,7 +42,8 @@ export function UnderMessageBox({
   isDisabled?: boolean;
 }) {
   if (!worksIn) return null;
-  const { name, branch, isNew = false, onOpen, onOpenBranch } = worksIn;
+  const { name, branch, isNew = false, onOpen } = worksIn;
+  const { onOpenBranch, onQuickNew } = worksIn;
   return (
     <HStack
       role="group"
@@ -47,22 +53,34 @@ export function UnderMessageBox({
       gap={3}
       xstyle={styles.row}
     >
-      <Part
-        label="Worktree"
-        icon={isNew ? FolderPlus : FolderGit2}
-        text={name}
-        onOpen={onOpen}
-        isDisabled={isDisabled}
-      />
-      {branch && (
+      <HStack gap={1} align="center" xstyle={styles.worktree}>
         <Part
-          label="Branch"
-          icon={GitBranch}
-          text={branch}
-          onOpen={onOpenBranch}
+          label="Worktree"
+          icon={isNew ? FolderPlus : FolderGit2}
+          text={name}
+          onOpen={onOpen}
           isDisabled={isDisabled}
         />
-      )}
+        {onQuickNew && (
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="New worktree"
+            tooltip="New worktree on a new branch"
+            icon={<Icon icon={FolderPlus} size="sm" color="secondary" />}
+            isDisabled={isDisabled}
+            onClick={onQuickNew}
+            xstyle={styles.icon}
+          />
+        )}
+      </HStack>
+      <Part
+        label="Branch"
+        icon={GitBranch}
+        text={branch ?? "detached"}
+        onOpen={onOpenBranch}
+        isDisabled={isDisabled}
+      />
     </HStack>
   );
 }

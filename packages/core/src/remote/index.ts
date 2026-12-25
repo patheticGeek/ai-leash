@@ -95,6 +95,7 @@ export type {
   RemoteMethods,
   RemoteSideThread,
   RemoteSubAgent,
+  RemoteTerminal,
   RemoteTopic,
   RpcError,
   RpcErrorCode,

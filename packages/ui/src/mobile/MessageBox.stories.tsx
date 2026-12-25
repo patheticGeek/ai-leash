@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { CircleAlert, ListPlus, MessageSquareText } from "lucide-react";
+import { CircleAlert, ListOrdered, MessageSquareText } from "lucide-react";
 import { useState } from "react";
 import { expect, fn } from "storybook/test";
 import { attachment } from "../thread/storyFixtures";
@@ -99,11 +99,10 @@ export const AnAgentsMode: Story = {
   },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByRole("button", { name: "Mode: Bypass every permission" }),
-    ).toBeVisible();
-    await expect(
-      canvas.queryByRole("button", { name: /^Permission/ }),
-    ).toBeNull();
+      canvas.getByRole("button", {
+        name: "Permission: Bypass every permission",
+      }),
+    ).toHaveTextContent(/^Bypass every permission$/);
   },
 };
 
@@ -161,14 +160,15 @@ export const WithStrip: Story = {
         iconColor: "error",
         label: "The agent stopped",
       },
-      { id: "queue", icon: ListPlus, label: "2 queued", detail: "Run it" },
       { id: "review", icon: MessageSquareText, label: "3 comments" },
+      { id: "queue", icon: ListOrdered, label: "2 queued", detail: "Run it" },
     ],
   },
   play: async ({ args, canvas, userEvent }) => {
-    // Half a row has no room for more than the count.
-    await expect(canvas.queryByText("Run it")).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "2 queued" }));
+    // One with a row to itself has room for more than the count.
+    await userEvent.click(
+      canvas.getByRole("button", { name: /^2 queued.*Run it/ }),
+    );
     await expect(args.onOpenStrip).toHaveBeenLastCalledWith("queue");
     await userEvent.click(canvas.getByRole("button", { name: "3 comments" }));
     await expect(args.onOpenStrip).toHaveBeenLastCalledWith("review");

@@ -13,6 +13,6 @@ export const isBranchPage = (sheet: string | null): sheet is BranchPage =>
   BRANCH_PAGES.some((page) => page === sheet);
 
 export const BRANCH_PAGE_TITLES: Record<BranchPage, string> = {
-  base: "Starts from",
+  base: "Base branch",
   branch: "Existing branch",
 };

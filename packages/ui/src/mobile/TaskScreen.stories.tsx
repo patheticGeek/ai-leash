@@ -26,6 +26,7 @@ const started: Task = {
   number: 12,
   status: "in_progress",
   threadId: checkout.id,
+  startedAt: checkout.updatedAt,
 };
 
 const meta = {
@@ -78,13 +79,34 @@ function Held(args: Parameters<typeof TaskScreen>[0]) {
 const sheetOf = async (name: string) =>
   within(await screen.findByRole("dialog", { name }));
 
-// Start is at hand, and goes at once: who works on it is right above.
+const headings = (canvas: {
+  getAllByRole: (role: "heading") => HTMLElement[];
+}) => canvas.getAllByRole("heading").map((h) => h.textContent);
+
+// In the desktop dialog's order. Start goes at once, with what's set below it.
 export const NotStarted: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText("drafts").tagName).toBe("STRONG");
     await expect(
-      canvas.getByText("Creates a worktree on a new task/4-… branch"),
+      canvas.getByText(
+        "Starting creates a worktree on a new task/4-… branch for its thread.",
+      ),
     ).toBeVisible();
+    await expect(headings(canvas)).toEqual([
+      notStarted.title,
+      "Description",
+      "Its thread",
+      "Task thread",
+      "Checkout",
+      "Details",
+    ]);
+    await expect(canvas.getByText("studio board")).toBeVisible();
+    await expect(
+      canvas.getByText(/^Unset values use Settings > Threads/),
+    ).toBeVisible();
+    await expect(canvas.getAllByText("Created on start")).toHaveLength(2);
+    await expect(canvas.getByText("Created")).toBeVisible();
+    await expect(canvas.queryByText("Started")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Start" }));
     await expect(args.onStart).toHaveBeenCalled();
     await userEvent.click(rowOf(canvas, "Effort: High"));
@@ -116,12 +138,16 @@ export const Started: Story = {
   args: {
     task: started,
     thread: checkout,
-    lastReply: "The photos are smaller now. The tests are next.",
+    lastReply: {
+      content: "The photos are smaller now. The tests are next.",
+      createdAt: checkout.lastReplyAt ?? 0,
+    },
     runsWith: {
       agent: { id: "claude", name: "Claude Code" },
       model: "Opus",
       permission: "auto_review",
       worktree: "task-12",
+      checkoutPath: "/code/studio.worktrees/task-12",
       branch: "task/12-extract-the-composer",
     },
   },
@@ -132,11 +158,40 @@ export const Started: Story = {
       canvas.getByText("task/12-extract-the-composer"),
     ).toBeVisible();
     await expect(canvas.getByText("Auto-review")).toBeVisible();
+    // What isn't set is the agent's own.
+    await expect(canvas.getByText("Default")).toBeVisible();
+    await expect(canvas.getByText(/^Last reply ·/)).toHaveTextContent(
+      /\d{1,2}:\d{2}/,
+    );
+    await expect(
+      canvas.getByText(/^Speed up the checkout page · last active/),
+    ).toBeVisible();
+    await expect(canvas.getByText("Started")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Start" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
     await expect(args.onStop).toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Open thread" }));
     await expect(args.onOpenThread).toHaveBeenCalledWith("checkout");
+  },
+};
+
+// One that was only ever moved to Done.
+export const DoneWithoutAThread: Story = {
+  args: {
+    task: {
+      ...notStarted,
+      status: "done",
+      completedAt: notStarted.createdAt + 3600,
+    },
+    isSharedCheckout: true,
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("It was finished without a thread."),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Start" })).toBeNull();
+    await expect(canvas.getByText("Finished")).toBeVisible();
+    await expect(canvas.getByText("None — shares the project's")).toBeVisible();
   },
 };
 

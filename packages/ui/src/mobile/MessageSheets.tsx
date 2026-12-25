@@ -14,7 +14,7 @@ import { HelpSheet } from "./HelpSheet";
 import { commandsOf } from "./messageOptions";
 import type { MessageSheet } from "./messageSheets";
 import { NoticeSheet } from "./NoticeSheet";
-import type { Problem } from "./notices";
+import { PROBLEM_TITLE, type Problem } from "./notices";
 import { OptionRows, OptionsSheet } from "./OptionsSheet";
 import { PhoneDivider, PhoneRows } from "./PhoneRows";
 import { type OnSheetChange, SheetForm } from "./PhoneSheet";
@@ -94,8 +94,9 @@ export function MessageSheets({
         <NoticeSheet
           isOpen={sheet === "error"}
           onClose={close}
-          title="That didn't work"
+          title={PROBLEM_TITLE}
           text={problem.text}
+          action={problem.action}
           onDismiss={problem.onDismiss}
         />
       )}

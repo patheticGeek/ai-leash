@@ -28,7 +28,12 @@ export interface GitMethods {
   };
   /** Checks a branch out. With `base` it's a new one, made off that. */
   "git.switch": {
-    params: RemoteCheckout & { branch: string; base?: string };
+    params: RemoteCheckout & {
+      /** In another worktree of the project's than that checkout. */
+      worktreePath?: string;
+      branch: string;
+      base?: string;
+    };
     result: Record<string, never>;
   };
   /** Makes one on a branch, which is new with `base`. */

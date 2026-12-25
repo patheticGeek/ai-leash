@@ -4,6 +4,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import {
+  AtSign,
   Bot,
   Check,
   CircleSlash,
@@ -32,6 +33,8 @@ export interface ThreadActionHandlers {
   onClear?: () => void;
   onCompact?: () => void;
   onDoneChange?: (isDone: boolean) => void;
+  // Not from its own screen: it can't mention itself.
+  onMention?: () => void;
   // A sub-agent's: the thread won't have it go on.
   onForgetLimit?: () => void;
   // A sub-agent, too.
@@ -185,14 +188,30 @@ function rowsFor(
   const isBusy = isRunning(thread);
   const { onRename, onOpenSideThread, onChangeAgent, onClear, onCompact } =
     handlers;
-  const { onDoneChange, onForgetLimit, onDelete } = handlers;
+  const { onDoneChange, onMention, onForgetLimit, onDelete } = handlers;
   const hasLimit =
     kind === "sub-agent" && !isBusy && !!thread.subAgent.limitResetsAt;
   const afterTurn = {
     isDisabled: isBusy,
     description: isBusy ? "Once the agent has finished this turn" : undefined,
   };
+  // In the desktop's order, and before Delete what it has as commands.
   const rows = [
+    listed &&
+      !isBoard &&
+      onDoneChange && {
+        id: "done",
+        label: isDone ? "Mark as not done" : "Mark as done",
+        icon: isDone ? Undo2 : Check,
+        run: () => onDoneChange(!isDone),
+      },
+    listed &&
+      onMention && {
+        id: "mention",
+        label: "Mention in thread",
+        icon: AtSign,
+        run: onMention,
+      },
     !isBoard &&
       !isSubAgent &&
       onRename && {
@@ -230,14 +249,6 @@ function rowsFor(
         icon: Eraser,
         run: () => open("clear"),
         ...afterTurn,
-      },
-    listed &&
-      !isBoard &&
-      onDoneChange && {
-        id: "done",
-        label: isDone ? "Mark as not done" : "Mark as done",
-        icon: isDone ? Undo2 : Check,
-        run: () => onDoneChange(!isDone),
       },
     hasLimit &&
       onForgetLimit && {

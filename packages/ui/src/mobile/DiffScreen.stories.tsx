@@ -96,7 +96,7 @@ export const Files: Story = {
     await expect(within(row).getByLabelText("1 comment")).toBeVisible();
     await userEvent.click(row);
     await expect(row).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.getByText("You · lines 10–11")).toBeVisible();
+    await expect(canvas.getByText("Comment on lines 10–11")).toBeVisible();
     await expect(canvas.getByText("docs/sign-in.md")).toBeVisible();
     await userEvent.click(fileRow(canvas, /logo\.png/));
     await expect(canvas.getByText("Binary file, not shown.")).toBeVisible();
@@ -122,12 +122,12 @@ export const Commenting: Story = {
     // Between the parts there's nothing to comment on.
     await expect(canvas.getByText("Lines 9 to 14")).toBeVisible();
     await userEvent.click(numberOf(canvasElement, 2));
-    await sheetOf("Removed line 10");
+    await sheetOf("Comment on removed line 10");
     // The lines are still there to tap: it's about others then.
     await userEvent.click(numberOf(canvasElement, 4));
-    const sheet = await sheetOf("Line 11");
+    const sheet = await sheetOf("Comment on line 11");
     await userEvent.type(sheet.getByRole("textbox"), "Why?");
-    await userEvent.click(sheet.getByRole("button", { name: "Add comment" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Comment" }));
     await expect(args.onAdd).toHaveBeenCalledWith(
       PATH,
       expect.objectContaining({ startLine: 11, endLine: 11 }),
@@ -142,11 +142,11 @@ export const MoreLines: Story = {
   ...Commenting,
   play: async ({ canvasElement, userEvent }) => {
     await userEvent.click(numberOf(canvasElement, 4));
-    const sheet = await sheetOf("Line 11");
+    const sheet = await sheetOf("Comment on line 11");
     await userEvent.click(sheet.getByRole("button", { name: "Line below" }));
-    await sheetOf("Lines 11–12");
+    await sheetOf("Comment on lines 11–12");
     await userEvent.click(sheet.getByRole("button", { name: "Line above" }));
-    await sheetOf("Lines 10–12");
+    await sheetOf("Comment on lines 10–12");
   },
 };
 
@@ -195,7 +195,7 @@ export const CommentingOnSeveral: Story = {
     } finally {
       document.elementFromPoint = elementFromPoint;
     }
-    await sheetOf("Lines 10–12");
+    await sheetOf("Comment on lines 10–12");
   },
 };
 
@@ -209,9 +209,9 @@ export const NotSaved: Story = {
   },
   play: async ({ canvasElement, userEvent }) => {
     await userEvent.click(numberOf(canvasElement, 4));
-    const sheet = await sheetOf("Line 11");
+    const sheet = await sheetOf("Comment on line 11");
     await userEvent.type(sheet.getByRole("textbox"), "Why?");
-    await userEvent.click(sheet.getByRole("button", { name: "Add comment" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Comment" }));
     await expect(await sheet.findByText("Not connected")).toBeVisible();
     await expect(sheet.getByRole("textbox")).toHaveValue("Why?");
   },
@@ -235,7 +235,9 @@ export const Sending: Story = {
 };
 
 export const Comparing: Story = {
+  args: { diff: { ...diff, base: "main" } },
   play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText(/^vs main · 3 files/)).toBeVisible();
     await userEvent.click(rowOf(canvas, "Compare: Uncommitted changes"));
     const sheet = await sheetOf("Compare");
     const [now, other] = sheet.getAllByRole("option");
@@ -256,7 +258,7 @@ export const ReadOnly: Story = {
     await expect(
       canvas.getByRole("button", { name: /^This phone can only read/ }),
     ).toBeVisible();
-    await expect(canvas.getByText("You · lines 10–11")).toBeVisible();
+    await expect(canvas.getByText("Comment on lines 10–11")).toBeVisible();
     await expect(
       canvas.queryByRole("button", { name: "Comment actions" }),
     ).toBeNull();

@@ -26,7 +26,8 @@
       "files",
       "git",
       "preferences",
-      "drafts"
+      "drafts",
+      "plan_feedback"
     ],
     "host": {
       "id": "h1",
@@ -44,7 +45,9 @@
       {
         "id": "p1",
         "name": "studio",
-        "lastOpenedAt": 1700000000
+        "lastOpenedAt": 1700000000,
+        "iconPath": "public/favicon.svg",
+        "threadCount": 6
       }
     ],
     "threads": [
@@ -53,6 +56,7 @@
         "title": "Fix the build",
         "projectId": "p1",
         "projectName": "studio",
+        "branch": "fix-the-build",
         "taskNumber": 12,
         "state": "running",
         "runningSince": 1700000000,
@@ -106,7 +110,9 @@
       {
         "id": "p1",
         "name": "studio",
-        "lastOpenedAt": 1700000000
+        "lastOpenedAt": 1700000000,
+        "iconPath": "public/favicon.svg",
+        "threadCount": 6
       },
       {
         "id": "p2",
@@ -535,6 +541,20 @@
         {
           "id": "x2",
           "updatedAt": 1700000000
+        }
+      ],
+      "terminals": [
+        {
+          "id": "ab12",
+          "threadId": "s1",
+          "name": "Dev server",
+          "startedAt": 1700000000
+        },
+        {
+          "id": "cd34",
+          "threadId": "t1",
+          "name": "pnpm test --watch",
+          "startedAt": 1700000010
         }
       ]
     }
@@ -1061,6 +1081,11 @@
   },
   {
     "type": "response",
+    "id": "a8",
+    "result": {}
+  },
+  {
+    "type": "response",
     "id": "u1",
     "result": {
       "agents": [
@@ -1255,6 +1280,7 @@
         "effort": "High",
         "permission": "auto_review",
         "worktree": "task-12-fix-the-login-redirect-loop",
+        "checkoutPath": "/code/studio.worktrees/task-12-fix-the-login-redirect-loop",
         "branch": "task/12-fix-the-login-redirect-loop"
       }
     }
@@ -1461,6 +1487,11 @@
   {
     "type": "response",
     "id": "b23",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b24",
     "result": {}
   },
   {
@@ -1900,6 +1931,11 @@
   {
     "type": "response",
     "id": "g7",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g14",
     "result": {}
   },
   {

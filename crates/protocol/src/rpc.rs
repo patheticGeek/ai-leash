@@ -121,6 +121,9 @@ pub mod method {
     /// `ThreadActionParams`, the sub-agent's own, to `ThreadActionDone`. Not
     /// while it runs.
     pub const THREAD_ACTIONS_DELETE_SUB_AGENT: &str = "thread_actions.delete_sub_agent";
+    /// `StopTerminalParams` to `ThreadActionDone`. Its agent is told that it was
+    /// the user. Nothing happens to one that has ended.
+    pub const THREAD_ACTIONS_STOP_TERMINAL: &str = "thread_actions.stop_terminal";
 
     // And of these in `usage_limits.rs`. The first takes only Read. The next
     // three are about the limit a thread waits on, which a sub-agent leaves to
@@ -174,6 +177,9 @@ pub mod method {
     pub const BOARD_UPDATE_EPIC: &str = "board.update_epic";
     /// `BoardEpicParams` to `BoardDone`. Its tasks stay, without one.
     pub const BOARD_DELETE_EPIC: &str = "board.delete_epic";
+    /// `BoardProjectParams` to `BoardDone`. Takes the project out of the app,
+    /// with its board and its threads. Its folder stays.
+    pub const BOARD_REMOVE_PROJECT: &str = "board.remove_project";
 
     // And of these in `review.rs`. The first three take only Read.
 
@@ -344,7 +350,8 @@ pub struct ThreadsRelatedParams {
     pub thread_id: String,
 }
 
-/// The threads that belong to one, and aren't in the list themselves.
+/// The threads that belong to one, and aren't in the list themselves, and the
+/// background terminals that run under it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadsRelatedResult {
@@ -353,6 +360,10 @@ pub struct ThreadsRelatedResult {
     pub sub_agents: Vec<SubAgent>,
     #[serde(default)]
     pub side_threads: Vec<SideThread>,
+    /// Those of its sub-agents too, the first started first. As many as
+    /// `RemoteThread::running_terminals`: when that changes, so did these.
+    #[serde(default)]
+    pub terminals: Vec<RunningTerminal>,
 }
 
 /// A page of the threads that are done, those that run too. What the phone has
@@ -427,6 +438,20 @@ pub enum SubAgentState {
     Failed,
     #[serde(other)]
     Unknown,
+}
+
+/// A command an agent keeps running in the background.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningTerminal {
+    pub id: String,
+    /// Who started it: the thread, or one of its sub-agents.
+    pub thread_id: String,
+    /// What its agent called it, or else the command. A very long one is cut
+    /// short.
+    pub name: String,
+    /// Epoch seconds.
+    pub started_at: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -12,6 +12,8 @@ import {
   type NewTaskSheet,
   type NewThreadSheet,
   type OnSheetChange,
+  PROJECT_ACTION_SHEETS,
+  type ProjectActionSheet,
   TASK_SHEETS,
   type TaskSheet,
   THREAD_ACTION_SHEETS,
@@ -57,6 +59,12 @@ export interface ThreadScreenRef {
 export interface ThreadMenuRef {
   menuOf: string;
   sheet: ThreadActionSheet;
+}
+
+/** The list, with the menu of one of its projects. */
+export interface ProjectMenuRef {
+  menuOfProject: string;
+  sheet: ProjectActionSheet;
 }
 
 /** That of a thread that isn't there yet (`newThreadSettings`). */
@@ -128,6 +136,7 @@ type Screen =
   | (typeof SCREENS)[number]
   | ThreadScreenRef
   | ThreadMenuRef
+  | ProjectMenuRef
   | NewThreadScreenRef
   | BoardScreenRef
   | TaskScreenRef
@@ -170,6 +179,12 @@ function parse(hash: string): Screen {
     const menuOf = params.get("id");
     const sheet = params.get("sheet");
     return menuOf && isActionSheet(sheet) ? { menuOf, sheet } : null;
+  }
+  if (name === "project-menu") {
+    const params = new URLSearchParams(query);
+    const menuOfProject = params.get("project");
+    const sheet = named(PROJECT_ACTION_SHEETS, params.get("sheet"));
+    return menuOfProject && sheet ? { menuOfProject, sheet } : null;
   }
   if (name === "new-thread") {
     const asked = new URLSearchParams(query).get("sheet");
@@ -271,6 +286,10 @@ function write(screen: NonNullable<Screen>): string {
     const { menuOf: id, sheet } = screen;
     return `#menu?${new URLSearchParams({ id, sheet })}`;
   }
+  if ("menuOfProject" in screen) {
+    const { menuOfProject: project, sheet } = screen;
+    return `#project-menu?${new URLSearchParams({ project, sheet })}`;
+  }
   if ("diffOf" in screen) {
     const { diffOf, path, sheet } = screen;
     const params = new URLSearchParams({
@@ -354,6 +373,7 @@ export function openScreen(
     | "limits"
     | ThreadScreenRef
     | ThreadMenuRef
+    | ProjectMenuRef
     | NewThreadScreenRef
     | BoardScreenRef
     | TaskScreenRef
@@ -375,6 +395,8 @@ export function replaceScreen(
     | "connect"
     | ThreadScreenRef
     | ThreadMenuRef
+    | ProjectMenuRef
+    | NewThreadScreenRef
     | BoardScreenRef
     | TaskScreenRef
     | NewTaskScreenRef

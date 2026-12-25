@@ -25,6 +25,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   newThreadSettings (what's picked for it, beside its draft),
                   useThreadActions (renaming, finishing, deleting: from the
                   list and from a thread),
+                  useMentionThread (a thread in the message written last),
+                  useProjectActions (removing one), useProjectIcons,
                   useUsageLimit (resuming after one, or not), useQuotas (how
                   much of their limits the agents have used),
                   useBoardView (how each board was left),

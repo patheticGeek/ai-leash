@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { ShieldAlert } from "lucide-react";
 import { useContext, useState } from "react";
 import { CodeBlock } from "../primitives";
+import PlanApproval from "./PlanApproval";
 import PromptCard, { PromptButton } from "./PromptCard";
 import { TouchPromptsContext } from "./promptContext";
 import {
@@ -19,7 +20,10 @@ export interface PermissionPromptProps {
   // oldest first. Nothing renders without one.
   requests: PermissionRequestPayload[];
   // `requestId`: the request on screen, which the user may have stepped to.
-  onRespond: (approved: boolean, requestId: string) => void;
+  // `feedback`: what to change, with a plan that's turned down.
+  onRespond: (approved: boolean, requestId: string, feedback?: string) => void;
+  // On the phone, which has its plans here: the computer takes the feedback.
+  canRejectWithFeedback?: boolean;
   // The last one was answered, so the composer is about to be back: where
   // the app puts the focus.
   onAnswered?: () => void;
@@ -30,8 +34,8 @@ const KIND_HEADING: Record<PermissionRequestPayload["kind"], string> = {
   shell: "Wants to run a command",
   edit: "Wants to edit a file",
   acp: "Wants to use a tool",
-  // Shown here only where no plan view answers it (a side thread, a
-  // sub-agent).
+  // On the desktop, shown here only where no plan view answers it (a side
+  // thread, a sub-agent); the phone has `PlanApproval` for any.
   plan: "Wants to start on a plan",
 };
 
@@ -68,6 +72,7 @@ export default function PermissionPrompt({
 function PermissionQueue({
   queue,
   onRespond,
+  canRejectWithFeedback = false,
   onAnswered,
 }: Omit<PermissionPromptProps, "requests"> & {
   queue: PermissionRequestPayload[];
@@ -85,8 +90,8 @@ function PermissionQueue({
     ? { text: shown.detail, hiddenLines: 0 }
     : truncateLines(shown.detail, COLLAPSED_LINES);
 
-  function respond(approved: boolean) {
-    onRespond(approved, shown.id);
+  function respond(approved: boolean, feedback?: string) {
+    onRespond(approved, shown.id, ...(feedback ? [feedback] : []));
     if (queue.length <= 1) onAnswered?.();
   }
 
@@ -121,6 +126,29 @@ function PermissionQueue({
   );
   // The phone has the safe one away from the thumb.
   const isTouch = useContext(TouchPromptsContext);
+  const from = isSubAgent ? "from a sub-agent" : undefined;
+  const place = {
+    index,
+    count: queue.length,
+    onStep: (delta: 1 | -1) =>
+      setSelectedId(
+        queue[stepPromptIndex(index, queue.length, delta)]?.id ?? null,
+      ),
+  };
+
+  if (isTouch && shown.kind === "plan") {
+    return (
+      <PlanApproval
+        key={shown.id}
+        requestId={shown.id}
+        plan={shown.detail}
+        detail={from}
+        queue={place}
+        canGiveFeedback={canRejectWithFeedback}
+        onAnswer={respond}
+      />
+    );
+  }
 
   return (
     <PromptCard
@@ -129,16 +157,9 @@ function PermissionQueue({
       label="Permission request"
       // A phone can hear of a kind that its app is too old for.
       heading={KIND_HEADING[shown.kind] ?? "Wants permission"}
-      detail={isSubAgent ? "from a sub-agent" : undefined}
+      detail={from}
       announcement={`${who} needs approval: ${shown.title}. Enter allows once, Escape denies.`}
-      queue={{
-        index,
-        count: queue.length,
-        onStep: (delta) =>
-          setSelectedId(
-            queue[stepPromptIndex(index, queue.length, delta)]?.id ?? null,
-          ),
-      }}
+      queue={place}
       optionCount={OPTIONS.length}
       onKeyAction={(action) => {
         if (action.type === "primary") respond(true);

@@ -38,11 +38,26 @@ export const InAWorktree: Story = {
 };
 
 export const MainCheckout: Story = {
-  args: { worksIn: { ...worksIn, name: "Main checkout", branch: "main" } },
+  args: { worksIn: { ...worksIn, name: "primary", branch: "main" } },
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole("button")).toHaveLength(2);
-    await expect(canvas.getByText("Main checkout")).toBeVisible();
+    await expect(canvas.getByText("primary")).toBeVisible();
     await expect(canvas.getByText("main")).toBeVisible();
+  },
+};
+
+// A new worktree in one tap, as on the desktop, where the worktree can be changed.
+// With no branch checked out the line says so.
+export const QuickNewWorktree: Story = {
+  args: {
+    worksIn: { ...worksIn, name: "old", branch: null, onQuickNew: fn() },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Branch: detached" }),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "New worktree" }));
+    await expect(args.worksIn?.onQuickNew).toHaveBeenCalled();
   },
 };
 

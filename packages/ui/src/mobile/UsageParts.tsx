@@ -1,5 +1,5 @@
-import { formatTokenCount } from "@ai-leash/core/text";
-import type { QuotaMeterView } from "@ai-leash/core/types";
+import { formatDateTime, formatTokenCount } from "@ai-leash/core/text";
+import type { QuotaMeterView, QuotaPoolView } from "@ai-leash/core/types";
 import {
   formatMeterFigure,
   formatResetShort,
@@ -12,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import type { ContextUsageProps } from "../composer/ContextUsage";
+import { poolNote } from "../panels/poolNote";
 import MeterBar, { type MeterBarVariant } from "../primitives/MeterBar";
 import { useHostClock } from "../thread/useHostClock";
 import {
@@ -20,7 +21,7 @@ import {
   shownQuotas,
   type Usage,
 } from "./contextUsage";
-import { PhoneSection } from "./PhoneRows";
+import { PhoneNote, PhoneSection } from "./PhoneRows";
 
 const styles = stylex.create({
   meter: {
@@ -66,19 +67,40 @@ export function UsageParts(props: Usage) {
           key={quota.agentId}
           title={agentId ? "Limits" : `${quota.agentLabel} limits`}
         >
-          {quota.pools.flatMap((pool) =>
-            pool.meters.map((meter) => (
-              <Meter
-                key={`${pool.poolId} ${meter.meterId}`}
-                name={nameOf(meter, pool.label, pool.meters.length)}
-                figure={formatMeterFigure(meter) ?? ""}
-                percent={meterPercent(meter)}
-                tone={meterTone(meter)}
-                note={capitalized(formatResetShort(meter, now))}
-              />
-            )),
-          )}
+          {quota.pools.map((pool) => (
+            <Pool key={pool.poolId} pool={pool} now={now} />
+          ))}
+          <PhoneNote>As of {formatDateTime(quota.receivedAt)}</PhoneNote>
         </PhoneSection>
+      ))}
+    </>
+  );
+}
+
+// Its meters, each with when it resets. What else there is to say of the pool is
+// on its only meter, or over them all.
+function Pool({ pool, now }: { pool: QuotaPoolView; now: number }) {
+  const { label, poolId, meters } = pool;
+  const about = poolNote(pool);
+  const isOne = meters.length === 1;
+  return (
+    <>
+      {about && !isOne && (
+        <PhoneNote>{`${label ?? poolId}: ${about}`}</PhoneNote>
+      )}
+      {meters.map((meter) => (
+        <Meter
+          key={meter.meterId}
+          name={nameOf(meter, label, meters.length)}
+          figure={formatMeterFigure(meter) ?? ""}
+          percent={meterPercent(meter)}
+          tone={meterTone(meter)}
+          note={
+            [isOne && about, capitalized(formatResetShort(meter, now))]
+              .filter(Boolean)
+              .join(" · ") || null
+          }
+        />
       ))}
     </>
   );

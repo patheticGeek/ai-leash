@@ -101,6 +101,10 @@ export interface ProjectSlice {
   // nav panel project group's ⋯ / right-click menu (@ai-leash/ui's
   // `ProjectRow`), behind `RemoveProjectDialog`.
   removeProject: (root: string) => Promise<void>;
+  // What the window itself does once a project is gone, whoever removed it:
+  // the second half of `removeProject`, and all there is to do after a phone
+  // did (`project://removed`).
+  forgetRemovedProject: (root: string) => void;
   // `lines`: also scroll to and select those lines (1-based, inclusive) —
   // an inline `@path:12-18` badge's click. `FileEditorTab` picks it up from
   // `revealLines` and clears it.
@@ -189,6 +193,10 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     const toDelete = getThreads().filter((c) => c.projectRoot === root);
     await Promise.all(toDelete.map((c) => get().deleteThread(c.id)));
     await api.removeProject(root);
+    get().forgetRemovedProject(root);
+  },
+
+  forgetRemovedProject: (root) => {
     // An unsent new thread of the project goes too, with its tabs.
     if (get().projectRoot === root) {
       endTabs([...get().panelTabs, ...get().threadTabs]);

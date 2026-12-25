@@ -103,7 +103,10 @@ export function useNewThread({
     [api, projectId],
   );
   const about = projectId ?? "";
-  const { answer: checkouts } = useAnswer(about, canAsk ? askCheckouts : null);
+  const { answer: checkouts, reload: reloadCheckouts } = useAnswer(
+    about,
+    canAsk ? askCheckouts : null,
+  );
   const checkout = checkoutIn(settings.checkout, checkouts);
   const worktreePath = checkout.kind === "worktree" ? checkout.path : null;
   const startsWith = useStartsWith(api, projectId, worktreePath, canAsk);
@@ -276,6 +279,20 @@ export function useNewThread({
     checkout,
     onCheckoutChange: (next: CheckoutPick) =>
       changeNewThread(computerId, { checkout: next }),
+    /** Where the thread is to work. */
+    switchBranch: (branch: string, base: string | null) =>
+      api.git
+        .switchBranch(
+          {
+            threadId: null,
+            projectRoot: projectId,
+            checkoutPath: worktreePath,
+          },
+          branch,
+          base,
+        )
+        // Whatever came of it, what's there now is what the computer says.
+        .finally(reloadCheckouts),
     suggestBranch: () => randomBranchName(checkouts?.branches ?? []),
     startsWith,
     addToMessage: (text: string) => setText(addPrefill(draft.text, text)),

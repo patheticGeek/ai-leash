@@ -1,13 +1,15 @@
 import type {
   RemoteSideThread,
   RemoteSubAgent,
+  RemoteTerminal,
   RemoteThread,
 } from "@ai-leash/core/remote";
 import { taskLabel, threadLabel, threadTitle } from "@ai-leash/core/text";
 import {
-  type RunningCounts,
+  groupRunning,
+  type RunningCommand,
+  type RunningItems,
   rateLimitText,
-  runningSummary,
 } from "@ai-leash/core/workspace";
 import type { StaticThread } from "../thread/threadSurface";
 import type { ThreadStatus } from "./threadRows";
@@ -23,6 +25,13 @@ const SUB_AGENT_STATE = {
   running: { status: "running", label: "Running" },
   finished: { status: "finished", label: "Finished" },
   failed: { status: "failed", label: "Failed" },
+} as const;
+
+/** As the desktop has it. */
+export const SUB_AGENT_JOB = {
+  running: "running",
+  finished: "done",
+  failed: "error",
 } as const;
 
 /** How a sub-agent is doing, in words and as a thread's icon. `now`: epoch ms. */
@@ -45,25 +54,33 @@ export const subAgentModel = ({
 }: RemoteSubAgent): string | undefined =>
   model && effort ? `${model} (${effort})` : model || undefined;
 
-/** What there is to say of a thread's sub-agents (`runningSummary`). */
-export function subAgentCounts(
-  subAgents: readonly RemoteSubAgent[],
-  now: number,
-): RunningCounts {
-  const ended = subAgents.filter((s) => s.state !== "running");
-  const limits = ended.flatMap((s) => s.limitResetsAt ?? []);
-  const limitReset = limits.filter((at) => at * 1000 <= now).length;
-  return {
-    subAgents: subAgents.length - ended.length,
-    limited: limits.length - limitReset,
-    limitReset,
-    commands: 0,
-  };
-}
+export type RunningUnder = RunningItems<RemoteTerminal & RunningCommand>;
 
-/** Those that stopped at a usage limit: they wait for the user. */
-export const limitedSummary = (counts: RunningCounts) =>
-  runningSummary({ ...counts, subAgents: 0, commands: 0 });
+/** What runs under a thread, grouped as over the desktop's message box. `now`:
+ * epoch ms. */
+export const runningUnder = (
+  subAgents: readonly RemoteSubAgent[],
+  terminals: readonly RemoteTerminal[],
+  now: number,
+): RunningUnder =>
+  groupRunning(
+    // What isn't one of its sub-agents' is its own.
+    null,
+    subAgents.map(
+      ({ id, description, state, model, startedAt, limitResetsAt }) => ({
+        subThreadId: id,
+        ownerThreadId: "",
+        description,
+        status: SUB_AGENT_JOB[state],
+        model: model ?? "",
+        startedAt: startedAt * 1000,
+        rateLimitResetAt: limitResetsAt && limitResetsAt * 1000,
+      }),
+    ),
+    // It's only told of those that run.
+    terminals.map((terminal) => ({ ...terminal, status: "running" })),
+    now,
+  );
 
 /** What it's called. */
 export function openThreadTitle(open: OpenThread | null): string {

@@ -22,6 +22,7 @@ const meta = {
     },
     onChange: fn(),
     epics: EPICS,
+    isSharedCheckout: false,
     picks,
     isCreating: false,
     error: null,
@@ -65,6 +66,20 @@ export const Empty: Story = {
     await expect(create).toHaveAttribute("aria-disabled", "true");
     const title = canvas.getByRole("textbox", { name: "Title" });
     await expect(title).toHaveFocus();
+    await expect(title).toHaveAttribute("placeholder", "Task title");
+    await expect(
+      canvas.getByPlaceholderText(
+        /This becomes the first message in the task's thread\.$/,
+      ),
+    ).toBeVisible();
+    // In the desktop dialog's order.
+    await expect(
+      canvas.getAllByRole("heading").map((h) => h.textContent),
+    ).toEqual(["Description", "Task thread", "Checkout"]);
+    await expect(
+      canvas.getByText(/^Unset values use Settings > Threads/),
+    ).toBeVisible();
+    await expect(canvas.getAllByText("Created on start")).toHaveLength(2);
     await userEvent.type(title, "Add a passkey");
     await userEvent.click(
       canvas.getByRole("switch", { name: "Start it right away" }),
@@ -86,6 +101,15 @@ export const PickingFields: Story = {
     );
     await expect(args.onChange).toHaveBeenCalledWith({ epicId: "e2" });
     await expect(rowOf(canvas, "Epic: Keyboard everywhere")).toBeVisible();
+  },
+};
+
+// Without git its tasks have no worktrees of their own.
+export const WithoutGit: Story = {
+  args: { isSharedCheckout: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("None — shares the project's")).toBeVisible();
+    await expect(canvas.queryByText("Branch")).toBeNull();
   },
 };
 

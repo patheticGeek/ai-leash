@@ -230,6 +230,7 @@ export const host: HostApi = {
       await api.openSideThread(threadId, sideThreadId);
     },
     deleteSubAgent: (subAgentId) => api.deleteSubAgent(subAgentId),
+    stopTerminal: (terminalId) => api.stopBgTerminal(terminalId),
   },
   usage: {
     listQuotas: () => api.getQuotaSnapshots(),
@@ -271,6 +272,15 @@ export const host: HostApi = {
       await api.updateEpic(epicId, patch);
     },
     deleteEpic: (epicId) => api.deleteEpic(epicId),
+    // The window removes one with `projectSlice.removeProject`, which forgets
+    // what it had open of it too.
+    removeProject: async (projectRoot) => {
+      const own = (await api.listThreads()).filter(
+        (t) => t.projectRoot === projectRoot,
+      );
+      await Promise.all(own.map((t) => api.deleteThread(t.id)));
+      await api.removeProject(projectRoot);
+    },
     // One event for every project's board.
     subscribe: (projectRoot, onChange) =>
       subscription([

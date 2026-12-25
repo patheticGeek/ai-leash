@@ -335,6 +335,7 @@ export function createFakeHost(
       delete: remove,
       openSideThread: async () => {},
       deleteSubAgent: remove,
+      stopTerminal: async () => {},
     },
     usage: {
       listQuotas: async () => all.quotas,
@@ -433,6 +434,11 @@ export function createFakeHost(
         ),
       deleteEpic: async (id) =>
         changeEpics(id, (epics) => epics.filter((e) => e.id !== id)),
+      removeProject: async (root) => {
+        delete all.boards[root];
+        all.projects = all.projects.filter((p) => p.rootPath !== root);
+        all.threads = all.threads.filter((t) => t.projectRoot !== root);
+      },
       subscribe: (root, onChange, onMissed) => {
         const set = boardListeners.get(root) ?? new Set();
         const listener = { onChange, onMissed };

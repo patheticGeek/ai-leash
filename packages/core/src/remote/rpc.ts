@@ -94,10 +94,17 @@ export interface RemoteMethods
     params: { threadId: string };
     result: { usage?: RemoteContextUsage; rateLimit?: RemoteRateLimit };
   };
-  /** The threads that belong to one, and aren't in the list themselves. */
+  /** The threads that belong to one, and aren't in the list themselves, and the
+   * background terminals that run under it. */
   "threads.related": {
     params: { threadId: string };
-    result: { subAgents: RemoteSubAgent[]; sideThreads: RemoteSideThread[] };
+    result: {
+      subAgents: RemoteSubAgent[];
+      sideThreads: RemoteSideThread[];
+      /** Its sub-agents' too, the first started first. As many as its
+       * `runningTerminals`: when that changes, so did these. */
+      terminals: RemoteTerminal[];
+    };
   };
   /** A page of the threads that are done, those that run too: from the latest,
    * or below an earlier page. What came is out of date once
@@ -139,6 +146,17 @@ export interface RemoteSubAgent {
   /** It stopped at a usage limit that isn't dealt with, which resets then.
    * Epoch seconds. */
   limitResetsAt?: number;
+}
+
+/** A command an agent keeps running in the background. */
+export interface RemoteTerminal {
+  id: string;
+  /** Who started it: the thread, or one of its sub-agents. */
+  threadId: string;
+  /** What its agent called it, or else the command. */
+  name: string;
+  /** Epoch seconds. */
+  startedAt: number;
 }
 
 export interface RemoteSideThread {
@@ -232,12 +250,17 @@ const RESULTS: {
   // What's in one is read where it's shown (`readTranscript`).
   "threads.history": (result) => ({ ...result, items: [...result.items] }),
   "threads.status": asItIs,
-  "threads.related": ({ subAgents = [], sideThreads = [] }) => ({
+  "threads.related": ({
+    subAgents = [],
+    sideThreads = [],
+    terminals = [],
+  }) => ({
     subAgents: subAgents.map((agent) => ({
       ...agent,
       state: SUB_AGENT_STATES.includes(agent.state) ? agent.state : "finished",
     })),
     sideThreads,
+    terminals,
   }),
   "threads.done": (result) => ({
     ...result,
@@ -282,6 +305,7 @@ const RESULTS: {
   "thread_actions.delete": asItIs,
   "thread_actions.open_side_thread": asItIs,
   "thread_actions.delete_sub_agent": asItIs,
+  "thread_actions.stop_terminal": asItIs,
   "usage.quota": readAgentQuotas,
   "usage.resume_at_reset": asItIs,
   "usage.resume_now": asItIs,
@@ -301,6 +325,7 @@ const RESULTS: {
   "board.create_epic": asItIs,
   "board.update_epic": asItIs,
   "board.delete_epic": asItIs,
+  "board.remove_project": asItIs,
   "review.files": readReviewFiles,
   "review.file": readReviewFile,
   "review.comments": readReviewComments,

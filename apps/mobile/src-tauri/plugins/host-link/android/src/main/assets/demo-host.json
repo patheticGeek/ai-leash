@@ -4,7 +4,7 @@
       "type": "welcome",
       "protocol": 1,
       "minProtocol": 1,
-      "features": ["projects", "thread_counts", "send_to_phones", "threads", "access", "compose", "new_thread", "thread_actions", "usage", "board", "review", "files", "git", "preferences", "drafts"],
+      "features": ["projects", "thread_counts", "send_to_phones", "threads", "access", "compose", "new_thread", "thread_actions", "usage", "board", "review", "files", "git", "preferences", "drafts", "plan_feedback"],
       "access": { "level": "read_write" },
       "host": {
         "id": "demo",
@@ -18,7 +18,8 @@
         {
           "id": "demo-studio",
           "name": "studio",
-          "lastOpenedAt": -60
+          "lastOpenedAt": -60,
+          "iconPath": "public/favicon.svg"
         },
         {
           "id": "demo-blog",

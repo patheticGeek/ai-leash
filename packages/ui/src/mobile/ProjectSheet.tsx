@@ -1,8 +1,12 @@
 import type { NewThreadProject } from "@ai-leash/core/remote";
-import { PhoneNote, RadioRows } from "./PhoneRows";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Check, Folder, MessageSquare } from "lucide-react";
+import { PhoneDivider, PhoneNote, PhoneRows, PhoneSection } from "./PhoneRows";
 import { PhoneSheet } from "./PhoneSheet";
 
 const NO_PROJECT = "\0no-project";
+
+const Picked = () => <Icon icon={Check} size="lg" color="primary" />;
 
 export interface ProjectSheetProps {
   isOpen: boolean;
@@ -35,24 +39,40 @@ export function ProjectSheet({
       onClose={() => onOpenChange(false)}
       title="Project"
     >
-      <RadioRows
+      {/* As the desktop's picker: "No project" first, then the latest. */}
+      <PhoneRows
         label="Project"
-        // As the desktop's picker: "No project" first, then the latest.
         rows={[
           {
-            value: NO_PROJECT,
-            name: "No project",
+            id: NO_PROJECT,
+            label: "No project",
             description: "A thread in your home folder",
+            icon: MessageSquare,
+            endContent: projectId === null && <Picked />,
           },
-          ...latestFirst.map(({ id, name, path }) => ({
-            value: id,
-            name,
-            description: path,
-          })),
         ]}
-        value={projectId ?? NO_PROJECT}
-        onChange={(id) => pick(id === NO_PROJECT ? null : id)}
+        selectedId={projectId === null ? NO_PROJECT : null}
+        onActivate={() => pick(null)}
       />
+      {latestFirst.length > 0 && (
+        <>
+          <PhoneDivider />
+          <PhoneSection title="Recent projects">
+            <PhoneRows
+              label="Recent projects"
+              rows={latestFirst.map(({ id, name, path }) => ({
+                id,
+                label: name,
+                description: path,
+                icon: Folder,
+                endContent: id === projectId && <Picked />,
+              }))}
+              selectedId={projectId}
+              onActivate={pick}
+            />
+          </PhoneSection>
+        </>
+      )}
       <PhoneNote>Projects are added on your computer.</PhoneNote>
     </PhoneSheet>
   );

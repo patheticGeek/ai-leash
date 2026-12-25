@@ -7,9 +7,11 @@ import {
   ThreadScreen,
   type ThreadSheet,
 } from "@ai-leash/ui/mobile";
+import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useEffect, useState } from "react";
-import { whyNot, whyTooOld } from "./access";
+import { takesPlanFeedback, whyNot, whyTooOld } from "./access";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
+import { messageOf } from "./errors";
 import { FileLinks } from "./FileLinks";
 import type { RelatedThreads, ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -26,7 +28,7 @@ import {
   type ThreadScreenRef,
   useSheet,
 } from "./useScreen";
-import { useThreadActions } from "./useThreadActions";
+import { useQuoteInSideThread, useThreadActions } from "./useThreadActions";
 import { useThreadRow } from "./useThreadRow";
 import { useUsageLimit } from "./useUsageLimit";
 import { useWriting } from "./useWriting";
@@ -69,9 +71,9 @@ export function Thread({
   const parent = threads.find((t) => t.id === parentId);
   const answer = useSendAnswer(link, current);
 
-  // What the threads that belong to it are can only have changed with one of
+  // What belongs to it and runs under it can only have changed with one of
   // these.
-  const [forgotten, setForgotten] = useState(0);
+  const [changed, setChanged] = useState(0);
   // The thread whose "Earlier history not shared" was dismissed: as on the
   // desktop, until it's opened again.
   const [historyDismissedIn, setHistoryDismissedIn] = useState<string | null>(
@@ -82,8 +84,13 @@ export function Thread({
     current.phase,
     turn && "time" in turn ? turn.time : null,
     stream.turnEndedAt,
-    forgotten,
-    [thread, parent].map((t) => [t?.state, t?.runningSubAgents]),
+    changed,
+    // A side thread is in the list while it runs.
+    [thread ?? threads.find((t) => t.id === threadId), parent].map((t) => [
+      t?.state,
+      t?.runningSubAgents,
+      t?.runningTerminals,
+    ]),
   ]);
   const own = useRelatedThreads(host, threadId, version);
   const siblings = useRelatedThreads(host, parentId, version);
@@ -143,8 +150,23 @@ export function Thread({
     thread: open,
     sheet,
     canCompact: writing?.options?.canCompact === true,
-    onLimitForgotten: () => setForgotten((n) => n + 1),
+    onLimitForgotten: () => setChanged((n) => n + 1),
   });
+  const quoteInSideThread = useQuoteInSideThread(host, current, threadId);
+  const showToast = useToast();
+  /** Something done to what runs under it, unless this phone may not. */
+  const onRunning = (
+    feature: string,
+    work: (id: string) => Promise<unknown>,
+  ) =>
+    current.features && !whyNot(current, feature, "")
+      ? (id: string) => {
+          work(id).then(
+            () => setChanged((n) => n + 1),
+            (e) => showToast({ type: "error", body: messageOf(e) }),
+          );
+        }
+      : undefined;
   const { limitActions, cannotResume } = useUsageLimit(host, current, threadId);
   const quotas = useQuotas(
     host,
@@ -185,7 +207,9 @@ export function Thread({
           error: stream.olderError,
           onLoad: stream.loadOlder,
         }}
+        plans={stream.plans}
         error={stream.error}
+        onDismissError={() => host.streams.setError(threadId, null)}
         sessionLost={stream.acpRestoreFailed}
         isHistoryHidden={
           stream.acpHistoryTruncated && historyDismissedIn !== threadId
@@ -210,10 +234,23 @@ export function Thread({
         threads={threads}
         subAgents={own?.subAgents ?? []}
         sideThreads={own?.sideThreads ?? []}
-        prompts={prompts.filter((p) => isAbout(p, threadId))}
-        onAnswerPermission={(requestId, approved) =>
-          answer({ type: "answer_permission", requestId, approved })
+        terminals={own?.terminals ?? []}
+        onStopSubAgent={onRunning("compose", (id) => host.api.compose.stop(id))}
+        onForgetSubAgentLimit={onRunning("usage", (id) =>
+          host.api.usage.forgetLimit(id),
+        )}
+        onStopTerminal={onRunning("thread_actions", (id) =>
+          host.api.threadActions.stopTerminal(id),
+        )}
+        // A side thread can't have any of its own.
+        onQuoteInSideThread={
+          open?.kind === "thread" ? quoteInSideThread : undefined
         }
+        prompts={prompts.filter((p) => isAbout(p, threadId))}
+        onAnswerPermission={(requestId, approved, feedback) =>
+          answer({ type: "answer_permission", requestId, approved, feedback })
+        }
+        canRejectWithFeedback={takesPlanFeedback(current)}
         onAnswerQuestion={(requestId, reply) =>
           answer({ type: "answer_elicitation", requestId, answer: reply })
         }
