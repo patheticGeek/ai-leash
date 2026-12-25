@@ -35,7 +35,7 @@ export default function WorkingForIndicator({
       : "Waiting";
   return (
     <ChatMessageMetadata
-      xstyle={[turnInset.inset, turnInset.row]}
+      xstyle={[turnInset.inset, turnInset.row, turnInset.line]}
       footer={
         <HStack gap={2} vAlign="center">
           <Spinner size="sm" aria-label="Working" />

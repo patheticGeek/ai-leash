@@ -221,3 +221,57 @@ export const shellRequest: PermissionRequestPayload = {
   title: "Run shell command",
   detail: "pnpm install && pnpm test",
 };
+
+const tool = (
+  callId: string,
+  command: string,
+  result?: string,
+): PanelEntry => ({
+  kind: "tool",
+  callId,
+  name: "run_shell_command",
+  args: { command },
+  result,
+});
+const said = (
+  role: "user" | "assistant",
+  content: string,
+  minutesAgo: number,
+): PanelEntry => ({
+  kind: "text",
+  role,
+  content,
+  time: NOW - minutesAgo * MINUTE,
+});
+
+/** Every kind of line next to the others, for the gaps between them: turns
+ * the user, another thread, a background result and the agent itself started,
+ * then one that's running. */
+export const mixed: PanelEntry[] = [
+  said("user", "Run the suite.", 40),
+  tool("x1", "pnpm test", "ok"),
+  said("assistant", "Started it in the background.", 39),
+  { kind: "status", content: "Background task completed: pnpm test" },
+  { kind: "turn_start", time: NOW - 38 * MINUTE },
+  tool("x2", "cat out.log", "ok"),
+  said("assistant", "All green.", 37),
+  { kind: "turn_start", time: NOW - 36 * MINUTE },
+  said("assistant", "Nothing else is running.", 36),
+  said("user", "Thanks.", 35),
+  said("assistant", "First.\n\n- One\n- Two", 34),
+  { kind: "compaction", time: NOW - 33 * MINUTE },
+  ...betweenThreads,
+  {
+    kind: "tool",
+    callId: "x3",
+    name: "terminal_exited",
+    args: { title: "Dev server" },
+    result: "exit code 0",
+  },
+  said("assistant", "The server stopped.", 4),
+  said("user", "And now?", 3),
+  tool("x4", "ls", "ok"),
+  tool("x5", "pwd", "ok"),
+  said("assistant", "Looking.", 2),
+  tool("x6", "pnpm lint"),
+];

@@ -531,6 +531,13 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - The parts of a turn (its **Earlier steps** or **Worked for** row, each reply,
   the tool rows, **Working for**) are all one gap apart, --spacing-2, set once on the
   turn in `ThreadTranscript`. A part has no margin of its own (`turnInset.row`).
+  A reply's footer is closer, --spacing-1, as it belongs to that reply; turns
+  and incoming lines are further apart, --spacing-4, in compact threads too. A
+  turn the agent starts on its own is a turn like any other, and the status
+  that set it off ("Background task completed") goes with it.
+- Every one-line row is as tall as a tool row, --spacing-6 (`turnInset.line`):
+  message lines, follow events, notices, **Working for**. An incoming line ends
+  where the text of the user's bubbles does, not at their edge.
 - **Earlier steps** has a `History` icon in secondary, not a finished tool's
   green tick, which it only gets as **Worked for**.
 - An answered question is a tool row too: "Asked you a question" and the

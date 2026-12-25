@@ -108,7 +108,7 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
   if (jobs.length === 0) return null;
   const claimed = new Set<string>();
   return (
-    <VStack gap={1} width="100%">
+    <VStack width="100%">
       {jobs.map((job, i) => {
         const id =
           entry.subAgents?.[i]?.subThreadId ??

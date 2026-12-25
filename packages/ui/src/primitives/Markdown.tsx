@@ -78,11 +78,12 @@ function languageOf(children: ReactNode): string | undefined {
 const SHELL_LANGUAGES = new Set(["bash", "sh", "shell", "zsh"]);
 
 // Block spacing: a gap below each block (paragraphs, lists, code, quotes,
-// tables), none after the last one. Headings add more room above them, so a
+// tables), none after the last one, not counting the popovers that chips in the
+// text leave after their block (a thread chip's tooltip). Headings add more room above them, so a
 // section break reads as one; see `heading`.
 const blockGap = {
   default: spacingVars["--spacing-3"],
-  ":last-child": 0,
+  ":nth-last-child(1 of :not([popover]))": 0,
 };
 
 // The user's code font size (Settings → Preferences, `fontPreferences`).

@@ -22,6 +22,7 @@ import {
 import { type KeyboardEvent, useContext } from "react";
 import { CodeBlock, Markdown } from "../primitives";
 import { ThreadSurfaceContext } from "./threadSurface";
+import { rowIcon } from "./turnInset";
 import { transcriptControl } from "./useTranscriptKeys";
 
 const styles = stylex.create({
@@ -48,6 +49,7 @@ export function PreviewFileButton({ path }: { path: string }) {
       {...transcriptControl}
       variant="ghost"
       size="sm"
+      xstyle={rowIcon.inToolRow}
       label="Preview"
       icon={<Icon icon={Eye} size="sm" />}
       onKeyDown={keepPress}
@@ -71,6 +73,7 @@ export function OpenPlanButton({ text }: { text: string }) {
       {...transcriptControl}
       variant="ghost"
       size="sm"
+      xstyle={rowIcon.inToolRow}
       label="Open"
       tooltip="Open the plan in the side panel"
       icon={<Icon icon={ClipboardList} size="sm" />}
