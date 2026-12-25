@@ -1,6 +1,7 @@
 //! What this build makes of the messages in `fixtures/`: today's as they are,
 //! those of older builds, and what a newer one could send.
 
+use ai_leash_protocol::board::*;
 use ai_leash_protocol::compose::*;
 use ai_leash_protocol::new_thread::*;
 use ai_leash_protocol::remote::*;
@@ -122,6 +123,7 @@ fn reads_older_builds() {
             "new_thread",
             "thread_actions",
             "usage",
+            "board",
         ] {
             assert!(!agreed.has(feature), "{feature}");
         }
@@ -178,7 +180,10 @@ fn reads_newer_builds() {
     }, HostMessage::Response {
         result: Some(options),
         ..
-    }, HostMessage::Event { payload: mood, .. }] = &messages[..]
+    }, HostMessage::Event { payload: mood, .. }, HostMessage::Response {
+        result: Some(board),
+        ..
+    }, HostMessage::Event { payload: cheer, .. }] = &messages[..]
     else {
         panic!("{messages:?}");
     };
@@ -234,6 +239,31 @@ fn reads_newer_builds() {
     assert_eq!(options.permission, Some(PermissionLevel::Unknown));
     let event: ComposeTopicEvent = serde_json::from_value(mood.clone()).unwrap();
     assert_eq!(event, ComposeTopicEvent::Unknown);
+    let board: BoardGetResult = serde_json::from_value(board.clone()).unwrap();
+    let task = &board.tasks[0];
+    assert_eq!(
+        (task.status, task.priority, task.size),
+        (
+            TaskStatus::Unknown,
+            TaskPriority::Unknown,
+            Some(TaskSize::Unknown)
+        )
+    );
+    let event: BoardTopicEvent = serde_json::from_value(cheer.clone()).unwrap();
+    assert_eq!(event, BoardTopicEvent::Unknown);
+}
+
+/// Clearing a field isn't leaving it alone.
+#[test]
+fn a_task_can_lose_its_size_and_epic() {
+    let read = |json: Value| serde_json::from_value::<BoardUpdateTaskParams>(json).unwrap();
+    let left = read(json!({ "taskId": "k" }));
+    assert_eq!((left.size, left.epic_id), (None, None));
+    let cleared = read(json!({ "taskId": "k", "size": null, "epicId": null }));
+    assert_eq!((cleared.size, cleared.epic_id), (Some(None), Some(None)));
+    let set = read(json!({ "taskId": "k", "size": "xl", "epicId": "e" }));
+    assert_eq!(set.size, Some(Some(TaskSize::Xl)));
+    assert_eq!(set.epic_id, Some(Some("e".into())));
 }
 
 /// What the fixtures ask for and are told is what the methods and topics
@@ -462,6 +492,76 @@ fn requests_and_topics_have_the_shapes_they_say() {
             same::<UsageThreadParams>,
             same::<UsageDone>,
         ),
+        (
+            method::BOARD_GET,
+            same::<BoardGetParams>,
+            same::<BoardGetResult>,
+        ),
+        (
+            method::BOARD_SUMMARIES,
+            |params| assert_eq!(params, &json!({})),
+            same::<BoardSummariesResult>,
+        ),
+        (
+            method::BOARD_TASK,
+            same::<BoardTaskParams>,
+            same::<BoardTaskResult>,
+        ),
+        (
+            method::BOARD_OPTIONS,
+            same::<BoardOptionsParams>,
+            same::<ComposeOptionsResult>,
+        ),
+        (
+            method::BOARD_OPEN_THREAD,
+            same::<BoardProjectParams>,
+            same::<BoardOpenThreadResult>,
+        ),
+        (
+            method::BOARD_CREATE_TASK,
+            same::<BoardCreateTaskParams>,
+            same::<BoardCreateTaskResult>,
+        ),
+        (
+            method::BOARD_UPDATE_TASK,
+            same::<BoardUpdateTaskParams>,
+            same::<BoardDone>,
+        ),
+        (
+            method::BOARD_MOVE_TASK,
+            same::<BoardMoveTaskParams>,
+            same::<BoardDone>,
+        ),
+        (
+            method::BOARD_DELETE_TASK,
+            same::<BoardTaskParams>,
+            same::<BoardDone>,
+        ),
+        (
+            method::BOARD_START_TASK,
+            same::<BoardStartTaskParams>,
+            same::<BoardStartTaskResult>,
+        ),
+        (
+            method::BOARD_FINISH_TASK,
+            same::<BoardFinishTaskParams>,
+            same::<BoardFinishTaskResult>,
+        ),
+        (
+            method::BOARD_CREATE_EPIC,
+            same::<BoardCreateEpicParams>,
+            same::<BoardCreateEpicResult>,
+        ),
+        (
+            method::BOARD_UPDATE_EPIC,
+            same::<BoardUpdateEpicParams>,
+            same::<BoardDone>,
+        ),
+        (
+            method::BOARD_DELETE_EPIC,
+            same::<BoardEpicParams>,
+            same::<BoardDone>,
+        ),
     ];
     // By the request's id, how its result reads.
     let mut asked = HashMap::new();
@@ -487,7 +587,8 @@ fn requests_and_topics_have_the_shapes_they_say() {
     }
     assert_eq!(named.len(), METHODS.len());
     let t1 = || "t1".to_string();
-    assert_eq!(topics, [Topic::Thread(t1()), Topic::Compose(t1())]);
+    let board = Topic::Board("p1".into());
+    assert_eq!(topics, [Topic::Thread(t1()), Topic::Compose(t1()), board]);
     for message in read::<HostMessage>(HOST) {
         match &message {
             HostMessage::Response { id, result, error } => {
@@ -499,6 +600,7 @@ fn requests_and_topics_have_the_shapes_they_say() {
             HostMessage::Event { topic, payload } => match Topic::parse(topic).unwrap() {
                 Topic::Thread(_) => same::<ThreadTopicEvent>(payload),
                 Topic::Compose(_) => same::<ComposeTopicEvent>(payload),
+                Topic::Board(_) => same::<BoardTopicEvent>(payload),
             },
             _ => continue,
         }
@@ -507,7 +609,7 @@ fn requests_and_topics_have_the_shapes_they_say() {
         assert!(text.starts_with(r#"{"type":""#), "{text}");
     }
     assert!(asked.is_empty(), "each has its answer");
-    for topic in ["", "thread", "thread:", "threads:t1", "compose:"] {
+    for topic in ["", "thread", "thread:", "threads:t1", "compose:", "board:"] {
         assert_eq!(Topic::parse(topic), None, "{topic}");
     }
 }

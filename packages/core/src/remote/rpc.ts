@@ -8,6 +8,15 @@
 // get more fields.
 
 import {
+  type BoardMethods,
+  type BoardTopicEvent,
+  readBoardEvent,
+  readNewTask,
+  readRemoteBoard,
+  readSummaries,
+  readTaskDetails,
+} from "./board.ts";
+import {
   type AgentModels,
   type ComposeMethods,
   type ComposeTopicEvent,
@@ -34,9 +43,10 @@ export interface RemoteMethods
   extends ComposeMethods,
     NewThreadMethods,
     ThreadActionsMethods,
-    UsageMethods {
+    UsageMethods,
+    BoardMethods {
   /** A thread as the list has it; `not_found` for one that's neither in it nor
-   * done. */
+   * done, nor a project's own. */
   "threads.get": {
     params: { threadId: string };
     result: { thread: RemoteThread };
@@ -115,12 +125,18 @@ export interface RemoteSideThread {
 export type RemoteMethod = keyof RemoteMethods;
 
 /** `thread:<id>`: that thread, a sub-agent's or a side thread too.
- * `compose:<id>`: what changes around its message box. */
-export type RemoteTopic = `thread:${string}` | `compose:${string}`;
+ * `compose:<id>`: what changes around its message box. `board:<project id>`:
+ * that project's board. */
+export type RemoteTopic =
+  | `thread:${string}`
+  | `compose:${string}`
+  | `board:${string}`;
 
 export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
   ? ThreadTopicEvent
-  : ComposeTopicEvent;
+  : T extends `board:${string}`
+    ? BoardTopicEvent
+    : ComposeTopicEvent;
 
 const ERROR_CODES = [
   // The desktop doesn't have it, or this phone didn't list its feature.
@@ -234,6 +250,20 @@ const RESULTS: {
   "usage.resume_now": asItIs,
   "usage.dismiss_limit": asItIs,
   "usage.forget_limit": asItIs,
+  "board.get": readRemoteBoard,
+  "board.summaries": readSummaries,
+  "board.task": readTaskDetails,
+  "board.options": readComposeOptions,
+  "board.open_thread": asItIs,
+  "board.create_task": readNewTask,
+  "board.update_task": asItIs,
+  "board.move_task": asItIs,
+  "board.delete_task": asItIs,
+  "board.start_task": asItIs,
+  "board.finish_task": readSetDone,
+  "board.create_epic": asItIs,
+  "board.update_epic": asItIs,
+  "board.delete_epic": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */
@@ -251,10 +281,16 @@ export function readTopicEvent<T extends RemoteTopic>(
   topic: T,
   payload: unknown,
 ): TopicEvent<T> | null {
-  const event = payload as ThreadTopicEvent | ComposeTopicEvent;
+  const event = payload as
+    | ThreadTopicEvent
+    | ComposeTopicEvent
+    | BoardTopicEvent;
   if (!event?.type) return null;
   if (topic.startsWith("compose:")) {
     return readComposeEvent(event as ComposeTopicEvent) as TopicEvent<T> | null;
+  }
+  if (topic.startsWith("board:")) {
+    return readBoardEvent(event as BoardTopicEvent) as TopicEvent<T> | null;
   }
   if (!topic.startsWith("thread:")) return null;
   return (

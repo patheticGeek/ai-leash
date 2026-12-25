@@ -1,0 +1,148 @@
+import type { Epic, Task } from "@ai-leash/core/types";
+import { VStack } from "@astryxdesign/core/Stack";
+import {
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  type Modifier,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { useEffect, useState } from "react";
+import {
+  createKeyboardDrag,
+  dragAnnouncements,
+  dropBefore,
+} from "../board/boardDrag";
+import type {
+  BoardColumnProps,
+  UseBoardGridFocusReturn,
+} from "../primitives/useBoardGridFocus";
+import { TouchTaskCard, type TouchTaskCardProps } from "./TouchTaskCard";
+
+/** A column is only as wide as its cards. */
+const upAndDown: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+
+export interface TouchTaskHandlers {
+  onOpen: (task: Task) => void;
+  onOpenMenu: (task: Task) => void;
+  onStart: (task: Task) => void;
+  onOpenThread: (threadId: string) => void;
+  /** Puts it before that one of its column, or at the end. */
+  onReorder: (task: Task, beforeId: string | null) => void;
+}
+
+export interface TouchTaskListProps
+  extends Pick<TouchTaskCardProps, "lane" | "showEpic" | "canChange"> {
+  tasks: readonly Task[];
+  epics: readonly Epic[];
+  workingThreads: Readonly<Record<string, number | null>>;
+  columnProps: BoardColumnProps;
+  getCardProps: UseBoardGridFocusReturn["getCardProps"];
+  handlers: TouchTaskHandlers;
+  // A card is held, or not any more.
+  onHeldChange: (isHeld: boolean) => void;
+}
+
+// A column's cards, or one epic's of them: held, one goes to another place
+// among these, never out of them.
+export function TouchTaskList({
+  tasks,
+  epics,
+  lane,
+  showEpic,
+  canChange,
+  workingThreads,
+  columnProps,
+  getCardProps,
+  handlers,
+  onHeldChange,
+}: TouchTaskListProps) {
+  const [keyboardDrag] = useState(createKeyboardDrag);
+  const sensors = useSensors(
+    // Held for a moment: a finger that moves sooner scrolls.
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 250, tolerance: 8 },
+    }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // Space only: Enter opens the card.
+    useSensor(KeyboardSensor, {
+      coordinateGetter: keyboardDrag.coordinateGetter,
+      keyboardCodes: {
+        start: ["Space"],
+        cancel: ["Escape"],
+        end: ["Space", "Enter"],
+      },
+    }),
+  );
+  const ids = tasks.map((t) => t.id);
+  useEffect(() =>
+    keyboardDrag.setCells([
+      { id: columnProps["data-board-column"], lane, cardIds: ids },
+    ]),
+  );
+  const drop = () => {
+    keyboardDrag.stop();
+    onHeldChange(false);
+  };
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    drop();
+    const task = tasks.find((t) => t.id === active.id);
+    if (!task || !over) return;
+    const beforeId = dropBefore(tasks, task.id, String(over.id));
+    if (beforeId !== undefined) handlers.onReorder(task, beforeId);
+  };
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={keyboardDrag.collisionDetection}
+      modifiers={[upAndDown]}
+      accessibility={{ announcements: dragAnnouncements }}
+      onDragStart={({ active, activatorEvent }) => {
+        if (activatorEvent instanceof KeyboardEvent) {
+          keyboardDrag.start(String(active.id));
+        }
+        onHeldChange(true);
+      }}
+      onDragCancel={drop}
+      onDragEnd={onDragEnd}
+    >
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        <VStack gap={3} {...columnProps}>
+          {tasks.map((task) => {
+            const { threadId } = task;
+            const isWorking = threadId !== null && threadId in workingThreads;
+            return (
+              <TouchTaskCard
+                key={task.id}
+                task={task}
+                epic={epics.find((e) => e.id === task.epicId)}
+                lane={lane}
+                showEpic={showEpic}
+                isWorking={isWorking}
+                workingSince={isWorking ? workingThreads[threadId] : null}
+                rowProps={getCardProps(task.id, {
+                  label: task.title,
+                  hasMenu: true,
+                })}
+                canChange={canChange}
+                onOpen={() => handlers.onOpen(task)}
+                onOpenMenu={() => handlers.onOpenMenu(task)}
+                onStart={() => handlers.onStart(task)}
+                onOpenThread={() => {
+                  if (threadId) handlers.onOpenThread(threadId);
+                }}
+              />
+            );
+          })}
+        </VStack>
+      </SortableContext>
+    </DndContext>
+  );
+}

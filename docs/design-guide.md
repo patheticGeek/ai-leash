@@ -497,6 +497,16 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   words: a third option opens a field for them, where `Enter` sends and
   `Esc` goes back.
 
+### The phone's board
+
+- One column at a time, under a `TabList` of all five with their dot and count. Tabs
+  and a sideways swipe change it; nothing else scrolls sideways.
+- Holding a card (250 ms) lifts it to reorder, so a finger can still scroll the
+  column. It never leaves its column: that's **Move to**, in the card's `⋯`.
+- A desktop dialog is a `BottomSheet` there when it's a few choices (a card's
+  actions, Start, Epics), and a screen when it has text to write (a task, a new task).
+- What the phone can't do on **Read** isn't there, and one line at the bottom says why.
+
 ### Transcript
 
 - Left is the agent's work; right is what comes into the thread. Your own

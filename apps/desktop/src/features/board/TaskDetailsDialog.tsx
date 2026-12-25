@@ -7,7 +7,6 @@ import { qk } from "../../data/keys";
 import { useThreadSummary } from "../../data/threads";
 import { useGenerating } from "../../lib/generatingQuery";
 import { host } from "../../lib/hostApi";
-import { api } from "../../lib/tauriApi";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
 import { TaskAgentFields } from "./AgentFields";
@@ -87,14 +86,12 @@ export default function TaskDetailsDialog({
             }
           : null
       }
-      onSave={async (patch) => {
-        await api.updateTask(task.id, patch);
-      }}
+      onSave={(patch) => host.board.updateTask(task.id, patch)}
       onFinish={() => onFinish(task)}
       onStart={async () => {
         await startTaskWith(task, resolveAgent(task.agent));
       }}
-      onDelete={() => api.deleteTask(task.id)}
+      onDelete={() => host.board.deleteTask(task.id)}
       onStop={() => {
         if (threadId) void host.compose.stop(threadId);
       }}

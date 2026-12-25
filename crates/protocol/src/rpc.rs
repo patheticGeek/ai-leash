@@ -133,6 +133,40 @@ pub mod method {
     /// `UsageThreadParams`, a sub-agent's own, to `UsageDone`. Its limit no
     /// longer matters (`SubAgent::limit_resets_at`).
     pub const USAGE_FORGET_LIMIT: &str = "usage.forget_limit";
+
+    // And of these in `board.rs`. The first four take only Read.
+
+    /// `BoardGetParams` to `BoardGetResult`.
+    pub const BOARD_GET: &str = "board.get";
+    /// Nothing to `BoardSummariesResult`.
+    pub const BOARD_SUMMARIES: &str = "board.summaries";
+    /// `BoardTaskParams` to `BoardTaskResult`.
+    pub const BOARD_TASK: &str = "board.task";
+    /// `BoardOptionsParams` to `ComposeOptionsResult`. The models to pick from
+    /// are `new_thread.models`.
+    pub const BOARD_OPTIONS: &str = "board.options";
+    /// `BoardProjectParams` to `BoardOpenThreadResult`. The project's own
+    /// thread, made now if there's none yet.
+    pub const BOARD_OPEN_THREAD: &str = "board.open_thread";
+    /// `BoardCreateTaskParams` to `BoardCreateTaskResult`.
+    pub const BOARD_CREATE_TASK: &str = "board.create_task";
+    /// `BoardUpdateTaskParams` to `BoardDone`.
+    pub const BOARD_UPDATE_TASK: &str = "board.update_task";
+    /// `BoardMoveTaskParams` to `BoardDone`.
+    pub const BOARD_MOVE_TASK: &str = "board.move_task";
+    /// `BoardTaskParams` to `BoardDone`. Its thread stays.
+    pub const BOARD_DELETE_TASK: &str = "board.delete_task";
+    /// `BoardStartTaskParams` to `BoardStartTaskResult`. In a git repository
+    /// it gets a worktree on a new branch.
+    pub const BOARD_START_TASK: &str = "board.start_task";
+    /// `BoardFinishTaskParams` to `BoardFinishTaskResult`.
+    pub const BOARD_FINISH_TASK: &str = "board.finish_task";
+    /// `BoardCreateEpicParams` to `BoardCreateEpicResult`.
+    pub const BOARD_CREATE_EPIC: &str = "board.create_epic";
+    /// `BoardUpdateEpicParams` to `BoardDone`.
+    pub const BOARD_UPDATE_EPIC: &str = "board.update_epic";
+    /// `BoardEpicParams` to `BoardDone`. Its tasks stay, without one.
+    pub const BOARD_DELETE_EPIC: &str = "board.delete_epic";
 }
 
 /// The feature a method belongs to.
@@ -187,7 +221,8 @@ pub struct ThreadsGetParams {
     pub thread_id: String,
 }
 
-/// `NotFound` for one that's neither in the phone's list nor done.
+/// `NotFound` for one that's neither in the phone's list nor done, nor a
+/// project's own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThreadsGetResult {
     pub thread: RemoteThread,
@@ -348,6 +383,8 @@ pub enum Topic {
     Thread(String),
     /// A thread's message box, with `ComposeTopicEvent`s (`compose.rs`).
     Compose(String),
+    /// A project's board, with `BoardTopicEvent`s (`board.rs`).
+    Board(String),
 }
 
 impl Topic {
@@ -357,6 +394,7 @@ impl Topic {
             (_, "") => None,
             ("thread", id) => Some(Self::Thread(id.to_string())),
             ("compose", id) => Some(Self::Compose(id.to_string())),
+            ("board", id) => Some(Self::Board(id.to_string())),
             _ => None,
         }
     }
@@ -365,6 +403,7 @@ impl Topic {
         match self {
             Self::Thread(_) => feature::THREADS,
             Self::Compose(_) => feature::COMPOSE,
+            Self::Board(_) => feature::BOARD,
         }
     }
 }

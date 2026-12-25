@@ -27,11 +27,13 @@ import {
   readQuota,
   readResult,
   readRpcError,
+  readTaskAgent,
   readThreadEvent,
   readTopicEvent,
   readTranscript,
   type TranscriptItem,
   waitingCount,
+  writeTaskAgent,
 } from "./index.ts";
 
 const thread: RemoteThread = {
@@ -221,11 +223,18 @@ describe("what the phone asks for and follows", () => {
     clientMessages.flatMap((m) => (m.id ? [[m.id, m.method]] : [])),
   ) as Record<string, RemoteMethod>;
   const read = (messages: unknown) => {
-    const read = { results: [], errors: [], events: [], composed: [] } as {
+    const read = {
+      results: [],
+      errors: [],
+      events: [],
+      composed: [],
+      boards: [],
+    } as {
       results: unknown[];
       errors: unknown[];
       events: unknown[];
       composed: unknown[];
+      boards: unknown[];
     };
     for (const m of messages as HostMessage[]) {
       if (m.type === "response" && m.error) read.errors.push(m.error);
@@ -234,6 +243,7 @@ describe("what the phone asks for and follows", () => {
       } else if (m.type === "event") {
         const event = readTopicEvent(m.topic as "thread:t1", m.payload);
         if (m.topic.startsWith("compose:")) read.composed.push(event);
+        else if (m.topic.startsWith("board:")) read.boards.push(event);
         else read.events.push(event);
       }
     }
@@ -263,7 +273,7 @@ describe("what the phone asks for and follows", () => {
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
-    const { results, errors, events, composed } = read(newerMessages);
+    const { results, errors, events, composed, boards } = read(newerMessages);
     expect(results.slice(0, 3)).toMatchObject([
       { thread: { id: "t1", state: "idle" } },
       { before: 1 },
@@ -275,6 +285,12 @@ describe("what the phone asks for and follows", () => {
     const known = events.map((e) => e && readThreadEvent(e as never)?.type);
     expect(known).toEqual([undefined, null, undefined, "agent_switch"]);
     expect(composed).toEqual([null]);
+    // Its card is still there to be seen.
+    const card = { number: 18, status: "backlog", priority: "medium" };
+    const board = results.at(-1) as RemoteMethods["board.get"]["result"];
+    expect(board).toMatchObject({ tasks: [card], epics: [{ id: "e1" }] });
+    expect(board.tasks[0]).not.toHaveProperty("size");
+    expect(boards).toEqual([null]);
   });
 
   it("reads what there is to write a message with", () => {
@@ -380,6 +396,69 @@ describe("what the phone asks for and follows", () => {
     expect(readResult("thread_actions.set_done", asked)).toMatchObject({
       needsConfirmation: { uncommitted: [], unmergedCommits: [] },
     });
+  });
+
+  it("reads a board and its tasks", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("b")
+        ? [[METHODS[m.id], readResult(METHODS[m.id], m.result)] as const]
+        : [],
+    );
+    const of = (method: RemoteMethod) =>
+      answers.flatMap(([m, answer]) => (m === method ? [answer] : []));
+    expect(of("board.get")).toMatchObject([
+      {
+        tasks: [
+          { number: 18, status: "todo" },
+          { number: 12, size: "m", epicId: "e1", threadId: "t1" },
+          { number: 9, completedAt: 1300 },
+        ],
+        epics: [{ title: "Sign-in" }, { isArchived: true }],
+        doneCount: 21,
+      },
+      { tasks: [], isSharedCheckout: true },
+    ]);
+    expect(of("board.summaries")).toMatchObject([{ boards: [{ backlog: 7 }] }]);
+    expect(of("board.task")).toMatchObject([
+      {
+        description: "Keep `next` across the redirect.",
+        agent: { agent: "claude", permission: "auto_review" },
+        thread: { model: "Opus", branch: expect.stringMatching(/^task\/12-/) },
+      },
+      { description: "", agent: {} },
+      { thread: { agent: { name: "Codex" }, mode: "Plan" } },
+    ]);
+    expect(of("board.options")).toMatchObject([{ agent: { id: "claude" } }]);
+    expect(of("board.start_task")).toEqual([
+      { threadId: "t18" },
+      { threadId: "t17" },
+    ]);
+    const asked = { taskId: "k12", taskNumber: 12, unmergedCommits: [] };
+    expect(of("board.finish_task")).toMatchObject([
+      { needsConfirmation: asked },
+      {},
+    ]);
+    expect(answers).toHaveLength(23);
+    expect(read(hostMessages).boards).toEqual([{ type: "changed" }]);
+    // What a computer leaves out.
+    expect(
+      readResult("board.summaries", { boards: [{ projectId: "p" }] }),
+    ).toMatchObject({ boards: [{ todo: 0, inProgress: 0 }] });
+  });
+
+  it("has who works on a task both ways", () => {
+    const agent = {
+      agent: "claude",
+      model: "opus",
+      effort: "high",
+      mode: "plan",
+      permission: "full_access",
+    } as const;
+    expect(readTaskAgent(agent).permissionMode).toBe("full-access");
+    expect(writeTaskAgent(readTaskAgent(agent))).toEqual(agent);
+    expect(writeTaskAgent(readTaskAgent({}))).toEqual({});
+    const newer = readTaskAgent({ permission: "dance_first" as never });
+    expect(newer.permissionMode).toBeNull();
   });
 
   it("reads what each agent has used", () => {

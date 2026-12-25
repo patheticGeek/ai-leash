@@ -1,5 +1,5 @@
 import type { AgentDefaults, Task } from "@ai-leash/core/types";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/hostApi";
 
 // Starts `task`'s thread (and worktree) with `agent` — what this dialog's
 // Start does, and the task modals' Start / "Start it right away" with the
@@ -8,11 +8,5 @@ export function startTaskWith(
   task: Task,
   agent: AgentDefaults,
 ): Promise<string> {
-  return api.startTask(task.id, {
-    backendId: agent.backendId ?? undefined,
-    model: agent.model ?? undefined,
-    effort: agent.effort ?? null,
-    agentMode: agent.agentMode ?? null,
-    permissionLevel: agent.permissionMode ?? undefined,
-  });
+  return host.board.startTask(task.id, agent);
 }

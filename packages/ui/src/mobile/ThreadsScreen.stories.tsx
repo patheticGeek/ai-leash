@@ -142,15 +142,17 @@ export const GroupedByProject: Story = {
     ]);
     await expect(labels(rowsOf(canvas, "Projects"))).toEqual([
       "studio",
+      "Board",
       "Add search to the gallery",
       "Speed up the checkout page",
       "Fix the flaky upload test",
       "blog",
+      "Board",
       "Add an RSS feed",
     ]);
     await expect(canvas.queryByText(/ · /)).toBeNull();
     // A sub-agent's request counts for its owner.
-    const [, search, checkout, tests, , rss] = rowsOf(canvas, "Projects");
+    const [, , search, checkout, tests, , , rss] = rowsOf(canvas, "Projects");
     await expect(
       within(checkout).getByRole("img", { name: "Needs permission" }),
     ).toBeVisible();
@@ -174,11 +176,12 @@ export const GroupedByProject: Story = {
     await expect(labels(rowsOf(canvas, "Projects"))).toEqual([
       "studio",
       "blog",
+      "Board",
       "Add an RSS feed",
     ]);
     await userEvent.click(rowsOf(canvas, "Projects")[0]);
-    await expect(rowsOf(canvas, "Projects")).toHaveLength(6);
-    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(rowsOf(canvas, "Projects")).toHaveLength(8);
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     await expect(args.onOpenThread).toHaveBeenCalledWith("search");
   },
 };
@@ -345,7 +348,8 @@ export const Filtering: Story = {
   },
 };
 
-// A project's own thread is its Board row, and in the flat list the project's.
+// A project's own thread is behind its board, whose row says how it is: the Board
+// row, and in the flat list the project's.
 export const ProjectThread: Story = {
   args: {
     threads: [board, feed],
@@ -362,10 +366,15 @@ export const ProjectThread: Story = {
       "studio",
       "Board",
       "blog",
+      "Board",
       "Add an RSS feed",
     ]);
-    await userEvent.click(rowsOf(canvas, "Projects")[1]);
-    await expect(args.onOpenThread).toHaveBeenCalledWith("board");
+    const [, row] = rowsOf(canvas, "Projects");
+    await expect(
+      within(row).getByRole("img", { name: "Needs permission" }),
+    ).toBeVisible();
+    await userEvent.click(row);
+    await expect(args.onOpenBoard).toHaveBeenCalledWith("studio");
   },
 };
 
@@ -383,7 +392,7 @@ export const ProjectThreadInTheFlatList: Story = {
       "Add an RSS feed",
     ]);
     await userEvent.click(studio);
-    await expect(args.onOpenThread).toHaveBeenCalledWith("board");
+    await expect(args.onOpenBoard).toHaveBeenCalledWith("studio");
   },
 };
 
@@ -404,15 +413,20 @@ export const ManyProjects: Story = {
     const names = () => labels(rowsOf(canvas, "Projects"));
     await expect(names()).toEqual([
       "studio",
+      "Board",
       "blog",
+      "Board",
       "Add an RSS feed",
       "b",
+      "Board",
       "c",
+      "Board",
       "d",
+      "Board",
       "More projects (1)",
     ]);
     await userEvent.click(canvas.getByText("More projects (1)"));
-    await expect(names().slice(-2)).toEqual(["a", "Show less"]);
+    await expect(names().slice(-3)).toEqual(["a", "Board", "Show less"]);
   },
 };
 
@@ -621,7 +635,7 @@ export const ThreadMenu: Story = {
   args: { menuThread: threads[0], menuSheet: "menu" },
   render: ({ menuSheet, ...args }) => <WithMenu {...args} menuSheet={null} />,
   play: async ({ args, canvas, userEvent }) => {
-    const [, search, checkout, , , rss] = rowsOf(canvas, "Projects");
+    const [, , search, checkout, , , , rss] = rowsOf(canvas, "Projects");
     await expect(search).toHaveAttribute("aria-keyshortcuts", "Shift+F10");
     rss.focus();
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");

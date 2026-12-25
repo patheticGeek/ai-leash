@@ -145,8 +145,9 @@ It has the sections, order and names of the computer's
 
 - **Grouped by project**: one line per thread under its project, the latest
   first. Tap a project to fold it. Threads without a project are above, under
-  **Threads**. A project's own thread is its **Board** row, once it's in use.
-- **Flat list**: the projects, then every thread under **Threads**. A second
+  **Threads**. Each project's **Board** row opens its [board](#a-projects-board).
+- **Flat list**: the projects, then every thread under **Threads**. Tap a project
+  for its board. A second
   line says how the thread is and which project it's from, and counts what runs
   under it: a robot for sub-agents, a terminal for background terminals.
 - **Task threads**: mixed in, at the top, or hidden.
@@ -275,6 +276,49 @@ thread can't be renamed, finished or deleted, as on the computer.
 
 It all counts on the computer at once. On **Read**, or with an AI Leash on the computer
 that's too old for it, the menu says what to change.
+
+## A project's board
+
+Tap a project's **Board** row for its [board](./project-board.md): the computer's, one
+column at a time. The names at the top say how many tasks each has. Tap one, or
+swipe sideways, for another column. The first time it opens on **In progress**, then on
+the column you looked at last.
+
+- **Tap a card** to open the task, or its thread button for its thread.
+- **Its ⋯** has what else can be done with it. **Move to** takes it to the end of another
+  column. Into **Done** finishes it: that stops its thread and removes its worktree,
+  and if work would be lost the phone asks first, as the computer does.
+- **Hold a card** and drag it to change the order in its column.
+- **Start** on a card asks who works on it first: the agent, model, effort, and
+  mode or permission, as they're set for the task. With **Open its thread after starting**
+  on, as it is at first, you see it work right away.
+- **The epic filter** and **Group by epic** are the computer's, and so are **Epics**, to
+  add, rename, recolour, archive or delete them. The last two are under the board's **⋯**.
+  Deleting one asks first, and its tasks stay.
+- **Done** has the tasks of the last 30 days, and **Load older** the rest.
+
+What you filter, group and look at is kept on the phone, for each project, and
+doesn't change the computer's board. What anyone does on the board, there or here,
+shows on both at once.
+
+**A task's own screen** has its description, and all that's set for it. With
+**Read & write** you can change any of it, and it's saved as you do. **Start** there starts it at
+once, with what's set for it, and opens its thread. Once it has one, you see how that's
+going and what its agent said last, can stop it, and open it. Who works on it is
+changed in the thread from then on.
+
+**+** makes a new task, in the column you look at, or in **Todo** when that's
+**Review** or **Done**. Only a title is needed. **Start it right away** starts it too.
+What you've typed stays on the phone until you create it.
+
+**Tools** has the **project thread**, to plan work and start tasks by talking to an agent.
+**Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
+the project thread waits for you, the board says so.
+
+Every phone that's allowed to connect can look at the boards and tasks. On **Read** nothing on
+them can be changed, and the board says where to give the phone **Read & write**. With an
+AI Leash on the computer that's too old for it, the board says what to update.
+Whether tasks of a project without git may run side by side is set on the computer.
 
 ## Starting a thread
 
@@ -426,6 +470,19 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `usage` | `usage.resume_now` `{threadId}` | it goes on now: the limit is over already |
 | `usage` | `usage.dismiss_limit` `{threadId}` | it doesn't go on |
 | `usage` | `usage.forget_limit` `{threadId}` | the same for a sub-agent, by its own id |
+| `board` | `board.get` `{projectId, includeOlderDone?}` | `{tasks, epics, doneCount, isSharedCheckout?}`: a project's board |
+| `board` | `board.summaries` | `{boards}`: how many tasks each column has, of every project |
+| `board` | `board.task` `{taskId}` | `{task, description, agent, thread?}`: one task, who is to work on it, and what its thread runs with |
+| `board` | `board.options` `{agent, size?}` | who would work on a task with that set for it, as `compose.options` has it |
+| `board` | `board.open_thread` `{projectId}` | `{threadId}`: the project's own thread, made if it isn't there |
+| `board` | `board.create_task` `{projectId, title, description?, status?, priority?, size?, epicId?, agent}` | `{task}` |
+| `board` | `board.update_task` `{taskId, title?, description?, priority?, size?, epicId?, agent?}` | changes those; `null` for no size or epic |
+| `board` | `board.move_task` `{taskId, status, beforeTaskId?}` | to another column, or place in it; not into Done |
+| `board` | `board.start_task` `{taskId, agent?}` | `{threadId}`: starts it, with that in place of what's set for it |
+| `board` | `board.finish_task` `{taskId, isConfirmed?}` | done; `{needsConfirmation}` when that would lose work, and nothing has changed |
+| `board` | `board.delete_task` `{taskId}` | deletes it; its thread, worktree and branch stay |
+| `board` | `board.create_epic` `{projectId, title, description?, color?}`, `.update_epic` `{epicId, title?, description?, color?, isArchived?}`, `.delete_epic` `{epicId}` | the board's epics |
+| `board` | topic `board:<project id>` | `changed`: something on it is different |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -592,6 +649,39 @@ time. All of it needs only `read`:
 - Nothing tells of a new quota: the phone reads it each time it's looked at (`useQuotas.ts`).
   `useUsageLimit.ts` is what the banner's buttons do.
 
+**A board** is `board.…` (`packages/core/src/remote/board.ts`, and
+`crates/core/src/remote/board.rs` on the computer). `board.get`, `.summaries`, `.task` and
+`.options` need `read`, the others `read_write`. Starting a task with another model than
+the one that's set for it, and finishing one whose worktree still holds work:
+
+```json
+{"type": "request", "id": "12", "method": "board.start_task", "params": {
+  "taskId": "k18", "agent": {"agent": "claude", "model": "opus", "effort": "high"}
+}}
+{"type": "response", "id": "12", "result": {"threadId": "t18"}}
+{"type": "event", "topic": "board:p1", "payload": {"type": "changed"}}
+{"type": "request", "id": "13", "method": "board.finish_task", "params": {"taskId": "k12"}}
+{"type": "response", "id": "13", "result": {"needsConfirmation": {
+  "taskId": "k12", "taskNumber": 12, "uncommitted": [" M src/photos.tsx"], "unmergedCommits": []
+}}}
+{"type": "request", "id": "14", "method": "board.finish_task", "params": {
+  "taskId": "k12", "isConfirmed": true
+}}
+```
+
+- Moving a task into Done is refused, since finishing one removes its worktree: a phone has to
+  ask for that by name.
+- `changed` doesn't say what: the phone reads the board again (`useBoard` in
+  `packages/client`), and a task that's open (`useTask.ts`). Changes that come together are
+  told once. Whether a task's thread runs is in the list, not on the board.
+- A board's cards have no descriptions, and of the done tasks only the latest that fit in half a
+  message. `doneCount` is all of them.
+- What's left out of `agent` is as the computer's Settings have it for tasks.
+- A card that's moved is shown in its new place at once, and goes back if the
+  computer says no.
+- `Board.tsx`, `Task.tsx` and `NewTask.tsx` are the screens' containers, `useBoardView.ts`
+  what the phone keeps of a board.
+
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
 computer that doesn't say, or with a level the app doesn't know, it's
@@ -639,6 +729,7 @@ version, and the optional parts they know (`features`):
 | `new_thread` | the `new_thread.…` requests |
 | `thread_actions` | the `thread_actions.…` requests, and what's said of done threads: `isDone`, `done` and `done_threads` |
 | `usage` | the `usage.…` requests |
+| `board` | the `board.…` requests and the topic `board:<project id>` |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -679,7 +770,7 @@ address moves it instead of listing it twice.
 
 - **Refusing unencrypted connections**, on both sides, once no supported version
   needs them.
-- **A thread's** diff, files, Actions and terminals under **Tools**.
+- **A thread's** and a board's diff, files, Actions and terminals under **Tools**.
 - **Switching the main checkout's branch**, and adding a project.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

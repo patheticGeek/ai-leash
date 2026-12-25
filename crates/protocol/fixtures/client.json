@@ -12,7 +12,8 @@
       "compose",
       "new_thread",
       "thread_actions",
-      "usage"
+      "usage",
+      "board"
     ],
     "device": {
       "id": "d1",
@@ -515,6 +516,230 @@
     }
   },
   {
+    "type": "request",
+    "id": "b1",
+    "method": "board.get",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b2",
+    "method": "board.get",
+    "params": {
+      "projectId": "p2",
+      "includeOlderDone": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "b3",
+    "method": "board.summaries",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "b4",
+    "method": "board.task",
+    "params": {
+      "taskId": "k12"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b5",
+    "method": "board.task",
+    "params": {
+      "taskId": "k18"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b6",
+    "method": "board.task",
+    "params": {
+      "taskId": "k14"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b7",
+    "method": "board.options",
+    "params": {
+      "agent": {
+        "agent": "claude"
+      },
+      "size": "xl"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b8",
+    "method": "board.open_thread",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b9",
+    "method": "board.create_task",
+    "params": {
+      "projectId": "p1",
+      "title": "Sign in with a passkey",
+      "agent": {}
+    }
+  },
+  {
+    "type": "request",
+    "id": "b10",
+    "method": "board.create_task",
+    "params": {
+      "projectId": "p1",
+      "title": "Fix the login redirect loop",
+      "description": "Keep `next` across the redirect.",
+      "status": "todo",
+      "priority": "high",
+      "size": "m",
+      "epicId": "e1",
+      "agent": {
+        "agent": "claude",
+        "model": "opus"
+      }
+    }
+  },
+  {
+    "type": "request",
+    "id": "b11",
+    "method": "board.update_task",
+    "params": {
+      "taskId": "k12",
+      "title": "Fix the login loop",
+      "priority": "urgent",
+      "size": "s"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b12",
+    "method": "board.update_task",
+    "params": {
+      "taskId": "k12",
+      "description": "",
+      "size": null,
+      "epicId": null,
+      "agent": {
+        "mode": "plan"
+      }
+    }
+  },
+  {
+    "type": "request",
+    "id": "b13",
+    "method": "board.move_task",
+    "params": {
+      "taskId": "k18",
+      "status": "backlog"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b14",
+    "method": "board.move_task",
+    "params": {
+      "taskId": "k18",
+      "status": "todo",
+      "beforeTaskId": "k17"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b15",
+    "method": "board.delete_task",
+    "params": {
+      "taskId": "k18"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b16",
+    "method": "board.start_task",
+    "params": {
+      "taskId": "k18"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b17",
+    "method": "board.start_task",
+    "params": {
+      "taskId": "k17",
+      "agent": {
+        "agent": "codex",
+        "effort": "low",
+        "mode": "plan"
+      }
+    }
+  },
+  {
+    "type": "request",
+    "id": "b18",
+    "method": "board.finish_task",
+    "params": {
+      "taskId": "k12"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b19",
+    "method": "board.finish_task",
+    "params": {
+      "taskId": "k12",
+      "isConfirmed": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "b20",
+    "method": "board.create_epic",
+    "params": {
+      "projectId": "p1",
+      "title": "Sign-in"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b21",
+    "method": "board.create_epic",
+    "params": {
+      "projectId": "p1",
+      "title": "Sign-in",
+      "description": "All of it",
+      "color": "#a855f7"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b22",
+    "method": "board.update_epic",
+    "params": {
+      "epicId": "e2",
+      "title": "Launch",
+      "description": "Soon",
+      "color": "#22c55e",
+      "isArchived": false
+    }
+  },
+  {
+    "type": "request",
+    "id": "b23",
+    "method": "board.delete_epic",
+    "params": {
+      "epicId": "e2"
+    }
+  },
+  {
     "type": "subscribe",
     "topic": "thread:t1"
   },
@@ -525,5 +750,9 @@
   {
     "type": "subscribe",
     "topic": "compose:t1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "board:p1"
   }
 ]

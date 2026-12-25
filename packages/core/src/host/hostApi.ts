@@ -5,22 +5,32 @@
 // use (`@ai-leash/client`) takes a `HostApi` and knows neither.
 //
 // Types only. It has what the phone can use so far, and grows with it: one
-// group per group of the phone's methods (`threads`, `compose`, then `board`,
+// group per group of the phone's methods (`threads`, `compose`, `board`, then
 // `review`, …). What only a desktop has (windows, fonts, updates) never goes
 // in here.
 
 import type { ComposePick, NewWorktree } from "../remote/index.ts";
 import type { ThreadEvent, ThreadEventType } from "../transcript/index.ts";
 import type {
+  AgentDefaults,
   Attachment,
+  Board,
+  BoardSummary,
   ContextUsagePayload,
+  Epic,
+  EpicPatch,
   MentionCandidate,
+  NewEpic,
+  NewTask,
   PersistedMessage,
   ProjectSummary,
   QueuedMessage,
   QuotaSnapshot,
   RateLimitResume,
   StartingContext,
+  Task,
+  TaskPatch,
+  TaskStatus,
   ThreadSummary,
   WorktreeChanges,
 } from "../types/index.ts";
@@ -31,6 +41,7 @@ export interface HostApi {
   newThread: NewThreadApi;
   threadActions: ThreadActionsApi;
   usage: UsageApi;
+  board: BoardApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -286,4 +297,67 @@ export interface UsageApi {
 export interface LosesWork {
   task: { id: string; number: number };
   changes: WorktreeChanges;
+}
+
+/** A project's board, its tasks and epics. A call resolves once it's done, and
+ * rejects with what the user is to know; whoever follows the board hears of it
+ * too. */
+export interface BoardApi {
+  get: (
+    projectRoot: string,
+    options?: {
+      /** Also the tasks done more than 30 days ago. */
+      includeOlderDone?: boolean;
+    },
+  ) => Promise<ProjectBoard>;
+  /** Of every project that has tasks. */
+  listSummaries: () => Promise<BoardSummary[]>;
+  /** The id of the project's own thread, which is made if there's none yet. */
+  openProjectThread: (projectRoot: string) => Promise<string>;
+  createTask: (projectRoot: string, task: NewTask) => Promise<Task>;
+  /** What's left out stays. Not into Done, as the next. */
+  updateTask: (taskId: string, patch: TaskPatch) => Promise<void>;
+  /** `beforeId`: null for the column's end. Within Done, but not into it: that's
+   * `finishTask`. */
+  moveTask: (
+    taskId: string,
+    status: TaskStatus,
+    beforeId: string | null,
+  ) => Promise<void>;
+  /** Its thread stays. */
+  deleteTask: (taskId: string) => Promise<void>;
+  /** Gives it a thread that starts on it, in a git repository in a worktree of
+   * its own, and resolves with that thread's id. `agent`: null for what's set
+   * for the task. */
+  startTask: (taskId: string, agent: AgentDefaults | null) => Promise<string>;
+  /** Moves it to Done, with its thread, and removes its worktree. When that
+   * would lose work, nothing is done and it resolves with what: once the user
+   * agreed, call it again with `isConfirmed`. */
+  finishTask: (
+    taskId: string,
+    options?: {
+      isConfirmed?: boolean;
+      /** Its place in Done; the end when left out. */
+      beforeId?: string | null;
+    },
+  ) => Promise<WorktreeChanges | null>;
+  createEpic: (projectRoot: string, epic: NewEpic) => Promise<Epic>;
+  updateEpic: (epicId: string, patch: EpicPatch) => Promise<void>;
+  /** Its tasks stay, without one. */
+  deleteEpic: (epicId: string) => Promise<void>;
+  /** Says when `get` may have something else to say, whoever changed it.
+   * `onMissed` as a `ThreadListener`'s. */
+  subscribe: (
+    projectRoot: string,
+    onChange: () => void,
+    onMissed?: () => void,
+  ) => HostSubscription;
+}
+
+/** A host far away leaves its tasks' descriptions and agents empty: a board can
+ * have many. */
+export interface ProjectBoard extends Board {
+  /** Its tasks work in the project's one folder, which isn't a git repository.
+   * Left out by a host in the same app, which can look. */
+  isSharedCheckout?: boolean;
 }

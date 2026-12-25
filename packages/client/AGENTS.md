@@ -28,11 +28,13 @@ src/threads/   an open thread's live state: threadStreams (createThreadStreams,
 src/compose/   what a message box needs: useQueue, useUploads (files on their way
                to the host), useMentionSearch (in a thread, or where a new one
                would work), fileSource
+src/board/     useBoard: a project's board, read again as it changes, and moving its
+               cards before the host has answered
 src/testing/   createFakeHost, a HostApi in memory for tests
 ```
 
-Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/compose` and
-`@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
+Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/compose`,
+`@ai-leash/client/board` and `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
 `@ai-leash/ui` does; relative imports have no extension.
 
 ```bash

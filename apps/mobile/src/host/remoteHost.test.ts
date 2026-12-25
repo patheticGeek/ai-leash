@@ -325,6 +325,77 @@ it("sends a file in pieces that fit in a message", async () => {
   expect(discard).toHaveBeenCalledWith({ id: "u2" });
 });
 
+it("has a project's board, and says only what's changed of a task", async () => {
+  const done = vi.fn((_params: object) => ({}));
+  const finish = vi.fn((params: { isConfirmed?: true }) =>
+    params.isConfirmed
+      ? {}
+      : {
+          needsConfirmation: {
+            taskId: "k12",
+            taskNumber: 12,
+            uncommitted: ["?? a"],
+            unmergedCommits: [],
+          },
+        },
+  );
+  const start = vi.fn((_params: object) => ({ threadId: "t" }));
+  const card = {
+    id: "k12",
+    number: 12,
+    title: "Fix it",
+    status: "todo",
+    priority: "high",
+    createdAt: 1,
+    updatedAt: 1,
+  } as const;
+  const { transport, emit } = createFakeTransport({
+    "board.get": () => ({
+      tasks: [card, { ...card, id: "k13", number: 13, size: "m" }],
+      epics: [{ id: "e", title: "Sign-in", color: "#a855f7" }],
+      doneCount: 0,
+    }),
+    "board.update_task": done,
+    "board.move_task": done,
+    "board.start_task": start,
+    "board.finish_task": finish,
+  });
+  const { board } = createRemoteHost(transport, lists);
+  const { tasks, epics } = await board.get("p");
+  expect(tasks).toMatchObject([
+    { number: 12, size: null, epicId: null, projectId: "p" },
+    { number: 13, size: "m" },
+  ]);
+  expect(tasks[0].position).toBeLessThan(tasks[1].position);
+  expect(epics).toMatchObject([{ title: "Sign-in", archived: false }]);
+
+  await board.updateTask("k12", { size: null, status: "review" });
+  await board.moveTask("k12", "review", "k13");
+  const agent = { modelBackendId: "claude", permissionMode: "ask-first" };
+  await board.updateTask("k12", { agent } as never);
+  expect(done.mock.calls.flat()).toEqual([
+    { taskId: "k12", size: null },
+    { taskId: "k12", status: "review" },
+    { taskId: "k12", status: "review", beforeTaskId: "k13" },
+    { taskId: "k12", agent: { agent: "claude", permission: "ask_first" } },
+  ]);
+
+  expect(await board.startTask("k12", null)).toBe("t");
+  await board.startTask("k12", { backendId: "claude", effort: null });
+  expect(start.mock.calls.flat()).toEqual([
+    { taskId: "k12" },
+    { taskId: "k12", agent: { agent: "claude" } },
+  ]);
+  const changes = { uncommitted: ["?? a"], unmergedCommits: [] };
+  expect(await board.finishTask("k12")).toEqual(changes);
+  expect(await board.finishTask("k12", { isConfirmed: true })).toBeNull();
+
+  const onChange = vi.fn();
+  await board.subscribe("p", onChange).ready;
+  emit("board:p", { type: "changed" });
+  expect(onChange).toHaveBeenCalledOnce();
+});
+
 // The transcript both apps share, over the phone's connection.
 it("keeps a thread's transcript over a lost connection", async () => {
   let items = [user(3, "Fix it")];

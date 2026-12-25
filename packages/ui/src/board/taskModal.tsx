@@ -197,11 +197,13 @@ export function TaskFieldRow({
   onChange,
   epics,
   canClearPriority,
+  size,
 }: {
   value: TaskFields;
   onChange: (patch: Partial<TaskFields>) => void;
   epics: Epic[];
   canClearPriority: boolean;
+  size?: "md" | "lg";
 }) {
   const selectable = epics.filter((e) => !e.archived || e.id === value.epicId);
   const epicById = (id: string) => selectable.find((e) => e.id === id);
@@ -210,6 +212,7 @@ export function TaskFieldRow({
       <Selector
         label="Status"
         isLabelHidden
+        size={size}
         value={value.status}
         onChange={(v) => onChange({ status: v as TaskStatus })}
         options={STATUS_OPTIONS}
@@ -218,6 +221,7 @@ export function TaskFieldRow({
         <Selector
           label="Priority"
           isLabelHidden
+          size={size}
           hasClear
           placeholder="Priority"
           startIcon={value.priority ? undefined : Flag}
@@ -235,6 +239,7 @@ export function TaskFieldRow({
         <Selector
           label="Priority"
           isLabelHidden
+          size={size}
           value={value.priority ?? "medium"}
           onChange={(v) => onChange({ priority: v as TaskPriority })}
           options={PRIORITY_OPTIONS}
@@ -249,6 +254,7 @@ export function TaskFieldRow({
       <Selector
         label="Size"
         isLabelHidden
+        size={size}
         hasClear
         placeholder="Size"
         startIcon={Scale}
@@ -259,6 +265,7 @@ export function TaskFieldRow({
       <Selector
         label="Epic"
         isLabelHidden
+        size={size}
         hasClear
         placeholder="Epic"
         startIcon={value.epicId ? undefined : Layers}
@@ -277,7 +284,15 @@ export function TaskFieldRow({
 
 // A value with a small copy button after it (`text` is what's copied, when
 // it's more than what's shown, like a worktree's full path).
-function Copyable({ text, children }: { text: string; children: ReactNode }) {
+export function Copyable({
+  text,
+  size = "sm",
+  children,
+}: {
+  text: string;
+  size?: "sm" | "lg";
+  children: ReactNode;
+}) {
   const { copy, copied } = useCopyToClipboard();
   return (
     // A long value (a branch name has no spaces) breaks anywhere inside the
@@ -289,7 +304,7 @@ function Copyable({ text, children }: { text: string; children: ReactNode }) {
       <StackItem>
         <IconButton
           variant="ghost"
-          size="sm"
+          size={size}
           label={copied ? "Copied" : `Copy ${text}`}
           tooltip={copied ? "Copied" : "Copy"}
           icon={<Icon icon={copied ? Check : Copy} size="sm" />}

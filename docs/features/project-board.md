@@ -2,7 +2,8 @@
 
 Every project has a Kanban board for planning work as tasks. Open it from
 the **Board** entry at the top of the project's group in the nav panel
-(or the project's **Board** row in the command palette).
+(or the project's **Board** row in the command palette). It's also
+[on your phone](./mobile.md#a-projects-board).
 
 The nav panel lists the five most recently opened projects directly; any
 others are behind **More projects** at the end of its project list (see
@@ -399,7 +400,9 @@ data and callbacks. The desktop's container is
 (`useBoardViewPrefs`, `useCollapsedLanes`), says which threads are working
 (`useWorkingThreads`), makes the moves, takes a dragged card's thread to
 the composers (`threadDrag`) and opens the dialogs, which are still in that
-folder. Column order, labels and where a moved card lands (`placeTask`) are
+folder. The phone's is `BoardScreen` in `packages/ui/src/mobile/`, one column at a
+time, with the same cards, epic filter and lanes. Both apps reach the board through
+`host.board` (`@ai-leash/core/host`). Column order, labels and where a moved card lands (`placeTask`) are
 `@ai-leash/core/board`.
 
 The board is the Astryx `kanban-board` template (`BoardView.tsx`)

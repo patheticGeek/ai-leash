@@ -13,7 +13,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import {
   MetadataList,
   MetadataListItem,
@@ -21,15 +20,10 @@ import {
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
-import { TextInput } from "@astryxdesign/core/TextInput";
+import { Text } from "@astryxdesign/core/Text";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
-import * as stylex from "@stylexjs/stylex";
-import { ExternalLink, Pencil, Play, Square, Trash2 } from "lucide-react";
+import { ExternalLink, Play, Square, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import Markdown from "../primitives/Markdown";
-import MetaText from "../primitives/MetaText";
 import { TaskAgentSummary, type TaskThreadAgent } from "./AgentFields";
 import { STATUS_DOT } from "./taskColors";
 import {
@@ -39,7 +33,7 @@ import {
   type TaskFields,
   TaskModalFrame,
 } from "./taskModal";
-import { useElapsed } from "./useElapsed";
+import { DescriptionField, TitleField, WorkingFor } from "./taskText";
 
 // A started task's thread, as the window shows it.
 export interface TaskThread {
@@ -53,15 +47,6 @@ export interface TaskThread {
   agent: TaskThreadAgent;
   // What its checkout has checked out; null when no branch is.
   branch: string | null;
-}
-
-function WorkingFor({ startedAtMs }: { startedAtMs: number }) {
-  // The duration never splits ("1h" over "24m"); the words before it may wrap.
-  return (
-    <Text>
-      Working for <MetaText type="inherit">{useElapsed(startedAtMs)}</MetaText>
-    </Text>
-  );
 }
 
 // "Its thread": Start (not started), or the thread's live state — a pulsing
@@ -185,159 +170,6 @@ function ThreadState({
         )}
       </VStack>
     </Card>
-  );
-}
-
-// The app's chrome is unselectable (`index.css`); the title and
-// description are text you copy from.
-const styles = stylex.create({
-  selectable: {
-    userSelect: "text",
-  },
-});
-
-// Tells the dialog whether a field holds an edit not yet saved, so a
-// backdrop click asks before dropping it; clears it when the field goes.
-function useReportDirty(dirty: boolean, report: (dirty: boolean) => void) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: report is stable
-  useEffect(() => {
-    report(dirty);
-  }, [dirty]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on unmount only
-  useEffect(() => () => report(false), []);
-}
-
-// The title: a Heading with an edit button, or a TextInput while editing
-// (Enter or blur saves, Escape cancels).
-function TitleField({
-  title,
-  onSave,
-  onDirtyChange,
-}: {
-  title: string;
-  onSave: (title: string) => void;
-  onDirtyChange: (dirty: boolean) => void;
-}) {
-  const [editing, setEditing] = useState<string | null>(null);
-  useReportDirty(editing !== null && editing !== title, onDirtyChange);
-  if (editing === null) {
-    return (
-      <HStack gap={2} vAlign="start" hAlign="between">
-        <Heading
-          level={2}
-          weight="normal"
-          maxLines={2}
-          xstyle={styles.selectable}
-        >
-          {title}
-        </Heading>
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label="Edit title"
-          tooltip="Edit title"
-          icon={<Icon icon={Pencil} size="sm" />}
-          onClick={() => setEditing(title)}
-        />
-      </HStack>
-    );
-  }
-  const commit = () => {
-    if (editing.trim() && editing !== title) onSave(editing.trim());
-    setEditing(null);
-  };
-  return (
-    <TextInput
-      label="Title"
-      isLabelHidden
-      size="lg"
-      hasAutoFocus
-      value={editing}
-      onChange={setEditing}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commit();
-        } else if (e.key === "Escape") {
-          // Cancel the edit, not the dialog.
-          e.preventDefault();
-          e.stopPropagation();
-          setEditing(null);
-        }
-      }}
-    />
-  );
-}
-
-// The description: rendered Markdown with an edit button, or a TextArea
-// with Cancel / Save while editing.
-function DescriptionField({
-  description,
-  onSave,
-  onDirtyChange,
-}: {
-  description: string;
-  onSave: (description: string) => void;
-  onDirtyChange: (dirty: boolean) => void;
-}) {
-  const [editing, setEditing] = useState<string | null>(null);
-  useReportDirty(editing !== null && editing !== description, onDirtyChange);
-  return (
-    <ModalSection
-      title="Description"
-      action={
-        editing === null && (
-          <IconButton
-            variant="ghost"
-            size="sm"
-            label="Edit description"
-            tooltip="Edit description"
-            icon={<Icon icon={Pencil} size="sm" />}
-            onClick={() => setEditing(description)}
-          />
-        )
-      }
-    >
-      {editing === null ? (
-        description.trim() ? (
-          <VStack xstyle={styles.selectable}>
-            <Markdown content={description} />
-          </VStack>
-        ) : (
-          <Text color="secondary">No description</Text>
-        )
-      ) : (
-        <VStack gap={2}>
-          <TextArea
-            label="Description"
-            isLabelHidden
-            rows={12}
-            hasAutoFocus
-            placeholder="What should the agent do? Markdown works."
-            value={editing}
-            onChange={setEditing}
-          />
-          <HStack gap={2} hAlign="end">
-            <Button
-              variant="secondary"
-              size="sm"
-              label="Cancel"
-              onClick={() => setEditing(null)}
-            />
-            <Button
-              variant="primary"
-              size="sm"
-              label="Save"
-              onClick={() => {
-                if (editing !== description) onSave(editing);
-                setEditing(null);
-              }}
-            />
-          </HStack>
-        </VStack>
-      )}
-    </ModalSection>
   );
 }
 

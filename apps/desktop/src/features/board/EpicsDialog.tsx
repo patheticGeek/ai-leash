@@ -1,6 +1,6 @@
 import type { Epic } from "@ai-leash/core/types";
 import { EpicsDialog as EpicsDialogView } from "@ai-leash/ui/board";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/hostApi";
 
 // A board's epics (`EpicsDialog` in @ai-leash/ui/board); each change is saved
 // as it's made, and `board://changed` brings it back.
@@ -21,10 +21,10 @@ export default function EpicsDialog({
       onOpenChange={onOpenChange}
       epics={epics}
       onCreate={async (title) => {
-        await api.createEpic(projectRoot, { title });
+        await host.board.createEpic(projectRoot, { title });
       }}
-      onUpdate={(epicId, patch) => void api.updateEpic(epicId, patch)}
-      onDelete={(epicId) => void api.deleteEpic(epicId)}
+      onUpdate={(epicId, patch) => void host.board.updateEpic(epicId, patch)}
+      onDelete={(epicId) => void host.board.deleteEpic(epicId)}
     />
   );
 }

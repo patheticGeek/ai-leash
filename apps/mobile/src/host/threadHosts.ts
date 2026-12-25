@@ -3,14 +3,19 @@ import {
   type ThreadStreams,
 } from "@ai-leash/client/threads";
 import type { HostApi, HostSubscription } from "@ai-leash/core/host";
-import type {
-  AgentModels,
-  ComposeOptions,
-  ComposePick,
-  NewThreadProject,
-  RemoteMethods,
-  RemoteThread,
+import {
+  type AgentModels,
+  type ComposeOptions,
+  type ComposePick,
+  type NewThreadProject,
+  type RemoteMethods,
+  type RemoteTaskThread,
+  type RemoteThread,
+  readTask,
+  readTaskAgent,
+  writeTaskAgent,
 } from "@ai-leash/core/remote";
+import type { Task, TaskAgentSettings, TaskSize } from "@ai-leash/core/types";
 import { codeOf } from "../errors";
 import { createHostClient } from "../link/hostClient";
 import type { HostLink } from "../link/hostLink";
@@ -41,22 +46,48 @@ export interface NewThreadPicks {
   loadModels: () => Promise<AgentModels[]>;
 }
 
+/** More of a task than its board has, for its own screen. */
+export interface TaskDetails {
+  task: Task;
+  /** What its thread runs with. Null: it has none (any more). */
+  thread: RemoteTaskThread | null;
+}
+
+/** The phone's own way with tasks, as with a message's picks: the desktop knows
+ * its agents and folders itself. */
+export interface TaskReads {
+  /** Null once it's gone. */
+  load: (projectId: string, taskId: string) => Promise<TaskDetails | null>;
+  /** Who would work on a task with this set for it. */
+  loadOptions: (
+    agent: TaskAgentSettings,
+    size: TaskSize | null,
+  ) => Promise<ComposeOptions>;
+}
+
 /** One computer's threads, for the screens. */
 export interface ThreadHost {
   api: HostApi;
   picks: MessagePicks;
   newThreadPicks: NewThreadPicks;
+  tasks: TaskReads;
   /** The transcripts that are open. */
   streams: ThreadStreams;
   /** The threads that belong to one. */
   loadRelated: (threadId: string) => Promise<RelatedThreads>;
-  /** One the list has, or that's done; null for any other. */
+  /** One the list has, or that's done, or a project's own; null for any
+   * other. */
   loadThread: (threadId: string) => Promise<RemoteThread | null>;
   /** A page of the done ones. */
   loadDone: (
     params: RemoteMethods["threads.done"]["params"],
   ) => Promise<RemoteMethods["threads.done"]["result"]>;
 }
+
+const nullIfGone = (e: unknown) => {
+  if (codeOf(e) === "not_found") return null;
+  throw e;
+};
 
 /** Each computer's, by its id. Made once for the page: it follows what's open
  * for as long as that's looked at. */
@@ -102,6 +133,25 @@ export function createThreadHosts(link: HostLink) {
         loadModels: async () =>
           (await transport.request("new_thread.models", {})).agents,
       },
+      tasks: {
+        load: (projectId, taskId) =>
+          transport.request("board.task", { taskId }).then(
+            ({ task, description, agent, thread = null }) => ({
+              task: {
+                ...readTask(task, projectId),
+                description,
+                agent: readTaskAgent(agent),
+              },
+              thread,
+            }),
+            nullIfGone,
+          ),
+        loadOptions: (agent, size) =>
+          transport.request("board.options", {
+            agent: writeTaskAgent(agent),
+            ...(size ? { size } : {}),
+          }),
+      },
       streams: createThreadStreams(api, {
         isRunning: (id) =>
           getLists().threads.some((t) => t.id === id && t.state === "running"),
@@ -110,13 +160,9 @@ export function createThreadHosts(link: HostLink) {
       loadRelated: (threadId) =>
         transport.request("threads.related", { threadId }),
       loadThread: (threadId) =>
-        transport.request("threads.get", { threadId }).then(
-          ({ thread }) => thread,
-          (e) => {
-            if (codeOf(e) === "not_found") return null;
-            throw e;
-          },
-        ),
+        transport
+          .request("threads.get", { threadId })
+          .then(({ thread }) => thread, nullIfGone),
       loadDone: (params) => transport.request("threads.done", params),
     };
   }

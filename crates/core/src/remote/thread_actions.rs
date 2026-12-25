@@ -88,21 +88,30 @@ async fn set_done(ctx: AppContext, params: Value) -> Answer {
     let needs_confirmation = match outcome.await? {
         ThreadDoneOutcome::Done { .. } => None,
         ThreadDoneOutcome::NeedsConfirmation { task, changes } => {
-            let WorktreeChanges {
-                mut uncommitted,
-                mut unmerged_commits,
-            } = changes;
-            uncommitted.truncate(MOST_CHANGES);
-            unmerged_commits.truncate(MOST_CHANGES);
-            Some(FinishConfirmation {
-                task_id: task.id,
-                task_number: task.number,
-                uncommitted,
-                unmerged_commits,
-            })
+            Some(confirmation(task.id, task.number, changes))
         }
     };
     write(ThreadSetDoneResult { needs_confirmation })
+}
+
+/// What finishing a task would lose, for the user to agree to.
+pub(super) fn confirmation(
+    task_id: String,
+    task_number: i64,
+    changes: WorktreeChanges,
+) -> FinishConfirmation {
+    let WorktreeChanges {
+        mut uncommitted,
+        mut unmerged_commits,
+    } = changes;
+    uncommitted.truncate(MOST_CHANGES);
+    unmerged_commits.truncate(MOST_CHANGES);
+    FinishConfirmation {
+        task_id,
+        task_number,
+        uncommitted,
+        unmerged_commits,
+    }
 }
 
 async fn delete(ctx: AppContext, params: Value) -> Answer {

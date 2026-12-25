@@ -155,7 +155,7 @@ pub(super) struct Picked {
 }
 
 impl Picked {
-    fn of(ctx: &AppContext, row: &ThreadSummary) -> Self {
+    pub(super) fn of(ctx: &AppContext, row: &ThreadSummary) -> Self {
         Self::new(
             ctx,
             messaging::row_selection(&ctx.state, row),
@@ -305,11 +305,7 @@ impl Picked {
             model: shown,
             effort: effort.map(|o| choices(o, row.effort.as_deref())),
             mode: mode.map(|o| choices(o, row.agent_mode.as_deref())),
-            permission: Some(match row.level {
-                PermissionLevel::AskFirst => phone::PermissionLevel::AskFirst,
-                PermissionLevel::AutoReview => phone::PermissionLevel::AutoReview,
-                PermissionLevel::FullAccess => phone::PermissionLevel::FullAccess,
-            }),
+            permission: Some(phone_level(row.level)),
             commands: live
                 .and_then(|o| o.commands.clone())
                 .and_then(|commands| serde_json::from_value::<Vec<AgentCommand>>(commands).ok())
@@ -432,6 +428,14 @@ pub(super) async fn list_models(ctx: &AppContext, agent_id: &str) -> Vec<Choice>
         description: None,
     });
     models.collect()
+}
+
+pub(super) fn phone_level(level: PermissionLevel) -> phone::PermissionLevel {
+    match level {
+        PermissionLevel::AskFirst => phone::PermissionLevel::AskFirst,
+        PermissionLevel::AutoReview => phone::PermissionLevel::AutoReview,
+        PermissionLevel::FullAccess => phone::PermissionLevel::FullAccess,
+    }
 }
 
 pub(super) fn level(level: phone::PermissionLevel) -> Outcome<PermissionLevel> {

@@ -4,6 +4,23 @@
 export type { ParsedAddress } from "./address.ts";
 export { parseHostAddress } from "./address.ts";
 export type {
+  BoardMethods,
+  BoardTopicEvent,
+  RemoteBoard,
+  RemoteBoardSummary,
+  RemoteEpic,
+  RemoteTask,
+  RemoteTaskAgent,
+  RemoteTaskDetails,
+  RemoteTaskThread,
+} from "./board.ts";
+export {
+  readEpic,
+  readTask,
+  readTaskAgent,
+  writeTaskAgent,
+} from "./board.ts";
+export type {
   AgentModels,
   Choice,
   Choices,

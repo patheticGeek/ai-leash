@@ -35,6 +35,8 @@ pub mod feature {
     pub const THREAD_ACTIONS: &str = "thread_actions";
     /// The `usage.…` requests (`usage_limits.rs`).
     pub const USAGE: &str = "usage";
+    /// The `board.…` requests, and the topic `board:<project id>` (`board.rs`).
+    pub const BOARD: &str = "board";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -47,6 +49,7 @@ pub const FEATURES: &[&str] = &[
     feature::NEW_THREAD,
     feature::THREAD_ACTIONS,
     feature::USAGE,
+    feature::BOARD,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.

@@ -26,16 +26,19 @@ const nameIn = (rows: readonly OptionRow[], value: string | undefined) =>
 export const modelName = ({ agent, model, modelName }: ComposeOptions) =>
   modelName || model || agent.name;
 
+export const permissionName = (permission: string | undefined) =>
+  nameIn(PERMISSIONS, permission);
+
+/** `mode`: the agent's own, or else how much it asks. */
+export const optionNames = ({ effort, mode, permission }: ComposeOptions) => ({
+  effort: effort && nameIn(effort.options, effort.value),
+  mode: mode ? nameIn(mode.options, mode.value) : permissionName(permission),
+});
+
 /** All that's picked, on one line. */
 export function optionsSummary(options: ComposeOptions): string {
-  const { effort, mode, permission } = options;
-  return [
-    modelName(options),
-    effort && nameIn(effort.options, effort.value),
-    mode ? nameIn(mode.options, mode.value) : nameIn(PERMISSIONS, permission),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const { effort, mode } = optionNames(options);
+  return [modelName(options), effort, mode].filter(Boolean).join(" · ");
 }
 
 /** What `/` offers: the app's own, then the agent's. */

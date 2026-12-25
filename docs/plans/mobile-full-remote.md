@@ -122,6 +122,8 @@ Agreed with the user on 2026-12-24. The mockups are in
   its column.
 - **Start** on a task's own screen starts it right away with the task's settings.
   On a card it asks first, as on the desktop.
+- On **Read** the board and its tasks can be looked at; changing, starting and finishing
+  them needs **Read & write**.
 
 **Diff** ([review.html](./mobile-mocks/review.html))
 

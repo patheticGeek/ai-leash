@@ -14,6 +14,10 @@ export {
   UpdateReminderDialog,
   UpdateRequiredScreen,
 } from "./AppUpdate";
+export type { BoardScreenProps } from "./BoardScreen";
+export { BoardScreen } from "./BoardScreen";
+export type { BoardSheet, BoardView, TaskSheet } from "./boardSheets";
+export { BOARD_SHEETS, TASK_SHEETS } from "./boardSheets";
 export type { ComputersSheetProps } from "./ComputersSheet";
 export { ComputersSheet } from "./ComputersSheet";
 export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";
@@ -26,6 +30,8 @@ export type {
   MobileSettingsScreenProps,
 } from "./MobileSettingsScreen";
 export { MobileSettingsScreen } from "./MobileSettingsScreen";
+export type { NewTaskDraft, NewTaskScreenProps } from "./NewTaskScreen";
+export { NewTaskScreen } from "./NewTaskScreen";
 export type {
   NewThreadScreenProps,
   NewThreadSheet,
@@ -40,6 +46,9 @@ export type { TakeoverAccessDialogProps } from "./TakeoverAccessDialog";
 export { TakeoverAccessDialog } from "./TakeoverAccessDialog";
 export type { TakeoverScreenProps } from "./TakeoverScreen";
 export { TakeoverScreen } from "./TakeoverScreen";
+export type { TaskAgentPicks, TaskAgentSheet } from "./TaskAgent";
+export type { TaskScreenProps } from "./TaskScreen";
+export { TaskScreen } from "./TaskScreen";
 export type {
   ThreadActionsProps,
   ThreadActionsSheetsProps,

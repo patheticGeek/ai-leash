@@ -13,7 +13,8 @@
 //!
 //! What happens in a thread (`transcript`) and around its message box
 //! (`compose`) goes past `run`, straight to the connections, and only while a
-//! phone follows that topic (`follow`).
+//! phone follows that topic (`follow`). That a project's board changed does so
+//! from `run`: which project it is, is in the database.
 //!
 //! Prompts are followed even with no phone connected or the server off: a
 //! phone that connects later has to be told what is already waiting, and
@@ -27,6 +28,7 @@ use crate::event_sink::EventSink;
 use crate::notifications::{one_line, TurnOutcome};
 use crate::state::AppState;
 use crate::thread::history::{running_under_threads, RunningUnder};
+use ai_leash_protocol::board::BoardTopicEvent;
 use ai_leash_protocol::compose::ComposeTopicEvent;
 use ai_leash_protocol::remote::{
     DoneThreads, HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread,
@@ -69,6 +71,8 @@ pub enum Event {
 
 enum Change {
     Threads,
+    /// Of the project at this root. Threads show their tasks, so those too.
+    Board(String),
     Generating {
         thread_id: String,
         active: bool,
@@ -93,6 +97,7 @@ pub type TopicEvent = (Topic, TopicPayload);
 pub enum TopicPayload {
     Thread(ThreadTopicEvent),
     Compose(ComposeTopicEvent),
+    Board(BoardTopicEvent),
 }
 
 pub struct Hub {
@@ -204,6 +209,24 @@ impl Hub {
             if is_about {
                 self.tell_on(topic, || Some(TopicPayload::Compose(event.clone())));
             }
+        }
+    }
+
+    /// To those who follow the board of the project at `root`.
+    fn tell_of_board(&self, state: &AppState, root: String) {
+        let is_board = |topic: &Topic| matches!(topic, Topic::Board(_));
+        if !self.followed.lock().unwrap().keys().any(is_board) {
+            return;
+        }
+        let known = db::list_projects(&state.db).into_iter();
+        let ids: Vec<_> = known
+            .filter(|p| p.root_path == root)
+            .map(|p| p.id)
+            .collect();
+        // Its folder was its id until something was saved for it.
+        for id in ids.into_iter().chain([root]) {
+            let changed = || Some(TopicPayload::Board(BoardTopicEvent::Changed));
+            self.tell_on(Topic::Board(id), changed);
         }
     }
 
@@ -324,9 +347,12 @@ impl Hub {
         projects.zip(listed.into_iter().map(|p| p.path)).collect()
     }
 
-    /// A thread as the phones' list has it, if it does or it's done.
+    /// A thread as the phones' list has it, if it does or it's done. A
+    /// project's own is there too before anything is written in it.
     pub fn thread(&self, state: &AppState, id: &str) -> Option<RemoteThread> {
-        let Listed { threads, done, .. } = self.list(state, None);
+        let is_own = |t: &ThreadSummary| t.role.as_deref() == Some("project");
+        let also = db::get_thread(&state.db, id).filter(is_own).map(|t| t.id);
+        let Listed { threads, done, .. } = self.list(state, also.as_deref());
         threads.into_iter().chain(done).find(|t| t.id == id)
     }
 
@@ -371,6 +397,10 @@ impl Hub {
     fn apply(&self, state: &AppState, change: Change) {
         match change {
             Change::Threads => self.send_threads(state, None),
+            Change::Board(root) => {
+                self.tell_of_board(state, root);
+                self.send_threads(state, None);
+            }
             Change::Generating { thread_id, active } => {
                 {
                     let mut live = self.live.lock().unwrap();
@@ -556,10 +586,12 @@ fn change(event: &str, payload: &str) -> Option<Change> {
     };
     match event {
         // What may change a thread in the phone's list.
-        "thread://changed"
-        | "board://changed"
-        | "sub_agent://lifecycle"
-        | "bg-terminal://changed" => Some(Change::Threads),
+        "thread://changed" | "sub_agent://lifecycle" | "bg-terminal://changed" => {
+            Some(Change::Threads)
+        }
+        "board://changed" => Some(Change::Board(
+            payload()?["projectRoot"].as_str()?.to_string(),
+        )),
         "thread://generating" => {
             let payload = payload()?;
             Some(Change::Generating {
@@ -589,14 +621,16 @@ async fn run(state: AppState, mut queue: mpsc::UnboundedReceiver<Change>) {
         let mut batch = vec![first];
         // A prompt or a turn's end goes at once; a list change can wait for
         // the rest of its burst.
-        if matches!(batch[0], Change::Threads) {
+        if matches!(batch[0], Change::Threads | Change::Board(_)) {
             tokio::time::sleep(SETTLE).await;
         }
         while let Ok(change) = queue.try_recv() {
-            if !matches!(
-                (&change, batch.last()),
-                (Change::Threads, Some(Change::Threads))
-            ) {
+            let is_said = match (&change, batch.last()) {
+                (Change::Threads, Some(Change::Threads)) => true,
+                (Change::Board(root), Some(Change::Board(last))) => root == last,
+                _ => false,
+            };
+            if !is_said {
                 batch.push(change);
             }
         }

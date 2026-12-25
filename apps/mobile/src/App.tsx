@@ -16,9 +16,9 @@ import {
   UpdateRequiredScreen,
   VISIBLE_DONE,
 } from "@ai-leash/ui/mobile";
-import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { whyNot } from "./access";
+import { Board } from "./Board";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { forgetDrafts } from "./drafts";
 import type { ThreadHost, ThreadHosts } from "./host/threadHosts";
@@ -28,8 +28,10 @@ import type {
   HostLink,
   LinkState,
 } from "./link/hostLink";
+import { NewTask } from "./NewTask";
 import { NewThread } from "./NewThread";
 import { prepareNewThread } from "./newThreadSettings";
+import { Task } from "./Task";
 import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
@@ -179,12 +181,38 @@ function Main({
       ? screen
       : null;
   if (screen !== null && typeof screen === "object" && !("menuOf" in screen)) {
+    const shared = { link, host: hosts.of(current.id), current };
+    if ("boardOf" in screen) {
+      return (
+        <Board
+          key={`${current.id} ${screen.boardOf}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("newTaskIn" in screen) {
+      return (
+        <NewTask
+          key={`${current.id} ${screen.newTaskIn}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("taskId" in screen) {
+      return (
+        <Task
+          key={`${current.id} ${screen.taskId}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
     return (
       <Thread
         key={`${current.id} ${screen.threadId}`}
-        link={link}
-        host={hosts.of(current.id)}
-        current={current}
+        {...shared}
         screen={screen}
       />
     );
@@ -367,7 +395,6 @@ function Threads({
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
-  const showToast = useToast();
   const listView = useThreadsView();
   const isConnected = current.phase === "connected";
   // It's still to be seen while its menu slides away.
@@ -441,9 +468,7 @@ function Threads({
             ? "Done threads couldn't be searched."
             : undefined,
       }}
-      onOpenBoard={() =>
-        showToast({ body: "Boards can't be opened on the phone yet." })
-      }
+      onOpenBoard={(boardOf) => openScreen({ boardOf, sheet: null })}
       onOpenThread={(threadId) =>
         openScreen({ threadId, parentId: null, sheet: null })
       }

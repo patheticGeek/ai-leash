@@ -400,6 +400,12 @@ export function createDemoWriting({
       created = [row, ...created];
       onChange();
     },
+    /** One that nothing was written in yet. */
+    createEmpty: (demo: ComputerLink, row: RemoteThread) => {
+      takeOver(demo, row.id);
+      created = [row, ...created];
+      onChange();
+    },
     /** An empty one, which has no row either. */
     openSideThread: takeOver,
     /** Ends its turn, if one runs. */

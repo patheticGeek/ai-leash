@@ -7,6 +7,7 @@
 //! protocol's shapes. The user says how much that is, for each phone
 //! (`Remote::access`), and can change it while the phone is connected.
 
+use super::board;
 use super::compose::{self, Uploads};
 use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::new_thread;
@@ -138,6 +139,9 @@ fn route(
     }
     if feature == feature::USAGE {
         return usage_limits::route(ctx, &request.method, request.params);
+    }
+    if feature == feature::BOARD {
+        return board::route(ctx, &request.method, request.params);
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
@@ -526,6 +530,7 @@ fn needed_for(topic: &Topic) -> Access {
         // Every phone is told these changes anyway.
         Topic::Thread(_) => Access::Read,
         Topic::Compose(_) => Access::ReadWrite,
+        Topic::Board(_) => Access::Read,
     }
 }
 
@@ -534,6 +539,7 @@ fn join(last: &mut TopicPayload, next: &TopicPayload) -> bool {
     match (last, next) {
         (TopicPayload::Thread(last), TopicPayload::Thread(next)) => transcript::join(last, next),
         (TopicPayload::Compose(last), TopicPayload::Compose(next)) => compose::join(last, next),
+        (TopicPayload::Board(last), TopicPayload::Board(next)) => last == next,
         _ => false,
     }
 }
