@@ -317,6 +317,22 @@
   },
   {
     "type": "request",
+    "id": "c23",
+    "method": "compose.new_session",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c24",
+    "method": "compose.sees_images",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
     "id": "n1",
     "method": "new_thread.projects",
     "params": {}

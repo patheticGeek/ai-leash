@@ -25,10 +25,10 @@ export function PairingScreen({
 }: PairingScreenProps) {
   return (
     <Center role="main" padding={6} xstyle={styles.screen}>
-      <VStack gap={6} maxWidth={400} align="center">
+      <VStack gap={6} maxWidth={400} width="100%" align="center">
         <Spinner size="lg" aria-hidden="true" />
         <VStack gap={2} align="center" role="status">
-          <Text size="lg" justify="center">
+          <Text type="large" justify="center">
             {isAsked
               ? `Waiting for ${computer} to accept…`
               : `Connecting to ${computer}…`}
@@ -42,6 +42,7 @@ export function PairingScreen({
         <Button
           variant="secondary"
           size="lg"
+          width="100%"
           label="Cancel"
           onClick={onCancel}
         />

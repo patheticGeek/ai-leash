@@ -1,5 +1,5 @@
-import { DiffScreen } from "@ai-leash/ui/mobile";
-import { useEffect, useState } from "react";
+import { DiffScreen, type DiffSheet } from "@ai-leash/ui/mobile";
+import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf } from "./connection";
 import { changeDraft, draftKey, useDraft } from "./drafts";
@@ -13,7 +13,10 @@ import {
   goBack,
   goBackFrom,
   isStillAt,
+  openScreen,
   replaceScreen,
+  sheetDepth,
+  useSheet,
   whereIsIt,
 } from "./useScreen";
 
@@ -23,7 +26,7 @@ export function Diff({
   link,
   host,
   current,
-  screen: { diffOf, path: startPath },
+  screen: { diffOf, path: startPath, sheet = null },
 }: {
   link: HostLink;
   host: ThreadHost;
@@ -77,12 +80,18 @@ export function Diff({
     if (threadId && diff) drafts.reload(threadId);
   }, [drafts, threadId, diff]);
 
+  const openSheet = useCallback(
+    (next: DiffSheet) => openScreen({ diffOf, path: startPath, sheet: next }),
+    [diffOf, startPath],
+  );
+  const onSheetChange = useSheet(sheet, openSheet);
+
   function send() {
     const place = whereIsIt();
     void review.send(() => {
       if (!isStillAt(place)) return;
       // To the thread, which it's in now.
-      if (own) goBackFrom(place);
+      if (own) goBackFrom(place, sheetDepth() + 1);
       else if (threadId) {
         replaceScreen({ threadId, parentId: null, sheet: null });
       }
@@ -129,6 +138,8 @@ export function Diff({
       }
       problem={problem}
       onDismissProblem={() => setProblem(null)}
+      sheet={sheet}
+      onSheetChange={onSheetChange}
       onBack={goBack}
       onRetry={link.retryNow}
       onConnect={() => connectAgain(link, current)}

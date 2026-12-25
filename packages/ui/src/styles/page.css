@@ -44,6 +44,13 @@
   --font-size-base: var(--al-font-size-base);
 }
 
+/* The phone's theme (`@ai-leash/theme/phone`) has its own sizes, which no
+   preference changes. */
+[data-astryx-theme="ai-leash-phone"] {
+  --al-font-size-base: 1rem;
+  --al-code-size: 0.8125rem;
+}
+
 /* Diff code blocks (Astryx `CodeBlock` with `isDiff`): start a hunk's `@@`
    line in the +/- column, not the code column. CodeBlock lays every diff
    line on a two-column grid (marker, code) and leaves a header row's marker
@@ -74,5 +81,19 @@
   &[role="button"] > :last-child,
   > :has(button) {
     align-self: center;
+  }
+}
+
+/* On the phone each of those rows is a line of small text with a little room
+   around it. They come in long runs, so they aren't a control's height. */
+[data-astryx-theme="ai-leash-phone"] [data-transcript-tool-rows] {
+  > div > [role="button"],
+  > div:has(> span) {
+    align-items: center;
+    min-height: var(--spacing-7);
+
+    > * {
+      align-self: center;
+    }
   }
 }

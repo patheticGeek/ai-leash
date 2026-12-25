@@ -6,7 +6,11 @@ import {
   shellCommandIn,
 } from "@ai-leash/core/text";
 import { untilLastMessage } from "@ai-leash/core/transcript";
-import type { ThreadSheet, ThreadWriting } from "@ai-leash/ui/mobile";
+import type {
+  OnSheetChange,
+  ThreadSheet,
+  ThreadWriting,
+} from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState } from "react";
 import { changeDraft, type Draft, giveBack, useDraft } from "./drafts";
@@ -17,6 +21,7 @@ import { useAttaching } from "./useAttaching";
 import { useMessageOptions } from "./useMessageOptions";
 import { useReview } from "./useReview";
 import { openScreen } from "./useScreen";
+import { useSeesImages } from "./useSeesImages";
 
 /** Writing in one thread: its draft, what the computer has queued and picked
  * for it, and what each button does. Null while it isn't `isOn`. */
@@ -42,13 +47,12 @@ export function useWriting({
   isRunning: boolean;
   stream: ReturnType<typeof useThreadStream>;
   sheet: ThreadSheet | null;
-  onSheetChange: (sheet: ThreadSheet | null) => void;
+  onSheetChange: OnSheetChange<ThreadSheet>;
 }): ThreadWriting | null {
   const { compose } = host.api;
   const showToast = useToast();
   const draft = useDraft(draftKey);
   const [error, setError] = useState<string | null>(null);
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const mentions = useMentionSearch(host.api, threadId, mentionQuery);
   const queue = useQueue(host.api, threadId, { isOn });
@@ -66,7 +70,7 @@ export function useWriting({
     draftKey,
     options,
     onError: setError,
-    closeSheet: () => onSheetChange(null),
+    closeSheet: () => onSheetChange(null, true),
   });
 
   // Each time it opens: the computer's agents may have others by now.
@@ -83,6 +87,14 @@ export function useWriting({
     if (isQueuedGone) onSheetChange(null);
   }, [isQueuedGone, onSheetChange]);
 
+  const hasImages = draft.attachments.some((a) => a.kind === "image");
+  const model = options?.model ?? null;
+  const seesImages = useSeesImages(
+    host.api,
+    threadId,
+    model,
+    isOn && hasImages,
+  );
   if (!isOn) return null;
 
   const fail = (e: unknown) => setError(explainSending(e));
@@ -119,7 +131,6 @@ export function useWriting({
   }
 
   function onSend() {
-    setIsHelpOpen(false);
     setError(null);
     const { text } = draft;
     const command = shellCommandIn(text);
@@ -139,7 +150,7 @@ export function useWriting({
     }
     setText("");
     if (command) run(text, () => compose.runCommand(threadId, command));
-    else if (own === "help") setIsHelpOpen(true);
+    else if (own === "help") onSheetChange("help");
     else if (own === "model") onSheetChange("models");
     else if (own === "clear") run(text, () => compose.clear(threadId));
     else {
@@ -190,12 +201,15 @@ export function useWriting({
     mentions,
     error,
     onDismissError: () => setError(null),
-    isHelpOpen,
-    onCloseHelp: () => setIsHelpOpen(false),
     onPick: pick,
     models,
     modelsError,
     onReloadModels: loadModels,
+    noVisionModel:
+      hasImages && seesImages === false ? (options?.modelName ?? model) : null,
+    onNewSession: () => {
+      compose.newSession(threadId, null).catch(fail);
+    },
     onSendChoice: (text) => send({ text, attachments: [] }),
     onRetry: () => {
       setError(null);

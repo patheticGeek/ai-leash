@@ -1,11 +1,11 @@
 import type { GitTool } from "@ai-leash/ui/mobile";
 import { useCallback, useState } from "react";
-import { whyTooOld } from "./access";
+import { whyNot, whyTooOld } from "./access";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink } from "./link/hostLink";
 import { useAnswer } from "./useAnswer";
 import { useCheckout } from "./useCheckout";
-import { type CheckoutOf, replaceScreen } from "./useScreen";
+import { type CheckoutOf, openScreen, replaceScreen } from "./useScreen";
 
 /** Why this computer has no branches for the phone. */
 export const whyNoGit = (computer: ComputerLink) =>
@@ -52,13 +52,15 @@ export function useGit(
   };
 }
 
-/** The row for what's checked out, of a thread's or a board's Tools, which are
- * open while `isOn`. */
+/** What's checked out, for a thread's or a board's Tools and the line under a
+ * thread's message box: asked for while `isOn`, and again with another
+ * `version`. */
 export function useGitTool(
   { api }: ThreadHost,
   computer: ComputerLink,
   of: CheckoutOf,
   isOn: boolean,
+  version = "",
 ): GitTool {
   const { git } = api;
   const checkout = useCheckout(of);
@@ -69,6 +71,7 @@ export function useGitTool(
   const { answer } = useAnswer(
     JSON.stringify(checkout),
     isOn && canAskGit(computer) ? ask : null,
+    version,
   );
   return {
     checkout:
@@ -79,5 +82,8 @@ export function useGitTool(
     cannotOpen: whyNoGit(computer),
     // In the sheet's place: Back is to what's under it.
     onOpen: () => replaceScreen({ gitOf: of, sheet: null }),
+    onSwitch: whyNot(computer, "git", "change its branches")
+      ? undefined
+      : () => openScreen({ gitOf: of, sheet: null }),
   };
 }

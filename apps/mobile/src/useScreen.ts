@@ -1,15 +1,23 @@
 import {
   BOARD_SHEETS,
   type BoardSheet,
+  COMMENT_SHEETS,
+  type CommentSheet,
+  DIFF_SHEETS,
+  type DiffSheet,
   GIT_SHEETS,
   type GitSheet,
+  NEW_TASK_SHEETS,
+  NEW_THREAD_SHEETS,
+  type NewTaskSheet,
   type NewThreadSheet,
+  type OnSheetChange,
   TASK_SHEETS,
-  type TaskAgentSheet,
   type TaskSheet,
   THREAD_ACTION_SHEETS,
   type ThreadActionSheet,
   type ThreadSheet,
+  threadSheetNamed,
 } from "@ai-leash/ui/mobile";
 import {
   useCallback,
@@ -26,6 +34,7 @@ const SCREENS = [
   "settings",
   "computers",
   "search",
+  "filter",
   "connect",
   "takeover",
 ] as const;
@@ -71,7 +80,7 @@ export interface TaskScreenRef {
 /** That of a task that isn't there yet (`newTaskDraft`). */
 export interface NewTaskScreenRef {
   newTaskIn: string;
-  sheet: TaskAgentSheet | null;
+  sheet: NewTaskSheet | null;
 }
 
 /** A thread's checkout, or a project's main one. */
@@ -80,6 +89,8 @@ export type CheckoutOf = { threadId: string } | { projectId: string };
 /** A checkout's files. */
 export interface FilesScreenRef {
   filesOf: CheckoutOf;
+  /** The menu of one of them. */
+  isMenuOpen?: boolean;
 }
 
 /** One of them. */
@@ -89,6 +100,7 @@ export interface FileScreenRef {
   path: string;
   /** What to show of it. */
   lines?: { startLine: number; endLine: number };
+  sheet?: CommentSheet | null;
 }
 
 /** A checkout's branches, and a project's worktrees. */
@@ -104,17 +116,11 @@ export interface DiffScreenRef {
   diffOf: CheckoutOf;
   /** The file to begin at. */
   path?: string;
+  sheet?: DiffSheet | null;
 }
 
-const MESSAGE_SHEETS = ["attach", "options", "models"] as const;
-const SHEETS = ["tools", ...THREAD_ACTION_SHEETS, ...MESSAGE_SHEETS] as const;
-const NEW_THREAD_SHEETS = ["project", "checkout", ...MESSAGE_SHEETS] as const;
-
-const AGENT_SHEETS = ["agent", "models"] as const;
-
-const parseSheet = (name: string | null): ThreadSheet | null =>
-  SHEETS.find((sheet) => sheet === name) ??
-  (/^queued-\d+$/.test(name ?? "") ? (name as `queued-${number}`) : null);
+const named = <S extends string>(sheets: readonly S[], name: string | null) =>
+  sheets.find((sheet) => sheet === name) ?? null;
 
 type Screen =
   | (typeof SCREENS)[number]
@@ -153,7 +159,7 @@ function parse(hash: string): Screen {
     return {
       threadId,
       parentId,
-      sheet: parseSheet(params.get("sheet")),
+      sheet: threadSheetNamed(params.get("sheet")),
       ...(params.has("new") ? { isNew: true } : {}),
     };
   }
@@ -165,24 +171,24 @@ function parse(hash: string): Screen {
   }
   if (name === "new-thread") {
     const asked = new URLSearchParams(query).get("sheet");
-    const sheet = NEW_THREAD_SHEETS.find((s) => s === asked) ?? null;
-    return { newThread: { sheet } };
+    return { newThread: { sheet: named(NEW_THREAD_SHEETS, asked) } };
   }
   if (name === "diff") {
     const params = new URLSearchParams(query);
     const diffOf = parseCheckout(params);
     const path = params.get("path");
-    return diffOf && { diffOf, ...(path ? { path } : {}) };
+    const sheet = named(DIFF_SHEETS, params.get("sheet"));
+    return diffOf && { diffOf, sheet, ...(path ? { path } : {}) };
   }
   if (name === "files") {
-    const filesOf = parseCheckout(new URLSearchParams(query));
-    return filesOf && { filesOf };
+    const params = new URLSearchParams(query);
+    const filesOf = parseCheckout(params);
+    return filesOf && { filesOf, isMenuOpen: params.has("menu") };
   }
   if (name === "git") {
     const params = new URLSearchParams(query);
     const gitOf = parseCheckout(params);
-    const asked = params.get("sheet");
-    const sheet = GIT_SHEETS.find((s) => s === asked) ?? null;
+    const sheet = named(GIT_SHEETS, params.get("sheet"));
     const isPicking = params.has("pick");
     return gitOf && { gitOf, sheet, ...(isPicking ? { isPicking } : {}) };
   }
@@ -195,7 +201,8 @@ function parse(hash: string): Screen {
       .map(Number);
     if (!fileOf || !path) return null;
     const lines = startLine && endLine ? { startLine, endLine } : null;
-    return { fileOf, path, ...(lines ? { lines } : {}) };
+    const sheet = named(COMMENT_SHEETS, params.get("sheet"));
+    return { fileOf, path, sheet, ...(lines ? { lines } : {}) };
   }
   if (name === "board" || name === "task" || name === "new-task") {
     return parseBoardScreen(name, new URLSearchParams(query));
@@ -222,17 +229,15 @@ function parseBoardScreen(
   if (!projectId) return null;
   switch (name) {
     case "board": {
-      const sheet = BOARD_SHEETS.find((s) => s === asked) ?? null;
+      const sheet = named(BOARD_SHEETS, asked);
       return { boardOf: projectId, sheet, ...(taskId ? { taskId } : {}) };
     }
     case "task": {
-      const sheet = TASK_SHEETS.find((s) => s === asked) ?? null;
+      const sheet = named(TASK_SHEETS, asked);
       return taskId ? { taskId, projectId, sheet } : null;
     }
-    case "new-task": {
-      const sheet = AGENT_SHEETS.find((s) => s === asked) ?? null;
-      return { newTaskIn: projectId, sheet };
-    }
+    case "new-task":
+      return { newTaskIn: projectId, sheet: named(NEW_TASK_SHEETS, asked) };
   }
 }
 
@@ -265,15 +270,21 @@ function write(screen: NonNullable<Screen>): string {
     return `#menu?${new URLSearchParams({ id, sheet })}`;
   }
   if ("diffOf" in screen) {
-    const { diffOf, path } = screen;
+    const { diffOf, path, sheet } = screen;
     const params = new URLSearchParams({
       ...writeCheckout(diffOf),
       ...(path ? { path } : {}),
+      ...(sheet ? { sheet } : {}),
     });
     return `#diff?${params}`;
   }
   if ("filesOf" in screen) {
-    return `#files?${new URLSearchParams(writeCheckout(screen.filesOf))}`;
+    const { filesOf, isMenuOpen } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(filesOf),
+      ...(isMenuOpen ? { menu: "" } : {}),
+    });
+    return `#files?${params}`;
   }
   if ("gitOf" in screen) {
     const { gitOf, sheet, isPicking } = screen;
@@ -285,11 +296,12 @@ function write(screen: NonNullable<Screen>): string {
     return `#git?${params}`;
   }
   if ("fileOf" in screen) {
-    const { fileOf, path, lines } = screen;
+    const { fileOf, path, lines, sheet } = screen;
     const params = new URLSearchParams({
       ...writeCheckout(fileOf),
       path,
       ...(lines ? { lines: `${lines.startLine}-${lines.endLine}` } : {}),
+      ...(sheet ? { sheet } : {}),
     });
     return `#file?${params}`;
   }
@@ -306,11 +318,30 @@ export function useScreen(): Screen {
   return useMemo(() => parse(hash), [hash]);
 }
 
+/** Whether something is open over that screen. */
+function hasSheet(screen: Screen): boolean {
+  if (screen === null) return false;
+  if (typeof screen === "string") {
+    return screen === "computers" || screen === "search" || screen === "filter";
+  }
+  if ("newThread" in screen) return screen.newThread.sheet !== null;
+  if ("filesOf" in screen) return screen.isMenuOpen === true;
+  return !!screen.sheet;
+}
+
+/** How many steps back it is to the screen that what's open is over: a page of a
+ * sheet has the sheet under it. 0 when nothing is. */
+export function sheetDepth(): number {
+  if (!hasSheet(parse(window.location.hash))) return 0;
+  return window.history.state?.sheetDepth ?? 1;
+}
+
 export function openScreen(
   screen:
     | "settings"
     | "computers"
     | "search"
+    | "filter"
     | ThreadScreenRef
     | ThreadMenuRef
     | NewThreadScreenRef
@@ -318,13 +349,17 @@ export function openScreen(
     | TaskScreenRef
     | NewTaskScreenRef
     | DiffScreenRef
+    | FilesScreenRef
     | FileScreenRef
     | GitScreenRef,
 ) {
+  const depth = hasSheet(screen) ? sheetDepth() + 1 : 0;
   window.location.hash = write(screen);
+  if (depth > 0) window.history.replaceState({ sheetDepth: depth }, "");
 }
 
-/** From a sheet, which Back then doesn't return to. */
+/** From a sheet, which Back then doesn't return to. Another in its place is as
+ * deep. */
 export function replaceScreen(
   screen:
     | "connect"
@@ -335,9 +370,11 @@ export function replaceScreen(
     | NewTaskScreenRef
     | DiffScreenRef
     | FilesScreenRef
+    | FileScreenRef
     | GitScreenRef,
 ) {
-  window.history.replaceState(null, "", write(screen));
+  const state = hasSheet(screen) ? window.history.state : null;
+  window.history.replaceState(state, "", write(screen));
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
@@ -373,7 +410,7 @@ export const isStillAt = (place: string) =>
 
 /** Goes back from there, unless they've left it by themselves. */
 export function goBackFrom(place: string, steps = 1) {
-  if (!isStillAt(place)) return;
+  if (steps < 1 || !isStillAt(place)) return;
   isLeaving = place;
   window.history.go(-steps);
 }
@@ -386,8 +423,7 @@ export function closeThreadActions(threadId: string, { isGone = false } = {}) {
   const isItsOwn = "threadId" in screen;
   const steps =
     (isItsOwn && isGone ? 1 : 0) +
-    (isActionSheet(screen.sheet) || (isGone && screen.sheet) ? 1 : 0);
-  if (steps === 0) return;
+    (isActionSheet(screen.sheet) || isGone ? sheetDepth() : 0);
   goBackFrom(whereIsIt(), steps);
 }
 
@@ -418,11 +454,12 @@ export function openFromThreadActions(threadId: string, next: ThreadScreenRef) {
 }
 
 /** Changes which sheet is open over a screen: another is a step on, none a step
- * back. Keep `open` stable for the result to be. */
+ * back, or as many as the whole of it is. Keep `open` stable for the result to
+ * be. */
 export function useSheet<S extends string>(
   sheet: S | null,
   open: (sheet: S) => void,
-) {
+): OnSheetChange<S> {
   // The page's history takes a moment: closing a sheet again meanwhile would
   // leave the screen.
   const isClosing = useRef(false);
@@ -431,11 +468,11 @@ export function useSheet<S extends string>(
     isClosing.current = false;
   }, [sheet]);
   return useCallback(
-    (next: S | null) => {
+    (next, isAll) => {
       if (next) return open(next);
       if (!sheet || isClosing.current) return;
       isClosing.current = true;
-      goBack();
+      window.history.go(isAll ? -sheetDepth() : -1);
     },
     [sheet, open],
   );

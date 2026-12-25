@@ -427,6 +427,16 @@ fn requests_and_topics_have_the_shapes_they_say() {
             same::<ComposeDone>,
         ),
         (
+            method::COMPOSE_NEW_SESSION,
+            same::<ComposeThreadParams>,
+            same::<ComposeDone>,
+        ),
+        (
+            method::COMPOSE_SEES_IMAGES,
+            same::<ComposeThreadParams>,
+            same::<ComposeSeesImagesResult>,
+        ),
+        (
             method::NEW_THREAD_PROJECTS,
             |params| assert_eq!(params, &json!({})),
             same::<NewThreadProjectsResult>,
@@ -787,6 +797,8 @@ fn a_transcript_is_whole_in_the_fixtures() {
         ThreadTopicEvent::Done => "done",
         ThreadTopicEvent::Error { .. } => "error",
         ThreadTopicEvent::HistoryChanged => "history_changed",
+        ThreadTopicEvent::SessionLost { .. } => "session_lost",
+        ThreadTopicEvent::HistoryHidden { .. } => "history_hidden",
         ThreadTopicEvent::Unknown => panic!("a fixture this build doesn't know"),
     };
     let named: HashSet<&str> = read::<HostMessage>(HOST)
@@ -798,7 +810,7 @@ fn a_transcript_is_whole_in_the_fixtures() {
             _ => None,
         })
         .collect();
-    assert_eq!(named.len(), 23);
+    assert_eq!(named.len(), 25);
 
     let name = |event: &ComposeTopicEvent| match event {
         ComposeTopicEvent::Queue { .. } => "queue",

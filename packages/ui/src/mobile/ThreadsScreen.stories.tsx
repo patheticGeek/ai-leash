@@ -42,6 +42,8 @@ const meta = {
     prompts: [permission],
     view: { layout: "project", taskThreads: "all" },
     onViewChange: fn(),
+    isFilterOpen: false,
+    onFilterOpenChange: fn(),
     collapsedProjects: [],
     onProjectCollapsedChange: fn(),
     done: noneDone,
@@ -70,12 +72,17 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 type Canvas = Parameters<NonNullable<Story["play"]>>[0]["canvas"];
 
-// The filter menu has a group called Threads too.
-const rowsOf = (canvas: Canvas, list: "Projects" | "Threads" | "Done") => [
+const rowsOf = (
+  canvas: Canvas,
+  list: "Waiting for you" | "Projects" | "Threads" | "Done",
+) => [
   ...canvas
     .getByLabelText(list, { selector: "[data-row-list]" })
     .querySelectorAll<HTMLElement>("[data-row-label]"),
 ];
+// How a row's thread is, which only its icon says.
+const statusOf = (row: HTMLElement) =>
+  within(row).queryAllByRole("img")[0]?.getAttribute("aria-label");
 const labels = (rows: HTMLElement[]) => rows.map((r) => r.dataset.rowLabel);
 
 // Keeps what the user changes, as the app does.
@@ -84,6 +91,7 @@ function Kept({
   ...props
 }: ThreadsScreenProps & { doneToLoad?: readonly RemoteThread[] }) {
   const [view, setView] = useState(props.view);
+  const [isFilterOpen, setIsFilterOpen] = useState(props.isFilterOpen);
   const [collapsed, setCollapsed] = useState(props.collapsedProjects);
   const [isDoneOpen, setIsDoneOpen] = useState(props.isDoneOpen);
   const [loaded, setLoaded] = useState(5);
@@ -96,6 +104,8 @@ function Kept({
         props.onViewChange(next);
         setView(next);
       }}
+      isFilterOpen={isFilterOpen}
+      onFilterOpenChange={setIsFilterOpen}
       collapsedProjects={collapsed}
       onProjectCollapsedChange={(id, isCollapsed) => {
         props.onProjectCollapsedChange(id, isCollapsed);
@@ -132,11 +142,17 @@ function WithMenu(props: ThreadsScreenProps) {
   );
 }
 
-// As the nav panel: threads without a project, then each project's, latest
-// first. One line each.
+// Those that wait for an answer, then as the nav panel: threads without a
+// project, then each project's, latest first. One line each.
 export const GroupedByProject: Story = {
   render: (args) => <Kept {...args} />,
   play: async ({ args, canvas, userEvent }) => {
+    const waiting = rowsOf(canvas, "Waiting for you");
+    await expect(labels(waiting)).toEqual(["Speed up the checkout page"]);
+    await expect(statusOf(waiting[0])).toBe("Needs permission");
+    await expect(within(waiting[0]).getByText("studio")).toBeVisible();
+    await userEvent.click(waiting[0]);
+    await expect(args.onOpenThread).toHaveBeenCalledWith("checkout");
     await expect(labels(rowsOf(canvas, "Threads"))).toEqual([
       "Which image format is smallest?",
     ]);
@@ -150,7 +166,6 @@ export const GroupedByProject: Story = {
       "Board",
       "Add an RSS feed",
     ]);
-    await expect(canvas.queryByText(/ · /)).toBeNull();
     // A sub-agent's request counts for its owner.
     const [, , search, checkout, tests, , , rss] = rowsOf(canvas, "Projects");
     await expect(
@@ -186,7 +201,8 @@ export const GroupedByProject: Story = {
   },
 };
 
-// Every thread in one list, with a second line that says its project.
+// Every thread in one list, each with a second line: how it is, its project, and
+// what runs under it.
 export const FlatList: Story = {
   args: { view: { layout: "flat", taskThreads: "all" } },
   play: async ({ args, canvas, userEvent }) => {
@@ -201,10 +217,20 @@ export const FlatList: Story = {
       "Fix the flaky upload test",
       "Which image format is smallest?",
     ]);
-    await expect(canvas.getByText("Needs permission · studio")).toBeVisible();
-    await expect(canvas.getByText("Finished · studio")).toBeVisible();
-    await expect(canvas.getByText("Running · blog")).toBeVisible();
-    await expect(canvas.getByText("Idle · No project")).toBeVisible();
+    const rows = rowsOf(canvas, "Threads");
+    await expect(rows.map(statusOf)).toEqual([
+      "Running",
+      "1 sub-agent running",
+      "Needs permission",
+      "Finished",
+      "Idle",
+    ]);
+    await expect(within(rows[1]).getByText("Running · blog")).toBeVisible();
+    await expect(
+      within(rows[1]).getAllByRole("img", { name: "1 sub-agent running" })[1],
+    ).toHaveTextContent("1");
+    await expect(within(rows[3]).getByText("Finished · studio")).toBeVisible();
+    await expect(within(rows[4]).getByText("Idle · No project")).toBeVisible();
     await userEvent.click(rowsOf(canvas, "Projects")[1]);
     await expect(args.onOpenBoard).toHaveBeenCalledWith("blog");
     await userEvent.click(rowsOf(canvas, "Threads")[2]);
@@ -233,9 +259,9 @@ export const DoneThreads: Story = {
       "Resize old photos",
       "Fix the footer links",
       "Update the readme",
-      "Show all (6)",
+      "Show all",
     ]);
-    await userEvent.click(canvas.getByText("Show all (6)"));
+    await userEvent.click(canvas.getByText("Show all"));
     await expect(names().slice(-2)).toEqual([
       "Remove the old banner",
       "Show less",
@@ -301,35 +327,43 @@ export const MoreDoneThreads: Story = {
     isDoneOpen: true,
   },
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByText("Show all (40)"));
+    await userEvent.click(canvas.getByText("Show all"));
     await expect(args.done.onLoadMore).toHaveBeenCalled();
     await expect(canvas.getByText("Remove the old banner")).toBeVisible();
     await expect(canvas.getByText("Show more")).toBeVisible();
   },
 };
 
-// The nav panel's menu, beside Projects.
+// The nav panel's menu, as a sheet: it stays while its choices are tried.
 export const Filtering: Story = {
   render: (args) => <Kept {...args} />,
   play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Filter threads" }),
+    );
+    const sheet = within(
+      await screen.findByRole("dialog", { name: "Show threads" }),
+    );
     const pick = async (name: string) => {
-      const button = canvas.getByRole("button", { name: "Filter threads" });
-      await userEvent.click(button);
-      await waitFor(() =>
-        expect(button).toHaveAttribute("aria-expanded", "true"),
-      );
-      screen.getByRole("menuitemradio", { name }).focus();
+      const row = sheet.getByRole("option", { name });
+      row.focus();
       await userEvent.keyboard("{Enter}");
+      await waitFor(() =>
+        expect(sheet.getByRole("option", { name })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        ),
+      );
     };
     await pick("Flat list");
     await expect(args.onViewChange).toHaveBeenLastCalledWith({
       layout: "flat",
       taskThreads: "all",
     });
-    await waitFor(() =>
-      expect(canvas.getByText("Running · blog")).toBeVisible(),
+    await expect(labels(rowsOf(canvas, "Threads"))).toContain(
+      "Add an RSS feed",
     );
-    await pick("Grouped at the top");
+    await pick("At the top");
     await waitFor(() =>
       expect(labels(rowsOf(canvas, "Threads"))[0]).toBe(
         "Speed up the checkout page",
@@ -341,10 +375,16 @@ export const Filtering: Story = {
         "Speed up the checkout page",
       ),
     );
+    // What waits for the user is never hidden.
+    await expect(labels(rowsOf(canvas, "Waiting for you"))).toEqual([
+      "Speed up the checkout page",
+    ]);
     await pick("Grouped by project");
-    await waitFor(() =>
-      expect(canvas.queryByText("Running · blog")).toBeNull(),
+    await expect(labels(rowsOf(canvas, "Threads"))).not.toContain(
+      "Add an RSS feed",
     );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };
 
@@ -425,7 +465,7 @@ export const ManyProjects: Story = {
       "Board",
       "More projects (1)",
     ]);
-    await userEvent.click(canvas.getByText("More projects (1)"));
+    await userEvent.click(canvas.getByText("More projects"));
     await expect(names().slice(-3)).toEqual(["a", "Board", "Show less"]);
   },
 };
@@ -438,7 +478,9 @@ export const WaitingOnTheComputer: Story = {
     view: { layout: "flat", taskThreads: "all" },
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Asked a question · studio")).toBeVisible();
+    await expect(statusOf(rowsOf(canvas, "Waiting for you")[0])).toBe(
+      "Asked a question",
+    );
   },
 };
 
@@ -455,9 +497,10 @@ export const WaitingOnSomethingNew: Story = {
     view: { layout: "flat", taskThreads: "all" },
   },
   play: async ({ canvas }) => {
-    await expect(
-      canvas.getByText("Answer on your computer · studio"),
-    ).toBeVisible();
+    await expect(rowsOf(canvas, "Waiting for you").map(statusOf)).toEqual([
+      "Answer on your computer",
+      "Answer on your computer",
+    ]);
     await expect(
       within(rowsOf(canvas, "Projects")[0]).getByRole("img", {
         name: "Answer on your computer",
@@ -466,8 +509,9 @@ export const WaitingOnSomethingNew: Story = {
   },
 };
 
-// Sub-agents and background terminals. A thread whose own turn is over runs
-// for as long as they do. A long project name gives way to them.
+// A thread whose own turn is over runs for as long as its sub-agents and
+// background terminals do, which is what its icon says then. A long project name
+// is cut short.
 export const RunningUnderThreads: Story = {
   args: {
     prompts: [],
@@ -490,22 +534,14 @@ export const RunningUnderThreads: Story = {
   },
   play: async ({ canvas }) => {
     const rows = rowsOf(canvas, "Threads");
-    const under = rows.map((row) =>
-      within(row).queryByRole("img", { name: /running$/ }),
-    );
-    await expect(under.map((u) => u?.getAttribute("aria-label"))).toEqual([
-      "1 sub-agent running",
-      "2 sub-agents and 1 background terminal running",
+    await expect(rows.map(statusOf)).toEqual([
+      "Running",
+      "Running",
       "12 background terminals running",
-      undefined,
+      "Finished",
     ]);
-    await expect(under[1]).toHaveTextContent("21");
-    await expect(under[2]).toHaveTextContent("12");
-    await expect(
-      within(rows[2]).getByText(/^Running · a-project/),
-    ).toBeVisible();
+    await expect(within(rows[2]).getByText(/a-project/)).toBeVisible();
     await expect(within(rows[2]).queryByText("2h")).toBeNull();
-    await expect(within(rows[3]).getByText("Finished · studio")).toBeVisible();
     await expect(within(rows[3]).getByText("2h")).toBeVisible();
   },
 };
@@ -647,7 +683,7 @@ export const ThreadMenu: Story = {
     await expect(args.onOpenThreadMenu).toHaveBeenLastCalledWith("checkout");
     await expect(args.onOpenThread).not.toHaveBeenCalled();
     await expect(
-      await screen.findByRole("dialog", { name: "Thread options" }),
+      await screen.findByRole("dialog", { name: "Fix the flaky upload test" }),
     ).toBeVisible();
   },
 };

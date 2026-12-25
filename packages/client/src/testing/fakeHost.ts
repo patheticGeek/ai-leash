@@ -255,6 +255,8 @@ export function createFakeHost(
       queue: send,
       stop: async () => {},
       retry: async () => {},
+      newSession: async () => {},
+      seesImages: async () => null,
       runCommand: async () => {},
       clear: async () => {},
       compact: async () => null,

@@ -8,32 +8,20 @@ import { Text } from "@astryxdesign/core/Text";
 import {
   ExternalLink,
   Fingerprint,
-  FolderGit2,
   GitCommitHorizontal,
-  Globe,
   Tag,
 } from "lucide-react";
 import { useUiHost } from "../host";
 import Logo from "../primitives/Logo";
+import { ABOUT_LINKS } from "./links";
 import { SettingsCard, SettingsRow } from "./SettingsCard";
 
-const GITHUB_URL = "https://github.com/patheticGeek/ai-leash";
-const WEBSITE_URL = "https://patheticgeek.dev";
-
-function OpenButton({
-  label,
-  url,
-  size,
-}: {
-  label: string;
-  url: string;
-  size: "sm" | "lg";
-}) {
+function OpenButton({ label, url }: { label: string; url: string }) {
   const { openExternal } = useUiHost();
   return (
     <Button
       variant="ghost"
-      size={size}
+      size="sm"
       label={label}
       icon={<Icon icon={ExternalLink} size="sm" />}
       onClick={() => openExternal(url)}
@@ -78,34 +66,17 @@ export function AboutSettings({
           control={value(appId ?? "…")}
         />
       </SettingsCard>
-      <AboutLinks />
+      <SettingsCard title="Links">
+        {ABOUT_LINKS.map(({ title, icon, description, url }) => (
+          <SettingsRow
+            key={url}
+            title={title}
+            icon={icon}
+            description={description}
+            control={<OpenButton label="Open" url={url} />}
+          />
+        ))}
+      </SettingsCard>
     </VStack>
-  );
-}
-
-/** Where AI Leash lives, opened in the system browser. Also the phone app's. */
-export function AboutLinks({
-  buttonSize = "sm",
-}: {
-  // "lg" for a finger.
-  buttonSize?: "sm" | "lg";
-}) {
-  return (
-    <SettingsCard title="Links">
-      <SettingsRow
-        title="Source code"
-        icon={FolderGit2}
-        description="github.com/patheticGeek/ai-leash"
-        control={<OpenButton label="Open" url={GITHUB_URL} size={buttonSize} />}
-      />
-      <SettingsRow
-        title="Website"
-        icon={Globe}
-        description="patheticgeek.dev"
-        control={
-          <OpenButton label="Open" url={WEBSITE_URL} size={buttonSize} />
-        }
-      />
-    </SettingsCard>
   );
 }

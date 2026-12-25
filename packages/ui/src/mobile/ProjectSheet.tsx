@@ -1,8 +1,6 @@
 import type { NewThreadProject } from "@ai-leash/core/remote";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { CheckRows } from "./CheckRows";
+import { PhoneNote, RadioRows } from "./PhoneRows";
+import { PhoneSheet } from "./PhoneSheet";
 
 const NO_PROJECT = "\0no-project";
 
@@ -32,45 +30,30 @@ export function ProjectSheet({
     (a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0),
   );
   return (
-    <BottomSheet
+    <PhoneSheet
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      label="Project"
-      height="hug"
+      onClose={() => onOpenChange(false)}
+      title="Project"
     >
-      <VStack gap={4}>
-        <Text type="label">Project</Text>
-        <CheckRows
-          label="Without a project"
-          rows={[
-            {
-              value: NO_PROJECT,
-              name: "No project",
-              description: "A thread in your home folder",
-            },
-          ]}
-          value={projectId ?? NO_PROJECT}
-          onChange={() => pick(null)}
-        />
-        {projects.length > 0 && (
-          <VStack gap={2}>
-            <Text type="label">Recent projects</Text>
-            <CheckRows
-              label="Recent projects"
-              rows={latestFirst.map(({ id, name, path }) => ({
-                value: id,
-                name,
-                description: path,
-              }))}
-              value={projectId ?? undefined}
-              onChange={pick}
-            />
-          </VStack>
-        )}
-        <Text type="supporting" color="secondary">
-          Projects are added on your computer.
-        </Text>
-      </VStack>
-    </BottomSheet>
+      <RadioRows
+        label="Project"
+        // As the desktop's picker: "No project" first, then the latest.
+        rows={[
+          {
+            value: NO_PROJECT,
+            name: "No project",
+            description: "A thread in your home folder",
+          },
+          ...latestFirst.map(({ id, name, path }) => ({
+            value: id,
+            name,
+            description: path,
+          })),
+        ]}
+        value={projectId ?? NO_PROJECT}
+        onChange={(id) => pick(id === NO_PROJECT ? null : id)}
+      />
+      <PhoneNote>Projects are added on your computer.</PhoneNote>
+    </PhoneSheet>
   );
 }

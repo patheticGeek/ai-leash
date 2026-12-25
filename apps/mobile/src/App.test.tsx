@@ -16,13 +16,22 @@ let hosts: ThreadHosts;
 let root: Root;
 let page: HTMLElement;
 
-const text = () => page.textContent ?? "";
+/** A closed sheet keeps what's in it, which nobody can see or press. */
+const isShown = (element: Element) => !element.closest("dialog:not([open])");
+const text = () => {
+  const shown = page.cloneNode(true) as HTMLElement;
+  for (const closed of shown.querySelectorAll("dialog:not([open])")) {
+    closed.remove();
+  }
+  return shown.textContent ?? "";
+};
 const demo = () => link.getState()?.computers[0] as ComputerLink;
 const press = (label: string, within: HTMLElement = page) =>
   act(async () => {
     const buttons = [...within.querySelectorAll<HTMLElement>("button")];
     const button = buttons.find(
-      (b) => (b.getAttribute("aria-label") ?? b.textContent) === label,
+      (b) =>
+        (b.getAttribute("aria-label") ?? b.textContent) === label && isShown(b),
     );
     if (!button) throw new Error(`No button "${label}" in: ${text()}`);
     button.click();
@@ -87,14 +96,10 @@ it("keeps how the threads are listed", async () => {
   const row = (label: string) =>
     page.querySelector<HTMLElement>(`[data-row-label="${label}"]`);
   const pick = async (label: string) => {
-    await press("Filter threads");
-    const items = [
-      ...document.querySelectorAll<HTMLElement>("[role=menuitemradio]"),
-    ];
-    await act(async () =>
-      items.find((i) => i.textContent?.includes(label))?.click(),
-    );
-    await wait(100);
+    await openPicker("Filter threads");
+    await tap(label, dialog() as HTMLElement);
+    await act(async () => window.history.back());
+    await eventually(() => expect(dialog()).toBeNull());
   };
   const reopen = async () => {
     await act(async () => root.render(null));
@@ -109,7 +114,8 @@ it("keeps how the threads are listed", async () => {
 
   await pick("Flat list");
   await reopen();
-  expect(text()).toContain("Running · blog");
+  // Every thread has its project at its end.
+  expect(row("Add an RSS feed")?.textContent).toContain("blog");
   // In the flat list a project's row is its board's.
   await act(async () => row("blog")?.click());
   expect(window.location.hash).toBe("#board?project=demo-blog");
@@ -270,7 +276,7 @@ const DEMO_REPLY = "there's no agent to read that";
 
 it("reads a thread, live", async () => {
   await tap("Speed up the checkout page");
-  await sees("studio · Task 12");
+  await sees("Running for");
   expect(box()).toBeTruthy();
   await sees("Do that. Have someone check the cart");
   // The page before it came by itself.
@@ -297,22 +303,20 @@ it("reads a thread, live", async () => {
 
 it("opens a thread's sub-agents and side threads", async () => {
   await tap("Speed up the checkout page");
-  await sees("2 sub-agents running");
-  await press("2 sub-agents running");
-  await eventually(() => expect(dialog()).toBeTruthy());
+  await sees("· 2 sub-agents");
+  await openPicker("Tools");
   await tap("What does decoding=async do?");
   await sees("before it has decoded the photo");
   expect(text()).toContain("Side thread");
   // Not to the sheet.
   await press("Back");
-  await sees("studio · Task 12");
+  await sees("· 2 sub-agents");
   expect(dialog()).toBeNull();
 
-  await sees("2 sub-agents running");
-  await press("Tools");
-  await eventually(() => expect(dialog()).toBeTruthy());
+  await openPicker("Tools");
+  expect(dialog()?.textContent).toMatch(/Running for \w+ · opus \(high\)/);
   await tap("Check the cart's photos, Running");
-  await sees("Sub-agent · Running · opus");
+  await sees("opus (high) · Running for");
   expect(text()).toContain("Working for");
 });
 
@@ -337,7 +341,7 @@ it("sends a message, and queues those written while a turn runs", async () => {
   await sees("Working for");
   await say("And on Windows?", "Queue");
   await say("Thanks", "Queue");
-  await sees("Thanks");
+  await sees("2 queued");
   await wait(20_000);
   // Each got its own reply, in order.
   expect(text().split(DEMO_REPLY).length - 1).toBe(3);
@@ -351,11 +355,17 @@ it("stops a turn, and changes what waits for it", async () => {
   await tap("Speed up the checkout page");
   await sees("Working for");
   await say("Later", "Queue");
-  await tap("Later");
-  await eventually(() => expect(dialog()).toBeTruthy());
+  await openStrip("1 queued");
+  await tap("Later", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(dialog()?.querySelector("textarea")).toBeTruthy(),
+  );
   await type("Much later", dialog()?.querySelector("textarea"));
   await press("Save", dialog() as HTMLElement);
-  await sees("Much later");
+  // Which is a step back, to the list.
+  await eventually(() => expect(window.location.hash).toMatch(/sheet=queue$/));
+  await asked("Much later");
+  await act(async () => window.history.back());
   await eventually(() => expect(dialog()).toBeNull());
   await press("Stop");
   await wait(2000);
@@ -363,8 +373,7 @@ it("stops a turn, and changes what waits for it", async () => {
   // It stays until it's sent.
   expect(text()).toContain("Much later");
   expect(text()).not.toContain(DEMO_REPLY);
-  await tap("Much later");
-  await eventually(() => expect(dialog()).toBeTruthy());
+  await openStrip("1 queued");
   await press("Send now", dialog() as HTMLElement);
   await eventually(() => expect(dialog()).toBeNull());
   await wait(8000);
@@ -387,16 +396,19 @@ it("runs the app's own commands instead of sending them", async () => {
 
 it("picks who answers, and Back is to the options", async () => {
   await tap("Fix the flaky upload test");
-  await sees("Opus · Medium · Always ask");
-  await press("Opus · Medium · Always ask");
-  await eventually(() => expect(dialog()).toBeTruthy());
-  await tap("Opus");
-  await eventually(() => expect(dialog()?.textContent).toContain("gemma3:12b"));
+  await sees("Opus · Medium");
+  await openPicker(OPTIONS);
+  await tap("Model: Opus · Claude Code");
+  await asked("gemma3:12b");
   await tap("gemma3:12b");
-  await sees("gemma3:12b · Ask first");
   await eventually(() =>
     expect(window.location.hash).toContain("sheet=options"),
   );
+  await asked("gemma3:12b");
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(status("gemma3:12b. Message options")).toBeTruthy();
+  expect(status("Permission: Ask first")).toBeTruthy();
 });
 
 it("keeps a draft until it's sent, and gives back what wasn't", async () => {
@@ -426,8 +438,8 @@ it("sends files of the phone's with a message", async () => {
   await press("Attach");
   await eventually(() => expect(dialog()).toBeTruthy());
   await tap("Files on this phone");
-  await sees("times.csv · 3 B");
-  expect(dialog()).toBeNull();
+  await eventually(() => expect(status("Remove times.csv")).toBeTruthy());
+  await eventually(() => expect(dialog()).toBeNull());
   await press("Send");
   await sees("Working for");
   expect(text()).toContain("times.csv");
@@ -466,6 +478,24 @@ const newThreadIn = async (project: string) => {
   await press(`New thread in ${project}`);
   await sees("What should the agent work on?");
 };
+const OPTIONS = "Opus · Medium. Message options";
+/** What waits by the message box: a row with what it is, whose sheet has the
+ * rest. */
+const openStrip = async (label: string) => {
+  const find = () =>
+    [...page.querySelectorAll<HTMLElement>("button")].find((b) =>
+      b.textContent?.startsWith(label),
+    );
+  await eventually(() => expect(find()).toBeTruthy());
+  await act(async () => find()?.click());
+  await eventually(() => expect(dialog()).toBeTruthy());
+};
+const hasRow = (label: string) =>
+  page.querySelector(`[data-row-label="${label}"]`);
+const openPickerOf = async (row: string) => {
+  await tap(row, page);
+  await eventually(() => expect(dialog()).toBeTruthy());
+};
 const openPicker = async (label: string) => {
   await press(label);
   await eventually(() => expect(dialog()).toBeTruthy());
@@ -474,7 +504,7 @@ const openPicker = async (label: string) => {
 it("starts a thread, and opens it live", async () => {
   const before = demo().threads.length;
   await newThreadIn("studio");
-  expect(status("Project: studio")).toBeTruthy();
+  expect(hasRow("Project: studio")).toBeTruthy();
   await sees("Main checkout");
   await say("Add a dark theme");
   await sees("Working for");
@@ -499,7 +529,7 @@ it("begins with the project of the thread last looked at", async () => {
   await press("Back");
   await sees("Projects");
   await press("New thread");
-  await eventually(() => expect(status("Project: blog")).toBeTruthy());
+  await eventually(() => expect(hasRow("Project: blog")).toBeTruthy());
   // It doesn't use git.
   expect(text()).not.toContain("Main checkout");
 });
@@ -508,7 +538,7 @@ it("keeps what's written for a new thread, and what's picked", async () => {
   await newThreadIn("studio");
   await sees("Main checkout");
   await type("Half a thought");
-  await openPicker("Main checkout · main");
+  await openPicker("Worktree: Main checkout");
   await tap("task-12");
   await eventually(() => expect(dialog()).toBeNull());
   await press("Back");
@@ -517,10 +547,10 @@ it("keeps what's written for a new thread, and what's picked", async () => {
   await eventually(() => expect(box()?.value).toBe("Half a thought"));
   await sees("task-12");
   // A worktree is one project's.
-  await openPicker("Project: studio");
+  await openPickerOf("Project: studio");
   await tap("blog");
   await eventually(() => expect(dialog()).toBeNull());
-  await eventually(() => expect(status("Project: blog")).toBeTruthy());
+  await eventually(() => expect(hasRow("Project: blog")).toBeTruthy());
   expect(box()?.value).toBe("Half a thought");
   expect(text()).not.toContain("task-12");
 });
@@ -760,10 +790,10 @@ it("opens a side thread, and Back is to its main thread", async () => {
 
 it("deletes a sub-agent that has finished", async () => {
   await tap("Speed up the checkout page");
-  await sees("2 sub-agents running");
+  await sees("· 2 sub-agents");
   await openPicker("Tools");
   await tap("Check the cart's photos, Running");
-  await sees("Sub-agent · Running · opus");
+  await sees("opus (high) · Running for");
   await openPicker("Thread options");
   await asked("Once it has finished");
   await act(async () => window.history.back());
@@ -771,15 +801,15 @@ it("deletes a sub-agent that has finished", async () => {
   const { threadActions } = hosts.of("demo").api;
   const deleteSubAgent = vi.spyOn(threadActions, "deleteSubAgent");
   await press("Back");
-  await sees("studio · Task 12");
+  await sees("· 2 sub-agents");
   await openPicker("Tools");
   await tap("Look for a way to measure pages, Finished");
-  await sees("Sub-agent · Finished");
+  await sees("haiku · Finished");
   await openPicker("Thread options");
   await tap("Delete sub-agent", dialog() as HTMLElement);
   await asked("Delete sub-agent?");
   await press("Delete", dialog() as HTMLElement);
-  await sees("studio · Task 12");
+  await sees("· 2 sub-agents");
   expect(deleteSubAgent).toHaveBeenCalledTimes(1);
   await openPicker("Tools");
   expect(dialog()?.textContent).not.toContain("Look for a way");
@@ -806,10 +836,12 @@ it("changes a thread's agent and clears it from the list's menu", async () => {
 it("has a thread go on after a usage limit", async () => {
   await act(() => link.runDemoEvent("usage_limit", 0));
   await tap("Add search to the gallery");
-  await sees("You've hit your 5-hour limit. Resume this turn automatically");
-  await press("Yes, resume automatically");
-  await sees("Usage limit reached · resuming in");
-  await press("Already reset");
+  await openStrip("Usage limit reached");
+  await asked("You've hit your 5-hour limit. Resume this turn automatically");
+  await press("Yes, resume automatically", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await openStrip("Usage limit reached · resuming in");
+  await press("Already reset", dialog() as HTMLElement);
   await sees("The rate limit has reset.");
   await sees("Working for");
   expect(text()).not.toContain("Usage limit reached");
@@ -818,16 +850,17 @@ it("has a thread go on after a usage limit", async () => {
 it("leaves a turn that stopped at a usage limit as it is", async () => {
   await act(() => link.runDemoEvent("usage_limit", 0));
   await tap("Add search to the gallery");
-  await sees("Usage limit reached");
-  await press("No");
+  await openStrip("Usage limit reached");
+  await press("No", dialog() as HTMLElement);
   await eventually(() => expect(text()).not.toContain("Usage limit reached"));
   expect(box()).toBeTruthy();
 });
 
 it("shows how much is used of the context and the limits", async () => {
   await tap("Fix the flaky upload test");
-  await sees("Opus · Medium · Always ask");
-  await openPicker("Opus · Medium · Always ask");
+  await sees("Opus · Medium");
+  await openPicker(OPTIONS);
+  await tap("Context usage: 7%", dialog() as HTMLElement);
   await asked("of 200k");
   await asked("7 days");
   expect(dialog()?.textContent).toContain("64%");
@@ -860,6 +893,12 @@ const pressOn = (title: string, label: string) =>
     label,
     page.querySelector(`[data-row-label="${title}"]`) as HTMLElement,
   );
+const moveTo = async (column: string) => {
+  await tap("Move to", dialog() as HTMLElement);
+  await eventually(() => expect(hasRow(column)).toBeTruthy());
+  await tap(column, dialog() as HTMLElement);
+};
+
 const isThread = () =>
   eventually(() => expect(window.location.hash).toMatch(/^#thread/));
 
@@ -882,7 +921,7 @@ it("moves a card to another column from its menu", async () => {
   await openColumn("Todo");
   await pressOn("Serve the photos as AVIF", "Task actions");
   await asked("Move to");
-  await tap("Backlog", dialog() as HTMLElement);
+  await moveTo("Backlog");
   await eventually(() => expect(dialog()).toBeNull());
   await hasCards(["Let people sign in with a passkey"]);
   await openColumn("Backlog");
@@ -895,7 +934,7 @@ it("puts a card back when it couldn't be moved, and says why", async () => {
   vi.spyOn(board, "moveTask").mockRejectedValueOnce(new Error("No room"));
   await pressOn("Speed up the checkout page", "Task actions");
   await asked("Move to");
-  await tap("Review", dialog() as HTMLElement);
+  await moveTo("Review");
   await sees("No room");
   await hasCards(["Speed up the checkout page"]);
 });
@@ -908,11 +947,11 @@ it("asks who works on a task when its card starts it, then opens its thread", as
   await pressOn("Serve the photos as AVIF", "Start");
   await asked("Open its thread after starting");
   await asked("Opus");
-  await tap("Opus", dialog() as HTMLElement);
+  await tap("Model: Opus · Claude Code (default)", dialog() as HTMLElement);
   await asked("Sonnet");
   await tap("Sonnet", dialog() as HTMLElement);
   await eventually(() =>
-    expect(dialog()?.getAttribute("aria-label")).toBe("Start task"),
+    expect(dialog()?.getAttribute("aria-label")).toBe("Start Task 15"),
   );
   await asked("Sonnet");
   await press("Start", dialog() as HTMLElement);
@@ -932,7 +971,7 @@ it("asks before a task that's moved to Done loses work", async () => {
   await openBoard();
   await pressOn("Speed up the checkout page", "Task actions");
   await asked("Move to");
-  await tap("Done", dialog() as HTMLElement);
+  await moveTo("Done");
   await asked("Finish Task 12 with uncommitted changes?");
   await press("Remove worktree", dialog() as HTMLElement);
   await eventually(() => expect(dialog()).toBeNull());
@@ -981,9 +1020,10 @@ it("deletes a task once that's confirmed, and is back at its board", async () =>
 });
 
 it("keeps what's written of a new task until it's on the board", async () => {
+  const titleField = () => [...page.querySelectorAll("input")].find(isShown);
   const typeTitle = (title: string) =>
     act(async () => {
-      const field = page.querySelector("input") as HTMLInputElement;
+      const field = titleField() as HTMLInputElement;
       const { set } = Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         "value",
@@ -993,23 +1033,21 @@ it("keeps what's written of a new task until it's on the board", async () => {
     });
   await openBoard();
   await press("New task");
-  await eventually(() => expect(page.querySelector("input")).toBeTruthy());
+  await eventually(() => expect(titleField()).toBeTruthy());
   await typeTitle("Add a site map");
   await press("Back");
   await hasCards(["Speed up the checkout page"]);
   await openColumn("Backlog");
   await press("New task in Backlog");
-  await eventually(() =>
-    expect(page.querySelector("input")?.value).toBe("Add a site map"),
-  );
+  await eventually(() => expect(titleField()?.value).toBe("Add a site map"));
   const { board } = hosts.of("demo").api;
   vi.spyOn(board, "createTask").mockRejectedValueOnce(new Error("No room"));
-  await press("Create");
+  await press("Create task");
   await sees("No room");
-  await press("Create");
+  await press("Create task");
   await hasCards(["Gift cards", "Add a site map"]);
   await press("New task");
-  await eventually(() => expect(page.querySelector("input")?.value).toBe(""));
+  await eventually(() => expect(titleField()?.value).toBe(""));
 });
 
 it("mentions a task's thread to the project thread", async () => {
@@ -1038,11 +1076,12 @@ const tapNumber = (row: number) =>
   });
 const comment = async (row: number, words: string) => {
   await tapNumber(row);
-  const written = page.querySelector<HTMLTextAreaElement>(
-    'textarea[placeholder^="Leave a comment"]',
+  await eventually(() =>
+    expect(dialog()?.querySelector("textarea")).toBeTruthy(),
   );
-  await type(words, written);
-  await press("Comment");
+  await type(words, dialog()?.querySelector("textarea"));
+  await press("Add comment", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
   await sees(words);
 };
 
@@ -1054,24 +1093,24 @@ it("shows what changed in a thread's checkout, and sends comments on it", async 
   await tap("src/upload/upload.test.ts", page);
   await sees("await sleep(50);");
   await comment(3, "Say how long it may take.");
-  expect(text()).toContain("Comment on line 22");
+  expect(text()).toContain("You · line 22");
   await comment(2, "Where else is this?");
-  expect(text()).toContain("Comment on removed line 22");
-  await press("Delete comment");
+  expect(text()).toContain("You · removed line 22");
+  await openPicker("Comment actions");
+  await tap("Delete", dialog() as HTMLElement);
   await eventually(() => expect(text()).toContain("Send review (1)"));
 
   // They wait in the thread too, and lead back to their file.
   await press("Back");
   await isThread();
-  await sees("Send review (1)");
+  await openStrip("1 comment");
   await act(async () =>
-    [...page.querySelectorAll<HTMLElement>("button")]
-      .find((b) => b.textContent?.startsWith("src/upload/upload.test.ts:22"))
-      ?.click(),
+    dialog()?.querySelector<HTMLElement>("[data-row-label]")?.click(),
   );
   await sees("await sleep(50);");
-  await type("Thanks");
-  await press("Send review (1)");
+  await openPicker("Send review (1)");
+  await type("Thanks", dialog()?.querySelector("textarea"));
+  await press("Send review (1)", dialog() as HTMLElement);
 
   await isThread();
   await sees("Code review: 1 comment");
@@ -1092,10 +1131,11 @@ it("keeps a comment that couldn't be left, and the review that couldn't go", asy
   const send = vi
     .spyOn(hosts.of("demo").reviews, "send")
     .mockRejectedValueOnce({ code: "not_found" });
-  await type("Thanks");
-  await press("Send review (1)");
+  await openPicker("Send review (1)");
+  await type("Thanks", dialog()?.querySelector("textarea"));
+  await press("Send review (1)", dialog() as HTMLElement);
   await sees("were sent or deleted meanwhile");
-  expect(box()?.value).toBe("Thanks");
+  expect(dialog()?.querySelector("textarea")?.value).toBe("Thanks");
   expect(send).toHaveBeenCalledOnce();
   expect(drafts.getState("demo-tests").comments).toHaveLength(1);
 });
@@ -1121,11 +1161,11 @@ it("reads the comments of a computer it may only read", async () => {
       currentId: "demo",
     });
   await on({ name: "laptop", access: { level: "read" } });
-  await sees("This phone can only read. Give it Read & write on laptop");
+  await sees("This phone can only read");
   expect(text()).toContain("Say how long it may take.");
   expect(text()).not.toContain("Send review");
   await tapNumber(2);
-  expect(page.querySelector("textarea")).toBeNull();
+  expect(dialog()).toBeNull();
   await on({ name: "laptop", features: ["threads", "compose"] });
   await sees("Update AI Leash on laptop to see what changed from here.");
 });
@@ -1184,12 +1224,12 @@ it("comments on a file's line, and shows a page as it reads", async () => {
     expect(page.querySelector('[data-diff-row="0"]')).toBeTruthy(),
   );
   await comment(1, "Is this still needed?");
-  expect(text()).toContain("Comment on line 2");
+  expect(text()).toContain("You · line 2");
   await press("Back");
   await press("Back");
   await press("Back");
   await isThread();
-  await sees("Send review (1)");
+  await sees("1 comment");
 });
 
 it("opens the file an agent links to, at its lines", async () => {
@@ -1305,9 +1345,28 @@ it("switches a thread's branch, and says why it can't", async () => {
   await press("Back");
   await isThread();
   await press("Tools");
+  await eventually(() => expect(dialog()?.textContent).toContain("old-prices"));
+});
+
+it("says at the message box where a thread works and how much is asked, and leads there", async () => {
+  const place = () =>
+    page
+      .querySelector('button[aria-label^="Branch"]')
+      ?.getAttribute("aria-label");
+  await tap("Fix the flaky upload test");
+  await isThread();
   await eventually(() =>
-    expect(dialog()?.textContent).toContain("Worktree · old-prices"),
+    expect(place()).toBe("Branch: task/9-flaky-upload-test"),
   );
+  await press("Branch: task/9-flaky-upload-test");
+  await eventually(() => expect(gitRows()).toContain("old-prices"));
+  await tap("old-prices", page);
+  await eventually(() => expect(gitRows()[0]).toBe("✓old-prices"));
+  await press("Back");
+  await isThread();
+  await eventually(() => expect(place()).toBe("Branch: old-prices"));
+  await openPicker("Mode: Always ask");
+  expect(window.location.hash).toMatch(/sheet=permission$/);
 });
 
 it("deletes a branch, by force once git refuses", async () => {
@@ -1331,20 +1390,30 @@ it("deletes a branch, by force once git refuses", async () => {
 it("makes a worktree, and starts a thread there", async () => {
   await press("New thread");
   await sees("Main checkout");
-  await openPicker("Main checkout · main");
-  await press("Branches and worktrees", dialog() as HTMLElement);
+  await openPicker("Worktree: Main checkout");
+  await tap("Branches and worktrees", dialog() as HTMLElement);
   await eventually(() => expect(gitRows()).toContain("old-prices"));
-  await press("Worktrees");
-  await press("New worktree…");
-  await eventually(() => expect(dialog()).toBeTruthy());
-  await press("Existing branch", dialog() as HTMLElement);
+  await openColumn("Worktrees");
+  await openPicker("New worktree…");
+  await tap("Use an existing branch", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(
+      dialog()?.querySelector('[data-row-label="new-gallery"]'),
+    ).toBeTruthy(),
+  );
+  await tap("new-gallery", dialog() as HTMLElement);
+  await asked("Make a new branch");
   await press("Create", dialog() as HTMLElement);
   await eventually(() => expect(gitRows()).toContain("new-gallery"));
   await eventually(() => expect(dialog()).toBeNull());
   await tap("new-gallery", page);
   // Back at the message, which goes there.
   await eventually(() => expect(window.location.hash).toBe("#new-thread"));
-  await sees("new-gallery · new-gallery");
+  await eventually(() =>
+    expect(
+      page.querySelector('[aria-label="Worktree: new-gallery"]'),
+    ).toBeTruthy(),
+  );
 });
 
 it("only shows the branches to a phone that may only read", async () => {
@@ -1360,7 +1429,7 @@ it("only shows the branches to a phone that may only read", async () => {
     ],
     currentId: "demo",
   });
-  await sees("This phone can only read. Give it Read & write on laptop");
+  await sees("This phone can only read");
   await tap("old-prices", page);
   expect(change).not.toHaveBeenCalled();
   expect(text()).not.toContain("New branch");
@@ -1463,12 +1532,20 @@ it("leaves what it can't show to the computer", async () => {
   expect(closeTakeover).toHaveBeenCalled();
 });
 
+/** One line where the buttons would be, whose sheet says what to do. */
+const canOnlyRead = async () => {
+  await openStrip("This phone can only read");
+  await asked("Give it Read & write on laptop");
+  await press("Done", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+};
+
 it("says why nothing can be written", async () => {
   const on = (changes: Partial<ComputerLink>) =>
     show({ computers: [computer({ id: "a", ...changes })], currentId: "a" });
   await on({ name: "laptop", access: { level: "read" } });
   await tap("Fix the flaky upload test");
-  await sees("This phone can only read. Give it Read & write on laptop");
+  await canOnlyRead();
   expect(box()).toBeNull();
   await on({ name: "laptop", features: ["threads"] });
   await sees("Update AI Leash on laptop to write from here.");
@@ -1484,14 +1561,20 @@ it("shows a usage limit it can do nothing about", async () => {
     });
   await on({ name: "laptop", access: { level: "read" } });
   await tap("Add search to the gallery");
-  await sees("You've hit your 5-hour limit. Resets at");
-  expect(text()).not.toContain("Already reset");
+  await openStrip("Usage limit reached");
+  await asked("You've hit your 5-hour limit. Resets at");
+  expect(dialog()?.textContent).not.toContain("Already reset");
   // Said under it already.
   expect(text()).not.toMatch(/Resets at [^.]*\. This phone/);
+  await press("Done", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
   await press("Tools");
   await asked("Claude Code limits");
   await on({ name: "laptop", features: ["threads", "compose"] });
-  await sees("Update AI Leash on laptop to resume threads from here.");
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+  await openStrip("Usage limit reached");
+  await asked("Update AI Leash on laptop to resume threads from here.");
 });
 
 it("says why nothing can be done to a thread", async () => {
@@ -1513,7 +1596,7 @@ it("says why no thread can be started", async () => {
     show({ computers: [computer({ id: "a", ...changes })], currentId: "a" });
   await on({ name: "laptop", access: { level: "read" } });
   await press("New thread");
-  await sees("This phone can only read. Give it Read & write on laptop");
+  await canOnlyRead();
   expect(box()).toBeNull();
   await on({ name: "laptop", features: ["threads", "compose"] });
   await sees("Update AI Leash on laptop to start threads from here.");
@@ -1528,7 +1611,7 @@ it("shows a board it can't change, and says why", async () => {
     });
   await on({ name: "laptop", access: { level: "read" } });
   await openBoard();
-  await sees("This phone can only read. Give it Read & write on laptop");
+  await canOnlyRead();
   expect(page.querySelector('button[aria-label="New task"]')).toBeNull();
   await openColumn("Todo");
   await tap("Let people sign in with a passkey", page);
@@ -1551,7 +1634,7 @@ it("switches between computers, and adds another", async () => {
   const state = { computers: [laptop, attic], currentId: "laptop" };
   await show(state, { showComputer });
   expect(text()).toContain("Speed up the checkout page");
-  await press("laptop, switch computer");
+  await press("laptop, Connected. Switch computer");
   await wait(100);
   const row = [...document.querySelectorAll<HTMLElement>("[role=option]")].find(
     (r) => r.dataset.rowLabel === "attic, 1 waiting for you",
@@ -1561,9 +1644,8 @@ it("switches between computers, and adds another", async () => {
   await wait(100);
   expect(window.location.hash).toBe("");
 
-  await press("laptop, switch computer");
-  await wait(100);
-  await press("Add a computer");
+  await openPicker("laptop, Connected. Switch computer");
+  await tap("Add a computer", dialog() as HTMLElement);
   await wait(100);
   expect(text()).toContain("Found on your network");
   await show(
@@ -1709,7 +1791,8 @@ it("says when a newer version is out, and downloads it", async () => {
       release("android-v0.2.2", "old.apk"),
     ]),
   );
-  expect(text()).toContain("Update available: 0.2.5");
+  expect(text()).toContain("Update available");
+  expect(text()).toContain("0.2.5");
   await press("Download latest");
   expect(opened).toHaveBeenCalledWith("https://example.com/app.apk");
   expect(fetch).toHaveBeenCalledTimes(1);

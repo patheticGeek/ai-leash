@@ -84,17 +84,18 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
                   inside: host, ErrorBoundary, theme, toasts' layer
 src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   ThreadsScreen, ComputersSheet, ThreadScreen (a transcript
-                  over its MessageBox or what the thread waits for) and its
-                  sheets (ThreadToolsSheet, MessageOptionsSheet, ModelsSheet,
-                  AttachSheet, QueuedMessageSheet), NewThreadScreen (the
+                  over its MessageBox, with UnderMessageBox, or what the thread waits for) and its
+                  sheets (ThreadToolsSheet, OptionsSheet with a page per
+                  setting, AttachSheet, QueueSheet, ReplySheet, ReviewSheet,
+                  LimitSheet, NoticeSheet), NewThreadScreen (the
                   message first) and its ProjectSheet and CheckoutSheet,
-                  SearchSheet; BoardScreen (a project's board, a column at a
+                  SearchSheet, FilterSheet; BoardScreen (a project's board, a column at a
                   time: TouchTaskList, TouchTaskCard) and its sheets
-                  (TaskMenuSheet, StartTaskSheet, EpicsSheet,
-                  BoardToolsSheet), TaskScreen, NewTaskScreen, TaskAgent (who
-                  works on a task); DiffScreen (what changed in a checkout, with
+                  (TaskMenuSheet, StartTaskSheet, BoardFilterSheet, EpicsSheet,
+                  BoardToolsSheet), TaskScreen, NewTaskScreen, TaskFields and
+                  TaskAgent (what's set for a task, a row each); DiffScreen (what changed in a checkout, with
                   comments: the Diff tab's DiffLines, with DiffNumbers and
-                  useLinePicker under TouchPromptsContext); FilesScreen (a checkout's
+                  useLinePicker under TouchPromptsContext, and CommentSheets to write them); FilesScreen (a checkout's
                   tree and search) and FileScreen (one file, with FileLines,
                   Markdown, ImageView or PdfView); GitScreen (branches and worktrees; gitTool is
                   its row in Tools, BranchForm makes one, also in CheckoutSheet);
@@ -102,7 +103,8 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   done to a thread, for the list and ThreadScreen) and
                   useThreadDoneToast; MessageSheets are those both message boxes open;
                   TakeoverScreen, MobileSettingsScreen, on
-                  MobileScreen's frame; UsageParts (context and limits, for a
+                  MobileScreen's frame ("Phone" below has what they're made
+                  of); UsageParts (context and limits, for a
                   sheet); ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
@@ -296,6 +298,22 @@ menu is its own (`commands`), the `@` menu's matches are the app's
 `ThreadPanel` (in `thread`) puts it under a `ThreadTranscript`;
 `useComposerInset` tells the transcript how much room to leave. `thread`
 never imports `composer`.
+
+## Phone
+
+`docs/design-guide.md`, "On the phone", has the sizes and rules. A phone view is made of:
+
+- `MobileScreen` (the top bar, the body and a footer), `PhoneSheet` with `SheetForm` for what
+  isn't rows, and `PhoneRows.tsx`: `PhoneRows`, `RadioRows`, `SwitchRow`, `PhoneSection`,
+  `PhoneNote`, `PhoneDivider`. `phoneRow` (`phoneRowStyles.ts`) makes an `Item` of a list of your
+  own such a row.
+- `phone.stylex.ts` for sizes the theme has no token for. The rest is `phoneTheme`, which the
+  app and the stories of `src/mobile` give `UiRoot`.
+- A sheet's name is in the screen's `sheet` prop and changes through `OnSheetChange`: the app
+  has each as a step in its history. A page of a sheet is a name of its own.
+- What a shared view does differently for a finger goes by `TouchPromptsContext`
+  (`thread/promptContext.ts`), never by the screen's width: the desktop mustn't change.
+- A closed sheet keeps what was in it, so a test looks inside `dialog[open]`.
 
 ## UiHost
 

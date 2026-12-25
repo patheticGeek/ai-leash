@@ -19,6 +19,15 @@ pub struct ComposeThreadParams {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ComposeDone {}
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposeSeesImagesResult {
+    /// None: its provider doesn't say, or it's an agent of its own, which
+    /// says in `ComposeOptionsResult::refuses_images`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sees_images: Option<bool>,
+}
+
 /// The thread's agent gets it with what's picked for the thread. While a turn
 /// runs it's queued behind it instead, so the phone needn't know which.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

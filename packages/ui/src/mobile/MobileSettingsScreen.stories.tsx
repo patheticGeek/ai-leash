@@ -113,7 +113,7 @@ export const About: Story = {
 export const UpdateAvailable: Story = {
   args: { newerVersion: "0.2.61" },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.getByText("Update available: 0.2.61")).toBeVisible();
+    await expect(canvas.getByText("0.2.61")).toBeVisible();
     await expect(canvas.queryByText("Latest")).toBeNull();
     await userEvent.click(
       canvas.getByRole("button", { name: "Download latest" }),
@@ -155,7 +155,7 @@ export const InTheDemo: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.queryByText(/Android limits/)).toBeNull();
     await userEvent.click(
-      canvas.getByRole("button", { name: "Play: Ask for permission" }),
+      canvas.getByRole("option", { name: "Ask for permission" }),
     );
     await expect(args.onDemoEvent).toHaveBeenCalledWith("permission");
   },

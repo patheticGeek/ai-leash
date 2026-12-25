@@ -81,7 +81,8 @@ src-tauri/gen/android/   the Android project. Checked in and edited by hand:
                   the manifest, MainActivity, TakeoverActivity, SystemBars
 ```
 
-The screens are `@ai-leash/ui/mobile`; the messages and the state they add up
+The screens are `@ai-leash/ui/mobile`, in the phone's own theme (`phoneTheme`, which
+`main.tsx` gives `UiRoot`); the messages and the state they add up
 to are `@ai-leash/core/remote`.
 
 ## Commands
@@ -120,6 +121,11 @@ Never commit, print or ask for a key or a password. `.github/workflows/build-and
 releases it; "Releases" in `docs/features/mobile.md` has the versions and the key.
 
 ## Rules
+
+- **A sheet, and each page of it, is a step in the history** (`useSheet` in
+  `src/useScreen.ts`), so that Android's Back closes a page and then the sheet. A view asks
+  with `onSheetChange(name)`, `(null)` for a step back, or `(null, true)` to close it with
+  the pages under it.
 
 - **The connection lives in Kotlin, not in the page or in Rust.** Android
   ends the page whenever it likes and starts the service again without either.

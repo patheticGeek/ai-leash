@@ -1,0 +1,122 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Icon, type IconType } from "@astryxdesign/core/Icon";
+import { HStack, StackItem } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { FolderGit2, FolderPlus, GitBranch } from "lucide-react";
+import type { CheckoutName } from "./checkoutPick";
+
+const styles = stylex.create({
+  row: { minHeight: sizeVars["--size-element-sm"] },
+  // Each gives way, the longer the more, as the desktop's pickers do.
+  part: { flexShrink: 1, minWidth: 0, display: "flex" },
+  button: { minWidth: 0, paddingInline: spacingVars["--spacing-2"] },
+  names: { minWidth: 0 },
+  icon: { flexShrink: 0 },
+});
+
+export interface WorksIn extends CheckoutName {
+  // It's only made once the thread starts.
+  isNew?: boolean;
+  // Where the worktree is picked. Left out where it can't be changed: a
+  // thread stays in its own.
+  onOpen?: () => void;
+  // Where the branch is switched. Left out where it can only be read.
+  onOpenBranch?: () => void;
+}
+
+// The line under a message box, as the desktop's: the worktree the thread works
+// in on the left, its branch on the right. Each opens where it's changed.
+export function UnderMessageBox({
+  worksIn,
+  isDisabled = false,
+}: {
+  // Null where git knows nothing of it.
+  worksIn: WorksIn | null;
+  isDisabled?: boolean;
+}) {
+  if (!worksIn) return null;
+  const { name, branch, isNew = false, onOpen, onOpenBranch } = worksIn;
+  return (
+    <HStack
+      role="group"
+      aria-label="Checkout"
+      align="center"
+      justify="between"
+      gap={3}
+      xstyle={styles.row}
+    >
+      <Part
+        label="Worktree"
+        icon={isNew ? FolderPlus : FolderGit2}
+        text={name}
+        onOpen={onOpen}
+        isDisabled={isDisabled}
+      />
+      {branch && (
+        <Part
+          label="Branch"
+          icon={GitBranch}
+          text={branch}
+          onOpen={onOpenBranch}
+          isDisabled={isDisabled}
+        />
+      )}
+    </HStack>
+  );
+}
+
+function Part({
+  label,
+  icon,
+  text,
+  onOpen,
+  isDisabled,
+}: {
+  label: string;
+  icon: IconType;
+  text: string;
+  onOpen?: () => void;
+  isDisabled: boolean;
+}) {
+  const content = (
+    <HStack gap={1} align="center" xstyle={styles.names}>
+      <Icon icon={icon} size="sm" color="secondary" xstyle={styles.icon} />
+      <Text
+        type="supporting"
+        color="secondary"
+        maxLines={1}
+        hasTruncateTooltip={false}
+      >
+        {text}
+      </Text>
+    </HStack>
+  );
+  return (
+    <StackItem xstyle={styles.part}>
+      {onOpen ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          label={`${label}: ${text}`}
+          aria-haspopup="dialog"
+          isDisabled={isDisabled}
+          onClick={onOpen}
+          xstyle={styles.button}
+        >
+          {content}
+        </Button>
+      ) : (
+        <HStack
+          role="group"
+          aria-label={`${label}: ${text}`}
+          align="center"
+          xstyle={styles.button}
+        >
+          {content}
+        </HStack>
+      )}
+    </StackItem>
+  );
+}

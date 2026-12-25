@@ -29,16 +29,19 @@ function tokens(ctx: StartingContext, isAcp: boolean): string[] {
 export default function StartsWithRow({
   context,
   acpAgentLabel,
+  isFlush = false,
 }: {
   context: StartingContext;
   // The selected agent's name when it's an ACP agent, else null.
   acpAgentLabel: string | null;
+  // At its place's own edge, where nothing over it is inset (the phone).
+  isFlush?: boolean;
 }) {
   const isAcp = acpAgentLabel !== null;
   const items = tokens(context, isAcp);
   if (items.length === 0 && !isAcp) return null;
   return (
-    <VStack gap={2} paddingInline={3}>
+    <VStack gap={2} paddingInline={isFlush ? 0 : 3}>
       <HStack gap={1} vAlign="center">
         <Text type="supporting" weight="semibold" color="secondary">
           The agent starts with

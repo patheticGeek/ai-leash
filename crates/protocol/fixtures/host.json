@@ -828,6 +828,18 @@
   },
   {
     "type": "response",
+    "id": "c23",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c24",
+    "result": {
+      "seesImages": false
+    }
+  },
+  {
+    "type": "response",
     "id": "n1",
     "result": {
       "projects": [
@@ -2387,6 +2399,22 @@
     "topic": "thread:t1",
     "payload": {
       "type": "history_changed"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "session_lost",
+      "message": "The session wasn't found"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "history_hidden",
+      "hidden": true
     }
   },
   {

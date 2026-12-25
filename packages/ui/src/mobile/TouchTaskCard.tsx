@@ -1,19 +1,55 @@
+import { taskLabel } from "@ai-leash/core/text";
 import type { Epic, Task } from "@ai-leash/core/types";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { useIcon } from "@astryxdesign/core/Icon";
+import { Icon, type IconType } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import {
+  borderVars,
+  colorVars,
+  spacingVars,
+} from "@astryxdesign/core/theme/tokens.stylex";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
+import { EllipsisVertical, MessageSquare, Play } from "lucide-react";
 import type { DropData } from "../board/boardDrag";
-import { cardLabel } from "../board/cards";
-import { TaskCardBody } from "../board/TaskCard";
+import { cardLabel, isStartable } from "../board/cards";
+import { EpicToken, PriorityBadge } from "../board/TaskMeta";
+import { useElapsed } from "../board/useElapsed";
 import { rowFocusStyles } from "../primitives/rowActions";
 import { isEchoOfKeyboardMenu, type RowProps } from "../primitives/useRowList";
+import { phoneSizes } from "./phone.stylex";
+import { THREAD_STATUS, type ThreadStatus } from "./threadRows";
 
 const styles = stylex.create({
-  card: { userSelect: "none", WebkitTouchCallout: "none" },
+  card: {
+    // Its button goes to its edges.
+    overflow: "clip",
+    userSelect: "none",
+    WebkitTouchCallout: "none",
+  },
+  header: {
+    minHeight: phoneSizes.touch,
+    paddingInlineStart: spacingVars["--spacing-4"],
+  },
+  working: { color: colorVars["--color-text-blue"] },
+  content: {
+    paddingInline: spacingVars["--spacing-4"],
+    paddingBlockEnd: spacingVars["--spacing-4"],
+  },
+  // An epic's name is cut before it takes a second line.
+  badges: { minWidth: 0 },
+  action: {
+    borderRadius: 0,
+    borderBlockStartWidth: borderVars["--border-width"],
+    borderBlockStartStyle: "solid",
+    borderBlockStartColor: colorVars["--color-border"],
+  },
+  waiting: { color: colorVars["--color-text-warning"] },
   // Over the others while it's held.
   held: { boxShadow: "var(--shadow-high)" },
   slot: (transform: string | undefined, transition: string | undefined) => ({
@@ -32,6 +68,8 @@ export interface TouchTaskCardProps {
   isWorking: boolean;
   // When its thread's turn started (ms since the epoch), while it works.
   workingSince: number | null;
+  // What its thread stands still for.
+  waitingFor: ThreadStatus | null;
   rowProps: RowProps;
   // The phone may move and start tasks.
   canChange: boolean;
@@ -52,6 +90,7 @@ export function TouchTaskCard({
   showEpic,
   isWorking,
   workingSince,
+  waitingFor,
   rowProps,
   canChange,
   onOpen,
@@ -60,6 +99,11 @@ export function TouchTaskCard({
   onOpenThread,
 }: TouchTaskCardProps) {
   const label = cardLabel(task);
+  const state = waitingFor
+    ? `, ${THREAD_STATUS[waitingFor].label.toLowerCase()}`
+    : isWorking
+      ? ", its thread is working"
+      : "";
   const {
     setNodeRef,
     setActivatorNodeRef,
@@ -87,10 +131,10 @@ export function TouchTaskCard({
     >
       <Card
         ref={setActivatorNodeRef}
-        padding={3}
+        padding={0}
         {...rowProps}
         {...listeners}
-        aria-label={`${label}${isWorking ? ", its thread is working" : ""}`}
+        aria-label={`${label}${state}`}
         xstyle={[styles.card, rowFocusStyles.ring, isDragging && styles.held]}
         onClick={(e) => {
           const isOnButton =
@@ -103,28 +147,92 @@ export function TouchTaskCard({
           if (!isDragging && !isEchoOfKeyboardMenu(e)) onOpenMenu();
         }}
       >
-        <TaskCardBody
-          task={task}
-          epic={epic}
-          showEpic={showEpic}
-          isWorking={isWorking}
-          workingSince={workingSince}
-          canStart={canChange}
-          size="lg"
-          handlers={{ onStart, onOpenThread }}
-          more={
-            <IconButton
-              variant="ghost"
-              size="lg"
-              tabIndex={-1}
-              label="Task actions"
-              aria-haspopup="dialog"
-              icon={useIcon("moreHorizontal")}
-              onClick={onOpenMenu}
-            />
-          }
-        />
+        <HStack align="center" xstyle={styles.header}>
+          <StackItem size="fill">
+            <Text type="supporting" color="secondary" maxLines={1}>
+              {taskLabel(task.number)}
+              {isWorking && (
+                <Text type="inherit" xstyle={styles.working} hasTabularNumbers>
+                  {" · Working"}
+                  {workingSince !== null && (
+                    <Elapsed startedAtMs={workingSince} />
+                  )}
+                </Text>
+              )}
+            </Text>
+          </StackItem>
+          <IconButton
+            variant="ghost"
+            size="lg"
+            tabIndex={-1}
+            label="Task actions"
+            aria-haspopup="dialog"
+            icon={<Icon icon={EllipsisVertical} size="lg" color="secondary" />}
+            onClick={onOpenMenu}
+          />
+        </HStack>
+        <VStack gap={3} xstyle={styles.content}>
+          <Text as="h3" weight="medium" maxLines={2}>
+            {task.title}
+          </Text>
+          <HStack gap={2} align="center" xstyle={styles.badges}>
+            <PriorityBadge priority={task.priority} />
+            {task.size && (
+              <Badge label={task.size.toUpperCase()} variant="neutral" />
+            )}
+            {showEpic && epic && <EpicToken epic={epic} size="md" />}
+          </HStack>
+        </VStack>
+        {waitingFor ? (
+          <CardAction
+            label={THREAD_STATUS[waitingFor].label}
+            icon={THREAD_STATUS[waitingFor].icon}
+            isWaiting
+            onClick={onOpenThread}
+          />
+        ) : task.threadId ? (
+          <CardAction
+            label="Open thread"
+            icon={MessageSquare}
+            onClick={onOpenThread}
+          />
+        ) : (
+          canChange &&
+          isStartable(task) && (
+            <CardAction label="Start" icon={Play} onClick={onStart} />
+          )
+        )}
       </Card>
     </VStack>
+  );
+}
+
+const Elapsed = ({ startedAtMs }: { startedAtMs: number }) =>
+  ` for ${useElapsed(startedAtMs)}`;
+
+// The one thing there is to do with a card, all along its bottom. No tab stop:
+// the card's menu has it too.
+function CardAction({
+  label,
+  icon,
+  isWaiting = false,
+  onClick,
+}: {
+  label: string;
+  icon: IconType;
+  isWaiting?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="lg"
+      width="100%"
+      tabIndex={-1}
+      label={label}
+      icon={<Icon icon={icon} size="md" />}
+      xstyle={[styles.action, isWaiting && styles.waiting]}
+      onClick={onClick}
+    />
   );
 }

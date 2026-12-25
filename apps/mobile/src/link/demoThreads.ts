@@ -23,7 +23,13 @@ export interface DemoThread {
   /** What it says once that has ended well. */
   closing?: string;
   /** The first ones run, as many as the thread's row counts. */
-  subAgents?: { id: string; description: string; at: number }[];
+  subAgents?: {
+    id: string;
+    description: string;
+    at: number;
+    model: string;
+    effort?: string;
+  }[];
   sideThreads?: { id: string; title: string; at: number }[];
 }
 
@@ -237,12 +243,25 @@ I'd make **192 px** copies when the site is built.`,
   closing:
     "The checkout page loads **0.24 MB** of photos instead of 3.1 MB, and is interactive after **1.4 s**.",
   subAgents: [
-    { id: "demo-cart", description: "Check the cart's photos", at: -88 },
-    { id: "demo-receipt", description: "Check the receipt's photos", at: -87 },
+    {
+      id: "demo-cart",
+      description: "Check the cart's photos",
+      at: -88,
+      model: "opus",
+      effort: "high",
+    },
+    {
+      id: "demo-receipt",
+      description: "Check the receipt's photos",
+      at: -87,
+      model: "sonnet",
+      effort: "medium",
+    },
     {
       id: "demo-measure",
       description: "Look for a way to measure pages",
       at: -2 * HOUR,
+      model: "haiku",
     },
   ],
   sideThreads: [
@@ -348,6 +367,7 @@ export const DEMO_THREADS: Record<string, DemoThread> = {
         id: "demo-readers",
         description: "Try the feed in feed readers",
         at: -420,
+        model: "opus",
       },
     ],
   },

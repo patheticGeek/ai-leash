@@ -82,7 +82,10 @@ docs task.
 ## Agreed phone layouts
 
 Agreed with the user on 2026-12-24. The mockups are in
-[`mobile-mocks/`](./mobile-mocks/); open them in a browser.
+[`mobile-mocks/`](./mobile-mocks/); open them in a browser. They say what's on each
+screen. How it looks was agreed again on 2026-12-25 (Task 200), after the first build
+looked like a squeezed desktop: [below](#a-phones-own-look). Where the two differ, that
+one counts.
 
 **Navigation** ([navigation.html](./mobile-mocks/navigation.html))
 
@@ -139,6 +142,26 @@ Agreed with the user on 2026-12-24. The mockups are in
   phone's keyboard.
 - On **Read**, the Terminals screen says where to give the phone **Read &
   write**, and Actions can't be run, added or edited.
+
+### A phone's own look
+
+The mockups are in [`mobile-mocks/v2/`](./mobile-mocks/v2/):
+[thread](./mobile-mocks/v2/thread.html) (which starts with the sizes, type, sheet and
+message box rules), [options](./mobile-mocks/v2/options-sheet.html),
+[Home](./mobile-mocks/v2/home.html), [new thread](./mobile-mocks/v2/new-thread.html),
+[board](./mobile-mocks/v2/board.html) and [diff](./mobile-mocks/v2/diff.html). The rules as
+built are in [the design guide](../design-guide.md#on-the-phone). What the user picked:
+
+- **Message box: A.** The text over one row of buttons: attach, the model and effort, Send.
+  The model's name is cut before it wraps. **Stop** takes Send's place during a turn, and
+  **Queue** comes beside it once something's written (before, it was always there). It grows
+  from one line to six, or 40% of the height over the keyboard if that's less.
+- **Options: A.** A row for each setting with its value under its name. Each opens a page of
+  its own with large rows to pick from. **Model** has the whole height and a search.
+- **Waiting for you** is new at the top of Home, over the projects: the threads with a
+  permission request or a question. They stay in their projects' lists too.
+- **Home's thread rows: B, one line**, 56px, and not the two lines in the mockup: an icon for
+  the state, the title, and the time.
 
 ## Answered questions
 

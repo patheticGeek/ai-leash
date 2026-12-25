@@ -116,6 +116,13 @@ export const host: HostApi = {
       const { backendId, model, effort } = need(agent);
       await api.retryLast(threadId, backendId, model, effort);
     },
+    newSession: async (threadId, agent) => {
+      await api.warmThread(threadId, need(agent).backendId);
+    },
+    seesImages: async (_threadId, agent) => {
+      const { backendId, model } = need(agent);
+      return model ? api.modelSupportsVision(backendId, model) : null;
+    },
     runCommand: async (threadId, command) => {
       await api.runShellCommand(threadId, command);
     },

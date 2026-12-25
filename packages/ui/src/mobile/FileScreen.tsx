@@ -3,14 +3,10 @@ import { formatBytes } from "@ai-leash/core/text";
 import { folderOf } from "@ai-leash/core/workspace";
 import { Banner } from "@astryxdesign/core/Banner";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@astryxdesign/core/SegmentedControl";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
   AtSign,
@@ -25,18 +21,21 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { type DiffReview, FileLines } from "../panels/DiffLines";
 import type { FileViewMode } from "../panels/FileView";
 import { PanelEmptyState, PanelErrorState } from "../panels/PanelStates";
+import type { TouchReview } from "../panels/touchReview";
 import ImageView from "../primitives/ImageView";
 import Markdown from "../primitives/Markdown";
 import { LinkBaseContext } from "../primitives/markdownContexts";
 import PdfView from "../primitives/PdfView";
 import { TouchPromptsContext } from "../thread/promptContext";
 import { anchorOf } from "./anchorOf";
+import { CommentSheets } from "./CommentSheets";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { type CommentSheet, useCommenting } from "./commentSheets";
 import type { MobileConnection } from "./computers";
 import { MobileScreen } from "./MobileScreen";
+import type { OnSheetChange } from "./PhoneSheet";
 
 const styles = stylex.create({
-  bar: { paddingBlock: spacingVars["--spacing-2"] },
   // The page has it off; what's in a file can be copied.
   selectable: { userSelect: "text", WebkitUserSelect: "text" },
   // It scrolls, and zooms, by itself.
@@ -78,6 +77,8 @@ export interface FileScreenProps
   // Something that wasn't done.
   problem: string | null;
   onDismissProblem: () => void;
+  sheet: CommentSheet | null;
+  onSheetChange: OnSheetChange<CommentSheet>;
   // Left out for one that didn't change.
   onShowDiff?: () => void;
   // Left out where no message can be written.
@@ -102,6 +103,8 @@ export function FileScreen({
   onPageChange,
   problem,
   onDismissProblem,
+  sheet,
+  onSheetChange,
   onShowDiff,
   onMention,
   onBack,
@@ -109,6 +112,7 @@ export function FileScreen({
   onConnect,
   ...source
 }: FileScreenProps) {
+  const commenting = useCommenting(sheet, onSheetChange);
   const name = path.slice(path.lastIndexOf("/") + 1);
   const isMedia = content.status === "image" || content.status === "pdf";
   const text = content.status === "text" ? content.text : null;
@@ -173,7 +177,7 @@ export function FileScreen({
       </VStack>
     );
   } else {
-    body = <Source {...source} text={content.text} />;
+    body = <Source {...source} touch={commenting.touch} text={content.text} />;
   }
 
   return (
@@ -185,13 +189,13 @@ export function FileScreen({
         padding={0}
         isScrollable={!isMedia}
         end={
-          <HStack gap={1}>
+          <HStack>
             {onShowDiff && (
               <IconButton
                 variant="ghost"
                 size="lg"
                 label="Show its diff"
-                icon={<FileDiff size={20} />}
+                icon={<FileDiff size={24} />}
                 onClick={onShowDiff}
               />
             )}
@@ -200,7 +204,7 @@ export function FileScreen({
                 variant="ghost"
                 size="lg"
                 label="Mention in thread"
-                icon={<AtSign size={20} />}
+                icon={<AtSign size={24} />}
                 onClick={onMention}
               />
             )}
@@ -237,21 +241,27 @@ export function FileScreen({
           />
         )}
         {mode && !cannotOpen && content.status !== "locked" && (
-          <HStack hAlign="center" xstyle={styles.bar}>
-            <SegmentedControl
-              label="Show"
-              size="lg"
-              value={mode}
-              onChange={(next) => {
-                if (next === "preview" || next === "source") onModeChange(next);
-              }}
-            >
-              <SegmentedControlItem value="preview" label="Preview" />
-              <SegmentedControlItem value="source" label="Source" />
-            </SegmentedControl>
-          </HStack>
+          <TabList
+            size="lg"
+            layout="fill"
+            hasDivider
+            value={mode}
+            onChange={(next) => {
+              if (next === "preview" || next === "source") onModeChange(next);
+            }}
+          >
+            <Tab value="preview" label="Preview" />
+            <Tab value="source" label="Source" />
+          </TabList>
         )}
         {isMedia ? <VStack xstyle={styles.media}>{body}</VStack> : body}
+        <CommentSheets
+          {...commenting.sheets}
+          comments={source.comments}
+          onAdd={source.onAdd}
+          onEdit={source.onEdit}
+          onDelete={source.onDelete}
+        />
       </MobileScreen>
     </TouchPromptsContext>
   );
@@ -290,7 +300,7 @@ function Pages({
         variant="ghost"
         size="lg"
         label="Previous lines"
-        icon={<ChevronLeft size={20} />}
+        icon={<ChevronLeft size={24} />}
         isDisabled={page === 0}
         onClick={() => onChange(page - 1)}
       />
@@ -301,7 +311,7 @@ function Pages({
         variant="ghost"
         size="lg"
         label="Next lines"
-        icon={<ChevronRight size={20} />}
+        icon={<ChevronRight size={24} />}
         isDisabled={page >= pageCount - 1}
         onClick={() => onChange(page + 1)}
       />
@@ -314,13 +324,14 @@ function Source({
   marked,
   comments,
   isReadOnly,
+  touch,
   onAdd,
   onEdit,
   onDelete,
 }: Pick<
   FileScreenProps,
   "marked" | "comments" | "isReadOnly" | "onAdd" | "onEdit" | "onDelete"
-> & { text: FileText }) {
+> & { text: FileText; touch: TouchReview }) {
   const top = useRef<HTMLDivElement>(null);
   const start = marked?.startLine ?? 0;
   const shown = useRef<number | null>(null);
@@ -360,6 +371,7 @@ function Source({
           onAdd,
           onEdit,
           onDelete,
+          touch,
         }}
       />
     </VStack>

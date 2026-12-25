@@ -104,7 +104,7 @@ export function UpdateRequiredScreen({
       <VStack gap={6} maxWidth={400} align="center">
         <Icon icon={CircleArrowUp} size="lg" color="secondary" />
         <VStack gap={2} align="center">
-          <Text size="lg" justify="center">
+          <Text type="large" justify="center">
             Update AI Leash to keep using it
           </Text>
           <Text color="secondary" justify="center">
@@ -115,6 +115,7 @@ export function UpdateRequiredScreen({
           <Button
             variant="primary"
             size="lg"
+            width="100%"
             label="Download update"
             onClick={onUpdate}
           />

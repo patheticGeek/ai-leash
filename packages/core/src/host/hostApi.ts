@@ -159,6 +159,16 @@ export interface ComposeApi {
   attach: (file: FileSource, options?: AttachOptions) => Promise<Attachment>;
   /** One that won't be sent after all. */
   discardAttachment: (attachmentId: string) => Promise<void>;
+
+  /** Its agent starts a session anew, after it couldn't take up the old one
+   * (`acpRestoreFailed`). */
+  newSession: (threadId: string, agent: AgentPick | null) => Promise<void>;
+  /** Whether the model that answers can see images. Null: nobody can say, or
+   * the agent tells it itself (`ComposeOptions.refusesImages`). */
+  seesImages: (
+    threadId: string,
+    agent: AgentPick | null,
+  ) => Promise<boolean | null>;
 }
 
 export interface OutgoingMessage {

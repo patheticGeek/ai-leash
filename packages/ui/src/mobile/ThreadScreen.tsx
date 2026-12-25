@@ -1,3 +1,4 @@
+import type { QueueItem } from "@ai-leash/core/host";
 import {
   isAnswerable,
   type RemotePrompt,
@@ -6,73 +7,90 @@ import {
   type RemoteThread,
 } from "@ai-leash/core/remote";
 import type { ElicitationAnswer, RateLimitResume } from "@ai-leash/core/types";
-import { runningSummary } from "@ai-leash/core/workspace";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
-import { Bot, EllipsisVertical, MessagesSquare, Wrench } from "lucide-react";
+import {
+  Bot,
+  CircleAlert,
+  EllipsisVertical,
+  History,
+  ImageOff,
+  ListPlus,
+  MessageSquareText,
+  MessagesSquare,
+  Timer,
+  Wrench,
+} from "lucide-react";
 import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { UiSendContext } from "../primitives";
 import ElicitationPrompt from "../thread/ElicitationPrompt";
 import PermissionPrompt from "../thread/PermissionPrompt";
 import { TouchPromptsContext } from "../thread/promptContext";
-import RateLimitBanner, {
-  type RateLimitActions,
-} from "../thread/RateLimitBanner";
+import type { RateLimitActions } from "../thread/RateLimitBanner";
 import ThreadTranscript, {
   type ThreadTranscriptProps,
 } from "../thread/ThreadTranscript";
 import {
+  type ReplyDetails,
   type ResolveThreadProps,
   resolveFrom,
   type StaticThread,
   type ThreadSurface,
 } from "../thread/threadSurface";
 import { useHostClock } from "../thread/useHostClock";
+import { useRateLimitText } from "../thread/useRateLimitText";
+import { AccessLine } from "./AccessLine";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { worktreeName } from "./checkoutPick";
 import type { MobileConnection } from "./computers";
+import type { Usage } from "./contextUsage";
+import { countComments } from "./countComments";
+import { LimitSheet } from "./LimitSheet";
 import {
   MessageBox,
   type MessageBoxHandle,
   type MessageBoxProps,
 } from "./MessageBox";
-import {
-  type MessageSheet,
-  MessageSheets,
-  type MessageSheetsProps,
-} from "./MessageSheets";
+import { MessageSheets, type MessageSheetsProps } from "./MessageSheets";
+import { MessageStrip, type StripPart } from "./MessageStrip";
 import { MobileScreen } from "./MobileScreen";
 import { commandsOf } from "./messageOptions";
+import { NoticeSheet } from "./NoticeSheet";
+import { noticeParts, type Problem } from "./notices";
 import {
   isRunning,
+  limitedSummary,
   namedThreads,
   type OpenThread,
   openThreadTitle,
   runningSince,
   subAgentCounts,
 } from "./openThread";
-import {
-  QueuedMessageSheet,
-  type QueuedMessageSheetProps,
-} from "./QueuedMessageSheet";
+import type { OnSheetChange } from "./PhoneSheet";
+import { QueueSheet } from "./QueueSheet";
+import { queuedText } from "./queuedText";
+import { ReplySheet } from "./ReplySheet";
+import { type MessageReview, ReviewSheet } from "./ReviewSheet";
 import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
+import { ThreadSubtitle } from "./ThreadSubtitle";
 import {
   ThreadToolsSheet,
   type ThreadToolsSheetProps,
 } from "./ThreadToolsSheet";
-import type { ThreadActionSheet } from "./threadActionSheets";
-import type { UsagePartsProps } from "./UsageParts";
+import type { ThreadSheet } from "./threadSheets";
+import { UnderMessageBox } from "./UnderMessageBox";
 
 const styles = stylex.create({
   fill: { height: "100%" },
@@ -82,28 +100,50 @@ const styles = stylex.create({
   dock: { maxHeight: "65dvh", overflowY: "auto" },
 });
 
-/** What's open over a thread. One at a time, each its own step back. */
-export type ThreadSheet =
-  | "tools"
-  | ThreadActionSheet
-  | MessageSheet
-  | `queued-${number}`;
-
 /** Writing in the thread: its message box and that box's sheets. */
 export interface ThreadWriting
   extends Omit<
       MessageBoxProps,
-      "isRunning" | "onOpenOptions" | "onAttach" | "onOpenQueued" | "ref"
+      | "isRunning"
+      | "onOpenOptions"
+      | "onOpenPermission"
+      | "onAttach"
+      | "strip"
+      | "onOpenStrip"
+      | "ref"
     >,
-    Pick<QueuedMessageSheetProps, "onEdit" | "onMove">,
     Omit<
       MessageSheetsProps,
-      "sheet" | "onSheetChange" | "options" | "onMention" | "usage" | "quotas"
+      | "sheet"
+      | "onSheetChange"
+      | "problem"
+      | "options"
+      | "onMention"
+      | "onCommand"
+      | "onCompact"
+      | "usage"
+      | "quotas"
     > {
+  // What waits for the turn to end.
+  queue: readonly QueueItem[];
+  onSendQueuedNow: (id: number) => void;
+  onRemoveQueued: (id: number) => void;
+  onEdit: (id: number, text: string) => void;
+  onMove: (id: number, index: number) => void;
+  // Null with no comments left.
+  review?: MessageReview | null;
+  // Why the last thing asked for didn't work.
+  error: string | null;
+  onDismissError: () => void;
   // One of the answers an agent offers as buttons.
   onSendChoice: (message: string) => void;
   // The last message once more.
   onRetry: () => void;
+  // The model picked can't see the images attached. Null: it can, or nobody
+  // knows.
+  noVisionModel: string | null;
+  // After `ThreadScreenProps.sessionLost`.
+  onNewSession: () => void;
 }
 
 export interface ThreadScreenProps
@@ -117,13 +157,19 @@ export interface ThreadScreenProps
         | "older"
       >
     >,
-    Pick<UsagePartsProps, "usage" | "quotas">,
+    Pick<Usage, "usage" | "quotas">,
     Pick<ThreadToolsSheetProps, "git" | "diff" | "files"> {
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
   // Why its last turn ended early.
   error: string | null;
+  // Its agent couldn't take up its session again, and why.
+  sessionLost: string | null;
+  // Its agent can't see what was said before it connected. Hidden once
+  // dismissed.
+  isHistoryHidden: boolean;
+  onDismissHistory: () => void;
   // The usage limit its turn stopped at. A sub-agent's isn't the user's to deal
   // with here: its thread has it go on.
   rateLimit: RateLimitResume | null;
@@ -148,8 +194,7 @@ export interface ThreadScreenProps
   // What can be done to the thread itself.
   actions: ThreadActionsProps;
   sheet: ThreadSheet | null;
-  // Null closes the one that's open.
-  onSheetChange: (sheet: ThreadSheet | null) => void;
+  onSheetChange: OnSheetChange<ThreadSheet>;
   // Any other thread. Keep it stable: a new one re-renders the transcript.
   onOpenThread: (id: string) => void;
   // One of `subAgents` or `sideThreads`, or a sub-agent of the transcript's.
@@ -186,6 +231,9 @@ export function ThreadScreen({
   onReloadHistory,
   older,
   error,
+  sessionLost,
+  isHistoryHidden,
+  onDismissHistory,
   rateLimit,
   limitActions,
   cannotResume,
@@ -213,57 +261,170 @@ export function ThreadScreen({
   onConnect,
 }: ThreadScreenProps) {
   const thread = open?.kind === "thread" ? open.thread : null;
+  const [reply, setReply] = useState<ReplyDetails | null>(null);
+  const changeSheet = useRef(onSheetChange);
+  useEffect(() => {
+    changeSheet.current = onSheetChange;
+  });
   const surface = useMemo<ThreadSurface>(
     () => ({
       ResolveThread: ResolveNamedThread,
       onOpenThread,
-      subAgents: subAgents.map(({ id, description, state }) => ({
+      subAgents: subAgents.map(({ id, description, state, model }) => ({
         id,
         description,
         status: SUB_AGENT_STATUS[state],
+        shownModel: model,
       })),
       onOpenSubAgent: onOpenRelated,
       checkoutPath: canOpenFiles ? "" : null,
       currentPlanText: null,
+      onOpenReply: (opened) => {
+        setReply(opened);
+        changeSheet.current("reply");
+      },
     }),
     [subAgents, onOpenThread, onOpenRelated, canOpenFiles],
   );
-  const hasLimit = [
-    ...subAgents,
-    ...(open?.kind === "sub-agent" ? [open.subAgent] : []),
-  ].some((s) => s.limitResetsAt);
-  // For when a limit resets.
-  const now = useHostClock(hasLimit ? 60_000 : null);
-  const subAgentsSummary = runningSummary(subAgentCounts(subAgents, now));
   const isSending = isRunning(open);
+  const worksIn = git?.checkout
+    ? { ...worktreeName(git.checkout), onOpenBranch: git.onSwitch }
+    : null;
   const messageBox = useRef<MessageBoxHandle>(null);
   const options = writing?.options ?? null;
   const canStart = options !== null && !options.blocked && !isSending;
+  const canRetry = canStart && options.canRetry === true;
   const commands = useMemo(() => commandsOf(options), [options]);
-  const isToolsOpen = sheet === "tools";
-  const openTools = () => onSheetChange("tools");
-  const sheetProps = (name: ThreadSheet) => ({
-    isOpen: sheet === name,
-    onOpenChange: (isOpen: boolean) => {
-      if (!isOpen && sheet === name) onSheetChange(null);
-    },
-  });
+  const close = () => onSheetChange(null, true);
+
+  const problem: Problem | null = writing?.error
+    ? { text: writing.error, onDismiss: writing.onDismissError }
+    : error && !isSending
+      ? { text: error }
+      : null;
+  const limit = open?.kind === "sub-agent" ? null : rateLimit;
+  const limitText = useRateLimitText(
+    limit,
+    limit?.armed === true,
+    limitActions !== null,
+  );
+  const review = writing?.review ?? null;
+  const queue = writing?.queue ?? [];
+  const hasLimited = subAgents.some((s) => s.limitResetsAt);
+  const now = useHostClock(hasLimited ? 60_000 : null);
+  const limited = limitedSummary(subAgentCounts(subAgents, now));
+  const agentName = options?.agent.name ?? "This agent";
+  const noVisionModel = writing?.noVisionModel ?? null;
+  // As the desktop's banners have them: errors, then warnings.
+  const strip: StripPart<ThreadSheet>[] = [
+    ...(sessionLost
+      ? [
+          {
+            id: "session" as const,
+            icon: CircleAlert,
+            iconColor: "error" as const,
+            label: "Couldn't restore the agent session",
+          },
+        ]
+      : []),
+    ...noticeParts(problem, options?.blocked),
+    ...(isHistoryHidden
+      ? [
+          {
+            id: "history" as const,
+            icon: History,
+            iconColor: "warning" as const,
+            label: "Earlier history not shared",
+          },
+        ]
+      : []),
+    ...(noVisionModel
+      ? [
+          {
+            id: "vision" as const,
+            icon: ImageOff,
+            iconColor: "warning" as const,
+            label: "This model can't see images",
+            detail: noVisionModel,
+          },
+        ]
+      : []),
+    ...(limit
+      ? [
+          {
+            id: "limit" as const,
+            icon: Timer,
+            iconColor: "warning" as const,
+            label: limitText.title,
+          },
+        ]
+      : []),
+    ...(limited
+      ? [
+          {
+            id: "tools" as const,
+            icon: Bot,
+            iconColor: "warning" as const,
+            label: limited,
+          },
+        ]
+      : []),
+    ...(queue.length > 0
+      ? [
+          {
+            id: "queue" as const,
+            icon: ListPlus,
+            label: `${queue.length} queued`,
+            detail: queuedText(queue[0]),
+          },
+        ]
+      : []),
+    ...(review
+      ? [
+          {
+            id: "review" as const,
+            icon: MessageSquareText,
+            label: countComments(review.comments.length),
+            detail: "Review",
+          },
+        ]
+      : []),
+  ];
+
+  // What a sheet was about can go while it's open: it's done then.
+  const isPointless =
+    (sheet === "error" && !problem) ||
+    (sheet === "session" && !sessionLost) ||
+    (sheet === "history" && !isHistoryHidden) ||
+    (sheet === "vision" && writing !== null && !noVisionModel) ||
+    (sheet === "limit" && !limit) ||
+    (sheet === "blocked" && options !== null && !options.blocked) ||
+    (sheet === "review" && writing !== null && !review) ||
+    (sheet === "queue" && writing !== null && queue.length === 0) ||
+    (sheet === "reply" && !reply);
+  useEffect(() => {
+    if (isPointless) changeSheet.current(null, true);
+  }, [isPointless]);
+
   return (
     <MobileScreen
-      {...openThreadTitle(open, now)}
+      title={openThreadTitle(open)}
+      subtitle={
+        <ThreadSubtitle open={open} subAgents={subAgents} prompts={prompts} />
+      }
       onBack={onBack}
       padding={0}
       isScrollable={false}
       end={
-        <HStack gap={1}>
+        <>
           <IconButton
             variant="ghost"
             size="lg"
             label="Tools"
             aria-haspopup="dialog"
-            aria-expanded={isToolsOpen}
-            icon={<Wrench size={20} />}
-            onClick={openTools}
+            aria-expanded={sheet === "tools"}
+            icon={<Icon icon={Wrench} size="lg" />}
+            onClick={() => onSheetChange("tools")}
           />
           <IconButton
             variant="ghost"
@@ -272,64 +433,52 @@ export function ThreadScreen({
             aria-haspopup="dialog"
             aria-expanded={sheet === "menu"}
             isDisabled={open === null}
-            icon={<EllipsisVertical size={20} />}
+            icon={<Icon icon={EllipsisVertical} size="lg" />}
             onClick={() => onSheetChange("menu")}
           />
-        </HStack>
+        </>
       }
+      hasFooterDivider={false}
       footer={
-        <VStack gap={2} xstyle={styles.dock}>
-          {error && !isSending && (
-            <Banner
-              status="error"
-              collapsible={false}
-              title="Error"
-              description={error}
-            />
-          )}
-          {rateLimit && open?.kind !== "sub-agent" && (
-            <TouchPromptsContext value={true}>
-              <RateLimitBanner
-                rateLimit={rateLimit}
-                autoResumeArmed={rateLimit.armed}
-                actions={limitActions}
-                cannotResume={cannotResume}
-              />
-            </TouchPromptsContext>
-          )}
-          {subAgentsSummary && (
-            <Button
-              variant="ghost"
-              icon={<Icon icon={Bot} size="sm" />}
-              label={subAgentsSummary}
-              aria-haspopup="dialog"
-              onClick={openTools}
-            />
-          )}
-          <Waiting
-            prompts={prompts}
-            waitingFor={thread?.waitingFor}
-            onAnswerPermission={onAnswerPermission}
-            onAnswerQuestion={onAnswerQuestion}
-          >
-            {writing ? (
+        <Waiting
+          prompts={prompts}
+          waitingFor={thread?.waitingFor}
+          onAnswerPermission={onAnswerPermission}
+          onAnswerQuestion={onAnswerQuestion}
+          strip={<MessageStrip parts={strip} onOpen={onSheetChange} />}
+        >
+          {writing ? (
+            <VStack gap={1}>
               <MessageBox
                 ref={messageBox}
                 {...writing}
                 isRunning={isSending}
                 onOpenOptions={() => onSheetChange("options")}
+                onOpenPermission={() => onSheetChange("permission")}
                 onAttach={() => onSheetChange("attach")}
-                onOpenQueued={(id) => onSheetChange(`queued-${id}`)}
+                strip={strip}
+                onOpenStrip={(id) => onSheetChange(id as ThreadSheet)}
               />
-            ) : (
-              cannotWrite && (
-                <Text type="supporting" color="secondary" justify="center">
-                  {cannotWrite}
-                </Text>
-              )
-            )}
-          </Waiting>
-        </VStack>
+              <UnderMessageBox worksIn={worksIn} />
+            </VStack>
+          ) : (
+            (cannotWrite || strip.length > 0 || worksIn) && (
+              <VStack>
+                <MessageStrip parts={strip} onOpen={onSheetChange} />
+                {cannotWrite && (
+                  <AccessLine
+                    reason={cannotWrite}
+                    isOpen={sheet === "access"}
+                    onOpenChange={(isOpen) =>
+                      isOpen ? onSheetChange("access") : close()
+                    }
+                  />
+                )}
+                <UnderMessageBox worksIn={worksIn} />
+              </VStack>
+            )
+          )}
+        </Waiting>
       }
     >
       <VStack xstyle={styles.fill}>
@@ -350,39 +499,46 @@ export function ThreadScreen({
             <UiSendContext.Provider
               value={canStart && writing ? writing.onSendChoice : null}
             >
-              <ThreadTranscript
-                entries={entries}
-                historyLoaded={historyLoaded}
-                historyError={historyError}
-                onReloadHistory={onReloadHistory}
-                older={older}
-                sending={isSending}
-                replyStartedAt={runningSince(open)}
-                allowRetry={canStart && options.canRetry === true}
-                onRetry={writing?.onRetry}
-                commands={commands}
-                width="full"
-                surface={surface}
-                emptyState={
-                  <EmptyState
-                    icon={
-                      <Icon icon={MessagesSquare} size="lg" color="secondary" />
-                    }
-                    title="No messages yet"
-                    description={
-                      open?.kind === "side-thread"
-                        ? "Ask a quick side question. It reads its main thread only when it needs to, and nothing here reaches it."
-                        : "What's said in this thread shows up here."
-                    }
-                  />
-                }
-              />
+              <TouchPromptsContext value={true}>
+                <ThreadTranscript
+                  entries={entries}
+                  historyLoaded={historyLoaded}
+                  historyError={historyError}
+                  onReloadHistory={onReloadHistory}
+                  older={older}
+                  sending={isSending}
+                  replyStartedAt={runningSince(open)}
+                  allowRetry={canRetry}
+                  onRetry={writing?.onRetry}
+                  commands={commands}
+                  width="full"
+                  surface={surface}
+                  emptyState={
+                    <EmptyState
+                      icon={
+                        <Icon
+                          icon={MessagesSquare}
+                          size="lg"
+                          color="secondary"
+                        />
+                      }
+                      title="No messages yet"
+                      description={
+                        open?.kind === "side-thread"
+                          ? "Ask a quick side question. It reads its main thread only when it needs to, and nothing here reaches it."
+                          : "What's said in this thread shows up here."
+                      }
+                    />
+                  }
+                />
+              </TouchPromptsContext>
             </UiSendContext.Provider>
           </NamedThreads>
         </VStack>
       </VStack>
       <ThreadToolsSheet
-        {...sheetProps("tools")}
+        isOpen={sheet === "tools"}
+        onClose={close}
         git={git}
         diff={diff}
         files={files}
@@ -399,45 +555,110 @@ export function ThreadScreen({
         sheet={sheet}
         onSheetChange={onSheetChange}
       />
-      {writing && (
-        <MessageSheets
-          sheet={sheet}
-          onSheetChange={onSheetChange}
-          options={options}
-          onPick={writing.onPick}
-          models={writing.models}
-          modelsError={writing.modelsError}
-          onReloadModels={writing.onReloadModels}
-          usage={usage}
-          quotas={quotas}
-          onTakePhoto={writing.onTakePhoto}
-          onPickPhotos={writing.onPickPhotos}
-          onPickFiles={writing.onPickFiles}
-          onMention={() => messageBox.current?.startMention()}
+      {reply && (
+        <ReplySheet
+          isOpen={sheet === "reply"}
+          onClose={close}
+          reply={reply}
+          onRetry={reply.canRetry && canRetry ? writing?.onRetry : undefined}
         />
       )}
-      {writing && (
-        <QueuedMessageSheet
-          messageId={
-            sheet?.startsWith("queued-") ? Number(sheet.slice(7)) : null
+      {limit && (
+        <LimitSheet
+          isOpen={sheet === "limit"}
+          onClose={close}
+          {...limitText}
+          rateLimit={limit}
+          actions={limitActions}
+          cannotResume={cannotResume}
+        />
+      )}
+      {writing ? (
+        <>
+          <MessageSheets
+            sheet={sheet}
+            onSheetChange={onSheetChange}
+            problem={problem}
+            options={options}
+            onPick={writing.onPick}
+            models={writing.models}
+            modelsError={writing.modelsError}
+            onReloadModels={writing.onReloadModels}
+            usage={usage}
+            quotas={quotas}
+            onCompact={
+              options?.canCompact && !isSending ? actions.onCompact : undefined
+            }
+            onTakePhoto={writing.onTakePhoto}
+            onPickPhotos={writing.onPickPhotos}
+            onPickFiles={writing.onPickFiles}
+            onMention={() => messageBox.current?.startMention()}
+            onCommand={(text) => {
+              writing.onChange(text);
+              // Once it's there.
+              requestAnimationFrame(() => messageBox.current?.focusEnd());
+            }}
+          />
+          <QueueSheet
+            sheet={sheet}
+            onSheetChange={onSheetChange}
+            queue={queue}
+            onEdit={writing.onEdit}
+            onMove={writing.onMove}
+            onSendNow={writing.onSendQueuedNow}
+            onRemove={writing.onRemoveQueued}
+          />
+          {review && (
+            <ReviewSheet
+              isOpen={sheet === "review"}
+              onClose={close}
+              review={review}
+              isRunning={isSending}
+              cannotSend={!!options?.blocked}
+            />
+          )}
+        </>
+      ) : (
+        problem && (
+          <NoticeSheet
+            isOpen={sheet === "error"}
+            onClose={close}
+            title="That didn't work"
+            text={problem.text}
+          />
+        )
+      )}
+      {sessionLost && (
+        <NoticeSheet
+          isOpen={sheet === "session"}
+          onClose={close}
+          title="Couldn't restore the agent session"
+          text={`${sessionLost}. This agent no longer remembers this thread.`}
+          action={
+            writing
+              ? {
+                  label: "Start a new agent session",
+                  onClick: writing.onNewSession,
+                }
+              : undefined
           }
-          queue={writing.queue}
-          onOpenChange={(isOpen) => {
-            if (!isOpen) onSheetChange(null);
-          }}
-          onEdit={(id, text) => {
-            writing.onEdit(id, text);
-            onSheetChange(null);
-          }}
-          onMove={writing.onMove}
-          onSendNow={(id) => {
-            writing.onSendQueuedNow(id);
-            onSheetChange(null);
-          }}
-          onRemove={(id) => {
-            writing.onRemoveQueued(id);
-            onSheetChange(null);
-          }}
+        />
+      )}
+      {isHistoryHidden && (
+        <NoticeSheet
+          isOpen={sheet === "history"}
+          onClose={close}
+          title="Earlier history not shared"
+          text={`${agentName} doesn't support resuming a previous session, so this thread's earlier history won't be visible to it.`}
+          onDismiss={onDismissHistory}
+        />
+      )}
+      {noVisionModel && (
+        <NoticeSheet
+          isOpen={sheet === "vision"}
+          onClose={close}
+          title="This model can't see images"
+          text={`${noVisionModel} doesn't accept images, so attached images go to it as file paths only. Pick a vision model to have it look at them.`}
         />
       )}
     </MobileScreen>
@@ -451,12 +672,15 @@ function Waiting({
   waitingFor,
   onAnswerPermission,
   onAnswerQuestion,
+  strip,
   children,
 }: Pick<
   ThreadScreenProps,
   "prompts" | "onAnswerPermission" | "onAnswerQuestion"
 > & {
   waitingFor: RemoteThread["waitingFor"];
+  // What else waits, over a request.
+  strip: ReactNode;
   children: ReactNode;
 }) {
   const answerable = prompts.filter(isAnswerable);
@@ -466,24 +690,24 @@ function Waiting({
   const questions = answerable.flatMap((p) =>
     p.kind === "question" ? [p.request] : [],
   );
-  if (permissions.length > 0) {
+  if (permissions.length + questions.length > 0) {
     return (
-      <TouchPromptsContext value={true}>
-        <PermissionPrompt
-          requests={permissions}
-          onRespond={(isApproved, id) => onAnswerPermission(id, isApproved)}
-        />
-      </TouchPromptsContext>
-    );
-  }
-  if (questions.length > 0) {
-    return (
-      <TouchPromptsContext value={true}>
-        <ElicitationPrompt
-          requests={questions}
-          onRespond={(answer, id) => onAnswerQuestion(id, answer)}
-        />
-      </TouchPromptsContext>
+      <VStack gap={2} xstyle={styles.dock}>
+        {strip}
+        <TouchPromptsContext value={true}>
+          {permissions.length > 0 ? (
+            <PermissionPrompt
+              requests={permissions}
+              onRespond={(isApproved, id) => onAnswerPermission(id, isApproved)}
+            />
+          ) : (
+            <ElicitationPrompt
+              requests={questions}
+              onRespond={(answer, id) => onAnswerQuestion(id, answer)}
+            />
+          )}
+        </TouchPromptsContext>
+      </VStack>
     );
   }
   // Something this app can't show, or that the computer keeps to itself.

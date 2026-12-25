@@ -250,6 +250,8 @@ const RESULTS: {
   "compose.upload_piece": asItIs,
   "compose.upload_finish": asItIs,
   "compose.upload_discard": asItIs,
+  "compose.new_session": asItIs,
+  "compose.sees_images": asItIs,
   "new_thread.projects": ({ projects }) => ({ projects: [...projects] }),
   "new_thread.options": readComposeOptions,
   "new_thread.models": readModels,

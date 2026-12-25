@@ -12,6 +12,8 @@ import {
   phone,
   projects,
   quotas,
+  rowOf,
+  useSheets,
 } from "./storyFixtures";
 
 const checkouts: ProjectCheckouts = {
@@ -39,8 +41,6 @@ const writing: NewThreadWriting = {
   mentions: { files: [], threads: [] },
   error: null,
   onDismissError: fn(),
-  isHelpOpen: false,
-  onCloseHelp: fn(),
   options,
   onPick: fn(),
   models,
@@ -96,7 +96,7 @@ function Held(args: Parameters<typeof NewThreadScreen>[0]) {
   const [value, setValue] = useState(args.writing?.value ?? "");
   const [projectId, setProjectId] = useState(args.projectId);
   const [checkout, setCheckout] = useState<CheckoutPick>(args.checkout);
-  const [sheet, setSheet] = useState(args.sheet);
+  const [sheet, setSheet] = useSheets(args.sheet, args.onSheetChange);
   return (
     <NewThreadScreen
       {...args}
@@ -112,10 +112,7 @@ function Held(args: Parameters<typeof NewThreadScreen>[0]) {
       }}
       writing={args.writing && { ...args.writing, value, onChange: setValue }}
       sheet={sheet}
-      onSheetChange={(next) => {
-        setSheet(next);
-        args.onSheetChange(next);
-      }}
+      onSheetChange={setSheet}
     />
   );
 }
@@ -128,12 +125,17 @@ export const Ready: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const box = canvas.getByRole("textbox", { name: "Message" });
     await expect(box).toHaveFocus();
-    await expect(box).toHaveAttribute("placeholder", "Describe the work");
+    await expect(box).toHaveAttribute(
+      "placeholder",
+      "Describe the work, @ for files/threads, / for commands, ! for shell",
+    );
     await expect(
-      canvas.getByRole("button", { name: "Opus · High · Auto-review" }),
+      canvas.getByRole("button", {
+        name: "Opus · High. Message options",
+      }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole("button", { name: "Main checkout · main" }),
+      canvas.getByRole("button", { name: "Worktree: Main checkout" }),
     ).toBeVisible();
     for (const item of ["AGENTS.md", "Project memory", "1 skill", "3 actions"])
       await expect(canvas.getByText(item)).toBeVisible();
@@ -149,25 +151,17 @@ export const Ready: Story = {
 
 export const PickingAProject: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Project: studio" }),
-    );
+    await userEvent.click(rowOf(canvas, "Project: studio"));
     const sheet = await sheetOf("Project");
     // Only those there are, the last one used first.
-    const recent = within(
-      sheet.getByRole("listbox", { name: "Recent projects" }),
-    );
     await expect(
-      recent.getAllByRole("option").map((row) => row.dataset.rowLabel),
-    ).toEqual(["blog", "studio"]);
-    await expect(recent.getByText("~/code/blog")).toBeVisible();
-    await expect(sheet.queryByText(/Add project/)).toBeNull();
-    await userEvent.click(recent.getByText("blog"));
+      sheet.getAllByRole("option").map((row) => row.dataset.rowLabel),
+    ).toEqual(["No project", "blog", "studio"]);
+    await expect(sheet.getByText("~/code/blog")).toBeVisible();
+    await userEvent.click(sheet.getByText("blog"));
     await expect(args.onProjectChange).toHaveBeenCalledWith("blog");
-    await waitFor(() => expect(args.onSheetChange).toHaveBeenCalledWith(null));
-    await expect(
-      canvas.getByRole("button", { name: "Project: blog" }),
-    ).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(rowOf(canvas, "Project: blog")).toBeVisible();
   },
 };
 
@@ -175,30 +169,41 @@ export const PickingAProject: Story = {
 export const InANewWorktree: Story = {
   args: { sheet: "checkout" },
   play: async ({ args, canvas, userEvent }) => {
-    const sheet = await sheetOf("Where it works");
+    const sheet = await sheetOf("Works in");
     await expect(sheet.getByText("main · 2 uncommitted changes")).toBeVisible();
+    // A page of its own.
     await userEvent.click(sheet.getByText("New worktree"));
-    await expect(args.onCheckoutChange).toHaveBeenLastCalledWith({
-      kind: "new",
-      branch: "brave-otter",
-      base: "main",
-    });
-    const name = sheet.getByRole("textbox", { name: "New branch name" });
+    const form = await sheetOf("New worktree");
+    const name = form.getByRole("textbox", { name: "Branch" });
+    await expect(name).toHaveValue("brave-otter");
     await userEvent.clear(name);
     await userEvent.type(name, "new-gallery");
     await expect(
-      await sheet.findByText("There's a branch with that name."),
+      await form.findByText("There's a branch with that name."),
     ).toBeVisible();
     // That one is checked out nowhere, so it can be used as it is.
-    await userEvent.click(sheet.getByText("Existing branch"));
+    await userEvent.click(form.getByText("Use an existing branch"));
+    await userEvent.click(
+      (await sheetOf("Existing branch")).getByRole("option", {
+        name: "new-gallery",
+      }),
+    );
+    // Nothing is picked before it's all filled in.
+    await expect(args.onCheckoutChange).not.toHaveBeenCalled();
+    await userEvent.click(
+      (await sheetOf("New worktree")).getByRole("button", {
+        name: "Use this worktree",
+      }),
+    );
     await expect(args.onCheckoutChange).toHaveBeenLastCalledWith({
       kind: "new",
       branch: "new-gallery",
       base: null,
     });
-    await userEvent.click(sheet.getByRole("button", { name: "Done" }));
     await expect(
-      await canvas.findByRole("button", { name: "New worktree · new-gallery" }),
+      canvas.getByRole("button", {
+        name: "Worktree: New worktree",
+      }),
     ).toBeVisible();
   },
 };
@@ -206,9 +211,9 @@ export const InANewWorktree: Story = {
 export const InAnExistingWorktree: Story = {
   args: { sheet: "checkout" },
   play: async ({ args, canvas, userEvent }) => {
-    const sheet = await sheetOf("Where it works");
+    const sheet = await sheetOf("Works in");
     await userEvent.click(
-      sheet.getByRole("button", { name: "Branches and worktrees" }),
+      sheet.getByRole("option", { name: "Branches and worktrees" }),
     );
     await expect(args.onManageCheckouts).toHaveBeenCalled();
     await userEvent.click(sheet.getByText("task-12"));
@@ -217,8 +222,8 @@ export const InAnExistingWorktree: Story = {
       path: "/code/studio.worktrees/task-12",
     });
     await expect(
-      await canvas.findByRole("button", {
-        name: "task-12 · task/12-speed-up-checkout",
+      canvas.getByRole("button", {
+        name: "Worktree: task-12",
       }),
     ).toBeVisible();
   },
@@ -240,9 +245,7 @@ export const NoProject: Story = {
     writing: { ...writing, options: { ...options, isExternal: true } },
   },
   play: async ({ canvas }) => {
-    await expect(
-      canvas.getByRole("button", { name: "Project: No project" }),
-    ).toBeVisible();
+    await expect(rowOf(canvas, "Project: No project")).toBeVisible();
     await expect(canvas.queryByText(/Main checkout/)).toBeNull();
     await expect(canvas.queryByText("Global memory")).toBeNull();
     await expect(
@@ -254,17 +257,29 @@ export const NoProject: Story = {
 export const PickingAModel: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByRole("button", { name: "Opus · High · Auto-review" }),
+      canvas.getByRole("button", {
+        name: "Opus · High. Message options",
+      }),
     );
     const sheet = await sheetOf("Message options");
-    await expect(sheet.getByText("7 days")).toBeVisible();
-    await userEvent.click(sheet.getByText("Full access"));
+    // No context yet, but limits there are.
+    await userEvent.click(rowOf(sheet, "Limits"));
+    const limits = await sheetOf("Limits");
+    await expect(limits.getByText(/7 days/)).toBeVisible();
+    await userEvent.click(limits.getByRole("button", { name: "Back" }));
+    await userEvent.click(rowOf(sheet, "Permission: Auto-review"));
+    await userEvent.click(
+      (await sheetOf("Permission")).getByText("Full access"),
+    );
     await expect(writing.onPick).toHaveBeenCalledWith({
       permission: "full_access",
     });
-    await userEvent.click(sheet.getByText("Opus"));
+    // Picking went back.
+    await userEvent.click(
+      rowOf(await sheetOf("Message options"), "Model: Opus · Claude Code"),
+    );
     await expect(args.onSheetChange).toHaveBeenLastCalledWith("models");
-    const list = await sheetOf("Models");
+    const list = await sheetOf("Model");
     await userEvent.click(list.getByText("Sonnet"));
     await expect(writing.onPick).toHaveBeenLastCalledWith({
       agent: "claude",
@@ -303,8 +318,13 @@ export const Failed: Story = {
     },
   },
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByText(/already exists/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Dismiss" }));
+    // On one line by the box, and all of it in a sheet.
+    await userEvent.click(
+      canvas.getByRole("button", { name: /already exists/ }),
+    );
+    const sheet = await sheetOf("That didn't work");
+    await expect(sheet.getByText(/already exists/)).toBeVisible();
+    await userEvent.click(sheet.getByRole("button", { name: "Dismiss" }));
     await expect(writing.onDismissError).toHaveBeenCalled();
   },
 };
@@ -318,11 +338,14 @@ export const ReadOnly: Story = {
       "This phone can only read. Give it Read & write on studio-laptop, in Settings > Connectivity.",
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/can only read/)).toBeVisible();
-    await expect(canvas.queryByRole("textbox")).toBeNull();
     await expect(
-      canvas.getByRole("button", { name: "Project: studio" }),
-    ).toHaveAttribute("aria-disabled", "true");
+      canvas.getByRole("button", { name: /^This phone can only read/ }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(rowOf(canvas, "Project: studio")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   },
 };
 

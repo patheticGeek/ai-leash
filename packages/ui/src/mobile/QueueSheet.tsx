@@ -1,53 +1,115 @@
 import type { QueueItem } from "@ai-leash/core/host";
 import { Banner } from "@astryxdesign/core/Banner";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { HStack, StackItem } from "@astryxdesign/core/Stack";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { ArrowDown, ArrowUp, SendHorizontal, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CircleAlert,
+  SendHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { AttachmentChips } from "../thread";
+import { PhoneNote, PhoneRows } from "./PhoneRows";
+import { type OnSheetChange, PhoneSheet, SheetForm } from "./PhoneSheet";
+import { queuedText } from "./queuedText";
+import { type QueuedSheet, queuedIdIn } from "./threadSheets";
 
-export interface QueuedMessageSheetProps {
-  // Closed when it isn't one of `queue`.
-  messageId: number | null;
+export interface QueueSheetProps {
+  // Closed when it's none of these', or the message is gone.
+  sheet: string | null;
+  onSheetChange: OnSheetChange<QueuedSheet>;
   queue: readonly QueueItem[];
-  onOpenChange: (isOpen: boolean) => void;
   onEdit: (id: number, text: string) => void;
   onMove: (id: number, index: number) => void;
   onSendNow: (id: number) => void;
   onRemove: (id: number) => void;
 }
 
-// One of the messages that wait for the turn to end: its text to change, and
-// when it goes. The others are the box's drawer.
-export function QueuedMessageSheet({
-  messageId,
+// The messages that wait for the turn to end, in the order they go, and on a
+// page of its own each one's text to change and when it goes.
+export function QueueSheet({
+  sheet,
+  onSheetChange,
   queue,
-  onOpenChange,
-  ...actions
-}: QueuedMessageSheetProps) {
-  const index = queue.findIndex((m) => m.id === messageId);
+  onSendNow,
+  onRemove,
+  ...change
+}: QueueSheetProps) {
+  const openId = queuedIdIn(sheet);
+  const index = queue.findIndex((m) => m.id === openId);
+  const isMessage = index >= 0;
+  const back = () => onSheetChange(null);
   return (
-    <BottomSheet
-      isOpen={index >= 0}
-      onOpenChange={onOpenChange}
-      label="Queued message"
-      purpose="form"
-      height="hug"
+    <PhoneSheet
+      isOpen={(sheet === "queue" && queue.length > 0) || isMessage}
+      onClose={() => onSheetChange(null, true)}
+      title={isMessage ? "Queued message" : "Queued messages"}
+      onBack={isMessage ? back : undefined}
+      isForm={isMessage}
     >
-      {index >= 0 && (
+      {isMessage ? (
         <Message
-          key={messageId}
+          key={openId}
           message={queue[index]}
           index={index}
           count={queue.length}
-          {...actions}
+          onSendNow={(id) => {
+            onSendNow(id);
+            back();
+          }}
+          onRemove={(id) => {
+            onRemove(id);
+            back();
+          }}
+          {...change}
+          onEdit={(id, text) => {
+            change.onEdit(id, text);
+            back();
+          }}
         />
+      ) : (
+        <>
+          <PhoneNote>
+            One goes each time a turn ends. Tap one to edit it or move it.
+          </PhoneNote>
+          <PhoneRows
+            label="Queued messages"
+            onActivate={(id) => onSheetChange(`queued-${Number(id)}`)}
+            rows={queue.map((message, i) => ({
+              id: String(message.id),
+              label: queuedText(message),
+              description: message.error
+                ? "Not sent"
+                : i === 0
+                  ? "Next"
+                  : i === 1
+                    ? "After that"
+                    : `Number ${i + 1}`,
+              ...(message.error
+                ? { icon: CircleAlert, iconColor: "error" as const }
+                : {}),
+              buttons: [
+                {
+                  label: "Send now",
+                  icon: SendHorizontal,
+                  onClick: () => onSendNow(message.id),
+                },
+                {
+                  label: "Remove",
+                  icon: X,
+                  onClick: () => onRemove(message.id),
+                },
+              ],
+            }))}
+          />
+        </>
       )}
-    </BottomSheet>
+    </PhoneSheet>
   );
 }
 
@@ -59,7 +121,7 @@ function Message({
   onMove,
   onSendNow,
   onRemove,
-}: Omit<QueuedMessageSheetProps, "messageId" | "queue" | "onOpenChange"> & {
+}: Omit<QueueSheetProps, "sheet" | "queue" | "onSheetChange"> & {
   message: QueueItem;
   index: number;
   count: number;
@@ -68,13 +130,7 @@ function Message({
   const isEdited = draft !== text;
   const isEmpty = draft.trim() === "" && attachments.length === 0;
   return (
-    <VStack gap={4}>
-      <HStack justify="between" align="center">
-        <Text type="label">Queued message</Text>
-        <Text type="supporting" color="secondary">
-          {index === 0 ? "Goes next" : `${index + 1} of ${count}`}
-        </Text>
-      </HStack>
+    <SheetForm>
       {error && (
         <Banner
           status="error"
@@ -148,6 +204,6 @@ function Message({
         label="Remove"
         onClick={() => onRemove(id)}
       />
-    </VStack>
+    </SheetForm>
   );
 }

@@ -225,7 +225,7 @@ function Main({
     if ("fileOf" in screen) {
       return (
         <File
-          key={`${current.id} ${JSON.stringify(screen)}`}
+          key={`${current.id} ${JSON.stringify([screen.fileOf, screen.path, screen.lines])}`}
           {...shared}
           screen={screen}
         />
@@ -266,6 +266,7 @@ function Main({
       menu={menu}
       isComputersOpen={screen === "computers"}
       isSearchOpen={screen === "search"}
+      isFilterOpen={screen === "filter"}
       update={updateProps.update}
       isDevBuild={updateProps.isDevBuild}
     />
@@ -424,6 +425,7 @@ function Threads({
   menu,
   isComputersOpen,
   isSearchOpen,
+  isFilterOpen,
   update,
   isDevBuild,
 }: ScreenProps & {
@@ -432,6 +434,7 @@ function Threads({
   menu: ThreadMenuRef | null;
   isComputersOpen: boolean;
   isSearchOpen: boolean;
+  isFilterOpen: boolean;
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
@@ -484,6 +487,11 @@ function Threads({
       onComputersOpenChange={(isOpen) => {
         if (isOpen) openScreen("computers");
         else if (isComputersOpen) goBack();
+      }}
+      isFilterOpen={isFilterOpen}
+      onFilterOpenChange={(isOpen) => {
+        if (isOpen) openScreen("filter");
+        else if (isFilterOpen) goBack();
       }}
       onSelectComputer={(id) => {
         link.showComputer(id);

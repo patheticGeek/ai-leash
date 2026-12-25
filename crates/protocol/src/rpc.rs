@@ -79,6 +79,12 @@ pub mod method {
     pub const COMPOSE_UPLOAD_FINISH: &str = "compose.upload_finish";
     /// `ComposeUploadDiscardParams`.
     pub const COMPOSE_UPLOAD_DISCARD: &str = "compose.upload_discard";
+    /// `ComposeThreadParams`. Its agent starts a session anew, after it
+    /// couldn't take up the old one (`ThreadTopicEvent::SessionLost`).
+    pub const COMPOSE_NEW_SESSION: &str = "compose.new_session";
+    /// `ComposeThreadParams` to `ComposeSeesImagesResult`: whether the model
+    /// picked for it can see images.
+    pub const COMPOSE_SEES_IMAGES: &str = "compose.sees_images";
 
     // And of these in `new_thread.rs`. Files go up by `compose.upload_…`.
 
@@ -553,6 +559,17 @@ pub enum ThreadTopicEvent {
     },
     /// What was there is gone, or something else: read the history again.
     HistoryChanged,
+    /// Its agent couldn't take up its session again, so it doesn't remember the
+    /// thread. None: that's no longer so.
+    SessionLost {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+    /// Whether its agent can see what was said in it before it connected.
+    /// Told each time the agent connects.
+    HistoryHidden {
+        hidden: bool,
+    },
     /// A newer computer's.
     #[serde(other)]
     Unknown,

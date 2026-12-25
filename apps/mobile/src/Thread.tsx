@@ -73,6 +73,11 @@ export function Thread({
   // What the threads that belong to it are can only have changed with one of
   // these.
   const [forgotten, setForgotten] = useState(0);
+  // The thread whose "Earlier history not shared" was dismissed: as on the
+  // desktop, until it's opened again.
+  const [historyDismissedIn, setHistoryDismissedIn] = useState<string | null>(
+    null,
+  );
   const turn = lastTurnAt(stream.entries);
   const version = JSON.stringify([
     current.phase,
@@ -146,11 +151,19 @@ export function Thread({
   const quotas = useQuotas(
     host,
     current,
-    sheet === "options" || (sheet === "tools" && !writing),
+    sheet === "options" || sheet === "usage" || (sheet === "tools" && !writing),
   );
   const checkout = { threadId };
-  const gitTool = useGitTool(host, current, checkout, sheet === "tools");
-  const diffTool = useDiffTool(host, current, checkout, sheet === "tools");
+  const isToolsOpen = sheet === "tools";
+  // Its agent may have switched by the time a turn is over.
+  const gitTool = useGitTool(
+    host,
+    current,
+    checkout,
+    thread?.projectId != null,
+    `${isRunning(open)} ${isToolsOpen}`,
+  );
+  const diffTool = useDiffTool(host, current, checkout, isToolsOpen);
   const { usage } = stream;
 
   // One that belongs to another is in the same checkout.
@@ -175,6 +188,11 @@ export function Thread({
           onLoad: stream.loadOlder,
         }}
         error={stream.error}
+        sessionLost={stream.acpRestoreFailed}
+        isHistoryHidden={
+          stream.acpHistoryTruncated && historyDismissedIn !== threadId
+        }
+        onDismissHistory={() => setHistoryDismissedIn(threadId)}
         rateLimit={stream.rateLimit}
         limitActions={limitActions}
         // Once is enough.

@@ -1,7 +1,7 @@
 import { useBoard } from "@ai-leash/client/board";
 import { taskLabel } from "@ai-leash/core/text";
 import type { Task } from "@ai-leash/core/types";
-import { NewTaskScreen, type TaskAgentSheet } from "@ai-leash/ui/mobile";
+import { NewTaskScreen, type NewTaskSheet } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useState } from "react";
 import { boardAccess, projectNameOf } from "./boardAccess";
@@ -51,7 +51,7 @@ export function NewTask({
     if (!isCreating) changeNewTask(current.id, projectId, changes);
   };
   const openSheet = useCallback(
-    (next: TaskAgentSheet) => openScreen({ newTaskIn: projectId, sheet: next }),
+    (next: NewTaskSheet) => openScreen({ newTaskIn: projectId, sheet: next }),
     [projectId],
   );
   const onSheetChange = useSheet(sheet, openSheet);

@@ -14,6 +14,11 @@
     },
     "./themes/ai-leash.css": "./src/themes/ai-leash/ai-leash.css",
     "./themes/ai-leash.fonts.css": "./src/themes/ai-leash/ai-leash.fonts.css",
+    "./phone": {
+      "types": "./src/phone/ai-leash-phone.d.ts",
+      "default": "./src/phone/ai-leash-phone.js"
+    },
+    "./phone.css": "./src/phone/ai-leash-phone.css",
     "./logo.svg": "./public/logo.svg",
     "./wordmark.svg": "./assets/logo.svg",
     "./package.json": "./package.json"

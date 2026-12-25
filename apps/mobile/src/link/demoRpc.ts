@@ -183,10 +183,11 @@ export function createDemoRpc(
       const running = row?.runningSubAgents ?? 0;
       return actions.relatedOf(threadId, {
         subAgents: (thread?.subAgents ?? []).map(
-          ({ id, description, at }, i) => ({
+          ({ id, description, at, model, effort }, i) => ({
             id,
             description,
-            model: "opus",
+            model,
+            ...(effort ? { effort } : {}),
             startedAt: startedAt + at,
             ...(i < running
               ? { state: "running" as const }

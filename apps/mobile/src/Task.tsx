@@ -15,6 +15,7 @@ import {
   isStillAt,
   openScreen,
   replaceScreen,
+  sheetDepth,
   type TaskScreenRef,
   useSheet,
   whereIsIt,
@@ -55,8 +56,10 @@ export function Task({
     (next: TaskSheet) => {
       const ref = { taskId, projectId, sheet: next };
       // What the menu leads to takes its place.
-      if (sheet === "menu") replaceScreen(ref);
-      else openScreen(ref);
+      // Done, among the statuses, may have to be asked about first.
+      if (sheet === "menu" || (sheet === "status" && next === "finish")) {
+        replaceScreen(ref);
+      } else openScreen(ref);
     },
     [taskId, projectId, sheet],
   );
@@ -75,7 +78,6 @@ export function Task({
     onChange: (agent) => trySave({ agent }),
   });
   const { finishTask, finish } = useFinishTask(host, {
-    hasSheet: sheet !== null,
     onAsk: () => onSheetChange("finish"),
   });
 
@@ -110,10 +112,10 @@ export function Task({
     setIsDeleting(true);
     try {
       await api.board.deleteTask(taskId);
-      goBackFrom(place, 2);
+      goBackFrom(place, sheetDepth() + 1);
     } catch (e) {
       setProblem(messageOf(e));
-      goBackFrom(place);
+      goBackFrom(place, sheetDepth());
     }
     setIsDeleting(false);
   }

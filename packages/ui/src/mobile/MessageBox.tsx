@@ -1,8 +1,4 @@
-import type {
-  HostComment,
-  MentionThread,
-  QueueItem,
-} from "@ai-leash/core/host";
+import type { MentionThread } from "@ai-leash/core/host";
 import type { ComposeOptions } from "@ai-leash/core/remote";
 import {
   leadingCommand,
@@ -20,17 +16,24 @@ import type {
   Attachment,
   MentionCandidate,
 } from "@ai-leash/core/types";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
+import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import {
+  borderVars,
+  colorVars,
+  spacingVars,
+} from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
-  Clock,
-  MessageSquare,
-  Paperclip,
-  SlidersHorizontal,
+  ArrowUp,
+  ListPlus,
+  Plus,
+  ShieldCheck,
+  ShieldOff,
+  Square,
 } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -41,25 +44,107 @@ import {
   useRef,
   useState,
 } from "react";
-import AttachmentsDrawer from "../composer/AttachmentsDrawer";
 import ComposerInput from "../composer/ComposerInput";
 import { composerControl } from "../composer/composerControl";
 import MentionMenu, { type MentionOption } from "../composer/MentionMenu";
 import { type OpenMenu, onMenuKey } from "../composer/menuKeys";
-import QueuedDrawer from "../composer/QueuedDrawer";
 import SlashCommandMenu from "../composer/SlashCommandMenu";
 import { useComposerToolbar } from "../composer/useComposerToolbar";
 import { useSlashCommands } from "../composer/useSlashCommands";
-import { ReviewDrawer } from "../panels/ReviewDrawer";
-import HelpBanner from "../thread/HelpBanner";
 import { TouchPromptsContext } from "../thread/promptContext";
-import { commandsOf, optionsSummary } from "./messageOptions";
+import { AttachedFiles } from "./AttachedFiles";
+import { MessageStrip, type StripPart } from "./MessageStrip";
+import {
+  asksNothing,
+  commandsOf,
+  modelSummary,
+  optionNames,
+  PLACEHOLDER,
+} from "./messageOptions";
+import { phoneSizes, phoneText } from "./phone.stylex";
 
 const MAX_ROWS = 6;
+/** Of the height that shows. */
+const MAX_SHARE = 0.4;
+/** The text's, in px. */
+const LINE = 24;
 
 const styles = stylex.create({
-  // Truncates rather than pushing Send off the row.
-  summary: { minWidth: 0, maxWidth: "15rem" },
+  box: {
+    borderWidth: borderVars["--border-width"],
+    borderStyle: "solid",
+    borderColor: {
+      default: colorVars["--color-border-emphasized"],
+      ":focus-within": colorVars["--color-icon-secondary"],
+    },
+    borderRadius: phoneSizes.sheetCorner,
+    backgroundColor: colorVars["--color-background-card"],
+    overflow: "hidden",
+  },
+  text: {
+    paddingInline: spacingVars["--spacing-3"],
+    paddingBlockStart: spacingVars["--spacing-2"],
+  },
+  buttons: {
+    minHeight: phoneSizes.row,
+    paddingInline: spacingVars["--spacing-1"],
+    containerType: "inline-size",
+  },
+  // Less high than what a finger hits: the rest is a border nobody sees, which
+  // the fill stops at. A border over and under it only would leave the fill's
+  // round ends as ovals, so the corner is as much narrower as they are high.
+  // Never so short that it's all ends ("Auto").
+  chip: {
+    minWidth: "4rem",
+    borderRadius: `calc(${phoneSizes.touch} / 2 - ${phoneSizes.chip}) / calc(${phoneSizes.touch} / 2)`,
+    paddingInline: spacingVars["--spacing-3"],
+    borderStyle: "solid",
+    borderColor: "transparent",
+    borderInlineWidth: 0,
+    borderBlockWidth: phoneSizes.chip,
+    backgroundClip: "padding-box",
+    paddingBlock: 0,
+  },
+  chipText: {
+    fontSize: phoneText.controlSize,
+    lineHeight: phoneText.controlLeading,
+  },
+  round: {
+    flexShrink: 0,
+    borderStyle: "solid",
+    borderColor: "transparent",
+    borderWidth: phoneSizes.round,
+    backgroundClip: "padding-box",
+  },
+  queue: {
+    flexShrink: 0,
+    borderStyle: "solid",
+    borderColor: "transparent",
+    borderInlineWidth: 0,
+    borderBlockWidth: phoneSizes.round,
+    borderRadius: `calc(${phoneSizes.touch} / 2 - ${phoneSizes.round}) / calc(${phoneSizes.touch} / 2)`,
+    backgroundClip: "padding-box",
+  },
+  chips: { minWidth: 0, display: "flex", alignItems: "center" },
+  // The model gives way first, down to a few letters, and only then how much is
+  // asked.
+  modelSlot: { minWidth: "4rem", flexShrink: 1000, display: "flex" },
+  permissionSlot: {
+    minWidth: phoneSizes.touch,
+    flexShrink: 1,
+    display: "flex",
+  },
+  permission: {
+    minWidth: phoneSizes.touch,
+    paddingInline: spacingVars["--spacing-2"],
+  },
+  permissionIcon: { flexShrink: 0 },
+  permissionText: { maxWidth: "7rem" },
+  // Beside Queue only the icon has room, on any phone held upright.
+  permissionTextBesideQueue: {
+    display: { default: null, "@container (max-width: 28rem)": "none" },
+  },
+  warning: { color: colorVars["--color-text-warning"] },
 });
 
 /** A file on its way to the computer. */
@@ -70,23 +155,13 @@ export interface MessageUpload {
   progress: number;
 }
 
-/** The comments left on what changed in the thread's checkout. */
-export interface MessageReview {
-  comments: readonly HostComment[];
-  onOpen: (comment: HostComment) => void;
-  onDelete: (comment: HostComment) => void;
-  // All of them, with what's in the box as an overall note.
-  onSend: () => void;
-  isSending: boolean;
-}
-
 export interface MessageBoxProps {
   // The message's text. The box keeps no draft of its own.
   value: string;
   onChange: (value: string) => void;
   // The user is about to write one.
   onWrite?: () => void;
-  // Instead of whom it goes to.
+  // Instead of the usual one.
   placeholder?: string;
   // The caret is in it from the start.
   hasAutoFocus?: boolean;
@@ -99,30 +174,23 @@ export interface MessageBoxProps {
   // Null until the computer has said.
   options: ComposeOptions | null;
   onOpenOptions: () => void;
+  // How much the agent asks, or its own mode.
+  onOpenPermission: () => void;
   onAttach: () => void;
   attachments: Attachment[];
   // Nothing sends until they're there.
   uploads: readonly MessageUpload[];
   onCancelUpload: (key: string) => void;
   onRemoveAttachment: (id: string) => void;
-  queue: readonly QueueItem[];
-  onOpenQueued: (id: number) => void;
-  onSendQueuedNow: (id: number) => void;
-  onRemoveQueued: (id: number) => void;
-  // Null: there are none, or none that can be sent.
-  review?: MessageReview | null;
+  // What waits by it, each with a sheet of its own.
+  strip?: readonly StripPart[];
+  onOpenStrip?: (id: string) => void;
   // The `@` name being typed, null when that's over, and what it may mean.
   onMentionQuery: (query: string | null) => void;
   mentions: {
     files: readonly MentionCandidate[];
     threads: readonly MentionThread[];
   };
-  // Why the last thing didn't work.
-  error: string | null;
-  onDismissError: () => void;
-  // "/help" was sent.
-  isHelpOpen: boolean;
-  onCloseHelp: () => void;
   ref?: Ref<MessageBoxHandle>;
 }
 
@@ -133,15 +201,20 @@ export interface MessageBoxHandle {
   focusEnd: () => void;
 }
 
-// The phone's message box: the desktop composer's text, drawers and `/` and `@`
-// lists, one line high at rest, over one row of buttons. The pickers are behind
-// one of them, which sums them up (`MessageOptionsSheet`). Enter is a new line,
-// as anywhere on a phone; with a list open it picks, as on the desktop.
+// The phone's message box: the text, one line high at rest, over one row of
+// buttons, which never wraps: attach, who answers and how much that asks
+// (`OptionsSheet`), and Send.
+// While a turn runs Stop is in Send's place, and Queue comes beside it with
+// something to queue. What waits (queued messages, review comments, an error) is
+// one row at the top, whose sheet has the rest. The `/` and `@` lists are the
+// desktop composer's. Enter is a new line, as anywhere on a phone; with a list
+// open it picks. Where the thread works is on the line under it
+// (`UnderMessageBox`).
 export function MessageBox({
   value,
   onChange,
   onWrite,
-  placeholder,
+  placeholder = PLACEHOLDER,
   hasAutoFocus = false,
   isSending = false,
   onSend,
@@ -149,26 +222,21 @@ export function MessageBox({
   isRunning,
   options,
   onOpenOptions,
+  onOpenPermission,
   onAttach,
   attachments,
   uploads,
   onCancelUpload,
   onRemoveAttachment,
-  queue,
-  onOpenQueued,
-  onSendQueuedNow,
-  onRemoveQueued,
-  review = null,
+  strip = [],
+  onOpenStrip = () => {},
   onMentionQuery,
   mentions,
-  error,
-  onDismissError,
-  isHelpOpen,
-  onCloseHelp,
   ref,
 }: MessageBoxProps) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const controls = useComposerToolbar();
+  const maxRows = useMaxRows();
   const commands = commandsOf(options);
   const slash = useSlashCommands(value, commands);
   const mention = useMention({
@@ -223,185 +291,209 @@ export function MessageBox({
   const canSend =
     hasContent && uploads.length === 0 && !isBlocked && !isSending;
   const showsQueue = isRunning && hasContent;
-  const isCrowded = showsQueue || review !== null;
-  const summary = options ? optionsSummary(options) : "Message options";
 
   return (
     <TouchPromptsContext value={true}>
-      <VStack gap={2}>
-        {isHelpOpen && <HelpBanner commands={commands} onClose={onCloseHelp} />}
-        {error && (
-          <Banner
-            // One that comes after a dismissed one shows again.
-            key={error}
-            status="error"
-            collapsible={false}
-            title={error}
-            isDismissable
-            dismissLabel="Dismiss"
-            onDismiss={onDismissError}
+      <VStack {...controls} xstyle={styles.box}>
+        <MessageStrip parts={strip} onOpen={onOpenStrip} />
+        {attachments.length + uploads.length > 0 && (
+          <AttachedFiles
+            attachments={attachments}
+            uploads={uploads}
+            onRemove={onRemoveAttachment}
+            onCancel={onCancelUpload}
           />
         )}
-        {options?.blocked && (
-          <Banner
-            status="warning"
-            collapsible={false}
-            title="Nothing can be sent yet"
-            description={options.blocked}
+        <VStack xstyle={styles.text}>
+          <ComposerInput
+            value={value}
+            onChange={(next) => {
+              onChange(next);
+              mention.syncCaret(next);
+            }}
+            onKeyDown={onKeyDown}
+            onFocus={onWrite}
+            textareaRef={textarea}
+            command={leadingCommand(value, commands)}
+            isShellMode={value.startsWith("!")}
+            minRows={2}
+            maxRows={maxRows}
+            placeholder={placeholder}
           />
-        )}
-        <ChatComposer
-          {...controls}
-          value={value}
-          onChange={onChange}
-          onSubmit={onSend}
-          onStop={onStop}
-          isStopShown={isRunning}
-          density="compact"
-          elevation="none"
-          drawer={
-            review || queue.length + attachments.length + uploads.length > 0 ? (
-              <>
-                {review && (
-                  <ReviewDrawer
-                    comments={review.comments}
-                    checkoutPath={null}
-                    onOpen={review.onOpen}
-                    onDelete={review.onDelete}
-                  />
-                )}
-                {queue.length > 0 && (
-                  <QueuedDrawer
-                    messages={queue}
-                    onOpen={onOpenQueued}
-                    onSendNow={onSendQueuedNow}
-                    onCancel={onRemoveQueued}
-                    onFocusLost={focusText}
-                  />
-                )}
-                {attachments.length + uploads.length > 0 && (
-                  <AttachmentsDrawer
-                    attachments={attachments}
-                    pending={uploads.map(({ key, name, progress }) => ({
-                      key,
-                      name: `${name}, ${Math.round(progress * 100)}%`,
-                    }))}
-                    isDragOver={false}
-                    onRemove={onRemoveAttachment}
-                    onCancelPending={onCancelUpload}
-                    onFocusLost={focusText}
-                  />
-                )}
-              </>
-            ) : undefined
-          }
-          input={
-            <ComposerInput
-              value={value}
-              onChange={(next) => {
-                onChange(next);
-                mention.syncCaret(next);
-              }}
-              onKeyDown={onKeyDown}
-              onFocus={onWrite}
-              textareaRef={textarea}
-              command={leadingCommand(value, commands)}
-              isShellMode={value.startsWith("!")}
-              minRows={1}
-              maxRows={MAX_ROWS}
-              placeholder={
-                placeholder ??
-                (review
-                  ? "Add an overall note"
-                  : options
-                    ? `Message ${options.agent.name}`
-                    : "Message")
-              }
-            />
-          }
-          footerActions={
-            <>
-              <IconButton
-                {...composerControl}
-                variant="ghost"
-                label="Attach"
-                aria-haspopup="dialog"
-                icon={<Paperclip size={18} />}
-                onClick={onAttach}
-              />
+        </VStack>
+        <HStack align="center" xstyle={styles.buttons}>
+          <IconButton
+            {...composerControl}
+            variant="ghost"
+            size="lg"
+            label="Attach"
+            aria-haspopup="dialog"
+            icon={<Icon icon={Plus} size="lg" color="secondary" />}
+            onClick={onAttach}
+          />
+          <StackItem size="fill" xstyle={styles.chips}>
+            <StackItem xstyle={styles.modelSlot}>
               <Button
                 {...composerControl}
-                variant={isBlocked ? "destructive" : "ghost"}
-                label={summary}
+                variant="secondary"
+                size="lg"
+                label={
+                  options
+                    ? `${modelSummary(options)}. Message options`
+                    : "Message options"
+                }
                 aria-haspopup="dialog"
-                icon={<SlidersHorizontal size={16} />}
-                // Queue and Send review need the room.
-                isIconOnly={isCrowded}
                 isDisabled={!options}
                 onClick={onOpenOptions}
-                xstyle={!isCrowded && styles.summary}
+                xstyle={styles.chip}
+              >
+                <Text
+                  maxLines={1}
+                  hasTruncateTooltip={false}
+                  xstyle={styles.chipText}
+                >
+                  {options ? modelSummary(options, !showsQueue) : "Model"}
+                </Text>
+              </Button>
+            </StackItem>
+            {options && (
+              <Permission
+                options={options}
+                isBesideQueue={showsQueue}
+                isDisabled={isSending}
+                onOpen={onOpenPermission}
               />
-            </>
-          }
-          sendActions={
-            isCrowded && (
-              <>
-                {review && (
-                  <Button
-                    {...composerControl}
-                    variant="secondary"
-                    label={`${isRunning ? "Queue" : "Send"} review (${review.comments.length})`}
-                    icon={<MessageSquare size={16} />}
-                    isLoading={review.isSending}
-                    isDisabled={uploads.length > 0 || isBlocked}
-                    onClick={review.onSend}
-                  />
-                )}
-                {showsQueue && (
-                  <Button
-                    {...composerControl}
-                    variant="ghost"
-                    label="Queue"
-                    icon={<Clock size={16} />}
-                    // Beside the other one.
-                    isIconOnly={review !== null}
-                    isDisabled={!canSend}
-                    onClick={onSend}
-                  />
-                )}
-              </>
-            )
-          }
-          sendButton={
-            <ChatSendButton
-              isStopShown={isRunning}
-              isDisabled={!isRunning && !canSend}
-              onSend={onSend}
-              onStop={onStop}
+            )}
+          </StackItem>
+          {showsQueue && (
+            <Button
+              {...composerControl}
+              variant="primary"
+              size="lg"
+              label="Queue"
+              icon={<Icon icon={ListPlus} size="md" />}
+              isDisabled={!canSend}
+              onClick={onSend}
+              xstyle={styles.queue}
             />
-          }
-        />
-        {mention.menu && (
-          <MentionMenu
-            matches={mention.matches}
-            activeIndex={mention.menu.activeIndex}
-            onSelect={mention.accept}
-            onActiveIndexChange={mention.menu.setActiveIndex}
-            anchorRef={controls.ref}
-          />
-        )}
-        {slash.showPopover && !mention.menu && (
-          <SlashCommandMenu
-            matches={slash.matches}
-            activeIndex={slash.activeIndex}
-            onSelect={acceptCommand}
-            onActiveIndexChange={slash.setActiveIndex}
-            anchorRef={controls.ref}
-          />
-        )}
+          )}
+          {isRunning ? (
+            <IconButton
+              variant="secondary"
+              size="lg"
+              label="Stop"
+              icon={<Icon icon={Square} size="sm" />}
+              onClick={onStop}
+              xstyle={styles.round}
+            />
+          ) : (
+            <IconButton
+              variant="primary"
+              size="lg"
+              label="Send"
+              icon={<Icon icon={ArrowUp} size="md" />}
+              isDisabled={!canSend}
+              onClick={onSend}
+              xstyle={styles.round}
+            />
+          )}
+        </HStack>
       </VStack>
+      {mention.menu && (
+        <MentionMenu
+          matches={mention.matches}
+          activeIndex={mention.menu.activeIndex}
+          onSelect={mention.accept}
+          onActiveIndexChange={mention.menu.setActiveIndex}
+          anchorRef={controls.ref}
+        />
+      )}
+      {slash.showPopover && !mention.menu && (
+        <SlashCommandMenu
+          matches={slash.matches}
+          activeIndex={slash.activeIndex}
+          onSelect={acceptCommand}
+          onActiveIndexChange={slash.setActiveIndex}
+          anchorRef={controls.ref}
+        />
+      )}
     </TouchPromptsContext>
   );
+}
+
+// How much the agent asks, or the mode it's in if it has its own: always there
+// to see, in amber once it asks nothing.
+function Permission({
+  options,
+  isBesideQueue,
+  isDisabled,
+  onOpen,
+}: {
+  options: ComposeOptions;
+  isBesideQueue: boolean;
+  isDisabled: boolean;
+  onOpen: () => void;
+}) {
+  const { mode } = optionNames(options);
+  if (!mode) return null;
+  const warns = asksNothing(options);
+  return (
+    <StackItem xstyle={styles.permissionSlot}>
+      <Button
+        {...composerControl}
+        variant="ghost"
+        size="lg"
+        label={`${options.mode ? "Mode" : "Permission"}: ${mode}`}
+        aria-haspopup="dialog"
+        isDisabled={isDisabled}
+        onClick={onOpen}
+        xstyle={[styles.chip, styles.permission]}
+      >
+        <HStack gap={1} align="center">
+          <Icon
+            icon={warns ? ShieldOff : ShieldCheck}
+            size="sm"
+            color={warns ? "warning" : "secondary"}
+            xstyle={styles.permissionIcon}
+          />
+          <Text
+            color="secondary"
+            maxLines={1}
+            hasTruncateTooltip={false}
+            xstyle={[
+              styles.chipText,
+              styles.permissionText,
+              isBesideQueue && styles.permissionTextBesideQueue,
+              warns && styles.warning,
+            ]}
+          >
+            {mode}
+          </Text>
+        </HStack>
+      </Button>
+    </StackItem>
+  );
+}
+
+// How many lines the text grows to: `limit`, or as many as fit in 40% of what the
+// How many lines the text grows to: six, or as many as fit in 40% of what the
+// keyboard leaves of the screen, if that's less. Never under two, or the end of
+// what's written is all there is to see.
+function useMaxRows(): number {
+  const [rows, setRows] = useState(MAX_ROWS);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const measure = () => {
+      const height = viewport?.height ?? window.innerHeight;
+      const lines = Math.floor((height * MAX_SHARE) / LINE);
+      setRows(Math.min(MAX_ROWS, Math.max(2, lines)));
+    };
+    measure();
+    const target = viewport ?? window;
+    target.addEventListener("resize", measure);
+    return () => target.removeEventListener("resize", measure);
+  }, []);
+  return rows;
 }
 
 const optionsFor = ({

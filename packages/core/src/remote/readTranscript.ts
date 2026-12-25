@@ -188,6 +188,13 @@ export function readThreadEvent(event: ThreadTopicEvent): ThreadEvent | null {
       return { type: "rate_limit", payload: readRateLimit(event.rateLimit) };
     case "error":
       return { type: "error", payload: event.message };
+    case "session_lost":
+      return {
+        type: "acp_session_restore_failed",
+        payload: event.message ?? null,
+      };
+    case "history_hidden":
+      return { type: "acp_history_truncated", payload: event.hidden === true };
     default:
       return null;
   }

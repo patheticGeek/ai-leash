@@ -129,6 +129,12 @@ pub fn event(kind: &str, payload: &str) -> Option<ThreadTopicEvent> {
         "error" => Event::Error {
             message: read(payload)?,
         },
+        "acp_session_restore_failed" => Event::SessionLost {
+            message: read(payload)?,
+        },
+        "acp_history_truncated" => Event::HistoryHidden {
+            hidden: read(payload)?,
+        },
         _ => return None,
     };
     fit(event)
@@ -740,6 +746,16 @@ mod tests {
                 "error",
                 json!("No"),
                 json!({ "type": "error", "message": "No" }),
+            ),
+            (
+                "acp_session_restore_failed",
+                json!("Gone"),
+                json!({ "type": "session_lost", "message": "Gone" }),
+            ),
+            (
+                "acp_history_truncated",
+                json!(true),
+                json!({ "type": "history_hidden", "hidden": true }),
             ),
         ] {
             assert_eq!(tell(kind, payload), Some(expected), "{kind}");

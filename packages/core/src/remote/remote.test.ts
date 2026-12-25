@@ -280,6 +280,19 @@ describe("what the phone asks for and follows", () => {
     // says to read it again.
     const unread = events.filter((e) => !readThreadEvent(e as never));
     expect(unread).toEqual([events[0], { type: "history_changed" }]);
+    // What the desktop's banners say, as the desktop's own events.
+    expect(
+      events.flatMap((e) => {
+        const read = readThreadEvent(e as never);
+        return read?.type.startsWith("acp_") ? [read] : [];
+      }),
+    ).toEqual([
+      {
+        type: "acp_session_restore_failed",
+        payload: "The session wasn't found",
+      },
+      { type: "acp_history_truncated", payload: true },
+    ]);
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
@@ -399,13 +412,14 @@ describe("what the phone asks for and follows", () => {
         ? [[m.id, readResult(METHODS[m.id], m.result)] as const]
         : [],
     );
-    const { c8, c13, c14, c15, c16, c17, c18, c21, ...rest } =
+    const { c8, c13, c14, c15, c16, c17, c18, c21, c24, ...rest } =
       Object.fromEntries(answers) as Record<string, never>;
     // The rest only says that it's done, or gives an upload its id.
     expect(Object.values(rest).filter((r) => Object.keys(r).length)).toEqual([
       { uploadId: "u1" },
     ]);
-    expect(answers).toHaveLength(22);
+    expect(answers).toHaveLength(24);
+    expect(c24).toEqual({ seesImages: false });
 
     const { messages } = c8 as RemoteMethods["compose.queue"]["result"];
     expect(readQueue(messages)).toMatchObject([

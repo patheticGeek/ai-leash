@@ -4,9 +4,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { CodeBlock } from "../primitives";
 import PromptCard, { PromptButton } from "./PromptCard";
+import { TouchPromptsContext } from "./promptContext";
 import {
   currentPromptIndex,
   stepPromptIndex,
@@ -100,6 +101,27 @@ function PermissionQueue({
       ? null
       : shown.title;
 
+  const allow = (
+    <PromptButton
+      variant="primary"
+      label="Allow once"
+      tooltip="Allow once (Enter or 1)"
+      keys="enter"
+      onClick={() => respond(true)}
+    />
+  );
+  const deny = (
+    <PromptButton
+      variant="secondary"
+      label="Deny"
+      tooltip="Deny (Esc or 2)"
+      keys="escape"
+      onClick={() => respond(false)}
+    />
+  );
+  // The phone has the safe one away from the thumb.
+  const isTouch = useContext(TouchPromptsContext);
+
   return (
     <PromptCard
       promptId={shown.id}
@@ -127,22 +149,17 @@ function PermissionQueue({
         }
       }}
       actions={
-        <>
-          <PromptButton
-            variant="primary"
-            label="Allow once"
-            tooltip="Allow once (Enter or 1)"
-            keys="enter"
-            onClick={() => respond(true)}
-          />
-          <PromptButton
-            variant="secondary"
-            label="Deny"
-            tooltip="Deny (Esc or 2)"
-            keys="escape"
-            onClick={() => respond(false)}
-          />
-        </>
+        isTouch ? (
+          <>
+            {deny}
+            {allow}
+          </>
+        ) : (
+          <>
+            {allow}
+            {deny}
+          </>
+        )
       }
     >
       <VStack gap={1.5}>
@@ -173,7 +190,11 @@ function PermissionQueue({
           />
         )}
         {shown.reason && (
-          <Text size="sm" color="secondary" xstyle={styles.reason}>
+          <Text
+            size={isTouch ? undefined : "sm"}
+            color="secondary"
+            xstyle={styles.reason}
+          >
             {shown.reason}
           </Text>
         )}

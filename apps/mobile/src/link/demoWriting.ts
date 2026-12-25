@@ -370,6 +370,11 @@ export function createDemoWriting({
       files.delete(id);
       return done;
     },
+    "compose.new_session": (demo, { threadId }) =>
+      isThere(demo, threadId) ? done : null,
+    // The demo's models all see images.
+    "compose.sees_images": (demo, { threadId }) =>
+      isThere(demo, threadId) ? { seesImages: true } : null,
   };
 
   const pickOf = (id: string): ComposePick =>

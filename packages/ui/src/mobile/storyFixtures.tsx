@@ -9,9 +9,11 @@ import type {
 import type { QuotaSnapshot } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Decorator } from "@storybook/react-vite";
+import { useState } from "react";
 import { fn } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import type { MobileComputer, MobileConnection } from "./computers";
+import type { OnSheetChange } from "./PhoneSheet";
 import type { TaskAgentPicks } from "./TaskAgent";
 import type { ThreadActionsProps } from "./ThreadActions";
 
@@ -27,6 +29,40 @@ export const phone: Decorator = (Story) => (
     </VStack>
   </UiHostProvider>
 );
+
+/** Which sheet is open, as the app keeps it: one opened from another is a page
+ * over it, and closing that goes back. */
+export function useSheets<S extends string>(
+  first: S | null,
+  onChange?: OnSheetChange<S>,
+): [S | null, OnSheetChange<S>] {
+  const [sheets, setSheets] = useState<S[]>(first ? [first] : []);
+  return [
+    sheets[sheets.length - 1] ?? null,
+    (...change) => {
+      const [sheet, isAll] = change;
+      onChange?.(...change);
+      setSheets((open) =>
+        sheet ? [...open, sheet] : isAll ? [] : open.slice(0, -1),
+      );
+    },
+  ];
+}
+
+/** A row by its label, which is what it's called and what's picked. */
+export function rowOf(
+  scope: { getAllByRole: (role: "option") => HTMLElement[] },
+  label: string,
+): HTMLElement {
+  const rows = scope.getAllByRole("option");
+  const found = rows.find((row) => row.dataset.rowLabel === label);
+  if (!found) {
+    throw new Error(
+      `no row “${label}” in ${rows.map((r) => r.dataset.rowLabel).join(", ")}`,
+    );
+  }
+  return found;
+}
 
 export const connection: MobileConnection = {
   phase: "connected",

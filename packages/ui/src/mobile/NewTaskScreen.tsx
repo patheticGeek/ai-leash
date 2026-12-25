@@ -2,24 +2,29 @@ import type { Epic } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Stack";
-import { Switch } from "@astryxdesign/core/Switch";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import {
-  ModalSection,
-  TaskFieldRow,
-  type TaskFields,
-} from "../board/taskModal";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import type { TaskFields } from "../board/taskModal";
+import { AccessLine } from "./AccessLine";
+import type { NewTaskSheet } from "./boardSheets";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import { MobileScreen } from "./MobileScreen";
-import {
-  type TaskAgentPicks,
-  TaskAgentRows,
-  type TaskAgentSheet,
-  TaskAgentSheets,
-} from "./TaskAgent";
+import { OptionsSheet } from "./OptionsSheet";
+import { PhoneDivider, PhoneSection, SwitchRow } from "./PhoneRows";
+import type { OnSheetChange } from "./PhoneSheet";
+import { type TaskAgentPicks, TaskAgentRows } from "./TaskAgent";
+import { TaskFieldRows, TaskFieldSheets } from "./TaskFields";
+
+const styles = stylex.create({
+  text: {
+    paddingInline: spacingVars["--spacing-4"],
+    paddingBlockStart: spacingVars["--spacing-4"],
+  },
+  rows: { paddingBlockEnd: spacingVars["--spacing-6"] },
+});
 
 export interface NewTaskDraft extends TaskFields {
   title: string;
@@ -41,9 +46,8 @@ export interface NewTaskScreenProps {
   error: string | null;
   onDismissError: () => void;
   onCreate: () => void;
-  sheet: TaskAgentSheet | null;
-  // Null closes the one that's open.
-  onSheetChange: (sheet: TaskAgentSheet | null) => void;
+  sheet: NewTaskSheet | null;
+  onSheetChange: OnSheetChange<NewTaskSheet>;
   onBack: () => void;
   onRetry: () => void;
   // Once it's offline.
@@ -78,20 +82,22 @@ export function NewTaskScreen({
       subtitle={projectName}
       onBack={onBack}
       padding={0}
-      end={
-        <Button
-          variant="primary"
-          size="lg"
-          label={isCreating ? "Creating…" : "Create"}
-          isDisabled={!title.trim() || isCreating || cannotCreate !== undefined}
-          onClick={onCreate}
-        />
-      }
       footer={
-        cannotCreate && (
-          <Text type="supporting" color="secondary" justify="center">
-            {cannotCreate}
-          </Text>
+        cannotCreate ? (
+          <AccessLine
+            reason={cannotCreate}
+            isOpen={sheet === "access"}
+            onOpenChange={(isOpen) => onSheetChange(isOpen ? "access" : null)}
+          />
+        ) : (
+          <Button
+            variant="primary"
+            size="lg"
+            width="100%"
+            label={isCreating ? "Creating…" : "Create task"}
+            isDisabled={!title.trim() || isCreating}
+            onClick={onCreate}
+          />
         )
       }
     >
@@ -100,64 +106,59 @@ export function NewTaskScreen({
         onRetry={onRetry}
         onConnect={onConnect}
       />
-      <VStack gap={5} padding={4}>
-        {error && (
-          <Banner
-            status="error"
-            collapsible={false}
-            title="Couldn't create the task"
-            description={error}
-            isDismissable
-            onDismiss={onDismissError}
-          />
-        )}
-        <VStack gap={3}>
+      <VStack gap={2} xstyle={styles.rows}>
+        <VStack gap={4} xstyle={styles.text}>
+          {error && (
+            <Banner
+              status="error"
+              collapsible={false}
+              title="Couldn't create the task"
+              description={error}
+              isDismissable
+              onDismiss={onDismissError}
+            />
+          )}
           <TextInput
             label="Title"
-            isLabelHidden
-            size="lg"
             width="100%"
-            placeholder="Title"
             hasAutoFocus={!title}
             value={title}
             onChange={(next) => onChange({ title: next })}
           />
-          <TaskFieldRow
-            value={fields}
-            onChange={onChange}
-            epics={epics}
-            canClearPriority
-            size="lg"
+          <TextArea
+            label="Description"
+            width="100%"
+            rows={5}
+            placeholder="What should the agent do? Markdown works."
+            value={description}
+            onChange={(next) => onChange({ description: next })}
           />
         </VStack>
-        <TextArea
-          label="Description"
-          isLabelHidden
-          size="lg"
-          width="100%"
-          rows={8}
-          placeholder="What should the agent do? Markdown works."
-          value={description}
-          onChange={(next) => onChange({ description: next })}
-        />
-        <ModalSection title="Agent">
+        <TaskFieldRows value={fields} epics={epics} onOpen={onSheetChange} />
+        <PhoneDivider />
+        <PhoneSection title="Agent">
           <TaskAgentRows picks={picks} onOpen={onSheetChange} />
-        </ModalSection>
-        <Switch
+        </PhoneSection>
+        <PhoneDivider />
+        <SwitchRow
           label="Start it right away"
-          labelPosition="start"
-          labelSpacing="spread"
-          width="100%"
           value={startsNow && canStart}
           isDisabled={!canStart}
           onChange={(next) => onChange({ startsNow: next })}
         />
       </VStack>
-      <TaskAgentSheets
-        picks={picks}
+      <TaskFieldSheets
         sheet={sheet}
-        onSheetChange={onSheetChange}
+        onClose={() => onSheetChange(null, true)}
+        value={fields}
+        onChange={(patch) => {
+          onChange(patch);
+          onSheetChange(null, true);
+        }}
+        epics={epics}
+        canClearPriority
       />
+      <OptionsSheet {...picks} sheet={sheet} onSheetChange={onSheetChange} />
     </MobileScreen>
   );
 }

@@ -125,6 +125,15 @@ export function createRemoteHost(
       retry: async (threadId) => {
         await transport.request("compose.retry", { threadId });
       },
+      newSession: async (threadId) => {
+        await transport.request("compose.new_session", { threadId });
+      },
+      seesImages: async (threadId) => {
+        const { seesImages } = await transport.request("compose.sees_images", {
+          threadId,
+        });
+        return seesImages ?? null;
+      },
       runCommand: async (threadId, command) => {
         await transport.request("compose.run_command", { threadId, command });
       },

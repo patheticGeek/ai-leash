@@ -53,7 +53,11 @@ export function NewThread({
       threads: current.threads.some((t) => t.projectId === thread.projectId),
     }),
   );
-  const quotas = useQuotas(host, current, sheet === "options");
+  const quotas = useQuotas(
+    host,
+    current,
+    sheet === "options" || sheet === "usage",
+  );
   const { link: prefill } = hint;
   const { projectId } = thread;
   return (

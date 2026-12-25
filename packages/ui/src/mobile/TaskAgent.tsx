@@ -4,17 +4,11 @@ import type {
   ComposePick,
 } from "@ai-leash/core/remote";
 import type { TaskAgentSettings } from "@ai-leash/core/types";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { ChevronRight, RotateCcw } from "lucide-react";
-import { PanelRows } from "../panels/PanelRows";
+import { RotateCcw } from "lucide-react";
 import { PanelErrorState, PanelSkeletonRows } from "../panels/PanelStates";
-import { ModelsSheet } from "./ModelsSheet";
-import { modelName, optionNames } from "./messageOptions";
-import { OptionParts } from "./OptionParts";
+import type { OptionPage } from "./messageSheets";
+import { type IsDefault, OptionRows } from "./OptionsSheet";
+import { PhoneRows } from "./PhoneRows";
 
 /** Who works on a task, once it's started. */
 export interface TaskAgentPicks {
@@ -33,20 +27,18 @@ export interface TaskAgentPicks {
   onReloadModels: () => void;
 }
 
-export type TaskAgentSheet = "agent" | "models";
-
 const isSet = (agent: TaskAgentSettings) => Object.values(agent).some(Boolean);
 
 // Who a task is for, a row each. What isn't set for it says so, since
 // Settings can change until it starts.
 export function TaskAgentRows({
-  picks: { agent, options, error, onReload },
+  picks: { agent, options, error, onReload, onReset },
   isDisabled = false,
   onOpen,
 }: {
   picks: TaskAgentPicks;
   isDisabled?: boolean;
-  onOpen: (sheet: TaskAgentSheet) => void;
+  onOpen: (page: OptionPage) => void;
 }) {
   if (!options) {
     return error ? (
@@ -59,114 +51,37 @@ export function TaskAgentRows({
       <PanelSkeletonRows />
     );
   }
-  const { effort, mode } = optionNames(options);
-  const model = modelName(options);
-  const agentName = options.agent.name;
-  const rows = [
-    {
-      id: "model",
-      label: "Model",
-      value: model,
-      of: model === agentName ? undefined : agentName,
-      isOwn: agent.model || agent.modelBackendId,
-    },
-    ...(effort
-      ? [
-          {
-            id: "effort",
-            label: "Effort",
-            value: effort,
-            of: undefined,
-            isOwn: agent.effort,
-          },
-        ]
-      : []),
-    {
-      id: "permission",
-      label: options.mode ? "Mode" : "Permission",
-      value: mode ?? "The agent's own",
-      of: undefined,
-      isOwn: options.mode ? agent.agentMode : agent.permissionMode,
-    },
-  ];
-  return (
-    <PanelRows
-      label="Agent"
-      isInset={false}
-      rows={rows.map(({ id, label, value, isOwn, of }) => ({
-        id,
-        label: `${label}: ${value}`,
-        title: label,
-        description:
-          [of, !isOwn && "Settings default"].filter(Boolean).join(" · ") ||
-          undefined,
-        isDisabled,
-        endContent: (
-          <HStack gap={2} align="center">
-            <Text color="secondary" maxLines={1}>
-              {value}
-            </Text>
-            <Icon icon={ChevronRight} size="sm" color="secondary" />
-          </HStack>
-        ),
-      }))}
-      onActivate={(id) => onOpen(id === "model" ? "models" : "agent")}
-    />
-  );
-}
-
-/** What `TaskAgentRows` opens. */
-export function TaskAgentSheets({
-  picks,
-  sheet,
-  onSheetChange,
-}: {
-  picks: TaskAgentPicks;
-  sheet: string | null;
-  onSheetChange: (sheet: TaskAgentSheet | null) => void;
-}) {
-  const { agent, options, onPick, onReset } = picks;
-  if (!options) return null;
-  const close = (name: TaskAgentSheet) => (isOpen: boolean) => {
-    if (!isOpen && sheet === name) onSheetChange(null);
+  const isDefault: IsDefault = (page) => {
+    switch (page) {
+      case "models":
+        return !agent.model && !agent.modelBackendId;
+      case "effort":
+        return !agent.effort;
+      case "permission":
+        return !(options.mode ? agent.agentMode : agent.permissionMode);
+    }
   };
   return (
     <>
-      <BottomSheet
-        isOpen={sheet === "agent"}
-        onOpenChange={close("agent")}
-        label="Agent"
-        height="hug"
-      >
-        <VStack gap={4}>
-          <OptionParts
-            options={options}
-            onPick={onPick}
-            onOpenModels={() => onSheetChange("models")}
-          />
-          {isSet(agent) && (
-            <Button
-              variant="ghost"
-              size="lg"
-              label="Use the Settings defaults"
-              icon={<Icon icon={RotateCcw} size="sm" />}
-              onClick={onReset}
-            />
-          )}
-        </VStack>
-      </BottomSheet>
-      <ModelsSheet
-        isOpen={sheet === "models"}
-        onOpenChange={close("models")}
-        agents={picks.models}
-        error={picks.modelsError}
-        onReload={picks.onReloadModels}
-        picked={options}
-        onPick={(pick) => {
-          onPick(pick);
-          onSheetChange(null);
-        }}
+      <OptionRows
+        options={options}
+        isDefault={isDefault}
+        isDisabled={isDisabled}
+        onOpen={onOpen}
       />
+      {isSet(agent) && !isDisabled && (
+        <PhoneRows
+          label="Defaults"
+          rows={[
+            {
+              id: "reset",
+              label: "Use the Settings defaults",
+              icon: RotateCcw,
+            },
+          ]}
+          onActivate={onReset}
+        />
+      )}
     </>
   );
 }
