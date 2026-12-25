@@ -1,12 +1,8 @@
 import { hiddenSteps, type PanelEntry } from "@ai-leash/core/transcript";
-import { Button } from "@astryxdesign/core/Button";
 import { ChatToolCalls } from "@astryxdesign/core/Chat";
 import { Icon } from "@astryxdesign/core/Icon";
-import {
-  colorVars,
-  spacingVars,
-  typeScaleVars,
-} from "@astryxdesign/core/theme/tokens.stylex";
+import { Link } from "@astryxdesign/core/Link";
+import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -27,17 +23,20 @@ const styles = stylex.create({
     minWidth: 0,
   },
   toggle: { alignSelf: "flex-start" },
-  // Muted like the nav panel's "More projects"/"Show all" (`showMore` in
-  // `NavPanel.tsx`): secondary text, primary on hover, supporting size.
+  // The link wraps its children in one text box: the icon is kept on the
+  // label's line in a flex row of its own.
+  label: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: spacingVars["--spacing-0-5"],
+  },
   showMore: {
+    display: "flex",
     color: {
       default: colorVars["--color-text-secondary"],
       ":hover": colorVars["--color-text-primary"],
     },
-    fontSize: typeScaleVars["--text-supporting-size"],
-    // Its text starts where the rows' names do: past their icon and its gap,
-    // less the button's own padding.
-    marginInlineStart: `calc(${spacingVars["--spacing-4"]} + ${spacingVars["--spacing-1-5"]} - ${spacingVars["--spacing-3"]})`,
+    textDecoration: "none",
   },
 });
 
@@ -88,18 +87,19 @@ function ActivityGroup({
       })}
       {hidden > 0 && (
         <VStack xstyle={[turnInset.inset, styles.toggle]}>
-          <Button
+          <Link
             {...transcriptControl}
-            variant="ghost"
-            size="sm"
-            label={isExpanded ? "Show less" : `Show ${hidden} more`}
+            type="supporting"
+            color="secondary"
             aria-expanded={isExpanded}
-            endContent={
-              <Icon icon={isExpanded ? ChevronUp : ChevronDown} size="sm" />
-            }
             onClick={() => setIsExpanded((v) => !v)}
             xstyle={[rowIcon.inLine, styles.showMore]}
-          />
+          >
+            <span {...stylex.props(styles.label)}>
+              {isExpanded ? "Show less" : `Show ${hidden} more`}
+              <Icon icon={isExpanded ? ChevronUp : ChevronDown} size="sm" />
+            </span>
+          </Link>
         </VStack>
       )}
     </VStack>
