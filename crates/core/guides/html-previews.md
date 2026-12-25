@@ -5,6 +5,10 @@ The thread renders a fenced code block tagged `html` as a live preview, with a P
 - put one complete, self-contained HTML document in such a block in your reply, or
 - write it to an `.html` file in the project. Then `open_file` it: it opens running in the side panel. Call `open_file` again after editing it to refresh the preview.
 
-Either way, put all CSS and JavaScript inline. The preview is sandboxed with no network access — no CDNs, web fonts, remote images or `fetch` — and can't reach the app, storage or other pages. Images can be inline SVG or `data:` URLs.
+In a block, put all CSS and JavaScript inline, and images as inline SVG or `data:` URLs: it can't load files, follow links or use storage.
+
+A file runs as a page of the project: links to other pages, and its own stylesheets, scripts, images and `fetch`es of project files, all work. Files and folders starting with a dot aren't served.
+
+Neither has network access: no CDNs, web fonts, remote images or remote `fetch`.
 
 Don't re-create a page in the thread any other way: not as a ```ui block (that's for data, see the `rich-replies` guide), a table or prose.

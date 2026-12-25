@@ -41,18 +41,52 @@ its own: when the agent shows you one with
 [`open_file`](./tools.md#show-you-a-file), from a link in a thread, and from the
 **Preview** button on the file's tab or on the tool call that wrote it.
 
-The address shows the file's path in the project; click it for the full path.
-**View source**, next to it, opens the file in the editor, and **Reload** reads
-it again. Enter a web address there and the site opens in a tab of its own, or
-in your system browser where the app can't open websites.
+It works as it would on a web server: links lead to the project's other pages,
+and the stylesheets, scripts, images and data it loads from the project work.
+**Back** and **Forward** go through the pages you've been to, and the tab
+remembers them. A folder's address shows its `index.html`, and `/about` finds
+`about.html`. A link that starts with `/` is looked for from the top of the
+project, then in the opened file's folder and the ones above it, so a built site
+in `dist/` works too.
 
-The page is separate from websites: it runs in the [HTML preview
-sandbox](./threads.md#the-sandbox), so it has no network, and the CSS, scripts
-and images it links to don't load. **Open in system browser** opens it without
-those limits.
+- A link to a website opens in a browser tab of its own, by [the same
+  rules](#which-sites-open) as any other. Where the app can't open websites,
+  it asks before opening your system browser.
+- A link to another kind of file, such as Markdown or a PDF, opens it in the
+  app.
+
+The address shows the file's path in the project; click it for the full path.
+**View source**, next to it, opens the file in the editor, and **Reload** loads
+the page again. Enter a web address there and the site opens in a tab of its
+own, or in your system browser where the app can't open websites.
+
+The page has no network: anything it loads from another site, such as a script
+or a font from a CDN, doesn't load. Files outside the project, and those that
+start with a dot or are in such a folder (`.env`, `.git/`), aren't served, though
+a page that's in a hidden folder itself has what's in there. What it keeps in
+`localStorage` lasts until you quit AI Leash. **Open in system browser** opens
+it without those limits.
+
+### How HTML files are kept apart
+
+A page can read the project, so it must have no way to send it anywhere:
+
+- It's served over `project-page://<token>.localhost/`, with the checkout's paths
+  (`crates/core/src/project_pages.rs`, `page_protocol.rs` in the shell). The
+  token is random, so a page can't ask for another project's files.
+- Each response's Content Security Policy allows that origin only.
+- `frame-src` in `apps/desktop/index.html` keeps the frame from being navigated
+  to a website, which a page's own policy can't.
+- The frame is sandboxed: it can't navigate the app, open windows or show
+  dialogs. Its origin isn't the app's, so the app's page and commands are out of
+  reach.
+- A script put in front of each page reports its address and passes on the links
+  the frame can't follow. The app acts on a link only right after a click or key
+  press.
 
 In code it's a `preview` tab with a `path` (`HtmlPreviewTab`), drawn by
-`HtmlFilePanel` with the same `AddressBar` as `BrowserPanel`.
+`HtmlFilePanel` with the same `AddressBar` as `BrowserPanel`, around a
+`ProjectPageFrame`. `WorkspaceTab.trail` has the pages for Back and Forward.
 
 ## Which sites open
 

@@ -165,6 +165,16 @@ export const api = {
   // `threadId` null: the checkout currently shown (a new thread's).
   readFileText: (threadId: string | null, path: string) =>
     invoke<string>("read_file_text", { threadId, path }),
+  // An address for an `.html` file and what it links to
+  // (`crates/core/src/project_pages.rs`).
+  openProjectPage: (threadId: string | null, path: string) =>
+    invoke<{ origin: string; path: string }>("open_project_page", {
+      threadId,
+      path,
+    }),
+  // The full path of the file behind an address on such a page.
+  findProjectPageFile: (origin: string, path: string) =>
+    invoke<string>("find_project_page_file", { origin, path }),
   // An image's or PDF's bytes (`MediaFileTab`), confined like the text read.
   readFileBytes: (threadId: string | null, path: string) =>
     invoke<ArrayBuffer>("read_file_bytes", { threadId, path }),

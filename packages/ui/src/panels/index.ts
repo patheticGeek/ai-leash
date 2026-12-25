@@ -70,6 +70,10 @@ export type {
 export { TabStrip } from "./TabStrip";
 export type { TerminalColors } from "./terminalColors";
 export { terminalColors } from "./terminalColors";
-export { useConnectRequestToast, useOpenOutsideToast } from "./toasts";
+export {
+  useConnectRequestToast,
+  useOpenOutsideToast,
+  useOpenSiteToast,
+} from "./toasts";
 export type { UsageCardsProps } from "./UsageCards";
 export { UsageCards } from "./UsageCards";

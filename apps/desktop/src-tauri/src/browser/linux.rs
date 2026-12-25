@@ -13,6 +13,7 @@ use crate::{asset_protocol, edge_resize, ipc_guard::MAIN};
 use ai_leash_core::{
     app_context::AppContext,
     browser_sites::{normalize_host, typed_address, Rules, Verdict},
+    project_pages::SCHEME,
 };
 use gtk::{cairo, gdk, gio, glib, prelude::*};
 use serde::Serialize;
@@ -535,7 +536,7 @@ fn isolate(view: &WebView) -> Result<(), String> {
     let security = context.security_manager().ok_or("No security manager")?;
     // Not even as a picture or a video. Tauri's GStreamer plugin reads
     // `asset://` media from disk itself, without asking our handler.
-    for scheme in ["asset", "tauri", "ipc"] {
+    for scheme in ["asset", "tauri", "ipc", SCHEME] {
         security.register_uri_scheme_as_display_isolated(scheme);
     }
 

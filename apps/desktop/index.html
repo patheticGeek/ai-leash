@@ -5,6 +5,14 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <!-- Where a frame may go: a project page can read the project, so it must
+         not be able to leave with what it read by navigating
+         (crates/core/src/project_pages.rs). On Windows its scheme is an http
+         host under .localhost. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="frame-src project-page: http://*.localhost blob: data:"
+    />
     <title>AI Leash</title>
   </head>
 
