@@ -19,7 +19,7 @@ import { CreatePanel, NewBranchFields } from "./CreatePanel";
 import PickerList from "./PickerList";
 import PickerTrigger from "./PickerTrigger";
 import { PICKER_WIDTH } from "./pickerWidth";
-import { useAsyncAction } from "./useAsyncAction";
+import { reasonOf, useAsyncAction } from "./useAsyncAction";
 import { worktreeLabel } from "./worktreeLabel";
 
 const styles = stylex.create({
@@ -135,7 +135,7 @@ export default function WorktreePicker({
       } catch (e) {
         showToast({
           type: "error",
-          body: `Couldn't create the worktree: ${String(e)}`,
+          body: `Couldn't create the worktree: ${reasonOf(e)}`,
         });
         throw e;
       }

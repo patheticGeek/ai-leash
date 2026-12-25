@@ -87,6 +87,9 @@ export interface NewThreadScreenProps extends Pick<UsagePartsProps, "quotas"> {
   checkouts: ProjectCheckouts | null;
   checkout: CheckoutPick;
   onCheckoutChange: (checkout: CheckoutPick) => void;
+  // Opens the project's branches and worktrees. Left out where there are none to
+  // see.
+  onManageCheckouts?: () => void;
   suggestBranch: () => string;
   // Null until the computer has said.
   startsWith: StartingContext | null;
@@ -115,6 +118,7 @@ export function NewThreadScreen({
   checkouts,
   checkout,
   onCheckoutChange,
+  onManageCheckouts,
   suggestBranch,
   startsWith,
   hint,
@@ -275,6 +279,7 @@ export function NewThreadScreen({
           value={checkout}
           onChange={onCheckoutChange}
           suggestBranch={suggestBranch}
+          onManage={onManageCheckouts}
         />
       )}
       {writing && (

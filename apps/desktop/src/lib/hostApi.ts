@@ -40,6 +40,11 @@ export const onDisk = (checkoutPath: string | null): HostCheckout => ({
   checkoutPath,
 });
 
+function folder(path: string | null): string {
+  if (path === null) throw new Error("There's no checkout to look at.");
+  return path;
+}
+
 const wholeFile = (path: string, text: string | null): FileText => ({
   path,
   text: text ?? "",
@@ -305,5 +310,20 @@ export const host: HostApi = {
       ),
     readBytes: async ({ threadId }, path) =>
       new Uint8Array(await api.readFileBytes(threadId, path)),
+  },
+  // What's checked out is the checkout's, and worktrees are the project's.
+  git: {
+    listBranches: async ({ checkoutPath }) =>
+      api.listGitBranches(folder(checkoutPath)),
+    listWorktrees: async ({ projectRoot }) =>
+      api.listGitWorktrees(folder(projectRoot)),
+    switchBranch: async ({ checkoutPath }, branch, base) =>
+      api.checkoutGitBranch(folder(checkoutPath), branch, base),
+    createWorktree: async ({ projectRoot }, branch, base) =>
+      api.createGitWorktree(folder(projectRoot), branch, base),
+    deleteWorktree: async ({ projectRoot }, path, isForced) =>
+      api.deleteGitWorktree(folder(projectRoot), path, isForced),
+    deleteBranch: async ({ checkoutPath }, branch, isForced) =>
+      api.deleteGitBranch(folder(checkoutPath), branch, isForced),
   },
 };

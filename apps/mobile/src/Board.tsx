@@ -18,6 +18,7 @@ import { useBoardView } from "./useBoardView";
 import { useDiffTool } from "./useDiff";
 import { filesTool } from "./useFiles";
 import { useFinishTask } from "./useFinishTask";
+import { useGitTool } from "./useGit";
 import {
   type BoardScreenRef,
   goBack,
@@ -124,6 +125,7 @@ export function Board({
   }
 
   const diff = useDiffTool(host, current, { projectId }, sheet === "tools");
+  const git = useGitTool(host, current, { projectId }, sheet === "tools");
   const epics = useEpicActions(host, projectId);
   const canWrite =
     current.features !== null && whyNot(current, "compose", "write") === null;
@@ -182,6 +184,7 @@ export function Board({
       }
       onMove={onMove}
       onOpenProjectThread={() => withProjectThread(openThread)}
+      git={git}
       diff={diff}
       files={filesTool(current, { projectId })}
       starting={{

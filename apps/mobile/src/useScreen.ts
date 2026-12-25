@@ -1,6 +1,8 @@
 import {
   BOARD_SHEETS,
   type BoardSheet,
+  GIT_SHEETS,
+  type GitSheet,
   type NewThreadSheet,
   TASK_SHEETS,
   type TaskAgentSheet,
@@ -89,6 +91,14 @@ export interface FileScreenRef {
   lines?: { startLine: number; endLine: number };
 }
 
+/** A checkout's branches, and a project's worktrees. */
+export interface GitScreenRef {
+  gitOf: CheckoutOf;
+  sheet: GitSheet | null;
+  /** For the new thread it was opened from, which Back leads to. */
+  isPicking?: boolean;
+}
+
 /** What changed in a checkout. */
 export interface DiffScreenRef {
   diffOf: CheckoutOf;
@@ -117,6 +127,7 @@ type Screen =
   | DiffScreenRef
   | FilesScreenRef
   | FileScreenRef
+  | GitScreenRef
   | null;
 
 const isActionSheet = (sheet: string | null): sheet is ThreadActionSheet =>
@@ -166,6 +177,14 @@ function parse(hash: string): Screen {
   if (name === "files") {
     const filesOf = parseCheckout(new URLSearchParams(query));
     return filesOf && { filesOf };
+  }
+  if (name === "git") {
+    const params = new URLSearchParams(query);
+    const gitOf = parseCheckout(params);
+    const asked = params.get("sheet");
+    const sheet = GIT_SHEETS.find((s) => s === asked) ?? null;
+    const isPicking = params.has("pick");
+    return gitOf && { gitOf, sheet, ...(isPicking ? { isPicking } : {}) };
   }
   if (name === "file") {
     const params = new URLSearchParams(query);
@@ -256,6 +275,15 @@ function write(screen: NonNullable<Screen>): string {
   if ("filesOf" in screen) {
     return `#files?${new URLSearchParams(writeCheckout(screen.filesOf))}`;
   }
+  if ("gitOf" in screen) {
+    const { gitOf, sheet, isPicking } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(gitOf),
+      ...(sheet ? { sheet } : {}),
+      ...(isPicking ? { pick: "" } : {}),
+    });
+    return `#git?${params}`;
+  }
   if ("fileOf" in screen) {
     const { fileOf, path, lines } = screen;
     const params = new URLSearchParams({
@@ -290,7 +318,8 @@ export function openScreen(
     | TaskScreenRef
     | NewTaskScreenRef
     | DiffScreenRef
-    | FileScreenRef,
+    | FileScreenRef
+    | GitScreenRef,
 ) {
   window.location.hash = write(screen);
 }
@@ -305,7 +334,8 @@ export function replaceScreen(
     | TaskScreenRef
     | NewTaskScreenRef
     | DiffScreenRef
-    | FilesScreenRef,
+    | FilesScreenRef
+    | GitScreenRef,
 ) {
   window.history.replaceState(null, "", write(screen));
   window.dispatchEvent(new HashChangeEvent("hashchange"));

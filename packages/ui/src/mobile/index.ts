@@ -32,6 +32,10 @@ export { FileScreen } from "./FileScreen";
 export type { FilesScreenProps } from "./FilesScreen";
 export { FilesScreen } from "./FilesScreen";
 export type { FilesTool } from "./filesTool";
+export type { GitScreenProps } from "./GitScreen";
+export { GitScreen } from "./GitScreen";
+export type { GitSheet, GitTool } from "./gitTool";
+export { GIT_SHEETS } from "./gitTool";
 export type {
   MessageBoxProps,
   MessageReview,

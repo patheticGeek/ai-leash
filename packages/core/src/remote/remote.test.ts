@@ -24,6 +24,7 @@ import {
   type RemoteMethods,
   type RemotePrompt,
   type RemoteThread,
+  readBranch,
   readComment,
   readDiffFile,
   readFolderEntry,
@@ -36,6 +37,7 @@ import {
   readThreadEvent,
   readTopicEvent,
   readTranscript,
+  readWorktree,
   type TranscriptItem,
   waitingCount,
   writeTaskAgent,
@@ -309,6 +311,37 @@ describe("what the phone asks for and follows", () => {
     expect(readGitStatus(changes.files).files).toMatchObject([
       { change: "modified" },
     ]);
+  });
+
+  it("reads a checkout's branches and worktrees", () => {
+    const { g1, g2, g3, g4, g5, g6, g8 } = Object.fromEntries(
+      hostMessages.flatMap((m) =>
+        m.type === "response" && m.id?.startsWith("g")
+          ? [[m.id, readResult(METHODS[m.id], m.result)]]
+          : [],
+      ),
+    ) as Record<string, never>;
+    const page = g1 as RemoteMethods["git.branches"]["result"];
+    expect(page.after).toBe(2);
+    expect(page.branches.map(readBranch)).toEqual([
+      { name: "task/12-login", isCurrent: true },
+      { name: "main", isCurrent: false },
+    ]);
+    expect(g2).toEqual({ branches: [{ name: "fix/login" }] });
+    expect(g3).toMatchObject({ isNotARepository: true });
+    const { worktrees } = g4 as RemoteMethods["git.worktrees"]["result"];
+    expect(
+      worktrees
+        .map(readWorktree)
+        .map((w) => [w.branch, w.isPrimary, w.isCurrent]),
+    ).toEqual([
+      ["main", true, false],
+      ["task/12-login", false, true],
+      [null, false, false],
+    ]);
+    expect(g5).toMatchObject({ worktrees: [], isNotARepository: true });
+    expect(g6).toEqual({});
+    expect(g8).toMatchObject({ path: expect.stringMatching(/fix-login$/) });
   });
 
   it("reads a checkout's files", () => {

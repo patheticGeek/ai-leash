@@ -338,6 +338,34 @@ it("has a checkout's files with the backend's commands", async () => {
   await expect(files.readText(checkout, "b.txt")).rejects.toBe("No such file");
 });
 
+it("has branches by the checkout, and worktrees by the project", async () => {
+  const { git } = host;
+  const checkout = { threadId: null, projectRoot: "/r", checkoutPath: "/w" };
+  await git.listBranches(checkout);
+  await git.listWorktrees(checkout);
+  await git.switchBranch(checkout, "fix", null);
+  await git.createWorktree(checkout, "new", "main");
+  await git.deleteWorktree(checkout, "/r.worktrees/new", true);
+  await git.deleteBranch(checkout, "new", false);
+  expect(invoke.mock.calls).toEqual([
+    ["list_git_branches", { rootPath: "/w" }],
+    ["list_git_worktrees", { rootPath: "/r" }],
+    [
+      "checkout_git_branch",
+      { worktreePath: "/w", branch: "fix", baseBranch: null },
+    ],
+    [
+      "create_git_worktree",
+      { rootPath: "/r", branch: "new", baseBranch: "main" },
+    ],
+    [
+      "delete_git_worktree",
+      { rootPath: "/r", worktreePath: "/r.worktrees/new", force: true },
+    ],
+    ["delete_git_branch", { rootPath: "/w", branch: "new", force: false }],
+  ]);
+});
+
 it("stages a file's bytes under its name", async () => {
   const bytes = new Uint8Array([1, 2]);
   await host.compose.attach({

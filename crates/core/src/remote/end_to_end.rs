@@ -2378,6 +2378,10 @@ impl Writer {
     async fn files(&mut self, method: &str, params: Value) -> Result<Value, Value> {
         self.request(&format!("files.{method}"), params).await
     }
+
+    async fn git(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.request(&format!("git.{method}"), params).await
+    }
 }
 
 /// Looking at a checkout's files takes only Read.
@@ -2547,6 +2551,128 @@ async fn a_phone_looks_at_a_checkouts_files() {
     stop(state);
 }
 
+/// What a checkout is on, and the project's other checkouts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_switches_branches_and_manages_worktrees() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, outer) = writing_phone(&t, &model).await;
+    let folder = outer.path();
+    let none = phone.git("branches", on_t1(json!({}))).await.unwrap();
+    assert_eq!(none, json!({ "branches": [], "isNotARepository": true }));
+    let none = phone.git("worktrees", on_t1(json!({}))).await.unwrap();
+    assert_eq!(none, json!({ "worktrees": [], "isNotARepository": true }));
+
+    let commit = |folder: &std::path::Path, message: &str| {
+        run_git(folder, &["add", "."]);
+        run_git(folder, &["commit", "--no-gpg-sign", "-m", message]);
+    };
+    run_git(folder, &["init", "-b", "main"]);
+    commit(folder, "First");
+    let on = |branch: &str, more: Value| {
+        let mut params = on_t1(more);
+        params["branch"] = json!(branch);
+        params
+    };
+
+    // A new branch, and back.
+    let new = on(" faster ", json!({ "base": "main" }));
+    assert_eq!(phone.git("switch", new).await.unwrap(), json!({}));
+    let there = phone.git("branches", on_t1(json!({}))).await.unwrap();
+    let both = json!([{ "name": "faster", "isCurrent": true }, { "name": "main" }]);
+    assert_eq!(there, json!({ "branches": both }));
+    std::fs::write(folder.join("login.tsx"), "faster").unwrap();
+    commit(folder, "Faster");
+    phone.git("switch", on("main", json!({}))).await.unwrap();
+    // What isn't committed would be lost.
+    std::fs::write(folder.join("login.tsx"), "mine").unwrap();
+    let refused = phone.git("switch", on("faster", json!({}))).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused["code"], "failed");
+    assert!(refused["message"].as_str().unwrap().contains("login.tsx"));
+    // Git would take a file for what's to be undone.
+    for (branch, more, code) in [
+        ("login.tsx", json!({}), "not_found"),
+        ("--detach", json!({}), "not_found"),
+        ("new", json!({ "base": "gone" }), "not_found"),
+        (" ", json!({ "base": "main" }), "invalid_params"),
+        ("-f", json!({ "base": "main" }), "failed"),
+    ] {
+        for method in ["switch", "create_worktree"] {
+            let refused = phone.git(method, on(branch, more.clone())).await;
+            assert_eq!(refused.unwrap_err()["code"], code, "{method} {branch}");
+        }
+    }
+    let mine = std::fs::read_to_string(folder.join("login.tsx")).unwrap();
+    assert_eq!(mine, "mine");
+
+    // Worktrees, on a branch that's there and on a new one.
+    let made = phone.git("create_worktree", on("faster", json!({})));
+    let faster = made.await.unwrap()["path"].clone();
+    let made = phone.git("create_worktree", on("dark", json!({ "base": "main" })));
+    let dark = made.await.unwrap()["path"].clone();
+    let there = phone.git("worktrees", on_t1(json!({}))).await.unwrap();
+    let main = folder.canonicalize().unwrap();
+    let all = json!([
+        { "path": main, "branch": "main", "isPrimary": true, "isCurrent": true },
+        { "path": dark, "branch": "dark" },
+        { "path": faster, "branch": "faster" },
+    ]);
+    assert_eq!(there, json!({ "worktrees": all }));
+
+    // A thread in one of them has that one's branch, and can't delete it.
+    let state = &t.ctx.state;
+    let root = folder.to_string_lossy();
+    db::set_thread_worktree(&state.db, "t2", &root, dark.as_str());
+    let on_t2 = |more: Value| {
+        let mut params = more;
+        params["threadId"] = json!("t2");
+        params
+    };
+    let there = phone.git("branches", on_t2(json!({}))).await.unwrap();
+    assert_eq!(there["branches"][0]["name"], "dark");
+    let there = phone.git("worktrees", on_t2(json!({}))).await.unwrap();
+    assert_eq!(there["worktrees"][1]["isCurrent"], true);
+    for (path, code) in [
+        (&dark, "invalid_params"),
+        (&json!(main), "invalid_params"),
+        (&json!("/tmp"), "not_found"),
+    ] {
+        let delete = on_t2(json!({ "path": path, "isForced": true }));
+        let refused = phone.git("delete_worktree", delete).await.unwrap_err();
+        assert_eq!(refused["code"], code, "{path}");
+    }
+
+    // Git refuses to lose work, until the user says so.
+    let refused = phone.git("delete_branch", on("faster", json!({}))).await;
+    assert_eq!(refused.unwrap_err()["code"], "failed");
+    let changed = std::path::Path::new(faster.as_str().unwrap()).join("new.txt");
+    std::fs::write(&changed, "new").unwrap();
+    let delete = on_t1(json!({ "path": faster }));
+    let refused = phone.git("delete_worktree", delete).await.unwrap_err();
+    assert_eq!(refused["code"], "failed");
+    assert!(changed.exists());
+    let delete = on_t1(json!({ "path": faster, "isForced": true }));
+    phone.git("delete_worktree", delete).await.unwrap();
+    assert!(!changed.exists());
+    let refused = phone.git("delete_branch", on("faster", json!({}))).await;
+    assert_eq!(refused.unwrap_err()["code"], "failed");
+    let delete = on("faster", json!({ "isForced": true }));
+    phone.git("delete_branch", delete).await.unwrap();
+
+    // A project's main checkout.
+    let project = db::ensure_project(&state.db, &root);
+    let own = json!({ "projectId": project });
+    let there = phone.git("branches", own.clone()).await.unwrap();
+    let names = json!([{ "name": "main", "isCurrent": true }, { "name": "dark" }]);
+    assert_eq!(there["branches"], names);
+    let there = phone.git("worktrees", own).await.unwrap();
+    assert_eq!(there["worktrees"].as_array().unwrap().len(), 2);
+    let worktrees = std::path::Path::new(dark.as_str().unwrap()).parent();
+    std::fs::remove_dir_all(worktrees.unwrap()).unwrap();
+    stop(state);
+}
+
 /// All of it takes Read & write, whatever it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_that_may_only_read_cannot_write() {
@@ -2574,6 +2700,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
         "usage.",
         "board.",
         "review.",
+        "git.",
     ];
     let mut refused = groups.map(|group| (group, 0));
     for request in requests {
@@ -2584,7 +2711,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
             assert_eq!(quota, json!({ "agents": [] }));
             continue;
         }
-        // A board, its tasks and what changed too. The fixtures' projects and
+        // A board, its tasks, what changed and the branches too. The fixtures' projects and
         // files aren't on this computer.
         let reads = [
             "board.get",
@@ -2594,6 +2721,8 @@ async fn a_phone_that_may_only_read_cannot_write() {
             "review.files",
             "review.file",
             "review.comments",
+            "git.branches",
+            "git.worktrees",
         ];
         if reads.contains(&method) || method.starts_with("files.") {
             if let Err(error) = phone.request(method, request["params"].clone()).await {
@@ -2611,6 +2740,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
     assert_eq!(refused[3].1, 4);
     assert!(refused[4].1 >= 10);
     assert_eq!(refused[5].1, 6);
+    assert_eq!(refused[6].1, 8);
     assert_eq!(db::list_all_threads(&t.ctx.state.db).len(), 1);
 
     // What someone else does to the board is told all the same.

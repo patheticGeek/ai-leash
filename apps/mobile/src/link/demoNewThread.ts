@@ -2,12 +2,9 @@
 // thread itself, which is the user's from then on (`demoWriting`). Made up, as
 // all of the demo.
 
-import type {
-  NewThreadMethods,
-  RemoteMethods,
-  RemoteThread,
-} from "@ai-leash/core/remote";
+import type { NewThreadMethods, RemoteThread } from "@ai-leash/core/remote";
 import { DEMO_AGENTS, demoOptions, findDemoFiles } from "./demoAgents";
+import type { DemoGit } from "./demoGit";
 import type { DemoWriting } from "./demoWriting";
 import type { ComputerLink } from "./hostLink";
 
@@ -19,51 +16,12 @@ export type NewThreadAnswers = {
   ) => NewThreadMethods[M]["result"] | null;
 };
 
-type Checkouts = RemoteMethods["new_thread.checkouts"]["result"];
-
-/** By project. The others don't use git. */
-const CHECKOUTS: Record<string, Checkouts> = {
-  "demo-studio": {
-    main: { branch: "main", changedFiles: 2 },
-    worktrees: [
-      {
-        path: "/home/demo/code/studio.worktrees/task-12",
-        branch: "task/12-speed-up-checkout",
-      },
-      {
-        path: "/home/demo/code/studio.worktrees/task-9",
-        branch: "task/9-flaky-upload-test",
-      },
-    ],
-    branches: [
-      "main",
-      "task/12-speed-up-checkout",
-      "task/9-flaky-upload-test",
-      "new-gallery",
-    ],
-  },
-};
-
 const TITLE_LENGTH = 60;
 
-export function createDemoNewThread(writing: DemoWriting): {
-  answers: NewThreadAnswers;
-  forget: () => void;
-} {
-  // The worktrees made for new threads.
-  const made = new Map<string, Checkouts["worktrees"]>();
-  const checkoutsOf = (projectId = ""): Checkouts => {
-    const known = CHECKOUTS[projectId];
-    if (!known) return { worktrees: [], branches: [] };
-    const own = made.get(projectId) ?? [];
-    const branches = own.flatMap(({ branch }) => branch ?? []);
-    return {
-      ...known,
-      worktrees: [...known.worktrees, ...own],
-      branches: [...new Set([...known.branches, ...branches])],
-    };
-  };
-
+export function createDemoNewThread(
+  writing: DemoWriting,
+  git: DemoGit,
+): { answers: NewThreadAnswers } {
   const answers: NewThreadAnswers = {
     "new_thread.projects": ({ projects }) => ({
       projects: projects.map((project) => ({
@@ -74,7 +32,8 @@ export function createDemoNewThread(writing: DemoWriting): {
     "new_thread.options": (_demo, { projectId: _, ...picks }) =>
       demoOptions(picks),
     "new_thread.models": () => ({ agents: DEMO_AGENTS }),
-    "new_thread.checkouts": (_demo, { projectId }) => checkoutsOf(projectId),
+    "new_thread.checkouts": (_demo, { projectId }) =>
+      git.checkoutsOf(projectId),
     "new_thread.starts_with": (_demo, { projectId }) => ({
       agentsMd: projectId ? ["AGENTS.md"] : [],
       globalMemory: true,
@@ -91,16 +50,11 @@ export function createDemoNewThread(writing: DemoWriting): {
       if (demo.threads.some((t) => t.id === threadId)) return { threadId };
       const project = demo.projects.find((p) => p.id === projectId);
       if (projectId !== null && !project) return null;
-      if (project && newWorktree) {
-        const { branch, base } = newWorktree;
-        if (base && checkoutsOf(project.id).branches.includes(branch)) {
-          throw new Error(`A branch named '${branch}' already exists.`);
-        }
-        const folder = branch.replaceAll("/", "-");
-        const path = `/home/demo/code/${project.name}.worktrees/${folder}`;
-        const others = made.get(project.id) ?? [];
-        made.set(project.id, [...others, { path, branch }]);
-      }
+      const worktree =
+        project && newWorktree
+          ? git.addWorktree(newWorktree.branch, newWorktree.base)
+          : params.worktree;
+      if (worktree) git.putThread(threadId, worktree);
       const { text = "", attachments } = params;
       const [line] = (command ?? text).trim().split("\n");
       const row: RemoteThread = {
@@ -119,5 +73,5 @@ export function createDemoNewThread(writing: DemoWriting): {
       return { threadId };
     },
   };
-  return { answers, forget: () => made.clear() };
+  return { answers };
 }

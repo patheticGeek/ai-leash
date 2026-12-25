@@ -17,6 +17,7 @@ import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
 import { useDiffTool } from "./useDiff";
 import { filesTool, whyNoFiles } from "./useFiles";
+import { useGitTool } from "./useGit";
 import { useQuotas } from "./useQuotas";
 import { useRelatedThreads } from "./useRelatedThreads";
 import {
@@ -148,6 +149,7 @@ export function Thread({
     sheet === "options" || (sheet === "tools" && !writing),
   );
   const checkout = { threadId };
+  const gitTool = useGitTool(host, current, checkout, sheet === "tools");
   const diffTool = useDiffTool(host, current, checkout, sheet === "tools");
   const { usage } = stream;
 
@@ -185,6 +187,7 @@ export function Thread({
         }
         quotas={quotas}
         // One that belongs to another has that one's.
+        git={thread?.projectId ? gitTool : null}
         diff={thread?.projectId ? diffTool : null}
         files={thread?.projectId ? filesTool(current, checkout) : null}
         canOpenFiles={canOpenFiles}

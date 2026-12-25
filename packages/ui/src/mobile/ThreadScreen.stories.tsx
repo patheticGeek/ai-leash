@@ -115,6 +115,7 @@ const meta = {
     limitActions,
     usage: { usedTokens: 82_000, contextLength: 200_000 },
     quotas,
+    git: null,
     diff: null,
     files: null,
     canOpenFiles: false,
@@ -183,6 +184,15 @@ export const Running: Story = {
 
 export const Tools: Story = {
   args: {
+    git: {
+      checkout: {
+        path: "/code.worktrees/task-12",
+        branch: "task/12-login",
+        isPrimary: false,
+      },
+      hasWorktrees: false,
+      onOpen: fn(),
+    },
     diff: { diff, onOpen: fn() },
     files: { onOpen: fn() },
     open: { kind: "thread", thread: checkout },
@@ -197,8 +207,14 @@ export const Tools: Story = {
     await userEvent.click(tool);
     await expect(args.diff?.onOpen).toHaveBeenCalled();
     await userEvent.click(sheet.getByRole("option", { name: /^Files/ }));
+    const git = sheet.getByRole("option", { name: /^Branches/ });
+    await expect(
+      within(git).getByText("Worktree · task/12-login"),
+    ).toBeVisible();
+    await userEvent.click(git);
+    await expect(args.git?.onOpen).toHaveBeenCalled();
     await expect(args.files?.onOpen).toHaveBeenCalled();
-    const rows = sheet.getAllByRole("option").slice(2);
+    const rows = sheet.getAllByRole("option").slice(3);
     await expect(rows.map((r) => r.dataset.rowLabel)).toEqual([
       "Audit the sign-up flow, Running",
       "Review the tests, Failed",

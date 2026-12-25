@@ -6,7 +6,7 @@
 //
 // Types only. It has what the phone can use so far, and grows with it: one
 // group per group of the phone's methods (`threads`, `compose`, `board`,
-// `review`, `files`, …). What only a desktop has (windows, fonts, updates) never goes
+// `review`, `files`, `git`, …). What only a desktop has (windows, fonts, updates) never goes
 // in here.
 
 import type { ComposePick, NewWorktree } from "../remote/index.ts";
@@ -20,9 +20,11 @@ import type {
   DirEntryInfo,
   Epic,
   EpicPatch,
+  GitBranch,
   GitDiffFile,
   GitDiffSource,
   GitStatus,
+  GitWorktree,
   MentionCandidate,
   NewEpic,
   NewTask,
@@ -49,6 +51,7 @@ export interface HostApi {
   board: BoardApi;
   review: ReviewApi;
   files: FilesApi;
+  git: GitApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -462,6 +465,47 @@ export interface ReadOptions {
   signal?: { readonly aborted: boolean };
   /** How much is here, from 0 to 1, and how many bytes that's of. */
   onProgress?: (done: number, size: number) => void;
+}
+
+/** A checkout's branches and its project's worktrees. Each rejects with git's
+ * reason when git won't. */
+export interface GitApi {
+  /** The checked out one first, then those that were last. Null: the checkout
+   * isn't in a git repository, which a host in the same app rejects for. */
+  listBranches: (checkout: HostCheckout) => Promise<GitBranch[] | null>;
+  /** The main checkout first. Null as `listBranches`. */
+  listWorktrees: (checkout: HostCheckout) => Promise<HostWorktree[] | null>;
+  /** Checks it out there. `base`: it's a new one, made off that. */
+  switchBranch: (
+    checkout: HostCheckout,
+    branch: string,
+    base: string | null,
+  ) => Promise<void>;
+  /** On `branch`, `base` as `switchBranch`'s. Resolves with its path. */
+  createWorktree: (
+    checkout: HostCheckout,
+    branch: string,
+    base: string | null,
+  ) => Promise<string>;
+  /** Git refuses when there are changes in it that aren't committed, unless
+   * `isForced`. */
+  deleteWorktree: (
+    checkout: HostCheckout,
+    path: string,
+    isForced: boolean,
+  ) => Promise<void>;
+  /** Git refuses when it has commits that are nowhere else, unless `isForced`. */
+  deleteBranch: (
+    checkout: HostCheckout,
+    branch: string,
+    isForced: boolean,
+  ) => Promise<void>;
+}
+
+export interface HostWorktree extends GitWorktree {
+  /** Of a host far away, which alone knows its folders: the checkout that was
+   * asked about. */
+  isCurrent?: boolean;
 }
 
 export interface HostDiff {

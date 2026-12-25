@@ -63,7 +63,8 @@ src/remote/       how the phone app talks to a desktop: the messages, the state
                   and follow (rpc), writing in a thread (compose), starting one
                   (newThread), renaming, finishing and deleting them
                   (threadActions), usage limits (usageLimits), a project's board (board), what
-                  changed (review), a checkout's files (files), a thread's transcript as the desktop
+                  changed (review), a checkout's files (files), its branches and
+                  worktrees (git), a thread's transcript as the desktop
                   sends it (transcript) and as this app's own shapes
                   (readTranscript), the address the user types
 src/new-thread/   the new-thread screens' hints and what their links write, and a

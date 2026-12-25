@@ -23,7 +23,8 @@
       "usage",
       "board",
       "review",
-      "files"
+      "files",
+      "git"
     ],
     "host": {
       "id": "h1",
@@ -1811,6 +1812,114 @@
       "size": 5,
       "version": "18a-5"
     }
+  },
+  {
+    "type": "response",
+    "id": "g1",
+    "result": {
+      "branches": [
+        {
+          "name": "task/12-login",
+          "isCurrent": true
+        },
+        {
+          "name": "main"
+        }
+      ],
+      "after": 2
+    }
+  },
+  {
+    "type": "response",
+    "id": "g2",
+    "result": {
+      "branches": [
+        {
+          "name": "fix/login"
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "g3",
+    "result": {
+      "branches": [],
+      "isNotARepository": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "g4",
+    "result": {
+      "worktrees": [
+        {
+          "path": "/home/sam/website",
+          "branch": "main",
+          "isPrimary": true
+        },
+        {
+          "path": "/home/sam/website.worktrees/task-12",
+          "branch": "task/12-login",
+          "isCurrent": true
+        },
+        {
+          "path": "/home/sam/website.worktrees/old"
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "g5",
+    "result": {
+      "worktrees": [],
+      "isNotARepository": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "g6",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g7",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g8",
+    "result": {
+      "path": "/home/sam/website.worktrees/fix-login"
+    }
+  },
+  {
+    "type": "response",
+    "id": "g9",
+    "result": {
+      "path": "/home/sam/website.worktrees/dark-theme"
+    }
+  },
+  {
+    "type": "response",
+    "id": "g10",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g11",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g12",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g13",
+    "result": {}
   },
   {
     "type": "event",

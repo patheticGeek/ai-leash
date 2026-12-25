@@ -24,6 +24,7 @@ import { Diff } from "./Diff";
 import { forgetDrafts } from "./drafts";
 import { File } from "./File";
 import { Files } from "./Files";
+import { Git } from "./Git";
 import type { ThreadHost, ThreadHosts } from "./host/threadHosts";
 import type {
   ComputerLink,
@@ -207,6 +208,15 @@ function Main({
       return (
         <Files
           key={`${current.id} ${JSON.stringify(screen.filesOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("gitOf" in screen) {
+      return (
+        <Git
+          key={`${current.id} ${JSON.stringify(screen.gitOf)}`}
           {...shared}
           screen={screen}
         />

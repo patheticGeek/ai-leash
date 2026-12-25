@@ -23,6 +23,8 @@ export function CheckRows({
     // What shows, when it's more than the name.
     title?: ReactNode;
     description?: string;
+    endContent?: ReactNode;
+    isDisabled?: boolean;
   }[];
   value: string | undefined;
   onChange: (value: string) => void;
@@ -38,6 +40,8 @@ export function CheckRows({
         label: row.name,
         title: row.title,
         description: row.description,
+        endContent: row.endContent,
+        isDisabled: row.isDisabled,
         startContent: (
           <Icon
             icon={Check}

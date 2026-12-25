@@ -4,6 +4,7 @@
 use ai_leash_protocol::board::*;
 use ai_leash_protocol::compose::*;
 use ai_leash_protocol::files::*;
+use ai_leash_protocol::git::*;
 use ai_leash_protocol::new_thread::*;
 use ai_leash_protocol::remote::*;
 use ai_leash_protocol::review::*;
@@ -128,6 +129,7 @@ fn reads_older_builds() {
             "board",
             "review",
             "files",
+            "git",
         ] {
             assert!(!agreed.has(feature), "{feature}");
         }
@@ -643,6 +645,32 @@ fn requests_and_topics_have_the_shapes_they_say() {
             method::FILES_BYTES,
             same::<FilesBytesParams>,
             same::<FilesBytesResult>,
+        ),
+        (
+            method::GIT_BRANCHES,
+            same::<GitBranchesParams>,
+            same::<GitBranchesResult>,
+        ),
+        (
+            method::GIT_WORKTREES,
+            same::<GitWorktreesParams>,
+            same::<GitWorktreesResult>,
+        ),
+        (method::GIT_SWITCH, same::<GitSwitchParams>, same::<GitDone>),
+        (
+            method::GIT_CREATE_WORKTREE,
+            same::<GitCreateWorktreeParams>,
+            same::<GitCreateWorktreeResult>,
+        ),
+        (
+            method::GIT_DELETE_WORKTREE,
+            same::<GitDeleteWorktreeParams>,
+            same::<GitDone>,
+        ),
+        (
+            method::GIT_DELETE_BRANCH,
+            same::<GitDeleteBranchParams>,
+            same::<GitDone>,
         ),
     ];
     // By the request's id, how its result reads.

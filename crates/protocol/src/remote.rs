@@ -42,6 +42,8 @@ pub mod feature {
     pub const REVIEW: &str = "review";
     /// The `files.…` requests (`files.rs`).
     pub const FILES: &str = "files";
+    /// The `git.…` requests (`git.rs`).
+    pub const GIT: &str = "git";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -57,6 +59,7 @@ pub const FEATURES: &[&str] = &[
     feature::BOARD,
     feature::REVIEW,
     feature::FILES,
+    feature::GIT,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.

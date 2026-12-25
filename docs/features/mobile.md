@@ -126,6 +126,8 @@ the phone in its **Settings > Connectivity**.
   ([below](#starting-a-thread)).
 - **Shows what changed** in a thread's or a project's checkout, and lets you comment on
   it with **Read & write** ([below](#what-changed)).
+- **Switches branches** and manages worktrees with **Read & write**
+  ([below](#branches-and-worktrees)).
 - **Renames, finishes and deletes threads** with **Read & write**, and opens side
   threads ([below](#what-you-can-do-to-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
@@ -314,7 +316,8 @@ changed in the thread from then on.
 What you've typed stays on the phone until you create it.
 
 **Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
-and the [diff](#what-changed) and the [files](#files) of the project's main checkout.
+the project's [branches and worktrees](#branches-and-worktrees), and the [diff](#what-changed)
+and the [files](#files) of its main checkout.
 **Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
 the project thread waits for you, the board says so.
 
@@ -392,6 +395,27 @@ locked, and say to give the phone **Read & write**. The same goes for their line
 or a comment. In a project that doesn't use git nothing is ignored, so all of it opens.
 With an AI Leash on the computer that's too old for this, **Tools** says what to update.
 
+## Branches and worktrees
+
+**Tools** says what's checked out: **Branches** in a thread, for the thread's checkout, and
+**Branches and worktrees** on a board, for the project. It does what the pickers under the
+computer's [message box](./ui-shell.md#worktree-and-branch) do.
+
+- Tap a **branch** to switch to it, or **New branch…** to make one off another and switch
+  to that. When git refuses, for example because uncommitted changes would be overwritten,
+  you see why, and nothing changed.
+- A branch that's checked out in another worktree says where. It can't be switched to
+  or deleted.
+- A board also has the project's **worktrees**. Tap one to start a thread there, or make one
+  with **New worktree…**, for a new branch or one that isn't checked out. A thread stays in the
+  checkout it was started in.
+- The bin deletes a branch or a worktree, once you confirm. If git refuses because something would be
+  lost, such as uncommitted changes or commits that aren't merged, it says so and
+  you can **Force delete**. The main checkout, and the branch that's checked out, can't be deleted.
+
+On **Read** you can look at all of it, but not change it. With an AI Leash on the computer
+that's too old for this, **Tools** says what to update.
+
 ## Starting a thread
 
 **New thread** opens on the message box: write what the agent should work on and
@@ -402,9 +426,9 @@ press **Send**. The rest is picked already, and each has a button to change it:
   others on the computer.
 - **Where it works**: the main checkout, as at first on the computer. You can also pick
   a worktree there is, or **New worktree**, for a new branch or one that isn't
-  checked out. A new worktree is made when you send. To have the main
-  checkout on another branch, switch it on the computer. A project
-  that doesn't use git has no such button.
+  checked out. A new worktree is made when you send. **Branches and worktrees**
+  leads to [all of them](#branches-and-worktrees), also to have the main checkout on
+  another branch. A project that doesn't use git has no such button.
 - **Who answers**: the agent, model, effort, and mode or permission that a new thread in
   that project would have on the computer. What you pick here is for this thread.
 
@@ -457,7 +481,8 @@ lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
 rename, finish and delete its threads as well, and have one that reached the usage limit
-resume. Two of its threads have changed files, to comment on, and its projects have files to open. All of that lasts until you leave the demo.
+resume. Two of its threads have changed files, to comment on, and its projects have files to open and
+branches and worktrees to change. All of that lasts until you leave the demo.
 
 ## Releases
 
@@ -566,6 +591,11 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `files` | `files.changes` `{threadId or projectId, after?}` | `{files, after?, isNotARepository?}`: what git says of the files; one without a `change` is ignored |
 | `files` | `files.text` `{threadId or projectId, path, page? or line?}` | `{path, text, page, pageCount, firstLine, lineCount, isCut?, isBinary?}`: a page of its lines, or the one with that line |
 | `files` | `files.bytes` `{threadId or projectId, path, offset}` | `{data, size, version}`: a piece of any file, in base64 |
+| `git` | `git.branches` `{threadId or projectId, after?}` | `{branches, after?, isNotARepository?}`: the one that's checked out is `isCurrent` |
+| `git` | `git.worktrees` `{threadId or projectId}` | `{worktrees, isNotARepository?}`: the project's, the main checkout (`isPrimary`) included |
+| `git` | `git.switch` `{threadId or projectId, branch, base?}` | checks the branch out; with `base`, a new one made off that |
+| `git` | `git.create_worktree` `{threadId or projectId, branch, base?}` | `{path}`: a worktree for that branch, or for a new one made off `base` |
+| `git` | `git.delete_worktree` `{threadId or projectId, path, isForced?}`, `git.delete_branch` `{threadId or projectId, branch, isForced?}` | deletes it; without `isForced`, `failed` with git's words when something would be lost |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -835,6 +865,29 @@ the one that's set for it, and finishing one whose worktree still holds work:
 - `Files.tsx` and `File.tsx` are the screens' containers, `useFiles.ts` has the tree and
   the search, `useFile.ts` what's in a file. `FileLinks.tsx` has links and mentions lead there.
 
+**Branches and worktrees** are `git.…` (`packages/core/src/remote/git.ts`, and
+`crates/core/src/remote/git.rs` on the computer). `git.branches` and `git.worktrees` need
+`read`, the others `read_write`:
+
+```json
+{"type": "request", "id": "21", "method": "git.worktrees", "params": {"projectId": "p1"}}
+{"type": "response", "id": "21", "result": {"worktrees": [
+  {"path": "/home/sam/website", "branch": "main", "isPrimary": true, "isCurrent": true},
+  {"path": "/home/sam/website.worktrees/task-12", "branch": "task/12-login"}
+]}}
+{"type": "request", "id": "22", "method": "git.switch", "params": {"projectId": "p1", "branch": "dark-theme", "base": "main"}}
+{"type": "response", "id": "22", "result": {}}
+{"type": "request", "id": "23", "method": "git.delete_worktree", "params": {"projectId": "p1", "path": "/home/sam/website.worktrees/task-12"}}
+{"type": "response", "id": "23", "error": {"code": "failed", "message": "… contains modified or untracked files, use --force to delete it"}}
+```
+
+- With a `threadId` it's the thread's checkout whose branch is switched, with a `projectId` the
+  main one. Worktrees are the project's in either case.
+- The computer takes only a branch, a base and a worktree that it lists itself; others are
+  `not_found`. Deleting the main checkout, or the one that's asked about, is refused.
+- A thread without a project has none of this: its folder is the user's home.
+- `Git.tsx` is the screen's container, and `useGit.ts` reads both lists.
+
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
 computer that doesn't say, or with a level the app doesn't know, it's
@@ -885,6 +938,7 @@ version, and the optional parts they know (`features`):
 | `board` | the `board.…` requests and the topic `board:<project id>` |
 | `review` | the `review.…` requests and the topic `review:<thread id>` |
 | `files` | the `files.…` requests |
+| `git` | the `git.…` requests |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -926,6 +980,6 @@ address moves it instead of listing it twice.
 - **Refusing unencrypted connections**, on both sides, once no supported version
   needs them.
 - **A thread's** and a board's Actions and terminals under **Tools**.
-- **Switching the main checkout's branch**, and adding a project.
+- **Adding a project.**
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

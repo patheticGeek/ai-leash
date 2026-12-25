@@ -80,7 +80,10 @@ const styles = stylex.create({
 
 export interface BoardScreenProps
   extends Pick<TaskMenuSheetProps, "onMentionThread" | "onMove">,
-    Pick<BoardToolsSheetProps, "onOpenProjectThread" | "diff" | "files"> {
+    Pick<
+      BoardToolsSheetProps,
+      "onOpenProjectThread" | "git" | "diff" | "files"
+    > {
   connection: MobileConnection;
   projectName: string;
   // Null until it's known, with why once that can't be.
@@ -157,6 +160,7 @@ export function BoardScreen({
   onMentionThread,
   onMove,
   onOpenProjectThread,
+  git,
   diff,
   files,
   starting,
@@ -399,6 +403,7 @@ export function BoardScreen({
         // One that's there can be read.
         cannotOpen={threadRow ? undefined : (cannotOpen ?? cannotChange)}
         isWorking={isWorking}
+        git={git}
         diff={diff}
         files={files}
       />

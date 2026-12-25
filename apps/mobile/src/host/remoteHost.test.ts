@@ -590,3 +590,43 @@ it("reads a file's bytes in pieces of one version, until it's called off", async
   await expect(reading).rejects.toThrow();
   expect(read).toHaveBeenCalledOnce();
 });
+
+it("puts the pages of the branches together, and says what's done to them", async () => {
+  const asked: unknown[] = [];
+  const done =
+    <T>(method: string, result: T) =>
+    (params: unknown): T => {
+      asked.push([method, params]);
+      return result;
+    };
+  const { transport } = createFakeTransport({
+    "git.branches": ({ after }: { after?: number }) =>
+      after
+        ? { branches: [{ name: "main" }, { name: "old" }] }
+        : { branches: [{ name: "fix", isCurrent: true }], after: 1 },
+    "git.worktrees": () => ({ worktrees: [], isNotARepository: true }),
+    "git.switch": done("switch", {}),
+    "git.create_worktree": done("create", { path: "/w/new" }),
+    "git.delete_worktree": done("delete", {}),
+    "git.delete_branch": done("delete branch", {}),
+  });
+  const { git } = createRemoteHost(transport, lists);
+  expect(await git.listBranches(ofThread)).toEqual([
+    { name: "fix", isCurrent: true },
+    { name: "main", isCurrent: false },
+    { name: "old", isCurrent: false },
+  ]);
+  expect(await git.listWorktrees(ofThread)).toBeNull();
+  await git.switchBranch(ofThread, "main", null);
+  await git.switchBranch(ofThread, "new", "main");
+  expect(await git.createWorktree(ofThread, "new", null)).toBe("/w/new");
+  await git.deleteWorktree(ofThread, "/w/new", false);
+  await git.deleteBranch(ofThread, "new", true);
+  expect(asked).toEqual([
+    ["switch", { threadId: "a", branch: "main" }],
+    ["switch", { threadId: "a", branch: "new", base: "main" }],
+    ["create", { threadId: "a", branch: "new" }],
+    ["delete", { threadId: "a", path: "/w/new" }],
+    ["delete branch", { threadId: "a", branch: "new", isForced: true }],
+  ]);
+});

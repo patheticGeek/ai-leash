@@ -62,7 +62,7 @@ struct Place {
 
 /// The checkout's folder. A thread without a project has none: it works in the
 /// user's home, which isn't for phones to look around in.
-async fn root_of(
+pub(super) async fn root_of(
     ctx: &AppContext,
     thread_id: Option<String>,
     project_id: Option<String>,

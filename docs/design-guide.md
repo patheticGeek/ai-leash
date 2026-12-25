@@ -524,6 +524,15 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   change on the computer, without **Try again**.
 - Code is the diff's: one number a line, which takes a comment, and a sideways scroller.
 
+### The phone's branches
+
+- Tapping a branch switches to it at once, as on the desktop: it loses nothing, and git's
+  refusal is a banner over the list. Tapping a worktree starts a thread there.
+- A row that can be deleted always shows its bin. It asks once, and offers **Force delete** only
+  after git refused.
+- What can't be tapped says why under its name ("Checked out in task-12").
+- On **Read**, the footer says why nothing can be changed, in the button's place.
+
 ### Transcript
 
 - Left is the agent's work; right is what comes into the thread. Your own

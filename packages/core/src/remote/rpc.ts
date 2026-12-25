@@ -30,6 +30,7 @@ import {
   readFolder,
   readFound,
 } from "./files.ts";
+import { type GitMethods, readBranches, readWorktrees } from "./git.ts";
 import type { RemoteThread } from "./messages.ts";
 import { type NewThreadMethods, readStartsWith } from "./newThread.ts";
 import { readThread } from "./read.ts";
@@ -61,7 +62,8 @@ export interface RemoteMethods
     UsageMethods,
     BoardMethods,
     ReviewMethods,
-    FilesMethods {
+    FilesMethods,
+    GitMethods {
   /** A thread as the list has it; `not_found` for one that's neither in it nor
    * done, nor a project's own. */
   "threads.get": {
@@ -296,6 +298,12 @@ const RESULTS: {
   "files.changes": readChanges,
   "files.text": readFileText,
   "files.bytes": asItIs,
+  "git.branches": readBranches,
+  "git.worktrees": readWorktrees,
+  "git.switch": asItIs,
+  "git.create_worktree": asItIs,
+  "git.delete_worktree": asItIs,
+  "git.delete_branch": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */

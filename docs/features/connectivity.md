@@ -75,16 +75,17 @@ You choose that for each phone, under **Paired devices**:
 
 | Access | The phone can |
 |---|---|
-| **Read** | see the projects and threads in the nav panel (their titles, state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions that wait, with the command or file they're about, and answer those. It can also read every thread, as it goes on, with its tool calls and what they gave, its sub-agents and side threads, the usage limit it waits on, and how much of their limits your agents have used, look at the projects' boards and their tasks, see what changed in their checkouts and the comments on it, and open the files in those checkouts (of those git ignores, such as `.env`, it only sees the names). Nothing else: it can't write in a thread, start a turn, comment, or change a file, a task or a setting |
-| **Read & write** | also open the files git ignores, send messages, resume a thread after a usage limit, rename, finish and delete threads, start agents, add, change, move, start, finish and delete tasks and epics, comment on changes and send those comments, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
+| **Read** | see the projects and threads in the nav panel (their titles, state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions that wait, with the command or file they're about, and answer those. It can also read every thread, as it goes on, with its tool calls and what they gave, its sub-agents and side threads, the usage limit it waits on, and how much of their limits your agents have used, look at the projects' boards and their tasks, see what changed in their checkouts and the comments on it, open the files in those checkouts (of those git ignores, such as `.env`, it only sees the names), and see their branches and worktrees. Nothing else: it can't write in a thread, start a turn, comment, or change a file, a branch, a task or a setting |
+| **Read & write** | also open the files git ignores, send messages, resume a thread after a usage limit, rename, finish and delete threads, start agents, add, change, move, start, finish and delete tasks and epics, comment on changes and send those comments, switch branches, make and delete branches and worktrees, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
 
 Of what **Read & write** adds, the phone app has
 [writing in a thread](./mobile.md#writing-in-a-thread), `!command`
 included, [starting one](./mobile.md#starting-a-thread), also in a new worktree,
 [renaming, finishing and deleting them](./mobile.md#what-you-can-do-to-a-thread),
 [resuming one](./mobile.md#usage-limits) after a usage limit,
-[the board](./mobile.md#a-projects-board) and
-[commenting on changes](./mobile.md#what-changed) so far. Finishing a task there removes its worktree, as here. It has no screens yet for the rest.
+[the board](./mobile.md#a-projects-board),
+[commenting on changes](./mobile.md#what-changed) and
+[branches and worktrees](./mobile.md#branches-and-worktrees) so far. Finishing a task there removes its worktree, as here. It has no screens yet for the rest.
 
 A thread that's started on the phone appears in this window's nav panel. The window
 stays on what you're looking at.
@@ -131,6 +132,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 | `board.rs` | a project's board: its tasks and epics, starting and finishing tasks |
 | `review.rs` | what changed in a checkout, a page at a time, and the comments on it |
 | `files.rs` | the files of a checkout, to look at: folders, search, text a page at a time |
+| `git.rs` | a checkout's branches and its project's worktrees: listing, switching, making and deleting them |
 | `usage_limits.rs` | how much of their limits the agents have used, resuming after a usage limit or not |
 | `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |

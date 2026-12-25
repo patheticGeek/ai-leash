@@ -19,6 +19,7 @@ import {
   type RemoteProject,
   type RemoteThread,
   readAttachments,
+  readBranch,
   readComment,
   readDiffFile,
   readEpic,
@@ -31,11 +32,13 @@ import {
   readThreadEvent,
   readTranscript,
   readUsage,
+  readWorktree,
   writeTaskAgent,
 } from "@ai-leash/core/remote";
 import { THREAD_EVENT_TYPES } from "@ai-leash/core/transcript";
 import type {
   DirEntryInfo,
+  GitBranch,
   GitDiffHunk,
   ProjectSummary,
   ThreadSummary,
@@ -531,6 +534,60 @@ export function createRemoteHost(
       },
       readBytes: (checkout, path, options) =>
         readBytes(transport, { ...checkoutParams(checkout), path }, options),
+    },
+    git: {
+      listBranches: async (checkout) => {
+        // By name: another can be checked out between two pages.
+        const branches = new Map<string, GitBranch>();
+        let after: number | undefined;
+        do {
+          const page = await transport.request("git.branches", {
+            ...checkoutParams(checkout),
+            ...(after === undefined ? {} : { after }),
+          });
+          if (page.isNotARepository) return null;
+          for (const branch of page.branches)
+            branches.set(branch.name, readBranch(branch));
+          after = page.after;
+        } while (after !== undefined);
+        return [...branches.values()];
+      },
+      listWorktrees: async (checkout) => {
+        const { worktrees, isNotARepository } = await transport.request(
+          "git.worktrees",
+          checkoutParams(checkout),
+        );
+        return isNotARepository ? null : worktrees.map(readWorktree);
+      },
+      switchBranch: async (checkout, branch, base) => {
+        await transport.request("git.switch", {
+          ...checkoutParams(checkout),
+          branch,
+          ...(base === null ? {} : { base }),
+        });
+      },
+      createWorktree: async (checkout, branch, base) => {
+        const { path } = await transport.request("git.create_worktree", {
+          ...checkoutParams(checkout),
+          branch,
+          ...(base === null ? {} : { base }),
+        });
+        return path;
+      },
+      deleteWorktree: async (checkout, path, isForced) => {
+        await transport.request("git.delete_worktree", {
+          ...checkoutParams(checkout),
+          path,
+          ...(isForced ? { isForced } : {}),
+        });
+      },
+      deleteBranch: async (checkout, branch, isForced) => {
+        await transport.request("git.delete_branch", {
+          ...checkoutParams(checkout),
+          branch,
+          ...(isForced ? { isForced } : {}),
+        });
+      },
     },
   };
 }

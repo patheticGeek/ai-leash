@@ -197,6 +197,21 @@ pub mod method {
     pub const FILES_TEXT: &str = "files.text";
     /// `FilesBytesParams` to `FilesBytesResult`.
     pub const FILES_BYTES: &str = "files.bytes";
+
+    // And of these in `git.rs`. The first two take only Read.
+
+    /// `GitBranchesParams` to `GitBranchesResult`.
+    pub const GIT_BRANCHES: &str = "git.branches";
+    /// `GitWorktreesParams` to `GitWorktreesResult`.
+    pub const GIT_WORKTREES: &str = "git.worktrees";
+    /// `GitSwitchParams` to `GitDone`.
+    pub const GIT_SWITCH: &str = "git.switch";
+    /// `GitCreateWorktreeParams` to `GitCreateWorktreeResult`.
+    pub const GIT_CREATE_WORKTREE: &str = "git.create_worktree";
+    /// `GitDeleteWorktreeParams` to `GitDone`.
+    pub const GIT_DELETE_WORKTREE: &str = "git.delete_worktree";
+    /// `GitDeleteBranchParams` to `GitDone`.
+    pub const GIT_DELETE_BRANCH: &str = "git.delete_branch";
 }
 
 /// The feature a method belongs to.

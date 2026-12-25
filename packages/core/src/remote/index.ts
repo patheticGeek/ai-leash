@@ -34,6 +34,8 @@ export type {
 } from "./compose.ts";
 export type { FilesMethods, RemoteChangedFile } from "./files.ts";
 export { readFolderEntry, readGitStatus } from "./files.ts";
+export type { GitMethods } from "./git.ts";
+export { readBranch, readWorktree } from "./git.ts";
 export type {
   ClientMessage,
   DoneThreads,

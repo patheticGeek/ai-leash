@@ -10,6 +10,7 @@
 use super::board;
 use super::compose::{self, Uploads};
 use super::files;
+use super::git;
 use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::new_thread;
 use super::review;
@@ -152,6 +153,9 @@ fn route(
     }
     if feature == feature::FILES {
         return files::route(ctx, access(), &request.method, request.params);
+    }
+    if feature == feature::GIT {
+        return git::route(ctx, &request.method, request.params);
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {

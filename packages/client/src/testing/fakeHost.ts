@@ -6,6 +6,7 @@ import type {
   HostApi,
   HostComment,
   HostDiff,
+  HostWorktree,
   LosesWork,
   NewThread,
   OutgoingMessage,
@@ -21,6 +22,7 @@ import type {
   ContextUsagePayload,
   DirEntryInfo,
   Epic,
+  GitBranch,
   GitStatus,
   PersistedMessage,
   ProjectSummary,
@@ -63,6 +65,10 @@ export interface FakeHostData {
   files: Record<string, string | Uint8Array>;
   /** What git says of them; null without git. */
   changes: GitStatus | null;
+  /** The main checkout's, the checked out one among them; null without git. */
+  branches: GitBranch[] | null;
+  /** Besides the main checkout. */
+  worktrees: HostWorktree[];
 }
 
 export interface FakeHost extends HostApi {
@@ -130,6 +136,8 @@ export function createFakeHost(
     comments: {},
     files: {},
     changes: null,
+    branches: null,
+    worktrees: [],
     ...data,
   };
   const listening = new Map<string, Set<ThreadListener>>();
@@ -480,6 +488,40 @@ export function createFakeHost(
       readBytes: async (_, path) => {
         const file = fileAt(path);
         return typeof file === "string" ? new TextEncoder().encode(file) : file;
+      },
+    },
+    git: {
+      listBranches: async () => all.branches,
+      listWorktrees: async () =>
+        all.branches && [
+          {
+            path: "/code",
+            branch: all.branches.find((b) => b.isCurrent)?.name ?? null,
+            isPrimary: true,
+            isCurrent: true,
+          },
+          ...all.worktrees,
+        ],
+      switchBranch: async (_, branch, base) => {
+        const there = (all.branches ?? []).map((b) => b.name);
+        if (base !== null) there.push(branch);
+        all.branches = there.map((name) => ({
+          name,
+          isCurrent: name === branch,
+        }));
+      },
+      createWorktree: async (_, branch, base) => {
+        if (base !== null)
+          all.branches?.push({ name: branch, isCurrent: false });
+        const path = `/code.worktrees/${branch}`;
+        all.worktrees = [...all.worktrees, { path, branch, isPrimary: false }];
+        return path;
+      },
+      deleteWorktree: async (_, path) => {
+        all.worktrees = all.worktrees.filter((w) => w.path !== path);
+      },
+      deleteBranch: async (_, branch) => {
+        all.branches = all.branches?.filter((b) => b.name !== branch) ?? null;
       },
     },
     setQueue,

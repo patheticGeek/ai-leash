@@ -96,7 +96,9 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   comments: the Diff tab's DiffLines, with DiffNumbers and
                   useLinePicker under TouchPromptsContext); FilesScreen (a checkout's
                   tree and search) and FileScreen (one file, with FileLines,
-                  Markdown, ImageView or PdfView); ThreadActionsSheets (the menu of what can be
+                  Markdown, ImageView or PdfView); GitScreen (branches and worktrees; gitTool is
+                  its row in Tools, BranchForm makes one, also in CheckoutSheet);
+                  ThreadActionsSheets (the menu of what can be
                   done to a thread, for the list and ThreadScreen) and
                   useThreadDoneToast; MessageSheets are those both message boxes open;
                   TakeoverScreen, MobileSettingsScreen, on

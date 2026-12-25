@@ -15,7 +15,8 @@
       "usage",
       "board",
       "review",
-      "files"
+      "files",
+      "git"
     ],
     "device": {
       "id": "d1",
@@ -1003,6 +1004,123 @@
       "threadId": "t1",
       "path": "public/logo.png",
       "offset": 3
+    }
+  },
+  {
+    "type": "request",
+    "id": "g1",
+    "method": "git.branches",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g2",
+    "method": "git.branches",
+    "params": {
+      "threadId": "t1",
+      "after": 2
+    }
+  },
+  {
+    "type": "request",
+    "id": "g3",
+    "method": "git.branches",
+    "params": {
+      "projectId": "p2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g4",
+    "method": "git.worktrees",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g5",
+    "method": "git.worktrees",
+    "params": {
+      "projectId": "p2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g6",
+    "method": "git.switch",
+    "params": {
+      "threadId": "t1",
+      "branch": "main"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g7",
+    "method": "git.switch",
+    "params": {
+      "projectId": "p1",
+      "branch": "faster-login",
+      "base": "main"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g8",
+    "method": "git.create_worktree",
+    "params": {
+      "projectId": "p1",
+      "branch": "fix/login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g9",
+    "method": "git.create_worktree",
+    "params": {
+      "threadId": "t1",
+      "branch": "dark-theme",
+      "base": "main"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g10",
+    "method": "git.delete_worktree",
+    "params": {
+      "projectId": "p1",
+      "path": "/home/sam/website.worktrees/fix-login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g11",
+    "method": "git.delete_worktree",
+    "params": {
+      "projectId": "p1",
+      "path": "/home/sam/website.worktrees/dark-theme",
+      "isForced": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "g12",
+    "method": "git.delete_branch",
+    "params": {
+      "threadId": "t1",
+      "branch": "fix/login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g13",
+    "method": "git.delete_branch",
+    "params": {
+      "threadId": "t1",
+      "branch": "dark-theme",
+      "isForced": true
     }
   },
   {

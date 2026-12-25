@@ -1264,6 +1264,108 @@ it("has no files of a computer that's too old", async () => {
   await sees("Update AI Leash on laptop to see its files from here.");
 });
 
+const openGit = async (row: string) => {
+  await isOpen();
+  await press("Tools");
+  await eventually(() => expect(dialog()?.textContent).toContain(row));
+  await tap(row, dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#git/));
+};
+/** The rows, which of them is checked, and what's under each. */
+const gitRows = () =>
+  [...page.querySelectorAll<HTMLElement>("[data-row-label]")].map((row) =>
+    [
+      row.getAttribute("aria-selected") === "true" ? "✓" : "",
+      row.dataset.rowLabel,
+    ].join(""),
+  );
+
+it("switches a thread's branch, and says why it can't", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openGit("Branches");
+  await eventually(() =>
+    expect(gitRows()).toEqual([
+      "✓task/9-flaky-upload-test",
+      "main",
+      "task/12-speed-up-checkout",
+      "new-gallery",
+      "old-prices",
+    ]),
+  );
+  expect(text()).toContain("Checked out in Main checkout");
+  await tap("old-prices", page);
+  await eventually(() => expect(gitRows()[0]).toBe("✓old-prices"));
+  const { git } = hosts.of("demo").api;
+  vi.spyOn(git, "switchBranch").mockRejectedValueOnce(
+    new Error("Commit your changes first."),
+  );
+  await tap("new-gallery", page);
+  await sees("Commit your changes first.");
+  await press("Back");
+  await isThread();
+  await press("Tools");
+  await eventually(() =>
+    expect(dialog()?.textContent).toContain("Worktree · old-prices"),
+  );
+});
+
+it("deletes a branch, by force once git refuses", async () => {
+  await openBoard();
+  await openGit("Branches and worktrees");
+  await eventually(() => expect(gitRows()).toContain("new-gallery"));
+  await press("Delete new-gallery");
+  await eventually(() =>
+    expect(dialog()?.textContent).toContain("This can't be undone."),
+  );
+  await press("Delete", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(dialog()?.textContent).toContain("is not fully merged"),
+  );
+  await press("Force delete", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await eventually(() => expect(gitRows()).not.toContain("new-gallery"));
+  expect(window.location.hash).toMatch(/^#git\?project=demo-studio$/);
+});
+
+it("makes a worktree, and starts a thread there", async () => {
+  await press("New thread");
+  await sees("Main checkout");
+  await openPicker("Main checkout · main");
+  await press("Branches and worktrees", dialog() as HTMLElement);
+  await eventually(() => expect(gitRows()).toContain("old-prices"));
+  await press("Worktrees");
+  await press("New worktree…");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await press("Existing branch", dialog() as HTMLElement);
+  await press("Create", dialog() as HTMLElement);
+  await eventually(() => expect(gitRows()).toContain("new-gallery"));
+  await eventually(() => expect(dialog()).toBeNull());
+  await tap("new-gallery", page);
+  // Back at the message, which goes there.
+  await eventually(() => expect(window.location.hash).toBe("#new-thread"));
+  await sees("new-gallery · new-gallery");
+});
+
+it("only shows the branches to a phone that may only read", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openGit("Branches");
+  await eventually(() => expect(gitRows()).toHaveLength(5));
+  const { git } = hosts.of("demo").api;
+  const change = vi.spyOn(git, "switchBranch");
+  await show({
+    computers: [
+      computer({ id: "demo", name: "laptop", access: { level: "read" } }),
+    ],
+    currentId: "demo",
+  });
+  await sees("This phone can only read. Give it Read & write on laptop");
+  await tap("old-prices", page);
+  expect(change).not.toHaveBeenCalled();
+  expect(text()).not.toContain("New branch");
+});
+
 // What only a phone can do: computers that aren't the demo.
 async function show(
   state: Partial<LinkState>,
