@@ -9,6 +9,7 @@
 
 use crate::host::Empty;
 use crate::projects::*;
+use crate::transcript::*;
 
 methods! { $
     /// The projects, in the user's order. The topic `projects` has the same,
@@ -31,9 +32,16 @@ methods! { $
     /// Adds the projects a window kept itself, up to 0.2. Unlike
     /// `projects.add` it takes a folder that isn't there right now.
     "projects.import" ProjectsImport(ImportProjectsParams) -> Empty, Local;
+
+    /// The items before the ones a client has. Those it has don't change by
+    /// it: the topic `thread` tells of these, too, once they do.
+    "threads.page" ThreadsPage(ThreadPageParams) -> ThreadPage, Read;
 }
 
 topics! { $
     /// The projects, in the user's order.
     "projects" ProjectsTopic(Empty) -> ProjectList, ProjectsEvent, Read;
+    /// What's in a thread, a sub-agent's or a side thread too, as it's
+    /// written. An item can be one from before the pages a client has.
+    "thread" ThreadTopic(ThreadParams) -> ThreadSnapshot, ThreadEvent, Read;
 }

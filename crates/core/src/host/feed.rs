@@ -1,7 +1,7 @@
 //! What one follower has yet to hear of a topic.
 
 use super::connection::Waiting;
-use super::Follow;
+use super::{Caller, Follow};
 use ai_leash_protocol::envelope::FromHost;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
@@ -27,6 +27,7 @@ pub enum Join<E> {
 pub(super) struct Feed<T: Follow> {
     /// The follower's id for it.
     id: String,
+    caller: Caller,
     queue: Mutex<Queue<T>>,
     /// Told whenever there's something to take.
     line: Arc<Waiting>,
@@ -46,6 +47,8 @@ enum Phase {
     /// The state is being read. What happens meanwhile is kept, however much:
     /// it's over soon, and starting over again would take as long.
     Loading,
+    /// The state that's being read is over already: it's read once more.
+    LoadingOld,
     Live,
     /// Too much happened for the follower to take: what it had yet to hear is
     /// gone. The state is read again once it can take that.
@@ -53,9 +56,10 @@ enum Phase {
 }
 
 impl<T: Follow> Feed<T> {
-    pub(super) fn new(id: String, line: Arc<Waiting>) -> Self {
+    pub(super) fn new(id: String, caller: Caller, line: Arc<Waiting>) -> Self {
         Self {
             id,
+            caller,
             queue: Mutex::new(Queue {
                 phase: Phase::Loading,
                 state: None,
@@ -68,18 +72,32 @@ impl<T: Follow> Feed<T> {
 
     pub(super) fn push(&self, event: T::Event) {
         let mut queue = self.queue.lock().unwrap();
-        if queue.phase == Phase::Behind {
+        if matches!(queue.phase, Phase::Behind | Phase::LoadingOld) {
             return;
         }
+        let Some(event) = T::told_to(&self.caller, event) else {
+            return;
+        };
         add::<T>(&mut queue.events, event);
         if queue.phase == Phase::Loading {
             return;
         }
         if queue.events.len() > BACKLOG {
-            queue.phase = Phase::Behind;
-            queue.state = None;
-            queue.events = Vec::new();
+            queue.fall_behind();
         }
+        drop(queue);
+        self.line.add(&self.id);
+    }
+
+    /// Nothing told so far counts any more.
+    pub(super) fn start_over(&self) {
+        let mut queue = self.queue.lock().unwrap();
+        if matches!(queue.phase, Phase::Loading | Phase::LoadingOld) {
+            queue.phase = Phase::LoadingOld;
+            queue.events = Vec::new();
+            return;
+        }
+        queue.fall_behind();
         drop(queue);
         self.line.add(&self.id);
     }
@@ -87,6 +105,11 @@ impl<T: Follow> Feed<T> {
     /// The state as it was just read. `push` added what may not be in it.
     pub(super) fn start(&self, state: T::State) {
         let mut queue = self.queue.lock().unwrap();
+        if queue.phase == Phase::LoadingOld {
+            queue.phase = Phase::Loading;
+            self.is_wanted.notify_one();
+            return;
+        }
         queue.phase = Phase::Live;
         queue.state = Some(state);
         drop(queue);
@@ -96,6 +119,14 @@ impl<T: Follow> Feed<T> {
     /// Until the state has to be read again.
     pub(super) async fn wanted(&self) {
         self.is_wanted.notified().await;
+    }
+}
+
+impl<T: Follow> Queue<T> {
+    fn fall_behind(&mut self) {
+        self.phase = Phase::Behind;
+        self.state = None;
+        self.events = Vec::new();
     }
 }
 
@@ -123,7 +154,7 @@ impl<T: Follow> Take for Feed<T> {
     fn take(&self) -> Vec<String> {
         let mut queue = self.queue.lock().unwrap();
         match queue.phase {
-            Phase::Loading => return Vec::new(),
+            Phase::Loading | Phase::LoadingOld => return Vec::new(),
             Phase::Behind => {
                 queue.phase = Phase::Loading;
                 self.is_wanted.notify_one();

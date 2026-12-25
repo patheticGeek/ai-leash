@@ -2,6 +2,7 @@
 
 import { placeTask } from "@ai-leash/core/board";
 import type { DemoStep } from "@ai-leash/core/demo";
+import { isTurnRunning } from "@ai-leash/core/transcript";
 import type { Board, TaskStatus } from "@ai-leash/core/types";
 import { BoardView, type BoardViewPrefs } from "@ai-leash/ui/board";
 import { useState } from "react";
@@ -46,7 +47,7 @@ export function BoardPane({ demo }: { demo: Demo }) {
   );
   const working: Record<string, number | null> = {};
   for (const [id, thread] of Object.entries(shown.threads)) {
-    if (thread.running) working[id] = turnStartedAt(thread);
+    if (isTurnRunning(thread.state)) working[id] = turnStartedAt(thread);
   }
   // The columns don't all fit beside the side panel. The board opens at its
   // start, and scrolls whenever a card is about to go somewhere out of view.

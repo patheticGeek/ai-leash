@@ -40,10 +40,11 @@ pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
 };
 pub use messages::{
-    consecutive_agent_messages, delete_message, finish_streaming_message, latest_row_since_turn,
-    load_messages, referenced_attachment_ids, save_message, save_message_from,
-    set_message_attachments, set_message_duration, start_streaming_message,
-    update_streaming_message, update_tool_call, PersistedMessage, StreamingWrite,
+    call_item, consecutive_agent_messages, delete_after_last_user_message, delete_message,
+    find_call, finish_streaming_message, latest_opener, latest_row_since_turn, load_message,
+    load_messages, opens_turn, referenced_attachment_ids, results_of, save_message,
+    save_message_with, set_message_attachments, set_turn_seconds, start_streaming_message,
+    update_streaming_message, update_tool_call, Beside, PersistedMessage, StreamingWrite,
 };
 #[cfg(test)]
 pub use paired_phones::set_last_seen;
@@ -70,7 +71,8 @@ pub use sub_agents::{
     delete_sub_agent, find_sub_agent_by_handle, get_sub_agent, get_sub_agent_for_parent,
     get_sub_agent_runtime, interrupt_running_sub_agents, is_sub_agent, list_sub_agents_for_parent,
     record_sub_agent_finished, record_sub_agent_resumed, record_sub_agent_started,
-    running_sub_agent_counts, save_sub_agent_runtime, sub_agent_parent, SubAgentSummary,
+    running_sub_agent_counts, save_sub_agent_runtime, set_started_by, started_by_calls,
+    sub_agent_parent, unlinked_sub_agents, SubAgentSummary,
 };
 pub use tasks::{
     board_summaries, count_done_tasks, create_task, delete_project_board, delete_task, find_task,
@@ -83,7 +85,7 @@ pub use terminals::{
     delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
     set_terminal_title, start_terminal,
 };
-pub use thread_turns::{finish_turn, last_turn, turn_model, TurnModels};
+pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{
     attach_thread_to_project, clear_thread, create_handoff_thread, delete_thread,
     ensure_project_thread, finish_handoff_thread, get_thread, get_thread_title, is_deleted,
@@ -116,10 +118,17 @@ pub fn db_path(paths: &AppPaths) -> PathBuf {
     paths.versioned_file("history", "db")
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub(crate) fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
 

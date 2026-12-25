@@ -181,7 +181,7 @@ function SideTab({
             transcript={
               <ThreadTranscript
                 isCompact
-                entries={demo.shown.subAgents[agent.subThreadId] ?? []}
+                entries={demo.shown.subAgents[agent.subThreadId]?.entries ?? []}
                 sending={agent.status === "running"}
               />
             }

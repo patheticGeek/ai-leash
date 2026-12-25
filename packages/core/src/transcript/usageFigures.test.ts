@@ -41,10 +41,8 @@ describe("formatAmount", () => {
 describe("turnFigures", () => {
   it("leaves the model to modelName", () => {
     const report = {
-      tokens: {},
       costs: [{ amount: 1, unit: "premium_requests" }],
-      compactions: 0,
-      model: { id: "gpt-5", name: "GPT-5", auto: false, pickedIds: [] },
+      model: { id: "gpt-5", name: "GPT-5" },
     };
     expect(turnFigures(report)).toEqual(["1 premium request"]);
     expect(modelName(report.model)).toBe("GPT-5");
@@ -52,18 +50,10 @@ describe("turnFigures", () => {
   });
 
   it("lists only what was reported and isn't zero", () => {
-    expect(turnFigures(null)).toEqual([]);
+    expect(turnFigures(undefined)).toEqual([]);
+    expect(turnFigures({ permissionDenials: 0 })).toEqual([]);
     expect(
       turnFigures({
-        tokens: {},
-        costs: [],
-        permissionDenials: 0,
-        compactions: 0,
-      }),
-    ).toEqual([]);
-    expect(
-      turnFigures({
-        tokens: { input: 10 },
         costs: [
           { amount: 2, unit: "premium_requests" },
           { amount: 0, unit: "ai_credits" },
@@ -72,14 +62,10 @@ describe("turnFigures", () => {
         compactions: 1,
       }),
     ).toEqual(["2 premium requests", "2 permission denials", "Compacted once"]);
-    expect(
-      turnFigures({
-        tokens: {},
-        costs: [],
-        permissionDenials: 1,
-        compactions: 3,
-      }),
-    ).toEqual(["1 permission denial", "Compacted 3 times"]);
+    expect(turnFigures({ permissionDenials: 1, compactions: 3 })).toEqual([
+      "1 permission denial",
+      "Compacted 3 times",
+    ]);
   });
 });
 
@@ -158,23 +144,20 @@ describe("modelFigure", () => {
       modelFigure({
         id: "gpt-5.3-codex",
         name: "GPT-5.3-Codex",
-        auto: true,
+        isAuto: true,
         agent: "GitHub Copilot",
         provider: "GitHub Copilot",
         effort: "medium",
-        pickedIds: ["auto"],
       }),
     ).toBe("GitHub Copilot · GPT-5.3-Codex (auto) · Medium (auto)");
     expect(
       modelFigure({
         id: "claude-opus-5-5",
         name: "Claude Opus 5.5",
-        auto: false,
         agent: "Claude Code",
         provider: "Anthropic",
         effort: "high",
         pickedEffort: "high",
-        pickedIds: [],
       }),
     ).toBe("Anthropic · Claude Opus 5.5 · High");
   });
@@ -183,9 +166,7 @@ describe("modelFigure", () => {
     expect(
       modelFigure({
         id: "qwen3:8b",
-        auto: false,
         agent: "Ollama",
-        pickedIds: [],
       }),
     ).toBe("Ollama · qwen3:8b");
     expect(modelFigure(undefined)).toBe(null);

@@ -11,7 +11,7 @@
 use super::ModelSummary;
 use crate::app_context::AppContext;
 use crate::backend::{BoxFuture, Capabilities};
-use crate::thread::{ChatMessage, TurnResult};
+use crate::thread::{ChatMessage, Reply, TurnResult};
 use crate::thread_context::ThreadContext;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -77,17 +77,13 @@ pub struct TurnRequest<'a> {
     pub ctx: &'a AppContext,
     pub model: &'a str,
     pub history: &'a [ChatMessage],
-    pub chunk_event: &'a str,
-    pub thinking_event: &'a str,
-    pub error_event: &'a str,
+    /// Takes what the model says as it arrives.
+    pub reply: &'a mut Reply,
     pub cancel_flag: &'a Arc<AtomicBool>,
     pub root: Option<&'a Path>,
     pub touched_dirs: &'a [PathBuf],
     /// What kind of thread this is; picks the sub-agent and board tools offered.
     pub thread: &'a ThreadContext,
-    /// Row to flush streamed text into as it arrives; `None` when there's no
-    /// project root to persist under.
-    pub message_id: Option<i64>,
     pub effort: Option<&'a str>,
     pub settings: &'a crate::backend::registry::NativeSettings,
 }

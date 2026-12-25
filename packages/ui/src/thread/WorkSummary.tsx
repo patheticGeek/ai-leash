@@ -38,8 +38,8 @@ const earlierStepsTheme = defineTheme({
 interface WorkSummaryProps {
   /** The turn's work: before its final reply, or so far while it runs. */
   steps: PanelEntry[];
-  /** The index in the transcript's `entries` of its first step. */
-  firstIndex: number;
+  /** Names the row: the id of the entry it starts at. */
+  id: string;
   /** How long the turn took, if known (older history may not have it). */
   turnDuration: number | undefined;
   /**
@@ -52,10 +52,10 @@ interface WorkSummaryProps {
   /** Opens or folds the row whenever it changes; left out, only its reader does. */
   isOpen?: boolean;
   /**
-   * Called with `firstIndex` when the row opens, and when it folds or goes
-   * away. Keep it stable.
+   * Called with `id` when the row opens, and when it folds or goes away. Keep
+   * it stable.
    */
-  onOpenChange?: (firstIndex: number, isOpen: boolean) => void;
+  onOpenChange?: (id: string, isOpen: boolean) => void;
   /** Renders the work itself once expanded, grouped as usual. */
   children: ReactNode;
 }
@@ -64,13 +64,13 @@ interface WorkSummaryProps {
 // detail then, so this sits in it. A layout effect: what moves into the opened
 // row does so before it's painted.
 function OpenReporter({
-  firstIndex,
+  id,
   onOpenChange,
-}: Required<Pick<WorkSummaryProps, "firstIndex" | "onOpenChange">>) {
+}: Required<Pick<WorkSummaryProps, "id" | "onOpenChange">>) {
   useLayoutEffect(() => {
-    onOpenChange(firstIndex, true);
-    return () => onOpenChange(firstIndex, false);
-  }, [firstIndex, onOpenChange]);
+    onOpenChange(id, true);
+    return () => onOpenChange(id, false);
+  }, [id, onOpenChange]);
   return null;
 }
 
@@ -82,11 +82,11 @@ function OpenReporter({
 // since there's no footer for them. A running turn's row is "Earlier steps",
 // over what the agent is up to, and turns into this one when it ends. Its detail is the work itself, grouped as it was
 // while running (`ActivityGroup`s and intermediate replies). The row owns
-// its open state; its parent keys it on the work's first index, which
-// stays stable as long as `entries` only ever grows (it does).
+// its open state; its parent keys it on the work's first entry, which stays
+// the same as the work grows.
 export default function WorkSummary({
   steps,
-  firstIndex,
+  id,
   turnDuration,
   figures = [],
   isRunning = false,
@@ -118,7 +118,7 @@ export default function WorkSummary({
         xstyle={[turnInset.inset, turnInset.fullWidth, turnInset.row]}
         calls={[
           {
-            key: `work-${firstIndex}`,
+            key: `work-${id}`,
             name: isRunning
               ? "Earlier steps"
               : turnDuration !== undefined
@@ -129,10 +129,7 @@ export default function WorkSummary({
             resultDetail: (
               <VStack gap={2} xstyle={styles.steps}>
                 {onOpenChange && (
-                  <OpenReporter
-                    firstIndex={firstIndex}
-                    onOpenChange={onOpenChange}
-                  />
+                  <OpenReporter id={id} onOpenChange={onOpenChange} />
                 )}
                 <Theme theme={appTheme} mode={mode}>
                   {children}

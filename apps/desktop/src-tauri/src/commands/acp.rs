@@ -9,7 +9,7 @@ use ai_leash_core::{
     app_context::AppContext,
     state::AcpAgentCatalogEntry,
 };
-use ai_leash_protocol::usage::{QuotaSnapshot, RateLimitResume};
+use ai_leash_protocol::usage::QuotaSnapshot;
 use tauri::State;
 
 #[tauri::command]
@@ -66,14 +66,6 @@ pub fn set_acp_debug_capture(enabled: bool) {
 #[tauri::command]
 pub fn get_quota_snapshots(ctx: State<'_, AppContext>) -> Vec<QuotaSnapshot> {
     quota::get_quota_snapshots(&ctx)
-}
-
-#[tauri::command]
-pub fn get_rate_limit_resume(
-    ctx: State<'_, AppContext>,
-    thread_id: String,
-) -> Option<RateLimitResume> {
-    rate_limit::get_rate_limit_resume(&ctx, thread_id)
 }
 
 #[tauri::command]

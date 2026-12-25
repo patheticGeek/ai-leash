@@ -1,18 +1,25 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 
-export interface TranscriptNoticesProps {
-  // A provider/agent error from the last send — HTTP failures, a lost
-  // connection, an agent process that died mid-turn all arrive here.
-  threadError: string | null;
-  onDismissThreadError: () => void;
+export interface ErrorNotice {
+  // Another each time, also when the same goes wrong again.
+  id: string;
+  message: string;
+  // It only stopped the turn: this has it go on.
   onContinue?: () => void;
+}
+
+export interface TranscriptNoticesProps {
+  // What went wrong with the thread — HTTP failures, a lost connection, an
+  // agent process that died mid-turn all arrive here.
+  errors: readonly ErrorNotice[];
+  onDismissError: (id: string) => void;
   acpRestoreFailed: string | null;
   onRetryAcpSession: () => void;
   // True when the connected ACP agent has no way to pick up this
   // thread's prior history (no `session/load` resume available) —
   // distinct from `acpRestoreFailed` (a resume was *attempted* and failed);
-  // this is "never even had one to try." See `thread://{threadId}/acp_history_truncated`.
+  // this is "never even had one to try" (`ThreadInfo.isHistoryHidden`).
   acpHistoryTruncated: boolean;
   acpAgentLabel: string | null;
 }
@@ -25,9 +32,8 @@ export interface TranscriptNoticesProps {
 // Top-level-thread-only — a sub-agent's transcript has none.
 export default function TranscriptNotices({
   severity,
-  threadError,
-  onDismissThreadError,
-  onContinue,
+  errors,
+  onDismissError,
   acpRestoreFailed,
   onRetryAcpSession,
   acpHistoryTruncated,
@@ -49,18 +55,16 @@ export default function TranscriptNotices({
   }
   return (
     <>
-      {threadError && (
+      {errors.map(({ id, message, onContinue }) => (
         <Banner
-          // A dismissed Banner hides itself; keyed on the text so the next,
-          // different error shows again.
-          key={threadError}
+          key={id}
           status="error"
           collapsible={false}
           isDismissable
           dismissLabel="Dismiss"
-          onDismiss={onDismissThreadError}
+          onDismiss={() => onDismissError(id)}
           title="Error"
-          description={threadError}
+          description={message}
           endContent={
             onContinue && (
               <Button
@@ -72,7 +76,7 @@ export default function TranscriptNotices({
             )
           }
         />
-      )}
+      ))}
       {acpRestoreFailed && (
         <Banner
           status="error"

@@ -1,7 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "../data/keys";
 import { useAppStore } from "../store";
-import { api } from "./tauriApi";
 import { useTauriEvent } from "./useTauriEvent";
 
 export interface GeneratingState {
@@ -18,18 +17,12 @@ export interface GeneratingState {
   // instead of resetting every time — this cache entry lives outside any
   // component's lifecycle.
   startedAtMs: number | null;
-  // When the most recent turn started, kept after it ends (`startedAtMs`
-  // goes back to null). A turn can start and end before the thread ever
-  // renders it running (an agent's own short turn, say), so
-  // `useTurnDurations` times it from this and the turn's end instead.
-  lastStartedAtMs: number | null;
 }
 
 const IDLE: GeneratingState = {
   active: false,
   autonomous: false,
   startedAtMs: null,
-  lastStartedAtMs: null,
 };
 
 // Per-thread turn-in-flight state, driven entirely by the backend's single
@@ -94,35 +87,16 @@ export function useGeneratingListener() {
     (payload) => {
       const key = qk.generating(payload.threadId);
       if (!payload.active) {
-        // Persisting the turn's duration here, in this single always-mounted
-        // listener, rather than from `ThreadView.tsx`, means it happens
-        // whether or not that thread is the one currently open —
-        // otherwise a turn that finishes while you're looking at a
-        // different thread never gets a `duration_seconds` recorded
-        // at all (see `db::set_message_duration`, thread-scoped so no
-        // message id is needed here).
-        const previous = queryClient.getQueryData<GeneratingState>(key);
-        if (previous?.startedAtMs != null) {
-          const seconds = Math.max(
-            0,
-            Math.round((Date.now() - previous.startedAtMs) / 1000),
-          );
-          api.setMessageDuration(payload.threadId, seconds).catch(() => {});
-        }
         // The turn's replies are on disk now: refetch the list so the row's
         // `lastReplyAt` (the nav panel's reply age) catches up, and every
         // other thread query with it (a side thread's title, from its first
         // message or its agent, names its tab: `useThreadRow`).
         void queryClient.invalidateQueries({ queryKey: qk.threadsAll });
       }
-      const startedAtMs = payload.active ? Date.now() : null;
-      const before = queryClient.getQueryData<GeneratingState>(key);
       queryClient.setQueryData(key, {
         active: payload.active,
         autonomous: payload.autonomous,
-        startedAtMs,
-        lastStartedAtMs:
-          startedAtMs ?? before?.startedAtMs ?? before?.lastStartedAtMs ?? null,
+        startedAtMs: payload.active ? Date.now() : null,
       } satisfies GeneratingState);
       // A turn starting is also what bumps the thread's sort order —
       // not merely opening/switching to it, or clicking around the nav panel

@@ -1,23 +1,17 @@
-// The shapes of threads and what's in them: messages, attachments, the
-// queue, permission and elicitation requests, sub-agents. Wire shapes of
-// the Rust side's (camelCase) unless they say otherwise.
+// The shapes of threads and what's around them: the queue, permission and
+// elicitation requests, sub-agents. What's in a thread is in the host API
+// (`generated/host.ts`). Wire shapes of the Rust side's (camelCase) unless
+// they say otherwise.
 
+import type { Attachment } from "./generated/host.ts";
 import type {
-  ContextUsage,
   ElicitationRequest,
   PermissionRequest,
-  TurnReport,
 } from "./generated/threadEvents.ts";
 
 // AI Leash's own permission levels, least access first: the same ids as
 // our ACP adapters' (Rust's `tools::PermissionLevel`).
 export type PermissionLevel = "ask-first" | "auto-review" | "full-access";
-
-export type AttachmentKind = "image" | "text" | "binary";
-
-// A thread's latest context usage — `thread://{id}/usage` and
-// `get_context_usage`. `cost` isn't shown anywhere yet.
-export type ContextUsagePayload = ContextUsage;
 
 // A message waiting in a thread's queue (`db::QueuedMessage`).
 export interface QueuedMessage {
@@ -33,65 +27,10 @@ export interface QueuedMessage {
   error: string | null;
 }
 
-// A file attached to a user message (#73) — Rust's `attachments::Attachment`.
-// Staged (copied into the app's attachments folder) as soon as it's added in
-// the composer; the message is sent with the ids.
-export interface Attachment {
-  id: string;
-  kind: AttachmentKind;
-  name: string;
-  // The stored copy's mime type.
-  mime: string;
-  // The original file's size in bytes.
-  size: number;
-  // Null for pasted bytes.
-  originalPath: string | null;
-  // Null for a binary file too big to copy (it stays a reference).
-  storedPath: string | null;
-  storedSize: number;
-  width: number | null;
-  height: number | null;
-  // An image downscaled or re-encoded to fit the 5 MB cap.
-  downscaled: boolean;
-  // A text file over 1 MB: only its start was kept.
-  truncated: boolean;
-}
-
 export interface MentionCandidate {
   path: string;
   isDir: boolean;
 }
-
-export interface PersistedToolCall {
-  id: string | null;
-  function: { name: string; arguments: unknown };
-  // An ACP call's tool kind and files (`ToolCallEvent`), when it had them.
-  kind?: string;
-  locations?: string[];
-}
-
-export interface PersistedMessage {
-  id: number;
-  role: string;
-  content: string;
-  toolCalls: PersistedToolCall[] | null;
-  createdAt: number;
-  durationSeconds: number | null;
-  // Set when another thread sent it (`board::messaging`): a message
-  // from a task's thread or the project thread, or a note (`role: "event"`).
-  fromThreadId: string | null;
-  attachments: Attachment[];
-  // Which follow event an older project thread note recorded (#85), shown as
-  // a compact row instead of its text — see `FollowNotice`.
-  notice: FollowNotice | null;
-  // On a message that opened a turn: what the turn added up to, when the
-  // agent reported it (`db::usage_ledger`).
-  turnReport: TurnReport | null;
-}
-
-// The user started, took over or handed back a task the project thread
-// followed. Following is gone; older transcripts keep these rows.
-export type FollowNotice = "started" | "taken_over" | "handed_back";
 
 // Payload of the global `permission://request` event — one listener for the
 // whole app (see `NavPanel.tsx`), not per-thread, since `threadId` here is
@@ -219,7 +158,7 @@ export interface SubAgentSummary {
   ownerThreadId: string;
   description: string;
   status: "running" | "done" | "error";
-  startedAt: number; // epoch seconds, matches PersistedMessage.createdAt
+  startedAt: number; // epoch seconds
   finishedAt: number | null;
   model: string;
   effort: string | null;

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
+import { retainThreadStream } from "../../data/threadStreams";
 import { useAppStore } from "../../store";
-import { retainThreadStream } from "./threadStreams";
 
 // Holds a thread tab's stream (`threadStreams.ts`) open for as long as the tab
 // is, while its `ThreadView` is paused: rendered by `TabContentHost` beside
@@ -8,7 +8,7 @@ import { retainThreadStream } from "./threadStreams";
 // `tabKinds.ts`), so hiding the tab doesn't let go of it. Doesn't start the
 // stream — the `ThreadView` does that when it mounts — and renders nothing.
 // `active` follows the open thread (the primary and project thread
-// tabs), else `threadId` (a side thread's own).
+// tabs), else `threadId` (a side thread's or a sub-agent's own).
 export default function ThreadStreamKeeper({
   threadId = null,
   active = false,

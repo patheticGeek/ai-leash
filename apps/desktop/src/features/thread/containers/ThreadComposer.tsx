@@ -4,7 +4,7 @@ import {
   localCommandsFor,
   rememberMention,
 } from "@ai-leash/core/text";
-import type { Attachment } from "@ai-leash/core/types";
+import type { Attachment, ContextUsage, RateLimit } from "@ai-leash/core/types";
 import {
   type AnchoredComment,
   anchorComment,
@@ -15,7 +15,6 @@ import {
 } from "@ai-leash/core/workspace";
 import { ComposerView, PERMISSION_LEVEL_OPTIONS } from "@ai-leash/ui/composer";
 import {
-  type RateLimit,
   ThreadBanners,
   type TranscriptNoticesProps,
 } from "@ai-leash/ui/thread";
@@ -58,10 +57,9 @@ interface ThreadComposerProps {
   // composer's toolbar renders it and `sending` readiness depends on it.
   session: ThreadControls;
   sending: boolean;
-  usage: { prompt: number; completion: number; contextLength?: number } | null;
+  usage: ContextUsage | undefined;
   rateLimit: {
     rateLimit: RateLimit | null;
-    autoResumeArmed: boolean;
     onArmAutoResume: () => void;
     onAlreadyReset: () => void;
     onDismiss: () => void;
@@ -371,7 +369,7 @@ export default function ThreadComposer({
     mention.syncCaret(value);
   }
 
-  const usedTokens = usage ? usage.prompt + usage.completion : null;
+  const usedTokens = usage ? usage.promptTokens + usage.completionTokens : null;
   const hasImages = attach.attachments.some((a) => a.kind === "image");
   const vision = useModelVision(
     backend.kind === "acp" ? "" : backend.id,
@@ -491,7 +489,6 @@ export default function ThreadComposer({
           running={<RunningBanner threadId={threadId} />}
           notices={notices}
           rateLimit={rateLimit.rateLimit}
-          autoResumeArmed={rateLimit.autoResumeArmed}
           onArmAutoResume={rateLimit.onArmAutoResume}
           onAlreadyReset={rateLimit.onAlreadyReset}
           onDismissRateLimit={rateLimit.onDismiss}

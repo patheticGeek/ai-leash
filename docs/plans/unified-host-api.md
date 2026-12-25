@@ -208,3 +208,24 @@ What turned out differently once in the code:
 - **`projects.icon` is its own method for now.** It folds into reading a file's bytes in `host-3`.
 
 Not before the merge: `cancel`, and a check that compares against the released schema.
+
+### host-1 as built
+
+**Thread events (Task 209).** What turned out differently once in the code:
+
+- **What clients are told is read from what was saved.** One place (`thread/live.rs`) turns a saved row into items, with the same function a snapshot and a page of older items use (`thread/transcript.rs`). So history and live can't differ, and there's no list of events to keep in step with the rows. Tests drive a native and an ACP turn and check that a follower ends up with what a new one reads.
+- **The client-made id is `clientId`**, not `messageId`, which is the row's number in an `ItemId`. It's saved with the message, so its entry keeps its key after a reload.
+- **A tool item has `subAgents`, a list**, as one call can start several. What's saved with a sub-agent is the item of the call that started it, not the agent's call id, which older threads and the native agent don't always have. An external agent calls `spawn_sub_agent` over the bridge, which isn't told of the call, so there the host links them when the call's result comes, which names them (`link_spawned`).
+- **A result says which item it answers**, which is saved too. Matching by order went wrong when calls ran at once.
+- **`ThreadInfo` gained `errors` and `isAutonomous`** (a turn nobody asked for, which the composer doesn't wait for). `errors` has all that went wrong and isn't over, each as `{ id, message, isNotice? }`. The id is another each time, so the same error twice is two, and a list loses none when a client is told of several at once. An error is over once a turn starts. A notice (a model that couldn't be set) stays for the turn that ran without it.
+- **`ThreadInfo` can be cut too** (`isCut`), as its system prompt and errors have no bound. For a phone the items take at most half a message, and the plans and the info each an eighth.
+- **`lastTurn` has an `id`,** as a turn can start and end within a second, and before a client hears of either.
+- **A page of older items can be older than the events before it.** The answer goes out after what was told, but may have been read before that. So a client keeps what it's told of the page's items while it waits, and puts that on top (`missed` in `threadState.ts`). If the thread is told in full in the meantime, it asks for the page again.
+- **The snapshot has `plans`**: the ones that still hold from before its items, as the to-do list and the Plan tab would otherwise miss a plan that's pages back.
+- **The host times turns.** The turn's time and report are on the message that opened it, which replaces the window's clock and `set_message_duration`.
+- **A flag that's off isn't sent, nor a count of none** (`isAuto` on the model that replied, `isAutoResuming` on a usage limit, `compactions`), so each may still go away.
+- **A file's `path` and `originalPath` go to every client**, as other full paths do.
+- **Old rows load through `serde(alias)`** on the shared types. A second set of stored structs would have been the same fields again.
+- **Demo scenes keep a script of their own** (version 2), which a small host in the demo player turns into real thread events. The scenes stay writable by hand, and the shared reducer plays them. The old and new transcripts were compared state by state for all ten scenes; a snapshot of each scene's end is kept as a test.
+- **Its migration is v27**, and so also needs the phone branches' v27 and v28 to move. A database a phone branch has already taken to v27 or later would skip it.
+- `replay.ts`, `keepsLateHistory`, `onMissed` and `onReplaced` exist on the phone branches only. They go when those are rebased.

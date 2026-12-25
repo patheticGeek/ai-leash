@@ -1,6 +1,8 @@
 {
   "projects": {
-    "params": [{}],
+    "params": [
+      {}
+    ],
     "states": [
       {
         "projects": [
@@ -28,6 +30,396 @@
             "threadCount": 13
           }
         ]
+      }
+    ]
+  },
+  "thread": {
+    "params": [
+      {
+        "threadId": "t-1"
+      }
+    ],
+    "states": [
+      {
+        "items": [
+          {
+            "id": {
+              "messageId": 41,
+              "part": 0
+            },
+            "at": 1766700000,
+            "type": "user",
+            "text": "Look at @src/cart.ts and @thread:1f0c2d3e",
+            "attachments": [
+              {
+                "id": "a-1",
+                "kind": "image",
+                "name": "cart.png",
+                "mime": "image/png",
+                "size": 182044,
+                "width": 1280,
+                "height": 720,
+                "isDownscaled": true,
+                "path": "/home/me/.local/share/ai-leash/attachments/a-1.png",
+                "originalPath": "/home/me/Pictures/cart.png"
+              },
+              {
+                "id": "a-2",
+                "kind": "text",
+                "name": "build.log",
+                "mime": "text/plain",
+                "size": 2400110,
+                "isTruncated": true
+              },
+              {
+                "id": "a-3",
+                "kind": "file",
+                "name": "cart.zip",
+                "mime": "application/zip",
+                "size": 90211
+              }
+            ],
+            "files": [
+              "src/cart.ts"
+            ],
+            "threads": [
+              "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+            ],
+            "fromThreadId": "t-project",
+            "clientId": "m-7",
+            "report": {
+              "costs": [
+                {
+                  "amount": 0.42,
+                  "unit": "USD"
+                }
+              ],
+              "permissionDenials": 1,
+              "model": {
+                "id": "claude-sonnet-5.5",
+                "name": "Claude Sonnet 5.5",
+                "provider": "Anthropic",
+                "agent": "Claude Code",
+                "effort": "high",
+                "pickedEffort": "high",
+                "isAuto": true
+              }
+            },
+            "turnSeconds": 84
+          },
+          {
+            "id": {
+              "messageId": 42,
+              "part": 0
+            },
+            "at": 1766700001,
+            "type": "thinking",
+            "text": "The cart is a module of its own."
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 0
+            },
+            "at": 1766700003,
+            "type": "reply",
+            "text": "I'll read it first.",
+            "attachments": [
+              {
+                "id": "a-4",
+                "kind": "image",
+                "name": "image.png",
+                "mime": "image/png",
+                "size": 4021
+              }
+            ]
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 1
+            },
+            "at": 1766700004,
+            "type": "tool",
+            "call": {
+              "callId": "call-1",
+              "name": "Read src/cart.ts",
+              "arguments": {
+                "path": "src/cart.ts"
+              },
+              "kind": "read",
+              "locations": [
+                "src/cart.ts"
+              ]
+            },
+            "result": "export const cart = [];"
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 2
+            },
+            "at": 1766700004,
+            "type": "tool",
+            "call": {
+              "name": "spawn_sub_agent",
+              "arguments": {
+                "description": "Find the callers"
+              }
+            },
+            "subAgents": [
+              {
+                "threadId": "s-1",
+                "description": "Find the callers"
+              }
+            ]
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 3
+            },
+            "at": 1766700005,
+            "type": "tool",
+            "call": {
+              "callId": "call-3",
+              "name": "shell",
+              "arguments": {
+                "command": "pnpm test"
+              },
+              "kind": "execute"
+            },
+            "output": "12 passed"
+          },
+          {
+            "id": {
+              "messageId": 44,
+              "part": 0
+            },
+            "at": 1766700006,
+            "type": "note",
+            "text": "The API is merged.",
+            "fromThreadId": "t-2",
+            "notice": "handed_back"
+          },
+          {
+            "id": {
+              "messageId": 45,
+              "part": 0
+            },
+            "at": 1766700007,
+            "type": "status",
+            "text": "Indexing the project"
+          },
+          {
+            "id": {
+              "messageId": 46,
+              "part": 0
+            },
+            "at": 1766700008,
+            "type": "plan",
+            "planId": "todo",
+            "plan": {
+              "kind": "items",
+              "items": [
+                {
+                  "text": "Read the cart",
+                  "status": "completed"
+                },
+                {
+                  "text": "Change it",
+                  "status": "in_progress"
+                },
+                {
+                  "text": "Test it",
+                  "status": "pending"
+                },
+                {
+                  "text": "Ship it",
+                  "status": "cancelled"
+                }
+              ]
+            }
+          },
+          {
+            "id": {
+              "messageId": 47,
+              "part": 0
+            },
+            "at": 1766700009,
+            "type": "plan",
+            "planId": "proposal",
+            "plan": {
+              "kind": "text",
+              "text": "# Plan\n\nChange the cart.",
+              "approval": "pending"
+            }
+          },
+          {
+            "id": {
+              "messageId": 48,
+              "part": 0
+            },
+            "at": 1766700010,
+            "type": "plan",
+            "planId": "proposal"
+          },
+          {
+            "id": {
+              "messageId": 49,
+              "part": 0
+            },
+            "at": 1766700011,
+            "type": "compaction",
+            "summary": "The user wants the cart changed."
+          },
+          {
+            "id": {
+              "messageId": 50,
+              "part": 0
+            },
+            "at": 1766700012,
+            "type": "agent_switch",
+            "from": {
+              "agent": "Claude Code",
+              "model": "Sonnet 5.5"
+            },
+            "to": {
+              "agent": "GitHub Copilot"
+            },
+            "handoff": "handed_off",
+            "note": "The cart is half done.",
+            "error": "It took too long"
+          },
+          {
+            "id": {
+              "messageId": 51,
+              "part": 0
+            },
+            "at": 1766700013,
+            "type": "turn_start",
+            "report": {
+              "compactions": 2
+            },
+            "turnSeconds": 5
+          },
+          {
+            "id": {
+              "messageId": 52,
+              "part": 0
+            },
+            "at": 1766700014,
+            "isCut": true,
+            "type": "reply",
+            "text": "A very long"
+          }
+        ],
+        "nextCursor": "41",
+        "plans": [
+          {
+            "id": {
+              "messageId": 12,
+              "part": 0
+            },
+            "at": 1766690000,
+            "type": "plan",
+            "planId": "notes",
+            "plan": {
+              "kind": "text",
+              "text": "Read this."
+            }
+          }
+        ],
+        "info": {
+          "runningSince": 1766700000,
+          "isAutonomous": true,
+          "lastTurn": {
+            "id": 1766699000120,
+            "outcome": "failed",
+            "endedAt": 1766699000
+          },
+          "usage": {
+            "promptTokens": 41200,
+            "completionTokens": 900,
+            "contextLength": 200000
+          },
+          "rateLimit": {
+            "message": "You've hit your limit",
+            "resetsAt": 1766703600,
+            "isAutoResuming": true
+          },
+          "sessionLost": {
+            "message": "No conversation found"
+          },
+          "isHistoryHidden": true,
+          "systemPrompt": "You are a coding agent.",
+          "isCut": true,
+          "errors": [
+            {
+              "id": 1766698990007,
+              "message": "Failed to set effort: Unknown effort",
+              "isNotice": true
+            },
+            {
+              "id": 1766699000121,
+              "message": "The agent exited"
+            }
+          ]
+        }
+      },
+      {
+        "items": [],
+        "info": {}
+      }
+    ],
+    "events": [
+      {
+        "type": "item",
+        "item": {
+          "id": {
+            "messageId": 43,
+            "part": 0
+          },
+          "at": 1766700003,
+          "type": "reply",
+          "text": "I'll read it first.",
+          "attachments": [
+            {
+              "id": "a-4",
+              "kind": "image",
+              "name": "image.png",
+              "mime": "image/png",
+              "size": 4021
+            }
+          ]
+        }
+      },
+      {
+        "type": "text",
+        "itemId": {
+          "messageId": 43,
+          "part": 0
+        },
+        "at": 19,
+        "text": " Then the tests."
+      },
+      {
+        "type": "output",
+        "itemId": {
+          "messageId": 43,
+          "part": 3
+        },
+        "output": "13 passed"
+      },
+      {
+        "type": "info",
+        "info": {
+          "lastTurn": {
+            "id": 1766700084310,
+            "outcome": "done",
+            "endedAt": 1766700084
+          }
+        }
       }
     ]
   }

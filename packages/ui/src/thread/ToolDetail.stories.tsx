@@ -9,10 +9,10 @@ const meta = {
   args: {
     plan: {
       kind: "items",
-      entries: [
-        { content: "Read the guard", status: "completed" },
-        { content: "Drop the second redirect", status: "in_progress" },
-        { content: "Add a test", status: "pending" },
+      items: [
+        { text: "Read the guard", status: "completed" },
+        { text: "Drop the second redirect", status: "in_progress" },
+        { text: "Add a test", status: "pending" },
       ],
     },
   },

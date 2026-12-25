@@ -1,12 +1,7 @@
 import type { StateCreator } from "zustand";
 import { getPreferences } from "../data/preferences";
 import { getProjects, openProject } from "../data/projects";
-import {
-  forgetPrefetchedThreadHistory,
-  needsHistoryPrefetch,
-  PRESS_REUSE_MS,
-  prefetchThreadHistory,
-} from "../data/threadHistory";
+import { loadThreadStream } from "../data/threadStreams";
 import {
   fetchThreads,
   getThreads,
@@ -238,11 +233,9 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     const checkoutPath = threadCheckoutPath(thread);
     const token = ++latestSwitchToken;
     set({ switchingTo: id });
-    // The three round trips run together. The transcript is loaded
-    // alongside the others rather than after the switch, so it's ready the
-    // moment `ThreadView` mounts — see `data/threadHistory.ts`. A
-    // failure just leaves its thread stream (`threadStreams.ts`) to load it
-    // itself, as it does for any other open.
+    // The three round trips run together. The thread is followed from here
+    // rather than from after the switch, so its transcript is there the
+    // moment `ThreadView` mounts (`loadThreadStream`).
     let projectId: string | null;
     try {
       [projectId] = await Promise.all([
@@ -253,9 +246,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
         // separate from the global `project_root` above, which only drives
         // the file tree / terminal's "focused" project. See `BranchBar`.
         api.setThreadRoot(id, projectRoot, checkoutPath),
-        needsHistoryPrefetch(id)
-          ? prefetchThreadHistory(id, PRESS_REUSE_MS).catch(() => {})
-          : null,
+        loadThreadStream(id),
       ]);
     } catch (e) {
       if (token === latestSwitchToken) set({ switchingTo: null });
@@ -264,10 +255,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     // A newer switch (another click, or `startNewThread`) started
     // while this one was awaiting the backend round trip — let it win
     // instead of overwriting whatever it already committed.
-    if (token !== latestSwitchToken) {
-      forgetPrefetchedThreadHistory(id);
-      return;
-    }
+    if (token !== latestSwitchToken) return;
 
     // Read fresh, not before the `await` above — otherwise this could be
     // stamping a panel-state snapshot for a `prevThreadId` that's already
@@ -638,8 +626,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   // Mirrors that on the frontend: drops the now-stale in-memory entries in
   // `backendByThread`/`permissionMode` and panel-/thread-tab state (both
   // in-memory and its disk-persisted entry) this id will never use again,
-  // its thread draft and draft review comments, and any sub-agent bookkeeping (cached list/
-  // `subAgentThreads`/their
+  // its thread draft and draft review comments, and any sub-agent bookkeeping (cached list,
   // `threadTabs`) via the same `clearSubAgentJobsForOwner` action `/clear`
   // already uses.
   forgetThread: (id) => {

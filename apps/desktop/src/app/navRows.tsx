@@ -15,11 +15,7 @@ import { useBoard, useBoardSummaries } from "../data/board";
 import { useProjectIcon } from "../data/projects";
 import { useRunningUnder } from "../data/runningUnder";
 import { useThreadAttention } from "../data/threadAttention";
-import {
-  needsHistoryPrefetch,
-  PRESS_REUSE_MS,
-  prefetchThreadHistory,
-} from "../data/threadHistory";
+import { loadThreadStream } from "../data/threadStreams";
 import { useThreadSummary, useThreads } from "../data/threads";
 import { useOwnerUsage } from "../data/usage";
 import { useGenerating } from "../lib/generatingQuery";
@@ -40,14 +36,6 @@ function useThreadActivity(threadId: string | undefined): ThreadActivity {
     runningUnder,
     attention,
   };
-}
-
-// Start reading the transcript on press, ahead of the click (see
-// `PRESS_REUSE_MS`).
-function prefetchOnPress(id: string) {
-  if (needsHistoryPrefetch(id)) {
-    prefetchThreadHistory(id, PRESS_REUSE_MS).catch(() => {});
-  }
 }
 
 export const LiveThreadRow = memo(function LiveThreadRow(
@@ -74,7 +62,7 @@ export const LiveThreadRow = memo(function LiveThreadRow(
         />
       }
       // Not the open thread's: it's already on screen.
-      onPress={isSelected ? undefined : prefetchOnPress}
+      onPress={isSelected ? undefined : loadThreadStream}
       dragProps={threadDragSource(thread.id)}
     />
   );

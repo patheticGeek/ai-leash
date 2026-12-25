@@ -1,4 +1,4 @@
-import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import { isToolError, type ToolEntry } from "@ai-leash/core/transcript";
 import { Bot } from "lucide-react";
 import { useContext } from "react";
 import MessageLine, { LineLink } from "./MessageLine";
@@ -9,11 +9,7 @@ import { argString } from "./toolArgs";
 // `MessageLine` on the right, outside any activity group or Worked-for
 // fold: "Sub-agent finished" (or "errored") and its task, linking to its
 // transcript; the result shows only once the line is opened.
-export default function SubAgentResult({
-  entry,
-}: {
-  entry: Extract<PanelEntry, { kind: "tool" }>;
-}) {
+export default function SubAgentResult({ entry }: { entry: ToolEntry }) {
   const { subAgents } = useContext(ThreadSurfaceContext);
   // `sub_session_id` in a result saved before the rename to threads.
   const subThreadId =
@@ -30,7 +26,7 @@ export default function SubAgentResult({
       label={failed ? "Sub-agent errored ·" : "Sub-agent finished ·"}
       sender={<SubAgentName id={subThreadId} description={description} />}
       content={entry.result ?? ""}
-      persistKey={`sub-agent-result:${entry.callId}`}
+      persistKey={`sub-agent-result:${entry.id}`}
     />
   );
 }

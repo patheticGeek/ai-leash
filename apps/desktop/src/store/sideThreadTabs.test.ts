@@ -25,11 +25,8 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
     },
   };
 });
-vi.mock("../data/threadHistory", () => ({
-  PRESS_REUSE_MS: 1000,
-  needsHistoryPrefetch: () => true,
-  forgetPrefetchedThreadHistory: vi.fn(),
-  prefetchThreadHistory: vi.fn(() => Promise.resolve()),
+vi.mock("../data/threadStreams", () => ({
+  loadThreadStream: () => Promise.resolve(),
 }));
 
 vi.mock("../data/projects", async (importOriginal) => ({

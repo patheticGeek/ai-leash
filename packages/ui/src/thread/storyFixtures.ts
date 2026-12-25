@@ -54,33 +54,39 @@ openPlanTab(threadId);
   own text then.
 `;
 
-const report: TurnReport = {
-  tokens: { input: 55_100, output: 840, cacheRead: 52_000 },
-  costs: [],
-  compactions: 0,
-};
+/** An entry before `named` gives it its id. */
+export type Unnamed = PanelEntry extends infer Entry
+  ? Entry extends PanelEntry
+    ? Omit<Entry, "id">
+    : never
+  : never;
+
+/** Entries with an id each, `<turn>.<place>`. */
+export function named(turn: string, entries: Unnamed[]): PanelEntry[] {
+  return entries.map((entry, i) => ({ ...entry, id: `${turn}.${i}` }));
+}
+
+const report: TurnReport = {};
 
 /** Two finished turns: tools and thinking, then the reply. */
-export const thread: PanelEntry[] = [
+export const thread: PanelEntry[] = named("thread", [
   {
     kind: "text",
     role: "user",
     content: "Why does the login page redirect twice? See @src/auth/login.ts",
     mentions: ["src/auth/login.ts"],
     time: NOW - 20 * MINUTE,
-    report,
+    turn: { seconds: 62, report },
   },
   { kind: "thinking", content: "The guard may run twice.", done: true },
   {
     kind: "tool",
-    callId: "c1",
     name: "read_file",
     args: { path: "src/auth/login.ts" },
     result: "export function login() {}",
   },
   {
     kind: "tool",
-    callId: "c2",
     name: "run_shell_command",
     args: { command: "pnpm test auth" },
     result: "12 passed",
@@ -91,17 +97,16 @@ export const thread: PanelEntry[] = [
     content:
       "The guard runs on both the **route** and the layout, so a signed-out visit redirects twice.\n\n```ts\nif (!session) redirect('/login');\n```\n\nRemoving it from the layout fixes it.",
     time: NOW - 19 * MINUTE,
-    durationSeconds: 62,
   },
   {
     kind: "text",
     role: "user",
     content: "Do that, and add a test.",
     time: NOW - 10 * MINUTE,
+    turn: { seconds: 48 },
   },
   {
     kind: "tool",
-    callId: "c3",
     name: "edit_file",
     args: { path: "src/layout.ts" },
     result: "- if (!session) redirect('/login');",
@@ -111,30 +116,30 @@ export const thread: PanelEntry[] = [
     role: "assistant",
     content: "Done: the layout no longer redirects, and a test covers it.",
     time: NOW - 9 * MINUTE,
-    durationSeconds: 48,
   },
-];
+]);
 
 /** A turn still running: a command with live output, no reply yet. */
 export const running: PanelEntry[] = [
   ...thread,
-  {
-    kind: "text",
-    role: "user",
-    content: "Now run the whole suite.",
-    time: NOW - 65_000,
-  },
-  {
-    kind: "tool",
-    callId: "c4",
-    name: "run_shell_command",
-    args: { command: "pnpm test" },
-    liveOutput: "42 passed so far",
-  },
+  ...named("running", [
+    {
+      kind: "text",
+      role: "user",
+      content: "Now run the whole suite.",
+      time: NOW - 65_000,
+    },
+    {
+      kind: "tool",
+      name: "run_shell_command",
+      args: { command: "pnpm test" },
+      liveOutput: "42 passed so far",
+    },
+  ]),
 ];
 
 /** What passes between this thread and others, and its sub-agents. */
-export const betweenThreads: PanelEntry[] = [
+export const betweenThreads: PanelEntry[] = named("between", [
   {
     kind: "text",
     role: "user",
@@ -151,14 +156,12 @@ export const betweenThreads: PanelEntry[] = [
   },
   {
     kind: "tool",
-    callId: "m1",
     name: "send_message",
     args: { to: "Task 12", message: "Are you touching the layout?" },
     result: "Sent",
   },
   {
     kind: "tool",
-    callId: "s1",
     name: "spawn_sub_agent",
     args: {
       jobs: [
@@ -172,14 +175,12 @@ export const betweenThreads: PanelEntry[] = [
   },
   {
     kind: "tool",
-    callId: "s2",
     name: "sub_agent_result",
     args: { sub_thread_id: SUB_AGENT, description: "Audit the auth flow" },
     result: "Three redirects, two of them duplicates.",
   },
   {
     kind: "tool",
-    callId: "s3",
     name: "message_sub_agent",
     args: {
       sub_agent: SUB_AGENT.slice(0, 8),
@@ -193,7 +194,7 @@ export const betweenThreads: PanelEntry[] = [
     content: `The audit found the duplicate. @thread:${TASK_THREAD.slice(0, 8)} is fixing the layout.`,
     time: NOW - 5 * MINUTE,
   },
-];
+]);
 
 export function attachment(overrides: Partial<Attachment>): Attachment {
   return {
@@ -202,13 +203,7 @@ export function attachment(overrides: Partial<Attachment>): Attachment {
     name: "notes.md",
     mime: "text/markdown",
     size: 2048,
-    originalPath: "/home/me/notes.md",
-    storedPath: "/data/attachments/notes.md",
-    storedSize: 2048,
-    width: null,
-    height: null,
-    downscaled: false,
-    truncated: false,
+    path: "/data/attachments/notes.md",
     ...overrides,
   };
 }
@@ -222,13 +217,8 @@ export const shellRequest: PermissionRequestPayload = {
   detail: "pnpm install && pnpm test",
 };
 
-const tool = (
-  callId: string,
-  command: string,
-  result?: string,
-): PanelEntry => ({
+const tool = (command: string, result?: string): Unnamed => ({
   kind: "tool",
-  callId,
   name: "run_shell_command",
   args: { command },
   result,
@@ -237,7 +227,7 @@ const said = (
   role: "user" | "assistant",
   content: string,
   minutesAgo: number,
-): PanelEntry => ({
+): Unnamed => ({
   kind: "text",
   role,
   content,
@@ -247,13 +237,13 @@ const said = (
 /** Every kind of line next to the others, for the gaps between them: turns
  * the user, another thread, a background result and the agent itself started,
  * then one that's running. */
-export const mixed: PanelEntry[] = [
+export const mixed: PanelEntry[] = named("mixed", [
   said("user", "Run the suite.", 40),
-  tool("x1", "pnpm test", "ok"),
+  tool("pnpm test", "ok"),
   said("assistant", "Started it in the background.", 39),
   { kind: "status", content: "Background task completed: pnpm test" },
   { kind: "turn_start", time: NOW - 38 * MINUTE },
-  tool("x2", "cat out.log", "ok"),
+  tool("cat out.log", "ok"),
   said("assistant", "All green.", 37),
   { kind: "turn_start", time: NOW - 36 * MINUTE },
   said("assistant", "Nothing else is running.", 36),
@@ -263,15 +253,14 @@ export const mixed: PanelEntry[] = [
   ...betweenThreads,
   {
     kind: "tool",
-    callId: "x3",
     name: "terminal_exited",
     args: { title: "Dev server" },
     result: "exit code 0",
   },
   said("assistant", "The server stopped.", 4),
   said("user", "And now?", 3),
-  tool("x4", "ls", "ok"),
-  tool("x5", "pwd", "ok"),
+  tool("ls", "ok"),
+  tool("pwd", "ok"),
   said("assistant", "Looking.", 2),
-  tool("x6", "pnpm lint"),
-];
+  tool("pnpm lint"),
+]);

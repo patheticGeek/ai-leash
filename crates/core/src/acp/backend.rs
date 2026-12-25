@@ -3,12 +3,12 @@
 //! connection to it in `AppState::acp_sessions` (see `process.rs`).
 
 use super::discovery::ConfigKind;
-use super::process::{ensure_acp_session, session_ready, AcpCommand};
+use super::process::{ensure_acp_session, session_ready, AcpCommand, PromptFor};
 use super::rate_limit;
 use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::backend::{Backend, BackgroundResult, BoxFuture, Capabilities, NativeBackend};
-use crate::db;
+use crate::db::{self, Beside};
 use crate::thread::{self, ChatMessage};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -99,6 +99,7 @@ impl Backend for AcpBackend {
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
+        client_id: Option<&'a str>,
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let sender = self.connect_with_picks(ctx, thread_id);
@@ -123,23 +124,15 @@ impl Backend for AcpBackend {
             // Before the prompt goes out, so a limit it hits again isn't
             // wiped by this.
             rate_limit::clear(ctx, thread_id);
-            sender
-                .send(AcpCommand::Prompt(
-                    prompt,
-                    mentions,
-                    thread_mentions,
-                    attachments.clone(),
-                    None,
-                ))
-                .map_err(|_| {
-                    "ACP agent process is no longer running; send another message to restart it."
-                        .to_string()
-                })?;
-            // Persist at command acceptance time so title lookup and
-            // transcript updates do not race the ACP worker's asynchronous
-            // prompt handling.
-            let state = &ctx.state;
-            thread::push_message(
+            let gone =
+                "ACP agent process is no longer running; send another message to restart it.";
+            if sender.is_closed() {
+                return Err(gone.into());
+            }
+            // Before the prompt goes out: the turn it starts is told of on
+            // this message (`live::turn_started`), and a title is made of it.
+            let sent = attachments.clone();
+            thread::push_message_with(
                 state,
                 thread_id,
                 ChatMessage {
@@ -150,7 +143,25 @@ impl Backend for AcpBackend {
                     // `acp::attachments`).
                     attachments,
                 },
+                Beside {
+                    client_id,
+                    ..Default::default()
+                },
             );
+            // Only the queue sends here.
+            let prompt = AcpCommand::Prompt(
+                prompt,
+                mentions,
+                thread_mentions,
+                sent,
+                None,
+                PromptFor::QueuedMessage,
+            );
+            if sender.send(prompt).is_err() {
+                // It ended just now. The message is in the thread already, so
+                // it isn't handed back.
+                thread::live::failed(state, thread_id, gone.into());
+            }
             Ok(())
         })
     }
@@ -166,14 +177,21 @@ impl Backend for AcpBackend {
             // A woken turn ends the pending limit (and its live banner).
             rate_limit::clear(ctx, thread_id);
             self.connect_with_picks(ctx, thread_id)
-                .send(AcpCommand::Prompt(prompt, vec![], vec![], vec![], None))
+                .send(AcpCommand::Prompt(
+                    prompt,
+                    vec![],
+                    vec![],
+                    vec![],
+                    None,
+                    PromptFor::Other,
+                ))
                 .map_err(|_| "ACP agent process is no longer running.".to_string())
         })
     }
 
     /// Registers a fresh connection under the sub-agent's own
-    /// `sub_thread_id` (its own `thread://{sub_thread_id}/...` stream for the
-    /// Sub-agents tab, and Stop works through `acp::cancel`), sends at most
+    /// `sub_thread_id` (which its tab follows as any thread, and Stop works
+    /// through `acp::cancel`), sends at most
     /// one model/effort `SetConfig` pair and the parent's mode, then exactly
     /// one prompt, and awaits
     /// its resolution via the `oneshot` threaded through
@@ -206,7 +224,7 @@ impl Backend for AcpBackend {
 
             // A continued sub-agent resumes its agent's saved session; if the
             // agent rejects that, the connection drops it and closes, as a
-            // thread's does (`acp_session_restore_failed`).
+            // thread's does (`live::session_lost`).
             let resuming =
                 db::get_acp_agent_session_id(&state.db, sub_thread_id, &self.launch_command)
                     .is_some();
@@ -234,6 +252,7 @@ impl Backend for AcpBackend {
                     vec![],
                     vec![],
                     Some(done_tx),
+                    PromptFor::Other,
                 ))
                 .map_err(|_| "ACP agent process is no longer running.".to_string())?;
             // Dropping this sender clone (the map's own clone goes with

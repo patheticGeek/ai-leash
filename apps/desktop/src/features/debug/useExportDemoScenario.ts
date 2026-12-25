@@ -1,6 +1,6 @@
 import {
   type DemoThreadMeta,
-  scenarioFromMessages,
+  scenarioFromThread,
   scrubScenario,
 } from "@ai-leash/core/demo";
 import type { ThreadSummary } from "@ai-leash/core/types";
@@ -10,6 +10,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback } from "react";
 import { useBackends } from "../../data/backends";
 import { usePreference } from "../../data/preferences";
+import { wholeThread } from "../../data/threadStreams";
 import { api } from "../../lib/tauriApi";
 
 export type ExportDemoScenario = (
@@ -31,7 +32,7 @@ function fileName(title: string): string {
 }
 
 // Debug mode's "Export as demo scenario" (`docs/features/debug-mode.md`): a
-// thread's saved messages as a `DemoScenario` (`scenarioFromMessages` in
+// whole thread as a `DemoScenario` (`scenarioFromThread` in
 // `@ai-leash/core/demo`, which documents how the times are made up),
 // written where the user picks with a native Save dialog. `scrub` makes
 // the home folder `/home/you` and the username `you`, and cuts paths
@@ -61,8 +62,8 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
           ...(backend ? { agent: backend.label } : {}),
           ...(thread.model ? { model: thread.model } : {}),
         };
-        const messages = await api.loadThreadHistory(thread.id);
-        let scenario = scenarioFromMessages(messages, meta);
+        const items = await wholeThread(thread.id);
+        let scenario = scenarioFromThread(items, meta);
         if (scrub) {
           scenario = scrubScenario(scenario, {
             home: await homeDir(),

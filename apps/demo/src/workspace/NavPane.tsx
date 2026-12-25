@@ -135,18 +135,17 @@ export function NavPane({ demo }: { demo: Demo }) {
     ...STARTED_THREADS.filter(isStarted),
     ...THREADS.filter(isListed),
   ].map((t) => {
-    const repliedAt = demo.shown.threads[t.id]?.state.turnEndedAt;
-    return repliedAt ? { ...t, lastReplyAt: repliedAt / 1000 } : t;
+    const turn = demo.shown.threads[t.id]?.state.info.lastTurn;
+    return turn ? { ...t, lastReplyAt: turn.endedAt } : t;
   });
-  const projectRepliedAt =
-    demo.shown.threads[PROJECT_THREAD]?.state.turnEndedAt;
   const live: Live = {
     activities: Object.fromEntries(
       Object.keys(demo.shown.threads).map((id) => [id, activityOf(demo, id)]),
     ),
     board: demo.shown.board,
     openThreadCount: threads.length,
-    projectRepliedAt: projectRepliedAt ? projectRepliedAt / 1000 : null,
+    projectRepliedAt:
+      demo.shown.threads[PROJECT_THREAD]?.state.info.lastTurn?.endedAt ?? null,
   };
   return (
     <LiveContext value={live}>

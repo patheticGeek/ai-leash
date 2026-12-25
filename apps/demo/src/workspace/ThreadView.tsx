@@ -3,6 +3,7 @@
 
 import type { DemoThreadState } from "@ai-leash/core/demo";
 import { insertQuote } from "@ai-leash/core/text";
+import { isTurnRunning } from "@ai-leash/core/transcript";
 import type { SubAgentJob } from "@ai-leash/core/workspace";
 import {
   CheckoutBar,
@@ -83,7 +84,9 @@ export function ThreadView({
 }) {
   const { scene, shown, visitor, change, say, skipTo, openThread } = demo;
   const { id, agent = NATIVE_AGENT } = thread.meta;
-  const { entries, plans, usage, rateLimit } = thread.state;
+  const { entries, plans, info } = thread.state;
+  const { usage, rateLimit } = info;
+  const running = isTurnRunning(thread.state);
   const isAcp = agent !== NATIVE_AGENT;
   const checkout = checkoutOf(id);
   const isNewThread =
@@ -137,7 +140,7 @@ export function ThreadView({
   const drag = shown.drag?.thread === id ? shown.drag : null;
   const picked = shown.picked?.thread === id ? shown.picked.message : null;
   // As in the app, the choices wait for the turn to end.
-  const onChoice = thread.running
+  const onChoice = running
     ? null
     : (message: string) => {
         const isScripted = scene.steps.some(
@@ -216,7 +219,7 @@ export function ThreadView({
               <ThreadTranscript
                 cacheKey={`${scene.id}:${id}`}
                 entries={entries}
-                sending={thread.running}
+                sending={running}
                 replyStartedAt={startedAt}
                 allowRetry={false}
                 isCompact={isCompact}
@@ -256,7 +259,7 @@ export function ThreadView({
           onChange={setDraft}
           onSend={() => say(NOTHING_SENT)}
           onStop={() => say(NOTHING_SENT)}
-          isRunning={thread.running}
+          isRunning={running}
           isFloating={!isNewThread}
           isCompact={isCompact}
           onHeightChange={onComposerHeight}
@@ -281,7 +284,7 @@ export function ThreadView({
           todo={plans.todo}
           usage={
             usage && {
-              usedTokens: usage.prompt + usage.completion,
+              usedTokens: usage.promptTokens + usage.completionTokens,
               contextLength: usage.contextLength ?? null,
             }
           }
@@ -311,8 +314,7 @@ export function ThreadView({
           prompt={prompt}
           banners={
             <ThreadBanners
-              rateLimit={visitor.isRateLimitHidden ? null : rateLimit}
-              autoResumeArmed={rateLimit?.armed ?? false}
+              rateLimit={visitor.isRateLimitHidden ? null : (rateLimit ?? null)}
               onArmAutoResume={() => skipTo(armsAutoResume, NOTHING_SENT)}
               onAlreadyReset={() =>
                 say("The app resumes this turn right away.")

@@ -28,7 +28,7 @@ mod generated;
 pub mod projects;
 pub mod prompts;
 pub mod remote;
-pub mod thread_events;
+pub mod transcript;
 #[cfg(test)]
 mod ts_check;
 pub mod usage;

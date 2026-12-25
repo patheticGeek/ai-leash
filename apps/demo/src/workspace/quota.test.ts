@@ -15,8 +15,8 @@ it("reaches the 5-hour limit when the scene does, with its reset", () => {
   expect(fiveHour("auto-resume", 9000).meter.status).toBe("warning");
   const { meter, shown } = fiveHour("auto-resume", 9200);
   expect(meter).toMatchObject({ usedPercent: 100, status: "exceeded" });
-  expect(Date.parse(meter.resetsAt ?? "")).toBe(
-    shown.threads.release.state.rateLimit?.resetAt,
+  expect(Date.parse(meter.resetsAt ?? "") / 1000).toBe(
+    shown.threads.release.state.info.rateLimit?.resetsAt,
   );
   expect(fiveHour("agent", 9200).meter.status).toBe("ok");
 });

@@ -18,12 +18,11 @@
 //!   agent's own (`replied_effort`), and whether the agent's Auto picked
 //!   it (`replied_auto`).
 //!
-//! The transcript shows the replied model under a turn when it isn't the
-//! model the thread has selected now (`TurnModel`, compared in the
-//! frontend), with the rest on hover.
+//! The transcript shows the replied model under a turn (`TurnModel`), with the
+//! rest on hover.
 
 use super::{now, Db};
-use crate::thread::usage::TurnModel;
+use ai_leash_protocol::transcript::TurnModel;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 
@@ -99,11 +98,17 @@ pub(super) fn open_turn(conn: &Connection, thread_id: &str, turn_id: i64) {
     );
 }
 
-/// Completes `thread_id`'s latest turn with what its end knows; fields
-/// left `None` keep what the row had. Returns the turn's id.
-pub fn finish_turn(db: &Db, thread_id: &str, models: &TurnModels) -> Option<i64> {
+/// Completes the turn `opener` opened in `thread_id`, or the latest, with what
+/// its end knows; fields left `None` keep what the row had. Returns the turn's
+/// id.
+pub fn finish_turn(
+    db: &Db,
+    thread_id: &str,
+    opener: Option<i64>,
+    models: &TurnModels,
+) -> Option<i64> {
     let conn = db.0.lock().unwrap();
-    let turn_id = latest_turn_id(&conn, thread_id)?;
+    let turn_id = opener.or_else(|| latest_turn_id(&conn, thread_id))?;
     let _ = conn.execute(
         "UPDATE thread_turns SET
              agent_label = coalesce(?2, agent_label),
@@ -180,36 +185,36 @@ pub fn last_turn(db: &Db, thread_id: &str, before: Option<i64>) -> Option<TurnRe
     .flatten()
 }
 
-/// What the transcript gets of a turn's model: the model that replied
-/// (when the agent said) with what the turn picked, for the frontend to
-/// show when it isn't the thread's current selection.
-pub fn turn_model(turn: &TurnRecord) -> Option<TurnModel> {
+/// What the transcript gets of a turn's model: the model that replied, when
+/// the agent said.
+fn turn_model(turn: &TurnRecord) -> Option<TurnModel> {
     let id = turn.replied_model.clone()?;
     Some(TurnModel {
         name: turn.replied_label.clone(),
         provider: turn.replied_provider.clone(),
         effort: turn.replied_effort.clone(),
-        auto: turn.replied_auto,
+        is_auto: turn.replied_auto,
         agent: turn.agent_label.clone(),
-        picked: turn.model_label.clone().or(turn.model.clone()),
-        picked_ids: [turn.model.clone(), turn.selected_model.clone()]
-            .into_iter()
-            .flatten()
-            .collect(),
         picked_effort: turn.effort.clone(),
         id,
     })
 }
 
-/// Each turn's model of `thread_id` that has one, by turn id.
-pub(super) fn turn_models(conn: &Connection, thread_id: &str) -> HashMap<i64, TurnModel> {
+/// Each turn's model of `thread_id` (or only `turn`'s) that has one, by turn
+/// id.
+pub(super) fn turn_models(
+    conn: &Connection,
+    thread_id: &str,
+    turn: Option<i64>,
+) -> HashMap<i64, TurnModel> {
     let Ok(mut stmt) = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM thread_turns
-         WHERE thread_id = ?1 AND replied_model IS NOT NULL"
+         WHERE thread_id = ?1 AND replied_model IS NOT NULL
+               AND (?2 IS NULL OR turn_id = ?2)"
     )) else {
         return HashMap::new();
     };
-    stmt.query_map(params![thread_id], record)
+    stmt.query_map(params![thread_id, turn], record)
         .map(|rows| {
             rows.filter_map(Result::ok)
                 .filter_map(|t| turn_model(&t).map(|m| (t.turn_id, m)))

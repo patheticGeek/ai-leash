@@ -44,10 +44,11 @@ use super::permissions::bridge_acp_permission_v2;
 use super::process::{
     apply_configs, begin_turn, cache_acp_config, end_turn, mcp_servers_debug, open_background_turn,
     prompt_blocks, publish_ready, retry_as_v1, set_prompt_cancel, AcpCommand, Commands, Connection,
-    FirstPromptContext, TurnEnd,
+    FirstPromptContext, PromptFor, TurnEnd,
 };
 use crate::app_context::AppContext;
 use crate::db;
+use crate::thread::live;
 use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v2::schema as v2;
@@ -532,10 +533,7 @@ pub(super) async fn drive(
                         // context.
                         let state = &ctx.state;
                         db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
-                        let _ = ctx.emit(
-                            &format!("thread://{thread_id}/acp_session_restore_failed"),
-                            format_acp_error(&e),
-                        );
+                        live::session_lost(state, &thread_id, Some(format_acp_error(&e)));
                         return Ok(Ended::Closed);
                     }
                 }
@@ -611,7 +609,7 @@ pub(super) async fn drive(
                 crate::thread::agent_switch::set_handoff(
                     &ctx,
                     &thread_id,
-                    crate::thread::events::Handoff::Seeded,
+                    ai_leash_protocol::transcript::Handoff::Seeded,
                     conn.history_end,
                 );
             }
@@ -690,7 +688,8 @@ pub(super) async fn drive(
                     signal = state_rx.recv() => match signal {
                         Some(StateSignal::Active) => {
                             push_turn_start(&ctx, &thread_id, &current_segment);
-                            begin_turn(&ctx, &thread_id, &current_segment, &mapper);
+                            let own = PromptFor::Other;
+                            begin_turn(&ctx, &thread_id, &current_segment, &mapper, own);
                             tally.lock().unwrap().begin_turn();
                             let cancel_notify = Arc::new(Notify::new());
                             set_prompt_cancel(&ctx, &thread_id, Some(cancel_notify.clone()));
@@ -727,7 +726,14 @@ pub(super) async fn drive(
                     },
                 };
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
-                    AcpCommand::Prompt(text, files, thread_mentions, attachments, done_tx) => {
+                    AcpCommand::Prompt(
+                        text,
+                        files,
+                        thread_mentions,
+                        attachments,
+                        done_tx,
+                        prompt_for,
+                    ) => {
                         // The first prompt after a switch to an agent that
                         // couldn't take the thread as history carries the
                         // previous agent's handoff note.
@@ -759,7 +765,7 @@ pub(super) async fn drive(
                                 &id,
                             );
                         }
-                        begin_turn(&ctx, &thread_id, &current_segment, &mapper);
+                        begin_turn(&ctx, &thread_id, &current_segment, &mapper, prompt_for);
                         tally.lock().unwrap().begin_turn();
                         // Only states from here on belong to this turn.
                         while state_rx.try_recv().is_ok() {}

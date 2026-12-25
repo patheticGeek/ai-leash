@@ -240,6 +240,9 @@ export function useThread(
     if (!config || sendBlockedReason || connected === null) return;
     const message = connected ? null : unreachableMessage(config);
     const last = reportedHealth.current;
+    // Being reachable is only news after it wasn't: the banner may be about
+    // something else.
+    if (message === null && !last?.message) return;
     if (last && last.message === message && last.setError === setError) return;
     reportedHealth.current = { message, setError };
     setError(message);

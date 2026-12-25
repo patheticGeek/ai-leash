@@ -21,6 +21,7 @@ mod pairing;
 mod server;
 
 pub use hub::{on_projects_changed, on_turn_finished, PhoneSink};
+pub(crate) use server::MAX_MESSAGE_BYTES;
 
 use crate::app_context::AppContext;
 use crate::db;

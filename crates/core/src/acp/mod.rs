@@ -14,6 +14,7 @@ mod permissions;
 mod process;
 pub mod quota;
 pub mod rate_limit;
+pub(crate) use rate_limit::pending_rate_limit;
 mod terminals;
 
 use crate::app_context::AppContext;

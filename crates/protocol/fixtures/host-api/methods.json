@@ -1,6 +1,8 @@
 {
   "projects.list": {
-    "params": [{}],
+    "params": [
+      {}
+    ],
     "results": [
       {
         "projects": [
@@ -20,11 +22,17 @@
           }
         ]
       },
-      { "projects": [] }
+      {
+        "projects": []
+      }
     ]
   },
   "projects.add": {
-    "params": [{ "rootPath": "/home/me/code/new" }],
+    "params": [
+      {
+        "rootPath": "/home/me/code/new"
+      }
+    ],
     "results": [
       {
         "project": {
@@ -39,23 +47,172 @@
     ]
   },
   "projects.open": {
-    "params": [{ "projectId": "p-shop" }],
-    "results": [{}]
+    "params": [
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "results": [
+      {}
+    ]
   },
   "projects.rename": {
-    "params": [{ "projectId": "p-shop", "name": "My shop" }],
-    "results": [{}]
+    "params": [
+      {
+        "projectId": "p-shop",
+        "name": "My shop"
+      }
+    ],
+    "results": [
+      {}
+    ]
   },
   "projects.reorder": {
-    "params": [{ "projectIds": ["p-new", "p-shop"] }],
-    "results": [{}]
+    "params": [
+      {
+        "projectIds": [
+          "p-new",
+          "p-shop"
+        ]
+      }
+    ],
+    "results": [
+      {}
+    ]
   },
   "projects.remove": {
-    "params": [{ "projectId": "p-new" }],
-    "results": [{}]
+    "params": [
+      {
+        "projectId": "p-new"
+      }
+    ],
+    "results": [
+      {}
+    ]
   },
   "projects.icon": {
-    "params": [{ "projectId": "p-shop" }],
-    "results": [{ "dataUrl": "data:image/svg+xml;base64,PHN2Zy8+" }, {}]
+    "params": [
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "results": [
+      {
+        "dataUrl": "data:image/svg+xml;base64,PHN2Zy8+"
+      },
+      {}
+    ]
+  },
+  "threads.page": {
+    "params": [
+      {
+        "threadId": "t-1",
+        "cursor": "40"
+      }
+    ],
+    "results": [
+      {
+        "items": [
+          {
+            "id": {
+              "messageId": 41,
+              "part": 0
+            },
+            "at": 1766700000,
+            "type": "user",
+            "text": "Look at @src/cart.ts and @thread:1f0c2d3e",
+            "attachments": [
+              {
+                "id": "a-1",
+                "kind": "image",
+                "name": "cart.png",
+                "mime": "image/png",
+                "size": 182044,
+                "width": 1280,
+                "height": 720,
+                "isDownscaled": true,
+                "path": "/home/me/.local/share/ai-leash/attachments/a-1.png",
+                "originalPath": "/home/me/Pictures/cart.png"
+              },
+              {
+                "id": "a-2",
+                "kind": "text",
+                "name": "build.log",
+                "mime": "text/plain",
+                "size": 2400110,
+                "isTruncated": true
+              },
+              {
+                "id": "a-3",
+                "kind": "file",
+                "name": "cart.zip",
+                "mime": "application/zip",
+                "size": 90211
+              }
+            ],
+            "files": [
+              "src/cart.ts"
+            ],
+            "threads": [
+              "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+            ],
+            "fromThreadId": "t-project",
+            "clientId": "m-7",
+            "report": {
+              "costs": [
+                {
+                  "amount": 0.42,
+                  "unit": "USD"
+                }
+              ],
+              "permissionDenials": 1,
+              "model": {
+                "id": "claude-sonnet-5.5",
+                "name": "Claude Sonnet 5.5",
+                "provider": "Anthropic",
+                "agent": "Claude Code",
+                "effort": "high",
+                "pickedEffort": "high",
+                "isAuto": true
+              }
+            },
+            "turnSeconds": 84
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 0
+            },
+            "at": 1766700003,
+            "type": "reply",
+            "text": "I'll read it first."
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 1
+            },
+            "at": 1766700004,
+            "type": "tool",
+            "call": {
+              "callId": "call-1",
+              "name": "Read src/cart.ts",
+              "arguments": {
+                "path": "src/cart.ts"
+              },
+              "kind": "read",
+              "locations": [
+                "src/cart.ts"
+              ]
+            },
+            "result": "export const cart = [];"
+          }
+        ],
+        "nextCursor": "41"
+      },
+      {
+        "items": []
+      }
+    ]
   }
 }

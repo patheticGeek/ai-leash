@@ -1,9 +1,7 @@
 //! Files attached to a message.
 
-use ai_leash_core::{
-    app_context::AppContext,
-    attachments::{self, Attachment},
-};
+use ai_leash_core::{app_context::AppContext, attachments};
+use ai_leash_protocol::transcript::Attachment;
 use tauri::{
     ipc::{InvokeBody, Request},
     AppHandle, State,

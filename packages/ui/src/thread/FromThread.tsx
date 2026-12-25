@@ -1,4 +1,4 @@
-import type { FollowNotice } from "@ai-leash/core/types";
+import type { TaskNotice } from "@ai-leash/core/types";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -42,15 +42,16 @@ export default function FromThread({ id }: { id: string }) {
 // thread, its text hidden until the line is opened. A note is context this
 // thread's agent reads on its next turn, without one being started for it.
 export function InterThreadMessage({
+  id,
   kind,
   from,
   content,
-  time,
 }: {
+  /** Its entry's. */
+  id: string;
   kind: "message" | "note";
-  from: string | null;
+  from?: string;
   content: string;
-  time: number;
 }) {
   const prefix = kind === "note" ? "Note from" : "Message from";
   return (
@@ -59,7 +60,7 @@ export function InterThreadMessage({
       label={from ? prefix : `${prefix} another thread`}
       sender={from ? <FromThread id={from} /> : undefined}
       content={content}
-      persistKey={`${kind}:${from}:${time}`}
+      persistKey={`${kind}:${id}`}
     />
   );
 }
@@ -73,7 +74,7 @@ const styles = stylex.create({
 
 // What each follow event's line says before the task's link, and its icon.
 const FOLLOW_EVENTS: Record<
-  FollowNotice,
+  Exclude<TaskNotice, "unknown">,
   { label: string; icon: typeof Play }
 > = {
   started: { label: "You started", icon: Play },
@@ -90,8 +91,8 @@ export function FollowEventRow({
   from,
   content,
 }: {
-  notice: FollowNotice;
-  from: string | null;
+  notice: keyof typeof FOLLOW_EVENTS;
+  from?: string;
   content: string;
 }) {
   const { label, icon } = FOLLOW_EVENTS[notice];

@@ -1,35 +1,8 @@
-//! What threads have used: a thread's context window, what the usage ledger
-//! adds up, an agent's account quota, and the usage limit a thread hit.
+//! What threads have used: what the usage ledger adds up, and an agent's
+//! account quota.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-
-/// `thread://{id}/usage` (and `get_context_usage`).
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct ContextUsage {
-    pub prompt_tokens: u64,
-    pub completion_tokens: u64,
-    /// The context window it's measured against, when the backend reports
-    /// one (ACP does; the native loop leaves it to the model list).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub context_length: Option<u64>,
-    /// The session's cumulative cost so far, when an ACP agent reports one
-    /// (`usage_update.cost`). An estimate from the agent, in its currency.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub cost: Option<UsageCost>,
-}
-
-/// ACP `usage_update.cost`: a cumulative amount in an ISO 4217 currency.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct UsageCost {
-    pub amount: f64,
-    pub currency: String,
-}
 
 /// Token counts by dimension, as ACP counts them: `input` includes the
 /// cached tokens and `output` the reasoning ones. A dimension nobody
@@ -70,65 +43,6 @@ impl TokenCounts {
 pub struct UsageAmount {
     pub amount: f64,
     pub unit: String,
-}
-
-/// `thread://{id}/turn_report`: what one ACP turn added up to, from what the
-/// agent reported. Only what was reported: `costs` lists the units that
-/// came in, `permissionDenials` is absent when nothing counted them.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct TurnReport {
-    pub tokens: TokenCounts,
-    pub costs: Vec<UsageAmount>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub permission_denials: Option<u64>,
-    pub compactions: u64,
-    /// The model that replied, with what the turn picked
-    /// (`db::thread_turns`): the transcript names it when it isn't the
-    /// thread's current selection.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub model: Option<TurnModel>,
-}
-
-/// The model that replied to a turn, as its agent reported it, and what
-/// the turn had picked.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct TurnModel {
-    /// Its id ("claude-sonnet-5.5").
-    pub id: String,
-    /// Its name, when the agent gives or lists one ("Claude Sonnet 5.5").
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub name: Option<String>,
-    /// Who served it ("GitHub Copilot", "Anthropic", …).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub provider: Option<String>,
-    /// The effort it ran at, after any choice of the agent's own.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub effort: Option<String>,
-    /// The agent's own Auto picked it.
-    pub auto: bool,
-    /// The agent the turn ran on, by its name then.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub agent: Option<String>,
-    /// The model the turn picked, by name when known ("Auto", "Opus").
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub picked: Option<String>,
-    /// The pick's ids: its value and the concrete model it stands for.
-    pub picked_ids: Vec<String>,
-    /// The effort the turn picked, if any (none: the agent's default).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub picked_effort: Option<String>,
 }
 
 /// Turns added up (`get_owner_usage`), each dimension and unit on its own.
@@ -282,16 +196,4 @@ pub struct QuotaMeterView {
     /// extension's `primary`, `acp::quota`): the nav panel's bars.
     #[serde(default)]
     pub primary: bool,
-}
-
-/// `thread://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
-/// usage limit, whichever agent it is. `message` is the agent's own words
-/// for it (they name the limit), `reset_at` epoch millis.
-#[derive(Serialize, Clone)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct RateLimitResume {
-    pub message: String,
-    pub reset_at: i64,
-    pub armed: bool,
 }

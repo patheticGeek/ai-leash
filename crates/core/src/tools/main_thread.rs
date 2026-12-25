@@ -437,16 +437,9 @@ mod tests {
 
     fn msg(role: &str, content: &str) -> PersistedMessage {
         PersistedMessage {
-            id: 0,
             role: role.into(),
             content: content.into(),
-            tool_calls: None,
-            created_at: 0,
-            duration_seconds: None,
-            from_thread_id: None,
-            attachments: vec![],
-            notice: None,
-            turn_report: None,
+            ..Default::default()
         }
     }
 

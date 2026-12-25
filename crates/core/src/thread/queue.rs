@@ -18,7 +18,10 @@
 //! **Once only.** `drain` takes the head off the table in one step under
 //! the DB lock, and `QueueGate` lets only one message per thread be
 //! on its way at a time: from being taken until its turn starts
-//! (`thread::set_generating`), any further trigger is a no-op.
+//! (`thread::turn_started`), any further trigger is a no-op. Only its own turn
+//! counts: an ACP agent can get to another one first (its own, or a background
+//! result's), during which the message still waits
+//! (`thread::turn_started_ahead`).
 //!
 //! **Stop holds it.** Stopping a turn (`cancel_prompt`) holds the queue at
 //! that turn's end instead of sending the next message; it stays queued for
@@ -66,7 +69,7 @@ impl QueueGate {
         Some(token)
     }
 
-    /// A user turn started on `thread_id`: whatever was on its way has
+    /// The turn of whatever was on its way to `thread_id` started: it has
     /// arrived, and a Stop before it is no longer the latest word.
     pub(crate) fn turn_started(&self, thread_id: &str) {
         self.in_flight.lock().unwrap().remove(thread_id);
@@ -89,7 +92,8 @@ impl QueueGate {
         self.held.lock().unwrap().insert(thread_id.to_string());
     }
 
-    fn release(&self, thread_id: &str) {
+    /// Lets the next turn end send again.
+    pub(super) fn release(&self, thread_id: &str) {
         self.held.lock().unwrap().remove(thread_id);
     }
 
@@ -169,13 +173,8 @@ async fn send(ctx: &AppContext, message: QueuedMessage, token: u64) {
             message.agent_mode.as_deref(),
         )?;
         registry::remember_model(ctx, &message.backend_id, &message.model);
-        // The open thread shows it now; the backend saves it.
-        let _ = ctx.emit(
-            &format!("thread://{thread_id}/user_message"),
-            json!({ "content": message.text, "attachments": attachments }),
-        );
         backend
-            .send(ctx, &thread_id, message.text.clone(), attachments)
+            .send(ctx, &thread_id, message.text.clone(), attachments, None)
             .await
     }
     .await;
@@ -186,7 +185,7 @@ async fn send(ctx: &AppContext, message: QueuedMessage, token: u64) {
         db::requeue_at_head(&state.db, &message, &error);
         emit_queue(ctx, &thread_id);
     } else {
-        let _ = ctx.emit(&format!("thread://{thread_id}/error"), error);
+        super::live::failed(state, &thread_id, error);
     }
 }
 
@@ -295,11 +294,11 @@ fn send_now_stops_turn(state: &AppState, thread_id: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::thread::tests::test_state;
 
-    fn queue(state: &AppState, thread: &str, text: &str) -> i64 {
+    pub(crate) fn queue(state: &AppState, thread: &str, text: &str) -> i64 {
         db::enqueue_message(
             &state.db,
             thread,
@@ -323,7 +322,7 @@ mod tests {
         }
     }
 
-    /// A user turn: started (what `set_generating` reports), then ended.
+    /// A user turn: started (what `turn_started` reports), then ended.
     fn run_turn(state: &AppState, thread: &str) {
         generating(state, thread, true);
         state.message_queue.turn_started(thread);

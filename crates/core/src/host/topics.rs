@@ -34,6 +34,11 @@ pub trait Follow: Topic {
     fn join(_waiting: &mut Self::Event, next: Self::Event) -> Join<Self::Event> {
         Join::After(next)
     }
+
+    /// `event` as that caller gets it. `None`: it's nothing to them.
+    fn told_to(_caller: &Caller, event: Self::Event) -> Option<Self::Event> {
+        Some(event)
+    }
 }
 
 /// A `Feed` of some topic's.
@@ -76,6 +81,14 @@ impl Topics {
     pub fn tell<T: Follow>(&self, stream: &str, event: T::Event) {
         for follower in self.followers::<T>(stream) {
             follower.push(event.clone());
+        }
+    }
+
+    /// What the followers of that stream have isn't so any more: they get its
+    /// state anew.
+    pub fn start_over<T: Follow>(&self, stream: &str) {
+        for follower in self.followers::<T>(stream) {
+            follower.start_over();
         }
     }
 }

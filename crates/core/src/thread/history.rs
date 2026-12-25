@@ -21,46 +21,6 @@ pub(crate) fn emit_thread_changed(ctx: &AppContext, thread_id: &str, reason: &st
     crate::projects::changed(ctx);
 }
 
-/// Always reads `thread_id`'s full transcript straight from disk — real
-/// timestamps, and includes ACP "thinking" rows — so the frontend can render
-/// it (also used as-is to (re)load a finished sub-agent's full transcript,
-/// since its id round-trips through disk exactly like any other thread's).
-/// Separately, hydrates `thread_id`'s in-memory history the first time it's
-/// asked for in this run (e.g. reopening a project after an app restart —
-/// see `panelStateByThread`/`CenterPanel.tsx` on the frontend for how
-/// `thread_id` ends up equal to the project's path) — once a thread has
-/// any in-memory history this is left as-is rather than reset, since a live
-/// thread's in-memory copy can already be ahead of whatever was just read
-/// (a turn that's still streaming keeps its own row current on disk, but
-/// hasn't pushed itself into `thread_messages` yet — see `TurnSegment`).
-pub async fn load_thread_history(
-    ctx: &AppContext,
-    thread_id: String,
-) -> Result<Vec<PersistedMessage>, String> {
-    let ctx = ctx.clone();
-    blocking(move || Ok(load_to_show(&ctx.state, &thread_id))).await
-}
-
-/// `thread_id`'s transcript to show. A sub-agent's isn't hydrated: its run
-/// does that itself (`sub_agents::run_sub_agent`) and drops the copy when it
-/// ends, and its open tab reads this again and again meanwhile. A read from
-/// just before the end, hydrated just after, would leave a copy without its
-/// last messages for the next run to go on from.
-fn load_to_show(state: &AppState, thread_id: &str) -> Vec<PersistedMessage> {
-    if db::is_sub_agent(&state.db, thread_id) {
-        return db::load_messages(&state.db, thread_id);
-    }
-    load_and_hydrate(state, thread_id)
-}
-
-/// `thread_id`'s transcript from disk, hydrating its in-memory history on
-/// the way.
-pub(crate) fn load_and_hydrate(state: &AppState, thread_id: &str) -> Vec<PersistedMessage> {
-    let messages = db::load_messages(&state.db, thread_id);
-    hydrate_in_memory(state, thread_id, &messages);
-    messages
-}
-
 /// Gives `thread_id` its in-memory history (`AppState::thread_messages`, what
 /// a native turn sends) from `messages` the first time it's needed in this
 /// run — a no-op once it has one, since a live thread's copy can already be
@@ -231,8 +191,8 @@ pub(crate) fn compaction_context(summary: &str) -> ChatMessage {
     }
 }
 
-/// `hydrate_in_memory` from disk — for code about to add to a thread
-/// nobody has opened in this run.
+/// `hydrate_in_memory` from disk: for code about to add to a thread, or to
+/// send it to a model.
 pub(crate) fn ensure_in_memory(state: &AppState, thread_id: &str) {
     if state
         .thread_messages
@@ -244,22 +204,6 @@ pub(crate) fn ensure_in_memory(state: &AppState, thread_id: &str) {
     }
     let messages = db::load_messages(&state.db, thread_id);
     hydrate_in_memory(state, thread_id, &messages);
-}
-
-/// Stamps how long a turn took onto the thread's most recent assistant
-/// message — see `db::set_message_duration` for why this can't just happen
-/// as part of persisting the message itself.
-pub async fn set_message_duration(
-    ctx: &AppContext,
-    thread_id: String,
-    seconds: i64,
-) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        db::set_message_duration(ctx.db(), &thread_id, seconds);
-        Ok(())
-    })
-    .await
 }
 
 pub async fn get_thread_title(
@@ -467,6 +411,9 @@ async fn delete(ctx: &AppContext, thread_id: &str) {
         super::usage::forget(ctx, id);
     }
     db::delete_thread(&state.db, thread_id);
+    for id in &ids {
+        super::live::forget(state, id);
+    }
     emit_thread_changed(ctx, thread_id, "deleted");
 }
 
@@ -616,41 +563,10 @@ mod tests {
 
     fn row(role: &str, content: &str) -> PersistedMessage {
         PersistedMessage {
-            id: 0,
             role: role.into(),
             content: content.into(),
-            tool_calls: None,
-            created_at: 0,
-            duration_seconds: None,
-            from_thread_id: None,
-            attachments: Vec::new(),
-            notice: None,
-            turn_report: None,
+            ..Default::default()
         }
-    }
-
-    #[test]
-    fn showing_a_sub_agent_leaves_its_history_to_its_runs() {
-        let t = crate::app_context::tests::test_context();
-        let state = &t.ctx.state;
-        db::record_sub_agent_started(&state.db, "sub", "owner", "do it", "", None);
-        for id in ["owner", "sub"] {
-            db::save_message(
-                &state.db,
-                id,
-                "/proj",
-                &ChatMessage {
-                    role: "user".into(),
-                    content: "go".into(),
-                    tool_calls: None,
-                    attachments: Vec::new(),
-                },
-            );
-            assert_eq!(load_to_show(state, id).len(), 1, "{id}");
-        }
-        let in_memory = state.thread_messages.lock().unwrap();
-        assert!(in_memory.contains_key("owner"));
-        assert!(!in_memory.contains_key("sub"));
     }
 
     #[test]

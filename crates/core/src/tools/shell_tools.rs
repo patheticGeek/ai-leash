@@ -75,45 +75,16 @@ pub(crate) async fn run_user_command(
     .await
     .unwrap_or_else(|e| format!("Error: {e}"));
 
-    let call_id = Uuid::new_v4().to_string();
-    let arguments = json!({ "command": command });
-
-    thread::push_message(
-        state,
-        thread_id,
-        thread::ChatMessage {
-            role: "assistant".into(),
-            content: String::new(),
-            tool_calls: Some(vec![ToolCall {
-                id: Some(call_id.clone()),
-                function: ToolCallFunction {
-                    name: "shell".into(),
-                    arguments: arguments.clone(),
-                },
-                ..Default::default()
-            }]),
-            attachments: Vec::new(),
+    let call = ToolCall {
+        id: Some(Uuid::new_v4().to_string()),
+        function: ToolCallFunction {
+            name: "shell".into(),
+            arguments: json!({ "command": command }),
         },
-    );
-    let _ = ctx.emit(
-        &format!("thread://{thread_id}/tool_call"),
-        crate::thread::events::ToolCallEvent::native(&call_id, "shell", arguments),
-    );
-
-    thread::push_message(
-        state,
-        thread_id,
-        thread::ChatMessage {
-            role: "tool".into(),
-            content: result.clone(),
-            tool_calls: None,
-            attachments: Vec::new(),
-        },
-    );
-    let _ = ctx.emit(
-        &format!("thread://{thread_id}/tool_result"),
-        crate::thread::events::ToolResultEvent::new(&call_id, result.clone()),
-    );
+        ..Default::default()
+    };
+    let call = thread::push_call(state, thread_id, call);
+    thread::push_result(state, thread_id, call, result.clone());
     // No turn ran, so no turn end sends what was queued behind it.
     thread::queue::drain(ctx, thread_id);
 

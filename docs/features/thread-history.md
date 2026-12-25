@@ -59,10 +59,13 @@ independently.
 
 Its row is highlighted the moment you click, ahead of the switch itself
 (`switchingTo` in `threadSlice.ts`). The switch's three backend calls
-(open the project, restore the thread's checkout, read its transcript) run
-together, and the transcript read starts when the row is pressed, so it's
-usually done by the time the click lands (`PRESS_REUSE_MS` in
-`data/threadHistory.ts`).
+(open the project, restore the thread's checkout, follow the thread) run
+together, and following starts when the row is pressed, so the transcript is
+usually there by the time the click lands (`loadThreadStream` in
+`data/threadStreams.ts`).
+
+A long thread opens on its newest messages. The ones before them load a page at
+a time as you scroll up, and what you're reading stays where it is.
 
 The tabs you had open in a thread, in the side panel and for its
 sub-agents, are remembered with it. They come back when you reopen the

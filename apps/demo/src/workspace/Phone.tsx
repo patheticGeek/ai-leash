@@ -3,6 +3,7 @@
 // shows it over any other app.
 
 import type { AnswerablePrompt, RemoteThread } from "@ai-leash/core/remote";
+import { isTurnRunning } from "@ai-leash/core/transcript";
 import { DemoPhone, type PhoneVideo } from "@ai-leash/ui/demo";
 import { TakeoverScreen } from "@ai-leash/ui/mobile";
 import { Armchair, Bird, Cat, Pizza, Soup, Turtle } from "lucide-react";
@@ -33,7 +34,8 @@ const VIDEOS: readonly PhoneVideo[] = [
 export function Phone({ demo, isNarrow }: { demo: Demo; isNarrow: boolean }) {
   const { shown, scene, visitor, change } = demo;
   if (!shown.phone) return null;
-  const { meta, state, running } = shown.threads[scene.thread.id];
+  const { meta, state } = shown.threads[scene.thread.id];
+  const running = isTurnRunning(state);
   const thread: RemoteThread = {
     id: meta.id,
     title: meta.title,
@@ -73,7 +75,7 @@ export function Phone({ demo, isNarrow }: { demo: Demo; isNarrow: boolean }) {
         )
       }
       notice={
-        !running && state.turnEndedAt
+        !running && state.info.lastTurn
           ? { from: HOST_NAME, title: meta.title, text: "Finished" }
           : null
       }

@@ -99,7 +99,7 @@ export interface TabKindDef {
    * for kinds whose live state survives that — a terminal's shell and xterm
    * live in `lib/terminalSessions.ts`, an Action's output is replayed from
    * the run (`attachRunOutput`), the file tree is all query cache, and a
-   * thread's stream lives in `thread/threadStreams.ts`, held open by `keepAlive`
+   * thread's stream lives in `data/threadStreams.ts`, held open by `keepAlive`
    * while the tab is hidden. */
   pauseWhenHidden?: true;
   /** Rendered beside a paused tab's content, outside its `<Activity>`, so it
@@ -144,10 +144,9 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
         ? createElement(SubAgentThreadTab, { subThreadId: tab.subThreadId })
         : null,
     mountMode: "keep-mounted-per-tab",
-    // Its thread is the store's (`subAgentThreads`), fed by its parent's
-    // stream (or from disk, once that has closed), so it needs no keeper of
-    // its own.
     pauseWhenHidden: true,
+    keepAlive: (tab) =>
+      createElement(ThreadStreamKeeper, { threadId: tab.subThreadId }),
     openableFromPicker: false,
     icon: Bot,
   },

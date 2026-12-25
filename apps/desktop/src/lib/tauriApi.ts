@@ -11,7 +11,6 @@ import type {
   BrowserBounds,
   BrowserHistoryAction,
   BrowserState,
-  ContextUsagePayload,
   DetectedAgentCli,
   DirEntryInfo,
   ElicitationAnswer,
@@ -30,13 +29,11 @@ import type {
   NewTask,
   OwnerUsage,
   PermissionLevel,
-  PersistedMessage,
   Preferences,
   PreferencesSnapshot,
   PtySpawned,
   QueuedMessage,
   QuotaSnapshot,
-  RateLimitResume,
   RemoteStatus,
   RunningUnder,
   RunSnapshot,
@@ -234,10 +231,6 @@ export const api = {
     invoke<boolean | null>("model_supports_vision", { backendId, model }),
   checkBackendConnection: (backendId: string) =>
     invoke<boolean>("check_backend_connection", { backendId }),
-  loadThreadHistory: (threadId: string) =>
-    invoke<PersistedMessage[]>("load_thread_history", { threadId }),
-  setMessageDuration: (threadId: string, seconds: number) =>
-    invoke<void>("set_message_duration", { threadId, seconds }),
   getThreadTitle: (threadId: string) =>
     invoke<string | null>("get_thread_title", { threadId }),
   setThreadTitle: (threadId: string, title: string | null) =>
@@ -294,10 +287,6 @@ export const api = {
   deleteEpic: (epicId: string) => invoke<void>("delete_epic", { epicId }),
   setParallelMainCheckoutTasks: (projectRoot: string, allowed: boolean) =>
     invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
-  // The thread's latest context usage, kept in memory by Rust for the
-  // app's lifetime (`thread::usage`); null until a turn has reported one.
-  getContextUsage: (threadId: string) =>
-    invoke<ContextUsagePayload | null>("get_context_usage", { threadId }),
   // Every turn total recorded in [from, to) (Unix seconds), deleted and
   // cleared threads' too (`db::usage_report`), for Settings > Usage.
   getUsageReport: (from: number, to: number) =>
@@ -311,7 +300,7 @@ export const api = {
   clearThread: (threadId: string) => invoke<void>("clear_thread", { threadId }),
   // Every thread operation names the backend by id; Rust resolves it.
   compactThread: (threadId: string, backendId: string, model: string) =>
-    invoke<string>("compact_thread", { threadId, backendId, model }),
+    invoke<void>("compact_thread", { threadId, backendId, model }),
   sendPrompt: (
     threadId: string,
     backendId: string,
@@ -321,6 +310,8 @@ export const api = {
     message: string,
     // Staged attachments' ids (`stageAttachment*`).
     attachments: string[],
+    // Comes back with the message (`ThreadItem.clientId`).
+    clientId: string,
   ) =>
     invoke<void>("send_prompt", {
       threadId,
@@ -330,6 +321,7 @@ export const api = {
       agentMode,
       message,
       attachments,
+      clientId,
     }),
   // The message queue (#122), owned by the backend — see `thread/queue.rs`.
   // Changes arrive on `thread://queue` (`data/queuedMessages.ts`).
@@ -410,8 +402,6 @@ export const api = {
   // `useDebugEventCapture`) — off, it doesn't build the inspector's JSON.
   setAcpDebugCapture: (enabled: boolean) =>
     invoke<void>("set_acp_debug_capture", { enabled }),
-  getRateLimitResume: (threadId: string) =>
-    invoke<RateLimitResume | null>("get_rate_limit_resume", { threadId }),
   armRateLimitResume: (threadId: string) =>
     invoke<void>("arm_rate_limit_resume", { threadId }),
   // The limit reset before its time: resumes the turn now.

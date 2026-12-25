@@ -8,8 +8,9 @@ use super::{now, Db};
 use crate::attachments::Attachment;
 use crate::thread::ChatMessage;
 use crate::tools::ToolCall;
-use rusqlite::params;
-use serde::Serialize;
+use ai_leash_protocol::transcript::{ItemId, TurnReport};
+use rusqlite::{params, Connection, Row};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 pub(super) fn title_from_message(content: &str) -> Option<String> {
@@ -32,8 +33,7 @@ pub(super) fn title_from_message(content: &str) -> Option<String> {
 /// A message as read back from disk, with its real send time attached (as
 /// opposed to `ChatMessage`, which is only ever used for the live in-memory
 /// history sent to Ollama and has no timestamp of its own).
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default)]
 pub struct PersistedMessage {
     /// The row id: stable, unique across threads, and increasing in
     /// send order within one, so it is the message's identity for
@@ -43,6 +43,8 @@ pub struct PersistedMessage {
     pub content: String,
     pub tool_calls: Option<Vec<ToolCall>>,
     pub created_at: i64,
+    /// How long the turn took that this message opened. Rows from before v27
+    /// have it on the turn's last reply instead.
     pub duration_seconds: Option<i64>,
     /// The thread that sent this, when it came from another agent's
     /// thread rather than the user — see `board::messaging`.
@@ -58,45 +60,52 @@ pub struct PersistedMessage {
     /// On a message that opened a turn (the user's, or a `turn_start`): what
     /// that turn added up to, when the agent reported it
     /// (`db::usage_ledger`).
-    pub turn_report: Option<crate::thread::usage::TurnReport>,
+    pub turn_report: Option<TurnReport>,
+    /// See `Beside`.
+    pub client_id: Option<String>,
+    pub answers: Option<ItemId>,
 }
 
-/// Appends one message to `thread_id`'s history on disk. No-op for
-/// `system` messages, which are rebuilt from AGENTS.md/memory every turn
-/// rather than being real thread content (see `refresh_system_prompt`,
+/// What's saved with a message that a model doesn't get.
+#[derive(Clone, Copy, Default)]
+pub struct Beside<'a> {
+    /// The thread that sent it (`PersistedMessage::from_thread_id`).
+    pub from_thread_id: Option<&'a str>,
+    /// What the client that sent it calls it, having shown it already.
+    pub client_id: Option<&'a str>,
+    /// For a `tool` message: the call it's the result of. Rows from before
+    /// v27 are in the order of the calls instead.
+    pub answers: Option<ItemId>,
+}
+
+/// Appends one message to `thread_id`'s history on disk, and returns its id.
+/// `None` for `system` messages, which are rebuilt from AGENTS.md/memory every
+/// turn rather than being real thread content (see `refresh_system_prompt`,
 /// which never routes through here in the first place — this check just
-/// guards direct callers).
-pub fn save_message(db: &Db, thread_id: &str, project_root: &str, message: &ChatMessage) {
-    save_message_from(db, thread_id, project_root, message, None);
-}
-
-/// `save_message`, recording which thread it came from.
-pub fn save_message_from(
+/// guards direct callers), and in a thread that was deleted.
+pub fn save_message(
     db: &Db,
     thread_id: &str,
     project_root: &str,
     message: &ChatMessage,
-    from_thread_id: Option<&str>,
-) {
-    save_message_with_notice(db, thread_id, project_root, message, from_thread_id, None);
+) -> Option<i64> {
+    save_message_with(db, thread_id, project_root, message, Beside::default())
 }
 
-/// `save_message_from`, tagged with a notice (see `PersistedMessage::notice`).
-fn save_message_with_notice(
+pub fn save_message_with(
     db: &Db,
     thread_id: &str,
     project_root: &str,
     message: &ChatMessage,
-    from_thread_id: Option<&str>,
-    notice: Option<&str>,
-) {
+    beside: Beside,
+) -> Option<i64> {
     if message.role == "system" {
-        return;
+        return None;
     }
     let conn = db.0.lock().unwrap();
     let ts = now();
     if !upsert_thread(&conn, thread_id, project_root, ts) {
-        return;
+        return None;
     }
     let tool_calls_json = message
         .tool_calls
@@ -104,14 +113,29 @@ fn save_message_with_notice(
         .map(|c| serde_json::to_string(c).unwrap_or_default());
     let attachments_json = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(&message.attachments).unwrap_or_default());
-    let _ = conn.execute(
-        "INSERT INTO messages (thread_id, role, content, tool_calls, created_at, from_thread_id, attachments, notice) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![thread_id, message.role, message.content, tool_calls_json, ts, from_thread_id, attachments_json, notice],
-    );
-    if matches!(message.role.as_str(), "user" | "turn_start") {
-        super::thread_turns::open_turn(&conn, thread_id, conn.last_insert_rowid());
+    conn.execute(
+        "INSERT INTO messages (thread_id, role, content, tool_calls, created_at, from_thread_id,
+             attachments, client_id, answers_message_id, answers_part)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            thread_id,
+            message.role,
+            message.content,
+            tool_calls_json,
+            ts,
+            beside.from_thread_id,
+            attachments_json,
+            beside.client_id,
+            beside.answers.map(|call| call.message_id),
+            beside.answers.map(|call| call.part),
+        ],
+    )
+    .ok()?;
+    let id = conn.last_insert_rowid();
+    if opens_turn(&message.role) {
+        super::thread_turns::open_turn(&conn, thread_id, id);
     }
-    if message.role == "user" && from_thread_id.is_none() {
+    if message.role == "user" && beside.from_thread_id.is_none() {
         // A message that's only attachments is titled by its first one.
         let title = title_from_message(&message.content)
             .or_else(|| message.attachments.first().map(|a| a.name.clone()));
@@ -122,6 +146,12 @@ fn save_message_with_notice(
             );
         }
     }
+    Some(id)
+}
+
+/// Whether a message of this role is the first of a turn.
+pub fn opens_turn(role: &str) -> bool {
+    matches!(role, "user" | "turn_start")
 }
 
 /// Inserts a new message starting from empty content and returns its row id,
@@ -130,19 +160,24 @@ fn save_message_with_notice(
 /// turn finishes — an app crash mid-stream then loses at most whatever
 /// arrived since the last flush, not the entire reply. Mirrors
 /// `save_message`'s thread upsert so the row shows up under the same
-/// `threads` bookkeeping.
-pub fn start_streaming_message(db: &Db, thread_id: &str, project_root: &str, role: &str) -> i64 {
+/// `threads` bookkeeping, and is `None` in a thread that was deleted.
+pub fn start_streaming_message(
+    db: &Db,
+    thread_id: &str,
+    project_root: &str,
+    role: &str,
+) -> Option<i64> {
     let conn = db.0.lock().unwrap();
     let ts = now();
     if !upsert_thread(&conn, thread_id, project_root, ts) {
-        // No row has this id, so what streams into it goes nowhere.
-        return 0;
+        return None;
     }
-    let _ = conn.execute(
+    conn.execute(
         "INSERT INTO messages (thread_id, role, content, tool_calls, created_at) VALUES (?1, ?2, '', NULL, ?3)",
         params![thread_id, role, ts],
-    );
-    conn.last_insert_rowid()
+    )
+    .ok()?;
+    Some(conn.last_insert_rowid())
 }
 
 /// Overwrites a streaming message's content in place — see
@@ -262,51 +297,74 @@ pub fn finish_streaming_message(
     db.1.lock().unwrap().remove(&message_id);
 }
 
+/// The latest message of `thread_id` with the call `call_id`: the message's id
+/// and calls, and which of them it is.
+fn message_with_call(
+    conn: &Connection,
+    thread_id: &str,
+    call_id: &str,
+) -> Option<(i64, Vec<ToolCall>, usize)> {
+    let (id, calls): (i64, String) = conn
+        .query_row(
+            "SELECT id, tool_calls FROM messages WHERE thread_id = ?1 AND tool_calls LIKE ?2
+             ORDER BY id DESC LIMIT 1",
+            params![thread_id, format!("%\"id\":\"{call_id}\"%")],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .ok()?;
+    let calls: Vec<ToolCall> = serde_json::from_str(&calls).ok()?;
+    let nth = calls
+        .iter()
+        .position(|call| call.id.as_deref() == Some(call_id))?;
+    Some((id, calls, nth))
+}
+
+/// The item that a message's `nth` tool call is.
+pub fn call_item(message_id: i64, nth: usize) -> ItemId {
+    ItemId {
+        message_id,
+        // 0 is the message's text.
+        part: nth as u32 + 1,
+    }
+}
+
+/// The item of the call `call_id`, the latest if the agent used that id
+/// before.
+pub fn find_call(db: &Db, thread_id: &str, call_id: &str) -> Option<ItemId> {
+    let (id, _, nth) = message_with_call(&db.reader(), thread_id, call_id)?;
+    Some(call_item(id, nth))
+}
+
 /// Patches a persisted tool call in place with what a later ACP
-/// `tool_call_update` said about it (`thread::events::ToolCallUpdateEvent`:
-/// a proper title, its input, kind or locations). `persist_tool_call` (in
-/// `acp/events.rs`) writes whatever the call opened with; without this a
-/// reload would rebuild the entry from that.
+/// `tool_call_update` said about it (a proper title, its input, kind or
+/// locations), and returns its item. `None`: there's no such call.
 pub fn update_tool_call(
     db: &Db,
     thread_id: &str,
     update: &crate::thread::events::ToolCallUpdateEvent,
-) {
-    let call_id = update.id.as_str();
+) -> Option<ItemId> {
     let conn = db.0.lock().unwrap();
-    let like_pattern = format!("%\"id\":\"{call_id}\"%");
-    let row: Option<(i64, String)> = conn
-        .prepare("SELECT id, tool_calls FROM messages WHERE thread_id = ?1 AND tool_calls LIKE ?2 ORDER BY id DESC LIMIT 1")
-        .and_then(|mut stmt| stmt.query_row(params![thread_id, like_pattern], |row| Ok((row.get(0)?, row.get(1)?))))
-        .ok();
-    let Some((id, tool_calls_json)) = row else {
-        return;
-    };
-    let Ok(mut calls) = serde_json::from_str::<Vec<ToolCall>>(&tool_calls_json) else {
-        return;
-    };
-    for call in &mut calls {
-        if call.id.as_deref() == Some(call_id) {
-            if let Some(name) = &update.name {
-                call.function.name = name.clone();
-            }
-            if let Some(arguments) = &update.arguments {
-                call.function.arguments = arguments.clone();
-            }
-            if let Some(kind) = &update.kind {
-                call.kind = Some(kind.clone());
-            }
-            if let Some(locations) = &update.locations {
-                call.locations = locations.clone();
-            }
-        }
+    let (id, mut calls, nth) = message_with_call(&conn, thread_id, &update.id)?;
+    let call = &mut calls[nth];
+    if let Some(name) = &update.name {
+        call.function.name = name.clone();
     }
-    if let Ok(updated_json) = serde_json::to_string(&calls) {
-        let _ = conn.execute(
-            "UPDATE messages SET tool_calls = ?1 WHERE id = ?2",
-            params![updated_json, id],
-        );
+    if let Some(arguments) = &update.arguments {
+        call.function.arguments = arguments.clone();
     }
+    if let Some(kind) = &update.kind {
+        call.kind = Some(kind.clone());
+    }
+    if let Some(locations) = &update.locations {
+        call.locations = locations.clone();
+    }
+    let calls = serde_json::to_string(&calls).ok()?;
+    conn.execute(
+        "UPDATE messages SET tool_calls = ?1 WHERE id = ?2",
+        params![calls, id],
+    )
+    .ok()?;
+    Some(call_item(id, nth))
 }
 
 /// `thread_id`'s latest row of `role`, with its content, when it belongs
@@ -341,17 +399,83 @@ pub fn latest_row_since_turn(
     belongs.then_some((id, content))
 }
 
-/// Deletes one message row (an ACP plan the agent removed in the turn
-/// that wrote it, see `acp/events.rs`'s `persist_plan`).
+/// Deletes one message row (what a failed attempt at a reply left, see
+/// `thread::Reply`).
 pub fn delete_message(db: &Db, message_id: i64) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute("DELETE FROM messages WHERE id = ?1", params![message_id]);
     db.1.lock().unwrap().remove(&message_id);
 }
 
+/// Drops everything after `thread_id`'s latest user message: its answer is
+/// tried again (`thread::retry`).
+pub fn delete_after_last_user_message(db: &Db, thread_id: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "DELETE FROM messages WHERE thread_id = ?1 AND id >
+             (SELECT MAX(id) FROM messages WHERE thread_id = ?1 AND role = 'user')",
+        params![thread_id],
+    );
+}
+
+const COLUMNS: &str = "id, role, content, tool_calls, created_at, duration_seconds,
+     from_thread_id, attachments, notice, client_id, answers_message_id, answers_part";
+
+fn persisted(row: &Row) -> rusqlite::Result<PersistedMessage> {
+    let tool_calls: Option<String> = row.get(3)?;
+    let attachments: Option<String> = row.get(7)?;
+    let answers: Option<i64> = row.get(10)?;
+    Ok(PersistedMessage {
+        id: row.get(0)?,
+        role: row.get(1)?,
+        content: row.get(2)?,
+        tool_calls: tool_calls.and_then(|s| serde_json::from_str(&s).ok()),
+        created_at: row.get(4)?,
+        duration_seconds: row.get(5)?,
+        from_thread_id: row.get(6)?,
+        attachments: attachments
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default(),
+        notice: row.get(8)?,
+        turn_report: None,
+        client_id: row.get(9)?,
+        answers: match answers {
+            Some(message_id) => Some(ItemId {
+                message_id,
+                part: row.get(11)?,
+            }),
+            None => None,
+        },
+    })
+}
+
+/// Puts what isn't in the row on each message: text that's still streaming,
+/// and how its turn went. `turn` is the only one with a turn's report to look
+/// up, or `None` for all of the thread's.
+fn complete(
+    messages: &mut [PersistedMessage],
+    unsaved: &HashMap<i64, String>,
+    conn: &Connection,
+    thread_id: &str,
+    turn: Option<i64>,
+) {
+    let mut reports = super::usage_ledger::turn_reports(conn, thread_id, turn);
+    // The model that replied rides on the turn's report (one with only
+    // that when the agent reported no usage).
+    for (turn_id, model) in super::thread_turns::turn_models(conn, thread_id, turn) {
+        reports.entry(turn_id).or_default().model = Some(model);
+    }
+    for m in messages {
+        if let Some(content) = unsaved.get(&m.id).filter(|c| c.len() > m.content.len()) {
+            m.content.clone_from(content);
+        }
+        m.turn_report = reports.remove(&m.id);
+    }
+}
+
 /// Loads a thread's full history, oldest first, timestamps attached —
 /// used both to re-seed `thread_messages` (so the thread can continue)
-/// and, as-is, for the frontend to render.
+/// and for its transcript (`thread::transcript`).
 pub fn load_messages(db: &Db, thread_id: &str) -> Vec<PersistedMessage> {
     // Streaming text not yet written (see `Db`'s second field), taken
     // before the read-only connection (lock order: unsaved → reader). The
@@ -360,56 +484,54 @@ pub fn load_messages(db: &Db, thread_id: &str) -> Vec<PersistedMessage> {
     // (both are the whole reply so far) is current.
     let unsaved = db.1.lock().unwrap();
     let conn = db.reader();
-    let mut stmt = match conn.prepare(
-        "SELECT id, role, content, tool_calls, created_at, duration_seconds, from_thread_id, attachments, notice FROM messages WHERE thread_id = ?1 ORDER BY id ASC",
-    ) {
-        Ok(s) => s,
-        Err(_) => return vec![],
-    };
-    let rows = stmt.query_map(params![thread_id], |row| {
-        let id: i64 = row.get(0)?;
-        let role: String = row.get(1)?;
-        let content: String = row.get(2)?;
-        let tool_calls_json: Option<String> = row.get(3)?;
-        let created_at: i64 = row.get(4)?;
-        let duration_seconds: Option<i64> = row.get(5)?;
-        let from_thread_id: Option<String> = row.get(6)?;
-        let attachments_json: Option<String> = row.get(7)?;
-        let notice: Option<String> = row.get(8)?;
-        let tool_calls =
-            tool_calls_json.and_then(|s| serde_json::from_str::<Vec<ToolCall>>(&s).ok());
-        let attachments = attachments_json
-            .and_then(|s| serde_json::from_str::<Vec<Attachment>>(&s).ok())
-            .unwrap_or_default();
-        Ok(PersistedMessage {
-            id,
-            role,
-            content,
-            tool_calls,
-            created_at,
-            duration_seconds,
-            from_thread_id,
-            attachments,
-            notice,
-            turn_report: None,
-        })
-    });
-    let Ok(iter) = rows else { return vec![] };
-    let mut reports = super::usage_ledger::turn_reports(&conn, thread_id);
-    // The model that replied rides on the turn's report (one with only
-    // that when the agent reported no usage).
-    for (turn_id, model) in super::thread_turns::turn_models(&conn, thread_id) {
-        reports.entry(turn_id).or_default().model = Some(model);
+    let rows = conn
+        .prepare(&format!(
+            "SELECT {COLUMNS} FROM messages WHERE thread_id = ?1 ORDER BY id ASC"
+        ))
+        .and_then(|mut stmt| {
+            let rows = stmt.query_map(params![thread_id], persisted)?;
+            Ok(rows.filter_map(Result::ok).collect::<Vec<_>>())
+        });
+    let mut messages = rows.unwrap_or_default();
+    complete(&mut messages, &unsaved, &conn, thread_id, None);
+    messages
+}
+
+/// One of `thread_id`'s messages, as `load_messages` has it.
+pub fn load_message(db: &Db, thread_id: &str, id: i64) -> Option<PersistedMessage> {
+    let unsaved = db.1.lock().unwrap();
+    let conn = db.reader();
+    let mut message = conn
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM messages WHERE thread_id = ?1 AND id = ?2"),
+            params![thread_id, id],
+            persisted,
+        )
+        .ok()?;
+    let turn = opens_turn(&message.role).then_some(id);
+    if turn.is_some() || unsaved.contains_key(&id) {
+        let one = std::slice::from_mut(&mut message);
+        complete(one, &unsaved, &conn, thread_id, Some(id));
     }
-    iter.filter_map(Result::ok)
-        .map(|mut m| {
-            if let Some(content) = unsaved.get(&m.id).filter(|c| c.len() > m.content.len()) {
-                m.content.clone_from(content);
-            }
-            m.turn_report = reports.remove(&m.id);
-            m
-        })
-        .collect()
+    Some(message)
+}
+
+/// The results there are of `message_id`'s calls, each with its call. Not
+/// those from before v27, which don't say.
+pub fn results_of(db: &Db, thread_id: &str, message_id: i64) -> Vec<(ItemId, String)> {
+    let conn = db.reader();
+    conn.prepare(
+        "SELECT answers_part, content FROM messages
+         WHERE thread_id = ?1 AND id > ?2 AND answers_message_id = ?2",
+    )
+    .and_then(|mut stmt| {
+        let rows = stmt.query_map(params![thread_id, message_id], |row| {
+            let part = row.get(0)?;
+            Ok((ItemId { message_id, part }, row.get(1)?))
+        })?;
+        rows.collect()
+    })
+    .unwrap_or_default()
 }
 
 /// Every attachment id any message (or queued message) still references — what
@@ -454,28 +576,23 @@ pub fn consecutive_agent_messages(db: &Db, thread_id: &str) -> usize {
     froms.iter().take_while(|from| from.is_some()).count()
 }
 
-/// Records how long a turn took to produce its final assistant reply —
-/// called once a turn finishes, from the frontend's own timer (`ThreadView`'s
-/// "Worked for" clock starts at the agent's first visible output, which the
-/// backend has no notion of), so this can't just be folded into
-/// `finish_streaming_message`. Targets the thread's most recent
-/// assistant row rather than a specific message id since that's all the
-/// frontend's timer is keyed to as well (see `messagesToEntries`/`ThreadView`
-/// scanning `entries` backward for the latest assistant text entry).
-///
-/// Only a row after the latest `turn_start` (a turn the agent started on its
-/// own, `acp::events::push_turn_start`): such a turn that wrote no reply
-/// mustn't overwrite the time of the turn before it.
-pub fn set_message_duration(db: &Db, thread_id: &str, seconds: i64) {
+/// The latest message in `thread_id` that opens a turn (`opens_turn`).
+pub fn latest_opener(db: &Db, thread_id: &str) -> Option<i64> {
+    let conn = db.0.lock().unwrap();
+    conn.query_row(
+        "SELECT MAX(id) FROM messages WHERE thread_id = ?1 AND role IN ('user', 'turn_start')",
+        params![thread_id],
+        |row| row.get(0),
+    )
+    .ok()?
+}
+
+/// Records how long a turn took, on the message that opened it.
+pub fn set_turn_seconds(db: &Db, opener: i64, seconds: i64) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
-        "UPDATE messages SET duration_seconds = ?1 WHERE id = (
-            SELECT id FROM messages WHERE thread_id = ?2 AND role = 'assistant'
-              AND id > COALESCE((SELECT MAX(id) FROM messages
-                                 WHERE thread_id = ?2 AND role = 'turn_start'), 0)
-            ORDER BY id DESC LIMIT 1
-        )",
-        params![seconds, thread_id],
+        "UPDATE messages SET duration_seconds = ?1 WHERE id = ?2",
+        params![seconds, opener],
     );
 }
 
@@ -499,6 +616,13 @@ mod tests {
         }
     }
 
+    fn from(thread_id: &str) -> Beside<'_> {
+        Beside {
+            from_thread_id: Some(thread_id),
+            ..Default::default()
+        }
+    }
+
     fn content_of(db: &Db, id: i64) -> String {
         db.0.lock()
             .unwrap()
@@ -511,7 +635,7 @@ mod tests {
     #[test]
     fn load_messages_shows_streaming_text_the_throttle_has_not_written() {
         let db = temp_db();
-        let id = start_streaming_message(&db, "c", "/p", "assistant");
+        let id = start_streaming_message(&db, "c", "/p", "assistant").unwrap();
         let mut write = StreamingWrite::new(Some(id));
         let t0 = Instant::now();
         let loaded = |db: &Db| load_messages(db, "c")[0].content.clone();
@@ -531,7 +655,7 @@ mod tests {
     #[test]
     fn streaming_write_throttles_to_the_interval_and_flushes_the_rest() {
         let db = temp_db();
-        let id = start_streaming_message(&db, "c", "/p", "assistant");
+        let id = start_streaming_message(&db, "c", "/p", "assistant").unwrap();
         let mut write = StreamingWrite::new(Some(id));
         let t0 = Instant::now();
 
@@ -568,10 +692,10 @@ mod tests {
         save_message(&db, "c", "/p", &message("user", "typed"));
         assert_eq!(consecutive_agent_messages(&db, "c"), 0);
 
-        save_message_from(&db, "c", "/p", &message("user", "from a"), Some("a"));
+        save_message_with(&db, "c", "/p", &message("user", "from a"), from("a"));
         save_message(&db, "c", "/p", &message("assistant", "reply"));
-        save_message_from(&db, "c", "/p", &message("event", "a note"), Some("a"));
-        save_message_from(&db, "c", "/p", &message("user", "from b"), Some("b"));
+        save_message_with(&db, "c", "/p", &message("event", "a note"), from("a"));
+        save_message_with(&db, "c", "/p", &message("user", "from b"), from("b"));
         assert_eq!(consecutive_agent_messages(&db, "c"), 2);
 
         save_message(&db, "c", "/p", &message("user", "typed again"));
@@ -584,12 +708,12 @@ mod tests {
     #[test]
     fn an_agent_message_does_not_title_the_thread() {
         let db = temp_db();
-        save_message_from(
+        save_message_with(
             &db,
             "c",
             "/p",
             &message("user", "Message from x"),
-            Some("x"),
+            from("x"),
         );
         assert_eq!(crate::db::get_thread_title(&db, "c"), None);
     }
@@ -731,7 +855,7 @@ mod tests {
     fn interleaved_streaming_runs_and_tool_calls_stay_in_order() {
         let db = temp_db();
 
-        let first_reply_id = start_streaming_message(&db, "/proj", "/proj", "assistant");
+        let first_reply_id = start_streaming_message(&db, "/proj", "/proj", "assistant").unwrap();
         update_streaming_message(&db, first_reply_id, "Let me check that file.");
 
         save_message(
@@ -764,7 +888,7 @@ mod tests {
             },
         );
 
-        let second_reply_id = start_streaming_message(&db, "/proj", "/proj", "assistant");
+        let second_reply_id = start_streaming_message(&db, "/proj", "/proj", "assistant").unwrap();
         update_streaming_message(&db, second_reply_id, "It's empty.");
 
         let loaded = load_messages(&db, "/proj");
@@ -839,86 +963,24 @@ mod tests {
         assert_eq!(calls[0].locations, ["/proj/a.rs"]);
     }
 
+    /// Every turn has the message that opened it, whether or not it got a
+    /// reply: its time goes there.
     #[test]
-    fn set_message_duration_targets_latest_assistant_row() {
+    fn a_turns_time_is_on_the_message_that_opened_it() {
         let db = temp_db();
-        save_message(
-            &db,
-            "/proj",
-            "/proj",
-            &ChatMessage {
-                role: "user".into(),
-                content: "hi".into(),
-                tool_calls: None,
-                attachments: Vec::new(),
-            },
-        );
-        save_message(
-            &db,
-            "/proj",
-            "/proj",
-            &ChatMessage {
-                role: "assistant".into(),
-                content: "first reply".into(),
-                tool_calls: None,
-                attachments: Vec::new(),
-            },
-        );
-        save_message(
-            &db,
-            "/proj",
-            "/proj",
-            &ChatMessage {
-                role: "user".into(),
-                content: "again".into(),
-                tool_calls: None,
-                attachments: Vec::new(),
-            },
-        );
-        save_message(
-            &db,
-            "/proj",
-            "/proj",
-            &ChatMessage {
-                role: "assistant".into(),
-                content: "second reply".into(),
-                tool_calls: None,
-                attachments: Vec::new(),
-            },
-        );
-
-        set_message_duration(&db, "/proj", 42);
-
-        let loaded = load_messages(&db, "/proj");
-        assert_eq!(loaded[1].content, "first reply");
-        assert_eq!(loaded[1].duration_seconds, None);
-        assert_eq!(loaded[3].content, "second reply");
-        assert_eq!(loaded[3].duration_seconds, Some(42));
-    }
-
-    #[test]
-    fn set_message_duration_skips_a_turn_before_the_latest_turn_start() {
-        let db = temp_db();
-        let row = |role: &str, content: &str| ChatMessage {
-            role: role.into(),
-            content: content.into(),
-            tool_calls: None,
-            attachments: Vec::new(),
-        };
-        save_message(&db, "/proj", "/proj", &row("user", "go"));
-        save_message(&db, "/proj", "/proj", &row("assistant", "started"));
-        set_message_duration(&db, "/proj", 2);
-        // A turn the agent started on its own that wrote no reply: its time
-        // has no row of its own to go on, and mustn't land on "started".
-        save_message(&db, "/proj", "/proj", &row("turn_start", ""));
-        set_message_duration(&db, "/proj", 9);
-        assert_eq!(load_messages(&db, "/proj")[1].duration_seconds, Some(2));
-        // One that did reply gets it on that reply.
-        save_message(&db, "/proj", "/proj", &row("assistant", "it finished"));
-        set_message_duration(&db, "/proj", 1);
-        let loaded = load_messages(&db, "/proj");
-        assert_eq!(loaded[1].duration_seconds, Some(2));
-        assert_eq!(loaded[3].duration_seconds, Some(1));
+        let save = |role: &str| save_message(&db, "/proj", "/proj", &message(role, "x"));
+        assert_eq!(latest_opener(&db, "/proj"), None);
+        let asked = save("user");
+        save("assistant");
+        assert_eq!(latest_opener(&db, "/proj"), asked);
+        let started = save("turn_start");
+        assert_eq!(latest_opener(&db, "/proj"), started);
+        set_turn_seconds(&db, asked.unwrap(), 2);
+        let seconds: Vec<_> = load_messages(&db, "/proj")
+            .iter()
+            .map(|m| m.duration_seconds)
+            .collect();
+        assert_eq!(seconds, [Some(2), None, None]);
     }
 
     #[test]
@@ -938,6 +1000,7 @@ mod tests {
         crate::db::finish_turn(
             &db,
             "t",
+            None,
             &crate::db::TurnModels {
                 model_label: Some("Auto".into()),
                 replied_model: Some("gpt-5.3-codex".into()),
@@ -959,13 +1022,11 @@ mod tests {
         assert_eq!(model.name.as_deref(), Some("GPT-5.3-Codex"));
         assert_eq!(model.provider.as_deref(), Some("GitHub Copilot"));
         assert_eq!(model.effort.as_deref(), Some("medium"));
-        assert!(model.auto);
-        assert_eq!(model.picked.as_deref(), Some("Auto"));
-        assert_eq!(model.picked_ids, vec!["auto".to_string()]);
+        assert!(model.is_auto);
         assert!(loaded[1].turn_report.is_none());
         // A turn whose agent named no model carries none.
         save_message(&db, "t", "/proj", &row("user"));
-        crate::db::finish_turn(&db, "t", &crate::db::TurnModels::default());
+        crate::db::finish_turn(&db, "t", None, &crate::db::TurnModels::default());
         assert!(load_messages(&db, "t")[2].turn_report.is_none());
     }
 

@@ -3,7 +3,7 @@
 use ai_leash_core::{
     app_context::AppContext,
     backend::thread_commands,
-    db::{self, PersistedMessage, QueuedMessage},
+    db::{self, QueuedMessage},
     thread::{
         self,
         history::{self, BackendSelection, RunningUnder, ThreadDoneOutcome},
@@ -11,7 +11,6 @@ use ai_leash_core::{
     },
     tools::{permissions, shell_tools},
 };
-use ai_leash_protocol::usage::ContextUsage;
 use tauri::State;
 
 #[allow(clippy::too_many_arguments)]
@@ -25,6 +24,7 @@ pub async fn send_prompt(
     agent_mode: Option<String>,
     message: String,
     attachments: Option<Vec<String>>,
+    client_id: Option<String>,
 ) -> Result<(), String> {
     thread_commands::send_prompt(
         &ctx,
@@ -35,6 +35,7 @@ pub async fn send_prompt(
         agent_mode,
         message,
         attachments,
+        client_id,
     )
     .await
 }
@@ -56,7 +57,7 @@ pub async fn compact_thread(
     thread_id: String,
     backend_id: String,
     model: String,
-) -> Result<String, String> {
+) -> Result<(), String> {
     thread_commands::compact_thread(&ctx, thread_id, backend_id, model).await
 }
 
@@ -67,23 +68,6 @@ pub async fn warm_thread(
     backend_id: String,
 ) -> Result<(), String> {
     thread_commands::warm_thread(&ctx, thread_id, backend_id).await
-}
-
-#[tauri::command]
-pub async fn load_thread_history(
-    ctx: State<'_, AppContext>,
-    thread_id: String,
-) -> Result<Vec<PersistedMessage>, String> {
-    history::load_thread_history(&ctx, thread_id).await
-}
-
-#[tauri::command]
-pub async fn set_message_duration(
-    ctx: State<'_, AppContext>,
-    thread_id: String,
-    seconds: i64,
-) -> Result<(), String> {
-    history::set_message_duration(&ctx, thread_id, seconds).await
 }
 
 #[tauri::command]
@@ -271,11 +255,6 @@ pub async fn get_usage_report(
     to: i64,
 ) -> Result<Vec<ai_leash_core::db::SpendRow>, String> {
     usage::get_usage_report(&ctx, from, to).await
-}
-
-#[tauri::command]
-pub fn get_context_usage(ctx: State<'_, AppContext>, thread_id: String) -> Option<ContextUsage> {
-    usage::get_context_usage(&ctx, thread_id)
 }
 
 #[tauri::command]

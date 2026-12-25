@@ -13,6 +13,7 @@
 
 use super::threads::wipe_thread_and_sub_agents;
 use super::{now, Db};
+use ai_leash_protocol::transcript::{ItemId, StartedSubAgent};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
@@ -95,6 +96,64 @@ pub fn record_sub_agent_started(
             effort
         ],
     );
+}
+
+/// Records the call that started sub-agent `id`: the transcript shows it there.
+pub fn set_started_by(db: &Db, id: &str, call: ItemId) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET started_by_message_id = ?2, started_by_part = ?3
+         WHERE id = ?1 AND role = 'sub-agent'",
+        params![id, call.message_id, call.part],
+    );
+}
+
+/// The ids of `owner_thread_id`'s sub-agents of which it isn't known what call
+/// started them.
+pub fn unlinked_sub_agents(db: &Db, owner_thread_id: &str) -> Vec<String> {
+    let conn = db.reader();
+    conn.prepare(
+        "SELECT id FROM threads WHERE owner_thread_id = ?1 AND role = 'sub-agent'
+         AND started_by_message_id IS NULL",
+    )
+    .and_then(|mut stmt| {
+        let ids = stmt.query_map(params![owner_thread_id], |row| row.get(0))?;
+        ids.collect()
+    })
+    .unwrap_or_default()
+}
+
+/// The sub-agents that `owner_thread_id`'s calls started, in that order, each
+/// with its call: all of them, or those of one message. Not those from before
+/// v27, or whose agent doesn't say what the call returned.
+pub fn started_by_calls(
+    db: &Db,
+    owner_thread_id: &str,
+    message_id: Option<i64>,
+) -> Vec<(ItemId, StartedSubAgent)> {
+    let conn = db.reader();
+    conn.prepare(
+        "SELECT started_by_message_id, started_by_part, id, title FROM threads
+         WHERE owner_thread_id = ?1 AND role = 'sub-agent'
+               AND started_by_message_id IS NOT NULL
+               AND (?2 IS NULL OR started_by_message_id = ?2)
+         ORDER BY created_at, rowid",
+    )
+    .and_then(|mut stmt| {
+        let rows = stmt.query_map(params![owner_thread_id, message_id], |row| {
+            let call = ItemId {
+                message_id: row.get(0)?,
+                part: row.get(1)?,
+            };
+            let started = StartedSubAgent {
+                thread_id: row.get(2)?,
+                description: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+            };
+            Ok((call, started))
+        })?;
+        rows.collect()
+    })
+    .unwrap_or_default()
 }
 
 /// Records a sub-agent finishing. Callers (`thread::run_sub_agent`,

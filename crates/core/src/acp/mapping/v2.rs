@@ -33,15 +33,14 @@ use super::{
     raw_output_text, summary_patch, wire_name, CompactionChange, CompactionState, Effect,
     SegmentRole, TurnMapper,
 };
-use crate::thread::events::{
-    Plan, PlanApproval, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
-};
+use crate::thread::events::{ToolCallEvent, ToolCallUpdateEvent};
 use agent_client_protocol::v1::schema as v1;
 use agent_client_protocol::v2::schema::{
     CompactionStatus, ContentBlock, DiffChangeOperation, EmbeddedResourceResource, NoticeSeverity,
     PlanEntryStatus, PlanUpdateContent, SessionUpdate, StateUpdate, SubagentUpdate,
     ToolCallContent, ToolCallLocation, ToolCallStatus, ToolCallUpdate,
 };
+use ai_leash_protocol::transcript::{Plan, PlanApproval, PlanItem, PlanItemStatus};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -310,7 +309,7 @@ impl TurnMapper {
                 .cloned()
                 .unwrap_or_else(|| "Tool call".to_string());
             effects.push(Effect::ToolCall(ToolCallEvent {
-                id: Some(id.clone()),
+                id: id.clone(),
                 name: title,
                 arguments: update.raw_input.value().cloned().unwrap_or(Value::Null),
                 kind: update.kind.value().and_then(wire_name),
@@ -387,11 +386,11 @@ fn plan_of(plan: &PlanUpdateContent) -> Option<(String, Plan)> {
         PlanUpdateContent::Items(items) => Some((
             items.plan_id.to_string(),
             Plan::Items {
-                entries: items
+                items: items
                     .entries
                     .iter()
                     .map(|e| PlanItem {
-                        content: e.content.clone(),
+                        text: e.content.clone(),
                         status: match e.status {
                             PlanEntryStatus::InProgress => PlanItemStatus::InProgress,
                             PlanEntryStatus::Completed => PlanItemStatus::Completed,
@@ -717,7 +716,7 @@ mod tests {
             rows(&[
                 (
                     "plan",
-                    r#"{"planId":"p1","plan":{"kind":"items","entries":[{"content":"Read code","status":"completed"},{"content":"Fix bug","status":"in_progress"}]}}"#
+                    r#"{"planId":"p1","plan":{"kind":"items","items":[{"text":"Read code","status":"completed"},{"text":"Fix bug","status":"in_progress"}]}}"#
                 ),
                 (
                     "plan",
@@ -725,7 +724,7 @@ mod tests {
                 ),
                 (
                     "plan",
-                    r#"{"planId":"other","plan":{"kind":"text","text":"Notes","approval":null}}"#
+                    r#"{"planId":"other","plan":{"kind":"text","text":"Notes"}}"#
                 ),
                 ("plan", r#"{"planId":"p1","plan":null}"#),
                 ("status", "Warning: Approaching limit\n\n80% used"),
@@ -760,7 +759,7 @@ mod tests {
         .collect();
         let compaction = |id: &str, summary: Option<&str>| {
             Effect::Compaction(CompactionEvent {
-                compaction_id: Some(id.into()),
+                compaction_id: id.into(),
                 summary: summary.map(Into::into),
             })
         };
@@ -790,7 +789,7 @@ mod tests {
             effects,
             [
                 Effect::ToolCall(ToolCallEvent {
-                    id: Some("c1".into()),
+                    id: "c1".into(),
                     name: "Read a.rs".into(),
                     arguments: Value::Null,
                     kind: Some("read".into()),

@@ -1,33 +1,24 @@
-import type { EntriesUpdate, PanelEntry } from "@ai-leash/core/transcript";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { api } from "../../../lib/tauriApi";
 import {
-  clearAcpRestoreFailed,
+  loadOlderItems,
   NEW_THREAD_STATE,
   peekThreadStream,
-  reloadThreadHistory,
+  reloadThread,
   retainThreadStream,
-  setThreadStreamEntries,
-  setThreadStreamUsage,
   subscribeThreadStream,
   type ThreadStreamState,
   threadStreamState,
-} from "../threadStreams";
+} from "../../../data/threadStreams";
 
 const noop = () => () => {};
 
-// A thread's view of its stream (`threadStreams.ts`): its transcript
-// (`entries`), token usage, system prompt, error banner and the rest of what
-// the `thread://{threadId}/...` events drive. The state lives in that module,
-// not here, so a thread tab paused while hidden still gets its reply; this
-// only reads it, and starts the stream while the thread is mounted. Doesn't
-// own whether a turn is in flight (`sending` in `ThreadView.tsx` is derived
-// from backend-global state, not from this stream).
+// A thread's stream (`data/threadStreams.ts`): its transcript (`entries`),
+// how it's doing (`info`), its error banner and the rest of what the host
+// tells of it. The state lives in that module, not here, so a thread tab
+// paused while hidden still gets its reply; this only reads it, and has it
+// follow the thread while this is mounted.
 //
-// `threadId` is null for a still-unsent new thread: nothing to load or
-// listen to. When its first message gives it an id, `ThreadView` starts its
-// stream (`startNewThreadStream`) and the listeners attach once this hook
-// sees the id — `whenThreadStreamListening` is how the send waits for that.
+// `threadId` is null for a still-unsent new thread: there's nothing to follow.
 export function useThreadStream(threadId: string | null) {
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -42,29 +33,20 @@ export function useThreadStream(threadId: string | null) {
     return retainThreadStream(threadId, { start: true });
   }, [threadId]);
 
-  const rateLimit = state.rateLimit;
   return {
     ...state,
-    setEntries: (update: PanelEntry[] | EntriesUpdate) => {
-      if (threadId) setThreadStreamEntries(threadId, update);
+    // What `ThreadTranscript` takes for its older pages.
+    older: {
+      hasMore: state.nextCursor !== null,
+      isLoading: state.isLoadingOlder,
+      error: state.olderError,
+      onLoad: () => {
+        if (threadId) void loadOlderItems(threadId);
+      },
     },
-    setUsage: (usage: ThreadStreamState["usage"]) => {
-      if (threadId) setThreadStreamUsage(threadId, usage);
+    reload: () => {
+      if (threadId) reloadThread(threadId);
     },
-    reloadHistory: () => {
-      if (threadId) reloadThreadHistory(threadId);
-    },
-    clearAcpRestoreFailed: () => {
-      if (threadId) clearAcpRestoreFailed(threadId);
-    },
-    rateLimit,
-    autoResumeArmed: rateLimit?.armed ?? false,
-    armAutoResume: () =>
-      threadId ? api.armRateLimitResume(threadId) : Promise.resolve(),
-    resumeRateLimitNow: () =>
-      threadId ? api.resumeRateLimitNow(threadId) : Promise.resolve(),
-    dismissRateLimit: () =>
-      threadId ? api.dismissRateLimitResume(threadId) : Promise.resolve(),
   };
 }
 

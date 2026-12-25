@@ -55,16 +55,8 @@ export const qk = {
   // `src/data/acpSessionOptions.ts`.
   acpSessionOptions: (threadId: string) =>
     ["thread", threadId, "acp-options"] as const,
-  // A thread's saved transcript, prefetched while switching to it —
-  // see `src/data/threadHistory.ts`.
   // Its message queue (`data/queuedMessages.ts`).
   queuedMessages: (threadId: string) => ["thread", threadId, "queue"] as const,
-  threadHistory: (threadId: string) => ["thread", threadId, "history"] as const,
-  // The last agent reply in a task's thread, for its details dialog
-  // (`TaskDetailsDialog`). Separate from `threadHistory`, which the
-  // thread consumes and drops.
-  taskLastReply: (threadId: string) =>
-    ["thread", threadId, "last-reply"] as const,
   // One project's board — tasks, epics and settings (`data/board.ts`). Under
   // `boardOf(projectRoot)` so a `board://changed` for that project
   // invalidates both the recent-Done and the full-Done variants.

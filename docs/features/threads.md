@@ -999,8 +999,8 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   `AppState::background_results`), so results that come in while the agent
   works open one turn together: a line each in the transcript, one prompt
   for the agent. A result that comes in while the thread is idle starts its
-  turn at once. A thread saved before these rows were written gets one when it
-  loads (`messagesToEntries`), before each background result.
+  turn at once. A thread saved before these rows were written is shown one
+  before each background result (`Transcript::load`).
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.
 - **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1
@@ -1010,9 +1010,10 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
 - **Live tool output.** While a call runs, what it has output so far shows
   in its detail (expand the running row): each `tool_call_content_chunk`
   (text chunks in a row are one stream) and each output of an agent
-  terminal the call embeds sends the whole output so far as
-  `thread://{id}/tool_output` (`Effect::ToolOutput`, newest end kept). It is
-  never stored; the call's result replaces it when it ends. Both of AI
+  terminal the call embeds tells the whole output so far as an `output` event
+  (`Effect::ToolOutput`, newest end kept). It is never stored, only kept in
+  memory for whoever opens the thread meanwhile (`thread/live.rs`); the
+  call's result replaces it when it ends. Both of AI
   Leash's adapters stream shell output this way.
 - **Permission requests** carry their own `title` and `subject`: a
   `command` subject asks to run that command, a `tool_call` one shows the
@@ -1133,45 +1134,63 @@ older v1 agents live in one place, `acp/mapping/v1_workarounds.rs`.
 Under the hood, `acp/mapping.rs`'s `TurnMapper` (with `acp/mapping/v2.rs`
 for v2's updates and `acp/mapping/v1_workarounds.rs` for the v1-only rules)
 turns each `session/update` into effects (text, status, tool call, tool
-call update, result, plan, compaction), which `acp/events.rs` applies: DB
-rows and `thread://{id}/…` events (`chunk`, `thinking`, `message_break`,
-`status`, `tool_call`, `tool_call_update`, `tool_result`, `plan`,
-`compaction`). A status line is a
-`status` row and a plan a `plan` row (its `PlanEvent` as JSON); neither is
+call update, result, plan, compaction), which `acp/events.rs` applies: each
+is saved, then told. A status line is a
+`status` row and a plan a `plan` row (its plan as JSON); neither is
 sent to a model as history (`thread::history`), and both are skipped wherever
 the last reply is read (sub-agent results).
 The mapper forgets running tool calls on each new prompt, so a call a
 cancelled turn never finished doesn't affect the next turn. Its tests
 replay short update sequences in the shapes `copilot --acp`,
-`claude-agent-acp` and AI Leash's v2 adapters send. On the frontend,
-`threadEntries.ts` adds `status` entries (`appendStatus`), closes a reply on
-a break (`breakMessage`), patches calls (`updateToolCall`) and places plans
-(`applyPlan`).
+`claude-agent-acp` and AI Leash's v2 adapters send.
 
-Every `thread://{id}/<type>` event a thread listens to goes through one pure
-function, `applyThreadEvent` in `@ai-leash/core/transcript`'s
-`threadEvents.ts`, over a `ThreadEvent` union of them all (`{ type:
-"chunk", payload }`). It has two halves because the desktop applies them
-at different moments: `applyEntriesEvent` (the transcript, batched once per
-frame in `features/thread/threadStreams.ts`) and `threadStateChanges` (plans,
-usage, the error banner and the rest, applied at once). What reaches
-outside the thread's own state stays in `threadStreams.ts`: an agent-picked
-`title` goes to the store, a `sub_agent_start` seeds the sub-agent's thread
-in the store and follows its stream (`applySubAgentEvent`), and a `done`
-re-reads a transcript opened mid-turn. The web demo replays recorded
-threads through the same function (`@ai-leash/core/demo`, see
-`debug-mode.md`), so it can't drift from the app.
+#### A thread's items and events
 
-#### One shape per event
+What a thread shows is a list of **items**: a user's message, a reply, a
+thought, a tool call with its result, a status line, a plan, a note, the start
+of a turn, a compaction, a change of agent. `ThreadItem` in
+`crates/protocol/src/transcript.rs` has them all. An item's id is the saved
+message it's part of and which part of that (`{ messageId, part }`), so items
+sort by id and keep theirs across restarts.
 
-The payloads of `thread://{id}/tool_call`, `tool_call_update`, `tool_result`,
-`plan`, `usage` and `rate_limit`, and of `permission://request` and
-`elicitation://request`, are Rust types in `crates/protocol`. The frontend's types for them are generated from those
-into `packages/core/src/types/generated/threadEvents.ts` (`@ai-leash/core`) by ts-rs, a test-only
-dependency: the `generated_types_are_current` test fails when the file is
+**Save first, then tell.** `thread/transcript.rs` makes items out of saved
+messages, both when a thread is opened and when one of its messages has just
+been saved or changed, so what a client sees come in is what it reads back
+later. `thread/live.rs` tells it, on the topic `thread` of the [host
+API](../plans/unified-host-api.md):
+
+- **the state**: the newest items, a cursor for the ones before them
+  (`threads.page`, a page at a time as you scroll up), the plans that still hold
+  from further up, and the thread's `info`;
+- **`item`**: a new item, or one that changed, in full: a call that got its
+  result, a plan with another status, a turn's opener once the turn has its time
+  and report;
+- **`text`**: a reply or a thought got longer. `at` says where it goes, so
+  hearing the same twice changes nothing, and a gap is noticed (the thread is
+  then told anew);
+- **`output`**: all a running call has said so far;
+- **`info`**: how the thread is doing, always in full: since when a turn runs, how the
+  last one ended, what went wrong and isn't over, the context usage, a usage limit
+  it waits on, whether the agent lost its session or can't see the history, the
+  native agent's system prompt. Each error has an `id` of its own, so the same one again is shown again.
+  One that ended a turn, or kept one from starting, is over once a turn starts; a
+  notice (`isNotice`: the agent didn't take the model you picked) stays for the
+  turn that ran without it.
+
+On the other end `applyThreadEvents` in `@ai-leash/core/transcript`
+(`threadState.ts`) keeps the items and makes the transcript's entries of them,
+one function for what was read back and what comes in. A message you just sent
+shows at once, and becomes the saved one when that arrives with the same
+`clientId`. The window follows each open thread in `data/threadStreams.ts`, a
+sub-agent's tab the same way by its own id. The web demo plays scripts through
+the same function (`@ai-leash/core/demo`, see `debug-mode.md`), so it can't
+drift from the app.
+
+The types on both ends are the Rust ones: ts-rs writes
+`packages/core/src/types/generated/` from `crates/protocol`. The
+`generated_types_are_current` test fails when a file is
 out of date, and `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`
-rewrites it. Native turns emit the same tool call and result shapes as ACP
-agents.
+rewrites it.
 
 A thread keeps its external agent's session only once something has
 been sent in it. Opening a thread that has no messages yet, such as a
@@ -1436,11 +1455,8 @@ at once. You can also open a sub-agent's transcript from the Sub-agents view;
 see [the UI shell guide](./ui-shell.md). A sub-agent's tab is the same transcript a
 thread uses, without the message box: the same grouping, rows, fades,
 scroll-to-bottom button and empty / loading / error states, opening at the
-end and following new output. Its events are only followed while the thread
-that started it has stayed open since. After switching threads or restarting
-the app, an open tab of one still running reads its saved transcript again
-every two seconds instead (`subAgentTranscript.ts`), so new steps and
-follow-up messages show in small jumps. A line pinned at its top, above the
+end and following new output, whenever it's opened and whichever thread
+is. A line pinned at its top, above the
 scrolling transcript, shows its model and whether it is running, finished
 or failed.
 
@@ -2156,7 +2172,7 @@ latter takes the raw file as the request body, with the name in an
 `x-attachment-name` header. `send_prompt` takes the staged ids, loads them
 and passes them to `Backend::send`. They're stored with the user message as
 `ThreadMessage::attachments`, in the `messages.attachments` JSON column, and
-returned on `PersistedMessage`. That field isn't serialized into a provider
+told with its item (`Attachment` in `crates/protocol`). That field isn't serialized into a provider
 request: `provider/wire.rs` builds each provider's message list from it,
 and also holds the per-model vision cache. `ModelClient::supports_vision`
 answers from that cache (asking Ollama when it has no answer yet), and the
@@ -2165,7 +2181,7 @@ answers from that cache (asking Ollama when it has no answer yet), and the
 `attachments::sweep` removes staged attachments that no message references
 and that are more than a day old (removed chips, deleted threads).
 Thumbnails and the viewer load an image's stored copy over Tauri's asset
-protocol (`convertFileSrc(storedPath)`), so the webview loads, decodes and
+protocol (`convertFileSrc(path)`), so the webview loads, decodes and
 caches it natively and both share one URL. The protocol is on in
 `tauri.conf.json` with an empty scope; `lib.rs`'s setup allows only
 `attachments::root()`, so nothing else on disk is reachable through it. The
@@ -2262,13 +2278,12 @@ field it leaves out keeps its last value). An ACP v2 agent's
 `usage_update.cost`, the session's cumulative cost as the agent estimates
 it, rides along on the same record as `cost` (`{ amount, currency }`), and
 feeds the usage ledger (below). Each record
-also goes out live as `thread://{id}/usage`. Because the figure lives in Rust,
+also goes out live with the thread's `info`. Because the figure lives in Rust,
 a thread that reported usage while it was off screen (a background task thread,
-a queued send) shows it as soon as it's opened. The composer reads it with
-`get_context_usage` on mount, then follows the live event.
+a queued send) shows it as soon as it's opened.
 
 Clearing or deleting a thread drops its figure, and its sub-agents'
-figures too. The event then carries `null` and the indicator hides until the
+figures too. The `info` then has none and the indicator hides until the
 next turn reports. The built-in `/compact` drops the figure as well, since it
 measured the transcript the summary replaced. Picking a different ACP model
 keeps the used-token count but drops the agent's reported window size, which
@@ -2393,8 +2408,8 @@ does) and put the turn's permission denials on the idle state's
 `_meta["sh.pgd.ai-leash"].permissionDenials`. Every ledger notification
 also shows in the ACP Events panel.
 
-When a turn ends, its figures go out as `thread://{id}/turn_report`, and
-`usage://changed` tells the views that add threads up to read again. The
+When a turn ends, its figures go out with the message that opened it (its
+item's `report`, next to how long it took), and `usage://changed` tells the views that add threads up to read again. The
 report shows in the footer of the turn's last reply,
 before **Worked for**; a turn with no reply (stopped, or ended on a
 refused or failed tool call) is folded whole into its **Worked for** row,
@@ -2550,8 +2565,9 @@ ordered by severity, top to bottom:
 
 1. **Errors** — something broke: a provider or agent error (including a lost
    connection or an agent process that exited mid-turn), and a session that
-   couldn't be restored (**Start new session**). An error banner can be
-   dismissed; the next, different error shows again.
+   couldn't be restored (**Start new session**). Each has a banner of its
+   own, which can be dismissed; the same error shows again the next time it
+   happens.
 2. **Warnings** — something needs a decision or your attention: earlier
    history not shared with the agent, and an agent's usage limit.
 3. **Info** — the `/help` command list.

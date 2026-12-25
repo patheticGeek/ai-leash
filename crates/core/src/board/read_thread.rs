@@ -259,7 +259,7 @@ fn transcript(messages: &[PersistedMessage], user: &str, label: impl Fn(&str) ->
                 if let Ok(switch) = serde_json::from_str::<crate::thread::events::AgentSwitchEvent>(
                     &message.content,
                 ) {
-                    let side = |s: &crate::thread::events::AgentSide| match &s.model {
+                    let side = |s: &ai_leash_protocol::transcript::AgentSide| match &s.model {
                         Some(model) => format!("{} ({model})", s.agent),
                         None => s.agent.clone(),
                     };
@@ -398,12 +398,15 @@ mod tests {
         );
         db::save_message(&db, PLAIN, "/proj", &message("tool", "fn main() {}"));
         db::save_message(&db, PLAIN, "/proj", &message("assistant", "It's fine."));
-        db::save_message_from(
+        db::save_message_with(
             &db,
             PLAIN,
             "/proj",
             &message("user", "Message from Task 1 (Fix the thing):\n\ndone"),
-            Some("task-thread"),
+            db::Beside {
+                from_thread_id: Some("task-thread"),
+                ..Default::default()
+            },
         );
         db::set_thread_title(&db, PLAIN, Some("Notes"));
 

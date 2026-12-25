@@ -39,12 +39,11 @@
 use crate::app_context::AppContext;
 use crate::backend::{registry, Backend};
 use crate::commands;
-use crate::db::{self, ThreadSummary};
+use crate::db::{self, Beside, ThreadSummary};
 use crate::state::{AppState, ThreadRoot};
 use crate::thread::history::emit_thread_changed;
 use crate::thread::{self, ChatMessage};
 use crate::tools::PermissionLevel;
-use serde_json::json;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -215,12 +214,19 @@ pub(crate) fn note_for_acp_agent(state: &AppState, row: &ThreadSummary, text: St
         .push(text);
 }
 
+fn sent_by(thread_id: &str) -> Beside<'_> {
+    Beside {
+        from_thread_id: Some(thread_id),
+        ..Default::default()
+    }
+}
+
 /// Leaves `text` in `to`'s transcript as a note from `from`: shown, and seen
 /// by the agent on its next turn, without starting one.
 pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result<(), String> {
     let state = &ctx.state;
     let row = prepare(state, to)?;
-    db::save_message_from(
+    let id = db::save_message_with(
         &state.db,
         to,
         &row.project_root,
@@ -230,8 +236,11 @@ pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result
             tool_calls: None,
             attachments: Vec::new(),
         },
-        Some(from),
+        sent_by(from),
     );
+    if let Some(id) = id {
+        thread::live::message_saved(state, to, id);
+    }
     // Read the id first: `backend_id` takes the `backends` lock itself.
     let id = backend_id(state, &row);
     if state.backends.lock().unwrap().is_native(&id) {
@@ -255,10 +264,6 @@ pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result
             .or_default()
             .push(text.to_string());
     }
-    let _ = ctx.emit(
-        &format!("thread://{to}/board_note"),
-        json!({ "from": from, "content": text, "notice": null }),
-    );
     emit_thread_changed(ctx, to, "message");
     Ok(())
 }
@@ -360,12 +365,7 @@ pub(crate) fn wake(
         tool_calls: None,
         attachments: Vec::new(),
     };
-    db::save_message_from(&state.db, to, &row.project_root, &message, Some(from));
-    thread::remember_in_memory(state, to, message);
-    let _ = ctx.emit(
-        &format!("thread://{to}/agent_message"),
-        json!({ "from": from, "content": &text }),
-    );
+    thread::push_message_with(state, to, message, sent_by(from));
     emit_thread_changed(ctx, to, "message");
     let task_ctx = ctx.clone();
     let to = to.to_string();
@@ -836,7 +836,7 @@ pub(crate) fn send_message(
     )
 }
 
-/// A turn on `thread_id` just ended (`thread::set_generating`). Anything
+/// A turn on `thread_id` just ended (`thread::turn_ended`). Anything
 /// that waited for it goes now — once: it's taken off the queue before it's
 /// sent. `true` when that starts another turn.
 pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
@@ -857,6 +857,7 @@ pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
 mod tests {
     use super::*;
     use db::{Db, NewTask};
+    use serde_json::json;
 
     fn temp_db() -> Db {
         Db::open(
@@ -909,16 +910,10 @@ mod tests {
         assert!(!thread::is_generating(&t.ctx.state, "to"));
         assert_eq!(
             t.events.take(),
-            [
-                (
-                    "thread://to/board_note".into(),
-                    json!({ "from": "from", "content": "fyi", "notice": null })
-                ),
-                (
-                    "thread://changed".into(),
-                    json!({ "threadId": "to", "reason": "message" })
-                ),
-            ]
+            [(
+                "thread://changed".into(),
+                json!({ "threadId": "to", "reason": "message" })
+            )]
         );
         assert!(note(&t.ctx, "missing", "from", "fyi").is_err());
         assert!(t.events.take().is_empty());

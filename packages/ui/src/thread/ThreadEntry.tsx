@@ -6,6 +6,7 @@ import {
   splitInlineMentions,
 } from "@ai-leash/core/text";
 import {
+  type AgentSwitch,
   agentSwitchLabel,
   isOutgoingMessage,
   isSubAgentMessage,
@@ -15,13 +16,10 @@ import {
   modelFigure,
   modelName,
   type PanelEntry,
+  type TurnFigures,
   turnFigures,
 } from "@ai-leash/core/transcript";
-import type {
-  AgentSwitchEvent,
-  Attachment,
-  TurnReport,
-} from "@ai-leash/core/types";
+import type { Attachment, TurnReport } from "@ai-leash/core/types";
 import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
 import { VStack } from "@astryxdesign/core/VStack";
 import { memo, useContext } from "react";
@@ -52,18 +50,15 @@ import { transcriptToolRows } from "./useTranscriptKeys";
 
 export interface ThreadEntryProps {
   entry: PanelEntry;
-  /** Its index in `entries` (a stable key for its tool-call row). */
-  index: number;
   isLast: boolean;
   sending: boolean;
   copied: boolean;
-  // Shared by every row (it gets the row's own text and index), so it can
+  // Shared by every row (it gets the row's own text and id), so it can
   // stay one stable function and a row only re-renders when it changes.
-  onCopy: (text: string, index: number) => void;
+  onCopy: (text: string, id: string) => void;
   onRetry: () => void;
-  turnDuration: number | undefined;
   /** The turn's figures, when this reply's footer is where they show. */
-  report: TurnReport | undefined;
+  turn: TurnFigures | undefined;
   showFooter: boolean;
   // Whether the last reply's footer may show a Retry button at all — false
   // when the backend can't re-run a turn (`caps.retry`, e.g. an ACP agent)
@@ -93,7 +88,7 @@ function AgentSwitchRow({
   change,
   isOpen,
 }: {
-  change: AgentSwitchEvent;
+  change: AgentSwitch;
   isOpen: boolean | undefined;
 }) {
   return (
@@ -170,19 +165,17 @@ function notInline(content: string, mentions: string[], threads: string[]) {
 // lone thinking/tool entry is a one-row `ChatToolCalls` (runs of them go
 // through `ActivityGroup`). A sub-agent's transcript is the same,
 // with `allowRetry` off. `memo`'d: while a reply streams
-// only the entry it grows gets a new object (`threadEntries.ts`), so every
+// only the entry it grows gets a new object (`threadState.ts`), so every
 // other row skips the re-render, given the stable props `ThreadTranscript`
 // passes.
 function ThreadEntry({
   entry,
-  index,
   isLast,
   sending,
   copied,
   onCopy,
   onRetry,
-  turnDuration,
-  report,
+  turn,
   showFooter,
   allowRetry,
   isHandoffOpen,
@@ -197,7 +190,7 @@ function ThreadEntry({
     return <AgentSwitchRow change={entry.change} isOpen={isHandoffOpen} />;
   }
 
-  if (entry.kind === "note" && entry.notice) {
+  if (entry.kind === "note" && entry.notice && entry.notice !== "unknown") {
     return (
       <FollowEventRow
         notice={entry.notice}
@@ -210,10 +203,10 @@ function ThreadEntry({
   if (entry.kind === "note") {
     return (
       <InterThreadMessage
+        id={entry.id}
         kind="note"
         from={entry.from}
         content={entry.content}
-        time={entry.time}
       />
     );
   }
@@ -221,10 +214,10 @@ function ThreadEntry({
   if (entry.kind === "text" && entry.role === "user" && entry.from) {
     return (
       <InterThreadMessage
+        id={entry.id}
         kind="message"
         from={entry.from}
         content={entry.content}
-        time={entry.time}
       />
     );
   }
@@ -235,12 +228,12 @@ function ThreadEntry({
       <MessageFooter
         time={entry.time}
         copied={copied}
-        onCopy={() => onCopy(entry.content, index)}
+        onCopy={() => onCopy(entry.content, entry.id)}
         showRetry={!isUser && !sending && isLast && allowRetry}
         onRetry={onRetry}
-        turnDuration={isUser ? undefined : turnDuration}
-        figures={isUser ? [] : turnFigures(report)}
-        model={isUser ? undefined : footerModel(report)}
+        turnDuration={isUser ? undefined : turn?.seconds}
+        figures={isUser ? [] : turnFigures(turn?.report)}
+        model={isUser ? undefined : footerModel(turn?.report)}
         isInset={!isUser}
       />
     ) : undefined;
@@ -313,7 +306,7 @@ function ThreadEntry({
     return <SpawnedSubAgents entry={entry} />;
   }
 
-  const call = toolCallFor(entry, index, isLast);
+  const call = toolCallFor(entry);
   return call ? (
     <ChatToolCalls
       {...transcriptToolRows}

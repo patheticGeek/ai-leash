@@ -9,9 +9,11 @@ use crate::db;
 use crate::mcp_bridge;
 use crate::notifications::TurnOutcome;
 use crate::state::{AcpSession, AppState};
+use crate::thread::live;
 use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
 use agent_client_protocol::v1::schema::{ContentBlock, McpServer, TextContent};
+use ai_leash_protocol::transcript as wire;
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{HashSet, VecDeque};
@@ -19,16 +21,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 use tokio::sync::{mpsc, oneshot, Notify};
 
+/// Whose turn a prompt opens. Only the queued message's own frees the queue to
+/// send the next one (`thread::queue`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptFor {
+    QueuedMessage,
+    /// A background result, a wake-up, a sub-agent's task, or the agent's own
+    /// doing.
+    Other,
+}
+
 /// Sent from the thread's commands into a running ACP connection actor
 /// (`run_acp_session`) over its per-session channel.
 pub enum AcpCommand {
     /// The `oneshot::Sender`, when present, is signalled with this prompt's
     /// outcome once `PromptRequest` resolves — used by
-    /// `AcpBackend::run_task` to await a one-shot sub-agent's turn without a
-    /// frontend polling `thread://{thread_id}/done`/`error` the way a normal
-    /// top-level thread does. `None` for every ordinary
-    /// `AcpBackend::send` call, which has no one to notify beyond those
-    /// events.
+    /// `AcpBackend::run_task` to await a one-shot sub-agent's turn. `None`
+    /// for every ordinary `AcpBackend::send` call, which nobody waits for.
     /// The first `Vec` is files attached as context (`crate::file_context`
     /// — `@path` mentions, say), the second the summaries of the threads the
     /// message mentions (`crate::board::thread_mentions`), the third the files
@@ -40,6 +49,7 @@ pub enum AcpCommand {
         Vec<String>,
         Vec<crate::attachments::Attachment>,
         Option<oneshot::Sender<Result<(), String>>>,
+        PromptFor,
     ),
     Cancel,
     /// Sets one of the agent's model/effort/mode session config options, if
@@ -71,7 +81,8 @@ pub(super) fn open_background_turn(
     results: Vec<BackgroundResult>,
 ) -> AcpCommand {
     crate::thread::open_background_turn(ctx, thread_id, &results);
-    AcpCommand::Prompt(background_prompt(&results), vec![], vec![], vec![], None)
+    let text = background_prompt(&results);
+    AcpCommand::Prompt(text, vec![], vec![], vec![], None, PromptFor::Other)
 }
 
 /// Each result's header, then the result, in the order they came in.
@@ -387,6 +398,7 @@ async fn run_acp_session(
     history_end: Option<i64>,
     mut commands: mpsc::UnboundedReceiver<AcpCommand>,
 ) {
+    live::session_lost(&ctx.state, &thread_id, None);
     let root = {
         let state = &ctx.state;
         match commands::get_thread_cwd(state, &thread_id) {
@@ -399,7 +411,7 @@ async fn run_acp_session(
                     "connection/error",
                     json!({ "message": format!("ACP: {e}") }),
                 );
-                let _ = ctx.emit(&format!("thread://{thread_id}/error"), format!("ACP: {e}"));
+                live::failed(&ctx.state, &thread_id, format!("ACP: {e}"));
                 remove_if_still_current(&ctx, &thread_id, &launch_command);
                 return;
             }
@@ -417,7 +429,7 @@ async fn run_acp_session(
                 "connection/error",
                 json!({ "message": message }),
             );
-            let _ = ctx.emit(&format!("thread://{thread_id}/error"), message);
+            live::failed(&ctx.state, &thread_id, message);
             remove_if_still_current(&ctx, &thread_id, &launch_command);
             return;
         }
@@ -475,7 +487,7 @@ async fn run_acp_session(
             "connection/error",
             json!({ "message": message }),
         );
-        let _ = ctx.emit(&format!("thread://{thread_id}/error"), message);
+        live::failed(&ctx.state, &thread_id, message);
     }
 
     emit_acp_debug(&ctx, &thread_id, "received", "connection/closed", json!({}));
@@ -580,10 +592,14 @@ pub(super) fn begin_turn(
     thread_id: &str,
     current_segment: &CurrentSegment,
     mapper: &SharedMapper,
+    prompt_for: PromptFor,
 ) {
     *current_segment.lock().unwrap() = None;
     mapper.lock().unwrap().start_turn();
-    crate::thread::set_generating(ctx, thread_id, true, false);
+    match prompt_for {
+        PromptFor::QueuedMessage => crate::thread::turn_started(ctx, thread_id, false),
+        PromptFor::Other => crate::thread::turn_started_ahead(ctx, thread_id),
+    }
 }
 
 /// How a prompt turn ended.
@@ -594,8 +610,8 @@ pub(super) enum TurnEnd {
 }
 
 /// The bookkeeping every ended turn gets, whichever protocol version ran it:
-/// the open run closed and saved, `done` or `error` to the frontend, the
-/// rate-limit banner, the waiting sub-agent call (`done_tx`), the board and
+/// the open run closed and saved, the rate limit it hit or is free of, the
+/// thread's followers, the waiting sub-agent call (`done_tx`), the board and
 /// notifications.
 pub(super) fn end_turn(
     ctx: &AppContext,
@@ -606,26 +622,26 @@ pub(super) fn end_turn(
 ) {
     set_prompt_cancel(ctx, thread_id, None);
     cancel_pending_elicitations(ctx, thread_id);
-    crate::thread::set_generating(ctx, thread_id, false, false);
+    // Whatever run was still open (reply or thinking) is done now that the
+    // turn has ended — close it out so its bookkeeping (see `close_segment`)
+    // isn't lost.
+    close_segment(ctx, thread_id, current_segment);
+    let ended = |outcome, error| crate::thread::turn_ended(ctx, thread_id, false, outcome, error);
     let outcome = match end {
         TurnEnd::Completed | TurnEnd::Cancelled => {
-            // Whatever run was still open (reply or thinking) is done now
-            // that the turn has ended — close it out so its bookkeeping (see
-            // `close_segment`) isn't lost.
-            close_segment(ctx, thread_id, current_segment);
             super::rate_limit::on_turn_completed(ctx, thread_id);
-            let _ = ctx.emit(&format!("thread://{thread_id}/done"), ());
+            let (outcome, notified) = if matches!(end, TurnEnd::Cancelled) {
+                (wire::TurnOutcome::Stopped, TurnOutcome::Cancelled)
+            } else {
+                (wire::TurnOutcome::Done, TurnOutcome::Completed)
+            };
+            ended(outcome, None);
             if let Some(tx) = done_tx {
                 let _ = tx.send(Ok(()));
             }
-            if matches!(end, TurnEnd::Cancelled) {
-                TurnOutcome::Cancelled
-            } else {
-                TurnOutcome::Completed
-            }
+            notified
         }
         TurnEnd::Failed(e) => {
-            close_segment(ctx, thread_id, current_segment);
             let message = format_acp_error(&e);
             let hit_limit = super::rate_limit::on_prompt_error(ctx, thread_id, &e);
             emit_acp_debug(
@@ -635,14 +651,10 @@ pub(super) fn end_turn(
                 "session/prompt/error",
                 json!({ "message": message }),
             );
-            // A usage limit has its own banner (`rate_limit::publish`, with
-            // the reset time and resume), so it ends the turn like any other
-            // instead of also raising the generic error banner.
-            if hit_limit {
-                let _ = ctx.emit(&format!("thread://{thread_id}/done"), ());
-            } else {
-                let _ = ctx.emit(&format!("thread://{thread_id}/error"), message.clone());
-            }
+            // A usage limit has its own banner (with the reset time and
+            // resume), so there's no error to show as well.
+            let error = (!hit_limit).then(|| message.clone());
+            ended(wire::TurnOutcome::Failed, error);
             let limit = crate::db::get_pending_rate_limit(&ctx.state.db, thread_id);
             if let Some(tx) = done_tx {
                 let _ = tx.send(Err(message.clone()));
@@ -698,13 +710,9 @@ pub(super) async fn apply_configs<F, Fut>(
             json!({ "value": value }),
         );
         let Some(option) = cached else {
-            let _ = ctx.emit(
-                &format!("thread://{thread_id}/error"),
-                format!(
-                    "This ACP agent doesn't expose a {} to select.",
-                    kind.label()
-                ),
-            );
+            let kind = kind.label();
+            let error = format!("This ACP agent doesn't expose a {kind} to select.");
+            live::notice(&ctx.state, thread_id, error);
             continue;
         };
         match send(option.id, value).await {
@@ -728,10 +736,8 @@ pub(super) async fn apply_configs<F, Fut>(
                     &format!("{}/error", kind.debug_method()),
                     json!({ "message": format_acp_error(&e) }),
                 );
-                let _ = ctx.emit(
-                    &format!("thread://{thread_id}/error"),
-                    format!("Failed to set {}: {}", kind.label(), format_acp_error(&e)),
-                );
+                let error = format!("Failed to set {}: {}", kind.label(), format_acp_error(&e));
+                live::notice(&ctx.state, thread_id, error);
             }
         }
     }
@@ -933,8 +939,8 @@ pub(super) struct Connection {
     pub history_end: Option<i64>,
 }
 
-/// Emits the end of session setup that both versions share: the history
-/// banner and the first `ready` snapshot with the agent's options.
+/// The end of session setup that both versions share: the history banner
+/// and the first `ready` snapshot with the agent's options.
 pub(super) fn publish_ready(
     conn: &Connection,
     history_truncated: bool,
@@ -943,13 +949,10 @@ pub(super) fn publish_ready(
     images: bool,
 ) {
     let (ctx, thread_id) = (&conn.ctx, conn.thread_id.as_str());
-    // Emitted on every connect, true or false, so switching back to an agent
-    // that *can* resume natively clears a stale banner left over from an
-    // earlier switch to one that couldn't.
-    let _ = ctx.emit(
-        &format!("thread://{thread_id}/acp_history_truncated"),
-        history_truncated,
-    );
+    // On every connect, true or false, so switching back to an agent that
+    // *can* resume natively clears a stale banner left over from an earlier
+    // switch to one that couldn't.
+    live::history_hidden(&ctx.state, thread_id, history_truncated);
     // The model, effort levels and modes this agent offers, if it exposes
     // them as config options (many don't — the thread toolbar then shows nothing
     // to pick, or Ask/Bypass for the mode). Published together with `ready`
@@ -979,7 +982,7 @@ mod tests {
     }
 
     fn prompt(text: &str) -> AcpCommand {
-        AcpCommand::Prompt(text.into(), vec![], vec![], vec![], None)
+        AcpCommand::Prompt(text.into(), vec![], vec![], vec![], None, PromptFor::Other)
     }
 
     #[tokio::test]
@@ -1011,6 +1014,35 @@ mod tests {
             panic!("expected the later result");
         };
         assert_eq!(commands.take_background(next).len(), 1);
+    }
+
+    /// The agent has turns of its own, and ones for background results, which
+    /// can start while a queued message still waits for it.
+    #[tokio::test]
+    async fn only_a_queued_messages_own_turn_lets_the_next_one_go() {
+        let t = crate::app_context::tests::test_context();
+        let (ctx, state) = (&t.ctx, &t.ctx.state);
+        for text in ["one", "two", "three"] {
+            crate::thread::queue::tests::queue(state, "t1", text);
+        }
+        let waiting = || {
+            let queue = db::list_queued_messages(&state.db, "t1").into_iter();
+            queue.map(|message| message.text).collect::<Vec<_>>()
+        };
+        let turn = |prompt_for| {
+            let (segment, mapper) = (CurrentSegment::default(), SharedMapper::default());
+            begin_turn(ctx, "t1", &segment, &mapper, prompt_for);
+            end_turn(ctx, "t1", &segment, TurnEnd::Completed, None);
+        };
+        // The turn they were queued behind ends: "one" is on its way. It's
+        // never awaited, so it doesn't get further here.
+        assert!(crate::thread::queue::on_turn_end(ctx, "t1"));
+        // The agent has a background result to react to first.
+        turn(PromptFor::Other);
+        assert_eq!(waiting(), ["two", "three"]);
+        // "one"'s turn.
+        turn(PromptFor::QueuedMessage);
+        assert_eq!(waiting(), ["three"]);
     }
 
     fn task_thread() -> ThreadContext {

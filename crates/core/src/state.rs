@@ -7,6 +7,7 @@ use crate::pty::PtyHandle;
 use crate::run::RunRegistry;
 use crate::thread::ChatMessage;
 use agent_client_protocol::v1::schema::ElicitationAction;
+use ai_leash_protocol::transcript::ContextUsage;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -198,11 +199,13 @@ pub struct AppStateInner {
     pub pending_elicitations: Mutex<HashMap<String, PendingElicitation>>,
     pub cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Threads with a turn in flight right now, either backend — kept by
-    /// `thread::set_generating`, the one place `thread://generating` is sent.
+    /// `thread::turn_started`, the one place `thread://generating` is sent.
     pub generating: Mutex<HashSet<String>>,
     /// Threads whose live connection is dropped when their turn in flight
     /// ends, so the next turn reconnects — see `thread::reconnect_after_turn`.
     pub reconnect_after_turn: Mutex<HashSet<String>>,
+    /// How each thread is doing, of what isn't saved — see `thread/live.rs`.
+    pub live_threads: crate::thread::live::LiveThreads,
     /// Board messages waiting to be delivered — see `board::messaging`.
     pub mailroom: crate::board::messaging::Mailroom,
     /// Which queued message is on its way, and which threads were
@@ -215,7 +218,7 @@ pub struct AppStateInner {
     pub touched_dirs: Mutex<HashMap<String, HashSet<PathBuf>>>,
     /// Each thread's latest context usage, in memory only (gone on
     /// restart) — see `thread::usage`.
-    pub context_usage: Mutex<HashMap<String, crate::thread::usage::ContextUsage>>,
+    pub context_usage: Mutex<HashMap<String, ContextUsage>>,
     /// One async lock per thread, held for the duration of any turn (user-
     /// initiated or a background sub-agent job's autonomous resume) so the two can
     /// never run concurrently and interleave writes to the same history.
@@ -316,6 +319,7 @@ impl AppState {
             pending_elicitations: Default::default(),
             cancellations: Default::default(),
             generating: Default::default(),
+            live_threads: Default::default(),
             reconnect_after_turn: Default::default(),
             mailroom: Default::default(),
             message_queue: Default::default(),

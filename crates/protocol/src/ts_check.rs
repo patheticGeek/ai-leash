@@ -29,6 +29,15 @@ pub struct Field {
     name: String,
     is_optional: bool,
     ty: Ts,
+    /// The number of the object it was written in: in an `A & B` that's one of
+    /// the two.
+    of: usize,
+}
+
+impl Field {
+    fn key(&self) -> Key {
+        (self.of, self.name.clone())
+    }
 }
 
 /// The types there are, by name.
@@ -39,7 +48,7 @@ pub struct Types {
 }
 
 /// A key of an object type.
-type Key = (usize, String);
+pub type Key = (usize, String);
 
 /// What `Types::check` came by, as JSON pointers.
 #[derive(Default)]
@@ -131,7 +140,7 @@ impl Types {
                 }
                 true
             }
-            Ts::Object(id, fields) => {
+            Ts::Object(_, fields) => {
                 let Some(object) = value.as_object() else {
                     return wrong();
                 };
@@ -148,7 +157,7 @@ impl Types {
                         }
                         return Err(format!("{key:?} isn't there"));
                     };
-                    found.seen.insert((*id, field.name.clone()));
+                    found.seen.insert(field.key());
                     if field.is_optional {
                         found.optional.push(key.clone());
                     }
@@ -260,16 +269,16 @@ impl Types {
     pub fn unseen(&self, ty: &Ts, seen: &BTreeSet<Key>) -> Vec<String> {
         let mut unseen = Vec::new();
         self.each(ty, &mut |at, ty| {
-            let Ts::Object(id, fields) = ty else {
+            let Ts::Object(_, fields) = ty else {
                 return;
             };
             if is_unknown(ty) {
                 return;
             }
-            for Field { name, .. } in fields {
-                if !seen.contains(&(*id, name.clone())) {
+            for field in fields {
+                if !seen.contains(&field.key()) {
                     let tag = tag(ty).map(|tag| format!("{tag}'s ")).unwrap_or_default();
-                    unseen.push(format!("{tag}{at}.{name}"));
+                    unseen.push(format!("{tag}{at}.{}", field.name));
                 }
             }
         });
@@ -323,16 +332,15 @@ fn id(ty: &Ts) -> Option<usize> {
     }
 }
 
-/// `{ "type": "…" }`'s.
+/// `{ "type": "…" }`'s, or that of another key which can only be one thing.
 fn tag(ty: &Ts) -> Option<&str> {
     let Ts::Object(_, fields) = ty else {
         return None;
     };
-    let tag = fields.iter().find(|field| field.name == "type")?;
-    match &tag.ty {
+    fields.iter().find_map(|field| match &field.ty {
         Ts::Literal(tag) => tag.as_str(),
         _ => None,
-    }
+    })
 }
 
 fn is_unknown(ty: &Ts) -> bool {
@@ -470,14 +478,19 @@ impl Parser<'_> {
                 name,
                 is_optional,
                 ty,
+                of: 0,
             });
         }
         self.numbered(fields)
     }
 
-    fn numbered(&self, fields: Vec<Field>) -> Ts {
-        self.objects.set(self.objects.get() + 1);
-        Ts::Object(self.objects.get(), fields)
+    fn numbered(&self, mut fields: Vec<Field>) -> Ts {
+        let number = self.objects.get() + 1;
+        self.objects.set(number);
+        for field in &mut fields {
+            field.of = number;
+        }
+        Ts::Object(number, fields)
     }
 }
 
@@ -497,7 +510,8 @@ fn it_tells_what_is_wrong() {
          kind: Kind, rest: { [key in string]?: Array<Row> }, };"
             .to_string(),
         "export type Kind = \"a\" | \"b\";".to_string(),
-        "export type Event = { \"type\": \"put\" } & Row | { \"type\": \"unknown\" };".to_string(),
+        "export type Event = { \"type\": \"put\", at?: number } & Row | { \"type\": \"unknown\" };"
+            .to_string(),
     ]);
     let row = types.parse("Row");
     let is_row = |json: &str| {
@@ -524,7 +538,8 @@ fn it_tells_what_is_wrong() {
         { "id": "2", "size": 1, "kind": "b", "rest": {} }] } }"#;
     let found = types.check(&event, &serde_json::from_str(put).unwrap());
     let unseen = types.unseen(&event, &found.unwrap().seen);
-    assert_eq!(unseen, ["put's Event.size"]);
+    // Its `size` was in the row in the row.
+    assert_eq!(unseen, ["put's Event.at"]);
     let either = types.parse("{ a: string | null } | [boolean, 1]");
     assert_eq!(types.nullable(&either), ["it.a"]);
     let pair = serde_json::json!([true, 1]);

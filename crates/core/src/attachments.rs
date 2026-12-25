@@ -29,6 +29,8 @@
 use crate::app_context::AppContext;
 use crate::paths::AppPaths;
 use crate::state::blocking;
+use crate::thread::transcript::attachment;
+use ai_leash_protocol::transcript as wire;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::{Cursor, Read};
@@ -543,9 +545,12 @@ pub fn percent_decode(s: &str) -> String {
 }
 
 /// Stages a file from disk — see `stage_path`.
-pub async fn stage_attachment_path(ctx: &AppContext, path: String) -> Result<Attachment, String> {
+pub async fn stage_attachment_path(
+    ctx: &AppContext,
+    path: String,
+) -> Result<wire::Attachment, String> {
     let root = root(&ctx.paths);
-    blocking(move || stage_path(&root, Path::new(&path))).await
+    blocking(move || stage_path(&root, Path::new(&path)).map(attachment)).await
 }
 
 /// Stages pasted bytes — see `stage_bytes`.
@@ -553,9 +558,9 @@ pub async fn stage_attachment_bytes(
     ctx: &AppContext,
     name: String,
     bytes: Vec<u8>,
-) -> Result<Attachment, String> {
+) -> Result<wire::Attachment, String> {
     let root = root(&ctx.paths);
-    blocking(move || stage_bytes(&root, &name, bytes)).await
+    blocking(move || stage_bytes(&root, &name, bytes).map(attachment)).await
 }
 
 /// Removes a staged attachment that was never sent.
