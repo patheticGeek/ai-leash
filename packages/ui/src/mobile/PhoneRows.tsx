@@ -217,6 +217,7 @@ export interface RadioRow {
   title?: ReactNode;
   description?: ReactNode;
   endContent?: ReactNode;
+  buttons?: PhoneRow["buttons"];
   isDisabled?: boolean;
 }
 
@@ -252,12 +253,14 @@ export function RadioRows({
 export function SwitchRow({
   label,
   description,
+  icon,
   value,
   onChange,
   isDisabled,
 }: {
   label: string;
   description?: string;
+  icon?: IconType;
   value: boolean;
   onChange: (value: boolean) => void;
   isDisabled?: boolean;
@@ -267,16 +270,19 @@ export function SwitchRow({
       align="center"
       xstyle={[phoneRow.base, !!description && phoneRow.tall]}
     >
-      <Switch
-        label={label}
-        description={description}
-        value={value}
-        onChange={(next) => onChange(next)}
-        isDisabled={isDisabled}
-        labelPosition="start"
-        labelSpacing="spread"
-        width="100%"
-      />
+      {icon && <Icon icon={icon} size="lg" color="secondary" />}
+      <StackItem size="fill">
+        <Switch
+          label={label}
+          description={description}
+          value={value}
+          onChange={(next) => onChange(next)}
+          isDisabled={isDisabled}
+          labelPosition="start"
+          labelSpacing="spread"
+          width="100%"
+        />
+      </StackItem>
     </HStack>
   );
 }

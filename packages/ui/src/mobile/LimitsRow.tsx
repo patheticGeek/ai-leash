@@ -1,12 +1,5 @@
-import type { QuotaMeterView, QuotaSnapshot } from "@ai-leash/core/types";
-import {
-  formatMeterFigure,
-  formatResetShort,
-  formatWindowShort,
-  mainMeter,
-  meterPercent,
-  meterTone,
-} from "@ai-leash/core/workspace";
+import type { QuotaSnapshot } from "@ai-leash/core/types";
+import { mainMeter, meterPercent, meterTone } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,6 +7,7 @@ import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import MeterBar from "../primitives/MeterBar";
 import { useHostClock } from "../thread/useHostClock";
+import { limitFigure } from "./limitFigure";
 import { PhoneSheet } from "./PhoneSheet";
 import { phoneSizes } from "./phone.stylex";
 import { UsageParts } from "./UsageParts";
@@ -37,18 +31,6 @@ const styles = stylex.create({
   error: { color: colorVars["--color-text-error"] },
 });
 
-/** "5h 62%"; at the limit when that's over: "5h resets in 40m". */
-function figureOf(meter: QuotaMeterView, now: number): string {
-  const percent = meterPercent(meter);
-  const reset =
-    meter.status === "exceeded" ? formatResetShort(meter, now) : null;
-  const used =
-    percent === null ? formatMeterFigure(meter) : `${Math.round(percent)}%`;
-  return [formatWindowShort(meter.window), reset ?? used]
-    .filter(Boolean)
-    .join(" ");
-}
-
 // How much of its main limit each of these agents has used, on one line over
 // Home's buttons: the nav panel's cards, with the figure in place of their hover
 // card. In amber once the agent warns, in red at the limit, with when that's over.
@@ -71,7 +53,7 @@ export function LimitsRow({
           {
             id: agent.agentId,
             name: agent.agentLabel,
-            figure: figureOf(meter, now),
+            figure: limitFigure(meter, now),
             percent: meterPercent(meter) ?? 0,
             tone: meterTone(meter),
           },

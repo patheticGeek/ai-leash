@@ -289,6 +289,8 @@ fn reads_newer_builds() {
     assert_eq!(event, DraftsTopicEvent::Unknown);
     let now: PreferencesResult = serde_json::from_value(preferences.clone()).unwrap();
     assert_eq!(now.side_threads.permission, PermissionLevel::Unknown);
+    // As a desktop from before phones were told answers.
+    assert_eq!(now.sends, None);
 }
 
 /// Clearing a field isn't leaving it alone.

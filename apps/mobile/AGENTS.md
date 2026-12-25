@@ -28,7 +28,7 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   useMentionThread (a thread in the message written last),
                   useProjectActions (removing one), useProjectIcons,
                   useUsageLimit (resuming after one, or not), useQuotas (how
-                  much of their limits the agents have used),
+                  much of their limits the agents have used, and which are on Home),
                   useBoardView (how each board was left),
                   devicePreferences (the phone's own, under one key: how
                   things are listed, the hints, the message box's height),

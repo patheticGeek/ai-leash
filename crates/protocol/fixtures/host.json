@@ -2002,7 +2002,13 @@
       "watcherExclude": [
         ".git/objects/**"
       ],
-      "onboardingDone": true
+      "onboardingDone": true,
+      "sends": {
+        "finished": true,
+        "failed": true,
+        "usageLimit": true,
+        "prompts": true
+      }
     }
   },
   {
@@ -2035,7 +2041,13 @@
       "watcherExclude": [
         "**/dist"
       ],
-      "onboardingDone": true
+      "onboardingDone": true,
+      "sends": {
+        "finished": true,
+        "failed": true,
+        "usageLimit": true,
+        "prompts": true
+      }
     }
   },
   {
@@ -2068,7 +2080,13 @@
       "watcherExclude": [
         ".git/objects/**"
       ],
-      "onboardingDone": true
+      "onboardingDone": true,
+      "sends": {
+        "finished": false,
+        "failed": true,
+        "usageLimit": true,
+        "prompts": true
+      }
     }
   },
   {

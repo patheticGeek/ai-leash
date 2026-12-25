@@ -532,7 +532,7 @@ steps (`supporting`), 13/20 code, 13/24 a diff's lines.
 - **What a desktop has a menu, popover, dropdown or small dialog for is a `PhoneSheet`**: a handle,
   a title and one thing per row. No dropdowns or segmented controls, and nothing opens
   over a sheet: a row that leads on (`hasChevron`) has its page take the sheet's place,
-  with Back at the top. Search a long list at the top of a `tall` one. A sheet with
+  with Back at the top. Only the question before something is removed does (`AlertDialog`). Search a long list at the top of a `tall` one. A sheet with
   something typed in it (`isForm`) isn't closed by a slip. What takes much writing is a screen.
 - Android's Back closes a page, then the sheet, then the screen.
 - **What waits by the message box is one row** at the box's top (`MessageStrip`): the

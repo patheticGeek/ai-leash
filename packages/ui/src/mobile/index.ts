@@ -77,6 +77,8 @@ export { phoneTheme } from "./phoneTheme";
 export type { ProjectActionSheet } from "./projectActionSheets";
 export { PROJECT_ACTION_SHEETS } from "./projectActionSheets";
 export type { MessageReview } from "./ReviewSheet";
+export type { SettingsSheet } from "./settingsSheets";
+export { SETTINGS_SHEETS } from "./settingsSheets";
 export type { TakeoverAccessDialogProps } from "./TakeoverAccessDialog";
 export { TakeoverAccessDialog } from "./TakeoverAccessDialog";
 export type { TakeoverScreenProps } from "./TakeoverScreen";

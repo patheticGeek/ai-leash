@@ -97,8 +97,9 @@ one counts.
   own checkout, a board's of the project's main checkout. A thread's sheet also
   has its sub-agents, plan and side threads, a board's its project thread.
 - **Search** and **New thread** are in a bar at the bottom of Home.
-- **Settings** has two groups: this phone's, then those of the computer you're
-  looking at.
+- **Settings** begins with the computer whose settings it shows, at first Home's, then what Android
+  allows, what depends on that computer, and this phone's own (agreed anew on 2026-12-25,
+  [settings.html](./mobile-mocks/v2/settings.html); it was two groups, the phone's first).
 - The changes screen is called **Diff**, as on the desktop, not "Review".
 
 **A thread** ([thread.html](./mobile-mocks/thread.html))
@@ -150,7 +151,8 @@ The mockups are in [`mobile-mocks/v2/`](./mobile-mocks/v2/):
 [thread](./mobile-mocks/v2/thread.html) (which starts with the sizes, type, sheet and
 message box rules), [options](./mobile-mocks/v2/options-sheet.html),
 [Home](./mobile-mocks/v2/home.html), [new thread](./mobile-mocks/v2/new-thread.html),
-[board](./mobile-mocks/v2/board.html) and [diff](./mobile-mocks/v2/diff.html). The rules as
+[board](./mobile-mocks/v2/board.html), [diff](./mobile-mocks/v2/diff.html) and
+[settings](./mobile-mocks/v2/settings.html). The rules as
 built are in [the design guide](../design-guide.md#on-the-phone). What the user picked:
 
 - **Message box: A.** The text over one row of buttons: attach, the model and effort, Send.

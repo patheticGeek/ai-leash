@@ -17,6 +17,7 @@ export function connectionOf(computer: ComputerLink): MobileConnection {
     phase: PHASE[computer.phase],
     hostName: computer.name,
     detail: computer.detail ?? undefined,
+    isEncrypted: computer.isEncrypted,
     outdated: computer.outdated ?? undefined,
     // The demo is as new as the app it's in.
     behind:

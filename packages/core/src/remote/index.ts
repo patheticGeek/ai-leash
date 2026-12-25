@@ -66,6 +66,7 @@ export type {
   RemotePreferences,
   RemotePreferencesPatch,
   RemoteThreadDefaults,
+  SendsToPhones,
 } from "./preferences.ts";
 export { readPreferences, writePreferences } from "./preferences.ts";
 export type { ProtocolSide, ProtocolVersions } from "./protocol.ts";

@@ -19,7 +19,7 @@ import {
   VISIBLE_DONE,
 } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { takesPlanFeedback, whyNot } from "./access";
+import { knownAccess, takesPlanFeedback, whyNot } from "./access";
 import { Board } from "./Board";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { Diff } from "./Diff";
@@ -48,16 +48,21 @@ import { useDoneThreads } from "./useDoneThreads";
 import { rememberMessageBox, useMentionThread } from "./useMentionThread";
 import { useProjectActions } from "./useProjectActions";
 import { useProjectIcons } from "./useProjectIcons";
-import { useHomeLimits, useQuotas } from "./useQuotas";
+import { useHomeLimits, useLimitAgents, useQuotas } from "./useQuotas";
 import {
   closeThreadActions,
   goBack,
+  goBackFrom,
   openScreen,
   type ProjectMenuRef,
   replaceScreen,
+  replaceUnderSheet,
+  type SettingsScreenRef,
+  sheetDepth,
   type ThreadMenuRef,
   useScreen,
   useSheet,
+  whereIsIt,
 } from "./useScreen";
 import { useThreadActions } from "./useThreadActions";
 import { useThreadsView } from "./useThreadsView";
@@ -180,14 +185,14 @@ function Main({
       />
     );
   }
-  if (screen === "settings" || screen === "message-lines") {
+  if (screen !== null && typeof screen === "object" && "settingsOf" in screen) {
     return (
       <Settings
         link={link}
         hosts={hosts}
         state={state}
         current={current}
-        areLinesOpen={screen === "message-lines"}
+        screen={screen}
         {...updateProps}
       />
     );
@@ -311,6 +316,7 @@ const computerOf = (computer: ComputerLink): MobileComputer => ({
   connection: connectionOf(computer),
   waiting: waitingCount(computer),
   isTakeoverOn: computer.isTakeoverOn,
+  access: knownAccess(computer),
 });
 
 // Picking a computer, then waiting for its user to accept.
@@ -631,7 +637,7 @@ function Threads({
         replaceScreen({ threadId, parentId: null, sheet: null })
       }
       onOpenFoundBoard={(boardOf) => replaceScreen({ boardOf, sheet: null })}
-      onOpenSettings={() => openScreen("settings")}
+      onOpenSettings={() => openScreen({ settingsOf: null, sheet: null })}
       onRetry={link.retryNow}
       onConnect={() => connectAgain(link, current)}
       update={
@@ -650,7 +656,7 @@ function Settings({
   hosts,
   state,
   current,
-  areLinesOpen,
+  screen,
   version,
   commit,
   appId,
@@ -659,31 +665,52 @@ function Settings({
 }: ScreenProps & {
   hosts: ThreadHosts;
   current: ComputerLink;
-  areLinesOpen: boolean;
+  screen: SettingsScreenRef;
 } & UpdateProps) {
+  const { computers } = state;
+  // It may have been removed since.
+  const shown = computers.find((c) => c.id === screen.settingsOf) ?? current;
+  const { id } = shown;
+  const host = hosts.of(id);
   const preferences = useDevicePreferences();
-  const quotas = useQuotas(hosts.of(current.id), current, true);
+  const quotas = useQuotas(host, shown, preferences.showUsageInSidebar);
+  const [limitAgents, setLimitAgents] = useLimitAgents(id);
+  const canAsk =
+    shown.phase === "connected" &&
+    shown.features?.includes("preferences") === true;
+  const sends = useAnswer(id, canAsk ? host.loadSends : null);
+  const onSheetChange = useSheet(screen.sheet, (sheet) =>
+    openScreen({ ...screen, sheet }),
+  );
   return (
     <MobileSettingsScreen
-      preferences={preferences}
-      quotas={quotas}
-      onPreferencesChange={changeDevicePreferences}
-      areLinesOpen={areLinesOpen}
-      onLinesOpenChange={(isOpen) => {
-        if (isOpen) openScreen("message-lines");
-        else if (areLinesOpen) goBack();
+      computers={computers.map(computerOf)}
+      homeId={current.id}
+      computer={computerOf(shown)}
+      onShowComputer={(settingsOf) =>
+        replaceUnderSheet({ settingsOf, sheet: null })
+      }
+      onAddComputer={() => replaceScreen("connect")}
+      onRemove={(removedId) => {
+        // Without a computer there are no settings to come back to.
+        if (computers.length === 1) goBackFrom(whereIsIt(), sheetDepth() + 1);
+        link.removeComputer(removedId);
+        hosts.forget(removedId);
       }}
-      computers={state.computers.map(computerOf)}
-      currentId={current.id}
+      cannotWrite={
+        (knownAccess(shown) && whyNot(shown, "compose", "write")) ?? undefined
+      }
+      sends={sends.answer}
+      quotas={quotas}
+      limitAgents={limitAgents}
+      onLimitAgentsChange={setLimitAgents}
+      preferences={preferences}
+      onPreferencesChange={changeDevicePreferences}
+      sheet={screen.sheet}
+      onSheetChange={onSheetChange}
       isTakeoverPaused={state.isTakeoverPaused}
       onTakeoverPausedChange={link.setTakeoverPaused}
       onTakeoverChange={link.setTakeover}
-      onRemove={(id) => {
-        // Without a computer there are no settings to come back to.
-        if (state.computers.length === 1) goBack();
-        link.removeComputer(id);
-        hosts.forget(id);
-      }}
       access={state.access}
       onAllow={link.openSystemSetting}
       onBack={goBack}
@@ -695,7 +722,7 @@ function Settings({
       onDownloadLatest={update.download}
       isDevBuild={isDevBuild}
       onDemoEvent={
-        state.computers.some((c) => c.isDemo)
+        computers.some((c) => c.isDemo)
           ? (event: DemoEvent) =>
               link.runDemoEvent(event, DEMO_DELAY_SECONDS * 1000)
           : undefined

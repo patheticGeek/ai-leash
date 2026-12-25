@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phone settings</title>
+<style>
+:root{--accent:#f1f1f1;--amber:#eec448;--blue:#a1caff;--body:#161617;--border:#ffffff1a;--card:#1c1c1e;--dis:#525256;--green:#90ca90;--neutral:#ffffff1a;--on:#111113;--press:#ffffff14;--raise:#252528;--red:#ffaea7;--sec:#a1a1a8;--surface:#0f0f10;--text:#ededef}
+*{box-sizing:border-box}
+body{margin:0;background:#08080a;color:var(--text);font:16px/24px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;gap:40px;justify-content:center;padding:32px 16px;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:12px;align-items:center}
+.cap{color:var(--sec);font-size:13px;line-height:18px;max-width:380px;text-align:center}
+.phone{width:380px;height:800px;background:var(--surface);border:1px solid var(--border);border-radius:28px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.bar{height:56px;display:flex;align-items:center;gap:4px;padding:0 4px;border-bottom:1px solid var(--border);flex-shrink:0}
+.bar h1{font-size:18px;font-weight:600;margin:0}
+.ib{width:48px;height:48px;border:0;background:none;color:var(--text);border-radius:24px;display:grid;place-items:center;cursor:pointer}
+.ib:active{background:var(--press)}
+.scroll{overflow:auto;flex:1;padding-bottom:24px}
+.sec{padding-top:8px}
+.sec+.sec{border-top:1px solid var(--border);margin-top:8px}
+.sh{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 4px;color:var(--sec);font-size:13px;line-height:18px;font-weight:600;text-transform:none}
+.sh button{background:none;border:0;color:var(--blue);font:inherit;font-weight:500;min-height:32px;padding:0 4px;cursor:pointer}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;cursor:pointer;width:100%;background:none;border:0;color:inherit;text-align:left;font:inherit}
+.row:active{background:var(--press)}
+.row .t{flex:1;min-width:0}
+.row .l{display:block}
+.row .d{display:block;color:var(--sec);font-size:13px;line-height:18px}
+.ic{width:24px;height:24px;flex-shrink:0;color:var(--sec)}
+.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--dis);position:relative;flex-shrink:0;transition:.15s}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:var(--text);transition:.15s}
+.sw.on{background:var(--accent)}.sw.on::after{left:24px;background:var(--on)}
+.sw.off-dis{opacity:.4}
+.btn{min-height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--border);background:var(--raise);color:var(--text);font:inherit;font-size:14px;cursor:pointer;flex-shrink:0}
+.pick{margin:4px 16px;background:var(--card);border:1px solid var(--border);border-radius:16px;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;cursor:pointer;min-height:72px;width:calc(100% - 32px);color:inherit;font:inherit;text-align:left}
+.pick .t{flex:1}
+.pick .l{font-weight:600;display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:4px;background:var(--green);display:inline-block}
+.dot.off{background:var(--dis)}
+.badge{font-size:12px;line-height:16px;padding:2px 8px;border-radius:10px;background:var(--neutral);color:var(--sec);font-weight:500}
+.badge.rw{background:#a1caff26;color:var(--blue)}
+.note{padding:4px 16px 8px;color:var(--sec);font-size:13px;line-height:18px}
+.allok{display:flex;align-items:center;gap:12px;padding:8px 16px;min-height:56px;color:var(--sec)}
+.chev{color:var(--sec);flex-shrink:0}
+.danger{color:var(--red)}
+.val{color:var(--sec);font-size:14px;flex-shrink:0}
+.sheet-back{position:absolute;inset:0;background:#0009;display:flex;align-items:flex-end}
+.sheet{background:var(--card);width:100%;border-radius:24px 24px 0 0;padding:8px 0 24px;border-top:1px solid var(--border)}
+.grab{width:32px;height:4px;border-radius:2px;background:var(--dis);margin:4px auto 8px}
+.sheet h2{font-size:18px;font-weight:600;margin:0;padding:8px 16px 8px}
+.radio{width:24px;height:24px;border-radius:12px;border:2px solid var(--sec);flex-shrink:0;display:grid;place-items:center}
+.radio.on{border-color:var(--accent)}.radio.on::after{content:"";width:12px;height:12px;border-radius:6px;background:var(--accent)}
+.hl{outline:2px dashed #eec44866;outline-offset:-2px;border-radius:12px}
+.legend{max-width:780px;color:var(--sec);font-size:14px;line-height:20px;width:100%}
+.legend h3{color:var(--text);font-size:15px;margin:16px 0 4px}
+.legend ul{margin:4px 0;padding-left:20px}
+</style></head><body>
+
+<div class="col">
+  <div class="phone" id="phone">
+    <div class="bar">
+      <button class="ib" aria-label="Back"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <h1>Settings</h1>
+    </div>
+    <div class="scroll" id="scroll"></div>
+    <div id="sheet"></div>
+  </div>
+  <div class="cap">Tap the computer card to switch, <b>Show all</b> under Android, and any switch. Switch to <b>build-box</b> to see an offline computer on Read. The bin on a computer's row removes it.</div>
+</div>
+
+<div class="legend">
+<h3>Order</h3>
+<ul>
+<li><b>Computer</b> first: whose settings the rest of the page shows. It starts on the computer Home shows; picking another here doesn't change Home. It says how it's connected and what this phone may do there (Read, or Read &amp; write).</li>
+<li><b>What Android allows</b>: folded to what's still missing, with <b>Show all</b>. When everything's allowed it's one line. "Draw over other apps" joins it, instead of the warning banner at the top today.</li>
+<li><b>On &lt;computer&gt;</b>: everything that depends on the computer. Its distraction killer, what it sends to this phone, Limits on Home (its agents), and its own settings (Task 193, on Read &amp; write). Removing a computer is in the computer sheet, on its row.</li>
+<li><b>On this phone</b>: what's the same for every computer. The distraction killer for all of them (the pause the notification's button flips), hints, message box height, and whether Limits on Home show at all.</li>
+<li><b>About</b>: build, update, links.</li>
+</ul>
+<h3>Usage toggles</h3>
+<ul>
+<li>Any agent that reports limits gets a row: the list is the computer's usage snapshots, with no per-agent code. One that hasn't reported yet says so under the list.</li>
+</ul>
+</div>
+
+<script>
+const ICON={
+ laptop:'<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+ chevD:'<path d="m6 9 6 6 6-6"/>',chevR:'<path d="m9 18 6-6-6-6"/>',chevU:'<path d="m18 15-6-6-6 6"/>',
+ bell:'<path d="M10.27 21a2 2 0 0 0 3.46 0M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
+ router:'<rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6.01 18H6M10.01 18H10M15 10v4M17.84 7.17a4 4 0 0 0-5.66 0M20.66 4.34a8 8 0 0 0-11.31 0"/>',
+ battery:'<path d="M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1M11 7l-3 5h4l-3 5M22 11v2"/>',
+ layers:'<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83zM2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
+ check:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+ alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"/>',
+ shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+ send:'<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.02.94l7.93 3.18a2 2 0 0 1 1.11 1.11zM21.85 2.15 10.91 13.09"/>',
+ gauge:'<path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0"/>',
+ settings:'<path d="M9.67 4.14a2.34 2.34 0 0 1 4.66 0 2.34 2.34 0 0 0 3.32 1.92 2.34 2.34 0 0 1 2.33 4.04 2.34 2.34 0 0 0 0 3.83 2.34 2.34 0 0 1-2.33 4.03 2.34 2.34 0 0 0-3.32 1.92 2.34 2.34 0 0 1-4.66 0 2.34 2.34 0 0 0-3.32-1.92 2.34 2.34 0 0 1-2.33-4.03 2.34 2.34 0 0 0 0-3.83A2.34 2.34 0 0 1 6.35 6.06a2.34 2.34 0 0 0 3.32-1.92"/><circle cx="12" cy="12" r="3"/>',
+ trash:'<path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+ eye:'<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+ lines:'<path d="M3 5h18M3 12h18M3 19h18"/>',
+ lightbulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/>',
+ plus:'<path d="M5 12h14M12 5v14"/>',
+ info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+ download:'<path d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5"/>',
+};
+const svg=(n,cls="ic",s=24)=>`<svg class="${cls}" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">${ICON[n]}</svg>`;
+
+const computers=[
+ {id:"a",name:"studio-laptop",on:true,state:"Connected · encrypted",access:"rw",home:true,takeover:true,
+  sends:"Needs you, finished, failed, usage limit",
+  agents:[{id:"claude",n:"Claude Code",on:true,used:"5h 62%"},{id:"copilot",n:"GitHub Copilot",on:true,used:"Monthly 18%"},{id:"gemini",n:"Gemini CLI",on:false,used:"Daily 4%"}],
+  quiet:["Codex"]},
+ {id:"b",name:"build-box",on:false,state:"Offline · seen 2 h ago",access:"r",home:false,takeover:false,
+  sends:"Needs you only",
+  agents:[{id:"claude2",n:"Claude Code",on:true,used:"5h 12% · 2 h ago"}],quiet:[]},
+];
+const android=[
+ {k:"n",n:"Notifications",ic:"bell",d:"When an agent needs you, finishes, fails or reaches its usage limit.",ok:true},
+ {k:"o",n:"Draw over other apps",ic:"layers",d:"For the distraction killer to take over the screen.",ok:false},
+ {k:"l",n:"Local network",ic:"router",d:"To reach a computer on the same Wi-Fi.",ok:true},
+ {k:"b",n:"While the phone sleeps",ic:"battery",d:"Without it, Android may pause the connection to save battery.",ok:false},
+];
+let cur="a",showAll=false,sheet=null,removing=null;
+const phone={paused:false,hints:true,rows:8,limits:true};
+
+const sw=(on,act,dis)=>`<span class="sw ${on?"on":""} ${dis?"off-dis":""}" role="switch" aria-checked="${on}" data-act="${act}"></span>`;
+
+function render(){
+ const c=computers.find(x=>x.id===cur);
+ const missing=android.filter(a=>!a.ok);
+ const shown=showAll?android:missing;
+ const andRows=shown.map(a=>`
+   <div class="row" data-act="allow:${a.k}">
+     ${svg(a.ic)}
+     <span class="t"><span class="l">${a.n}</span><span class="d">${a.d}</span></span>
+     ${a.ok?svg("check","ic ok"):`<button class="btn">Allow</button>`}
+   </div>`).join("");
+ const andHead=missing.length?`${missing.length} not allowed`:"All allowed";
+ const rw=c.access==="rw";
+ const html=`
+ <div class="sec">
+   <div class="sh">Computer</div>
+   <button class="pick" data-act="sheet">
+     ${svg("laptop","ic",28)}
+     <span class="t">
+       <span class="l"><span class="dot ${c.on?"":"off"}"></span>${c.name} <span class="badge ${rw?"rw":""}">${rw?"Read &amp; write":"Read"}</span></span>
+       <span class="d" style="color:var(--sec);font-size:13px;line-height:18px;display:block">${c.state}${c.home?" · Home shows it":""}</span>
+     </span>
+     ${svg("chevD","chev")}
+   </button>
+   ${rw?"":`<div class="note">To write, run things and use terminals from this phone, give it Read &amp; write on ${c.name}, in Settings &gt; Connectivity.</div>`}
+ </div>
+
+ <div class="sec">
+   <div class="sh"><span>What Android allows · ${andHead}</span><button data-act="all">${showAll?"Show less":"Show all"}</button></div>
+   ${shown.length?andRows:`<div class="allok">${svg("check","ic ok")}<span>Notifications, drawing over apps, local network and running while asleep are allowed.</span></div>`}
+ </div>
+
+ <div class="sec">
+   <div class="sh">On ${c.name}</div>
+   <div class="row" data-act="takeover">
+     ${svg("shield")}
+     <span class="t"><span class="l">Distraction killer</span><span class="d">${phone.paused&&c.takeover?"Paused for every computer, under On this phone.":"Its permission requests and questions take over the whole screen until you answer or put them off."}</span></span>
+     ${sw(c.takeover,"takeover")}
+   </div>
+   <div class="row">
+     ${svg("send")}
+     <span class="t"><span class="l">What it sends here</span><span class="d">${c.sends}. Chosen on ${c.name}, in Settings &gt; Connectivity.</span></span>
+   </div>
+   ${phone.limits?`
+   <div class="sh" style="padding-top:12px">Limits on Home</div>
+   ${c.agents.map(a=>`
+     <div class="row" data-act="agent:${a.id}">
+       ${svg("gauge")}
+       <span class="t"><span class="l">${a.n}</span><span class="d">${a.used}</span></span>
+       ${sw(a.on,"agent:"+a.id)}
+     </div>`).join("")}
+   <div class="note">Home shows 2 at most. ${c.quiet.length?`${c.quiet.join(", ")} hasn't reported limits yet: it's listed once it does.`:"An agent is listed once it reports its limits."}</div>`:""}
+   <button class="row" ${rw?"":"disabled"} style="${rw?"":"opacity:.45"}">
+     ${svg("settings")}
+     <span class="t"><span class="l">${c.name}'s settings</span><span class="d">${rw?"Threads, agents, board and the rest, as on the computer (Task 193).":"Needs Read &amp; write."}</span></span>
+     ${svg("chevR","chev")}
+   </button>
+ </div>
+
+ <div class="sec">
+   <div class="sh">On this phone</div>
+   <div class="row" data-act="paused">
+     ${svg("shield")}
+     <span class="t"><span class="l">Distraction killer</span><span class="d">Off pauses it for every computer, as the button in its notification does.</span></span>
+     ${sw(!phone.paused,"paused")}
+   </div>
+   <div class="row" data-act="limits">
+     ${svg("gauge")}
+     <span class="t"><span class="l">Limits on Home</span><span class="d">How much up to 2 agents have used, over Search and New thread. Which ones is picked for each computer.</span></span>
+     ${sw(phone.limits,"limits")}
+   </div>
+   <div class="row" data-act="hints">
+     ${svg("lightbulb")}
+     <span class="t"><span class="l">Show hints</span><span class="d">A one-line tip under the heading each time a new thread opens.</span></span>
+     ${sw(phone.hints,"hints")}
+   </div>
+   <div class="row">
+     ${svg("lines")}
+     <span class="t"><span class="l">Max message box height</span></span>
+     <span class="val">${phone.rows} lines</span>${svg("chevR","chev")}
+   </div>
+ </div>
+
+ <div class="sec">
+   <div class="sh">About</div>
+   <div class="row">${svg("info")}<span class="t"><span class="l">Version</span><span class="d">0.2.0 · 6432d13</span></span><span class="badge" style="background:#90ca9026;color:var(--green)">Latest</span></div>
+   <div class="row">${svg("download")}<span class="t"><span class="l">Download latest</span></span>${svg("chevR","chev")}</div>
+ </div>`;
+ document.getElementById("scroll").innerHTML=html;
+ document.getElementById("sheet").innerHTML=sheet?`
+  <div class="sheet-back" data-act="close">
+   <div class="sheet" onclick="event.stopPropagation()">
+    <div class="grab"></div>
+    <h2>Computer</h2>
+    ${computers.map(x=>`
+     <div class="row" data-act="pick:${x.id}" style="padding-right:4px">
+       <span class="radio ${x.id===cur?"on":""}"></span>
+       ${svg("laptop")}
+       <span class="t"><span class="l">${x.name} <span class="badge ${x.access==="rw"?"rw":""}">${x.access==="rw"?"Read &amp; write":"Read"}</span></span><span class="d">${x.state}${x.home?" · Home shows it":""}</span></span>
+       <button class="ib" aria-label="Remove ${x.name}" data-act="remove:${x.id}">${svg("trash","ic")}</button>
+     </div>`).join("")}
+    <button class="row">${svg("plus")}<span class="t"><span class="l">Add a computer</span><span class="d">Find one on this network, or type its address.</span></span></button>
+   </div>
+  </div>`:"";
+ if(removing){const r=computers.find(x=>x.id===removing);document.getElementById("sheet").innerHTML+=`
+  <div class="sheet-back" style="align-items:center;justify-content:center" data-act="cancel">
+   <div class="sheet" style="border-radius:24px;margin:24px;width:auto;padding:16px 0 8px" onclick="event.stopPropagation()">
+    <h2>Remove “${r.name}”?</h2>
+    <div class="note" style="font-size:15px;line-height:22px">This phone forgets it and stops getting its notifications. Pairing again asks on ${r.name}.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;padding:8px 16px">
+      <button class="btn" data-act="cancel">Cancel</button>
+      <button class="btn" style="background:var(--red);color:var(--on);border:0" data-act="confirm">Remove</button>
+    </div>
+   </div>
+  </div>`}
+}
+document.getElementById("phone").addEventListener("click",e=>{
+ const el=e.target.closest("[data-act]");if(!el)return;e.stopPropagation();
+ const [a,arg]=el.dataset.act.split(":");
+ const c=computers.find(x=>x.id===cur);
+ if(a==="all")showAll=!showAll;
+ else if(a==="sheet")sheet=true;
+ else if(a==="close")sheet=null;
+ else if(a==="pick"){cur=arg;sheet=null}
+ else if(a==="remove")removing=arg;
+ else if(a==="cancel")removing=null;
+ else if(a==="confirm"){const i=computers.findIndex(x=>x.id===removing);computers.splice(i,1);if(cur===removing)cur=(computers.find(x=>x.home)||computers[0]).id;removing=null}
+ else if(a==="allow"){const p=android.find(x=>x.k===arg);if(!p.ok)p.ok=true}
+ else if(a==="takeover")c.takeover=!c.takeover;
+ else if(a==="paused")phone.paused=!phone.paused;
+ else if(a==="hints")phone.hints=!phone.hints;
+ else if(a==="limits")phone.limits=!phone.limits;
+ else if(a==="agent"){const ag=c.agents.find(x=>x.id===arg);ag.on=!ag.on}
+ else return;
+ render();
+});
+render();
+</script>
+</body></html>

@@ -28,6 +28,17 @@ export function whyNot(
     : null;
 }
 
+/** What the computer lets this phone do. Undefined while that isn't known: it
+ * hasn't said yet, or what it said went with a refusal. */
+export const knownAccess = ({
+  phase,
+  features,
+  access,
+}: ComputerLink): "read" | "read_write" | undefined =>
+  phase === "connected" || (features && phase !== "off" && phase !== "refused")
+    ? access.level
+    : undefined;
+
 /** Whether what to change can go with a plan that's turned down: an older
  * computer would lose it. */
 export const takesPlanFeedback = ({ features }: ComputerLink): boolean =>

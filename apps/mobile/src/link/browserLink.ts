@@ -26,6 +26,7 @@ const DEMO: ComputerLink = {
   isDemo: true,
   name: "the demo",
   phase: "connecting",
+  isEncrypted: false,
   detail: null,
   outdated: null,
   retryAt: null,

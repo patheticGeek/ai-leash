@@ -34,8 +34,6 @@ interface DevicePreferences {
   composerMaxRows: number;
   /** The agents' limits on Home, as at the foot of the desktop's nav panel. */
   showUsageInSidebar: boolean;
-  /** Whose, by id; null until picked (`navPanelAgentIds`). */
-  sidebarUsageAgents: string[] | null;
 }
 
 const KEY = "preferences";
@@ -47,7 +45,6 @@ const DEFAULT: DevicePreferences = {
   showNewThreadHints: true,
   composerMaxRows: DEFAULT_COMPOSER_MAX_ROWS,
   showUsageInSidebar: true,
-  sidebarUsageAgents: null,
 };
 
 export const readDevicePreferences = () =>

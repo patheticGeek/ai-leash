@@ -25,6 +25,7 @@ import {
   promptThreadId,
   type RemoteMethod,
   type RemoteMethods,
+  type RemotePreferences,
   type RemotePrompt,
   type RemoteThread,
   readBranch,
@@ -669,9 +670,12 @@ describe("what the phone asks for and follows", () => {
     });
     const whole = answer("p2");
     const { result } = hostMessages.find((m) => m.id === "p2") as {
-      result: unknown;
+      result: RemotePreferences;
     };
-    expect(writePreferences(whole)).toEqual(result);
+    // What phones are told is only to show.
+    const { sends, ...own } = result;
+    expect(sends?.finished).toBe(true);
+    expect(writePreferences(whole)).toEqual(own);
   });
 
   it("reads a draft, and names whose it is", () => {

@@ -25,6 +25,22 @@ pub struct PreferencesResult {
     pub watcher_exclude: Vec<String>,
     /// The first-run setup was finished, or skipped.
     pub onboarding_done: bool,
+    /// Only to show: it's chosen on the computer, whatever the phone's access.
+    /// Left out by desktops from before a phone was told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sends: Option<SendsToPhones>,
+}
+
+/// What every phone is told besides how the threads are (Settings >
+/// Connectivity, "Send to phones").
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendsToPhones {
+    pub finished: bool,
+    pub failed: bool,
+    pub usage_limit: bool,
+    /// Permission requests and questions.
+    pub prompts: bool,
 }
 
 /// An empty one isn't set: then it's as the thread before it, or the agent's

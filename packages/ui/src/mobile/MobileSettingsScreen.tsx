@@ -1,39 +1,34 @@
+import type { SendsToPhones } from "@ai-leash/core/remote";
 import type { DevicePreferences, QuotaSnapshot } from "@ai-leash/core/types";
 import {
   COMPOSER_MIN_ROWS,
   DEFAULT_COMPOSER_MAX_ROWS,
   MAX_COMPOSER_MAX_ROWS,
   MAX_NAV_PANEL_AGENTS,
-  mainMeter,
-  navPanelAgentIds,
-  toggleNavPanelAgent,
 } from "@ai-leash/core/workspace";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Badge } from "@astryxdesign/core/Badge";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Icon, type IconType } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
+import type { IconType } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import {
-  BatteryCharging,
-  Bell,
   CircleAlert,
   CircleCheck,
   Gauge,
-  Laptop,
+  Lightbulb,
+  Menu,
   MessageCircleQuestionMark,
-  Router,
+  Send,
+  Shield,
   ShieldAlert,
-  Trash2,
   Unplug,
 } from "lucide-react";
-import { useState } from "react";
 import { useUiHost } from "../host";
 import { ABOUT_LINKS } from "../settings/links";
+import { AndroidAccess } from "./AndroidAccess";
 import { DevBadge } from "./AppUpdate";
-import { connectionLabel, type MobileComputer } from "./computers";
+import type { MobileComputer } from "./computers";
+import { HomeLimits } from "./HomeLimits";
 import { MobileScreen } from "./MobileScreen";
 import { PhoneFacts } from "./PhoneFacts";
 import {
@@ -44,8 +39,13 @@ import {
   RadioRows,
   SwitchRow,
 } from "./PhoneRows";
-import { PhoneSheet, SheetForm } from "./PhoneSheet";
+import { type OnSheetChange, PhoneSheet, SheetForm } from "./PhoneSheet";
 import { SettingRow } from "./SettingRow";
+import {
+  SettingsComputerCard,
+  SettingsComputerSheet,
+} from "./SettingsComputer";
+import type { SettingsSheet } from "./settingsSheets";
 import { missingForTakeover } from "./takeoverAccess";
 
 // What the phone's system has to allow, each on or off.
@@ -64,10 +64,7 @@ export interface MobileAccess {
 /** The phone's own, whichever computer it shows. */
 type PhonePreferences = Pick<
   DevicePreferences,
-  | "showNewThreadHints"
-  | "composerMaxRows"
-  | "showUsageInSidebar"
-  | "sidebarUsageAgents"
+  "showNewThreadHints" | "composerMaxRows" | "showUsageInSidebar"
 >;
 
 const LINES = Array.from(
@@ -103,24 +100,49 @@ const DEMO_EVENTS: { event: DemoEvent; title: string; icon: IconType }[] = [
   { event: "drop", title: "Lose the connection", icon: Unplug },
 ];
 
+const SENDS = [
+  ["prompts", "needs you"],
+  ["finished", "finished"],
+  ["failed", "failed"],
+  ["usageLimit", "usage limit"],
+] as const;
+
+/** "Needs you, finished, failed, usage limit". */
+function sendsLabel(sends: SendsToPhones): string {
+  const on = SENDS.filter(([key]) => sends[key]).map(([, name]) => name);
+  if (on.length === 0) return "Only how its threads are";
+  const all = on.join(", ");
+  return `${all[0].toUpperCase()}${all.slice(1)}${on.length === 1 ? " only" : ""}`;
+}
+
 export interface MobileSettingsScreenProps {
   computers: readonly MobileComputer[];
-  // The one the Threads screen shows.
-  currentId: string;
+  // The one Home shows.
+  homeId: string;
+  // Of those, the one whose settings show: picking another leaves Home alone.
+  computer: MobileComputer;
+  onShowComputer: (id: string) => void;
+  onAddComputer: () => void;
+  onRemove: (id: string) => void;
+  // Why the phone can't do everything there, and what to do about it.
+  cannotWrite?: string;
+  // What it tells its phones. Null while that isn't known.
+  sends: SendsToPhones | null;
+  // What its agents have used of their limits, and which of them Home shows
+  // (null until some are picked).
+  quotas: readonly QuotaSnapshot[];
+  limitAgents: string[] | null;
+  onLimitAgentsChange: (agentIds: string[]) => void;
   // Paused, no computer takes over the screen, whichever may.
   isTakeoverPaused: boolean;
   // Turning it on, here or for one computer, may first have to ask Android
   // (`TakeoverAccessDialog`).
   onTakeoverPausedChange: (isPaused: boolean) => void;
   onTakeoverChange: (id: string, isOn: boolean) => void;
-  onRemove: (id: string) => void;
   preferences: PhonePreferences;
   onPreferencesChange: (changes: Partial<PhonePreferences>) => void;
-  // What the agents of the computer it shows have used of their limits.
-  quotas: readonly QuotaSnapshot[];
-  // The sheet to pick `composerMaxRows` in.
-  areLinesOpen: boolean;
-  onLinesOpenChange: (isOpen: boolean) => void;
+  sheet: SettingsSheet | null;
+  onSheetChange: OnSheetChange<SettingsSheet>;
   access: MobileAccess;
   // Opens the system's screen for it.
   onAllow: (key: keyof MobileAccess) => void;
@@ -145,16 +167,23 @@ export interface MobileSettingsScreenProps {
 
 export function MobileSettingsScreen({
   computers,
-  currentId,
+  homeId,
+  computer,
+  onShowComputer,
+  onAddComputer,
+  onRemove,
+  cannotWrite,
+  sends,
+  quotas,
+  limitAgents,
+  onLimitAgentsChange,
   isTakeoverPaused,
   onTakeoverPausedChange,
   onTakeoverChange,
-  onRemove,
   preferences,
   onPreferencesChange,
-  quotas,
-  areLinesOpen,
-  onLinesOpenChange,
+  sheet,
+  onSheetChange,
   access,
   onAllow,
   onBack,
@@ -169,36 +198,8 @@ export function MobileSettingsScreen({
   isLatest = false,
 }: MobileSettingsScreenProps) {
   const { openExternal } = useUiHost();
-  const [removing, setRemoving] = useState<MobileComputer | null>(null);
-  // It was on before Android allowed all of it, or Android no longer does.
-  const isTakeoverLimited =
-    !isTakeoverPaused &&
-    computers.some((c) => c.isTakeoverOn) &&
-    missingForTakeover(access).length > 0;
-  // A row for something the system may or may not allow yet.
-  const accessRow = (
-    key: keyof MobileAccess,
-    title: string,
-    icon: IconType,
-    description: string,
-  ) => (
-    <SettingRow title={title} icon={icon} description={description}>
-      {access[key] ? (
-        <Text type="supporting" color="secondary">
-          Allowed
-        </Text>
-      ) : (
-        <Button
-          variant="secondary"
-          size="lg"
-          label={`Allow ${title.toLowerCase()}`}
-          onClick={() => onAllow(key)}
-        >
-          Allow
-        </Button>
-      )}
-    </SettingRow>
-  );
+  const { id, connection, isTakeoverOn } = computer;
+  const { hostName } = connection;
 
   return (
     <MobileScreen
@@ -208,113 +209,102 @@ export function MobileSettingsScreen({
       padding={0}
     >
       <VStack gap={2} paddingBlock={2}>
-        {isTakeoverLimited && (
-          <Banner
-            status="warning"
-            container="section"
-            title="Android limits the distraction killer"
-            description="It can't take over the screen everywhere."
-            endContent={
-              <Button
-                variant="secondary"
-                size="sm"
-                label="Allow"
-                onClick={() => onTakeoverPausedChange(false)}
-              />
-            }
+        <PhoneSection title="Computer">
+          <SettingsComputerCard
+            computer={computer}
+            homeId={homeId}
+            onOpen={() => onSheetChange("computer")}
           />
-        )}
-        <SwitchRow
-          label="Distraction killer"
-          description="Off pauses it for every computer, as the button in the notification does."
-          value={!isTakeoverPaused}
-          onChange={(isOn) => onTakeoverPausedChange(!isOn)}
+          {cannotWrite && <PhoneNote>{cannotWrite}</PhoneNote>}
+        </PhoneSection>
+        <PhoneDivider />
+        <AndroidAccess
+          access={access}
+          onAllow={onAllow}
+          onAllowTakeover={() => {
+            // Turning it on goes through all that's missing, but would end a
+            // pause.
+            const [next] = missingForTakeover(access);
+            if (!isTakeoverPaused) onTakeoverPausedChange(false);
+            else if (next) onAllow(next);
+          }}
         />
         <PhoneDivider />
-        <PhoneSection title="Computers">
-          {computers.map((computer) => {
-            const { id, connection, isTakeoverOn } = computer;
-            const state = connectionLabel(connection);
-            return (
-              <VStack key={id} role="group" aria-label={connection.hostName}>
-                <SettingRow
-                  title={connection.hostName}
-                  icon={Laptop}
-                  description={
-                    id === currentId ? `${state} · Showing its threads` : state
-                  }
-                >
-                  <IconButton
-                    variant="ghost"
-                    size="lg"
-                    label={`Remove ${connection.hostName}`}
-                    icon={<Icon icon={Trash2} size="lg" color="secondary" />}
-                    onClick={() => setRemoving(computer)}
-                  />
-                </SettingRow>
-                <SwitchRow
-                  label="Distraction killer"
-                  description={
-                    isTakeoverOn && isTakeoverPaused
-                      ? "Paused, with every other computer's."
-                      : "Its permission requests and questions take over the whole screen until you answer or put them off."
-                  }
-                  value={isTakeoverOn}
-                  onChange={(isOn) => onTakeoverChange(id, isOn)}
-                />
-              </VStack>
-            );
-          })}
-        </PhoneSection>
+        <VStack role="group" aria-label={`On ${hostName}`}>
+          <PhoneSection title={`On ${hostName}`}>
+            <SwitchRow
+              label="Distraction killer"
+              icon={Shield}
+              description={
+                isTakeoverOn && isTakeoverPaused
+                  ? "Paused, with every other computer's."
+                  : "Its permission requests and questions take over the whole screen until you answer or put them off."
+              }
+              value={isTakeoverOn}
+              onChange={(isOn) => onTakeoverChange(id, isOn)}
+            />
+            {sends && (
+              <SettingRow
+                title="What it sends here"
+                icon={Send}
+                description={`${sendsLabel(sends)}. Chosen on ${hostName}, in Settings > Connectivity.`}
+              />
+            )}
+          </PhoneSection>
+          {preferences.showUsageInSidebar && (
+            <HomeLimits
+              quotas={quotas}
+              chosen={limitAgents}
+              onChange={onLimitAgentsChange}
+              offlineName={
+                connection.phase === "connected" ? undefined : hostName
+              }
+            />
+          )}
+        </VStack>
         <PhoneDivider />
-        <PhoneSection title="Threads on this phone">
-          <SwitchRow
-            label="Show hints"
-            description="A one-line tip under the heading each time a new thread opens."
-            value={preferences.showNewThreadHints}
-            onChange={(showNewThreadHints) =>
-              onPreferencesChange({ showNewThreadHints })
-            }
-          />
-          <PhoneRows
-            label="Message box"
-            rows={[
-              {
-                id: "lines",
-                label: "Max message box height",
-                value: `${preferences.composerMaxRows} lines`,
-                hasChevron: true,
-              },
-            ]}
-            onActivate={() => onLinesOpenChange(true)}
-          />
-          <HomeLimits
-            quotas={quotas}
-            preferences={preferences}
-            onChange={onPreferencesChange}
-          />
-        </PhoneSection>
-        <PhoneDivider />
-        <PhoneSection title="What Android allows">
-          {accessRow(
-            "notifications",
-            "Notifications",
-            Bell,
-            "When an agent needs you, finishes, fails or reaches its usage limit.",
-          )}
-          {accessRow(
-            "localNetwork",
-            "Local network",
-            Router,
-            "To reach a computer on the same Wi-Fi.",
-          )}
-          {accessRow(
-            "background",
-            "While the phone sleeps",
-            BatteryCharging,
-            "Without it, Android may pause the connection to save battery.",
-          )}
-        </PhoneSection>
+        <VStack role="group" aria-label="On this phone">
+          <PhoneSection title="On this phone">
+            <SwitchRow
+              label="Distraction killer"
+              icon={Shield}
+              description="Off pauses it for every computer, as the button in the notification does."
+              value={!isTakeoverPaused}
+              onChange={(isOn) => onTakeoverPausedChange(!isOn)}
+            />
+            <SwitchRow
+              label="Limits on Home"
+              icon={Gauge}
+              description={`How much up to ${MAX_NAV_PANEL_AGENTS} agents have used, over Search and New thread. Which ones is picked for each computer.`}
+              value={preferences.showUsageInSidebar}
+              onChange={(showUsageInSidebar) =>
+                onPreferencesChange({ showUsageInSidebar })
+              }
+            />
+            <SwitchRow
+              label="Show hints"
+              icon={Lightbulb}
+              description="A one-line tip under the heading each time a new thread opens."
+              value={preferences.showNewThreadHints}
+              onChange={(showNewThreadHints) =>
+                onPreferencesChange({ showNewThreadHints })
+              }
+            />
+            <PhoneRows
+              label="Message box"
+              rows={[
+                {
+                  id: "lines",
+                  label: "Max message box height",
+                  icon: Menu,
+                  value: `${preferences.composerMaxRows} lines`,
+                  hasChevron: true,
+                },
+              ]}
+              onActivate={() => onSheetChange("lines")}
+            />
+          </PhoneSection>
+        </VStack>
         <PhoneDivider />
         {onDemoEvent && (
           <>
@@ -380,9 +370,19 @@ export function MobileSettingsScreen({
           onActivate={openExternal}
         />
       </VStack>
+      <SettingsComputerSheet
+        isOpen={sheet === "computer"}
+        onClose={() => onSheetChange(null)}
+        computers={computers}
+        shownId={id}
+        homeId={homeId}
+        onShow={onShowComputer}
+        onRemove={onRemove}
+        onAdd={onAddComputer}
+      />
       <PhoneSheet
-        isOpen={areLinesOpen}
-        onClose={() => onLinesOpenChange(false)}
+        isOpen={sheet === "lines"}
+        onClose={() => onSheetChange(null)}
         title="Max message box height"
       >
         <PhoneNote>
@@ -395,79 +395,10 @@ export function MobileSettingsScreen({
           value={String(preferences.composerMaxRows)}
           onChange={(lines) => {
             onPreferencesChange({ composerMaxRows: Number(lines) });
-            onLinesOpenChange(false);
+            onSheetChange(null);
           }}
         />
       </PhoneSheet>
-      <AlertDialog
-        isOpen={removing !== null}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) setRemoving(null);
-        }}
-        title={`Remove “${removing?.connection.hostName ?? ""}”?`}
-        description="This phone no longer hears from it. You can add it again later."
-        actionLabel="Remove"
-        onAction={() => {
-          if (removing) onRemove(removing.id);
-          setRemoving(null);
-        }}
-      />
     </MobileScreen>
-  );
-}
-
-// The desktop's two preferences for the foot of its nav panel: whether the
-// limits show, and whose.
-function HomeLimits({
-  quotas,
-  preferences: { showUsageInSidebar, sidebarUsageAgents },
-  onChange,
-}: {
-  quotas: readonly QuotaSnapshot[];
-  preferences: PhonePreferences;
-  onChange: (changes: Partial<PhonePreferences>) => void;
-}) {
-  const agents = quotas.filter((q) => mainMeter(q) !== null);
-  const shown = navPanelAgentIds(agents, sidebarUsageAgents);
-  const isFull = shown.length >= MAX_NAV_PANEL_AGENTS;
-  // Those of other computers stay picked.
-  const elsewhere = (sidebarUsageAgents ?? []).filter(
-    (id) => !agents.some((a) => a.agentId === id),
-  );
-  return (
-    <VStack role="group" aria-label="Limits on Home">
-      <SwitchRow
-        label="Limits on Home"
-        description={`How much up to ${MAX_NAV_PANEL_AGENTS} agents have used, over Search and New thread.`}
-        value={showUsageInSidebar}
-        onChange={(isOn) => onChange({ showUsageInSidebar: isOn })}
-      />
-      {showUsageInSidebar &&
-        agents.map(({ agentId, agentLabel }) => {
-          const isShown = shown.includes(agentId);
-          const hasNoRoom = isFull && !isShown;
-          return (
-            <SwitchRow
-              key={agentId}
-              label={`${agentLabel} limits`}
-              description={
-                hasNoRoom
-                  ? `Home shows ${MAX_NAV_PANEL_AGENTS} at most: turn one off first.`
-                  : undefined
-              }
-              value={isShown}
-              isDisabled={hasNoRoom}
-              onChange={(isOn) =>
-                onChange({
-                  sidebarUsageAgents: [
-                    ...toggleNavPanelAgent(shown, agentId, isOn),
-                    ...elsewhere,
-                  ],
-                })
-              }
-            />
-          );
-        })}
-    </VStack>
   );
 }

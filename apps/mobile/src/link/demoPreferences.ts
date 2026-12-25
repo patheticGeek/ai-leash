@@ -32,6 +32,7 @@ const NEW: RemotePreferences = {
   ideCommand: "code",
   watcherExclude: [],
   onboardingDone: true,
+  sends: { finished: true, failed: true, usageLimit: true, prompts: true },
 };
 
 export function createDemoPreferences() {

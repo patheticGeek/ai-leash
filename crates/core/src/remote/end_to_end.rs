@@ -2782,6 +2782,9 @@ async fn a_phone_changes_the_computers_preferences() {
     let mut expected = get.await.unwrap();
     assert_eq!(expected["taskThreads"]["permission"], "ask_first");
     assert_eq!(expected["autoResumeOnLimit"], true);
+    let mut sends =
+        json!({ "finished": true, "failed": true, "usageLimit": true, "prompts": true });
+    assert_eq!(expected["sends"], sends);
 
     let patch = json!({
         "taskThreads": { "agent": "local", "model": "large", "permission": "auto_review" },
@@ -2817,6 +2820,12 @@ async fn a_phone_changes_the_computers_preferences() {
     assert_eq!(odd["code"], "invalid_params");
     let now = phone.request("preferences.get", json!({})).await.unwrap();
     assert_eq!(now, cleared);
+
+    // Chosen on the computer, and only told here.
+    t.ctx.state.remote.settings.lock().unwrap().send.finished = false;
+    let now = phone.request("preferences.get", json!({})).await.unwrap();
+    sends["finished"] = json!(false);
+    assert_eq!(now["sends"], sends);
     stop(&t.ctx.state);
 }
 

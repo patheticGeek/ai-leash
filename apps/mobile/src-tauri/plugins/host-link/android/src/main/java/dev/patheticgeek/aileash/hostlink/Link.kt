@@ -318,6 +318,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     .put("isDemo", computer.isDemo)
     .put("name", hostName)
     .put("phase", phase.id)
+    .put("isEncrypted", certificate != null)
     .put("detail", detail ?: JSONObject.NULL)
     .put("outdated", outdated?.id ?: JSONObject.NULL)
     .put("retryAt", retryAt ?: JSONObject.NULL)

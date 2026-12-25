@@ -33,13 +33,26 @@ export interface RemotePreferences {
   watcherExclude: string[];
   /** The first-run setup was finished, or skipped. */
   onboardingDone: boolean;
+  /** Only to show: it's chosen on the computer. Left out by desktops from
+   * before a phone was told. */
+  sends?: SendsToPhones;
+}
+
+/** What every phone is told besides how the threads are (Settings >
+ * Connectivity, "Send to phones"). */
+export interface SendsToPhones {
+  finished: boolean;
+  failed: boolean;
+  usageLimit: boolean;
+  /** Permission requests and questions. */
+  prompts: boolean;
 }
 
 export type RemoteThreadsKey = "sideThreads" | "projectThreads" | "taskThreads";
 
 /** What's left out stays. */
 export type RemotePreferencesPatch = Partial<
-  Omit<RemotePreferences, RemoteThreadsKey> &
+  Omit<RemotePreferences, RemoteThreadsKey | "sends"> &
     Record<RemoteThreadsKey, Partial<RemoteThreadDefaults>>
 >;
 

@@ -28,6 +28,8 @@ export interface ComputerLink extends RemoteState {
     | "connected"
     | "retrying"
     | "refused";
+  /** This connection is: not to a computer whose app is too old for it. */
+  isEncrypted: boolean;
   /** Why it's retrying, or was refused. */
   detail: string | null;
   /** `refused` because this one's app is too old for the other's. Tried again

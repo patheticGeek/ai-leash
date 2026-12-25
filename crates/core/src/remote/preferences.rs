@@ -4,12 +4,13 @@
 
 use super::compose::{self, failed, Outcome};
 use super::rpc::{read, write, Access, Answer};
+use super::SendToPhones;
 use crate::app_context::AppContext;
 use crate::preferences::{self, HostPreferences};
 use crate::state::blocking;
 use crate::tools::PermissionLevel;
 use ai_leash_protocol::preferences::{
-    PreferencesResult, PreferencesSetParams, ThreadDefaults, ThreadDefaultsPatch,
+    PreferencesResult, PreferencesSetParams, SendsToPhones, ThreadDefaults, ThreadDefaultsPatch,
 };
 use ai_leash_protocol::rpc::method;
 use futures_util::future::BoxFuture;
@@ -30,16 +31,19 @@ pub fn route(
 }
 
 async fn get(ctx: AppContext) -> Answer {
-    write(result(preferences::get_host_preferences(&ctx)))
+    let now = preferences::get_host_preferences(&ctx);
+    write(result(now, ctx.state.remote.sends()))
 }
 
 async fn set(ctx: AppContext, params: Value) -> Answer {
     let patch = patch(read(params)?)?;
+    let state = ctx.state.clone();
     let set = blocking(move || preferences::set_host_preferences(&ctx, patch));
-    write(result(set.await.map_err(failed)?))
+    let now = set.await.map_err(failed)?;
+    write(result(now, state.remote.sends()))
 }
 
-fn result(now: HostPreferences) -> PreferencesResult {
+fn result(now: HostPreferences, sends: SendToPhones) -> PreferencesResult {
     let defaults = |role| {
         let permission = PermissionLevel::parse(now.default_permission(role));
         ThreadDefaults {
@@ -58,6 +62,12 @@ fn result(now: HostPreferences) -> PreferencesResult {
         ide_command: now.ide_command,
         watcher_exclude: now.watcher_exclude,
         onboarding_done: now.onboarding_done,
+        sends: Some(SendsToPhones {
+            finished: sends.finished,
+            failed: sends.failed,
+            usage_limit: sends.usage_limit,
+            prompts: sends.prompts,
+        }),
     }
 }
 
