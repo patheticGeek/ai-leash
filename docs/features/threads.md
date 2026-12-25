@@ -1078,7 +1078,10 @@ older v1 agents live in one place, `acp/mapping/v1_workarounds.rs`.
   opens as "Preparing file…" or "Terminal" shows its real title once the
   agent sends it. A call also carries its ACP `kind` and the files it's
   about (`locations`); the row shows the first file after the title unless
-  the title already names it, and an `.html` file gets a Preview button. A call's output is its `content`, or its `rawOutput` when
+  the title already names it, and an `.html` file gets a Preview button.
+  AI Leash's Claude Code and Copilot adapters title a shell call with the
+  agent's short description of it ("Shell" without one), never the
+  command, which the row shows after the title. A call's output is its `content`, or its `rawOutput` when
   it finished without any (Copilot's file views), rather than "(no output)".
   A failed call shows as an error, with the reason from `rawOutput` when it
   has one.

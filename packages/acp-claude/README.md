@@ -36,8 +36,8 @@ work there.
 
 ## What it maps
 
-- Text, thinking and tool calls, each with a real title (`` `npm test` ``,
-  `Read src/a.ts`, `Fetch https://…`), with file changes as diffs.
+- Text, thinking and tool calls, each with a real title (`Read src/a.ts`,
+  `Fetch https://…`; a command's is its description), with file changes as diffs.
 - Permission questions (`canUseTool`) as `session/request_permission`. "Allow
   always" is remembered for the session only, never written to
   `.claude/settings.local.json`.

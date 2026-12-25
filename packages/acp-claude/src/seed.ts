@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { HistoryEntry } from "@ai-leash/acp-core";
+import { type HistoryEntry, historyToolName } from "@ai-leash/acp-core";
 import type {
   SessionStore,
   SessionStoreEntry,
@@ -80,7 +80,7 @@ export function toTranscript(
       ...calls.map((c) => ({
         type: "tool_use",
         id: c.id,
-        name: toolName(c.name),
+        name: historyToolName(c.name),
         input: toolInput(c.arguments),
       })),
     ])
@@ -107,11 +107,6 @@ export function toTranscript(
       });
   }
   return out;
-}
-
-/** A tool's name in the characters the API takes (`^[a-zA-Z0-9_-]{1,128}$`). */
-function toolName(name: string): string {
-  return name.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128) || "tool";
 }
 
 /** `tool_use.input` is always an object; anything else goes in one. */

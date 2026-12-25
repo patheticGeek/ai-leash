@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type {
-  EngineHistory,
-  HistoryBoundary,
-  HistoryEntry,
+import {
+  type EngineHistory,
+  type HistoryBoundary,
+  type HistoryEntry,
+  historyToolName,
 } from "@ai-leash/acp-core";
 import type { JsonValue } from "@microsoft/copilot-sdk";
 
@@ -166,7 +167,7 @@ export function toImportEvents(
         ...(calls.length
           ? {
               toolRequests: calls.map((c) => ({
-                name: c.name,
+                name: historyToolName(c.name),
                 toolCallId: c.id,
                 ...(c.arguments !== undefined
                   ? { arguments: c.arguments as JsonValue }
@@ -181,7 +182,7 @@ export function toImportEvents(
         type: "tool.execution_start",
         data: {
           toolCallId: c.id,
-          toolName: c.name,
+          toolName: historyToolName(c.name),
           ...(c.arguments !== undefined
             ? { arguments: c.arguments as JsonValue }
             : {}),
