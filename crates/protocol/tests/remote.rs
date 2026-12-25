@@ -3,8 +3,11 @@
 
 use ai_leash_protocol::board::*;
 use ai_leash_protocol::compose::*;
+use ai_leash_protocol::files::*;
+use ai_leash_protocol::git::*;
 use ai_leash_protocol::new_thread::*;
 use ai_leash_protocol::remote::*;
+use ai_leash_protocol::review::*;
 use ai_leash_protocol::rpc::*;
 use ai_leash_protocol::thread_actions::*;
 use ai_leash_protocol::transcript::{
@@ -124,6 +127,9 @@ fn reads_older_builds() {
             "thread_actions",
             "usage",
             "board",
+            "review",
+            "files",
+            "git",
         ] {
             assert!(!agreed.has(feature), "{feature}");
         }
@@ -183,7 +189,15 @@ fn reads_newer_builds() {
     }, HostMessage::Event { payload: mood, .. }, HostMessage::Response {
         result: Some(board),
         ..
-    }, HostMessage::Event { payload: cheer, .. }] = &messages[..]
+    }, HostMessage::Event { payload: cheer, .. }, HostMessage::Response {
+        result: Some(review),
+        ..
+    }, HostMessage::Event {
+        payload: applause, ..
+    }, HostMessage::Response {
+        result: Some(files),
+        ..
+    }] = &messages[..]
     else {
         panic!("{messages:?}");
     };
@@ -251,6 +265,16 @@ fn reads_newer_builds() {
     );
     let event: BoardTopicEvent = serde_json::from_value(cheer.clone()).unwrap();
     assert_eq!(event, BoardTopicEvent::Unknown);
+    let review: ReviewFilesResult = serde_json::from_value(review.clone()).unwrap();
+    let file = &review.files[0];
+    assert_eq!(
+        (file.change, file.staging),
+        (FileChange::Unknown, Some(FileStaging::Unknown))
+    );
+    let event: ReviewTopicEvent = serde_json::from_value(applause.clone()).unwrap();
+    assert_eq!(event, ReviewTopicEvent::Unknown);
+    let changes: FilesChangesResult = serde_json::from_value(files.clone()).unwrap();
+    assert_eq!(changes.files[0].change, Some(FileChange::Unknown));
 }
 
 /// Clearing a field isn't leaving it alone.
@@ -562,6 +586,92 @@ fn requests_and_topics_have_the_shapes_they_say() {
             same::<BoardEpicParams>,
             same::<BoardDone>,
         ),
+        (
+            method::REVIEW_FILES,
+            same::<ReviewFilesParams>,
+            same::<ReviewFilesResult>,
+        ),
+        (
+            method::REVIEW_FILE,
+            same::<ReviewFileParams>,
+            same::<ReviewFileResult>,
+        ),
+        (
+            method::REVIEW_COMMENTS,
+            same::<ReviewCommentsParams>,
+            same::<ReviewCommentsResult>,
+        ),
+        (
+            method::REVIEW_ADD_COMMENT,
+            same::<ReviewAddCommentParams>,
+            same::<ReviewDone>,
+        ),
+        (
+            method::REVIEW_EDIT_COMMENT,
+            same::<ReviewEditCommentParams>,
+            same::<ReviewDone>,
+        ),
+        (
+            method::REVIEW_DELETE_COMMENTS,
+            same::<ReviewDeleteCommentsParams>,
+            same::<ReviewDone>,
+        ),
+        (
+            method::REVIEW_SEND,
+            same::<ReviewSendParams>,
+            same::<ReviewDone>,
+        ),
+        (
+            method::FILES_LIST,
+            same::<FilesListParams>,
+            same::<FilesListResult>,
+        ),
+        (
+            method::FILES_SEARCH,
+            same::<FilesSearchParams>,
+            same::<FilesSearchResult>,
+        ),
+        (
+            method::FILES_CHANGES,
+            same::<FilesChangesParams>,
+            same::<FilesChangesResult>,
+        ),
+        (
+            method::FILES_TEXT,
+            same::<FilesTextParams>,
+            same::<FilesTextResult>,
+        ),
+        (
+            method::FILES_BYTES,
+            same::<FilesBytesParams>,
+            same::<FilesBytesResult>,
+        ),
+        (
+            method::GIT_BRANCHES,
+            same::<GitBranchesParams>,
+            same::<GitBranchesResult>,
+        ),
+        (
+            method::GIT_WORKTREES,
+            same::<GitWorktreesParams>,
+            same::<GitWorktreesResult>,
+        ),
+        (method::GIT_SWITCH, same::<GitSwitchParams>, same::<GitDone>),
+        (
+            method::GIT_CREATE_WORKTREE,
+            same::<GitCreateWorktreeParams>,
+            same::<GitCreateWorktreeResult>,
+        ),
+        (
+            method::GIT_DELETE_WORKTREE,
+            same::<GitDeleteWorktreeParams>,
+            same::<GitDone>,
+        ),
+        (
+            method::GIT_DELETE_BRANCH,
+            same::<GitDeleteBranchParams>,
+            same::<GitDone>,
+        ),
     ];
     // By the request's id, how its result reads.
     let mut asked = HashMap::new();
@@ -588,7 +698,9 @@ fn requests_and_topics_have_the_shapes_they_say() {
     assert_eq!(named.len(), METHODS.len());
     let t1 = || "t1".to_string();
     let board = Topic::Board("p1".into());
-    assert_eq!(topics, [Topic::Thread(t1()), Topic::Compose(t1()), board]);
+    let of_t1 = [Topic::Thread, Topic::Compose, Topic::Review].map(|of| of(t1()));
+    let [thread, compose, review] = of_t1;
+    assert_eq!(topics, [thread, compose, board, review]);
     for message in read::<HostMessage>(HOST) {
         match &message {
             HostMessage::Response { id, result, error } => {
@@ -601,6 +713,7 @@ fn requests_and_topics_have_the_shapes_they_say() {
                 Topic::Thread(_) => same::<ThreadTopicEvent>(payload),
                 Topic::Compose(_) => same::<ComposeTopicEvent>(payload),
                 Topic::Board(_) => same::<BoardTopicEvent>(payload),
+                Topic::Review(_) => same::<ReviewTopicEvent>(payload),
             },
             _ => continue,
         }
@@ -609,7 +722,15 @@ fn requests_and_topics_have_the_shapes_they_say() {
         assert!(text.starts_with(r#"{"type":""#), "{text}");
     }
     assert!(asked.is_empty(), "each has its answer");
-    for topic in ["", "thread", "thread:", "threads:t1", "compose:", "board:"] {
+    for topic in [
+        "",
+        "thread",
+        "thread:",
+        "threads:t1",
+        "compose:",
+        "board:",
+        "review:",
+    ] {
         assert_eq!(Topic::parse(topic), None, "{topic}");
     }
 }

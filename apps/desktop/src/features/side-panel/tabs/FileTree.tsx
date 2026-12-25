@@ -1,10 +1,6 @@
 import { requestMention } from "@ai-leash/core/text";
 import type { DirEntryInfo } from "@ai-leash/core/types";
-import {
-  type GitStatusIndex,
-  gitMarker,
-  indexGitStatus,
-} from "@ai-leash/core/workspace";
+import { gitMarker, gitTone, indexGitStatus } from "@ai-leash/core/workspace";
 import {
   type FileEntry,
   FilesPanel,
@@ -14,6 +10,7 @@ import { useToast } from "@ai-leash/ui/primitives";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { qk } from "../../../data/keys";
+import { host, onDisk } from "../../../lib/hostApi";
 import { baseName, isSameOrUnder, rebasePath } from "../../../lib/rebasePath";
 import { api, FS_EXISTS_ERROR } from "../../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
@@ -37,17 +34,6 @@ function relativeDir(checkoutPath: string, path: string): string {
     : path;
   const cut = Math.max(rel.lastIndexOf("/"), rel.lastIndexOf("\\"));
   return cut > 0 ? rel.slice(0, cut) : "";
-}
-
-// How a row's name and icon are tinted: a changed file (or untracked
-// folder) in its change's tone, an ignored path greyed out ("disabled").
-function entryTone(git: GitStatusIndex, path: string): FileEntry["tone"] {
-  if (git.isIgnored(path)) return "disabled";
-  const status = git.fileStatus(path);
-  if (status) return gitMarker(status).tone;
-  // A folder holding changes takes the same tone; it has no marker, its
-  // tinted name and icon say so.
-  return git.folderTone(path) ?? undefined;
 }
 
 const without = (paths: ReadonlySet<string>, path: string) =>
@@ -202,7 +188,7 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
   const listings = useQueries({
     queries: opened.map((path) => ({
       queryKey: qk.fsDir(checkoutPath, path),
-      queryFn: () => api.listDir(checkoutPath, path),
+      queryFn: () => host.files.listFolder(onDisk(checkoutPath), path),
     })),
   });
   const loaded = new Map<string, DirEntryInfo[]>();
@@ -216,7 +202,7 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
 
   const search = useQuery({
     queryKey: qk.fileSearch(checkoutPath, debounced),
-    queryFn: () => api.searchFiles(checkoutPath, debounced),
+    queryFn: () => host.files.search(onDisk(checkoutPath), debounced),
     enabled: debounced !== "",
   });
 
@@ -228,7 +214,7 @@ function Files({ checkoutPath }: { checkoutPath: string }) {
       mentionPath: `${relativePath(checkoutPath, entry.path)}${entry.isDir ? "/" : ""}`,
       isDir: entry.isDir,
       canOpen: entry.canOpen,
-      tone: entryTone(git, entry.path),
+      tone: gitTone(git, entry.path),
       marker: status ? gitMarker(status) : undefined,
       children: entry.isDir ? loaded.get(entry.path)?.map(toEntry) : undefined,
     };

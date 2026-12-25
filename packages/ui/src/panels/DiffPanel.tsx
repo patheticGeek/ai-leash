@@ -2,7 +2,6 @@ import type { GitDiff, GitDiffFile } from "@ai-leash/core/types";
 import {
   DIFF_SOURCES,
   type DiffSourceKind,
-  gitMarker,
   isDiffSourceKind,
   splitPath,
 } from "@ai-leash/core/workspace";
@@ -32,12 +31,14 @@ import MetaText from "../primitives/MetaText";
 import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import { type UseRowListReturn, useRowList } from "../primitives/useRowList";
+import { ChangeLetter, Counts } from "./DiffFileParts";
 import { DiffLines, type DiffReview } from "./DiffLines";
 import {
   PanelEmptyState,
   PanelErrorState,
   PanelSkeletonRows,
 } from "./PanelStates";
+import { whyNoLines } from "./whyNoLines";
 
 const styles = stylex.create({
   // The toolbar sizes its end lane to its controls' full width, so a long
@@ -46,10 +47,6 @@ const styles = stylex.create({
   // what's left, truncating with a tooltip; the lane fills its line.
   toolbarEnd: { flexGrow: 1, minWidth: 0 },
   base: { width: 0, flexGrow: 1 },
-  success: { color: colorVars["--color-text-success"] },
-  warning: { color: colorVars["--color-text-warning"] },
-  error: { color: colorVars["--color-text-error"] },
-  counts: { marginInlineStart: "auto", flexShrink: 0 },
   row: { paddingInline: spacingVars["--spacing-2"] },
   // An open file's row stays at the top while its diff is in view; it
   // sticks within its own file, so the next file's row pushes it away.
@@ -345,14 +342,6 @@ function FileRow({
   onToggle: () => void;
   onOpenFile?: (name: string) => void;
 }) {
-  const marker = gitMarker({
-    change: file.change,
-    isStaged: file.staging === "staged",
-  });
-  const markerLabel =
-    file.staging === "partly"
-      ? `${marker.label} (partly staged)`
-      : marker.label;
   const { name, rel } = splitPath(checkoutPath, file.path);
   const fullPath = file.origPath
     ? `${rel} (from ${splitPath(checkoutPath, file.origPath).rel})`
@@ -377,18 +366,7 @@ function FileRow({
           density="compact"
           xstyle={rowFocusStyles.ring}
           onClick={onToggle}
-          startContent={
-            <Tooltip content={markerLabel} hasHoverIndication={false}>
-              <Text
-                type="code"
-                size="xsm"
-                aria-label={markerLabel}
-                xstyle={styles[marker.tone]}
-              >
-                {marker.letter}
-              </Text>
-            </Tooltip>
-          }
+          startContent={<ChangeLetter file={file} />}
           label={
             <Tooltip content={fullPath} hasHoverIndication={false}>
               <Text maxLines={1}>{rel}</Text>
@@ -411,25 +389,6 @@ function FileRow({
   );
 }
 
-function Counts({
-  additions,
-  deletions,
-}: {
-  additions: number;
-  deletions: number;
-}) {
-  return (
-    <HStack gap={1.5} vAlign="center" xstyle={styles.counts}>
-      <Text type="code" size="xsm" xstyle={styles.success}>
-        +{additions}
-      </Text>
-      <Text type="code" size="xsm" xstyle={styles.error}>
-        −{deletions}
-      </Text>
-    </HStack>
-  );
-}
-
 // An open file's diff, or why there's none.
 function FileHunks({
   file,
@@ -438,10 +397,7 @@ function FileHunks({
   file: GitDiffFile;
   review?: DiffReview;
 }) {
-  let note: string | null = null;
-  if (file.isBinary) note = "Binary file, not shown.";
-  else if (file.isTooLarge) note = "Too large to show here.";
-  else if (file.hunks.length === 0) note = "No line changes (mode only).";
+  const note = whyNoLines(file);
   return (
     <VStack
       gap={1}

@@ -50,7 +50,10 @@ What a screen of the phone asks for or follows is no new message: it's a method
 or a topic in `src/rpc.rs` and `rpc.ts` (what's in a thread: `transcript.rs` and
 `transcript.ts`; writing in one: `compose.rs` and `compose.ts`; starting one: `new_thread.rs` and
 `newThread.ts`; what's done to one itself: `thread_actions.rs` and `threadActions.ts`;
-usage limits: `usage_limits.rs` and `usageLimits.ts`; a project's board: `board.rs` and `board.ts`), carried by `request` and `subscribe`.
+usage limits: `usage_limits.rs` and `usageLimits.ts`; a project's board: `board.rs` and `board.ts`;
+what changed in a checkout, and the comments on it: `review.rs` and `review.ts`;
+a checkout's files: `files.rs` and `files.ts`; its branches, and its project's worktrees:
+`git.rs` and `git.ts`), carried by `request` and `subscribe`.
 The rules above hold for what goes in and comes out, and:
 
 - **A method is named `<feature>.<what>`**, and a topic belongs to a feature too
@@ -67,10 +70,10 @@ The rules above hold for what goes in and comes out, and:
 - **`type` is written first.** The phone's service passes these on unread and
   tells them by how they begin; any other order works, but costs it a parse.
 - The computer's side is a line in `route` in `crates/core/src/remote/rpc.rs`, with
-  the access it needs (`compose.…`, `new_thread.…`, `thread_actions.…`, `usage.…` and `board.…` have their own `route`, in
-  `compose.rs`, `new_thread.rs`, `thread_actions.rs`, `usage_limits.rs` and `board.rs`). The demo's answer is in `apps/mobile/src/link/demoRpc.ts`, or
+  the access it needs (`compose.…`, `new_thread.…`, `thread_actions.…`, `usage.…`, `board.…`, `review.…`, `files.…` and `git.…` have their own `route`, in
+  `compose.rs`, `new_thread.rs`, `thread_actions.rs`, `usage_limits.rs`, `board.rs`, `review.rs`, `files.rs` and `git.rs`). The demo's answer is in `apps/mobile/src/link/demoRpc.ts`, or
   `demoWriting.ts` for `compose.…`, `demoNewThread.ts` for `new_thread.…`,
-  `demoThreadActions.ts` for `thread_actions.…`, `demoUsage.ts` for `usage.…` and `demoBoard.ts` for `board.…`.
+  `demoThreadActions.ts` for `thread_actions.…`, `demoUsage.ts` for `usage.…`, `demoBoard.ts` for `board.…`, `demoReview.ts` for `review.…`, `demoFiles.ts` for `files.…` and `demoGit.ts` for `git.…`.
 
 ## Breaking changes
 

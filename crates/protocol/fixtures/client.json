@@ -13,7 +13,10 @@
       "new_thread",
       "thread_actions",
       "usage",
-      "board"
+      "board",
+      "review",
+      "files",
+      "git"
     ],
     "device": {
       "id": "d1",
@@ -740,6 +743,387 @@
     }
   },
   {
+    "type": "request",
+    "id": "v1",
+    "method": "review.files",
+    "params": {
+      "threadId": "t1",
+      "source": "uncommitted"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v2",
+    "method": "review.files",
+    "params": {
+      "threadId": "t1",
+      "source": "uncommitted",
+      "after": "src/auth/session.ts"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v3",
+    "method": "review.files",
+    "params": {
+      "projectId": "p1",
+      "source": "branch"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v4",
+    "method": "review.files",
+    "params": {
+      "projectId": "p2",
+      "source": "uncommitted"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v5",
+    "method": "review.file",
+    "params": {
+      "threadId": "t1",
+      "source": "uncommitted",
+      "path": "src/auth/session.ts",
+      "origPath": "src/session.ts"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v6",
+    "method": "review.file",
+    "params": {
+      "threadId": "t1",
+      "source": "uncommitted",
+      "path": "src/auth/session.ts",
+      "origPath": "src/session.ts",
+      "after": 3
+    }
+  },
+  {
+    "type": "request",
+    "id": "v8",
+    "method": "review.comments",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v9",
+    "method": "review.comments",
+    "params": {
+      "threadId": "t1",
+      "after": "c2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v10",
+    "method": "review.add_comment",
+    "params": {
+      "threadId": "t1",
+      "commentId": "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1",
+      "path": "src/auth/middleware.ts",
+      "startLine": 10,
+      "endLine": 12,
+      "snippet": "if (!session) {\n  return redirect(\"/login\");\n}",
+      "body": "Keep `next` here."
+    }
+  },
+  {
+    "type": "request",
+    "id": "v11",
+    "method": "review.add_comment",
+    "params": {
+      "threadId": "t1",
+      "commentId": "5d0c7e0b-64a5-4f2e-9a3b-0f7f7f1d2c3e",
+      "path": "src/auth/session.ts",
+      "startLine": 5,
+      "endLine": 5,
+      "snippet": "return user;",
+      "body": "Why not?",
+      "isRemoved": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "v12",
+    "method": "review.edit_comment",
+    "params": {
+      "threadId": "t1",
+      "commentId": "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1",
+      "body": "Keep `next` in the redirect."
+    }
+  },
+  {
+    "type": "request",
+    "id": "v13",
+    "method": "review.delete_comments",
+    "params": {
+      "threadId": "t1",
+      "commentIds": [
+        "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1",
+        "c2"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "v14",
+    "method": "review.send",
+    "params": {
+      "threadId": "t1",
+      "text": "Code review: 1 comment. Please address each one.\n\n### 1. @src/auth/middleware.ts:14-16\nKeep `next` here.",
+      "commentIds": [
+        "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "v15",
+    "method": "review.send",
+    "params": {
+      "threadId": "t1",
+      "text": "Code review: 1 comment. Please address each one.",
+      "commentIds": [
+        "c3"
+      ],
+      "attachments": [
+        "a1"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "f1",
+    "method": "files.list",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f2",
+    "method": "files.list",
+    "params": {
+      "threadId": "t1",
+      "after": 2
+    }
+  },
+  {
+    "type": "request",
+    "id": "f3",
+    "method": "files.list",
+    "params": {
+      "projectId": "p1",
+      "path": "src/auth"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f4",
+    "method": "files.search",
+    "params": {
+      "threadId": "t1",
+      "query": "auth ts"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f5",
+    "method": "files.changes",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f6",
+    "method": "files.changes",
+    "params": {
+      "threadId": "t1",
+      "after": "node_modules"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f7",
+    "method": "files.changes",
+    "params": {
+      "projectId": "p2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f8",
+    "method": "files.text",
+    "params": {
+      "threadId": "t1",
+      "path": "src/middleware.ts"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f9",
+    "method": "files.text",
+    "params": {
+      "projectId": "p1",
+      "path": "/home/sam/website/server.log",
+      "line": 3002
+    }
+  },
+  {
+    "type": "request",
+    "id": "f10",
+    "method": "files.text",
+    "params": {
+      "threadId": "t1",
+      "path": "website.db",
+      "page": 0
+    }
+  },
+  {
+    "type": "request",
+    "id": "f11",
+    "method": "files.bytes",
+    "params": {
+      "threadId": "t1",
+      "path": "public/logo.png",
+      "offset": 0
+    }
+  },
+  {
+    "type": "request",
+    "id": "f12",
+    "method": "files.bytes",
+    "params": {
+      "threadId": "t1",
+      "path": "public/logo.png",
+      "offset": 3
+    }
+  },
+  {
+    "type": "request",
+    "id": "g1",
+    "method": "git.branches",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g2",
+    "method": "git.branches",
+    "params": {
+      "threadId": "t1",
+      "after": 2
+    }
+  },
+  {
+    "type": "request",
+    "id": "g3",
+    "method": "git.branches",
+    "params": {
+      "projectId": "p2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g4",
+    "method": "git.worktrees",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g5",
+    "method": "git.worktrees",
+    "params": {
+      "projectId": "p2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g6",
+    "method": "git.switch",
+    "params": {
+      "threadId": "t1",
+      "branch": "main"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g7",
+    "method": "git.switch",
+    "params": {
+      "projectId": "p1",
+      "branch": "faster-login",
+      "base": "main"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g8",
+    "method": "git.create_worktree",
+    "params": {
+      "projectId": "p1",
+      "branch": "fix/login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g9",
+    "method": "git.create_worktree",
+    "params": {
+      "threadId": "t1",
+      "branch": "dark-theme",
+      "base": "main"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g10",
+    "method": "git.delete_worktree",
+    "params": {
+      "projectId": "p1",
+      "path": "/home/sam/website.worktrees/fix-login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g11",
+    "method": "git.delete_worktree",
+    "params": {
+      "projectId": "p1",
+      "path": "/home/sam/website.worktrees/dark-theme",
+      "isForced": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "g12",
+    "method": "git.delete_branch",
+    "params": {
+      "threadId": "t1",
+      "branch": "fix/login"
+    }
+  },
+  {
+    "type": "request",
+    "id": "g13",
+    "method": "git.delete_branch",
+    "params": {
+      "threadId": "t1",
+      "branch": "dark-theme",
+      "isForced": true
+    }
+  },
+  {
     "type": "subscribe",
     "topic": "thread:t1"
   },
@@ -754,5 +1138,9 @@
   {
     "type": "subscribe",
     "topic": "board:p1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "review:t1"
   }
 ]

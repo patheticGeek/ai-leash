@@ -320,7 +320,7 @@ function UiFence({
 }
 
 // A link: the host's `openLink` handles what it opens in the app (the
-// desktop app routes local files with its `lib/markdownLinks.ts`); anything
+// desktop app routes local files with its `fileLinks.ts` in `@ai-leash/core/workspace`); anything
 // it leaves opens in a new window — the system browser.
 function Link({ href, children, ...props }: ComponentProps<"a">) {
   const { openLink } = useUiHost();

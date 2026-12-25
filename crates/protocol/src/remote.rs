@@ -37,6 +37,13 @@ pub mod feature {
     pub const USAGE: &str = "usage";
     /// The `board.…` requests, and the topic `board:<project id>` (`board.rs`).
     pub const BOARD: &str = "board";
+    /// The `review.…` requests, and the topic `review:<thread id>`
+    /// (`review.rs`).
+    pub const REVIEW: &str = "review";
+    /// The `files.…` requests (`files.rs`).
+    pub const FILES: &str = "files";
+    /// The `git.…` requests (`git.rs`).
+    pub const GIT: &str = "git";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -50,6 +57,9 @@ pub const FEATURES: &[&str] = &[
     feature::THREAD_ACTIONS,
     feature::USAGE,
     feature::BOARD,
+    feature::REVIEW,
+    feature::FILES,
+    feature::GIT,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.

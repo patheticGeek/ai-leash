@@ -2,6 +2,7 @@ import { randomBranchName } from "@ai-leash/core/new-thread";
 import type { GitWorktree } from "@ai-leash/core/types";
 import { CheckoutBar as CheckoutBarView } from "@ai-leash/ui/composer";
 import { useCallback, useEffect, useState } from "react";
+import { host } from "@/lib/hostApi";
 import { api } from "@/lib/tauriApi";
 import { useCurrentGitBranch } from "@/lib/useCurrentGitBranch";
 import { useGitBranches } from "../hooks/useGitBranches";
@@ -40,13 +41,19 @@ export default function CheckoutBar({
   // `selectBranch`/`createBranch` don't need to set it themselves.
   const branch = useCurrentGitBranch(cwd);
   // The repo's branches for a new worktree, and the checkout's to switch to.
-  const repo = useGitBranches(projectRoot);
-  const checkout = useGitBranches(cwd);
+  const main = {
+    threadId: null,
+    projectRoot,
+    checkoutPath: projectRoot,
+  };
+  const here = { ...main, checkoutPath: cwd };
+  const repo = useGitBranches(main);
+  const checkout = useGitBranches(here);
 
   const refreshWorktrees = useCallback(() => {
-    api
-      .listGitWorktrees(projectRoot)
-      .then(setWorktrees)
+    host.git
+      .listWorktrees({ threadId: null, projectRoot, checkoutPath: null })
+      .then((there) => setWorktrees(there ?? []))
       .catch(() => setWorktrees([]));
   }, [projectRoot]);
 
@@ -59,8 +66,8 @@ export default function CheckoutBar({
   }
 
   async function createWorktree(branchName: string, baseBranch: string | null) {
-    const worktreePath = await api.createGitWorktree(
-      projectRoot,
+    const worktreePath = await host.git.createWorktree(
+      main,
       branchName,
       baseBranch,
     );
@@ -75,7 +82,7 @@ export default function CheckoutBar({
   // Branches are listed fresh, since the picker's list only loads when it
   // opens.
   async function quickCreateWorktree() {
-    const list = await api.listGitBranches(projectRoot);
+    const list = (await host.git.listBranches(main)) ?? [];
     await createWorktree(
       randomBranchName(list.map((b) => b.name)),
       list.find((b) => b.isCurrent)?.name ?? list[0]?.name ?? null,
@@ -83,19 +90,19 @@ export default function CheckoutBar({
   }
 
   async function deleteWorktree(path: string, force: boolean) {
-    await api.deleteGitWorktree(projectRoot, path, force);
+    await host.git.deleteWorktree(main, path, force);
     setWorktrees((prev) => prev.filter((w) => w.path !== path));
   }
 
   async function createBranch(name: string, base: string) {
-    await api.checkoutGitBranch(cwd, name, base);
+    await host.git.switchBranch(here, name, base);
     // This worktree's own label/branch in the left list may now be stale —
     // cheap enough to just refetch rather than patch it in place.
     refreshWorktrees();
   }
 
   async function deleteBranch(name: string, force: boolean) {
-    await api.deleteGitBranch(cwd, name, force);
+    await host.git.deleteBranch(here, name, force);
     checkout.removeBranch(name);
   }
 
@@ -122,9 +129,7 @@ export default function CheckoutBar({
         branch,
         branches: checkout.branches,
         onOpen: checkout.refresh,
-        onSelect: async (name) => {
-          await api.checkoutGitBranch(cwd, name, null);
-        },
+        onSelect: (name) => host.git.switchBranch(here, name, null),
         onCreate: createBranch,
         onDelete: deleteBranch,
       }}

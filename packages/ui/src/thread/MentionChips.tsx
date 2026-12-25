@@ -46,8 +46,13 @@ export function MentionToken({
         icon={isDir ? <Folder size={12} /> : <FileText size={12} />}
         description={isDir ? `Mentioned folder ${path}` : `Open ${path}`}
         onClick={
-          checkoutPath && !isDir
-            ? () => openPath(`${checkoutPath}/${path}`, startLine, endLine)
+          checkoutPath !== null && !isDir
+            ? () =>
+                openPath(
+                  checkoutPath ? `${checkoutPath}/${path}` : path,
+                  startLine,
+                  endLine,
+                )
             : undefined
         }
         xstyle={isInline ? styles.inline : undefined}

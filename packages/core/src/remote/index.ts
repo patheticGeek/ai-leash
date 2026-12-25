@@ -32,6 +32,10 @@ export type {
   PermissionChoice,
   RemoteQueuedMessage,
 } from "./compose.ts";
+export type { FilesMethods, RemoteChangedFile } from "./files.ts";
+export { readFolderEntry, readGitStatus } from "./files.ts";
+export type { GitMethods } from "./git.ts";
+export { readBranch, readWorktree } from "./git.ts";
 export type {
   ClientMessage,
   DoneThreads,
@@ -58,6 +62,16 @@ export {
   readTranscript,
   readUsage,
 } from "./readTranscript.ts";
+export type {
+  RemoteCheckout,
+  RemoteComment,
+  RemoteDiffFile,
+  RemoteDiffSource,
+  RemoteHunk,
+  ReviewMethods,
+  ReviewTopicEvent,
+} from "./review.ts";
+export { joinHunks, readComment, readDiffFile } from "./review.ts";
 export type {
   DoneBefore,
   RemoteMethod,

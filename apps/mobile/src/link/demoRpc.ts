@@ -3,8 +3,8 @@
 // what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
 // these messages to the page. What the user writes is `demoWriting`'s,
 // what they start `demoNewThread`'s, what they do to a thread itself
-// `demoThreadActions`'s, the boards are `demoBoard`'s, and what's about usage
-// limits is `demoUsage`'s.
+// `demoThreadActions`'s, the boards are `demoBoard`'s, what's in the
+// checkouts `demoFiles`'s, their branches `demoGit`'s and what changed there `demoReview`'s, and what's about usage limits is `demoUsage`'s.
 
 import type {
   ClientMessage,
@@ -18,7 +18,10 @@ import type {
   TranscriptItem,
 } from "@ai-leash/core/remote";
 import { type BoardAnswers, createDemoBoard } from "./demoBoard";
+import { createDemoFiles, type FilesAnswers } from "./demoFiles";
+import { createDemoGit, type GitAnswers } from "./demoGit";
 import { createDemoNewThread, type NewThreadAnswers } from "./demoNewThread";
+import { createDemoReview, type ReviewAnswers } from "./demoReview";
 import {
   createDemoThreadActions,
   type ThreadActionsAnswers,
@@ -41,7 +44,10 @@ type Answers = {
     RemoteMethod,
     | keyof BoardAnswers
     | keyof ComposeAnswers
+    | keyof FilesAnswers
+    | keyof GitAnswers
     | keyof NewThreadAnswers
+    | keyof ReviewAnswers
     | keyof ThreadActionsAnswers
     | keyof UsageAnswers
   >]: (
@@ -50,7 +56,10 @@ type Answers = {
   ) => RemoteMethods[M]["result"] | null;
 } & BoardAnswers &
   ComposeAnswers &
+  FilesAnswers &
+  GitAnswers &
   NewThreadAnswers &
+  ReviewAnswers &
   ThreadActionsAnswers &
   UsageAnswers;
 
@@ -81,9 +90,12 @@ export function createDemoRpc(
     tell,
     onChange,
   });
-  const newThread = createDemoNewThread(writing);
+  const git = createDemoGit();
+  const newThread = createDemoNewThread(writing, git);
   const actions = createDemoThreadActions(writing, onChange);
   const usage = createDemoUsage(writing, tell);
+  const review = createDemoReview({ writing, tell });
+  const files = createDemoFiles(review);
   const board = createDemoBoard({
     writing,
     finishThread: (demo, threadId, isConfirmed) =>
@@ -129,6 +141,9 @@ export function createDemoRpc(
     ...actions.answers,
     ...usage.answers,
     ...board.answers,
+    ...review.answers,
+    ...files.answers,
+    ...git.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;
@@ -270,10 +285,11 @@ export function createDemoRpc(
     update: (from: ComputerLink | undefined) => {
       if (!from) {
         writing.forget();
-        newThread.forget();
+        git.forget();
         actions.forget();
         usage.forget();
         board.forget();
+        review.forget();
       }
       if (from?.phase !== "connected") {
         for (const topic of [...topics.keys()]) unfollow(topic);

@@ -425,7 +425,7 @@ instead of the browser:
   opens to the editor's usual "Binary file" note, and a missing HTML file to
   the browser tab's "Couldn't open this file" message.
 
-The routing is one function, `routeLink` in `lib/markdownLinks.ts`
+The routing is one function, `routeLink` in `packages/core/src/workspace/fileLinks.ts`
 (external, file, preview or outside), called by `MarkdownLinkProvider`
 (`features/links/`, at the app root) as the `UiHost`'s `openLink`
 (`@ai-leash/ui/host`); a
@@ -2197,7 +2197,8 @@ line numbers and select the **+** beside a line to comment on it, or drag the
 [Comment on lines](./editor.md#comment-on-lines)). The same works on the lines
 in the [Diff tab](./ui-shell.md#diff). Comments are drafts: they
 belong to the thread the file is open in and are kept until you send
-them, even across restarts.
+them, even across restarts. [Your phone](./mobile.md#what-changed) shows the same ones,
+and can add to them.
 
 Draft comments show as chips at the top of the message box, one per comment,
 labelled with the file and lines. Select a chip to open its file, or its

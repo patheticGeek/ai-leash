@@ -4,6 +4,9 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { MessagesSquare } from "lucide-react";
 import { PanelRows } from "../panels/PanelRows";
+import { type DiffTool, diffToolRow } from "./diffTool";
+import { type FilesTool, filesToolRow } from "./filesTool";
+import { type GitTool, gitToolRow } from "./gitTool";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import { THREAD_STATUS, type ThreadRow } from "./threadRows";
 
@@ -17,10 +20,15 @@ export interface BoardToolsSheetProps {
   cannotOpen?: string;
   // The computer is making it.
   isWorking: boolean;
+  // Of the project's main checkout, all three.
+  git: GitTool;
+  diff: DiffTool;
+  files: FilesTool;
 }
 
 // What goes with a board, from the bottom of its screen: the project's own
-// thread, for now. Its diff, files, Actions and terminals go in here too.
+// thread, and its main checkout's branch, diff and files. Its Actions and terminals go in
+// here too.
 export function BoardToolsSheet({
   isOpen,
   onOpenChange,
@@ -28,8 +36,12 @@ export function BoardToolsSheet({
   onOpenProjectThread,
   cannotOpen,
   isWorking,
+  git,
+  diff,
+  files,
 }: BoardToolsSheetProps) {
   const status = projectThread?.status;
+  const tools: Record<string, { onOpen: () => void }> = { git, diff, files };
   return (
     <BottomSheet
       isOpen={isOpen}
@@ -55,8 +67,14 @@ export function BoardToolsSheet({
               ),
               isDisabled: isWorking || cannotOpen !== undefined,
             },
+            gitToolRow(git),
+            diffToolRow(diff),
+            filesToolRow(files),
           ]}
-          onActivate={onOpenProjectThread}
+          onActivate={(id) => {
+            if (id === "project-thread") onOpenProjectThread();
+            else tools[id]?.onOpen();
+          }}
         />
         {cannotOpen && (
           <Text type="supporting" color="secondary">

@@ -75,21 +75,23 @@ You choose that for each phone, under **Paired devices**:
 
 | Access | The phone can |
 |---|---|
-| **Read** | see the projects and threads in the nav panel (their titles, state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions that wait, with the command or file they're about, and answer those. It can also read every thread, as it goes on, with its tool calls and what they gave, its sub-agents and side threads, the usage limit it waits on, and how much of their limits your agents have used, and look at the projects' boards and their tasks. Nothing else: it can't write in a thread, start a turn, or change a task or a setting |
-| **Read & write** | also send messages, resume a thread after a usage limit, rename, finish and delete threads, start agents, add, change, move, start, finish and delete tasks and epics, see diffs and files, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
+| **Read** | see the projects and threads in the nav panel (their titles, state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions that wait, with the command or file they're about, and answer those. It can also read every thread, as it goes on, with its tool calls and what they gave, its sub-agents and side threads, the usage limit it waits on, and how much of their limits your agents have used, look at the projects' boards and their tasks, see what changed in their checkouts and the comments on it, open the files in those checkouts (of those git ignores, such as `.env`, it only sees the names), and see their branches and worktrees. Nothing else: it can't write in a thread, start a turn, comment, or change a file, a branch, a task or a setting |
+| **Read & write** | also open the files git ignores, send messages, resume a thread after a usage limit, rename, finish and delete threads, start agents, add, change, move, start, finish and delete tasks and epics, comment on changes and send those comments, switch branches, make and delete branches and worktrees, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
 
 Of what **Read & write** adds, the phone app has
 [writing in a thread](./mobile.md#writing-in-a-thread), `!command`
 included, [starting one](./mobile.md#starting-a-thread), also in a new worktree,
 [renaming, finishing and deleting them](./mobile.md#what-you-can-do-to-a-thread),
-[resuming one](./mobile.md#usage-limits) after a usage limit, and
-[the board](./mobile.md#a-projects-board) so far. Finishing a task there removes its worktree, as here. It has no screens yet for the rest.
+[resuming one](./mobile.md#usage-limits) after a usage limit,
+[the board](./mobile.md#a-projects-board),
+[commenting on changes](./mobile.md#what-changed) and
+[branches and worktrees](./mobile.md#branches-and-worktrees) so far. Finishing a task there removes its worktree, as here. It has no screens yet for the rest.
 
 A thread that's started on the phone appears in this window's nav panel. The window
 stays on what you're looking at.
 
 What's picked or done on the phone shows in this window too: another model,
-effort or permission for a thread that's open here, its queue, and a thread that was
+effort or permission for a thread that's open here, its queue, its review comments, and a thread that was
 cleared or compacted. One that's deleted on the phone closes here.
 
 **Send to phones** is about what a phone is told by itself. A thread it opens
@@ -128,6 +130,9 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 | `new_thread.rs` | starting a thread: the projects, checkouts and defaults to pick from, and its first message |
 | `thread_actions.rs` | renaming, finishing and deleting threads, side threads, deleting sub-agents |
 | `board.rs` | a project's board: its tasks and epics, starting and finishing tasks |
+| `review.rs` | what changed in a checkout, a page at a time, and the comments on it |
+| `files.rs` | the files of a checkout, to look at: folders, search, text a page at a time |
+| `git.rs` | a checkout's branches and its project's worktrees: listing, switching, making and deleting them |
 | `usage_limits.rs` | how much of their limits the agents have used, resuming after a usage limit or not |
 | `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |
@@ -141,7 +146,7 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
 - **One hook.** The app's `AppContext` sends every event to the window and to
   `hub.rs`'s `PhoneSink` (through `event_sink::FanOut`), which picks what phones
   need: `thread://changed`, `thread://generating`, `permission://request` and
-  `resolved`, `elicitation://request` and `resolved`, `board://changed`,
+  `resolved`, `elicitation://request` and `resolved`, `board://changed`, `review://changed`,
   `sub_agent://lifecycle`, `bg-terminal://changed`.
   `notifications.rs` tells it when a turn ends. What a phone sees of a thread
   is compared with what it was last told, so it only hears of changes.
@@ -152,6 +157,8 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   (`on_history_replaced`).
 - **A project's board** is told to the phones that follow it, once a change to it has
   settled (200 ms), and only that it changed: they read it again.
+- **Review comments** are in the database (`crates/core/src/review.rs`), for the window and
+  phones alike. A change to a thread's is told to both, and they read them again.
 - **What's switched off is left out in `hub.rs`**, the only place that sends. With
   prompts off, a thread that waits has `waitingFor` instead. Switching prompts on or
   off sends every phone a new snapshot, so one that waits right then appears or goes.

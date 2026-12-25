@@ -1,5 +1,8 @@
 import {
   anchorComment,
+  folderOf,
+  isHtmlFile,
+  isSvgFile,
   linesOf,
   type ReviewComment,
 } from "@ai-leash/core/workspace";
@@ -19,11 +22,10 @@ import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePreference } from "../../../data/preferences";
+import { useThreadReview } from "../../../data/reviewComments";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
-import { isSvgFile } from "../../../lib/fileKinds";
-import { folderOf, isHtmlFile } from "../../../lib/markdownLinks";
 import { formatShortcut } from "../../../lib/shortcuts";
-import { reviewCommentsFor, useAppStore } from "../../../store";
+import { useAppStore } from "../../../store";
 import type { FileViewMode } from "../../../store/projectSlice";
 import {
   type CommentThreadHosts,
@@ -76,10 +78,7 @@ export default function FileEditorTab({ path }: { path: string }) {
   // Review comments (`features/review/`) belong to the thread the
   // file is open in; a new thread has none until its first message.
   const threadId = useAppStore((s) => s.activeThreadId);
-  const allComments = useAppStore((s) => reviewCommentsFor(s, threadId));
-  const addReviewComment = useAppStore((s) => s.addReviewComment);
-  const editReviewComment = useAppStore((s) => s.editReviewComment);
-  const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
+  const { comments: allComments, ...review } = useThreadReview(threadId);
   const canComment = threadId !== null;
   // Lines picked in the gutter for a comment not yet written.
   const [picked, setPicked] = useState<{ from: number; to: number } | null>(
@@ -301,7 +300,7 @@ export default function FileEditorTab({ path }: { path: string }) {
 
   if (!activeFile) return null;
 
-  function addComment(body: string) {
+  async function addComment(body: string) {
     if (!threadId || !picked || content === undefined) return;
     const comment: ReviewComment = {
       id: crypto.randomUUID(),
@@ -312,7 +311,7 @@ export default function FileEditorTab({ path }: { path: string }) {
       body,
       createdAt: Date.now(),
     };
-    addReviewComment(threadId, comment);
+    await review.add(comment);
     setPicked(null);
   }
 
@@ -340,8 +339,8 @@ export default function FileEditorTab({ path }: { path: string }) {
         endLine={anchor.endLine}
         body={comment.body}
         isOutdated={anchor.outdated}
-        onSave={(body) => editReviewComment(threadId, comment.id, body)}
-        onDelete={() => deleteReviewComment(threadId, comment.id)}
+        onSave={(body) => review.edit(comment.id, body)}
+        onDelete={() => review.remove(comment.id)}
       />
     );
   }

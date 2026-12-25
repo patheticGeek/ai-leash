@@ -23,6 +23,7 @@ mod projects;
 mod queued_messages;
 mod quota;
 mod rate_limit;
+mod review_comments;
 mod side_threads;
 mod sub_agents;
 mod tasks;
@@ -66,6 +67,10 @@ pub use rate_limit::{
     reset_rate_limit_early, set_pending_rate_limit, set_rate_limit_choice,
     waiting_rate_limit_threads,
 };
+pub use review_comments::{
+    add_review_comment, delete_review_comments, edit_review_comment, list_review_comments,
+    ReviewComment,
+};
 pub use side_threads::{ensure_side_thread, side_thread_main, side_threads_of};
 pub use sub_agents::{
     delete_sub_agent, find_sub_agent_by_handle, get_sub_agent, get_sub_agent_for_parent,
@@ -89,9 +94,9 @@ pub use threads::{
     attach_thread_to_project, clear_thread, create_handoff_thread, delete_thread,
     ensure_project_thread, finish_handoff_thread, get_thread, get_thread_title, is_deleted,
     list_all_threads, list_mention_threads, list_sub_agent_threads, mark_deleted,
-    note_turn_backend, rename_thread, set_agent_title, set_thread_agent_mode, set_thread_backend,
-    set_thread_done, set_thread_permission_mode, set_thread_title, set_thread_worktree,
-    thread_worktree, ThreadSummary,
+    note_turn_backend, project_thread, rename_thread, set_agent_title, set_thread_agent_mode,
+    set_thread_backend, set_thread_done, set_thread_permission_mode, set_thread_title,
+    set_thread_worktree, thread_worktree, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
@@ -217,6 +222,10 @@ impl Db {
         migrations::run(&conn);
         conn.execute_batch(threads::DELETED_SCHEMA)
             .expect("failed to initialize deleted_threads table");
+        // Not a migration: a table no other refers to, so a database that has
+        // it still opens in an older build.
+        conn.execute_batch(review_comments::SCHEMA)
+            .expect("failed to initialize review_comments table");
         // Not a migration: reconciles rows the app itself may have written
         // without a project since (a thread created before its project
         // row existed), so it runs on every open. Projectless threads (an

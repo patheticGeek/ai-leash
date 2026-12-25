@@ -78,9 +78,12 @@ type LoadState =
 export default function PdfView({
   data,
   name,
+  canOpenOutside = true,
 }: {
   data: Uint8Array;
   name: string;
+  // There's a default app to open it in instead.
+  canOpenOutside?: boolean;
 }) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [zoom, setZoom] = useState<Zoom>("fit");
@@ -233,8 +236,12 @@ export default function PdfView({
           }
           description={
             state.isLocked
-              ? "Open it in your default app to enter its password."
-              : "It may be damaged. Try opening it in your default app."
+              ? canOpenOutside
+                ? "Open it in your default app to enter its password."
+                : "Open it on your computer to enter its password."
+              : canOpenOutside
+                ? "It may be damaged. Try opening it in your default app."
+                : "It may be damaged."
           }
         />
       </VStack>

@@ -79,7 +79,7 @@ pub struct GitDiff {
 }
 
 /// A file with more patch lines than this shows as too large.
-const MAX_FILE_LINES: usize = 3000;
+pub(crate) const MAX_FILE_LINES: usize = 3000;
 /// Untracked files bigger than this aren't read.
 const MAX_UNTRACKED_BYTES: u64 = 512 * 1024;
 /// Untracked files past this many are listed without content.
@@ -90,12 +90,34 @@ pub async fn git_diff(
     checkout_path: String,
     source: DiffSource,
 ) -> Result<Option<GitDiff>, String> {
-    tokio::task::spawn_blocking(move || read_diff(Path::new(&checkout_path), source))
+    tokio::task::spawn_blocking(move || read_diff(Path::new(&checkout_path), source, &[]))
         .await
         .map_err(|e| e.to_string())?
 }
 
-fn read_diff(root: &Path, source: DiffSource) -> Result<Option<GitDiff>, String> {
+/// One file of `git_diff`, without reading the rest: `path` is relative to
+/// the checkout, as is `orig_path`, which a renamed file needs (or it shows
+/// as a new one). `None` when it has no change (any more).
+pub async fn git_diff_file(
+    checkout_path: String,
+    source: DiffSource,
+    path: String,
+    orig_path: Option<String>,
+) -> Result<Option<DiffFile>, String> {
+    tokio::task::spawn_blocking(move || {
+        let root = Path::new(&checkout_path);
+        let mut only = vec![path.as_str()];
+        only.extend(orig_path.as_deref());
+        let diff = read_diff(root, source, &only)?;
+        Ok(diff.and_then(|d| d.files.into_iter().find(|f| rel_of(root, &f.path) == path)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// `only`: just these files, by path relative to `root`; all of them when
+/// empty.
+fn read_diff(root: &Path, source: DiffSource, only: &[&str]) -> Result<Option<GitDiff>, String> {
     if git(root, &["rev-parse", "--git-dir"]).is_err() {
         return Ok(None);
     }
@@ -103,9 +125,9 @@ fn read_diff(root: &Path, source: DiffSource) -> Result<Option<GitDiff>, String>
     let mut files = match source {
         DiffSource::Uncommitted => {
             let head = head_or_empty_tree(root)?;
-            let mut files = diff_files(root, &[&head])?;
-            let staged = name_set(root, &["--cached"])?;
-            let unstaged = name_set(root, &[])?;
+            let mut files = diff_files(root, &[&head], only)?;
+            let staged = name_set(root, &["--cached"], only)?;
+            let unstaged = name_set(root, &[], only)?;
             for f in &mut files {
                 let rel = rel_of(root, &f.path);
                 f.staging = Some(match (staged.contains(&rel), unstaged.contains(&rel)) {
@@ -114,14 +136,14 @@ fn read_diff(root: &Path, source: DiffSource) -> Result<Option<GitDiff>, String>
                     _ => Staging::Unstaged,
                 });
             }
-            files.extend(untracked_files(root)?);
+            files.extend(untracked_files(root, only)?);
             files
         }
         DiffSource::Branch => {
             let (base_ref, merge_base) = branch_base(root)?;
             base = Some(base_ref);
-            let mut files = diff_files(root, &[&merge_base])?;
-            files.extend(untracked_files(root)?);
+            let mut files = diff_files(root, &[&merge_base], only)?;
+            files.extend(untracked_files(root, only)?);
             files
         }
     };
@@ -159,12 +181,22 @@ fn head_or_empty_tree(root: &Path) -> Result<String, String> {
 
 const DIFF_FLAGS: [&str; 5] = ["diff", "--no-color", "--no-ext-diff", "-M", "--relative"];
 
-fn diff_files(root: &Path, args: &[&str]) -> Result<Vec<DiffFile>, String> {
+/// `args`, then `only` as the paths to stay with.
+fn with_paths<'a>(args: &[&[&'a str]], only: &[&'a str]) -> Vec<&'a str> {
+    // Paths as they are: one with a `*` or a leading `:` is no pattern.
+    let mut all = vec!["--literal-pathspecs"];
+    all.extend(args.concat());
+    all.push("--");
+    all.extend(only);
+    all
+}
+
+fn diff_files(root: &Path, args: &[&str], only: &[&str]) -> Result<Vec<DiffFile>, String> {
     let numstat = git(
         root,
-        &[&DIFF_FLAGS[..], &["--numstat", "-z"], args].concat(),
+        &with_paths(&[&DIFF_FLAGS, &["--numstat", "-z"], args], only),
     )?;
-    let patch = git(root, &[&DIFF_FLAGS[..], args].concat())?;
+    let patch = git(root, &with_paths(&[&DIFF_FLAGS, args], only))?;
     Ok(combine(
         parse_numstat(&numstat),
         split_patch(&String::from_utf8_lossy(&patch)),
@@ -173,10 +205,14 @@ fn diff_files(root: &Path, args: &[&str]) -> Result<Vec<DiffFile>, String> {
 }
 
 /// Checkout-relative paths `git diff --name-only` lists for `args`.
-fn name_set(root: &Path, args: &[&str]) -> Result<std::collections::HashSet<String>, String> {
+fn name_set(
+    root: &Path,
+    args: &[&str],
+    only: &[&str],
+) -> Result<std::collections::HashSet<String>, String> {
     let out = git(
         root,
-        &[&DIFF_FLAGS[..], &["--name-only", "-z"], args].concat(),
+        &with_paths(&[&DIFF_FLAGS, &["--name-only", "-z"], args], only),
     )?;
     Ok(out
         .split(|&b| b == 0)
@@ -185,7 +221,8 @@ fn name_set(root: &Path, args: &[&str]) -> Result<std::collections::HashSet<Stri
         .collect())
 }
 
-fn rel_of(root: &Path, abs: &str) -> String {
+/// `abs` relative to `root`, as git writes it.
+pub fn rel_of(root: &Path, abs: &str) -> String {
     Path::new(abs)
         .strip_prefix(root)
         .map(|p| p.to_string_lossy().replace('\\', "/"))
@@ -363,8 +400,9 @@ fn combine(entries: Vec<NumstatEntry>, blocks: Vec<PatchBlock>, root: &Path) -> 
 }
 
 /// Untracked (not ignored) files under the checkout, each as all-added.
-fn untracked_files(root: &Path) -> Result<Vec<DiffFile>, String> {
-    let out = git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+fn untracked_files(root: &Path, only: &[&str]) -> Result<Vec<DiffFile>, String> {
+    let args = ["ls-files", "--others", "--exclude-standard", "-z"];
+    let out = git(root, &with_paths(&[&args], only))?;
     Ok(out
         .split(|&b| b == 0)
         .filter(|p| !p.is_empty())
@@ -595,7 +633,9 @@ Binary files a/img.png and b/img.png differ
         git(&root, &["add", "b.txt"]).unwrap();
         std::fs::write(root.join("d file.txt"), "new\nlines\n").unwrap();
 
-        let uncommitted = read_diff(&root, DiffSource::Uncommitted).unwrap().unwrap();
+        let uncommitted = read_diff(&root, DiffSource::Uncommitted, &[])
+            .unwrap()
+            .unwrap();
         assert_eq!(
             names(&uncommitted, &root),
             [
@@ -613,7 +653,7 @@ Binary files a/img.png and b/img.png differ
         assert_eq!(uncommitted.files[2].additions, 2);
         assert_eq!(uncommitted.files[2].hunks[0].text, "+new\n+lines");
 
-        let branch = read_diff(&root, DiffSource::Branch).unwrap().unwrap();
+        let branch = read_diff(&root, DiffSource::Branch, &[]).unwrap().unwrap();
         assert_eq!(branch.base.as_deref(), Some("main"));
         let branch_names: Vec<String> = names(&branch, &root).into_iter().map(|n| n.0).collect();
         assert_eq!(branch_names, ["a.txt", "b.txt", "c.txt", "d file.txt"]);
@@ -622,11 +662,42 @@ Binary files a/img.png and b/img.png differ
         let plain = crate::test_support::scratch_dir()
             .join(format!("ai-leash-plain-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&plain).unwrap();
-        assert!(read_diff(&plain, DiffSource::Uncommitted)
+        assert!(read_diff(&plain, DiffSource::Uncommitted, &[])
             .unwrap()
             .is_none());
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&plain);
+    }
+
+    #[tokio::test]
+    async fn one_file_reads_as_it_does_among_the_rest() {
+        let root = temp_repo();
+        for (name, text) in [("old.txt", "same\ncontent\nhere\n"), ("a[1].txt", "one\n")] {
+            std::fs::write(root.join(name), text).unwrap();
+        }
+        commit_all(&root, "init");
+        git(&root, &["mv", "old.txt", "new.txt"]).unwrap();
+        std::fs::write(root.join("a[1].txt"), "two\n").unwrap();
+        std::fs::write(root.join("a1.txt"), "another\n").unwrap();
+
+        let all = read_diff(&root, DiffSource::Uncommitted, &[]);
+        for file in all.unwrap().unwrap().files {
+            let one = git_diff_file(
+                root.display().to_string(),
+                DiffSource::Uncommitted,
+                rel_of(&root, &file.path),
+                file.orig_path.as_deref().map(|p| rel_of(&root, p)),
+            );
+            assert_eq!(one.await.unwrap(), Some(file));
+        }
+        let gone = git_diff_file(
+            root.display().to_string(),
+            DiffSource::Uncommitted,
+            "gone.txt".into(),
+            None,
+        );
+        assert_eq!(gone.await.unwrap(), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -634,7 +705,9 @@ Binary files a/img.png and b/img.png differ
         let root = temp_repo();
         std::fs::write(root.join("x.txt"), "x\n").unwrap();
         git(&root, &["add", "x.txt"]).unwrap();
-        let diff = read_diff(&root, DiffSource::Uncommitted).unwrap().unwrap();
+        let diff = read_diff(&root, DiffSource::Uncommitted, &[])
+            .unwrap()
+            .unwrap();
         assert_eq!(
             names(&diff, &root),
             [("x.txt".into(), FileChange::Added, Some(Staging::Staged))]
@@ -648,7 +721,9 @@ Binary files a/img.png and b/img.png differ
         std::fs::write(root.join("old.txt"), "same\ncontent\nhere\n").unwrap();
         commit_all(&root, "init");
         git(&root, &["mv", "old.txt", "new.txt"]).unwrap();
-        let diff = read_diff(&root, DiffSource::Uncommitted).unwrap().unwrap();
+        let diff = read_diff(&root, DiffSource::Uncommitted, &[])
+            .unwrap()
+            .unwrap();
         assert_eq!(diff.files.len(), 1);
         assert_eq!(diff.files[0].change, FileChange::Renamed);
         assert_eq!(

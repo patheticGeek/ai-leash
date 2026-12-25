@@ -2,6 +2,7 @@ import type { GitDiffFile } from "@ai-leash/core/types";
 import {
   type CommentAnchor,
   type CommentTarget,
+  type DiffRow,
   diffCode,
   diffRows,
   type ReviewComment,
@@ -10,13 +11,22 @@ import {
 } from "@ai-leash/core/workspace";
 import { Icon } from "@astryxdesign/core/Icon";
 import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Plus } from "lucide-react";
-import { type PointerEvent, type ReactNode, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  type ReactNode,
+  useContext,
+  useRef,
+  useState,
+} from "react";
 import { CodeBlock } from "../primitives/CodeBlock";
+import { TouchPromptsContext } from "../thread/promptContext";
 import { CommentThread } from "./CommentThread";
+import { DiffNumbers } from "./DiffNumbers";
+import { useLinePicker } from "./useLinePicker";
 
 const styles = stylex.create({
   // CodeBlock pads its code (and bleeds its row tints) by `--spacing-4` on
@@ -54,12 +64,19 @@ const styles = stylex.create({
 // Draft review comments on the diff's lines; the app keeps them.
 export interface DiffReview {
   // Ctrl/⌘+Enter, as this platform writes it.
-  saveKeys: string;
+  saveKeys?: string;
+  // They can be read, not written.
+  isReadOnly?: boolean;
   // Each with where its lines are in the file now (a removed line's stay as
   // they were).
   comments: readonly { comment: ReviewComment; anchor: CommentAnchor }[];
-  onAdd: (path: string, target: CommentTarget, body: string) => void;
-  onEdit: (id: string, body: string) => void;
+  // A promise: the comment's box waits for it.
+  onAdd: (
+    path: string,
+    target: CommentTarget,
+    body: string,
+  ) => void | Promise<void>;
+  onEdit: (id: string, body: string) => void | Promise<void>;
   onDelete: (id: string) => void;
   // A new comment the app is writing, its text so far (the web demo's
   // script). One a person starts is the view's own.
@@ -90,11 +107,7 @@ function rowAt(area: HTMLElement, clientY: number) {
   };
 }
 
-// An open file's diff: every hunk, `@@` lines included, in one code block with
-// no header, so the whole file scrolls as one. With `review`, its lines take
-// comments as the file editor's do: a `+` beside the hovered line, clicked for
-// that line or dragged for a range. A comment sits under its lines, between
-// two code blocks that scroll sideways as one.
+// An open file's diff: every hunk, `@@` lines included.
 export function DiffLines({
   file,
   review,
@@ -102,22 +115,93 @@ export function DiffLines({
   file: GitDiffFile;
   review?: DiffReview;
 }) {
-  const rows = diffRows(file.hunks);
-  const lines = diffCode(file.hunks).split("\n");
+  return (
+    <CodeRows
+      path={file.path}
+      rows={diffRows(file.hunks)}
+      lines={diffCode(file.hunks).split("\n")}
+      isDiff
+      review={review}
+    />
+  );
+}
+
+// A file's own lines, or some of them, from `firstLine` on. `marked` are the
+// ones it was opened for.
+export function FileLines({
+  path,
+  text,
+  firstLine,
+  marked,
+  review,
+}: {
+  path: string;
+  text: string;
+  firstLine: number;
+  marked?: { startLine: number; endLine: number };
+  review?: DiffReview;
+}) {
+  const lines = text.split("\n");
+  const isMarked = (line: number) =>
+    marked !== undefined && line >= marked.startLine && line <= marked.endLine;
+  return (
+    <CodeRows
+      path={path}
+      rows={lines.map((line, i) => ({
+        kind: "context",
+        hunk: 0,
+        newLine: firstLine + i,
+        text: line,
+      }))}
+      lines={lines}
+      marked={lines.flatMap((_, i) => (isMarked(firstLine + i) ? [i] : []))}
+      review={review}
+    />
+  );
+}
+
+// Lines in one code block with no header, so the whole file scrolls as one.
+// With `review`, they take comments as the file editor's do: a `+` beside the hovered line, clicked for
+// that line or dragged for a range. A comment sits under its lines, between
+// two code blocks that scroll sideways as one. On the phone
+// (`TouchPromptsContext`) the lines have their numbers, which take the comments
+// instead, and a comment on lines the diff leaves out is at its end.
+function CodeRows({
+  path,
+  rows,
+  lines,
+  isDiff = false,
+  marked = [],
+  review,
+}: {
+  path: string;
+  rows: readonly DiffRow[];
+  // As they're written, one for each row.
+  lines: readonly string[];
+  isDiff?: boolean;
+  // Rows that stand out anyway.
+  marked?: readonly number[];
+  review?: DiffReview;
+}) {
+  const isTouch = useContext(TouchPromptsContext);
   const areaRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<ReturnType<typeof rowAt>>(null);
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   // The lines picked for a comment not yet written.
   const [draft, setDraft] = useState<CommentTarget | null>(null);
+  const canComment = review !== undefined && !review.isReadOnly;
+  const touch = useLinePicker(areaRef, (from, to) => {
+    if (canComment) setDraft(targetOfRows(rows, from, to) ?? draft);
+  });
 
   function codeBlock(first: number, end: number, highlighted: number[]) {
-    return (
+    const block = (
       <CodeBlock
         key={`code-${first}`}
         data-first-row={first}
         code={lines.slice(first, end).join("\n")}
-        isDiff
-        path={file.path}
+        isDiff={isDiff}
+        path={path}
         highlightLines={highlighted
           .filter((row) => row >= first && row < end)
           .map((row) => row - first + 1)}
@@ -129,10 +213,23 @@ export function DiffLines({
         xstyle={styles.tightCode}
       />
     );
+    if (!isTouch) return block;
+    return (
+      <HStack key={`code-${first}`} gap={0}>
+        <DiffNumbers
+          rows={rows}
+          first={first}
+          end={end}
+          picked={new Set(highlighted)}
+          isPickable={canComment}
+        />
+        <StackItem size="fill">{block}</StackItem>
+      </HStack>
+    );
   }
-  if (!review) return codeBlock(0, lines.length, []);
+  if (!review) return codeBlock(0, lines.length, [...marked]);
 
-  const highlighted = new Set<number>();
+  const highlighted = new Set(marked);
   const highlight = (at: { first: number; last: number } | null) => {
     for (let i = at?.first ?? 0; i <= (at?.last ?? -1); i++) {
       if (rows[i]?.kind !== "note") highlighted.add(i);
@@ -142,13 +239,13 @@ export function DiffLines({
   // Each comment, after the row it goes under.
   const threads: { key: string; after: number; node: ReactNode }[] = [];
   for (const { comment, anchor } of review.comments) {
-    if (comment.path !== file.path) continue;
+    if (comment.path !== path) continue;
     const at = rowsOfComment(rows, comment, anchor);
-    if (!at) continue;
+    if (!at && !isTouch) continue;
     if (!anchor.outdated) highlight(at);
     threads.push({
       key: comment.id,
-      after: at.last,
+      after: at?.last ?? rows.length - 1,
       node: (
         <CommentThread
           saveKeys={review.saveKeys}
@@ -157,13 +254,14 @@ export function DiffLines({
           isRemoved={comment.isRemoved}
           isOutdated={anchor.outdated}
           body={comment.body}
+          isReadOnly={review.isReadOnly}
           onSave={(body) => review.onEdit(comment.id, body)}
           onDelete={() => review.onDelete(comment.id)}
         />
       ),
     });
   }
-  const written = review.draft?.path === file.path ? review.draft : null;
+  const written = review.draft?.path === path ? review.draft : null;
   if (written) {
     const { target, body, onCancel } = written;
     const at = rowsOfComment(rows, target);
@@ -178,7 +276,7 @@ export function DiffLines({
           endLine={target.endLine}
           isRemoved={target.isRemoved}
           draft={body}
-          onSave={(next) => review.onAdd(file.path, target, next)}
+          onSave={(next) => review.onAdd(path, target, next)}
           onCancel={onCancel}
         />
       ),
@@ -199,7 +297,8 @@ export function DiffLines({
           endLine={draft.endLine}
           isRemoved={draft.isRemoved}
           onSave={(body) => {
-            review.onAdd(file.path, draft, body);
+            const added = review.onAdd(path, draft, body);
+            if (added) return added.then(() => setDraft(null));
             setDraft(null);
           }}
           onCancel={() => setDraft(null)}
@@ -207,18 +306,19 @@ export function DiffLines({
       ),
     });
   }
-  if (drag) {
-    const target = targetOfRows(rows, drag.from, drag.to);
+  const dragged = canComment ? (drag ?? touch.drag) : null;
+  if (dragged) {
+    const target = targetOfRows(rows, dragged.from, dragged.to);
     if (target) highlight(rowsOfComment(rows, target));
   }
 
   threads.sort((a, b) => a.after - b.after);
-  const marked = [...highlighted];
+  const all = [...highlighted];
   const parts: ReactNode[] = [];
   let next = 0;
   for (const { key, after, node } of threads) {
     if (after >= next) {
-      parts.push(codeBlock(next, after + 1, marked));
+      parts.push(codeBlock(next, after + 1, all));
       next = after + 1;
     }
     parts.push(
@@ -227,7 +327,7 @@ export function DiffLines({
       </VStack>,
     );
   }
-  if (next < lines.length) parts.push(codeBlock(next, lines.length, marked));
+  if (next < lines.length) parts.push(codeBlock(next, lines.length, all));
 
   function onPointerMove(e: PointerEvent) {
     const at = areaRef.current && rowAt(areaRef.current, e.clientY);
@@ -240,6 +340,22 @@ export function DiffLines({
     else if (at.row !== hovered?.row || at.top !== hovered.top) setHovered(at);
   }
 
+  const code = (
+    <ScrollableArea
+      axis="inline"
+      label={isDiff ? "Diff" : "File"}
+      xstyle={styles.code}
+    >
+      {parts}
+    </ScrollableArea>
+  );
+  if (isTouch) {
+    return (
+      <VStack ref={areaRef} gap={0} {...touch.handlers}>
+        {code}
+      </VStack>
+    );
+  }
   return (
     <VStack
       ref={areaRef}
@@ -279,9 +395,7 @@ export function DiffLines({
           </VStack>
         )}
       </VStack>
-      <ScrollableArea axis="inline" label="Diff" xstyle={styles.code}>
-        {parts}
-      </ScrollableArea>
+      {code}
     </VStack>
   );
 }

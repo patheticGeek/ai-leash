@@ -1,4 +1,8 @@
-import type { MentionThread, QueueItem } from "@ai-leash/core/host";
+import type {
+  HostComment,
+  MentionThread,
+  QueueItem,
+} from "@ai-leash/core/host";
 import type { ComposeOptions } from "@ai-leash/core/remote";
 import {
   leadingCommand,
@@ -22,7 +26,12 @@ import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
-import { Clock, Paperclip, SlidersHorizontal } from "lucide-react";
+import {
+  Clock,
+  MessageSquare,
+  Paperclip,
+  SlidersHorizontal,
+} from "lucide-react";
 import {
   type KeyboardEvent,
   type Ref,
@@ -41,6 +50,7 @@ import QueuedDrawer from "../composer/QueuedDrawer";
 import SlashCommandMenu from "../composer/SlashCommandMenu";
 import { useComposerToolbar } from "../composer/useComposerToolbar";
 import { useSlashCommands } from "../composer/useSlashCommands";
+import { ReviewDrawer } from "../panels/ReviewDrawer";
 import HelpBanner from "../thread/HelpBanner";
 import { TouchPromptsContext } from "../thread/promptContext";
 import { commandsOf, optionsSummary } from "./messageOptions";
@@ -58,6 +68,16 @@ export interface MessageUpload {
   name: string;
   // From 0 to 1.
   progress: number;
+}
+
+/** The comments left on what changed in the thread's checkout. */
+export interface MessageReview {
+  comments: readonly HostComment[];
+  onOpen: (comment: HostComment) => void;
+  onDelete: (comment: HostComment) => void;
+  // All of them, with what's in the box as an overall note.
+  onSend: () => void;
+  isSending: boolean;
 }
 
 export interface MessageBoxProps {
@@ -89,6 +109,8 @@ export interface MessageBoxProps {
   onOpenQueued: (id: number) => void;
   onSendQueuedNow: (id: number) => void;
   onRemoveQueued: (id: number) => void;
+  // Null: there are none, or none that can be sent.
+  review?: MessageReview | null;
   // The `@` name being typed, null when that's over, and what it may mean.
   onMentionQuery: (query: string | null) => void;
   mentions: {
@@ -136,6 +158,7 @@ export function MessageBox({
   onOpenQueued,
   onSendQueuedNow,
   onRemoveQueued,
+  review = null,
   onMentionQuery,
   mentions,
   error,
@@ -200,6 +223,7 @@ export function MessageBox({
   const canSend =
     hasContent && uploads.length === 0 && !isBlocked && !isSending;
   const showsQueue = isRunning && hasContent;
+  const isCrowded = showsQueue || review !== null;
   const summary = options ? optionsSummary(options) : "Message options";
 
   return (
@@ -236,8 +260,16 @@ export function MessageBox({
           density="compact"
           elevation="none"
           drawer={
-            queue.length + attachments.length + uploads.length > 0 ? (
+            review || queue.length + attachments.length + uploads.length > 0 ? (
               <>
+                {review && (
+                  <ReviewDrawer
+                    comments={review.comments}
+                    checkoutPath={null}
+                    onOpen={review.onOpen}
+                    onDelete={review.onDelete}
+                  />
+                )}
                 {queue.length > 0 && (
                   <QueuedDrawer
                     messages={queue}
@@ -279,7 +311,11 @@ export function MessageBox({
               maxRows={MAX_ROWS}
               placeholder={
                 placeholder ??
-                (options ? `Message ${options.agent.name}` : "Message")
+                (review
+                  ? "Add an overall note"
+                  : options
+                    ? `Message ${options.agent.name}`
+                    : "Message")
               }
             />
           }
@@ -299,24 +335,41 @@ export function MessageBox({
                 label={summary}
                 aria-haspopup="dialog"
                 icon={<SlidersHorizontal size={16} />}
-                // Queue needs the room.
-                isIconOnly={showsQueue}
+                // Queue and Send review need the room.
+                isIconOnly={isCrowded}
                 isDisabled={!options}
                 onClick={onOpenOptions}
-                xstyle={!showsQueue && styles.summary}
+                xstyle={!isCrowded && styles.summary}
               />
             </>
           }
           sendActions={
-            showsQueue && (
-              <Button
-                {...composerControl}
-                variant="ghost"
-                label="Queue"
-                icon={<Clock size={16} />}
-                isDisabled={!canSend}
-                onClick={onSend}
-              />
+            isCrowded && (
+              <>
+                {review && (
+                  <Button
+                    {...composerControl}
+                    variant="secondary"
+                    label={`${isRunning ? "Queue" : "Send"} review (${review.comments.length})`}
+                    icon={<MessageSquare size={16} />}
+                    isLoading={review.isSending}
+                    isDisabled={uploads.length > 0 || isBlocked}
+                    onClick={review.onSend}
+                  />
+                )}
+                {showsQueue && (
+                  <Button
+                    {...composerControl}
+                    variant="ghost"
+                    label="Queue"
+                    icon={<Clock size={16} />}
+                    // Beside the other one.
+                    isIconOnly={review !== null}
+                    isDisabled={!canSend}
+                    onClick={onSend}
+                  />
+                )}
+              </>
             )
           }
           sendButton={

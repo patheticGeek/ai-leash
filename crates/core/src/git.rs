@@ -202,6 +202,58 @@ pub(crate) fn is_git_repo(root: &Path) -> bool {
     run_git(root, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|out| out == "true")
 }
 
+/// `path` for git, which on Windows doesn't know the form `canonicalize` gives.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(share) if share.starts_with("UNC\\") => format!(r"\\{}", &share[4..]).into(),
+        Some(local) => local.into(),
+        None => path.into(),
+    }
+}
+
+/// Whether git ignores `path`, itself or with a folder it's in; never one
+/// that's tracked. Both are canonical, and `path` is in `root`, there or not.
+///
+/// A repository in another one has rules of its own, and may be ignored as a
+/// whole: each up to `root`'s is asked. Fails rather than guess when there's a
+/// repository that git can't read.
+pub(crate) fn is_ignored(root: &Path, path: &Path) -> Result<bool, String> {
+    let mut path = path.to_path_buf();
+    loop {
+        let folder = path.ancestors().skip(1).find(|folder| folder.is_dir());
+        let folder = folder.ok_or("Its folder isn't there.")?.to_path_buf();
+        let up = match run_git(&plain(&folder), &["rev-parse", "--show-cdup"]) {
+            Ok(up) => up,
+            Err(why) => {
+                let is_in_one = folder.ancestors().any(|at| at.join(".git").exists());
+                return if is_in_one { Err(why) } else { Ok(false) };
+            }
+        };
+        let name = path.strip_prefix(&folder).map_err(|e| e.to_string())?;
+        let output = Command::new("git")
+            .no_window()
+            .arg("-C")
+            .arg(plain(&folder))
+            .args(["check-ignore", "--quiet", "--"])
+            // A name that begins with `:` means something else to git.
+            .arg(Path::new(".").join(name))
+            .output()
+            .map_err(|e| format!("failed to run git: {e}"))?;
+        match output.status.code() {
+            Some(0) => return Ok(true),
+            Some(1) => {}
+            _ => return Err(String::from_utf8_lossy(&output.stderr).trim().to_string()),
+        }
+        let levels = up.split('/').filter(|part| *part == "..").count();
+        let top = folder.ancestors().nth(levels).unwrap_or(&folder);
+        if top == root || !top.starts_with(root) {
+            return Ok(false);
+        }
+        path = top.to_path_buf();
+    }
+}
+
 /// A worktree for a board task on `branch`: attached to the branch if it
 /// already exists (a task started again after its worktree was removed),
 /// else a new branch off whatever the primary checkout has checked out.
@@ -654,6 +706,51 @@ mod tests {
             run_git(&root, &args).unwrap();
         }
         root
+    }
+
+    #[test]
+    fn what_git_ignores_is_known_in_every_repository_on_the_way() {
+        let root = temp_repo().canonicalize().unwrap();
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(".gitignore", ".env\nbuild/\n*.log\n!keep.log\nscratch\n");
+        write("src/.gitignore", "local.ts\n");
+        write("src/kept.log", "");
+        run_git(&root, &["add", "-f", "src/kept.log"]).unwrap();
+        for inner in ["inner", "scratch/inner"] {
+            write(&format!("{inner}/.gitignore"), "secret\n");
+            run_git(&root.join(inner), &["init", "-q"]).unwrap();
+        }
+        for (path, expected) in [
+            (".env", true),
+            ("src/.env", true),
+            ("src/local.ts", true),
+            ("build/a/b.js", true),
+            ("a.log", true),
+            ("scratch/inner/a.ts", true),
+            ("inner/secret", true),
+            // Tracked, whatever the rules say.
+            ("src/kept.log", false),
+            ("keep.log", false),
+            ("local.ts", false),
+            ("inner/a.ts", false),
+            ("src/gone/a.ts", false),
+            // Names, not patterns.
+            ("*", false),
+            (":(top).env", false),
+            ("-v", false),
+        ] {
+            assert_eq!(is_ignored(&root, &root.join(path)), Ok(expected), "{path}");
+        }
+        // It can't be read: nobody knows.
+        std::fs::write(root.join(".git/HEAD"), "?").unwrap();
+        assert!(is_ignored(&root, &root.join("a.ts")).is_err());
+        std::fs::remove_dir_all(root.join(".git")).unwrap();
+        assert_eq!(is_ignored(&root, &root.join(".env")), Ok(false));
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
     }
 
     #[test]

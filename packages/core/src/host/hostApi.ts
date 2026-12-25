@@ -5,8 +5,8 @@
 // use (`@ai-leash/client`) takes a `HostApi` and knows neither.
 //
 // Types only. It has what the phone can use so far, and grows with it: one
-// group per group of the phone's methods (`threads`, `compose`, `board`, then
-// `review`, …). What only a desktop has (windows, fonts, updates) never goes
+// group per group of the phone's methods (`threads`, `compose`, `board`,
+// `review`, `files`, `git`, …). What only a desktop has (windows, fonts, updates) never goes
 // in here.
 
 import type { ComposePick, NewWorktree } from "../remote/index.ts";
@@ -17,8 +17,14 @@ import type {
   Board,
   BoardSummary,
   ContextUsagePayload,
+  DirEntryInfo,
   Epic,
   EpicPatch,
+  GitBranch,
+  GitDiffFile,
+  GitDiffSource,
+  GitStatus,
+  GitWorktree,
   MentionCandidate,
   NewEpic,
   NewTask,
@@ -34,6 +40,7 @@ import type {
   ThreadSummary,
   WorktreeChanges,
 } from "../types/index.ts";
+import type { CommentAnchor, ReviewComment } from "../workspace/index.ts";
 
 export interface HostApi {
   threads: ThreadsApi;
@@ -42,6 +49,9 @@ export interface HostApi {
   threadActions: ThreadActionsApi;
   usage: UsageApi;
   board: BoardApi;
+  review: ReviewApi;
+  files: FilesApi;
+  git: GitApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -360,4 +370,162 @@ export interface ProjectBoard extends Board {
   /** Its tasks work in the project's one folder, which isn't a git repository.
    * Left out by a host in the same app, which can look. */
   isSharedCheckout?: boolean;
+}
+
+/** What changed in a checkout, and the comments on it: drafts, until they're
+ * sent to their thread's agent as one message. Whoever leaves one, every app
+ * has it. */
+export interface ReviewApi {
+  /** Null: the checkout isn't in a git repository. Rejects with why, if there's
+   * nothing to compare it with. */
+  getDiff: (
+    checkout: HostCheckout,
+    source: GitDiffSource["kind"],
+  ) => Promise<HostDiff | null>;
+  /** One file of it, whole. Null once nothing in it changed any more. */
+  getFileDiff: (
+    checkout: HostCheckout,
+    source: GitDiffSource["kind"],
+    file: Pick<GitDiffFile, "path" | "origPath">,
+  ) => Promise<HostDiffFile | null>;
+  /** In the order they were left. */
+  listComments: (threadId: string) => Promise<HostComment[]>;
+  /** Its id is a new UUID. After a failure that leaves open whether it was
+   * done, the same one again is there once. */
+  addComment: (threadId: string, comment: ReviewComment) => Promise<void>;
+  editComment: (threadId: string, id: string, body: string) => Promise<void>;
+  /** Those that are gone already are fine. */
+  deleteComments: (threadId: string, ids: readonly string[]) => Promise<void>;
+  /** Says when `listComments` may have something else to say, whoever changed
+   * it. `onMissed` as a `ThreadListener`'s. */
+  subscribeComments: (
+    threadId: string,
+    onChange: () => void,
+    onMissed?: () => void,
+  ) => HostSubscription;
+}
+
+/** A host in the same app goes by the folder, which a thread that isn't sent yet
+ * has too. One far away goes by the thread, or else by the project, and keeps
+ * its folders to itself. */
+export interface HostCheckout {
+  threadId: string | null;
+  projectRoot: string | null;
+  checkoutPath: string | null;
+}
+
+/** A checkout's files, to look at. A path is one a call gave: whole from a host
+ * in the same app, from the checkout on from one far away. */
+export interface FilesApi {
+  /** What's in a folder, folders first; null for the checkout itself. */
+  listFolder: (
+    checkout: HostCheckout,
+    path: string | null,
+  ) => Promise<DirEntryInfo[]>;
+  /** The files whose path has every word of `query` in it: only so many. */
+  search: (checkout: HostCheckout, query: string) => Promise<DirEntryInfo[]>;
+  /** Null: the checkout isn't in a git repository. */
+  getChanges: (checkout: HostCheckout) => Promise<GitStatus | null>;
+  /** A file's lines: all of them, or a page from a host that gives one at a
+   * time. `at`: that page, or the one with that line on it; else the first.
+   * `path` may be one an agent wrote. */
+  readText: (
+    checkout: HostCheckout,
+    path: string,
+    at?: { page: number } | { line: number },
+  ) => Promise<FileText>;
+  /** The whole file, for an image or a PDF. */
+  readBytes: (
+    checkout: HostCheckout,
+    path: string,
+    options?: ReadOptions,
+  ) => Promise<Uint8Array>;
+}
+
+export interface FileText {
+  /** As this host gives them. */
+  path: string;
+  text: string;
+  /** From 0. */
+  page: number;
+  pageCount: number;
+  /** The number of the first line here. */
+  firstLine: number;
+  /** The whole file's. */
+  lineCount: number;
+  /** A line here was too long for the way here, and is cut. */
+  isCut: boolean;
+  /** It isn't text: there are no lines. */
+  isBinary: boolean;
+}
+
+export interface ReadOptions {
+  /** An `AbortSignal`: once it's `aborted`, the rest isn't asked for, and it
+   * rejects. */
+  signal?: { readonly aborted: boolean };
+  /** How much is here, from 0 to 1, and how many bytes that's of. */
+  onProgress?: (done: number, size: number) => void;
+}
+
+/** A checkout's branches and its project's worktrees. Each rejects with git's
+ * reason when git won't. */
+export interface GitApi {
+  /** The checked out one first, then those that were last. Null: the checkout
+   * isn't in a git repository, which a host in the same app rejects for. */
+  listBranches: (checkout: HostCheckout) => Promise<GitBranch[] | null>;
+  /** The main checkout first. Null as `listBranches`. */
+  listWorktrees: (checkout: HostCheckout) => Promise<HostWorktree[] | null>;
+  /** Checks it out there. `base`: it's a new one, made off that. */
+  switchBranch: (
+    checkout: HostCheckout,
+    branch: string,
+    base: string | null,
+  ) => Promise<void>;
+  /** On `branch`, `base` as `switchBranch`'s. Resolves with its path. */
+  createWorktree: (
+    checkout: HostCheckout,
+    branch: string,
+    base: string | null,
+  ) => Promise<string>;
+  /** Git refuses when there are changes in it that aren't committed, unless
+   * `isForced`. */
+  deleteWorktree: (
+    checkout: HostCheckout,
+    path: string,
+    isForced: boolean,
+  ) => Promise<void>;
+  /** Git refuses when it has commits that are nowhere else, unless `isForced`. */
+  deleteBranch: (
+    checkout: HostCheckout,
+    branch: string,
+    isForced: boolean,
+  ) => Promise<void>;
+}
+
+export interface HostWorktree extends GitWorktree {
+  /** Of a host far away, which alone knows its folders: the checkout that was
+   * asked about. */
+  isCurrent?: boolean;
+}
+
+export interface HostDiff {
+  files: HostDiffFile[];
+  /** What a branch is compared with. */
+  base: string | null;
+  /** Of a host far away: whose comments are on it. Null for a project whose own
+   * thread isn't there yet (`BoardApi.openProjectThread`). */
+  threadId?: string | null;
+}
+
+/** A host far away gives paths from the checkout on. */
+export interface HostDiffFile extends GitDiffFile {
+  /** Of a host far away, which leaves out the hunks until they're asked for
+   * (`getFileDiff`): another once they are. */
+  version?: string;
+}
+
+export interface HostComment extends ReviewComment {
+  /** Of a host far away, whose files the app can't look into: where its lines
+   * are now. */
+  anchor?: CommentAnchor;
 }

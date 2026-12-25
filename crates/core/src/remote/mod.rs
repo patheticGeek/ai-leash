@@ -14,6 +14,9 @@
 //! - `thread_actions`: renaming, finishing and deleting one, and side threads.
 //! - `usage_limits`: how much of an agent's limits is used, and resuming.
 //! - `board`: a project's board, its tasks and epics, and starting tasks.
+//! - `review`: what changed in a checkout, and the comments on it.
+//! - `files`: a checkout's files, to look at.
+//! - `git`: its branches, and its project's worktrees.
 //! - `pairing`: requests and tokens (`db/paired_phones.rs` keeps the phones).
 //! - `discovery`: the announcement on the network, and this computer's
 //!   addresses.
@@ -26,9 +29,12 @@ mod compose;
 mod discovery;
 #[cfg(test)]
 mod end_to_end;
+mod files;
+mod git;
 mod hub;
 mod new_thread;
 mod pairing;
+mod review;
 mod rpc;
 mod server;
 mod thread_actions;

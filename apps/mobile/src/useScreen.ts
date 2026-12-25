@@ -1,6 +1,8 @@
 import {
   BOARD_SHEETS,
   type BoardSheet,
+  GIT_SHEETS,
+  type GitSheet,
   type NewThreadSheet,
   TASK_SHEETS,
   type TaskAgentSheet,
@@ -72,6 +74,38 @@ export interface NewTaskScreenRef {
   sheet: TaskAgentSheet | null;
 }
 
+/** A thread's checkout, or a project's main one. */
+export type CheckoutOf = { threadId: string } | { projectId: string };
+
+/** A checkout's files. */
+export interface FilesScreenRef {
+  filesOf: CheckoutOf;
+}
+
+/** One of them. */
+export interface FileScreenRef {
+  fileOf: CheckoutOf;
+  /** Whole, if that's how an agent wrote it. */
+  path: string;
+  /** What to show of it. */
+  lines?: { startLine: number; endLine: number };
+}
+
+/** A checkout's branches, and a project's worktrees. */
+export interface GitScreenRef {
+  gitOf: CheckoutOf;
+  sheet: GitSheet | null;
+  /** For the new thread it was opened from, which Back leads to. */
+  isPicking?: boolean;
+}
+
+/** What changed in a checkout. */
+export interface DiffScreenRef {
+  diffOf: CheckoutOf;
+  /** The file to begin at. */
+  path?: string;
+}
+
 const MESSAGE_SHEETS = ["attach", "options", "models"] as const;
 const SHEETS = ["tools", ...THREAD_ACTION_SHEETS, ...MESSAGE_SHEETS] as const;
 const NEW_THREAD_SHEETS = ["project", "checkout", ...MESSAGE_SHEETS] as const;
@@ -90,6 +124,10 @@ type Screen =
   | BoardScreenRef
   | TaskScreenRef
   | NewTaskScreenRef
+  | DiffScreenRef
+  | FilesScreenRef
+  | FileScreenRef
+  | GitScreenRef
   | null;
 
 const isActionSheet = (sheet: string | null): sheet is ThreadActionSheet =>
@@ -130,11 +168,49 @@ function parse(hash: string): Screen {
     const sheet = NEW_THREAD_SHEETS.find((s) => s === asked) ?? null;
     return { newThread: { sheet } };
   }
+  if (name === "diff") {
+    const params = new URLSearchParams(query);
+    const diffOf = parseCheckout(params);
+    const path = params.get("path");
+    return diffOf && { diffOf, ...(path ? { path } : {}) };
+  }
+  if (name === "files") {
+    const filesOf = parseCheckout(new URLSearchParams(query));
+    return filesOf && { filesOf };
+  }
+  if (name === "git") {
+    const params = new URLSearchParams(query);
+    const gitOf = parseCheckout(params);
+    const asked = params.get("sheet");
+    const sheet = GIT_SHEETS.find((s) => s === asked) ?? null;
+    const isPicking = params.has("pick");
+    return gitOf && { gitOf, sheet, ...(isPicking ? { isPicking } : {}) };
+  }
+  if (name === "file") {
+    const params = new URLSearchParams(query);
+    const fileOf = parseCheckout(params);
+    const path = params.get("path");
+    const [startLine, endLine] = (params.get("lines") ?? "")
+      .split("-")
+      .map(Number);
+    if (!fileOf || !path) return null;
+    const lines = startLine && endLine ? { startLine, endLine } : null;
+    return { fileOf, path, ...(lines ? { lines } : {}) };
+  }
   if (name === "board" || name === "task" || name === "new-task") {
     return parseBoardScreen(name, new URLSearchParams(query));
   }
   return SCREENS.find((screen) => screen === name) ?? null;
 }
+
+function parseCheckout(params: URLSearchParams): CheckoutOf | null {
+  const threadId = params.get("id");
+  const projectId = params.get("project");
+  return threadId ? { threadId } : projectId ? { projectId } : null;
+}
+
+const writeCheckout = (of: CheckoutOf): Record<string, string> =>
+  "threadId" in of ? { id: of.threadId } : { project: of.projectId };
 
 function parseBoardScreen(
   name: "board" | "task" | "new-task",
@@ -188,6 +264,35 @@ function write(screen: NonNullable<Screen>): string {
     const { menuOf: id, sheet } = screen;
     return `#menu?${new URLSearchParams({ id, sheet })}`;
   }
+  if ("diffOf" in screen) {
+    const { diffOf, path } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(diffOf),
+      ...(path ? { path } : {}),
+    });
+    return `#diff?${params}`;
+  }
+  if ("filesOf" in screen) {
+    return `#files?${new URLSearchParams(writeCheckout(screen.filesOf))}`;
+  }
+  if ("gitOf" in screen) {
+    const { gitOf, sheet, isPicking } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(gitOf),
+      ...(sheet ? { sheet } : {}),
+      ...(isPicking ? { pick: "" } : {}),
+    });
+    return `#git?${params}`;
+  }
+  if ("fileOf" in screen) {
+    const { fileOf, path, lines } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(fileOf),
+      path,
+      ...(lines ? { lines: `${lines.startLine}-${lines.endLine}` } : {}),
+    });
+    return `#file?${params}`;
+  }
   if (!("threadId" in screen)) return writeBoardScreen(screen);
   const params = new URLSearchParams({ id: screen.threadId });
   if (screen.parentId) params.set("of", screen.parentId);
@@ -211,7 +316,10 @@ export function openScreen(
     | NewThreadScreenRef
     | BoardScreenRef
     | TaskScreenRef
-    | NewTaskScreenRef,
+    | NewTaskScreenRef
+    | DiffScreenRef
+    | FileScreenRef
+    | GitScreenRef,
 ) {
   window.location.hash = write(screen);
 }
@@ -224,7 +332,10 @@ export function replaceScreen(
     | ThreadMenuRef
     | BoardScreenRef
     | TaskScreenRef
-    | NewTaskScreenRef,
+    | NewTaskScreenRef
+    | DiffScreenRef
+    | FilesScreenRef
+    | GitScreenRef,
 ) {
   window.history.replaceState(null, "", write(screen));
   window.dispatchEvent(new HashChangeEvent("hashchange"));

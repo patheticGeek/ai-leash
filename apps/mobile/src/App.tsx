@@ -20,7 +20,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { whyNot } from "./access";
 import { Board } from "./Board";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
+import { Diff } from "./Diff";
 import { forgetDrafts } from "./drafts";
+import { File } from "./File";
+import { Files } from "./Files";
+import { Git } from "./Git";
 import type { ThreadHost, ThreadHosts } from "./host/threadHosts";
 import type {
   ComputerLink,
@@ -186,6 +190,42 @@ function Main({
       return (
         <Board
           key={`${current.id} ${screen.boardOf}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("diffOf" in screen) {
+      return (
+        <Diff
+          key={`${current.id} ${JSON.stringify(screen.diffOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("filesOf" in screen) {
+      return (
+        <Files
+          key={`${current.id} ${JSON.stringify(screen.filesOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("gitOf" in screen) {
+      return (
+        <Git
+          key={`${current.id} ${JSON.stringify(screen.gitOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("fileOf" in screen) {
+      return (
+        <File
+          key={`${current.id} ${JSON.stringify(screen)}`}
           {...shared}
           screen={screen}
         />

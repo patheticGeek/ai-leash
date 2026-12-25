@@ -10,6 +10,7 @@ import App from "./app/App";
 import { desktopUiHost } from "./app/uiHost";
 import { bootBackends } from "./data/backends";
 import { bootPreferences } from "./data/preferences";
+import { importReviewComments } from "./data/reviewComments";
 import { installCrashReporting } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
 import { queryClient } from "./lib/queryClient";
@@ -21,6 +22,7 @@ installCrashReporting();
 // Same for the backend registry, so the thread bar never renders without it.
 await Promise.all([bootPreferences(), bootBackends()]);
 installFontPreferences();
+void importReviewComments();
 // Thread's common code languages, so its first code blocks are highlighted
 // (@ai-leash/ui's `codeHighlight.ts`).
 preloadCodeLanguages();

@@ -1,8 +1,15 @@
-import type { AgentPick, HostApi, QueueItem } from "@ai-leash/core/host";
+import type {
+  AgentPick,
+  FileText,
+  HostApi,
+  HostCheckout,
+  QueueItem,
+} from "@ai-leash/core/host";
 import {
   THREAD_EVENT_TYPES,
   type ThreadEvent,
 } from "@ai-leash/core/transcript";
+import { isBinaryFileError } from "@ai-leash/core/workspace";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "./tauriApi";
 
@@ -25,6 +32,29 @@ const PERMISSION_LEVELS = {
   auto_review: "auto-review",
   full_access: "full-access",
 } as const;
+
+/** The checkout in that folder, for the calls that go by it. */
+export const onDisk = (checkoutPath: string | null): HostCheckout => ({
+  threadId: null,
+  projectRoot: null,
+  checkoutPath,
+});
+
+function folder(path: string | null): string {
+  if (path === null) throw new Error("There's no checkout to look at.");
+  return path;
+}
+
+const wholeFile = (path: string, text: string | null): FileText => ({
+  path,
+  text: text ?? "",
+  page: 0,
+  pageCount: 1,
+  firstLine: 1,
+  lineCount: text?.split("\n").length ?? 0,
+  isCut: false,
+  isBinary: text === null,
+});
 
 // The desktop's `HostApi`: this app's own backend, over Tauri. What the phone
 // can do too is called through here (or handed to `@ai-leash/client`), so
@@ -241,5 +271,59 @@ export const host: HostApi = {
           if (payload.projectRoot === projectRoot) onChange();
         }),
       ]),
+  },
+  review: {
+    getDiff: async ({ checkoutPath }, source) =>
+      checkoutPath ? api.gitDiff(checkoutPath, { kind: source }) : null,
+    getFileDiff: async (checkout, source, { path }) => {
+      const diff = await host.review.getDiff(checkout, source);
+      return diff?.files.find((f) => f.path === path) ?? null;
+    },
+    listComments: (threadId) => api.listReviewComments(threadId),
+    addComment: (threadId, comment) => api.addReviewComment(threadId, comment),
+    editComment: (threadId, id, body) =>
+      api.editReviewComment(threadId, id, body),
+    deleteComments: (threadId, ids) => api.deleteReviewComments(threadId, ids),
+    // One event for every thread's comments.
+    subscribeComments: (threadId, onChange) =>
+      subscription([
+        listen<{ threadId: string }>("review://changed", ({ payload }) => {
+          if (payload.threadId === threadId) onChange();
+        }),
+      ]),
+  },
+  files: {
+    listFolder: async ({ checkoutPath }, path) =>
+      checkoutPath ? api.listDir(checkoutPath, path ?? undefined) : [],
+    search: async ({ checkoutPath }, query) =>
+      checkoutPath ? api.searchFiles(checkoutPath, query) : [],
+    getChanges: async ({ checkoutPath }) =>
+      checkoutPath ? api.gitStatus(checkoutPath) : null,
+    // By the thread, or else the checkout on screen.
+    readText: ({ threadId }, path) =>
+      api.readFileText(threadId, path).then(
+        (text) => wholeFile(path, text),
+        (e) => {
+          if (isBinaryFileError(e)) return wholeFile(path, null);
+          throw e;
+        },
+      ),
+    readBytes: async ({ threadId }, path) =>
+      new Uint8Array(await api.readFileBytes(threadId, path)),
+  },
+  // What's checked out is the checkout's, and worktrees are the project's.
+  git: {
+    listBranches: async ({ checkoutPath }) =>
+      api.listGitBranches(folder(checkoutPath)),
+    listWorktrees: async ({ projectRoot }) =>
+      api.listGitWorktrees(folder(projectRoot)),
+    switchBranch: async ({ checkoutPath }, branch, base) =>
+      api.checkoutGitBranch(folder(checkoutPath), branch, base),
+    createWorktree: async ({ projectRoot }, branch, base) =>
+      api.createGitWorktree(folder(projectRoot), branch, base),
+    deleteWorktree: async ({ projectRoot }, path, isForced) =>
+      api.deleteGitWorktree(folder(projectRoot), path, isForced),
+    deleteBranch: async ({ checkoutPath }, branch, isForced) =>
+      api.deleteGitBranch(folder(checkoutPath), branch, isForced),
   },
 };

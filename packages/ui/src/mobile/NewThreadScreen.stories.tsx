@@ -63,6 +63,7 @@ const meta = {
     checkouts,
     checkout: { kind: "main" },
     onCheckoutChange: fn(),
+    onManageCheckouts: fn(),
     suggestBranch: () => "brave-otter",
     startsWith: {
       agentsMd: ["AGENTS.md"],
@@ -206,6 +207,10 @@ export const InAnExistingWorktree: Story = {
   args: { sheet: "checkout" },
   play: async ({ args, canvas, userEvent }) => {
     const sheet = await sheetOf("Where it works");
+    await userEvent.click(
+      sheet.getByRole("button", { name: "Branches and worktrees" }),
+    );
+    await expect(args.onManageCheckouts).toHaveBeenCalled();
     await userEvent.click(sheet.getByText("task-12"));
     await expect(args.onCheckoutChange).toHaveBeenCalledWith({
       kind: "worktree",

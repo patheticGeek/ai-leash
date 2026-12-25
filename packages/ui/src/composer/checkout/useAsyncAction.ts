@@ -1,5 +1,9 @@
 import { useState } from "react";
 
+/** What a host's call rejected with: words, or an `Error` with them. */
+export const reasonOf = (e: unknown) =>
+  e instanceof Error ? e.message : String(e);
+
 // Runs one async action at a time and tracks its `pending`/`error` state —
 // the "set submitting, clear the old error, try, surface the failure,
 // clear submitting" dance every form-in-a-popover repeats. `run` resolves to
@@ -17,7 +21,7 @@ export function useAsyncAction() {
       await action();
       ok = true;
     } catch (e) {
-      setError(String(e));
+      setError(reasonOf(e));
       ok = false;
     }
     setPending(false);

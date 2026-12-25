@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { reasonOf } from "./useAsyncAction";
 
 const styles = stylex.create({
   noShrink: { flexShrink: 0 },
@@ -42,7 +43,7 @@ export default function DeleteConfirm({
       await onDelete(isForced);
       // Success removes this row from the parent's list; nothing left to do.
     } catch (e) {
-      setError(String(e));
+      setError(reasonOf(e));
       setPhase("error");
     }
   }

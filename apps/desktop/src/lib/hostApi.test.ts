@@ -269,6 +269,103 @@ it("hears only its own project's board", async () => {
   expect(onChange).toHaveBeenCalledOnce();
 });
 
+it("has a checkout's diff and its comments with the backend's commands", async () => {
+  const { review } = host;
+  const checkout = { threadId: "a", projectRoot: "/r", checkoutPath: "/r" };
+  const comment = {
+    id: "c",
+    path: "/r/a.ts",
+    startLine: 1,
+    endLine: 1,
+    snippet: "",
+    body: "Why?",
+    createdAt: 0,
+  };
+  await review.getDiff(checkout, "branch");
+  await review.listComments("a");
+  await review.addComment("a", comment);
+  await review.editComment("a", "c", "How?");
+  await review.deleteComments("a", ["c"]);
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "git_diff",
+    "list_review_comments",
+    "add_review_comment",
+    "edit_review_comment",
+    "delete_review_comments",
+  ]);
+  expect(await review.getDiff({ ...checkout, checkoutPath: null }, "branch"))
+    // Nothing to ask about.
+    .toBeNull();
+  expect(invoke).toHaveBeenCalledTimes(5);
+});
+
+it("hears only its own thread's comments", async () => {
+  const onChange = vi.fn();
+  await host.review.subscribeComments("a", onChange).ready;
+  const tell = handlers.get("review://changed");
+  tell?.({ payload: { threadId: "b" } });
+  expect(onChange).not.toHaveBeenCalled();
+  tell?.({ payload: { threadId: "a" } });
+  expect(onChange).toHaveBeenCalledOnce();
+});
+
+it("has a checkout's files with the backend's commands", async () => {
+  const { files } = host;
+  const checkout = { threadId: "a", projectRoot: null, checkoutPath: "/r" };
+  const nowhere = { ...checkout, checkoutPath: null };
+  await files.listFolder(checkout, null);
+  await files.listFolder(checkout, "src");
+  await files.search(checkout, "log");
+  await files.getChanges(checkout);
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "list_dir",
+    "list_dir",
+    "search_files",
+    "git_status",
+  ]);
+  expect(await files.listFolder(nowhere, null)).toEqual([]);
+  expect(await files.getChanges(nowhere)).toBeNull();
+  expect(invoke).toHaveBeenCalledTimes(4);
+
+  invoke.mockResolvedValueOnce("one\ntwo" as never);
+  expect(await files.readText(checkout, "a.txt")).toMatchObject({
+    text: "one\ntwo",
+    pageCount: 1,
+    lineCount: 2,
+    isBinary: false,
+  });
+  invoke.mockRejectedValueOnce("No such file");
+  await expect(files.readText(checkout, "b.txt")).rejects.toBe("No such file");
+});
+
+it("has branches by the checkout, and worktrees by the project", async () => {
+  const { git } = host;
+  const checkout = { threadId: null, projectRoot: "/r", checkoutPath: "/w" };
+  await git.listBranches(checkout);
+  await git.listWorktrees(checkout);
+  await git.switchBranch(checkout, "fix", null);
+  await git.createWorktree(checkout, "new", "main");
+  await git.deleteWorktree(checkout, "/r.worktrees/new", true);
+  await git.deleteBranch(checkout, "new", false);
+  expect(invoke.mock.calls).toEqual([
+    ["list_git_branches", { rootPath: "/w" }],
+    ["list_git_worktrees", { rootPath: "/r" }],
+    [
+      "checkout_git_branch",
+      { worktreePath: "/w", branch: "fix", baseBranch: null },
+    ],
+    [
+      "create_git_worktree",
+      { rootPath: "/r", branch: "new", baseBranch: "main" },
+    ],
+    [
+      "delete_git_worktree",
+      { rootPath: "/r", worktreePath: "/r.worktrees/new", force: true },
+    ],
+    ["delete_git_branch", { rootPath: "/w", branch: "new", force: false }],
+  ]);
+});
+
 it("stages a file's bytes under its name", async () => {
   const bytes = new Uint8Array([1, 2]);
   await host.compose.attach({

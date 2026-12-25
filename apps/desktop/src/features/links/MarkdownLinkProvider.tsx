@@ -1,8 +1,8 @@
+import { routeLink } from "@ai-leash/core/workspace";
 import { type UiHost, UiHostProvider, useUiHost } from "@ai-leash/ui/host";
 import { useOpenOutsideToast } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
 import type { ReactNode } from "react";
-import { routeLink } from "../../lib/markdownLinks";
 import { api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useAppStore } from "../../store";

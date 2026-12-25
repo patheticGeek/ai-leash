@@ -8,6 +8,9 @@ import { PanelRows } from "../panels/PanelRows";
 import { PanelEmptyState } from "../panels/PanelStates";
 import { MetaText } from "../primitives";
 import { useHostClock } from "../thread/useHostClock";
+import { type DiffTool, diffToolRow } from "./diffTool";
+import { type FilesTool, filesToolRow } from "./filesTool";
+import { type GitTool, gitToolRow } from "./gitTool";
 import { subAgentState } from "./openThread";
 import { SheetPart } from "./SheetPart";
 import { UsageParts, type UsagePartsProps } from "./UsageParts";
@@ -16,16 +19,24 @@ export interface ThreadToolsSheetProps
   extends Pick<UsagePartsProps, "usage" | "quotas"> {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  // Null for a thread with no checkout of its own, all three.
+  git: GitTool | null;
+  diff: DiffTool | null;
+  files: FilesTool | null;
   subAgents: readonly RemoteSubAgent[];
   sideThreads: readonly RemoteSideThread[];
   onOpenThread: (id: string) => void;
 }
 
-// What goes with a thread, from the bottom of its screen: the threads that
-// belong to it, and what it has used where there's no message box to say so. Its diff, files, Actions and terminals go in here too.
+// What goes with a thread, from the bottom of its screen: what's checked out, its diff and files, the
+// threads that belong to it, and what it has used where there's no message box to
+// say so. Its Actions and terminals go in here too.
 export function ThreadToolsSheet({
   isOpen,
   onOpenChange,
+  git,
+  diff,
+  files,
   subAgents,
   sideThreads,
   onOpenThread,
@@ -33,7 +44,15 @@ export function ThreadToolsSheet({
   quotas,
 }: ThreadToolsSheetProps) {
   const now = useHostClock(60_000);
+  const tools: Record<string, { onOpen: () => void } | null> = {
+    git,
+    diff,
+    files,
+  };
   const isEmpty =
+    !git &&
+    !diff &&
+    !files &&
     subAgents.length + sideThreads.length === 0 &&
     !usage &&
     quotas.every((q) => q.pools.length === 0);
@@ -53,6 +72,18 @@ export function ThreadToolsSheet({
             icon={Wrench}
             title="Nothing here yet"
             description="Sub-agents and side threads of this thread show up here."
+          />
+        )}
+        {(git || diff || files) && (
+          <PanelRows
+            label="Tools"
+            isInset={false}
+            rows={[
+              ...(git ? [gitToolRow(git)] : []),
+              ...(diff ? [diffToolRow(diff)] : []),
+              ...(files ? [filesToolRow(files)] : []),
+            ]}
+            onActivate={(id) => tools[id]?.onOpen()}
           />
         )}
         {subAgents.length > 0 && (

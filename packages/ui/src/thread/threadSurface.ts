@@ -68,7 +68,8 @@ export interface ThreadSurface {
   subAgents: readonly Pick<SubAgentSummary, "id" | "description" | "status">[];
   onOpenSubAgent?: (id: string, description: string) => void;
   /** The folder `@path` mentions are relative to; they open through the
-   * host's `openPath`. Null: they're just shown. */
+   * host's `openPath`. "" where nobody knows it, on the phone: they open by
+   * their paths from there on. Null: they're just shown. */
   checkoutPath: string | null;
   /** Opens a tool call's `.html` file in a preview. */
   onPreviewFile?: (path: string) => void;

@@ -179,6 +179,29 @@ fn query_threads(
     .unwrap_or_default()
 }
 
+fn project_thread_of(conn: &Connection, project_id: &str) -> Option<String> {
+    let found = conn.query_row(
+        "SELECT id FROM threads WHERE project_id = ?1 AND role = 'project'
+         ORDER BY created_at LIMIT 1",
+        params![project_id],
+        |row| row.get(0),
+    );
+    found.ok()
+}
+
+/// The project's own thread, if there is one yet (`ensure_project_thread`).
+pub fn project_thread(db: &Db, project_root: &str) -> Option<String> {
+    let conn = db.reader();
+    let project_id: String = conn
+        .query_row(
+            "SELECT id FROM projects WHERE root_path = ?1",
+            params![project_root],
+            |row| row.get(0),
+        )
+        .ok()?;
+    project_thread_of(&conn, &project_id)
+}
+
 /// The id of `project_root`'s board thread, creating it the first time. One
 /// per project: it's an ordinary listed thread with `role =
 /// 'project'`, which the frontend shows as the board (with the thread docked
@@ -186,12 +209,7 @@ fn query_threads(
 pub fn ensure_project_thread(db: &Db, project_root: &str) -> String {
     let conn = db.0.lock().unwrap();
     let project_id = ensure_project_connection(&conn, project_root);
-    if let Ok(id) = conn.query_row(
-        "SELECT id FROM threads WHERE project_id = ?1 AND role = 'project'
-         ORDER BY created_at LIMIT 1",
-        params![project_id],
-        |row| row.get::<_, String>(0),
-    ) {
+    if let Some(id) = project_thread_of(&conn, &project_id) {
         return id;
     }
     let id = uuid::Uuid::new_v4().to_string();
@@ -651,6 +669,7 @@ fn wipe_rows_keeping_ledger(conn: &Connection, id: &str, include_row: bool, keep
         super::tasks::unlink_thread(conn, id);
         super::terminals::delete_thread_terminals(conn, id);
         super::queued_messages::delete_thread_queue(conn, id);
+        super::review_comments::delete_thread_comments(conn, id);
     }
     // Cleared or deleted, a thread's ledger rows stay for the period and
     // project totals (Settings > Usage), but no longer count as the thread's.

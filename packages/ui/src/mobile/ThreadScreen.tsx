@@ -67,7 +67,10 @@ import {
   type QueuedMessageSheetProps,
 } from "./QueuedMessageSheet";
 import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
-import { ThreadToolsSheet } from "./ThreadToolsSheet";
+import {
+  ThreadToolsSheet,
+  type ThreadToolsSheetProps,
+} from "./ThreadToolsSheet";
 import type { ThreadActionSheet } from "./threadActionSheets";
 import type { UsagePartsProps } from "./UsageParts";
 
@@ -114,7 +117,8 @@ export interface ThreadScreenProps
         | "older"
       >
     >,
-    Pick<UsagePartsProps, "usage" | "quotas"> {
+    Pick<UsagePartsProps, "usage" | "quotas">,
+    Pick<ThreadToolsSheetProps, "git" | "diff" | "files"> {
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
@@ -127,6 +131,8 @@ export interface ThreadScreenProps
   // `cannotWrite` says it.
   limitActions: RateLimitActions | null;
   cannotResume?: string;
+  // Those it mentions open, through the host's `openPath`.
+  canOpenFiles: boolean;
   // The computer's, for the ones it names.
   threads: readonly RemoteThread[];
   // Those that belong to this one.
@@ -185,6 +191,10 @@ export function ThreadScreen({
   cannotResume,
   usage,
   quotas,
+  git,
+  diff,
+  files,
+  canOpenFiles,
   threads,
   subAgents,
   sideThreads,
@@ -213,10 +223,10 @@ export function ThreadScreen({
         status: SUB_AGENT_STATUS[state],
       })),
       onOpenSubAgent: onOpenRelated,
-      checkoutPath: null,
+      checkoutPath: canOpenFiles ? "" : null,
       currentPlanText: null,
     }),
-    [subAgents, onOpenThread, onOpenRelated],
+    [subAgents, onOpenThread, onOpenRelated, canOpenFiles],
   );
   const hasLimit = [
     ...subAgents,
@@ -373,6 +383,9 @@ export function ThreadScreen({
       </VStack>
       <ThreadToolsSheet
         {...sheetProps("tools")}
+        git={git}
+        diff={diff}
+        files={files}
         subAgents={subAgents}
         sideThreads={sideThreads}
         onOpenThread={onOpenRelated}

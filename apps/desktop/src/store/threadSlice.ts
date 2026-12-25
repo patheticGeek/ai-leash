@@ -655,7 +655,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   // mirrors that on the frontend: drops the now-stale in-memory entries in
   // `backendByThread`/`permissionMode` and panel-/thread-tab state (both
   // in-memory and its disk-persisted entry) this id will never use again,
-  // its thread draft and draft review comments, and any sub-agent bookkeeping (cached list/
+  // its thread draft, and any sub-agent bookkeeping (cached list/
   // `subAgentThreads`/their
   // `threadTabs`) via the same `clearSubAgentJobsForOwner` action `/clear`
   // already uses.
@@ -677,7 +677,6 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     get().forgetPermissionMode(id);
     get().forgetThreadPanelState(id);
     get().closeSideThreadTab(id);
-    get().clearReviewComments(id);
     try {
       localStorage.removeItem(threadDraftKey(id));
     } catch {

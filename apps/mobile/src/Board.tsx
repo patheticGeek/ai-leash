@@ -8,14 +8,17 @@ import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { boardAccess, projectNameOf } from "./boardAccess";
 import { connectAgain, connectionOf } from "./connection";
-import { changeDraft, draftKey } from "./drafts";
+import { draftKey, mentionInDraft } from "./drafts";
 import { isUncertain, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { prepareNewTask } from "./newTaskDraft";
 import { useAnswer } from "./useAnswer";
 import { useBoardView } from "./useBoardView";
+import { useDiffTool } from "./useDiff";
+import { filesTool } from "./useFiles";
 import { useFinishTask } from "./useFinishTask";
+import { useGitTool } from "./useGit";
 import {
   type BoardScreenRef,
   goBack,
@@ -121,6 +124,8 @@ export function Board({
     setIsWorking(false);
   }
 
+  const diff = useDiffTool(host, current, { projectId }, sheet === "tools");
+  const git = useGitTool(host, current, { projectId }, sheet === "tools");
   const epics = useEpicActions(host, projectId);
   const canWrite =
     current.features !== null && whyNot(current, "compose", "write") === null;
@@ -169,18 +174,19 @@ export function Board({
         canWrite && (projectThread || !cannotChange)
           ? (threadId) =>
               withProjectThread((id) => {
-                changeDraft(draftKey(current.id, id), (draft) => ({
-                  ...draft,
-                  text: `${[draft.text.trimEnd(), threadMentionText(threadId)]
-                    .filter(Boolean)
-                    .join(" ")} `,
-                }));
+                mentionInDraft(
+                  draftKey(current.id, id),
+                  threadMentionText(threadId),
+                );
                 openThread(id);
               })
           : undefined
       }
       onMove={onMove}
       onOpenProjectThread={() => withProjectThread(openThread)}
+      git={git}
+      diff={diff}
+      files={filesTool(current, { projectId })}
       starting={{
         ...starting,
         onStart: () =>

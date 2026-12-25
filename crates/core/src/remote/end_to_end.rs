@@ -15,6 +15,7 @@ use ai_leash_protocol::remote::{HOST_ID_HEADER, TLS_HEADER};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
@@ -2117,6 +2118,561 @@ async fn a_phone_starts_and_finishes_a_task() {
     stop(state);
 }
 
+impl Writer {
+    async fn review(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.request(&format!("review.{method}"), params).await
+    }
+
+    /// Every page of `method`, with its `items`, and how many there were.
+    async fn review_pages(
+        &mut self,
+        method: &str,
+        params: Value,
+        items: &str,
+    ) -> (Vec<Value>, usize) {
+        let (mut all, mut pages, mut params) = (Vec::new(), 0, params);
+        loop {
+            let mut page = self.review(method, params.clone()).await.unwrap();
+            pages += 1;
+            all.append(page[items].as_array_mut().unwrap());
+            match page["after"].take() {
+                Value::Null => return (all, pages),
+                after => params["after"] = after,
+            }
+        }
+    }
+}
+
+const COMMENT: &str = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
+/// What changed in a thread's folder, and comments on it that go to its agent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_reviews_a_checkouts_changes() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let folder = folder.path();
+    let source = |params: Value| {
+        let mut params = on_t1(params);
+        params["source"] = json!("uncommitted");
+        params
+    };
+    let none = phone.review("files", source(json!({}))).await.unwrap();
+    let nothing = json!({ "files": [], "isNotARepository": true, "threadId": T1 });
+    assert_eq!(none, nothing);
+
+    let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    write("login.tsx", "one\ntwo\nthree\n");
+    run_git(folder, &["init", "-b", "main"]);
+    run_git(folder, &["add", "."]);
+    run_git(folder, &["commit", "--no-gpg-sign", "-m", "First"]);
+    write("login.tsx", "one\n2\nthree\n");
+    write("logo.png", "\0");
+    let files = phone.review("files", source(json!({}))).await.unwrap();
+    let [login, logo] = &files["files"].as_array().unwrap()[..] else {
+        panic!("{files}");
+    };
+    assert_eq!(
+        (&login["path"], &login["change"], &login["staging"]),
+        (&json!("login.tsx"), &json!("modified"), &json!("unstaged"))
+    );
+    assert_eq!(
+        (&login["additions"], &login["deletions"]),
+        (&json!(1), &json!(1))
+    );
+    assert_eq!(
+        (&logo["change"], &logo["isBinary"]),
+        (&json!("untracked"), &json!(true))
+    );
+    let one = source(json!({ "path": "login.tsx" }));
+    let read = phone.review("file", one).await.unwrap();
+    assert_eq!(read["file"], *login);
+    let lines = json!([{ "header": "@@ -1,3 +1,3 @@", "text": " one\n-two\n+2\n three" }]);
+    assert_eq!(read["hunks"], lines);
+    let mut branch = on_t1(json!({ "source": "branch" }));
+    let files = phone.review("files", branch.clone()).await.unwrap();
+    assert_eq!(files["base"], "main");
+    for (path, code) in [("gone.ts", "not_found"), ("../etc", "invalid_params")] {
+        branch["path"] = json!(path);
+        let refused = phone.review("file", branch.clone()).await.unwrap_err();
+        assert_eq!(refused["code"], code, "{path}");
+    }
+    let newer = on_t1(json!({ "source": "last_turn" }));
+    let newer = phone.review("files", newer).await.unwrap_err();
+    assert_eq!(newer["code"], "invalid_params");
+
+    // More than a message holds.
+    let long: Vec<String> = (0..2500)
+        .map(|n| format!("{n} {}", "x".repeat(600)))
+        .collect();
+    write("long.txt", &(long.join("\n") + "\n"));
+    // One git doesn't know yet isn't read when it's this long.
+    run_git(folder, &["add", "long.txt"]);
+    let one = source(json!({ "path": "long.txt" }));
+    let (hunks, pages) = phone.review_pages("file", one, "hunks").await;
+    assert!(pages > 2, "{pages}");
+    let text: Vec<&str> = hunks.iter().map(|h| h["text"].as_str().unwrap()).collect();
+    let whole: Vec<String> = long.iter().map(|line| format!("+{line}")).collect();
+    assert!(text.join("\n") == whole.join("\n"));
+    assert!(hunks[0]["isContinued"].is_null() && hunks[1]["isContinued"] == true);
+    run_git(folder, &["rm", "-f", "long.txt"]);
+    let many = folder.join("many");
+    std::fs::create_dir(&many).unwrap();
+    let name = "n".repeat(200);
+    for n in 0..2200 {
+        std::fs::write(many.join(format!("{n}{name}")), "").unwrap();
+    }
+    let (files, pages) = phone
+        .review_pages("files", source(json!({})), "files")
+        .await;
+    assert_eq!((files.len(), pages), (2202, 2));
+    std::fs::remove_dir_all(&many).unwrap();
+
+    // A comment is the window's too, whoever leaves it.
+    let topic = "review:t1";
+    let subscribe = json!({ "type": "subscribe", "topic": topic });
+    phone.phone.say(subscribe).await;
+    let new = on_t1(json!({
+        "commentId": COMMENT, "path": "login.tsx", "startLine": 2, "endLine": 2,
+        "snippet": "2", "body": "Why a digit?",
+    }));
+    for _ in 0..2 {
+        let added = phone.review("add_comment", new.clone()).await;
+        assert_eq!(added.unwrap(), json!({}));
+        phone.follows(topic, "comments_changed").await;
+    }
+    for (field, bad) in [
+        ("path", json!("/etc/hosts")),
+        ("commentId", json!("one")),
+        ("body", json!(" ")),
+        ("startLine", json!(0)),
+        ("endLine", json!(1)),
+    ] {
+        let mut wrong = new.clone();
+        wrong[field] = bad;
+        let refused = phone.review("add_comment", wrong).await.unwrap_err();
+        assert_eq!(refused["code"], "invalid_params", "{field}");
+    }
+    let here = crate::review::list_review_comments(&t.ctx, T1.into());
+    let mut theirs = here.await.unwrap()[0].clone();
+    let file = folder.join("login.tsx").display().to_string();
+    assert_eq!((&theirs.path, &*theirs.body), (&file, "Why a digit?"));
+    theirs.id = "theirs".into();
+    theirs.is_removed = true;
+    let left = crate::review::add_review_comment(&t.ctx, T1.into(), theirs);
+    left.await.unwrap();
+    phone.follows(topic, "comments_changed").await;
+    let edit = on_t1(json!({ "commentId": COMMENT, "body": "Why?" }));
+    phone.review("edit_comment", edit).await.unwrap();
+    write("login.tsx", "zero\none\n2\nthree\n");
+    let comments = phone.review("comments", on_t1(json!({}))).await.unwrap();
+    let mine = &comments["comments"][0];
+    assert_eq!(
+        (&mine["path"], &mine["body"]),
+        (&json!("login.tsx"), &json!("Why?"))
+    );
+    assert_eq!(mine["anchor"], json!({ "startLine": 3, "endLine": 3 }));
+    assert_eq!(comments["comments"][1]["isRemoved"], true);
+
+    // Sent, they're gone, and can't be sent again.
+    let ids = json!([COMMENT, "theirs"]);
+    let review = on_t1(json!({ "text": "Code review: 2 comments", "commentIds": ids }));
+    phone.review("send", review.clone()).await.unwrap();
+    let again = phone.review("send", review).await.unwrap_err();
+    assert_eq!(again["code"], "not_found");
+    let comments = phone.review("comments", on_t1(json!({}))).await.unwrap();
+    assert_eq!(comments, json!({ "comments": [] }));
+    let edit = on_t1(json!({ "commentId": COMMENT, "body": "Why?" }));
+    let gone = phone.review("edit_comment", edit).await.unwrap_err();
+    assert_eq!(gone["code"], "not_found");
+    while model.heard().is_empty() || crate::thread::is_generating(&t.ctx.state, T1) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(model.heard(), ["Code review: 2 comments"]);
+
+    // A project's own folder, whose comments are its own thread's.
+    let state = &t.ctx.state;
+    let root = folder.to_string_lossy().into_owned();
+    let project = db::ensure_project(&state.db, &root);
+    let own = json!({ "projectId": project, "source": "uncommitted" });
+    let files = phone.review("files", own.clone()).await.unwrap();
+    assert_eq!(files["files"][0]["path"], "login.tsx");
+    assert!(files["threadId"].is_null());
+    let opened = json!({ "projectId": project });
+    let opened = phone.board("open_thread", opened).await.unwrap();
+    let files = phone.review("files", own).await.unwrap();
+    assert_eq!(files["threadId"], opened["threadId"]);
+    stop(state);
+}
+
+/// The lines of a file that git ignores by now are in a diff and in comments
+/// too: not for a phone on Read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_on_read_sees_no_lines_of_an_ignored_file() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let folder = folder.path();
+    let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    write(".env", "KEY=made-up\n");
+    write("a.ts", "one\n");
+    run_git(folder, &["init", "-b", "main"]);
+    run_git(folder, &["add", "."]);
+    run_git(folder, &["commit", "--no-gpg-sign", "-m", "First"]);
+    // It was tracked by mistake.
+    write(".gitignore", ".env\n");
+    write("a.ts", "1\n");
+    run_git(folder, &["rm", "--cached", ".env"]);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(".env", folder.join("link")).unwrap();
+    for (id, path, snippet) in [
+        (COMMENT, ".env", "KEY=made-up"),
+        ("7c9e6679-7425-40de-944b-e07fc1f90ae8", "a.ts", "1"),
+    ] {
+        let comment = on_t1(json!({
+            "commentId": id, "path": path, "startLine": 1, "endLine": 1,
+            "snippet": snippet, "body": "Why?",
+        }));
+        phone.review("add_comment", comment).await.unwrap();
+    }
+    let id = get_remote_status(&t.ctx).await.unwrap().phones[0]
+        .id
+        .clone();
+    for (access, is_open) in [(AccessLevel::Read, false), (AccessLevel::ReadWrite, true)] {
+        set_phone_access(&t.ctx, id.clone(), access).await.unwrap();
+        let source = on_t1(json!({ "source": "uncommitted" }));
+        let files = phone.review("files", source.clone()).await.unwrap();
+        let files = files["files"].as_array().unwrap();
+        assert!(files.iter().any(|f| f["path"] == ".env"), "{files:?}");
+        let ignored: &[&str] = if cfg!(unix) {
+            &[".env", "link"]
+        } else {
+            &[".env"]
+        };
+        for path in ignored.iter().chain(&["a.ts"]) {
+            let mut one = source.clone();
+            one["path"] = json!(path);
+            match phone.review("file", one).await {
+                Ok(_) => assert!(is_open || *path == "a.ts", "{path}"),
+                Err(error) => {
+                    assert!(!is_open && *path != "a.ts", "{path}: {error}");
+                    assert_eq!(error["code"], "not_allowed", "{path}");
+                }
+            }
+        }
+        let comments = phone.review("comments", on_t1(json!({}))).await.unwrap();
+        let [env, code] = &comments["comments"].as_array().unwrap()[..] else {
+            panic!("{comments}");
+        };
+        let shown = if is_open { "KEY=made-up" } else { "" };
+        assert_eq!(
+            (&env["snippet"], &env["body"]),
+            (&json!(shown), &json!("Why?"))
+        );
+        assert_eq!(code["snippet"], "1");
+    }
+    stop(&t.ctx.state);
+}
+
+impl Writer {
+    async fn files(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.request(&format!("files.{method}"), params).await
+    }
+
+    async fn git(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.request(&format!("git.{method}"), params).await
+    }
+}
+
+/// Looking at a checkout's files takes only Read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_looks_at_a_checkouts_files() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let folder = folder.path();
+    let id = get_remote_status(&t.ctx).await.unwrap().phones[0]
+        .id
+        .clone();
+    set_phone_access(&t.ctx, id.clone(), AccessLevel::Read)
+        .await
+        .unwrap();
+    let none = phone.files("changes", on_t1(json!({}))).await.unwrap();
+    assert_eq!(none, json!({ "files": [], "isNotARepository": true }));
+
+    let write = |name: &str, bytes: &[u8]| std::fs::write(folder.join(name), bytes).unwrap();
+    for name in ["src", "node_modules", "logs"] {
+        std::fs::create_dir(folder.join(name)).unwrap();
+    }
+    write(".gitignore", b"logs\n");
+    write("src/login.tsx", b"one\ntwo\n");
+    write("website.db", b"\0");
+    run_git(folder, &["init", "-b", "main"]);
+    run_git(folder, &["add", "."]);
+    run_git(folder, &["commit", "--no-gpg-sign", "-m", "First"]);
+    write("src/login.tsx", b"one\n2\n");
+    write("logs/login.log", b"");
+    let top = phone.files("list", on_t1(json!({}))).await.unwrap();
+    let there = json!([
+        { "name": "logs", "isDir": true },
+        { "name": "src", "isDir": true },
+        { "name": ".gitignore" },
+        { "name": "login.tsx" },
+        { "name": "website.db", "isBinary": true },
+    ]);
+    assert_eq!(top, json!({ "entries": there }));
+    let src = on_t1(json!({ "path": "src" }));
+    let src = phone.files("list", src).await.unwrap();
+    assert_eq!(src["entries"], json!([{ "name": "login.tsx" }]));
+    let changes = phone.files("changes", on_t1(json!({}))).await.unwrap();
+    let changed = json!([
+        { "path": "logs", "isDir": true },
+        { "path": "src/login.tsx", "change": "modified" },
+    ]);
+    assert_eq!(changes, json!({ "files": changed }));
+    let query = on_t1(json!({ "query": "Src login" }));
+    let found = phone.files("search", query).await.unwrap();
+    assert_eq!(found, json!({ "files": [{ "path": "src/login.tsx" }] }));
+
+    // More than a message holds.
+    let many = folder.join("logs");
+    let name = "n".repeat(200);
+    for n in 0..3000 {
+        std::fs::write(many.join(format!("{n}{name}")), "").unwrap();
+    }
+    let (mut names, mut pages, mut after) = (HashSet::new(), 0, json!(null));
+    while pages == 0 || !after.is_null() {
+        let logs = on_t1(json!({ "path": "logs", "after": after }));
+        let page = phone.files("list", logs).await.unwrap();
+        let entries = page["entries"].as_array().unwrap();
+        names.extend(entries.iter().map(|e| e["name"].to_string()));
+        after = page["after"].clone();
+        pages += 1;
+    }
+    assert_eq!((names.len(), pages), (3001, 2));
+
+    // As an agent names it, too.
+    let whole = folder.join("src/login.tsx").display().to_string();
+    for path in ["src/login.tsx", &whole] {
+        let read = phone.files("text", on_t1(json!({ "path": path })));
+        let page = json!({
+            "path": "src/login.tsx", "text": "one\n2",
+            "page": 0, "pageCount": 1, "firstLine": 1, "lineCount": 2,
+        });
+        assert_eq!(read.await.unwrap(), page);
+    }
+    let database = on_t1(json!({ "path": "website.db" }));
+    let database = phone.files("text", database).await.unwrap();
+    assert_eq!(database["isBinary"], true);
+    let photo: Vec<u8> = (0..1_000_000).map(|n| (n % 251) as u8).collect();
+    write("photo.jpg", &photo);
+    let (mut read, mut pieces) = (Vec::new(), 0);
+    while read.len() < photo.len() {
+        let next = on_t1(json!({ "path": "photo.jpg", "offset": read.len() }));
+        let piece = phone.files("bytes", next).await.unwrap();
+        assert_eq!(piece["size"], photo.len());
+        let engine = base64::engine::general_purpose::STANDARD;
+        let data = piece["data"].as_str().unwrap();
+        read.extend(base64::Engine::decode(&engine, data).unwrap());
+        pieces += 1;
+    }
+    assert!(read == photo && pieces == 3, "{pieces}");
+    for (path, code) in [
+        ("gone.ts", "not_found"),
+        ("../etc", "invalid_params"),
+        ("/etc/hosts", "invalid_params"),
+        ("src", "invalid_params"),
+    ] {
+        for method in ["text", "bytes"] {
+            let refused = phone.files(method, on_t1(json!({ "path": path }))).await;
+            assert_eq!(refused.unwrap_err()["code"], code, "{method} {path}");
+        }
+    }
+
+    // What git ignores is listed, and opens with Read & write only.
+    std::fs::write(folder.join(".gitignore"), "logs\n.env\n").unwrap();
+    write(".env", b"KEY=made-up\n");
+    run_git(folder, &["add", ".gitignore"]);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(folder.join(".env"), folder.join("link")).unwrap();
+    let top = phone.files("list", on_t1(json!({}))).await.unwrap();
+    let names = top["entries"].as_array().unwrap();
+    assert!(names.contains(&json!({ "name": ".env" })), "{top}");
+    let whole = folder.join(".env").display().to_string();
+    let mut closed = vec![".env", &whole, "src/../.env", "logs/login.log"];
+    let gits_own = [".git/config", ".git/HEAD"];
+    closed.extend(gits_own);
+    if cfg!(unix) {
+        closed.push("link");
+    }
+    for path in &closed {
+        for method in ["text", "bytes"] {
+            let asked = on_t1(json!({ "path": path, "offset": 0 }));
+            let refused = phone.files(method, asked).await.unwrap_err();
+            assert_eq!(refused["code"], "not_allowed", "{method} {path}");
+            let why = refused["message"].as_str().unwrap();
+            assert!(why.contains("Read & write"), "{why}");
+        }
+    }
+    set_phone_access(&t.ctx, id.clone(), AccessLevel::ReadWrite)
+        .await
+        .unwrap();
+    for path in &closed {
+        for method in ["text", "bytes"] {
+            let asked = on_t1(json!({ "path": path, "offset": 0 }));
+            let read = phone.files(method, asked).await;
+            assert!(read.is_ok(), "{method} {path}: {read:?}");
+        }
+    }
+    let env = phone.files("text", on_t1(json!({ "path": ".env" }))).await;
+    assert_eq!(env.unwrap()["text"], "KEY=made-up");
+    set_phone_access(&t.ctx, id, AccessLevel::Read)
+        .await
+        .unwrap();
+
+    // One without a project works in the user's home.
+    let state = &t.ctx.state;
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Hi".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    db::save_message(&state.db, "home", "", &message);
+    let home = json!({ "threadId": "home" });
+    let refused = phone.files("list", home).await.unwrap_err();
+    assert_eq!(refused["code"], "invalid_params");
+
+    // A project's own folder.
+    let project = db::ensure_project(&state.db, &folder.to_string_lossy());
+    let own = json!({ "projectId": project, "path": "src" });
+    let src = phone.files("list", own).await.unwrap();
+    assert_eq!(src["entries"], json!([{ "name": "login.tsx" }]));
+    stop(state);
+}
+
+/// What a checkout is on, and the project's other checkouts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_switches_branches_and_manages_worktrees() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, outer) = writing_phone(&t, &model).await;
+    let folder = outer.path();
+    let none = phone.git("branches", on_t1(json!({}))).await.unwrap();
+    assert_eq!(none, json!({ "branches": [], "isNotARepository": true }));
+    let none = phone.git("worktrees", on_t1(json!({}))).await.unwrap();
+    assert_eq!(none, json!({ "worktrees": [], "isNotARepository": true }));
+
+    let commit = |folder: &std::path::Path, message: &str| {
+        run_git(folder, &["add", "."]);
+        run_git(folder, &["commit", "--no-gpg-sign", "-m", message]);
+    };
+    run_git(folder, &["init", "-b", "main"]);
+    commit(folder, "First");
+    let on = |branch: &str, more: Value| {
+        let mut params = on_t1(more);
+        params["branch"] = json!(branch);
+        params
+    };
+
+    // A new branch, and back.
+    let new = on(" faster ", json!({ "base": "main" }));
+    assert_eq!(phone.git("switch", new).await.unwrap(), json!({}));
+    let there = phone.git("branches", on_t1(json!({}))).await.unwrap();
+    let both = json!([{ "name": "faster", "isCurrent": true }, { "name": "main" }]);
+    assert_eq!(there, json!({ "branches": both }));
+    std::fs::write(folder.join("login.tsx"), "faster").unwrap();
+    commit(folder, "Faster");
+    phone.git("switch", on("main", json!({}))).await.unwrap();
+    // What isn't committed would be lost.
+    std::fs::write(folder.join("login.tsx"), "mine").unwrap();
+    let refused = phone.git("switch", on("faster", json!({}))).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused["code"], "failed");
+    assert!(refused["message"].as_str().unwrap().contains("login.tsx"));
+    // Git would take a file for what's to be undone.
+    for (branch, more, code) in [
+        ("login.tsx", json!({}), "not_found"),
+        ("--detach", json!({}), "not_found"),
+        ("new", json!({ "base": "gone" }), "not_found"),
+        (" ", json!({ "base": "main" }), "invalid_params"),
+        ("-f", json!({ "base": "main" }), "failed"),
+    ] {
+        for method in ["switch", "create_worktree"] {
+            let refused = phone.git(method, on(branch, more.clone())).await;
+            assert_eq!(refused.unwrap_err()["code"], code, "{method} {branch}");
+        }
+    }
+    let mine = std::fs::read_to_string(folder.join("login.tsx")).unwrap();
+    assert_eq!(mine, "mine");
+
+    // Worktrees, on a branch that's there and on a new one.
+    let made = phone.git("create_worktree", on("faster", json!({})));
+    let faster = made.await.unwrap()["path"].clone();
+    let made = phone.git("create_worktree", on("dark", json!({ "base": "main" })));
+    let dark = made.await.unwrap()["path"].clone();
+    let there = phone.git("worktrees", on_t1(json!({}))).await.unwrap();
+    let main = folder.canonicalize().unwrap();
+    let all = json!([
+        { "path": main, "branch": "main", "isPrimary": true, "isCurrent": true },
+        { "path": dark, "branch": "dark" },
+        { "path": faster, "branch": "faster" },
+    ]);
+    assert_eq!(there, json!({ "worktrees": all }));
+
+    // A thread in one of them has that one's branch, and can't delete it.
+    let state = &t.ctx.state;
+    let root = folder.to_string_lossy();
+    db::set_thread_worktree(&state.db, "t2", &root, dark.as_str());
+    let on_t2 = |more: Value| {
+        let mut params = more;
+        params["threadId"] = json!("t2");
+        params
+    };
+    let there = phone.git("branches", on_t2(json!({}))).await.unwrap();
+    assert_eq!(there["branches"][0]["name"], "dark");
+    let there = phone.git("worktrees", on_t2(json!({}))).await.unwrap();
+    assert_eq!(there["worktrees"][1]["isCurrent"], true);
+    for (path, code) in [
+        (&dark, "invalid_params"),
+        (&json!(main), "invalid_params"),
+        (&json!("/tmp"), "not_found"),
+    ] {
+        let delete = on_t2(json!({ "path": path, "isForced": true }));
+        let refused = phone.git("delete_worktree", delete).await.unwrap_err();
+        assert_eq!(refused["code"], code, "{path}");
+    }
+
+    // Git refuses to lose work, until the user says so.
+    let refused = phone.git("delete_branch", on("faster", json!({}))).await;
+    assert_eq!(refused.unwrap_err()["code"], "failed");
+    let changed = std::path::Path::new(faster.as_str().unwrap()).join("new.txt");
+    std::fs::write(&changed, "new").unwrap();
+    let delete = on_t1(json!({ "path": faster }));
+    let refused = phone.git("delete_worktree", delete).await.unwrap_err();
+    assert_eq!(refused["code"], "failed");
+    assert!(changed.exists());
+    let delete = on_t1(json!({ "path": faster, "isForced": true }));
+    phone.git("delete_worktree", delete).await.unwrap();
+    assert!(!changed.exists());
+    let refused = phone.git("delete_branch", on("faster", json!({}))).await;
+    assert_eq!(refused.unwrap_err()["code"], "failed");
+    let delete = on("faster", json!({ "isForced": true }));
+    phone.git("delete_branch", delete).await.unwrap();
+
+    // A project's main checkout.
+    let project = db::ensure_project(&state.db, &root);
+    let own = json!({ "projectId": project });
+    let there = phone.git("branches", own.clone()).await.unwrap();
+    let names = json!([{ "name": "main", "isCurrent": true }, { "name": "dark" }]);
+    assert_eq!(there["branches"], names);
+    let there = phone.git("worktrees", own).await.unwrap();
+    assert_eq!(there["worktrees"].as_array().unwrap().len(), 2);
+    let worktrees = std::path::Path::new(dark.as_str().unwrap()).parent();
+    std::fs::remove_dir_all(worktrees.unwrap()).unwrap();
+    stop(state);
+}
+
 /// All of it takes Read & write, whatever it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_that_may_only_read_cannot_write() {
@@ -2143,6 +2699,8 @@ async fn a_phone_that_may_only_read_cannot_write() {
         "thread_actions.",
         "usage.",
         "board.",
+        "review.",
+        "git.",
     ];
     let mut refused = groups.map(|group| (group, 0));
     for request in requests {
@@ -2153,11 +2711,20 @@ async fn a_phone_that_may_only_read_cannot_write() {
             assert_eq!(quota, json!({ "agents": [] }));
             continue;
         }
-        // A board and its tasks too. The fixtures' aren't on this computer.
-        if ["get", "summaries", "task", "options"]
-            .map(|m| format!("board.{m}"))
-            .contains(&method.to_string())
-        {
+        // A board, its tasks, what changed and the branches too. The fixtures' projects and
+        // files aren't on this computer.
+        let reads = [
+            "board.get",
+            "board.summaries",
+            "board.task",
+            "board.options",
+            "review.files",
+            "review.file",
+            "review.comments",
+            "git.branches",
+            "git.worktrees",
+        ];
+        if reads.contains(&method) || method.starts_with("files.") {
             if let Err(error) = phone.request(method, request["params"].clone()).await {
                 assert_eq!(error["code"], "not_found", "{method}");
             }
@@ -2172,6 +2739,8 @@ async fn a_phone_that_may_only_read_cannot_write() {
     assert!(refused[0].1 >= 20 && refused[1].1 >= 8 && refused[2].1 >= 5);
     assert_eq!(refused[3].1, 4);
     assert!(refused[4].1 >= 10);
+    assert_eq!(refused[5].1, 6);
+    assert_eq!(refused[6].1, 8);
     assert_eq!(db::list_all_threads(&t.ctx.state.db).len(), 1);
 
     // What someone else does to the board is told all the same.

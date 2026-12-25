@@ -35,7 +35,7 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
         .and_then(Value::as_str)
         .ok_or("missing `path`")?;
     let resolved = commands::resolve_within_root(root, path).map_err(|e| {
-        if e == "path escapes project root" {
+        if e == crate::commands::OUTSIDE_ROOT_ERROR {
             format!(
                 "`{path}` is outside this thread's checkout ({})",
                 root.display()

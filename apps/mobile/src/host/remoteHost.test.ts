@@ -461,3 +461,172 @@ it("tells the first start of a subscription from the ones after it", async () =>
   listener.onStart?.();
   expect(onMissed).toHaveBeenCalledTimes(2);
 });
+
+const file = (path: string, version: string) => ({
+  path,
+  change: "modified" as const,
+  additions: 1,
+  deletions: 0,
+  version,
+});
+
+it("puts a diff's pages together", async () => {
+  const files = vi.fn(({ after }: { after?: string }) =>
+    after
+      ? { files: [file("b.ts", "1")] }
+      : { files: [file("a.ts", "1")], after: "a.ts", threadId: "a" },
+  );
+  const { transport } = createFakeTransport({ "review.files": files });
+  const { review } = createRemoteHost(transport, lists);
+  const ofThread = { threadId: "a", projectRoot: null, checkoutPath: null };
+  const diff = await review.getDiff(ofThread, "branch");
+  expect(diff?.files.map((f) => [f.path, f.hunks])).toEqual([
+    ["a.ts", []],
+    ["b.ts", []],
+  ]);
+  expect(files).toHaveBeenLastCalledWith({
+    threadId: "a",
+    source: "branch",
+    after: "a.ts",
+  });
+  files.mockReturnValueOnce({ files: [], isNotARepository: true } as never);
+  const ofProject = { threadId: null, projectRoot: "p", checkoutPath: null };
+  expect(await review.getDiff(ofProject, "uncommitted")).toBeNull();
+  expect(files).toHaveBeenLastCalledWith({
+    projectId: "p",
+    source: "uncommitted",
+  });
+});
+
+it("reads a file from its start again when it changes between its pages", async () => {
+  let version = "1";
+  const read = vi.fn(({ after }: { after?: number }) => {
+    const page = {
+      file: file("a.ts", version),
+      hunks: [
+        {
+          header: "@@ -1 +1,2 @@",
+          text: after ? "+two" : `+one, v${version}`,
+          ...(after ? { isContinued: true } : {}),
+        },
+      ],
+      ...(after ? {} : { after: 1 }),
+    };
+    version = "2";
+    return page;
+  });
+  const { transport } = createFakeTransport({ "review.file": read });
+  const { review } = createRemoteHost(transport, lists);
+  const load = () =>
+    review.getFileDiff(
+      { threadId: "a", projectRoot: null, checkoutPath: null },
+      "uncommitted",
+      { path: "a.ts", origPath: null },
+    );
+  expect(await load()).toMatchObject({
+    version: "2",
+    hunks: [{ header: "@@ -1 +1,2 @@", text: "+one, v2\n+two" }],
+  });
+  expect(read).toHaveBeenCalledTimes(4);
+  read.mockImplementationOnce(() => {
+    throw { code: "not_found", message: "Gone" };
+  });
+  expect(await load()).toBeNull();
+});
+
+const ofThread = { threadId: "a", projectRoot: null, checkoutPath: null };
+
+it("puts a folder's and the changes' pages together", async () => {
+  const { transport } = createFakeTransport({
+    // What moved to the next page meanwhile is there once.
+    "files.list": ({ after }: { after?: number }) =>
+      after
+        ? { entries: [{ name: "a.ts" }, { name: "b.db", isBinary: true }] }
+        : {
+            entries: [{ name: "lib", isDir: true }, { name: "a.ts" }],
+            after: 2,
+          },
+    "files.changes": ({ after }: { after?: string }) =>
+      after
+        ? { files: [{ path: "dist", isDir: true }] }
+        : { files: [{ path: "a.ts", change: "added" }], after: "a.ts" },
+  });
+  const { files } = createRemoteHost(transport, lists);
+  const entries = await files.listFolder(ofThread, "src");
+  expect(entries.map((e) => [e.path, e.isDir, e.canOpen])).toEqual([
+    ["src/lib", true, true],
+    ["src/a.ts", false, true],
+    ["src/b.db", false, false],
+  ]);
+  expect(await files.getChanges(ofThread)).toMatchObject({
+    files: [{ path: "a.ts", change: "added" }],
+    ignored: [{ path: "dist", isDir: true }],
+  });
+});
+
+it("reads a file's bytes in pieces of one version, until it's called off", async () => {
+  const pieces = ["QUJD", "REU="];
+  let version = "1";
+  const read = vi.fn(({ offset }: { offset: number }) => {
+    const piece = { data: pieces[offset / 3], size: 5, version };
+    version = "2";
+    return piece;
+  });
+  const { transport } = createFakeTransport({ "files.bytes": read });
+  const { files } = createRemoteHost(transport, lists);
+  const onProgress = vi.fn();
+  const bytes = await files.readBytes(ofThread, "a.png", { onProgress });
+  expect(new TextDecoder().decode(bytes)).toBe("ABCDE");
+  // It changed after the first piece, so it was read from its start again.
+  expect(read.mock.calls.map(([{ offset }]) => offset)).toEqual([0, 3, 0, 3]);
+  expect(onProgress).toHaveBeenLastCalledWith(3 / 5, 5);
+
+  read.mockClear();
+  const stop = new AbortController();
+  const reading = files.readBytes(ofThread, "a.png", {
+    signal: stop.signal,
+    onProgress: () => stop.abort(),
+  });
+  await expect(reading).rejects.toThrow();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it("puts the pages of the branches together, and says what's done to them", async () => {
+  const asked: unknown[] = [];
+  const done =
+    <T>(method: string, result: T) =>
+    (params: unknown): T => {
+      asked.push([method, params]);
+      return result;
+    };
+  const { transport } = createFakeTransport({
+    "git.branches": ({ after }: { after?: number }) =>
+      after
+        ? { branches: [{ name: "main" }, { name: "old" }] }
+        : { branches: [{ name: "fix", isCurrent: true }], after: 1 },
+    "git.worktrees": () => ({ worktrees: [], isNotARepository: true }),
+    "git.switch": done("switch", {}),
+    "git.create_worktree": done("create", { path: "/w/new" }),
+    "git.delete_worktree": done("delete", {}),
+    "git.delete_branch": done("delete branch", {}),
+  });
+  const { git } = createRemoteHost(transport, lists);
+  expect(await git.listBranches(ofThread)).toEqual([
+    { name: "fix", isCurrent: true },
+    { name: "main", isCurrent: false },
+    { name: "old", isCurrent: false },
+  ]);
+  expect(await git.listWorktrees(ofThread)).toBeNull();
+  await git.switchBranch(ofThread, "main", null);
+  await git.switchBranch(ofThread, "new", "main");
+  expect(await git.createWorktree(ofThread, "new", null)).toBe("/w/new");
+  await git.deleteWorktree(ofThread, "/w/new", false);
+  await git.deleteBranch(ofThread, "new", true);
+  expect(asked).toEqual([
+    ["switch", { threadId: "a", branch: "main" }],
+    ["switch", { threadId: "a", branch: "new", base: "main" }],
+    ["create", { threadId: "a", branch: "new" }],
+    ["delete", { threadId: "a", path: "/w/new" }],
+    ["delete branch", { threadId: "a", branch: "new", isForced: true }],
+  ]);
+});

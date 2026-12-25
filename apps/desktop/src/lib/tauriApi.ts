@@ -54,6 +54,7 @@ import type {
   ThreadSummary,
   UpdateInfo,
 } from "@ai-leash/core/types";
+import type { ReviewComment } from "@ai-leash/core/workspace";
 import { invoke } from "@tauri-apps/api/core";
 
 export const api = {
@@ -159,6 +160,15 @@ export const api = {
   // The Diff tab's per-file diff (`git_diff.rs`); `null` outside a repo.
   gitDiff: (checkoutPath: string, source: GitDiffSource) =>
     invoke<GitDiff | null>("git_diff", { checkoutPath, source }),
+  // The comments left on a checkout's code that aren't sent yet (`review.rs`).
+  listReviewComments: (threadId: string) =>
+    invoke<ReviewComment[]>("list_review_comments", { threadId }),
+  addReviewComment: (threadId: string, comment: ReviewComment) =>
+    invoke<void>("add_review_comment", { threadId, comment }),
+  editReviewComment: (threadId: string, commentId: string, body: string) =>
+    invoke<void>("edit_review_comment", { threadId, commentId, body }),
+  deleteReviewComments: (threadId: string, commentIds: readonly string[]) =>
+    invoke<void>("delete_review_comments", { threadId, commentIds }),
   // The composer's `@` picker: files and folders fuzzy-matching `query`,
   // best first, paths relative to the checkout.
   searchMentions: (checkoutPath: string, query: string) =>

@@ -17,12 +17,18 @@ import {
   EMPTY_REMOTE_STATE,
   featureOf,
   type HostMessage,
+  joinHunks,
   parseHostAddress,
   promptThreadId,
   type RemoteMethod,
   type RemoteMethods,
   type RemotePrompt,
   type RemoteThread,
+  readBranch,
+  readComment,
+  readDiffFile,
+  readFolderEntry,
+  readGitStatus,
   readQueue,
   readQuota,
   readResult,
@@ -31,6 +37,7 @@ import {
   readThreadEvent,
   readTopicEvent,
   readTranscript,
+  readWorktree,
   type TranscriptItem,
   waitingCount,
   writeTaskAgent,
@@ -229,12 +236,14 @@ describe("what the phone asks for and follows", () => {
       events: [],
       composed: [],
       boards: [],
+      reviews: [],
     } as {
       results: unknown[];
       errors: unknown[];
       events: unknown[];
       composed: unknown[];
       boards: unknown[];
+      reviews: unknown[];
     };
     for (const m of messages as HostMessage[]) {
       if (m.type === "response" && m.error) read.errors.push(m.error);
@@ -244,6 +253,7 @@ describe("what the phone asks for and follows", () => {
         const event = readTopicEvent(m.topic as "thread:t1", m.payload);
         if (m.topic.startsWith("compose:")) read.composed.push(event);
         else if (m.topic.startsWith("board:")) read.boards.push(event);
+        else if (m.topic.startsWith("review:")) read.reviews.push(event);
         else read.events.push(event);
       }
     }
@@ -273,7 +283,8 @@ describe("what the phone asks for and follows", () => {
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
-    const { results, errors, events, composed, boards } = read(newerMessages);
+    const { results, errors, events, ...topics } = read(newerMessages);
+    const { composed, boards, reviews } = topics;
     expect(results.slice(0, 3)).toMatchObject([
       { thread: { id: "t1", state: "idle" } },
       { before: 1 },
@@ -287,10 +298,99 @@ describe("what the phone asks for and follows", () => {
     expect(composed).toEqual([null]);
     // Its card is still there to be seen.
     const card = { number: 18, status: "backlog", priority: "medium" };
-    const board = results.at(-1) as RemoteMethods["board.get"]["result"];
+    const board = results.at(-3) as RemoteMethods["board.get"]["result"];
     expect(board).toMatchObject({ tasks: [card], epics: [{ id: "e1" }] });
     expect(board.tasks[0]).not.toHaveProperty("size");
     expect(boards).toEqual([null]);
+    // It changed, whatever that is.
+    const diff = results.at(-2) as RemoteMethods["review.files"]["result"];
+    expect(diff.files).toMatchObject([{ path: "a.ts", change: "modified" }]);
+    expect(diff.files[0]).not.toHaveProperty("staging");
+    expect(reviews).toEqual([null]);
+    const changes = results.at(-1) as RemoteMethods["files.changes"]["result"];
+    expect(readGitStatus(changes.files).files).toMatchObject([
+      { change: "modified" },
+    ]);
+  });
+
+  it("reads a checkout's branches and worktrees", () => {
+    const { g1, g2, g3, g4, g5, g6, g8 } = Object.fromEntries(
+      hostMessages.flatMap((m) =>
+        m.type === "response" && m.id?.startsWith("g")
+          ? [[m.id, readResult(METHODS[m.id], m.result)]]
+          : [],
+      ),
+    ) as Record<string, never>;
+    const page = g1 as RemoteMethods["git.branches"]["result"];
+    expect(page.after).toBe(2);
+    expect(page.branches.map(readBranch)).toEqual([
+      { name: "task/12-login", isCurrent: true },
+      { name: "main", isCurrent: false },
+    ]);
+    expect(g2).toEqual({ branches: [{ name: "fix/login" }] });
+    expect(g3).toMatchObject({ isNotARepository: true });
+    const { worktrees } = g4 as RemoteMethods["git.worktrees"]["result"];
+    expect(
+      worktrees
+        .map(readWorktree)
+        .map((w) => [w.branch, w.isPrimary, w.isCurrent]),
+    ).toEqual([
+      ["main", true, false],
+      ["task/12-login", false, true],
+      [null, false, false],
+    ]);
+    expect(g5).toMatchObject({ worktrees: [], isNotARepository: true });
+    expect(g6).toEqual({});
+    expect(g8).toMatchObject({ path: expect.stringMatching(/fix-login$/) });
+  });
+
+  it("reads a checkout's files", () => {
+    const { f1, f3, f4, f5, f6, f7, f8, f9, f10, f11 } = Object.fromEntries(
+      hostMessages.flatMap((m) =>
+        m.type === "response" && m.id?.startsWith("f")
+          ? [[m.id, readResult(METHODS[m.id], m.result)]]
+          : [],
+      ),
+    ) as Record<string, never>;
+    const list = f1 as RemoteMethods["files.list"]["result"];
+    expect(list.after).toBe(2);
+    expect(list.entries.map((e) => readFolderEntry(e, "docs"))).toEqual([
+      { name: "src", path: "docs/src", isDir: true, canOpen: true },
+      {
+        name: "AGENTS.md",
+        path: "docs/AGENTS.md",
+        isDir: false,
+        canOpen: true,
+      },
+    ]);
+    expect(f3).toEqual({ entries: [] });
+    expect(f4).toMatchObject({ files: [{}, { isBinary: true }] });
+    const [some, rest] = [f5, f6] as RemoteMethods["files.changes"]["result"][];
+    expect(some.after).toBe("node_modules");
+    expect(readGitStatus([...some.files, ...rest.files])).toEqual({
+      files: [
+        {
+          path: "drafts",
+          change: "untracked",
+          isDir: true,
+          isStaged: false,
+          origPath: null,
+        },
+        {
+          path: "src/auth/session.ts",
+          change: "added",
+          isDir: false,
+          isStaged: true,
+          origPath: null,
+        },
+      ],
+      ignored: [{ path: "node_modules", isDir: true }],
+    });
+    expect(f7).toMatchObject({ isNotARepository: true });
+    expect(f8).toMatchObject({ page: 0, pageCount: 1, lineCount: 3 });
+    expect(f9).toMatchObject({ page: 1, firstLine: 3001, isCut: true });
+    expect(f10).toMatchObject({ isBinary: true, text: "" });
+    expect(f11).toMatchObject({ size: 5, version: "18a-5" });
   });
 
   it("reads what there is to write a message with", () => {
@@ -444,6 +544,55 @@ describe("what the phone asks for and follows", () => {
     expect(
       readResult("board.summaries", { boards: [{ projectId: "p" }] }),
     ).toMatchObject({ boards: [{ todo: 0, inProgress: 0 }] });
+  });
+
+  it("reads what changed in a checkout, and the comments on it", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("v")
+        ? [[METHODS[m.id], readResult(METHODS[m.id], m.result)] as const]
+        : [],
+    );
+    const of = <M extends RemoteMethod>(method: M) =>
+      answers.flatMap(([m, answer]) =>
+        m === method ? [answer as RemoteMethods[M]["result"]] : [],
+      );
+    const [first, second, branch, none] = of("review.files");
+    expect(first.after).toBe(first.files.at(-1)?.path);
+    const files = [...first.files, ...second.files].map((f) => readDiffFile(f));
+    expect(files).toMatchObject([
+      { change: "modified", staging: "partly", origPath: null, hunks: [] },
+      { change: "renamed", origPath: "src/session.ts", isBinary: false },
+      { change: "untracked", isBinary: true, isTooLarge: false },
+      { change: "added", isTooLarge: true },
+    ]);
+    expect(branch.base).toBe("origin/main");
+    expect(branch.files.map((f) => readDiffFile(f).staging)).toEqual([
+      null,
+      null,
+    ]);
+    expect(none).toEqual({ files: [], isNotARepository: true });
+
+    // Two pages of one hunk.
+    const pages = of("review.file");
+    const [hunk, ...more] = pages
+      .map((page) => page.hunks)
+      .reduce(joinHunks, []);
+    expect(more).toEqual([]);
+    expect(hunk.text.split("\n")).toHaveLength(6);
+
+    const comments = of("review.comments")
+      .flatMap((page) => page.comments)
+      .map(readComment);
+    expect(comments).toMatchObject([
+      { startLine: 10, anchor: { startLine: 14, outdated: false } },
+      { isRemoved: true },
+      { path: "/etc/hosts", anchor: { outdated: true } },
+    ]);
+    expect(answers).toHaveLength(14);
+    expect(read(hostMessages).reviews).toEqual([{ type: "comments_changed" }]);
+    // What a computer leaves out.
+    expect(readResult("review.files", {})).toEqual({ files: [] });
+    expect(readResult("review.comments", {})).toEqual({ comments: [] });
   });
 
   it("has who works on a task both ways", () => {

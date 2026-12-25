@@ -10,19 +10,13 @@ import type { ThreadSheet, ThreadWriting } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState } from "react";
 import { changeDraft, type Draft, giveBack, useDraft } from "./drafts";
-import { codeOf, isUncertain, messageOf } from "./errors";
+import { codeOf, explainSending } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { HostLink } from "./link/hostLink";
 import { useAttaching } from "./useAttaching";
 import { useMessageOptions } from "./useMessageOptions";
-
-/** Why it didn't work, or that nobody knows whether it did. */
-function explain(e: unknown): string {
-  const why = messageOf(e);
-  return isUncertain(e)
-    ? `${why} It may have been done all the same: look before you send it again.`
-    : why;
-}
+import { useReview } from "./useReview";
+import { openScreen } from "./useScreen";
 
 /** Writing in one thread: its draft, what the computer has queued and picked
  * for it, and what each button does. Null while it isn't `isOn`. */
@@ -32,6 +26,7 @@ export function useWriting({
   threadId,
   draftKey,
   isOn,
+  canReview,
   isRunning,
   stream,
   sheet,
@@ -42,6 +37,8 @@ export function useWriting({
   threadId: string;
   draftKey: string;
   isOn: boolean;
+  /** The computer has the comments left on its checkout for the phone. */
+  canReview: boolean;
   isRunning: boolean;
   stream: ReturnType<typeof useThreadStream>;
   sheet: ThreadSheet | null;
@@ -57,6 +54,12 @@ export function useWriting({
   const queue = useQueue(host.api, threadId, { isOn });
   const { options, read, pick, models, modelsError, loadModels } =
     useMessageOptions(host, threadId, { isOn, onError: setError });
+  const review = useReview({
+    host,
+    threadId: isOn && canReview ? threadId : null,
+    draftKey,
+    onError: setError,
+  });
   const attaching = useAttaching({
     link,
     compose,
@@ -82,7 +85,7 @@ export function useWriting({
 
   if (!isOn) return null;
 
-  const fail = (e: unknown) => setError(explain(e));
+  const fail = (e: unknown) => setError(explainSending(e));
   const setText = (text: string) =>
     changeDraft(draftKey, (d) => ({ ...d, text }));
 
@@ -173,6 +176,16 @@ export function useWriting({
     onMove: (id, index) => {
       compose.moveQueued(queued(id), index).catch(fail);
     },
+    review:
+      review.comments.length > 0
+        ? {
+            comments: review.comments,
+            onOpen: ({ path }) => openScreen({ diffOf: { threadId }, path }),
+            onDelete: ({ id }) => review.onDelete(id),
+            onSend: () => void review.send(),
+            isSending: review.isSending,
+          }
+        : null,
     onMentionQuery: setMentionQuery,
     mentions,
     error,

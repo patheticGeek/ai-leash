@@ -2,7 +2,11 @@ import { placeTask } from "@ai-leash/core/board";
 import type {
   BoardApi,
   ComposeApi,
+  FileText,
   HostApi,
+  HostComment,
+  HostDiff,
+  HostWorktree,
   LosesWork,
   NewThread,
   OutgoingMessage,
@@ -16,7 +20,10 @@ import type { ThreadEvent } from "@ai-leash/core/transcript";
 import type {
   Attachment,
   ContextUsagePayload,
+  DirEntryInfo,
   Epic,
+  GitBranch,
+  GitStatus,
   PersistedMessage,
   ProjectSummary,
   QuotaSnapshot,
@@ -49,6 +56,19 @@ export interface FakeHostData {
   /** By project root. Finishing a task whose thread is in `losesWork` asks
    * first. */
   boards: Record<string, ProjectBoard>;
+  /** By source; one that's missing isn't in a git repository. */
+  diffs: Partial<Record<"uncommitted" | "branch", HostDiff>>;
+  /** Review comments, by thread id. */
+  comments: Record<string, HostComment[]>;
+  /** A checkout's files, by path: text, or bytes for one that isn't. Every
+   * checkout has the same. */
+  files: Record<string, string | Uint8Array>;
+  /** What git says of them; null without git. */
+  changes: GitStatus | null;
+  /** The main checkout's, the checked out one among them; null without git. */
+  branches: GitBranch[] | null;
+  /** Besides the main checkout. */
+  worktrees: HostWorktree[];
 }
 
 export interface FakeHost extends HostApi {
@@ -79,6 +99,18 @@ const image = (name: string, size: number): Attachment => ({
   truncated: false,
 });
 
+/** `text`: null for a file that isn't any. */
+const wholeText = (path: string, text: string | null): FileText => ({
+  path,
+  text: text ?? "",
+  page: 0,
+  pageCount: 1,
+  firstLine: 1,
+  lineCount: text?.split("\n").length ?? 0,
+  isCut: false,
+  isBinary: text === null,
+});
+
 /** A host in memory. `overrides` replace its calls, to hold one back or make
  * it fail. */
 export function createFakeHost(
@@ -100,6 +132,12 @@ export function createFakeHost(
     started: [],
     losesWork: {},
     boards: {},
+    diffs: {},
+    comments: {},
+    files: {},
+    changes: null,
+    branches: null,
+    worktrees: [],
     ...data,
   };
   const listening = new Map<string, Set<ThreadListener>>();
@@ -114,6 +152,11 @@ export function createFakeHost(
     for (const { types, onEvent } of listening.get(id) ?? []) {
       if (!types || types.includes(event.type)) onEvent(event);
     }
+  };
+  const fileAt = (path: string) => {
+    const file = all.files[path];
+    if (file === undefined) throw new Error("That isn't there any more.");
+    return file;
   };
   const queueOf = (id: string) => all.queues[id] ?? [];
   const setQueue = (id: string, messages: QueueItem[]) => {
@@ -167,6 +210,17 @@ export function createFakeHost(
         changeBoard(root, { epics: next(epics) });
       }
     }
+  };
+  const commentListeners = new Map<
+    string,
+    Set<{ onChange: () => void; onMissed: (() => void) | undefined }>
+  >();
+  const changeComments = (
+    id: string,
+    next: (comments: HostComment[]) => HostComment[],
+  ) => {
+    all.comments[id] = next(all.comments[id] ?? []);
+    for (const { onChange } of commentListeners.get(id) ?? []) onChange();
   };
   const send = async (message: OutgoingMessage) => {
     all.sent.push(message);
@@ -372,6 +426,104 @@ export function createFakeHost(
       },
       ...boardOverrides,
     },
+    review: {
+      getDiff: async (_, source) => all.diffs[source] ?? null,
+      getFileDiff: async (_, source, { path }) =>
+        all.diffs[source]?.files.find((f) => f.path === path) ?? null,
+      listComments: async (id) => all.comments[id] ?? [],
+      addComment: async (id, comment) =>
+        changeComments(id, (comments) =>
+          comments.some((c) => c.id === comment.id)
+            ? comments
+            : [...comments, comment],
+        ),
+      editComment: async (id, commentId, body) =>
+        changeComments(id, (comments) =>
+          comments.map((c) => (c.id === commentId ? { ...c, body } : c)),
+        ),
+      deleteComments: async (id, ids) =>
+        changeComments(id, (comments) =>
+          comments.filter((c) => !ids.includes(c.id)),
+        ),
+      subscribeComments: (id, onChange, onMissed) => {
+        const set = commentListeners.get(id) ?? new Set();
+        const listener = { onChange, onMissed };
+        commentListeners.set(id, set.add(listener));
+        return {
+          ready: Promise.resolve(),
+          close: () => set.delete(listener),
+        };
+      },
+    },
+    files: {
+      listFolder: async (_, folder) => {
+        const within = folder === null ? "" : `${folder}/`;
+        const entries = new Map<string, DirEntryInfo>();
+        for (const path of Object.keys(all.files)) {
+          if (!path.startsWith(within)) continue;
+          const [name, ...rest] = path.slice(within.length).split("/");
+          const isDir = rest.length > 0;
+          const entry = { name, path: within + name, isDir, canOpen: true };
+          entries.set(name, entry);
+        }
+        return [...entries.values()].sort(
+          (a, b) =>
+            Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name),
+        );
+      },
+      search: async (_, query) =>
+        Object.keys(all.files)
+          .filter((path) => query.split(/\s+/).every((w) => path.includes(w)))
+          .map((path) => ({
+            name: path.slice(path.lastIndexOf("/") + 1),
+            path,
+            isDir: false,
+            canOpen: true,
+          })),
+      getChanges: async () => all.changes,
+      readText: async (_, path) => {
+        const file = fileAt(path);
+        return wholeText(path, typeof file === "string" ? file : null);
+      },
+      readBytes: async (_, path) => {
+        const file = fileAt(path);
+        return typeof file === "string" ? new TextEncoder().encode(file) : file;
+      },
+    },
+    git: {
+      listBranches: async () => all.branches,
+      listWorktrees: async () =>
+        all.branches && [
+          {
+            path: "/code",
+            branch: all.branches.find((b) => b.isCurrent)?.name ?? null,
+            isPrimary: true,
+            isCurrent: true,
+          },
+          ...all.worktrees,
+        ],
+      switchBranch: async (_, branch, base) => {
+        const there = (all.branches ?? []).map((b) => b.name);
+        if (base !== null) there.push(branch);
+        all.branches = there.map((name) => ({
+          name,
+          isCurrent: name === branch,
+        }));
+      },
+      createWorktree: async (_, branch, base) => {
+        if (base !== null)
+          all.branches?.push({ name: branch, isCurrent: false });
+        const path = `/code.worktrees/${branch}`;
+        all.worktrees = [...all.worktrees, { path, branch, isPrimary: false }];
+        return path;
+      },
+      deleteWorktree: async (_, path) => {
+        all.worktrees = all.worktrees.filter((w) => w.path !== path);
+      },
+      deleteBranch: async (_, branch) => {
+        all.branches = all.branches?.filter((b) => b.name !== branch) ?? null;
+      },
+    },
     setQueue,
     emit,
     miss: () => {
@@ -382,6 +534,9 @@ export function createFakeHost(
         for (const listener of set) listener.onMissed?.();
       }
       for (const set of boardListeners.values()) {
+        for (const listener of set) listener.onMissed?.();
+      }
+      for (const set of commentListeners.values()) {
         for (const listener of set) listener.onMissed?.();
       }
     },

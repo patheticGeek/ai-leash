@@ -5,16 +5,15 @@ import { useAppStore } from "../../store";
 
 // The composer's drawer of draft review comments, for one thread.
 export default function ReviewDrawer({
-  threadId,
   comments,
+  onDelete,
 }: {
-  threadId: string;
-  comments: ReviewComment[];
+  comments: readonly ReviewComment[];
+  onDelete: (comment: ReviewComment) => void;
 }) {
   const checkoutPath = useActiveCheckoutPath();
   const openFile = useAppStore((s) => s.openFile);
   const openPanelTab = useAppStore((s) => s.openPanelTab);
-  const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
   return (
     <ReviewDrawerView
       comments={comments}
@@ -24,7 +23,7 @@ export default function ReviewDrawer({
         if (c.isRemoved) openPanelTab("diff");
         else void openFile(c.path, c.path.split("/").pop() ?? c.path);
       }}
-      onDelete={(c) => deleteReviewComment(threadId, c.id)}
+      onDelete={onDelete}
     />
   );
 }

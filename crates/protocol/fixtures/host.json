@@ -21,7 +21,10 @@
       "new_thread",
       "thread_actions",
       "usage",
-      "board"
+      "board",
+      "review",
+      "files",
+      "git"
     ],
     "host": {
       "id": "h1",
@@ -1446,6 +1449,479 @@
     "result": {}
   },
   {
+    "type": "response",
+    "id": "v1",
+    "result": {
+      "files": [
+        {
+          "path": "src/auth/middleware.ts",
+          "change": "modified",
+          "additions": 28,
+          "deletions": 0,
+          "staging": "partly",
+          "version": "4be1"
+        },
+        {
+          "path": "src/auth/session.ts",
+          "origPath": "src/session.ts",
+          "change": "renamed",
+          "additions": 3,
+          "deletions": 1,
+          "staging": "staged",
+          "version": "70c2"
+        }
+      ],
+      "after": "src/auth/session.ts",
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "response",
+    "id": "v2",
+    "result": {
+      "files": [
+        {
+          "path": "src/login.png",
+          "change": "untracked",
+          "additions": 0,
+          "deletions": 0,
+          "isBinary": true,
+          "staging": "unstaged",
+          "version": "0a11"
+        },
+        {
+          "path": "src/routes.gen.ts",
+          "change": "added",
+          "additions": 4210,
+          "deletions": 0,
+          "isTooLarge": true,
+          "staging": "staged",
+          "version": "9d3f"
+        }
+      ],
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "response",
+    "id": "v3",
+    "result": {
+      "files": [
+        {
+          "path": "guard.ts",
+          "change": "deleted",
+          "additions": 0,
+          "deletions": 2,
+          "version": "11aa"
+        },
+        {
+          "path": "next.config.ts",
+          "change": "conflicted",
+          "additions": 1,
+          "deletions": 1,
+          "version": "c40e"
+        }
+      ],
+      "base": "origin/main"
+    }
+  },
+  {
+    "type": "response",
+    "id": "v4",
+    "result": {
+      "files": [],
+      "isNotARepository": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "v5",
+    "result": {
+      "file": {
+        "path": "src/auth/session.ts",
+        "origPath": "src/session.ts",
+        "change": "renamed",
+        "additions": 3,
+        "deletions": 1,
+        "staging": "staged",
+        "version": "70c2"
+      },
+      "hunks": [
+        {
+          "header": "@@ -4,3 +4,5 @@ export function session()",
+          "text": " const user = read();\n-return user;\n+if (!user) return null;"
+        }
+      ],
+      "after": 3
+    }
+  },
+  {
+    "type": "response",
+    "id": "v6",
+    "result": {
+      "file": {
+        "path": "src/auth/session.ts",
+        "origPath": "src/session.ts",
+        "change": "renamed",
+        "additions": 3,
+        "deletions": 1,
+        "staging": "staged",
+        "version": "70c2"
+      },
+      "hunks": [
+        {
+          "header": "@@ -4,3 +4,5 @@ export function session()",
+          "text": "+touch(user);\n+return user;\n }",
+          "isContinued": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "v8",
+    "result": {
+      "comments": [
+        {
+          "id": "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1",
+          "path": "src/auth/middleware.ts",
+          "startLine": 10,
+          "endLine": 12,
+          "snippet": "if (!session) {\n  return redirect(\"/login\");\n}",
+          "body": "Keep `next` here.",
+          "createdAt": 1700000000000,
+          "anchor": {
+            "startLine": 14,
+            "endLine": 16
+          }
+        },
+        {
+          "id": "c2",
+          "path": "src/auth/session.ts",
+          "startLine": 5,
+          "endLine": 5,
+          "snippet": "return user;",
+          "body": "Why not?",
+          "isRemoved": true,
+          "createdAt": 1700000001000,
+          "anchor": {
+            "startLine": 5,
+            "endLine": 5
+          }
+        }
+      ],
+      "after": "c2"
+    }
+  },
+  {
+    "type": "response",
+    "id": "v9",
+    "result": {
+      "comments": [
+        {
+          "id": "c3",
+          "path": "/etc/hosts",
+          "startLine": 3,
+          "endLine": 3,
+          "snippet": "127.0.0.1 studio",
+          "body": "Not this.",
+          "createdAt": 1700000002000,
+          "anchor": {
+            "startLine": 3,
+            "endLine": 3,
+            "isOutdated": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "v10",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v11",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v12",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v13",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v14",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v15",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "f1",
+    "result": {
+      "entries": [
+        {
+          "name": "src",
+          "isDir": true
+        },
+        {
+          "name": "AGENTS.md"
+        }
+      ],
+      "after": 2
+    }
+  },
+  {
+    "type": "response",
+    "id": "f2",
+    "result": {
+      "entries": [
+        {
+          "name": "package.json"
+        },
+        {
+          "name": "website.db",
+          "isBinary": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "f3",
+    "result": {
+      "entries": []
+    }
+  },
+  {
+    "type": "response",
+    "id": "f4",
+    "result": {
+      "files": [
+        {
+          "path": "src/auth/session.ts"
+        },
+        {
+          "path": "tests/auth.db",
+          "isBinary": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "f5",
+    "result": {
+      "files": [
+        {
+          "path": "drafts",
+          "isDir": true,
+          "change": "untracked"
+        },
+        {
+          "path": "node_modules",
+          "isDir": true
+        }
+      ],
+      "after": "node_modules"
+    }
+  },
+  {
+    "type": "response",
+    "id": "f6",
+    "result": {
+      "files": [
+        {
+          "path": "src/auth/session.ts",
+          "change": "added",
+          "isStaged": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "f7",
+    "result": {
+      "files": [],
+      "isNotARepository": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "f8",
+    "result": {
+      "path": "src/middleware.ts",
+      "text": "import { redirect } from \"./http\";\n\nexport function middleware(req) {}",
+      "page": 0,
+      "pageCount": 1,
+      "firstLine": 1,
+      "lineCount": 3
+    }
+  },
+  {
+    "type": "response",
+    "id": "f9",
+    "result": {
+      "path": "server.log",
+      "text": "GET /login 200\nGET /account 307",
+      "page": 1,
+      "pageCount": 2,
+      "firstLine": 3001,
+      "lineCount": 3002,
+      "isCut": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "f10",
+    "result": {
+      "path": "website.db",
+      "text": "",
+      "page": 0,
+      "pageCount": 0,
+      "firstLine": 0,
+      "lineCount": 0,
+      "isBinary": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "f11",
+    "result": {
+      "data": "iVBO",
+      "size": 5,
+      "version": "18a-5"
+    }
+  },
+  {
+    "type": "response",
+    "id": "f12",
+    "result": {
+      "data": "Rw0=",
+      "size": 5,
+      "version": "18a-5"
+    }
+  },
+  {
+    "type": "response",
+    "id": "g1",
+    "result": {
+      "branches": [
+        {
+          "name": "task/12-login",
+          "isCurrent": true
+        },
+        {
+          "name": "main"
+        }
+      ],
+      "after": 2
+    }
+  },
+  {
+    "type": "response",
+    "id": "g2",
+    "result": {
+      "branches": [
+        {
+          "name": "fix/login"
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "g3",
+    "result": {
+      "branches": [],
+      "isNotARepository": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "g4",
+    "result": {
+      "worktrees": [
+        {
+          "path": "/home/sam/website",
+          "branch": "main",
+          "isPrimary": true
+        },
+        {
+          "path": "/home/sam/website.worktrees/task-12",
+          "branch": "task/12-login",
+          "isCurrent": true
+        },
+        {
+          "path": "/home/sam/website.worktrees/old"
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "g5",
+    "result": {
+      "worktrees": [],
+      "isNotARepository": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "g6",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g7",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g8",
+    "result": {
+      "path": "/home/sam/website.worktrees/fix-login"
+    }
+  },
+  {
+    "type": "response",
+    "id": "g9",
+    "result": {
+      "path": "/home/sam/website.worktrees/dark-theme"
+    }
+  },
+  {
+    "type": "response",
+    "id": "g10",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g11",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g12",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "g13",
+    "result": {}
+  },
+  {
     "type": "event",
     "topic": "thread:t1",
     "payload": {
@@ -1955,6 +2431,13 @@
     "topic": "board:p1",
     "payload": {
       "type": "changed"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "review:t1",
+    "payload": {
+      "type": "comments_changed"
     }
   },
   {

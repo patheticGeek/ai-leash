@@ -11,7 +11,9 @@ import {
 import {
   actions,
   board,
+  comments,
   connection,
+  diff,
   loose,
   models,
   options,
@@ -113,6 +115,10 @@ const meta = {
     limitActions,
     usage: { usedTokens: 82_000, contextLength: 200_000 },
     quotas,
+    git: null,
+    diff: null,
+    files: null,
+    canOpenFiles: false,
     threads: [...threads, board, loose],
     subAgents: [],
     sideThreads: [],
@@ -178,6 +184,17 @@ export const Running: Story = {
 
 export const Tools: Story = {
   args: {
+    git: {
+      checkout: {
+        path: "/code.worktrees/task-12",
+        branch: "task/12-login",
+        isPrimary: false,
+      },
+      hasWorktrees: false,
+      onOpen: fn(),
+    },
+    diff: { diff, onOpen: fn() },
+    files: { onOpen: fn() },
     open: { kind: "thread", thread: checkout },
     subAgents: [auditor, reviewer],
     sideThreads: [aside],
@@ -185,7 +202,19 @@ export const Tools: Story = {
   },
   play: async ({ args, userEvent }) => {
     const sheet = within(await screen.findByRole("dialog", { name: "Tools" }));
-    const rows = sheet.getAllByRole("option");
+    const tool = sheet.getByRole("option", { name: /^Diff/ });
+    await expect(tool).toHaveTextContent("3 files +31 −1");
+    await userEvent.click(tool);
+    await expect(args.diff?.onOpen).toHaveBeenCalled();
+    await userEvent.click(sheet.getByRole("option", { name: /^Files/ }));
+    const git = sheet.getByRole("option", { name: /^Branches/ });
+    await expect(
+      within(git).getByText("Worktree · task/12-login"),
+    ).toBeVisible();
+    await userEvent.click(git);
+    await expect(args.git?.onOpen).toHaveBeenCalled();
+    await expect(args.files?.onOpen).toHaveBeenCalled();
+    const rows = sheet.getAllByRole("option").slice(3);
     await expect(rows.map((r) => r.dataset.rowLabel)).toEqual([
       "Audit the sign-up flow, Running",
       "Review the tests, Failed",
@@ -292,6 +321,51 @@ export const Writing: Story = {
     await expect(writing.onSend).not.toHaveBeenCalled();
     await userEvent.click(send);
     await expect(writing.onSend).toHaveBeenCalledTimes(1);
+  },
+};
+
+// Comments left on its diff wait here too, and go out with what's written.
+export const Reviewing: Story = {
+  args: {
+    writing: {
+      ...writing,
+      review: {
+        comments,
+        onOpen: fn(),
+        onDelete: fn(),
+        onSend: fn(),
+        isSending: false,
+      },
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const review = args.writing?.review;
+    await expect(
+      canvas.getByPlaceholderText("Add an overall note"),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByText("src/middleware.ts:10–11"));
+    await expect(review?.onOpen).toHaveBeenCalledWith(comments[0]);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Send review (2)" }),
+    );
+    await expect(review?.onSend).toHaveBeenCalled();
+  },
+};
+
+// Both go behind the turn, each by its own button.
+export const QueueingAReview: Story = {
+  args: {
+    ...Reviewing.args,
+    open: { kind: "thread", thread: checkout },
+    entries: runningEntries,
+  },
+  render: Held,
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Queue review (2)" }),
+    ).toBeVisible();
+    await userEvent.type(canvas.getByRole("textbox"), "And the docs");
+    await expect(canvas.getByRole("button", { name: "Queue" })).toBeVisible();
   },
 };
 

@@ -1,7 +1,7 @@
 import { mentionToken } from "../text/index.ts";
 // Review comments: draft notes left on a file's lines, like a GitHub PR
 // review, sent to the agent together as one thread message ("Send review").
-// The store side (per-thread, persisted) is `store/reviewSlice.ts`; the
+// The backend keeps them, per thread (`crates/core/src/review.rs`); the desktop's
 // editor side (gutter `+`, inline threads) is `reviewEditor.ts` +
 // `FileEditorTab`, the Diff tab's is `DiffLines.tsx`; the composer's drawer is `ReviewDrawer.tsx`.
 

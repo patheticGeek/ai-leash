@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { qk } from "../../../data/keys";
-import { api } from "../../../lib/tauriApi";
+import { host, onDisk } from "../../../lib/hostApi";
 import { useTauriEvent } from "../../../lib/useTauriEvent";
 
 // The Files tab's git status (`git_status.rs`): one `git status` per
@@ -10,7 +10,7 @@ import { useTauriEvent } from "../../../lib/useTauriEvent";
 export function useGitStatus(checkoutPath: string) {
   return useQuery({
     queryKey: qk.gitStatus(checkoutPath),
-    queryFn: () => api.gitStatus(checkoutPath),
+    queryFn: () => host.files.getChanges(onDisk(checkoutPath)),
   });
 }
 
