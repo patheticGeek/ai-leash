@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { useBoardSummaries } from "../data/board";
+import { useProjectFolders } from "../data/projects";
 import { useThreads } from "../data/threads";
 import { PANEL_TOOL_SHORTCUTS, TAB_KINDS } from "../features/tabs/tabKinds";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
@@ -38,7 +39,7 @@ export default function AppCommandPalette({
 }) {
   const isOpen = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
-  const recentProjects = useAppStore((s) => s.recentProjects);
+  const projects = useProjectFolders();
   const openThread = useAppStore((s) => s.openThread);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
   const allThreads = useThreads();
@@ -48,7 +49,7 @@ export default function AppCommandPalette({
 
   const items = useMemo(() => {
     const projectName = (root: string) =>
-      recentProjects.find((p) => p.path === root)?.name ?? basename(root);
+      projects.find((p) => p.path === root)?.name ?? basename(root);
 
     // Open threads, most recent first — the nav panel's list without its
     // board rows and Done group.
@@ -82,10 +83,8 @@ export default function AppCommandPalette({
     // Known projects, then any a thread still points at that was
     // forgotten from the list (as the nav panel does).
     const roots = [
-      ...recentProjects.map((p) => p.path),
-      ...[...inUse].filter(
-        (root) => !recentProjects.some((p) => p.path === root),
-      ),
+      ...projects.map((p) => p.path),
+      ...[...inUse].filter((root) => !projects.some((p) => p.path === root)),
     ];
     const boards: CommandPaletteItem[] = roots
       .filter((root) => inUse.has(root))
@@ -141,7 +140,7 @@ export default function AppCommandPalette({
   }, [
     allThreads,
     boardSummaries,
-    recentProjects,
+    projects,
     hasThread,
     sidePanelOpen,
     isNavPanelCollapsed,

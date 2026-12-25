@@ -44,6 +44,10 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
 
 ## Conventions
 
+- **What a phone could do too goes through the host API**: `host` in
+  `src/lib/host.ts`, typed from the Rust registry (`crates/AGENTS.md`, "The
+  host API"). `src/lib/tauriApi.ts` has the rest: what only this window can do,
+  and the groups that haven't moved yet (`docs/plans/unified-host-api.md`).
 - **A `#[tauri::command]` is a thin wrapper** in `src-tauri/src/commands/`:
   it calls the function of the same name in `ai-leash-core` and is listed in
   `lib.rs`'s `generate_handler!`. Only what the desktop does itself (opening

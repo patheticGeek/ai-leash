@@ -145,19 +145,6 @@ pub async fn list_mention_threads(
 }
 
 #[tauri::command]
-pub async fn list_projects(ctx: State<'_, AppContext>) -> Result<Vec<db::ProjectSummary>, String> {
-    history::list_projects(&ctx).await
-}
-
-#[tauri::command]
-pub async fn project_icon(
-    ctx: State<'_, AppContext>,
-    project_root: String,
-) -> Result<Option<String>, String> {
-    history::project_icon(&ctx, project_root).await
-}
-
-#[tauri::command]
 pub async fn delete_thread(ctx: State<'_, AppContext>, thread_id: String) -> Result<(), String> {
     history::delete_thread(&ctx, thread_id).await
 }

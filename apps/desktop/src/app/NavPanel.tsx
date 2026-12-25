@@ -3,7 +3,11 @@ import type {
   PermissionRequestPayload,
   UpdateInfo,
 } from "@ai-leash/core/types";
-import { navLists, navProjectSplit } from "@ai-leash/core/workspace";
+import {
+  type NavListProject,
+  navLists,
+  navProjectSplit,
+} from "@ai-leash/core/workspace";
 import { NavPanel as NavPanelView, type NavProject } from "@ai-leash/ui/nav";
 import type { RowAction } from "@ai-leash/ui/primitives";
 import { listen } from "@tauri-apps/api/event";
@@ -12,7 +16,7 @@ import { Clapperboard } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import UsageNavPanelCards from "@/features/usage/UsageNavPanelCards";
 import { usePreference, useSetPreferences } from "../data/preferences";
-import { useProjectLastOpened, useTellNavProjects } from "../data/projects";
+import { useProjectFolders, useProjectLastOpened } from "../data/projects";
 import { useThreads } from "../data/threads";
 import { useFinishTask } from "../features/board/useFinishTask";
 import { useExportDemoScenario } from "../features/debug/useExportDemoScenario";
@@ -20,7 +24,7 @@ import { useMentionThread } from "../features/thread/hooks/useMentionThread";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "../lib/shortcuts";
 import { api } from "../lib/tauriApi";
-import { type RecentProject, type ThreadSummary, useAppStore } from "../store";
+import { type ThreadSummary, useAppStore } from "../store";
 import DeleteThreadDialog from "./DeleteThreadDialog";
 import { LiveBoardRow, LiveProjectRow, LiveThreadRow } from "./navRows";
 import { pickAndAddProject, startNewThread } from "./projectActions";
@@ -46,7 +50,7 @@ export default function NavPanel() {
   // switch is done (`switchingTo`).
   const activeThreadId = useAppStore((s) => s.switchingTo ?? s.activeThreadId);
   const allThreads = useThreads();
-  const recentProjects = useAppStore((s) => s.recentProjects);
+  const knownProjects = useProjectFolders();
   const openThreadById = useAppStore((s) => s.openThread);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
   const taskThreads = usePreference("sidebarTaskThreads");
@@ -56,7 +60,7 @@ export default function NavPanel() {
   const [pendingDelete, setPendingDelete] = useState<ThreadSummary | null>(
     null,
   );
-  const [pendingRemove, setPendingRemove] = useState<RecentProject | null>(
+  const [pendingRemove, setPendingRemove] = useState<NavListProject | null>(
     null,
   );
   const setThreadDone = useAppStore((s) => s.setThreadDone);
@@ -129,8 +133,8 @@ export default function NavPanel() {
   // The lists the nav panel shows, worked out once per change to what they're
   // made of rather than on every render (a hover, a menu opening).
   const lists = useMemo(
-    () => navLists(allThreads, recentProjects, taskThreads, basename),
-    [allThreads, taskThreads, recentProjects],
+    () => navLists(allThreads, knownProjects, taskThreads, basename),
+    [allThreads, taskThreads, knownProjects],
   );
   const {
     doneThreads,
@@ -140,11 +144,10 @@ export default function NavPanel() {
     looseThreads,
     boardThreads,
   } = lists;
-  useTellNavProjects(projects);
   // All but the five most recently opened projects sit behind "More
   // projects".
   const split = navProjectSplit(lists, lastOpened, projectRoot);
-  const navProject = (p: RecentProject): NavProject => ({
+  const navProject = (p: NavListProject): NavProject => ({
     path: p.path,
     name: p.name,
     threadId: boardThreads.get(p.path)?.id,

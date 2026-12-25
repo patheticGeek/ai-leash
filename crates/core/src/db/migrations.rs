@@ -42,6 +42,7 @@ const MIGRATIONS: &[Migration] = &[
     v23_thread_turns,
     v24_turn_model_details,
     v25_paired_phones,
+    v26_project_list,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -593,6 +594,13 @@ fn v24_turn_model_details(conn: &Connection) {
 fn v25_paired_phones(conn: &Connection) {
     conn.execute_batch(super::paired_phones::SCHEMA)
         .expect("failed to create paired_phones");
+}
+
+/// The projects the user added, in their order (`db::add_projects`). Before,
+/// the window kept that list itself; it hands it over once
+/// (`data/projects.ts`). Guarded, so it stays safe to renumber.
+fn v26_project_list(conn: &Connection) {
+    add_column_if_missing(conn, "projects", "list_position", "INTEGER");
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see

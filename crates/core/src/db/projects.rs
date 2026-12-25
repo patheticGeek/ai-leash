@@ -7,12 +7,10 @@
 
 use super::{now, Db};
 use rusqlite::{params, Connection};
-use serde::Serialize;
 use std::path::Path;
 use uuid::Uuid;
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProjectSummary {
     pub id: String,
     pub root_path: String,
@@ -23,6 +21,12 @@ pub struct ProjectSummary {
     /// The project's icon, relative to its root (`project_icon.rs`), or
     /// `None` when it has none or hasn't been looked for yet.
     pub icon_path: Option<String>,
+    /// Its place among the projects the user added; `None` for one they
+    /// removed, or never added.
+    pub list_position: Option<i64>,
+    /// Its threads, its board's own included. Not the hidden ones (sub-agents,
+    /// side threads), which belong to one of these.
+    pub thread_count: usize,
 }
 
 fn project_name(root_path: &str) -> String {
@@ -118,15 +122,24 @@ pub fn touch_project(db: &Db, root_path: &str) {
     );
 }
 
-pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
-    let conn = db.reader();
-    let Ok(mut stmt) = conn.prepare(
-        "SELECT id, root_path, name, created_at, updated_at, last_opened_at, icon_path
-         FROM projects ORDER BY COALESCE(last_opened_at, updated_at) DESC",
-    ) else {
+/// Projects that match `filter`, a condition on `p`.
+fn query_projects(
+    conn: &Connection,
+    filter: &str,
+    params: impl rusqlite::Params,
+) -> Vec<ProjectSummary> {
+    let Ok(mut stmt) = conn.prepare(&format!(
+        "SELECT p.id, p.root_path, p.name, p.created_at, p.updated_at, p.last_opened_at,
+                p.icon_path, p.list_position, COALESCE(t.count, 0)
+         FROM projects p
+         LEFT JOIN (SELECT project_id, COUNT(*) AS count FROM threads
+                    WHERE hidden = 0 GROUP BY project_id) t ON t.project_id = p.id
+         WHERE {filter}
+         ORDER BY COALESCE(p.last_opened_at, p.updated_at) DESC"
+    )) else {
         return vec![];
     };
-    stmt.query_map([], |row| {
+    stmt.query_map(params, |row| {
         Ok(ProjectSummary {
             id: row.get(0)?,
             root_path: row.get(1)?,
@@ -135,10 +148,88 @@ pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
             updated_at: row.get(4)?,
             last_opened_at: row.get(5)?,
             icon_path: row.get(6)?,
+            list_position: row.get(7)?,
+            thread_count: row.get(8)?,
         })
     })
     .map(|rows| rows.filter_map(Result::ok).collect())
     .unwrap_or_default()
+}
+
+/// Every project there ever was, the one opened last first.
+/// `projects::list` has the ones the user sees.
+pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
+    query_projects(&db.reader(), "1", params![])
+}
+
+pub fn get_project(db: &Db, project_id: &str) -> Option<ProjectSummary> {
+    query_projects(&db.reader(), "p.id = ?1", params![project_id])
+        .into_iter()
+        .next()
+}
+
+/// Lists them after those that are, in this order. One that's listed stays
+/// where it is.
+pub fn add_projects(db: &Db, root_paths: &[String]) {
+    let conn = db.0.lock().unwrap();
+    for root in root_paths {
+        let id = ensure_project_connection(&conn, root);
+        let _ = conn.execute(
+            "UPDATE projects SET list_position =
+                 (SELECT COALESCE(MAX(list_position), 0) + 1 FROM projects)
+             WHERE id = ?1 AND list_position IS NULL",
+            params![id],
+        );
+    }
+}
+
+/// Lists exactly these, in this order.
+pub fn reorder_projects(db: &Db, project_ids: &[String]) -> Result<(), String> {
+    let conn = db.0.lock().unwrap();
+    let work = || {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("UPDATE projects SET list_position = NULL", [])?;
+        for (at, id) in project_ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE projects SET list_position = ?1 WHERE id = ?2",
+                params![at as i64 + 1, id],
+            )?;
+        }
+        tx.commit()
+    };
+    work().map_err(|e| e.to_string())
+}
+
+pub fn rename_project(db: &Db, project_id: &str, name: &str) -> Result<(), String> {
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "UPDATE projects SET name = ?1 WHERE id = ?2",
+        params![name, project_id],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// It's no longer listed. Its row stays, with its id.
+pub fn unlist_project(db: &Db, project_id: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE projects SET list_position = NULL WHERE id = ?1",
+        params![project_id],
+    );
+}
+
+/// Every thread of the project but the hidden ones, which go with the one they
+/// belong to (`db::delete_thread`).
+pub fn project_thread_ids(db: &Db, project_id: &str) -> Vec<String> {
+    let conn = db.reader();
+    let Ok(mut stmt) = conn.prepare("SELECT id FROM threads WHERE project_id = ?1 AND hidden = 0")
+    else {
+        return vec![];
+    };
+    stmt.query_map(params![project_id], |row| row.get(0))
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
 }
 
 /// Every project's root and the icon found for it last, as
@@ -173,18 +264,6 @@ pub fn set_project_icon(db: &Db, root_path: &str, icon_path: Option<&str>) {
     );
 }
 
-/// `root_path`'s icon, relative to it, if one was found.
-pub fn project_icon_path(db: &Db, root_path: &str) -> Option<String> {
-    let conn = db.reader();
-    conn.query_row(
-        "SELECT icon_path FROM projects WHERE root_path = ?1",
-        params![root_path],
-        |row| row.get(0),
-    )
-    .ok()
-    .flatten()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,5 +285,25 @@ mod tests {
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].root_path, "/workspace/app");
         assert_eq!(projects[0].name, "app");
+    }
+
+    #[test]
+    fn listed_projects_keep_the_order_they_were_added_in() {
+        let db = temp_db();
+        let listed = || {
+            let mut listed = list_projects(&db);
+            listed.retain(|p| p.list_position.is_some());
+            listed.sort_by_key(|p| p.list_position);
+            listed.into_iter().map(|p| p.name).collect::<Vec<_>>()
+        };
+        ensure_project(&db, "/code/only-opened");
+        add_projects(&db, &["/code/b".into(), "/code/a".into()]);
+        add_projects(&db, &["/code/a".into(), "/code/c".into()]);
+        assert_eq!(listed(), ["b", "a", "c"]);
+        // Added again, it goes last.
+        unlist_project(&db, &ensure_project(&db, "/code/b"));
+        assert_eq!(listed(), ["a", "c"]);
+        add_projects(&db, &["/code/b".into()]);
+        assert_eq!(listed(), ["a", "c", "b"]);
     }
 }

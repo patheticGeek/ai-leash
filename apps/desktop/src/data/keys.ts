@@ -84,10 +84,10 @@ export const qk = {
   // names directories, and a search spans the whole checkout.
   fileSearch: (checkoutPath: string, query: string) =>
     ["file-search", checkoutPath, query] as const,
-  // A project's icon as a `data:` URL (`useProjectIcon`), by root and the
+  // A project's icon as a `data:` URL (`useProjectIcon`), by its id and the
   // icon's path, so finding another icon reads the new one.
-  projectIcon: (projectRoot: string, iconPath: string) =>
-    ["project-icon", projectRoot, iconPath] as const,
+  projectIcon: (projectId: string, iconPath: string) =>
+    ["project-icon", projectId, iconPath] as const,
   // The composer's `@` picker (`search_mentions`).
   mentionSearch: (checkoutPath: string, query: string) =>
     ["mention-search", checkoutPath, query] as const,

@@ -4,6 +4,11 @@
 //! which the `generated_types_are_current` test keeps in step (run it with
 //! `UPDATE_TS_TYPES=1` to rewrite the file after changing a shape here).
 //!
+//! `registry` is the host API: every method and topic the desktop window calls
+//! and follows (and phones will), declared once with the macros in `host`.
+//! What goes over the wire is `envelope`. Its frontend types are generated too,
+//! into `host.ts` and `hostLocal.ts` next to that file.
+//!
 //! `remote` is what the desktop and a paired phone say to each other. Its
 //! frontend types are written by hand, in
 //! `packages/core/src/remote/messages.ts`.
@@ -11,8 +16,14 @@
 //! Data only, with no tokio and no database, so any client can link it. What
 //! fills the shapes in is `ai-leash-core`.
 
+pub mod envelope;
+#[macro_use]
+pub mod host;
+#[macro_use]
+pub mod registry;
 #[cfg(test)]
 mod generated;
+pub mod projects;
 pub mod prompts;
 pub mod remote;
 pub mod thread_events;

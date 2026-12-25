@@ -19,10 +19,9 @@ export const LS_KEYS = {
   // for migration, never written.
   backendByThread: "ai-leash:conversationBackend",
   permissionMode: "ai-leash:permissionMode",
-  recentProjects: "ai-leash:recentProjects",
-  // Legacy, pre-multi-project nav panel key — only ever read once, for
-  // migration into `recentProjects` (see `projectSlice.ts`), never written.
-  lastProjectRoot: "ai-leash:lastProjectRoot",
+  // The project list up to 0.2: only read once, by `bootProjects`
+  // (`data/projects.ts`), which hands it to the host.
+  oldRecentProjects: "ai-leash:recentProjects",
   navPanelWidth: "ai-leash:leftBarWidth",
   // The Diff tab's last-picked source (`features/diff/DiffTab.tsx`).
   diffSource: "ai-leash:diffSource",

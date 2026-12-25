@@ -104,7 +104,7 @@ pub struct AcpAgentCatalogEntry {
 /// what the agent's tools/shell/ACP subprocess actually run in; `project_root`
 /// stays the primary repo root regardless, so a worktree thread is
 /// still grouped under the same project rather than fragmenting into its own
-/// entry in `projects`/`recentProjects`.
+/// entry in `projects`.
 #[derive(Clone)]
 pub struct ThreadRoot {
     pub project_root: PathBuf,
@@ -259,7 +259,7 @@ pub struct AppStateInner {
     pub acp_agent_catalog: Mutex<Vec<AcpAgentCatalogEntry>>,
     /// Guards `acp::refresh_acp_catalog_in_background` so it only ever runs
     /// once per process — claimed via `swap(true, ...)` the first time
-    /// `commands::set_project_root` is called (the earliest point a project
+    /// `projects.open` is called (the earliest point a project
     /// root, and therefore a valid ACP discovery target, exists). A later
     /// project switch shouldn't re-trigger it: an agent's models are a
     /// property of its binary, not of whichever project happens to be open.
@@ -290,6 +290,10 @@ pub struct AppStateInner {
     pub remote: crate::remote::Remote,
     /// Agents' background terminals — see `bg_terminals.rs`.
     pub bg_terminals: crate::bg_terminals::BgTerminals,
+    /// Who follows which topic of the host API — see `host/topics.rs`.
+    pub topics: crate::host::Topics,
+    /// The project list as its followers know it — see `projects.rs`.
+    pub projects: crate::projects::Told,
 }
 
 impl AppState {
@@ -334,6 +338,8 @@ impl AppState {
             permission_levels: Default::default(),
             runs: Default::default(),
             bg_terminals: Default::default(),
+            topics: Default::default(),
+            projects: Default::default(),
         }))
     }
 }

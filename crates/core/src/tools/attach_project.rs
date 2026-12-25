@@ -176,6 +176,8 @@ pub fn attach_to_project(
         Outcome::Listed(text) => return Ok(text),
         Outcome::Attached { root, project_id } => (root, project_id),
     };
+    // First, so that the window has the project when it hears of the thread.
+    crate::projects::list_changed(ctx);
     let _ = ctx.emit(
         "thread://attached",
         json!({ "threadId": thread_id, "projectRoot": root, "projectId": project_id }),
@@ -224,6 +226,7 @@ fn attach(state: &AppState, thread_id: &str, args: &Value, home: &Path) -> Resul
 
     let project_id = db::attach_thread_to_project(&state.db, thread_id, &root)
         .ok_or("This thread couldn't be attached: it has no saved messages yet, or it already belongs to a project.")?;
+    db::add_projects(&state.db, std::slice::from_ref(&root));
     move_live_state(state, thread_id, &root);
     Ok(Outcome::Attached { root, project_id })
 }
@@ -267,6 +270,8 @@ mod tests {
             updated_at: 0,
             last_opened_at: None,
             icon_path: None,
+            list_position: None,
+            thread_count: 0,
         }
     }
 

@@ -80,7 +80,7 @@ fn empty_as_null<S: serde::Serializer>(value: &str, serializer: S) -> Result<S::
 /// Every top-level thread across every known project — the
 /// nav panel's own scope. Deliberately NOT filtered by whichever project is
 /// currently "open" (`state.project_root` is a single global value — see
-/// `commands::set_project_root` — but the nav panel must show every
+/// `projects.open` — but the nav panel must show every
 /// project's threads regardless of which one is currently active).
 /// Excludes `hidden` threads — sub-agents (see
 /// `tools::sub_agent_tools`) are hidden, and have their own dedicated

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
 import { useBackends } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
+import { useProjectFolders } from "@/data/projects";
 import { getThreads } from "@/data/threads";
 import AgentSetupCard from "@/features/settings/AgentSetupCard";
 import { type HintAction, offeredHints, pickHint } from "@/lib/newThreadHints";
@@ -24,7 +25,7 @@ export default function NewThreadHero({
 }) {
   const showHints = usePreference("showNewThreadHints");
   const noAgent = !useBackends().some(isUsable);
-  const recentProjects = useAppStore((s) => s.recentProjects);
+  const projects = useProjectFolders();
   const startNewThread = useAppStore((s) => s.startNewThread);
   const openSettings = useAppStore((s) => s.openSettings);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
@@ -55,7 +56,7 @@ export default function NewThreadHero({
   return (
     <NewThreadHeroView
       projectRoot={projectRoot}
-      recentProjects={recentProjects}
+      recentProjects={projects}
       onSelectProject={(path) => void startNewThread(path)}
       onAddProject={() => void pickAndAddProject()}
       setup={noAgent && <AgentSetupCard onAdd={() => openSettings("agents")} />}

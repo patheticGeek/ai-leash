@@ -11,7 +11,6 @@ vi.stubGlobal("localStorage", {
 });
 
 const deleteThread = vi.fn(() => Promise.resolve());
-const setProjectRoot = vi.fn(() => Promise.resolve("project"));
 const setThreadRoot = vi.fn(() => Promise.resolve());
 vi.mock("../lib/tauriApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/tauriApi")>();
@@ -20,7 +19,6 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
     api: {
       ...actual.api,
       deleteThread,
-      setProjectRoot,
       setThreadRoot,
       setThreadBackend: vi.fn(() => Promise.resolve()),
       setPermissionMode: vi.fn(() => Promise.resolve()),
@@ -32,6 +30,11 @@ vi.mock("../data/threadHistory", () => ({
   needsHistoryPrefetch: () => true,
   forgetPrefetchedThreadHistory: vi.fn(),
   prefetchThreadHistory: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("../data/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../data/projects")>()),
+  openProject: () => Promise.resolve("project"),
 }));
 
 const { useAppStore } = await import("./index");
@@ -257,7 +260,6 @@ describe("the primary tab", () => {
           },
         },
       });
-      setProjectRoot.mockClear();
       setThreadRoot.mockClear();
     });
 

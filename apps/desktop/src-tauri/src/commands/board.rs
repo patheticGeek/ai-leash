@@ -116,11 +116,3 @@ pub async fn set_parallel_main_checkout_tasks(
 ) -> Result<(), String> {
     board::set_parallel_main_checkout_tasks(&ctx, project_root, allowed).await
 }
-
-#[tauri::command]
-pub async fn delete_project_board(
-    ctx: State<'_, AppContext>,
-    project_root: String,
-) -> Result<(), String> {
-    board::delete_project_board(&ctx, project_root).await
-}

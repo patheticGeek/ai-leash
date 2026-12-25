@@ -259,15 +259,6 @@ pub(crate) fn forget_project(ctx: &AppContext, project_root: &str) {
     emit_board_changed(ctx, project_root, None, "deleted");
 }
 
-pub async fn delete_project_board(ctx: &AppContext, project_root: String) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        forget_project(&ctx, &project_root);
-        Ok(())
-    })
-    .await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -2,7 +2,7 @@
 
 use ai_leash_core::{
     app_context::AppContext,
-    remote::{self, NavProject, RemoteSettingsPatch, RemoteStatus},
+    remote::{self, RemoteSettingsPatch, RemoteStatus},
 };
 use tauri::State;
 
@@ -17,11 +17,6 @@ pub async fn set_remote_settings(
     patch: RemoteSettingsPatch,
 ) -> Result<RemoteStatus, String> {
     remote::set_remote_settings(&ctx, patch).await
-}
-
-#[tauri::command]
-pub fn set_nav_projects(ctx: State<'_, AppContext>, projects: Vec<NavProject>) {
-    remote::set_nav_projects(&ctx.state, projects)
 }
 
 #[tauri::command]

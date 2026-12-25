@@ -7,8 +7,9 @@ except `apps/...` and `docs/...`.
 - **`core/`** (`ai-leash-core`): everything the backend does. It never depends
   on `tauri`: `cargo tree -p ai-leash-core -i tauri` finds nothing. What needs
   Tauri goes in the app, `apps/desktop/src-tauri`.
-- **`protocol/`** (`ai-leash-protocol`): the shapes of the events the backend
-  sends. No tokio, no rusqlite: any client can link it. The frontend's types
+- **`protocol/`** (`ai-leash-protocol`): what crosses to a client: the events
+  the backend sends, and the host API's methods and topics. No tokio, no
+  rusqlite: any client can link it. The frontend's types
   are generated from it (`packages/core/AGENTS.md`, "Generated types"). Its
   `AGENTS.md` has the rules for changing what the desktop and the phone say to
   each other (`remote.rs`): read it first, or older phones stop working.
@@ -20,9 +21,12 @@ except `apps/...` and `docs/...`.
   state or the database takes `&AppState` or `&Db`. The host supplies the
   `EventSink` and the `Notifier`; the app's are `shell.rs` and
   `os_notifications.rs`.
-- **What the frontend calls** is a `pub` function here with the command's name
-  and owned arguments, plus its wrapper in
-  `apps/desktop/src-tauri/src/commands/`. One that reads files, runs git or
+- **What a client calls** is a method of the host API (below). Only what makes
+  no sense away from the desktop's own window is a Tauri command: a `pub`
+  function here with the command's name and owned arguments, plus its wrapper
+  in `apps/desktop/src-tauri/src/commands/`. (The groups that haven't moved to
+  the host API yet are still commands:
+  `docs/plans/unified-host-api.md`, "Branches".) One that reads files, runs git or
   waits on the `Db` lock is `async` and hands the work to `state::blocking`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain
   thread can reach: `tokio::spawn` panics off the runtime.
@@ -39,3 +43,44 @@ except `apps/...` and `docs/...`.
   anything in `core/src/tools/sub_agent_tools.rs`'s sub-agent handling or the
   `Backend` trait's `run_task`/`deliver_background_result`
   (`core/src/backend/native.rs`, `core/src/acp/backend.rs`).
+
+## The host API
+
+What a client can ask of the AI Leash that runs the threads, and what it can
+follow. Each **method** (`projects.add`) and **topic** (`projects`) is
+declared once, in `protocol/src/registry.rs`: its name, params, result (or
+state and events) and who may use it. The TypeScript types, the router and the
+access check all come from that line.
+
+```rust
+/// Names it. Its folder keeps its own name.
+"projects.rename" ProjectsRename(RenameProjectParams) -> Empty, ReadWrite;
+```
+
+To add one:
+
+1. Put its line in the registry, and its types in the group's file
+   (`protocol/src/projects.rs`), in the shapes the conventions below ask for.
+2. Implement `Handle` for the method (`Follow` for a topic) next to the code
+   that does the work (`core/src/projects.rs`). Until then `ai-leash-core`
+   doesn't compile: the router in `core/src/host/` matches over the whole
+   registry.
+3. Write the TypeScript: `UPDATE_TS_TYPES=1 cargo test -p ai-leash-protocol`.
+   The desktop calls it as `host.request("projects.rename", { … })`
+   (`apps/desktop/src/lib/host.ts`).
+
+- **Access** is `Read`, `ReadWrite` or `Local`. `Local` is only for the
+  desktop's own window: nobody else hears that it exists, and its types go in
+  a file of their own (`hostLocal.ts`). A handler also gets the `Caller`, for a
+  rule finer than that.
+- **Save first, then tell** (`ctx.state.topics.tell`). A new follower is on the
+  list before the state is read, so it can hear a change twice but never miss
+  one: an event says how something is now, not what to add to it.
+- **Params and results are objects**, `Empty` when there's nothing to say.
+  Pages take a `cursor` and give a `nextCursor`. `…At` is in epoch seconds,
+  `…AtMs` in milliseconds. A missing field means none; `null` is only for a
+  patch, where it clears. `projectId` is always an id and `rootPath` a folder.
+  What confirms something names it (`confirmedTaskId`), never a bare flag.
+- **An error's `message` is for the user.** Its `code` is for the caller:
+  `HostError::not_found`, `invalid_params`, or `failed` for a plain `String`.
+- A phone still speaks its own protocol (`protocol/src/remote.rs`), not this.

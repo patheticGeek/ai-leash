@@ -1,0 +1,204 @@
+# One host API for the window and phones
+
+Plan, 25 Dec 2026. Epic "Mobile remote client". It comes before Tasks 191–193 (Actions, terminals, settings on the phone), which are then built once, on this.
+
+## Why
+
+Today every capability is written up to five times:
+
+1. a Tauri command for the window;
+2. a protocol method for phones;
+3. a TypeScript mirror;
+4. a hand-kept reader map (`rpc.ts`);
+5. one `HostApi` implementation per app.
+
+Threads are also translated from the window's events to the phone's in Rust, and back again in TypeScript. Doing everything twice doubles the bugs and the upkeep, and the two sides drift apart.
+
+**The goal:** declare each method and topic once in Rust. Generate its TypeScript types from that declaration, run it through one router, and reach that router two ways: Tauri IPC for the desktop window and the WebSocket for phones. A new capability is then one Rust declaration, one handler, and one call site in the UI.
+
+**When:** nothing in the request channel is released yet. Only the answer-only protocol 1 on `master` is. So its shape is still free, and this is the last cheap moment to fix it. The host API branches and the phone PRs rebased on them (#355 to #366) go to `master` in **one** push. Every push to `master` publishes a release, so merging the PRs one by one would publish five protocol states that all need supporting afterwards.
+
+## Research behind it
+
+The full write-ups are outside the repo, in `/tmp`.
+
+| Piece | Finding |
+|---|---|
+| Inventory | 163 desktop commands: 106 belong in the shared API, 38 make sense only in the desktop process, 19 duplicate another command. Of the 106, 70 already have a phone method, 6 are partly covered and 30 have none. Actions, terminals and agent settings are the big gaps. Three globals assume a single client: `state.project_root`, `state.view_root` (with its one file watcher), and the project list the window pushes to the host. |
+| Design review | A prototype of the registry (two crates) compiles and runs, and refuses to build when a handler is missing. `ts-rs` produces correct types from the real `transcript.rs`. A simulation of the thread event model ends wrong 0 times out of every interleaving, as long as the host saves before it emits. |
+| Shape comparison | For most areas the phone's shape becomes the shared one, with fields added. Three areas need new shapes: thread history and live events, naming a checkout, and background terminals. Prompts are already shared and released. |
+| Streaming spike | A Tauri Channel streams replies as well as today's `emit`, and better under load if the host coalesces. Branch `spike/host-channel`. |
+
+### Streaming spike, in short
+
+The spike ran in the real app (WebKitGTK, 60 Hz). All 122 runs arrived complete and in order.
+
+- **At model speeds the paths can't be told apart.** A 20k-token reply at 150 tok/s reached the screen in 15 ms at the median and 54 ms at p95, through both `emit` and a Channel.
+- **Under a burst of 50,000 small chunks**, a Channel with coalescing took 32 ms against `emit`'s 640 ms. The worst frame was 18 ms against 248 ms, and CPU use was about 13 times lower.
+- **`emit` is faster only for messages of 8 KB or more**, and both still finish within a frame.
+- **The real cause of jank is drawing, not transport.** A long reply costs about 1.1 cores, whichever path carries it. It's tracked separately as Task 214.
+
+Pitfalls the design has to handle:
+
+- Messages of 8 KB or more can arrive out of order across channels, and even before the answer to a command that was sent later.
+- A reloaded page leaves its old channel alive, and `send` still returns `Ok`.
+- Neither path pushes back on a fast sender.
+- Acknowledging every message more than doubles CPU use.
+
+## The design
+
+### Registry
+
+Each method is one line in `crates/protocol`: its name, params type, result type and access level.
+
+```rust
+methods! {
+    /// A page of a thread's saved items, newest first.
+    "threads.page" ThreadsPage(ThreadPageParams) -> ThreadPage, Read;
+    /// Sends a message. The same `messageId` twice is one message.
+    "threads.send" ThreadsSend(SendParams) -> Empty, ReadWrite;
+    /// Which threads the window shows.
+    "window.set_visible" WindowSetVisible(ThreadIds) -> Empty, Local;
+}
+topics! {
+    "thread" ThreadTopic(ThreadParams) -> ThreadSnapshot, ThreadEvent, Read;
+}
+```
+
+From that one list:
+
+- `crates/core` implements `Handle` for each method next to the code that does the work, and the router's `match` is generated. A missing handler is a compile error.
+- **Access is set per method:** `Read < ReadWrite < Local`. Users still see two levels; `Local` means "only the desktop window" (pairing, phone access, `set_visible`). Phones never see `Local` methods.
+- Handlers receive the caller (`Window` or `Phone { id, access }`), so rules such as "a Read phone doesn't get git-ignored file contents" stay inside the handler.
+- TypeScript types come from `ts-rs`: `HostMethods`, `HostTopics` and `METHOD_ACCESS`, plus a separate `hostLocal.ts` that only the desktop imports. The hand-written mirrors and the `RESULTS` map go away.
+- Shell-only things stay plain Tauri commands, because they aren't host capabilities: dialogs, the embedded browser, open in an IDE, updates, fonts, and raw bytes.
+
+### Envelope
+
+The app's own `{"type": …}` framing stays. It's released, and Kotlin routes messages on it without parsing them.
+
+```jsonc
+// client → host
+{"type":"request","id":"<uuid>","method":"threads.send","params":{…}}
+{"type":"subscribe","id":"<uuid>","topic":"thread","params":{"threadId":"…"}}
+{"type":"unsubscribe","id":"<uuid>"}
+// host → client
+{"type":"response","id":"…","result":{…}}            // or "error":{code,message,data?}
+{"type":"event","id":"…","state":{…}}                // first, and whenever it starts over
+{"type":"event","id":"…","events":[{…},{…}]}         // a batch, in order
+{"type":"event","id":"…","error":{code,message}}     // ended or refused
+```
+
+- **Client rule:** `state` replaces what the client holds, `events` apply on top, and `error` ends the subscription. This fixes today's lost refusals and removes the guesswork about where saved history ends and live events begin.
+- **Params and results are always objects**, so keys can be added, and removed under the rule below.
+- A message the host can't read is answered `invalid_request`, and a panic is answered `internal`. Today both are left unanswered until the phone's 65 s timeout.
+- **A repeated request id means the same request.** For `ReadWrite` methods the host remembers running and recent answers per device for a few minutes, so a retry after a reconnect can't send a message or create a task twice. Work always runs to its end; a timeout or disconnect only stops the waiting.
+- **`welcome` lists `methods` and `topics`, generated from the registry.** The page asks `supports("board.create_task")`. Kotlin's feature list shrinks to the pushes it handles itself, so a new method group never needs a native change.
+
+### Thread events
+
+One shape serves the window, phones and saved history. Every item has an id, and every event names the item it changes:
+
+```rust
+pub enum ThreadEvent {
+    Item { item: ThreadItem },                          // new or changed: the whole item
+    Text { item_id: ItemId, at: u32, text: String },    // more of a reply or thought
+    Output { item_id: ItemId, output: String },         // all a running call has said so far
+    Info { info: ThreadInfo },                          // the whole info, each time
+    #[serde(other)] Unknown,
+}
+```
+
+The 27 window events map onto these four. The host has to **save before it emits**, which the native agent already does and ACP turns must swap to. Gaps to close, from the shape comparison:
+
+1. **Ids are `{ messageId: number, part: number }`, not strings**, so they sort correctly.
+2. **A cut item carries `isCut` and gets no `Text` events.** Otherwise `at` points past the end and the client resubscribes forever.
+3. **A `tool` item gains `subAgent?`**, and the host saves the call id with the sub-agent, so the nested transcript survives a reload.
+4. **`ThreadInfo` is sent whole each time; a missing field means none:** `runningSince?`, `lastTurn?`, `usage?`, `rateLimit?`, `sessionLost?`, `isHistoryHidden?`, `systemPrompt?`. The same host function fills `RemoteThread.state`.
+5. **A plan without content is a tombstone.**
+6. **Fields that arrive late (report, turn time) live on the short `user`/`turn_start` item**, not on the long reply.
+7. **Database rows hold the desktop's JSON** (plans, agent switches, quota pools). Either keep the stored structs separate or add `serde(alias)`, so old rows keep loading.
+
+Host fixes this needs:
+
+- ACP saves before it emits, and saving returns the row id.
+- The native agent's thinking gets saved.
+- A retry sends the emptied reply item.
+- The latest output of each running call is kept in memory, for `state`.
+
+On the client, the 17-case reducer becomes three cases: upsert, append-at and patch. `replay.ts`, `keepsLateHistory`, `resyncOnDone`, `onMissed`, `onReplaced` and Rust's `transcript::event` all go. `PanelEntry` gains an `id`, so `packages/ui` hardly changes. The demo's scenarios get converted by a script.
+
+### Streaming to the window
+
+From the spike:
+
+- **One Channel per window, carrying every subscription as `{id, events[]}`**, so order holds across topics. It's opened by three Tauri commands: `host_request`, `host_subscribe` and `host_unsubscribe`.
+- **Each subscriber has its own queue and pump.** Whatever is waiting is joined and sent at most every 8 ms, and the first event after a quiet spell goes at once. Text for the same item is joined; for `item`, `output` and `info`, only the latest per item is kept. If the queue still overflows, it's emptied and a fresh `state` follows, and no other subscription notices. Phones get the same queues, which replaces the shared 256-event broadcast where one busy topic ended every subscription.
+- **A batched ack, about once per frame,** limits memory. Messages keep coalescing while the host waits for it.
+- **Subscriptions are tied to the page load**, so a reload or a new connection drops the old ones.
+- **Answers that must follow events go through the same channel**, which avoids the 8 KB reordering.
+
+### Conventions
+
+- **Paging:** one `cursor` in and `nextCursor` out, as opaque text. This replaces five paging styles.
+- **Empty results:** one `Empty` type, replacing six.
+- **Times:** `…At` is epoch seconds. Where finer precision is needed, the name says so: `…AtMs` (drafts, comments).
+- **Absent and null:** absent means none. `null` appears only in a patch, where it means "clear it", including clearing a pick.
+- **Project ids:** `projectId` is always an id, and `rootPath` is separate. The case where an id is a path ends.
+- **Confirming:** a confirmation names what was confirmed (`confirmedTaskId`), never a bare flag.
+- **Picks:** one `Pick { agent, model, effort, mode, permission }`, replacing seven spellings, with permission written `ask_first`.
+- **Checkouts:** one `CheckoutRef { threadId?, projectId?, worktreePath? }` in every files, review and git method.
+- **Money:** `{ amount, unit }`.
+- **Unambiguous names:** `isBinary` is split into three names, and `worktree` becomes `worktreePath`.
+- **Groups follow what is acted on:** `threads`, `composer`, `queue`, `uploads`, `board`, `projects`, `review`, `files`, `git`, `usage`, `preferences`, `drafts`.
+
+### Compatibility rule
+
+**Add anything. Remove only what the generated type marks optional. Never rename or retype.** This is your "params as objects" stance, made safe:
+
+- Every result field that might ever go away is an `Option`, or is skipped when empty, from the first release. `ts-rs` then writes it as `field?: T`, and `tsc` forces every reader to handle its absence.
+- A flag's absence must be its safe value. `needsConfirmation` breaks that today: a missing key reads as "task finished". It becomes an error with `data`, or a required `outcome`.
+- Lists default to empty in one generic reader.
+- A fixture test drops each optional key in turn and reads the result.
+
+These rules replace the "only add" rule in `crates/protocol/AGENTS.md`. They cover every type reachable from a method that isn't `Local`, not only phone types. The released protocol-1 messages stay frozen as they are.
+
+## Decisions
+
+Made on 26 Dec 2026:
+
+1. **The compatibility rule above**, not "only add".
+2. **Every shared desktop command moves** onto the registry before the merge: all 106 of them, including Actions, terminals, agent settings and file edits. The 38 that only make sense in the desktop process become `Local` methods or stay plain Tauri commands. The 19 duplicates fold into the command that covers them.
+3. **The window's thread list works like the phone's:** active threads, then pages of done ones, through one list method.
+4. **Background terminals get the new shape** in the first release.
+5. **The host owns the project list.** The window reads the `projects` topic, and reordering is a method.
+6. **The host API is built first, off `master`, and the phone PRs move on top of it.**
+
+Already decided: full paths are fine on Read; the stack lands as one release; params and results are objects.
+
+## Branches
+
+The host API comes first and changes only the desktop: the window moves onto the registry over its Channel. Phones keep the released protocol 1 until the phone PRs land. Each `host-*` branch is a phase with one commit per task, stacked on the one before, like the phone phases.
+
+| Branch | Tasks | What |
+|---|---|---|
+| `host-0`, on `master` | 206, 208, 213 | The registry, the generated types, the router and caller, the envelope types, the window transport over one Channel, the compatibility rules and fixture tests. One group (`projects`) moves first to prove the whole path. |
+| `host-1` | 209, 211, 210 (in part) | Thread items and events, the `thread` topic in the window, thread and project rows, the host-owned project list, and the active list with pages of done threads. |
+| `host-2` | 215, 216 | The composer: picks, options, models, queue, uploads, mentions, starting a thread, warm-up, prompts. Agents and ACP: backends, settings, catalog, session options. |
+| `host-3` | 212, 217 | The board, review and diff through `CheckoutRef`, files (reading and editing), git. |
+| `host-4` | 218, 219 | Actions, terminals (their output streams as a topic), usage and limits, preferences, drafts, sub-agents. The last `tauriApi` calls for shared things go. |
+| `phase-0` … `phase-4`, rebased on `host-4` | 207, then each phone task | The WebSocket carries the same router (encryption, access per method, safe retries, `welcome.methods`). Each phone task's protocol methods are replaced by the shared ones, and its screens stay as they are. |
+
+Task 214 (drawing long replies) is separate and can land at any point. Task 203 folds into 206 and 213. Tasks 191–193 come after, built once on the registry.
+
+### host-0 as built
+
+What turned out differently once in the code:
+
+- **The TypeScript client is in `packages/core`** (`@ai-leash/core/host`, and `/host-local` for what only the desktop has). `packages/client` is on the phone branches only; the client needs nothing but types, so core is where every app can have it.
+- **`projects` came first in full**, not in part: list, add, open, rename, reorder, remove, icon, and the topic. The host's list is the folders the user added, then any other project with a thread. `projects.import` (`Local`) takes over the list each window kept up to 0.2, once.
+- **`Project` is a new type** beside protocol 1's `RemoteProject`, which stays as it was released. `rootPath` is on it for every caller.
+- **Its migration is v26** (`projects.list_position`), so the phone branches' v26 and v27 get new numbers when they're rebased, and their own copy of this one (v28) goes.
+- **`projects.icon` is its own method for now.** It folds into reading a file's bytes in `host-3`.
+
+Not before the merge: `cancel`, and a check that compares against the released schema.

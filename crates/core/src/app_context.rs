@@ -148,12 +148,12 @@ pub(crate) mod tests {
         t.ctx
             .emit("thread://changed", json!({ "threadId": "t1" }))
             .unwrap();
-        t.ctx.emit("projects://changed", ()).unwrap();
+        t.ctx.emit("backends://changed", ()).unwrap();
         assert_eq!(
             t.events.take(),
             [
                 ("thread://changed".into(), json!({ "threadId": "t1" })),
-                ("projects://changed".into(), json!(null)),
+                ("backends://changed".into(), json!(null)),
             ]
         );
         assert!(t.events.take().is_empty());

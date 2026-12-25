@@ -9,7 +9,11 @@ vi.stubGlobal("localStorage", {
 });
 
 let backendRows: ThreadSummary[] = [];
-const setProjectRoot = vi.fn((_path: string) => Promise.resolve("project-id"));
+const openProject = vi.fn((_rootPath: string) => Promise.resolve("project-id"));
+vi.mock("../data/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../data/projects")>()),
+  openProject,
+}));
 const setThreadRoot = vi.fn((_id: string, _root: string | null, _cwd: string) =>
   Promise.resolve(),
 );
@@ -20,7 +24,6 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
     ...actual,
     api: {
       ...actual.api,
-      setProjectRoot,
       setThreadRoot,
       setViewRoot,
       getThreadsRoot: () => Promise.resolve("/home/me"),
@@ -61,7 +64,7 @@ const row = (id: string, projectRoot: string | null) =>
 describe("threads with no project", () => {
   beforeEach(async () => {
     storage.clear();
-    setProjectRoot.mockClear();
+    openProject.mockClear();
     setThreadRoot.mockClear();
     setViewRoot.mockClear();
     await loadThreadsRoot();
@@ -72,7 +75,6 @@ describe("threads with no project", () => {
       draft: null,
       projectRoot: "/proj/old",
       projectId: "old-id",
-      recentProjects: [{ path: "/proj/old", name: "old" }],
     });
   });
 
@@ -87,7 +89,7 @@ describe("threads with no project", () => {
     expect(s.draft?.projectRoot).toBeNull();
     expect(s.projectRoot).toBeNull();
     expect(s.projectId).toBeNull();
-    expect(setProjectRoot).not.toHaveBeenCalled();
+    expect(openProject).not.toHaveBeenCalled();
     expect(setViewRoot).toHaveBeenCalledWith("/home/me");
   });
 
@@ -98,7 +100,7 @@ describe("threads with no project", () => {
       projectRoot: null,
       projectId: null,
     });
-    expect(setProjectRoot).not.toHaveBeenCalled();
+    expect(openProject).not.toHaveBeenCalled();
     expect(setThreadRoot).toHaveBeenCalledWith("loose", null, "/home/me");
   });
 
@@ -112,10 +114,6 @@ describe("threads with no project", () => {
     });
     const s = useAppStore.getState();
     expect(getThreads()[0].projectRoot).toBe("/proj/new");
-    expect(s.recentProjects.map((p) => p.path)).toEqual([
-      "/proj/old",
-      "/proj/new",
-    ]);
     expect(s.projectRoot).toBe("/proj/new");
     expect(s.projectId).toBe("project-id");
     expect(s.checkoutPathByThread.loose).toBe("/proj/new");
@@ -136,7 +134,6 @@ describe("threads with no project", () => {
     });
     const s = useAppStore.getState();
     expect(s.projectRoot).toBe("/proj/old");
-    expect(s.recentProjects).toHaveLength(1);
-    expect(setProjectRoot).not.toHaveBeenCalled();
+    expect(openProject).not.toHaveBeenCalled();
   });
 });

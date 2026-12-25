@@ -462,7 +462,7 @@ fn save_acp_catalog_to_disk(paths: &AppPaths, entries: &[AcpAgentCatalogEntry]) 
 /// disk at startup, or synced in earlier this run) — the once-per-launch
 /// background refresh that keeps the persisted cache from going stale
 /// across restarts, without blocking anything on it. Called from
-/// `commands::set_project_root` the first time a root becomes available
+/// `projects.open` (`projects.rs`) the first time a root becomes available
 /// (see `AppState.acp_catalog_refresh_started`'s doc comment for why it's
 /// triggered there and not from `lib.rs`'s `.setup()` hook directly).
 ///

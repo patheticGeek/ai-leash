@@ -39,16 +39,6 @@ pub async fn set_thread_root(
 }
 
 #[tauri::command]
-pub async fn set_project_root(ctx: State<'_, AppContext>, path: String) -> Result<String, String> {
-    commands::set_project_root(&ctx, path).await
-}
-
-#[tauri::command]
-pub fn get_project_root(ctx: State<'_, AppContext>) -> Option<String> {
-    commands::get_project_root(&ctx.state)
-}
-
-#[tauri::command]
 pub async fn list_dir(
     checkout_path: String,
     path: Option<String>,
