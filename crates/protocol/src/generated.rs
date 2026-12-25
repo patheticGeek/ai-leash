@@ -140,7 +140,7 @@ impl TypeVisitor for File<'_> {
     }
 }
 
-fn config() -> Config {
+pub fn config() -> Config {
     Config::new().with_large_int("number")
 }
 
@@ -232,6 +232,17 @@ fn generated() -> [(&'static str, String); 3] {
         ("host.ts", shared.written(&shared_api)),
         ("hostLocal.ts", local.written(&local_api)),
     ]
+}
+
+/// Every type that's for more than the window, as it's written: the host API's,
+/// and those of the events, which have the prompts.
+pub fn shared_types() -> Vec<String> {
+    let mut shared = File::new("host.ts", &[]);
+    shared.add::<FromHost>();
+    shared.add::<HostError>();
+    host_api(&mut shared, false);
+    let types = shared.types.into_values().map(|(_, written)| written);
+    types.chain(declarations()).collect()
 }
 
 /// The frontend's copy matches the Rust shapes.

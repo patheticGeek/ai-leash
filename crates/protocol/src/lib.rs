@@ -22,9 +22,13 @@ pub mod host;
 #[macro_use]
 pub mod registry;
 #[cfg(test)]
+mod fixtures;
+#[cfg(test)]
 mod generated;
 pub mod projects;
 pub mod prompts;
 pub mod remote;
 pub mod thread_events;
+#[cfg(test)]
+mod ts_check;
 pub mod usage;

@@ -12,7 +12,7 @@ except `apps/...` and `docs/...`.
   rusqlite: any client can link it. The frontend's types
   are generated from it (`packages/core/AGENTS.md`, "Generated types"). Its
   `AGENTS.md` has the rules for changing what the desktop and the phone say to
-  each other (`remote.rs`): read it first, or older phones stop working.
+  each other: read it first, or older phones stop working.
 
 ## Conventions
 
@@ -68,6 +68,13 @@ To add one:
 3. Write the TypeScript: `UPDATE_TS_TYPES=1 cargo test -p ai-leash-protocol`.
    The desktop calls it as `host.request("projects.rename", { … })`
    (`apps/desktop/src/lib/host.ts`).
+4. Unless it's `Local`, add examples of it to
+   `protocol/fixtures/host-api/`: the same test run fails until there are, and
+   checks what a phone some versions older or newer would make of them.
+   `protocol/AGENTS.md` has the rule for what may change once it's released.
+5. If it was a command, delete that, with its entry in `tauriApi.ts` and in
+   `TO_MOVE` (`apps/desktop/src-tauri/src/command_list.rs`, whose test keeps it
+   from coming back).
 
 - **Access** is `Read`, `ReadWrite` or `Local`. `Local` is only for the
   desktop's own window: nobody else hears that it exists, and its types go in

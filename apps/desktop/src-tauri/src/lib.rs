@@ -1,6 +1,8 @@
 #[cfg(target_os = "linux")]
 mod asset_protocol;
 mod browser;
+#[cfg(test)]
+mod command_list;
 mod commands;
 #[cfg(target_os = "linux")]
 mod edge_resize;

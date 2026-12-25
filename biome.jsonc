@@ -220,7 +220,43 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there)."
+                  "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there).",
+                  "@ai-leash/core/host-local": "Only the desktop's own window has these (see crates/AGENTS.md, The host API)."
+                },
+                "patterns": [
+                  {
+                    "group": ["@astryxdesign/**", "@stylexjs/stylex"],
+                    "message": "No markup in apps: render @ai-leash/ui views and pass them data and callbacks (see packages/ui/AGENTS.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    // The window's two ways to the backend: the host API, for what a phone
+    // could do too, and tauriApi.ts for the rest. Which commands that may still
+    // have is held in src-tauri (command_list.rs). The markup rule is repeated,
+    // as above.
+    {
+      "includes": [
+        "apps/desktop/src/**",
+        "!apps/desktop/src/lib/tauriApi.ts",
+        "!apps/desktop/src/lib/hostTransport.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there).",
+                  "@tauri-apps/api/core": {
+                    "importNames": ["invoke", "Channel"],
+                    "message": "Use `host` from lib/host.ts, or `api` from lib/tauriApi.ts for what only this window can do (see crates/AGENTS.md, The host API)."
+                  }
                 },
                 "patterns": [
                   {

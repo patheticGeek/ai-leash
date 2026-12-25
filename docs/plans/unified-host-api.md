@@ -203,6 +203,8 @@ What turned out differently once in the code:
 - **There's one pump per connection, not one per subscriber.** The queues are still each subscriber's own, so a slow topic holds up no other; one pump is what lets an answer go out after everything before it.
 - **A follower that falls behind gets its state when it can take it**, not when it falls behind. A hidden window then costs the host nothing.
 - **Nothing tells the host of a reload but the next page's first call.** Until that, the host sends to nobody twice at most, as nobody acks it.
+- **The rule is checked against the generated TypeScript**, in Rust: the examples in `crates/protocol/fixtures/host-api/` are compared with the types ts-rs wrote, and read again without each optional key. There are no TypeScript readers to test: the client passes on what it gets, and `tsc` makes the views handle a missing field.
+- **Moved commands can't come back.** A test lists every command there still is, by the phase that moves it (`apps/desktop/src-tauri/src/command_list.rs`), and Biome lets only `tauriApi.ts` and `hostTransport.ts` call `invoke`. Each phase takes its commands off the list. CI now also runs the tests of `packages/core` and the desktop, which it didn't.
 - **`projects.icon` is its own method for now.** It folds into reading a file's bytes in `host-3`.
 
 Not before the merge: `cancel`, and a check that compares against the released schema.
