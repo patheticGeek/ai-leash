@@ -76,6 +76,13 @@ To add one:
 - **Save first, then tell** (`ctx.state.topics.tell`). A new follower is on the
   list before the state is read, so it can hear a change twice but never miss
   one: an event says how something is now, not what to add to it.
+- **What waits is joined.** Each follower has a queue of its own per topic
+  (`core/src/host/feed.rs`), sent every 8 ms at most, and only while the caller
+  keeps acking (`connection.rs`). Say in `Follow::join` which events can go as
+  one: more text for the same reply, a newer version of the same thing. A
+  follower that still falls 256 events behind gets the state anew.
+- **An answer comes after what was told before it**, so a caller that did
+  something has already heard of the change when it gets the result.
 - **Params and results are objects**, `Empty` when there's nothing to say.
   Pages take a `cursor` and give a `nextCursor`. `…At` is in epoch seconds,
   `…AtMs` in milliseconds. A missing field means none; `null` is only for a

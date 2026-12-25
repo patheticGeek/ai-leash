@@ -132,11 +132,11 @@ On the client, the 17-case reducer becomes three cases: upsert, append-at and pa
 
 From the spike:
 
-- **One Channel per window, carrying every subscription as `{id, events[]}`**, so order holds across topics. It's opened by three Tauri commands: `host_request`, `host_subscribe` and `host_unsubscribe`.
+- **One Channel per window, carrying every subscription as `{id, events[]}`**, so order holds across topics. Three Tauri commands lead to it: `host_request`, `host_subscribe` and `host_unsubscribe`. A fourth, `host_ack`, only says how much arrived.
 - **Each subscriber has its own queue and pump.** Whatever is waiting is joined and sent at most every 8 ms, and the first event after a quiet spell goes at once. Text for the same item is joined; for `item`, `output` and `info`, only the latest per item is kept. If the queue still overflows, it's emptied and a fresh `state` follows, and no other subscription notices. Phones get the same queues, which replaces the shared 256-event broadcast where one busy topic ended every subscription.
-- **A batched ack, about once per frame,** limits memory. Messages keep coalescing while the host waits for it.
+- **A batched ack, about once per frame,** limits memory. The host sends twice at most before the first of the two is acked, and messages keep coalescing while it waits.
 - **Subscriptions are tied to the page load**, so a reload or a new connection drops the old ones.
-- **Answers that must follow events go through the same channel**, which avoids the 8 KB reordering.
+- **All answers go through the same channel**, after everything told before them. That avoids the 8 KB reordering, and a caller never has to work out which answers may overtake an event.
 
 ### Conventions
 
@@ -199,6 +199,10 @@ What turned out differently once in the code:
 - **`projects` came first in full**, not in part: list, add, open, rename, reorder, remove, icon, and the topic. The host's list is the folders the user added, then any other project with a thread. `projects.import` (`Local`) takes over the list each window kept up to 0.2, once.
 - **`Project` is a new type** beside protocol 1's `RemoteProject`, which stays as it was released. `rootPath` is on it for every caller.
 - **Its migration is v26** (`projects.list_position`), so the phone branches' v26 and v27 get new numbers when they're rebased, and their own copy of this one (v28) goes.
+- **The ack is a command of its own**, `host_ack(page, taken)`: the window tells it by a timer, as `requestAnimationFrame` stops while the window is hidden, and the count covers every message since the page was loaded.
+- **There's one pump per connection, not one per subscriber.** The queues are still each subscriber's own, so a slow topic holds up no other; one pump is what lets an answer go out after everything before it.
+- **A follower that falls behind gets its state when it can take it**, not when it falls behind. A hidden window then costs the host nothing.
+- **Nothing tells the host of a reload but the next page's first call.** Until that, the host sends to nobody twice at most, as nobody acks it.
 - **`projects.icon` is its own method for now.** It folds into reading a file's bytes in `host-3`.
 
 Not before the merge: `cancel`, and a check that compares against the released schema.

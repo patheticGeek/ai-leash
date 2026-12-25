@@ -8,9 +8,13 @@
 //! handler doesn't compile.
 
 mod connection;
+mod feed;
+mod page;
 mod topics;
 
 pub use connection::Connection;
+pub use feed::Join;
+pub use page::Page;
 pub use topics::{Follow, Topics};
 
 use crate::app_context::AppContext;
@@ -83,6 +87,14 @@ fn read<T: DeserializeOwned>(params: Value) -> Answer<T> {
 
 fn write(result: &impl Serialize) -> Answer<Value> {
     serde_json::to_value(result).map_err(|e| HostError::new(ErrorCode::Internal, e.to_string()))
+}
+
+/// A message, to be sent. Its types are ours, so that it can't be written is
+/// a bug.
+fn json(message: &impl Serialize) -> Option<String> {
+    serde_json::to_string(message)
+        .inspect_err(|e| eprintln!("a message for a client can't be written: {e}"))
+        .ok()
 }
 
 fn unknown_method(name: &str) -> HostError {

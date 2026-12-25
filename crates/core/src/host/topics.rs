@@ -1,13 +1,13 @@
 //! Who follows which topic, and telling them what happens.
 
-use super::{Answer, Caller};
+use super::feed::Feed;
+use super::{Answer, Caller, Join};
 use crate::app_context::AppContext;
 use ai_leash_protocol::host::Topic;
 use std::any::Any;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
-use tokio::sync::Notify;
 
 /// Serves a topic: how it is. What happens to it is told with `Topics::tell`.
 ///
@@ -26,9 +26,17 @@ pub trait Follow: Topic {
         caller: &Caller,
         params: &Self::Params,
     ) -> impl Future<Output = Answer<Self::State>> + Send;
+
+    /// `next` happened while `waiting` hasn't gone out yet: whether the two
+    /// can go as one. Asked for each that waits, the latest first, until one
+    /// isn't `Unrelated`. What a topic tells often needs this, or a follower
+    /// that's slow is told everything, or has to start over.
+    fn join(_waiting: &mut Self::Event, next: Self::Event) -> Join<Self::Event> {
+        Join::After(next)
+    }
 }
 
-/// A `Subscription` of some topic's.
+/// A `Feed` of some topic's.
 type Follower = Weak<dyn Any + Send + Sync>;
 
 /// Those who follow something, by topic and stream.
@@ -36,17 +44,15 @@ type Follower = Weak<dyn Any + Send + Sync>;
 pub struct Topics(Mutex<HashMap<(&'static str, String), Vec<Follower>>>);
 
 impl Topics {
-    /// On the list until the last clone of what it returns is dropped.
-    pub(super) fn follow<T: Follow>(&self, stream: String) -> Arc<Subscription<T>> {
-        let subscription = Arc::new(Subscription::default());
-        let any: Arc<dyn Any + Send + Sync> = subscription.clone();
+    /// It's on the list until it's dropped.
+    pub(super) fn follow<T: Follow>(&self, stream: String, feed: &Arc<Feed<T>>) {
+        let any: Arc<dyn Any + Send + Sync> = feed.clone();
         let mut all = self.0.lock().unwrap();
         let followers = all.entry((T::NAME, stream)).or_default();
         followers.push(Arc::downgrade(&any));
-        subscription
     }
 
-    fn followers<T: Follow>(&self, stream: &str) -> Vec<Arc<Subscription<T>>> {
+    fn followers<T: Follow>(&self, stream: &str) -> Vec<Arc<Feed<T>>> {
         let mut all = self.0.lock().unwrap();
         let key = (T::NAME, stream.to_string());
         let Some(followers) = all.get_mut(&key) else {
@@ -70,39 +76,6 @@ impl Topics {
     pub fn tell<T: Follow>(&self, stream: &str, event: T::Event) {
         for follower in self.followers::<T>(stream) {
             follower.push(event.clone());
-        }
-    }
-}
-
-/// What one follower has yet to hear.
-pub(super) struct Subscription<T: Topic> {
-    waiting: Mutex<Vec<T::Event>>,
-    woken: Notify,
-}
-
-impl<T: Topic> Default for Subscription<T> {
-    fn default() -> Self {
-        Self {
-            waiting: Mutex::default(),
-            woken: Notify::new(),
-        }
-    }
-}
-
-impl<T: Topic> Subscription<T> {
-    fn push(&self, event: T::Event) {
-        self.waiting.lock().unwrap().push(event);
-        self.woken.notify_one();
-    }
-
-    /// What happened since, in order, once something has.
-    pub(super) async fn next(&self) -> Vec<T::Event> {
-        loop {
-            let events = std::mem::take(&mut *self.waiting.lock().unwrap());
-            if !events.is_empty() {
-                return events;
-            }
-            self.woken.notified().await;
         }
     }
 }

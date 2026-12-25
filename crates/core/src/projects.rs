@@ -7,7 +7,7 @@
 
 use crate::app_context::AppContext;
 use crate::db::{self, Db, ProjectSummary};
-use crate::host::{blocking, Answer, Caller, Follow, Handle};
+use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::project_icon;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
@@ -252,6 +252,12 @@ impl Handle for ProjectsIcon {
 }
 
 impl Follow for ProjectsTopic {
+    /// Each has the whole list.
+    fn join(waiting: &mut ProjectsEvent, next: ProjectsEvent) -> Join<ProjectsEvent> {
+        *waiting = next;
+        Join::Joined
+    }
+
     async fn state(ctx: &AppContext, _: &Caller, _: &Empty) -> Answer<ProjectList> {
         let ctx = ctx.clone();
         // What a new follower starts from has to be what later changes are
@@ -325,7 +331,8 @@ mod tests {
 
     type Heard = FromHost<ProjectList, ProjectsEvent>;
 
-    /// The names in the next message: whether it's a state, and which.
+    /// The names in the next message: whether it's a state, and which. It
+    /// isn't acked, so only two come.
     async fn next(heard: &mut UnboundedReceiver<String>) -> (bool, Vec<String>) {
         let message = heard.recv().await.unwrap();
         let (is_state, projects) = match serde_json::from_str(&message).unwrap() {
@@ -399,13 +406,14 @@ mod tests {
         let t = test_context();
         let root = folder("shop");
         add(&t, &root).await;
-        let (_connection, mut heard) = follow(&t);
+        let (connection, mut heard) = follow(&t);
         assert_eq!(next(&mut heard).await, (true, vec!["shop".into()]));
 
         add(&t, &folder("blog")).await;
         let both = vec!["shop".to_string(), "blog".to_string()];
         assert_eq!(next(&mut heard).await, (false, both));
 
+        connection.ack(2);
         // Nothing that the list shows.
         changed(&t.ctx);
         // A project's first thread lists it, too.

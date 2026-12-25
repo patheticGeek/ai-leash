@@ -153,6 +153,7 @@ pub fn run() {
             commands::host::host_request,
             commands::host::host_subscribe,
             commands::host::host_unsubscribe,
+            commands::host::host_ack,
             commands::files::set_thread_root,
             commands::files::set_view_root,
             commands::files::get_threads_root,
@@ -311,7 +312,7 @@ pub fn run() {
         Arc::new(remote::PhoneSink(state.clone())),
         Arc::new(shell::TauriSink(app.handle().clone())),
     ]);
-    app.manage(commands::host::Page::default());
+    app.manage(ai_leash_core::host::Page::default());
     app.manage(AppContext::new(
         state,
         paths,
