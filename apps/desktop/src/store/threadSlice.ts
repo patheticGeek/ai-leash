@@ -1,4 +1,5 @@
 import type { StateCreator } from "zustand";
+import { drafts, importOldNewThreadDraft } from "../data/drafts";
 import { getPreferences } from "../data/preferences";
 import { invalidateProjects } from "../data/projects";
 import {
@@ -18,10 +19,8 @@ import {
 import { host } from "../lib/hostApi";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
-import { threadDraftKey } from "../lib/threadDraft";
 import { getThreadsRoot, loadThreadsRoot } from "../lib/threadsRoot";
 import type { AppStore } from "./index";
-import { localStorageJson } from "./localStorageJson";
 import type { WorkspaceTab } from "./panelSlice";
 import {
   endTabs,
@@ -443,6 +442,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     // See `openThread`'s identical guard — a newer switch already won.
     if (token !== latestSwitchToken) return;
 
+    importOldNewThreadDraft(projectId);
     const prevThreadId = get().activeThreadId;
     const prevPanelTabs = get().panelTabs;
     const prevActivePanelTabId = get().activePanelTabId;
@@ -495,14 +495,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   startNewProjectlessThread: () => get().startNewThread(null),
 
   handleThreadAttached: async ({ threadId, projectRoot }) => {
-    set((s) => {
-      if (s.recentProjects.some((p) => p.path === projectRoot)) return s;
-      const name =
-        projectRoot.split(/[\\/]/).filter(Boolean).pop() ?? projectRoot;
-      const recentProjects = [...s.recentProjects, { path: projectRoot, name }];
-      localStorageJson.write(LS_KEYS.recentProjects, recentProjects);
-      return { recentProjects };
-    });
+    get().listProject(projectRoot);
     // Moves the row in the nav panel now rather than on the refetch.
     patchThread(threadId, (c) => ({
       ...c,
@@ -677,11 +670,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     get().forgetPermissionMode(id);
     get().forgetThreadPanelState(id);
     get().closeSideThreadTab(id);
-    try {
-      localStorage.removeItem(threadDraftKey(id));
-    } catch {
-      // Best-effort, same as the draft read/write sites in ThreadView.tsx.
-    }
+    drafts.forget({ threadId: id });
     removeThread(id);
     if (localStorage.getItem(LS_KEYS.lastActiveThread) === id) {
       localStorage.removeItem(LS_KEYS.lastActiveThread);

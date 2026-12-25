@@ -16,6 +16,7 @@ import type {
   Attachment,
   MentionCandidate,
 } from "@ai-leash/core/types";
+import { DEFAULT_COMPOSER_MAX_ROWS } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -63,7 +64,6 @@ import {
 } from "./messageOptions";
 import { phoneSizes, phoneText } from "./phone.stylex";
 
-const MAX_ROWS = 6;
 /** Of the height that shows. */
 const MAX_SHARE = 0.4;
 /** The text's, in px. */
@@ -159,6 +159,8 @@ export interface MessageBoxProps {
   // The message's text. The box keeps no draft of its own.
   value: string;
   onChange: (value: string) => void;
+  // Lines it grows to, where they fit.
+  maxRows?: number;
   // The user is about to write one.
   onWrite?: () => void;
   // Instead of the usual one.
@@ -213,6 +215,7 @@ export interface MessageBoxHandle {
 export function MessageBox({
   value,
   onChange,
+  maxRows = DEFAULT_COMPOSER_MAX_ROWS,
   onWrite,
   placeholder = PLACEHOLDER,
   hasAutoFocus = false,
@@ -236,7 +239,7 @@ export function MessageBox({
 }: MessageBoxProps) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const controls = useComposerToolbar();
-  const maxRows = useMaxRows();
+  const rows = useRowsThatFit(maxRows);
   const commands = commandsOf(options);
   const slash = useSlashCommands(value, commands);
   const mention = useMention({
@@ -317,7 +320,7 @@ export function MessageBox({
             command={leadingCommand(value, commands)}
             isShellMode={value.startsWith("!")}
             minRows={2}
-            maxRows={maxRows}
+            maxRows={rows}
             placeholder={placeholder}
           />
         </VStack>
@@ -476,24 +479,22 @@ function Permission({
 }
 
 // How many lines the text grows to: `limit`, or as many as fit in 40% of what the
-// How many lines the text grows to: six, or as many as fit in 40% of what the
 // keyboard leaves of the screen, if that's less. Never under two, or the end of
 // what's written is all there is to see.
-function useMaxRows(): number {
-  const [rows, setRows] = useState(MAX_ROWS);
+function useRowsThatFit(limit: number): number {
+  const [lines, setLines] = useState(limit);
   useEffect(() => {
     const viewport = window.visualViewport;
     const measure = () => {
       const height = viewport?.height ?? window.innerHeight;
-      const lines = Math.floor((height * MAX_SHARE) / LINE);
-      setRows(Math.min(MAX_ROWS, Math.max(2, lines)));
+      setLines(Math.floor((height * MAX_SHARE) / LINE));
     };
     measure();
     const target = viewport ?? window;
     target.addEventListener("resize", measure);
     return () => target.removeEventListener("resize", measure);
   }, []);
-  return rows;
+  return Math.min(limit, Math.max(2, lines));
 }
 
 const optionsFor = ({

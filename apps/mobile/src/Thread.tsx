@@ -10,7 +10,6 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { whyNot, whyTooOld } from "./access";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
-import { draftKey } from "./drafts";
 import { FileLinks } from "./FileLinks";
 import type { RelatedThreads, ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -131,7 +130,6 @@ export function Thread({
     link,
     host,
     threadId,
-    draftKey: draftKey(current.id, threadId),
     isOn: open !== null && current.features !== null && !cannotWrite,
     canReview: !whyTooOld(current, "review", "review"),
     isRunning: isRunning(open),

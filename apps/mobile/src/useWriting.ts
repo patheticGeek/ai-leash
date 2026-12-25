@@ -1,5 +1,6 @@
 import { useMentionSearch, useQueue } from "@ai-leash/client/compose";
 import type { useThreadStream } from "@ai-leash/client/threads";
+import type { Draft } from "@ai-leash/core/host";
 import {
   localCommandIn,
   localCommandsFor,
@@ -13,7 +14,8 @@ import type {
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState } from "react";
-import { changeDraft, type Draft, giveBack, useDraft } from "./drafts";
+import { useDevicePreferences } from "./devicePreferences";
+import { changeDraft, type DraftBox, giveBack, useDraft } from "./drafts";
 import { codeOf, explainSending } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { HostLink } from "./link/hostLink";
@@ -29,7 +31,6 @@ export function useWriting({
   link,
   host,
   threadId,
-  draftKey,
   isOn,
   canReview,
   isRunning,
@@ -40,7 +41,6 @@ export function useWriting({
   link: HostLink;
   host: ThreadHost;
   threadId: string;
-  draftKey: string;
   isOn: boolean;
   /** The computer has the comments left on its checkout for the phone. */
   canReview: boolean;
@@ -51,7 +51,9 @@ export function useWriting({
 }): ThreadWriting | null {
   const { compose } = host.api;
   const showToast = useToast();
-  const draft = useDraft(draftKey);
+  const box: DraftBox = { drafts: host.drafts, of: { threadId } };
+  const draft = useDraft(box);
+  const { composerMaxRows } = useDevicePreferences();
   const [error, setError] = useState<string | null>(null);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const mentions = useMentionSearch(host.api, threadId, mentionQuery);
@@ -61,13 +63,13 @@ export function useWriting({
   const review = useReview({
     host,
     threadId: isOn && canReview ? threadId : null,
-    draftKey,
+    box,
     onError: setError,
   });
   const attaching = useAttaching({
     link,
     compose,
-    draftKey,
+    box,
     options,
     onError: setError,
     closeSheet: () => onSheetChange(null, true),
@@ -98,8 +100,7 @@ export function useWriting({
   if (!isOn) return null;
 
   const fail = (e: unknown) => setError(explainSending(e));
-  const setText = (text: string) =>
-    changeDraft(draftKey, (d) => ({ ...d, text }));
+  const setText = (text: string) => changeDraft(box, (d) => ({ ...d, text }));
 
   function send(message: Draft) {
     setError(null);
@@ -112,7 +113,7 @@ export function useWriting({
         agent: null,
       })
       .catch((e) => {
-        giveBack(draftKey, message);
+        giveBack(box, message);
         fail(e);
       });
   }
@@ -125,7 +126,7 @@ export function useWriting({
         setError("It's still running on your computer.");
         return;
       }
-      giveBack(draftKey, { text, attachments: [] });
+      giveBack(box, { text, attachments: [] });
       fail(e);
     });
   }
@@ -139,7 +140,7 @@ export function useWriting({
       localCommandsFor(options?.canCompact ?? false),
     );
     if (!command && !own) {
-      changeDraft(draftKey, () => ({ text: "", attachments: [] }));
+      changeDraft(box, () => ({ text: "", attachments: [] }));
       send(draft);
       return;
     }
@@ -162,6 +163,7 @@ export function useWriting({
   const queued = (id: number) => ({ threadId, id });
   return {
     value: draft.text,
+    maxRows: composerMaxRows,
     onChange: setText,
     onWrite: () => read(true),
     onSend,
@@ -180,7 +182,7 @@ export function useWriting({
     },
     onEdit: (id, text) => {
       compose.editQueued(queued(id), text).catch((e) => {
-        giveBack(draftKey, { text, attachments: [] });
+        giveBack(box, { text, attachments: [] });
         fail(e);
       });
     },

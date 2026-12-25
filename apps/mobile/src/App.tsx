@@ -21,7 +21,10 @@ import { whyNot } from "./access";
 import { Board } from "./Board";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { Diff } from "./Diff";
-import { forgetDrafts } from "./drafts";
+import {
+  changeDevicePreferences,
+  useDevicePreferences,
+} from "./devicePreferences";
 import { File } from "./File";
 import { Files } from "./Files";
 import { Git } from "./Git";
@@ -164,9 +167,16 @@ function Main({
       />
     );
   }
-  if (screen === "settings") {
+  if (screen === "settings" || screen === "message-lines") {
     return (
-      <Settings link={link} state={state} current={current} {...updateProps} />
+      <Settings
+        link={link}
+        hosts={hosts}
+        state={state}
+        current={current}
+        areLinesOpen={screen === "message-lines"}
+        {...updateProps}
+      />
     );
   }
   if (screen !== null && typeof screen === "object" && "newThread" in screen) {
@@ -526,7 +536,7 @@ function Threads({
       onMenuSheetChange={onMenuSheetChange}
       actions={actions}
       onNewThread={(projectId) => {
-        prepareNewThread(current.id, projectId);
+        prepareNewThread(host.drafts, current.id, projectId);
         openScreen({ newThread: { sheet: null } });
       }}
       isSearchOpen={isSearchOpen}
@@ -555,16 +565,30 @@ function Threads({
 
 function Settings({
   link,
+  hosts,
   state,
   current,
+  areLinesOpen,
   version,
   commit,
   appId,
   isDevBuild,
   update,
-}: ScreenProps & { current: ComputerLink } & UpdateProps) {
+}: ScreenProps & {
+  hosts: ThreadHosts;
+  current: ComputerLink;
+  areLinesOpen: boolean;
+} & UpdateProps) {
+  const { showNewThreadHints, composerMaxRows } = useDevicePreferences();
   return (
     <MobileSettingsScreen
+      preferences={{ showNewThreadHints, composerMaxRows }}
+      onPreferencesChange={changeDevicePreferences}
+      areLinesOpen={areLinesOpen}
+      onLinesOpenChange={(isOpen) => {
+        if (isOpen) openScreen("message-lines");
+        else if (areLinesOpen) goBack();
+      }}
       computers={state.computers.map(computerOf)}
       currentId={current.id}
       isTakeoverPaused={state.isTakeoverPaused}
@@ -574,7 +598,7 @@ function Settings({
         // Without a computer there are no settings to come back to.
         if (state.computers.length === 1) goBack();
         link.removeComputer(id);
-        forgetDrafts(id);
+        hosts.forget(id);
       }}
       access={state.access}
       onAllow={link.openSystemSetting}

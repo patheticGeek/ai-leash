@@ -9,18 +9,26 @@ import ReactDOM from "react-dom/client";
 import App from "./app/App";
 import { desktopUiHost } from "./app/uiHost";
 import { bootBackends } from "./data/backends";
+import { bootDrafts } from "./data/drafts";
 import { bootPreferences } from "./data/preferences";
 import { importReviewComments } from "./data/reviewComments";
 import { installCrashReporting } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
 import { queryClient } from "./lib/queryClient";
+import { useAppStore } from "./store";
 
 installCrashReporting();
 
 // Preferences live in Rust; load them first so the first paint already has the
 // saved fonts and toggles.
-// Same for the backend registry, so the thread bar never renders without it.
-await Promise.all([bootPreferences(), bootBackends()]);
+// Same for the backend registry, so the thread bar never renders without it, and
+// for the projects, which the thread to start with depends on.
+await Promise.all([
+  bootPreferences(),
+  bootBackends(),
+  useAppStore.getState().loadProjects(),
+]);
+bootDrafts();
 installFontPreferences();
 void importReviewComments();
 // Thread's common code languages, so its first code blocks are highlighted

@@ -14,6 +14,7 @@ const setThreadRoot = vi.fn((_id: string, _root: string | null, _cwd: string) =>
   Promise.resolve(),
 );
 const setViewRoot = vi.fn((_cwd: string) => Promise.resolve());
+const addProjects = vi.fn((_roots: string[]) => Promise.resolve());
 vi.mock("../lib/tauriApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/tauriApi")>();
   return {
@@ -27,6 +28,7 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
       listThreads: () => Promise.resolve(backendRows),
       setThreadBackend: vi.fn(() => Promise.resolve()),
       setPermissionMode: vi.fn(() => Promise.resolve()),
+      addProjects,
     },
   };
 });
@@ -121,6 +123,7 @@ describe("threads with no project", () => {
     });
     const s = useAppStore.getState();
     expect(getThreads()[0].projectRoot).toBe("/proj/new");
+    expect(addProjects).toHaveBeenCalledWith(["/proj/new"]);
     expect(s.recentProjects.map((p) => p.path)).toEqual([
       "/proj/old",
       "/proj/new",

@@ -250,7 +250,8 @@ should update it. A sub-agent has no message box: only its thread writes to it.
 
 - **Send** sends. **Enter** starts a new line, except while the list of `/` or `@`
   is open: there it picks the first one.
-- The box starts with one line and grows as you write, up to six or 40% of what the
+- The box starts with one line and grows as you write, up to six lines
+  ([or as many as you pick](#settings-of-the-phone)) or 40% of what the
   keyboard leaves of the screen. After that its text scrolls.
 - **While a turn runs**, **Stop** is where **Send** was, and **Queue** comes beside it once
   you've written something. What you queue goes once
@@ -281,8 +282,10 @@ should update it. A sub-agent has no message box: only its thread writes to it.
 - **`/`** lists the commands of the thread's agent, and `/clear`, `/model`, `/help` and
   `/compact`. **`!command`** runs a command in the thread's folder right away,
   without asking.
-- **What you've typed** stays on the phone, for each thread, until you send it, also
-  when the app is closed. The computer doesn't see it. If a message couldn't be
+- **What you've typed** stays there until you send it, also when the app is closed. It's the
+  same on the computer and on your other phones, so you can begin a message on one and finish it on
+  another; the one written last stays ([Drafts](./threads.md#drafts)). Without a connection, or
+  with an AI Leash on the computer that's too old for it, it waits on the phone. If a message couldn't be
   sent, it's back in the box. If the connection was lost while it was being sent, the
   phone can't know whether it arrived, and says so.
 
@@ -475,9 +478,21 @@ Once it's there, the thread opens and you see it work. The computer lists it too
 doesn't open it. If it can't start, the phone says why and keeps your message. If the
 connection was lost meanwhile, send it again: it's never started twice.
 
-What you've written and picked stays on the phone until you send it, one new thread
-per computer. On **Read**, or with an AI Leash on the computer that's too old for it,
+What you've written stays until you send it, for each project and shared with the
+computer as in [any thread](#writing-in-a-thread). Pick another project and it goes along, unless
+something is written there already. What you've picked stays on the phone, one new thread per
+computer. On **Read**, or with an AI Leash on the computer that's too old for it,
 the screen says what to change.
+
+## Settings of the phone
+
+**Threads on this phone** in the settings has what's the phone's own, whichever computer it shows:
+**New-thread hints**, and **Max message box height**, 3 to 12 lines. How the threads and each board are
+listed, and what a checkout is compared with, stay on the phone as you left them too.
+
+What a computer's new threads start with, and the rest of
+[its preferences](./ui-shell.md#where-preferences-are-kept), you change on the computer for now: the phone
+app can already ask for them, but has no screen for it.
 
 ## Distraction killer
 
@@ -634,6 +649,11 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `git` | `git.switch` `{threadId or projectId, branch, base?}` | checks the branch out; with `base`, a new one made off that |
 | `git` | `git.create_worktree` `{threadId or projectId, branch, base?}` | `{path}`: a worktree for that branch, or for a new one made off `base` |
 | `git` | `git.delete_worktree` `{threadId or projectId, path, isForced?}`, `git.delete_branch` `{threadId or projectId, branch, isForced?}` | deletes it; without `isForced`, `failed` with git's words when something would be lost |
+| `preferences` | `preferences.get` | the computer's own: `{sideThreads, projectThreads, taskThreads, autoResumeOnLimit, ideCommand, watcherExclude, onboardingDone}`, where the first three are `{agent, model, effort, mode, permission}` |
+| `preferences` | `preferences.set` with any of those, also only some of a thread's | all of them, as they are then |
+| `drafts` | `drafts.get` `{threadId or projectId or neither}` | `{draft?}`: `{text, attachments?, updatedAt}` |
+| `drafts` | `drafts.set` `{threadId or projectId or neither, text, attachments?, updatedAt}` | `{draft}`: the one that's there then, which is another if that was written later |
+| `drafts` | topic `drafts:thread:<id>`, `drafts:project:<id>` or `drafts:no_project` | `changed` with its `updatedAt`: someone wrote in it |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -928,6 +948,42 @@ the one that's set for it, and finishing one whose worktree still holds work:
 - A thread without a project has none of this: its folder is the user's home.
 - `Git.tsx` is the screen's container, and `useGit.ts` reads both lists.
 
+**The computer's preferences** are `preferences.…` (`packages/core/src/remote/preferences.ts`, and
+`crates/core/src/remote/preferences.rs` on the computer). `preferences.get` needs `read`,
+`preferences.set` `read_write`:
+
+```json
+{"type": "request", "id": "24", "method": "preferences.set", "params": {"taskThreads": {"agent": "claude", "effort": "high"}}}
+{"type": "response", "id": "24", "result": {
+  "sideThreads": {"agent": "", "model": "", "effort": "", "mode": "", "permission": "ask_first"},
+  "projectThreads": {"agent": "", "model": "", "effort": "", "mode": "", "permission": "ask_first"},
+  "taskThreads": {"agent": "claude", "model": "", "effort": "high", "mode": "", "permission": "ask_first"},
+  "autoResumeOnLimit": true, "ideCommand": "code", "watcherExclude": ["**/.git"], "onboardingDone": true
+}}
+```
+
+- What's left out stays as it is. An empty text isn't set.
+- `watcherExclude` with a pattern that isn't one is `failed`, and nothing changes.
+- What a device keeps for itself isn't in there: the phone's own is in `devicePreferences.ts`, under one
+  key of the page's storage.
+
+**Drafts** are `drafts.…` (`packages/core/src/remote/drafts.ts`, and `crates/core/src/remote/drafts.rs` on the
+computer). All of them need `read_write`, the topics too, as a message box does:
+
+```json
+{"type": "subscribe", "topic": "drafts:thread:t1"}
+{"type": "request", "id": "25", "method": "drafts.set", "params": {"threadId": "t1", "text": "Also check", "updatedAt": 1790000000000}}
+{"type": "response", "id": "25", "result": {"draft": {"text": "Also check", "updatedAt": 1790000000000}}}
+{"type": "event", "topic": "drafts:thread:t1", "payload": {"type": "changed", "updatedAt": 1790000000000}}
+```
+
+- `updatedAt` is epoch milliseconds, and the later one wins. The computer takes one from the
+  future as now.
+- `attachments` are the ids of files that were sent up; those that are gone are left out.
+- A thread or project that isn't there is `not_found`, and the phone drops the draft.
+- `drafts.ts` has the phone's copies, one store per computer (`threadHosts.ts`), which gives the
+  computer what it's missing with each connection.
+
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
 computer that doesn't say, or with a level the app doesn't know, it's
@@ -979,6 +1035,8 @@ version, and the optional parts they know (`features`):
 | `review` | the `review.…` requests and the topic `review:<thread id>` |
 | `files` | the `files.…` requests |
 | `git` | the `git.…` requests |
+| `preferences` | the `preferences.…` requests |
+| `drafts` | the `drafts.…` requests and the topics `drafts:…` |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -1021,5 +1079,6 @@ address moves it instead of listing it twice.
   needs them.
 - **A thread's** and a board's Actions and terminals under **Tools**.
 - **Adding a project.**
+- **The computer's preferences** in the phone's settings.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

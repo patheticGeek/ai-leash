@@ -403,5 +403,47 @@
       ],
       "branch": "main"
     }
+  },
+  {
+    "type": "event",
+    "topic": "drafts:thread:t1",
+    "payload": {
+      "type": "dictated",
+      "by": "Sam"
+    }
+  },
+  {
+    "type": "response",
+    "id": "p1",
+    "result": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "by_mood"
+      },
+      "projectThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "taskThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "autoResumeOnLimit": true,
+      "ideCommand": "code",
+      "watcherExclude": [
+        ".git/objects/**"
+      ],
+      "onboardingDone": true,
+      "theme": "dark"
+    }
   }
 ]

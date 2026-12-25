@@ -1,5 +1,5 @@
 //! Which addresses the Browser tab may load. The user keeps the list
-//! (`Preferences::browser_allowed_sites`); everything not on it is refused,
+//! (`DevicePreferences::browser_allowed_sites`); everything not on it is refused,
 //! except this computer's own servers. Pure: the desktop shell asks before
 //! every navigation, redirect and frame, and does the refusing.
 //!
@@ -28,7 +28,7 @@ pub enum Verdict {
 /// The rules for one tab at one moment.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Rules<'a> {
-    /// `Preferences::browser_allowed_sites`, normalised.
+    /// `DevicePreferences::browser_allowed_sites`, normalised.
     pub sites: &'a [String],
     /// Hosts allowed once, for this tab.
     pub once: &'a [String],

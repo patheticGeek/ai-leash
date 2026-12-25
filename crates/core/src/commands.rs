@@ -525,11 +525,11 @@ enum WatchedChange {
 }
 
 /// The patterns of Settings > Files' "Excluded from watching"
-/// (`Preferences::watcher_exclude`) as one matcher, VS Code's
+/// (`HostPreferences::watcher_exclude`) as one matcher, VS Code's
 /// `files.watcherExclude` semantics: a glob matched against the path
 /// relative to the watched folder, or against the absolute path; `*` stays
 /// within one folder, `**` spans any. A pattern that isn't a valid glob is
-/// skipped (`set_preferences` refuses to save one).
+/// skipped (`set_host_preferences` refuses to save one).
 pub fn exclude_matcher(patterns: &[String]) -> globset::GlobSet {
     let mut builder = globset::GlobSetBuilder::new();
     for pattern in patterns {
@@ -963,7 +963,7 @@ mod tests {
         assert_eq!(super::get_thread_root(&state, "new").unwrap().cwd, open);
         std::fs::remove_dir_all(base).unwrap();
     }
-    use crate::preferences::Preferences;
+    use crate::preferences::HostPreferences;
     use std::path::PathBuf;
 
     #[test]
@@ -1016,7 +1016,7 @@ mod tests {
             .join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
-        let filter = WatchFilter::new(&root, &Preferences::default().watcher_exclude);
+        let filter = WatchFilter::new(&root, &HostPreferences::default().watcher_exclude);
         let at = |p: &str| filter.classify(root.join(p));
         let listing = |p: &str| {
             let dir = if p.is_empty() {

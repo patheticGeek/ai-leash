@@ -3,9 +3,11 @@
 
 use ai_leash_protocol::board::*;
 use ai_leash_protocol::compose::*;
+use ai_leash_protocol::drafts::*;
 use ai_leash_protocol::files::*;
 use ai_leash_protocol::git::*;
 use ai_leash_protocol::new_thread::*;
+use ai_leash_protocol::preferences::*;
 use ai_leash_protocol::remote::*;
 use ai_leash_protocol::review::*;
 use ai_leash_protocol::rpc::*;
@@ -130,6 +132,8 @@ fn reads_older_builds() {
             "review",
             "files",
             "git",
+            "preferences",
+            "drafts",
         ] {
             assert!(!agreed.has(feature), "{feature}");
         }
@@ -196,6 +200,11 @@ fn reads_newer_builds() {
         payload: applause, ..
     }, HostMessage::Response {
         result: Some(files),
+        ..
+    }, HostMessage::Event {
+        payload: dictated, ..
+    }, HostMessage::Response {
+        result: Some(preferences),
         ..
     }] = &messages[..]
     else {
@@ -275,6 +284,10 @@ fn reads_newer_builds() {
     assert_eq!(event, ReviewTopicEvent::Unknown);
     let changes: FilesChangesResult = serde_json::from_value(files.clone()).unwrap();
     assert_eq!(changes.files[0].change, Some(FileChange::Unknown));
+    let event: DraftsTopicEvent = serde_json::from_value(dictated.clone()).unwrap();
+    assert_eq!(event, DraftsTopicEvent::Unknown);
+    let now: PreferencesResult = serde_json::from_value(preferences.clone()).unwrap();
+    assert_eq!(now.side_threads.permission, PermissionLevel::Unknown);
 }
 
 /// Clearing a field isn't leaving it alone.
@@ -682,6 +695,26 @@ fn requests_and_topics_have_the_shapes_they_say() {
             same::<GitDeleteBranchParams>,
             same::<GitDone>,
         ),
+        (
+            method::PREFERENCES_GET,
+            same::<Value>,
+            same::<PreferencesResult>,
+        ),
+        (
+            method::PREFERENCES_SET,
+            same::<PreferencesSetParams>,
+            same::<PreferencesResult>,
+        ),
+        (
+            method::DRAFTS_GET,
+            same::<DraftsGetParams>,
+            same::<DraftsGetResult>,
+        ),
+        (
+            method::DRAFTS_SET,
+            same::<DraftsSetParams>,
+            same::<DraftsSetResult>,
+        ),
     ];
     // By the request's id, how its result reads.
     let mut asked = HashMap::new();
@@ -710,7 +743,16 @@ fn requests_and_topics_have_the_shapes_they_say() {
     let board = Topic::Board("p1".into());
     let of_t1 = [Topic::Thread, Topic::Compose, Topic::Review].map(|of| of(t1()));
     let [thread, compose, review] = of_t1;
-    assert_eq!(topics, [thread, compose, board, review]);
+    let drafts = [
+        DraftPlace::Thread(t1()),
+        DraftPlace::Project("p1".into()),
+        DraftPlace::NoProject,
+    ];
+    let [of_thread, of_project, of_none] = drafts.map(Topic::Drafts);
+    let all = [
+        thread, compose, board, review, of_thread, of_project, of_none,
+    ];
+    assert_eq!(topics, all);
     for message in read::<HostMessage>(HOST) {
         match &message {
             HostMessage::Response { id, result, error } => {
@@ -724,6 +766,7 @@ fn requests_and_topics_have_the_shapes_they_say() {
                 Topic::Compose(_) => same::<ComposeTopicEvent>(payload),
                 Topic::Board(_) => same::<BoardTopicEvent>(payload),
                 Topic::Review(_) => same::<ReviewTopicEvent>(payload),
+                Topic::Drafts(_) => same::<DraftsTopicEvent>(payload),
             },
             _ => continue,
         }
@@ -740,6 +783,10 @@ fn requests_and_topics_have_the_shapes_they_say() {
         "compose:",
         "board:",
         "review:",
+        "drafts:",
+        "drafts:thread:",
+        "drafts:t1",
+        "drafts:task:k1",
     ] {
         assert_eq!(Topic::parse(topic), None, "{topic}");
     }

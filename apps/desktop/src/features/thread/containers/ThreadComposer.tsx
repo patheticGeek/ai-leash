@@ -36,9 +36,9 @@ import { useComposerFocusRequest } from "../hooks/useComposerFocusRequest";
 import { useMentionPicker } from "../hooks/useMentionPicker";
 import { useMessageQueue } from "../hooks/useMessageQueue";
 import type { ThreadControls } from "../hooks/useThread";
+import { useThreadDraft } from "../hooks/useThreadDraft";
 import { useThreadDropTarget } from "../hooks/useThreadDropTarget";
 import { useThreadElicitation } from "../hooks/useThreadElicitation";
-import { useThreadInput } from "../hooks/useThreadInput";
 import { useThreadPermissions } from "../hooks/useThreadPermissions";
 import { useThreadStreamField } from "../hooks/useThreadStream";
 import CheckoutBar, { type CheckoutBarProps } from "./CheckoutBar";
@@ -132,8 +132,14 @@ export default function ThreadComposer({
   const transcriptWidth = usePreference("transcriptWidth");
   const composerMaxRows = usePreference("composerMaxRows");
   const dockRef = useRef<HTMLDivElement>(null);
-  const { input, setInput, setInputValue, textareaRef } =
-    useThreadInput(threadId);
+  const {
+    input,
+    setInput,
+    setInputValue,
+    textareaRef,
+    attachments,
+    setAttachments,
+  } = useThreadDraft(threadId);
   // Quoted transcript text: in at the caret as a Markdown quote, then the
   // caret after it, ready for the reply.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new quote object
@@ -161,6 +167,8 @@ export default function ThreadComposer({
   // Files attached in the box — pasted, dropped anywhere on the dock, or
   // picked with the attach button.
   const attach = useAttachments(
+    attachments,
+    setAttachments,
     dockRef,
     onError,
     session.imagesUnsupportedReason,
@@ -262,8 +270,7 @@ export default function ThreadComposer({
     // Still copying one in: send once it's there.
     if (attach.pending.length > 0) return;
     setInputValue("");
-    const attachments = attach.take();
-    await onSubmit(text, attachments);
+    await onSubmit(text, attach.take());
   }
 
   // Appends the current input to the back of the queue, delivered in order
@@ -281,11 +288,11 @@ export default function ThreadComposer({
     if ((!text && attach.attachments.length === 0) || attach.pending.length > 0)
       return;
     setInputValue("");
-    const attachments = attach.take();
+    const taken = attach.take();
     // The turn may have ended meanwhile, and the queue only flushes when it
     // does.
-    if (sendingRef.current && threadId) queue.enqueue(text, attachments);
-    else await onSubmit(text, attachments);
+    if (sendingRef.current && threadId) queue.enqueue(text, taken);
+    else await onSubmit(text, taken);
   }
 
   // "Send review": every draft comment, re-anchored in its file's current
@@ -336,11 +343,11 @@ export default function ThreadComposer({
     );
     setHelpOpen(false);
     setInputValue("");
-    const attachments = attach.take();
+    const taken = attach.take();
     // The files it attaches show as chips on the sent message, like picked
     // `@` mentions.
     for (const path of reviewMentions(anchored)) rememberMention(path);
-    await onSubmit(formatReview(anchored, note), attachments);
+    await onSubmit(formatReview(anchored, note), taken);
     // Only the ones sent: more may have been left while it went out.
     removeReviewComments(...comments.map((c) => c.id));
   }

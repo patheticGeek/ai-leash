@@ -1,10 +1,10 @@
 import type { TaskAgentSettings } from "@ai-leash/core/types";
 import type { NewTaskDraft } from "@ai-leash/ui/mobile";
 import { useMemo, useSyncExternalStore } from "react";
-import { draftKey, storeDraft, subscribeDrafts } from "./drafts";
+import { parseStored, store, storedKey, subscribeStored } from "./stored";
 
-// What's written of each project's next task, kept as a message's draft is
-// (`drafts.ts`): until it's on the board.
+// What's written of each project's next task, kept on the phone until it's on
+// the board.
 
 export interface StoredTask extends NewTaskDraft {
   agent: TaskAgentSettings;
@@ -21,17 +21,10 @@ const EMPTY: StoredTask = {
   agent: {},
 };
 
-// No thread has this for its id.
 const keyOf = (computerId: string, projectId: string) =>
-  draftKey(computerId, `new task ${projectId}`);
+  storedKey(computerId, `new task ${projectId}`);
 
-function parse(stored: string | null): StoredTask {
-  try {
-    return { ...EMPTY, ...JSON.parse(stored ?? "{}") };
-  } catch {
-    return EMPTY;
-  }
-}
+const parse = (stored: string | null) => parseStored(stored, EMPTY);
 
 /** The user is about to write one for that column. What they left unfinished is
  * still there. */
@@ -43,7 +36,7 @@ export function prepareNewTask(
   const key = keyOf(computerId, projectId);
   const was = parse(localStorage.getItem(key));
   const isBegun = was.title.trim() !== "" || was.description.trim() !== "";
-  storeDraft(key, { ...(isBegun ? was : EMPTY), ...at });
+  store(key, { ...(isBegun ? was : EMPTY), ...at });
 }
 
 export const changeNewTask = (
@@ -52,15 +45,15 @@ export const changeNewTask = (
   changes: Partial<StoredTask>,
 ) => {
   const key = keyOf(computerId, projectId);
-  storeDraft(key, { ...parse(localStorage.getItem(key)), ...changes });
+  store(key, { ...parse(localStorage.getItem(key)), ...changes });
 };
 
 /** It's on the board. */
 export const forgetNewTask = (computerId: string, projectId: string) =>
-  storeDraft(keyOf(computerId, projectId), null);
+  store(keyOf(computerId, projectId), null);
 
 export function useNewTaskDraft(computerId: string, projectId: string) {
-  const stored = useSyncExternalStore(subscribeDrafts, () =>
+  const stored = useSyncExternalStore(subscribeStored, () =>
     localStorage.getItem(keyOf(computerId, projectId)),
   );
   return useMemo(() => parse(stored), [stored]);

@@ -2,27 +2,12 @@
 // string is only ever spelled out once. Pair with `localStorageJson.ts`'s
 // read/write wrapper for anything storing JSON rather than a raw string.
 // Some key strings still carry the names from before the rename to
-// threads (`conversationBackend`, `leftBarWidth`, `sidebarGroups`,
-// `lastActiveConversation`, `chatDraft:`) so values already stored keep
-// working; only the constants were renamed.
+// threads (`leftBarWidth`, `sidebarGroups`, `lastActiveConversation`) so values
+// already stored keep working; only the constants were renamed.
 export const LS_KEYS = {
-  // Legacy backend settings, moved to Rust's `backends.json` — only read
-  // once, by `bootBackends` (`data/backends.ts`), never written.
-  defaultBackend: "ai-leash:defaultBackend",
-  agentBackend: "ai-leash:agentBackend",
-  providerConfig: "ai-leash:providerConfig",
-  lastModel: "ai-leash:lastModel",
-  // Legacy, pre-DB-column keys (per-thread backend/model and
-  // Ask/Bypass choice moved into `threads` — see
-  // `selectionSlice.hydrateThreadBackendFromRows`/
-  // `permissionSlice.hydratePermissionModeFromRows`) — only ever read once,
-  // for migration, never written.
-  backendByThread: "ai-leash:conversationBackend",
-  permissionMode: "ai-leash:permissionMode",
-  recentProjects: "ai-leash:recentProjects",
-  // Legacy, pre-multi-project nav panel key — only ever read once, for
-  // migration into `recentProjects` (see `projectSlice.ts`), never written.
-  lastProjectRoot: "ai-leash:lastProjectRoot",
+  // Legacy: the projects the user added, which the database has now. Read once,
+  // by `loadProjects` (`store/projectSlice.ts`), which hands them over.
+  oldRecentProjects: "ai-leash:recentProjects",
   navPanelWidth: "ai-leash:leftBarWidth",
   // The Diff tab's last-picked source (`features/diff/DiffTab.tsx`).
   diffSource: "ai-leash:diffSource",
@@ -46,11 +31,13 @@ export const LS_KEYS = {
   // The thread that was active when the app last switched views —
   // see `threadSlice.initializeStartupThread`.
   lastActiveThread: "ai-leash:lastActiveConversation",
-  // Per-thread draft text — not a standalone key, see `threadDraftKey` in
-  // `threadDraft.ts` for how a thread id is appended to this.
-  threadDraftPrefix: "ai-leash:chatDraft:",
-  // The text in the unsent new-thread composer, which has no thread id yet.
-  newThreadDraft: "ai-leash:newThreadDraft",
+  // This window's copy of each draft, with whose it is behind it
+  // (`draftKeyOf` in `@ai-leash/client/drafts`) — see `data/drafts.ts`.
+  draftPrefix: "ai-leash:draft:",
+  // Legacy: a thread's draft text by its id, and the next new thread's. Read
+  // once, by `data/drafts.ts`.
+  oldThreadDraftPrefix: "ai-leash:chatDraft:",
+  oldNewThreadDraft: "ai-leash:newThreadDraft",
   // Legacy review comments, by thread id: the backend keeps them now. Read once
   // by `importReviewComments` (`data/reviewComments.ts`).
   reviewComments: "ai-leash:reviewComments",

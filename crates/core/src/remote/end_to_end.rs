@@ -2673,6 +2673,118 @@ async fn a_phone_switches_branches_and_manages_worktrees() {
     stop(state);
 }
 
+/// The window hears of what a phone changes, and it's there after a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_changes_the_computers_preferences() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, _folder) = writing_phone(&t, &model).await;
+    let get = phone.request("preferences.get", json!({}));
+    let mut expected = get.await.unwrap();
+    assert_eq!(expected["taskThreads"]["permission"], "ask_first");
+    assert_eq!(expected["autoResumeOnLimit"], true);
+
+    let patch = json!({
+        "taskThreads": { "agent": "local", "model": "large", "permission": "auto_review" },
+        "autoResumeOnLimit": false,
+    });
+    let set = phone.request("preferences.set", patch).await.unwrap();
+    expected["taskThreads"] = json!({
+        "agent": "local", "model": "large", "effort": "", "mode": "",
+        "permission": "auto_review",
+    });
+    expected["autoResumeOnLimit"] = json!(false);
+    assert_eq!(set, expected);
+    let told = t.events.take().into_iter();
+    let mut told = told.filter(|(name, _)| name == "preferences://changed");
+    assert_eq!(told.next().unwrap().1["taskThreadDefaultModel"], "large");
+    let (saved, _) = crate::preferences::load_from_disk(&t.ctx.paths);
+    assert_eq!(saved.default_model("task"), "large");
+    assert_eq!(saved.default_permission("task"), "auto-review");
+    // The next thread starts with them.
+    let options = phone.request("new_thread.options", json!({})).await;
+    assert_eq!(options.unwrap()["permission"], "auto_review");
+
+    let clear = json!({ "taskThreads": { "model": "" } });
+    let cleared = phone.request("preferences.set", clear).await.unwrap();
+    assert_eq!(cleared["taskThreads"]["model"], "");
+    assert_eq!(cleared["taskThreads"]["agent"], "local");
+
+    let bad = json!({ "ideCommand": "zed", "watcherExclude": ["a["] });
+    let bad = phone.request("preferences.set", bad).await.unwrap_err();
+    assert_eq!(bad["code"], "failed");
+    let odd = json!({ "taskThreads": { "permission": "by_mood" } });
+    let odd = phone.request("preferences.set", odd).await.unwrap_err();
+    assert_eq!(odd["code"], "invalid_params");
+    let now = phone.request("preferences.get", json!({})).await.unwrap();
+    assert_eq!(now, cleared);
+    stop(&t.ctx.state);
+}
+
+/// What the window writes is there on the phone, and the other way around.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_and_the_window_write_the_same_drafts() {
+    use crate::drafts::{get_draft, set_draft, DraftOf};
+    let t = test_context();
+    let state = &t.ctx.state;
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let root = folder.path().to_string_lossy().into_owned();
+    let project = db::ensure_project(&state.db, &root);
+    set_nav_projects(
+        state,
+        vec![NavProject {
+            path: root,
+            name: "studio".into(),
+        }],
+    );
+    let none = phone.request("drafts.get", on_t1(json!({}))).await.unwrap();
+    assert_eq!(none, json!({}));
+
+    let topic = "drafts:thread:t1";
+    let follow = json!({ "type": "subscribe", "topic": topic });
+    phone.phone.say(follow).await;
+    // Once this is answered, it follows.
+    phone.request("preferences.get", json!({})).await.unwrap();
+    let of = DraftOf::Thread(T1.into());
+    let set = set_draft(&t.ctx, of.clone(), "Also check".into(), vec![], 1000);
+    set.await.unwrap();
+    assert_eq!(phone.follows(topic, "changed").await["updatedAt"], 1000);
+    let there = phone.request("drafts.get", on_t1(json!({}))).await.unwrap();
+    let draft = json!({ "text": "Also check", "updatedAt": 1000 });
+    assert_eq!(there["draft"], draft);
+
+    // One it wrote before it saw that comes too late.
+    let write = |text: &str, at: i64| on_t1(json!({ "text": text, "updatedAt": at }));
+    let late = phone.request("drafts.set", write("Als", 999)).await;
+    assert_eq!(late.unwrap()["draft"], draft);
+    let next = write("Also check the logs", 1001);
+    phone.request("drafts.set", next).await.unwrap();
+    assert_eq!(phone.follows(topic, "changed").await["updatedAt"], 1001);
+    let now = get_draft(&t.ctx, of).await.unwrap().unwrap();
+    assert_eq!(now.text, "Also check the logs");
+
+    // Each project has one for its next thread, and so has no project.
+    let here = json!({ "projectId": project, "text": "A new page", "updatedAt": 5 });
+    phone.request("drafts.set", here).await.unwrap();
+    let nowhere = json!({ "text": "What's on port 5173?", "updatedAt": 6 });
+    phone.request("drafts.set", nowhere).await.unwrap();
+    for (of, text) in [
+        (Some(project), "A new page"),
+        (None, "What's on port 5173?"),
+    ] {
+        let draft = get_draft(&t.ctx, DraftOf::NewThread(of)).await.unwrap();
+        assert_eq!(draft.unwrap().text, text);
+    }
+    let gone = json!({ "threadId": "t9", "text": "Hi", "updatedAt": 5 });
+    let gone = phone.request("drafts.set", gone).await.unwrap_err();
+    assert_eq!(gone["message"], "That thread is gone.");
+    let elsewhere = json!({ "projectId": "p9" });
+    let elsewhere = phone.request("drafts.get", elsewhere).await.unwrap_err();
+    assert_eq!(elsewhere["code"], "not_found");
+    stop(state);
+}
+
 /// All of it takes Read & write, whatever it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_that_may_only_read_cannot_write() {
@@ -2701,6 +2813,8 @@ async fn a_phone_that_may_only_read_cannot_write() {
         "board.",
         "review.",
         "git.",
+        "preferences.",
+        "drafts.",
     ];
     let mut refused = groups.map(|group| (group, 0));
     for request in requests {
@@ -2711,7 +2825,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
             assert_eq!(quota, json!({ "agents": [] }));
             continue;
         }
-        // A board, its tasks, what changed and the branches too. The fixtures' projects and
+        // A board, its tasks, what changed, the branches and the preferences too. The fixtures' projects and
         // files aren't on this computer.
         let reads = [
             "board.get",
@@ -2723,6 +2837,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
             "review.comments",
             "git.branches",
             "git.worktrees",
+            "preferences.get",
         ];
         if reads.contains(&method) || method.starts_with("files.") {
             if let Err(error) = phone.request(method, request["params"].clone()).await {
@@ -2741,6 +2856,9 @@ async fn a_phone_that_may_only_read_cannot_write() {
     assert!(refused[4].1 >= 10);
     assert_eq!(refused[5].1, 6);
     assert_eq!(refused[6].1, 8);
+    assert_eq!((refused[7].1, refused[8].1), (2, 6));
+    let unchanged = crate::preferences::get_host_preferences(&t.ctx);
+    assert_eq!(unchanged, Default::default());
     assert_eq!(db::list_all_threads(&t.ctx.state.db).len(), 1);
 
     // What someone else does to the board is told all the same.

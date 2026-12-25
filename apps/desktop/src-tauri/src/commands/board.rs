@@ -118,9 +118,9 @@ pub async fn set_parallel_main_checkout_tasks(
 }
 
 #[tauri::command]
-pub async fn delete_project_board(
+pub async fn remove_project(
     ctx: State<'_, AppContext>,
     project_root: String,
 ) -> Result<(), String> {
-    board::delete_project_board(&ctx, project_root).await
+    board::remove_project(&ctx, project_root).await
 }

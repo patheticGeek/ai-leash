@@ -6,7 +6,6 @@ import type {
 import { isUsable } from "@ai-leash/core/workspace";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { LS_KEYS } from "../lib/localStorageKeys";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
@@ -169,122 +168,10 @@ export function useBackendsListener() {
   useTauriEvent<BackendRegistry>("backends://changed", applyRegistry);
 }
 
-// Loads the registry before the first render. On the first launch of a build
-// with the registry, it imports what the frontend used to keep in
-// localStorage, then drops those keys.
+/** Loads the registry before the first render. */
 export async function bootBackends(): Promise<void> {
-  const snapshot = await api.getBackends();
-  const legacy = snapshot.persisted ? null : readLegacyRegistry();
-  if (legacy) {
-    applyRegistry(await api.importBackends(legacy));
-    for (const key of LEGACY_KEYS) localStorage.removeItem(key);
-  } else {
-    const { persisted: _, ...registry } = snapshot;
-    applyRegistry(registry);
-  }
+  applyRegistry(await api.getBackends());
 }
-
-const LEGACY_KEYS = [
-  LS_KEYS.providerConfig,
-  LS_KEYS.agentBackend,
-  LS_KEYS.defaultBackend,
-  LS_KEYS.lastModel,
-];
-
-function readLegacyJson(key: string): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(key) ?? "null");
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-// Every shape the old `providerSlice`/`acpSlice`/`backendSlice` accepted,
-// mapped onto registry entries. Null when there's nothing to import (a fresh
-// install), which leaves Rust's own defaults in place.
-function readLegacyRegistry(): BackendRegistry | null {
-  const provider = readLegacyJson(LS_KEYS.providerConfig);
-  const agent = readLegacyJson(LS_KEYS.agentBackend);
-  const defaultRef = readLegacyJson(LS_KEYS.defaultBackend);
-  if (!provider && !agent && !defaultRef) return null;
-  const lastModel = localStorage.getItem(LS_KEYS.lastModel) ?? "";
-  const str = (v: unknown, fallback = "") =>
-    typeof v === "string" ? v : fallback;
-  const on = (v: unknown) => v !== false;
-  const list = (v: unknown) =>
-    Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
-
-  // A singleton `{host}` predates multiple Ollama connections.
-  const ollama = Array.isArray(provider?.ollama)
-    ? list(provider?.ollama)
-    : [
-        {
-          id: DEFAULT_OLLAMA_ID,
-          label: "Ollama",
-          host:
-            str((provider?.ollama as { host?: unknown })?.host) ||
-            "localhost:11434",
-        },
-      ];
-  // `{kind: "acp", launchCommand}` predates multiple ACP agents.
-  const acp: Record<string, unknown>[] = Array.isArray(agent?.acpAgents)
-    ? list(agent?.acpAgents)
-    : [
-        ...(agent?.kind === "acp" && typeof agent.launchCommand === "string"
-          ? [
-              {
-                id: crypto.randomUUID(),
-                label: "ACP agent",
-                launchCommand: agent.launchCommand,
-              },
-            ]
-          : []),
-        ...ACP_PRESETS,
-      ];
-
-  const backends: BackendConfig[] = [
-    ...ollama.map((c) => ({
-      kind: "ollama" as const,
-      id: str(c.id),
-      label: str(c.label, "Ollama"),
-      enabled: on(c.enabled),
-      host: str(c.host),
-      model: lastModel,
-    })),
-    ...acp.map((c) => ({
-      kind: "acp" as const,
-      id: str(c.id),
-      label: str(c.label, "ACP agent"),
-      enabled: on(c.enabled),
-      launchCommand: str(c.launchCommand),
-    })),
-    ...list(provider?.openAiCompatible).map((c) => ({
-      kind: "openAiCompatible" as const,
-      id: str(c.id),
-      label: str(c.label, "OpenAI-compatible"),
-      enabled: on(c.enabled),
-      baseUrl: str(c.baseUrl),
-      apiKey: str(c.apiKey),
-      apiKeySaved: false,
-      model: str(c.model),
-    })),
-  ].filter((b) => b.id);
-
-  // The unified default, else the pre-unified trio it replaced ("ollama"
-  // was the old singleton's sentinel id). Rust reconciles a dangling one.
-  const defaultBackendId =
-    str(defaultRef?.providerId) ||
-    str(defaultRef?.acpId) ||
-    (agent?.kind === "acp" ? str(agent.activeAcpId) : "") ||
-    (provider?.activeId === "ollama"
-      ? DEFAULT_OLLAMA_ID
-      : str(provider?.activeId)) ||
-    DEFAULT_OLLAMA_ID;
-  return { backends, defaultBackendId };
-}
-
-const DEFAULT_OLLAMA_ID = "ollama-default";
 
 // The built-in agents (Rust's `backend/presets.rs`; keep them in step).
 // Each runs AI Leash's own adapter, shipped inside the app; its launch
@@ -313,15 +200,6 @@ export const BUILTIN_AGENTS = [
 export function builtinAgent(id: string) {
   return BUILTIN_AGENTS.find((b) => b.id === id);
 }
-
-// What the old frontend added by default; the built-in agents are Rust's.
-const ACP_PRESETS = [
-  {
-    id: "acp-preset-gemini",
-    label: "Gemini CLI",
-    launchCommand: "gemini --experimental-acp",
-  },
-];
 
 // ---- Per-backend live data -------------------------------------------------
 

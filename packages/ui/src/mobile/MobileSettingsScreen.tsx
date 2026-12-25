@@ -1,3 +1,9 @@
+import type { DevicePreferences } from "@ai-leash/core/types";
+import {
+  COMPOSER_MIN_ROWS,
+  DEFAULT_COMPOSER_MAX_ROWS,
+  MAX_COMPOSER_MAX_ROWS,
+} from "@ai-leash/core/workspace";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -31,9 +37,10 @@ import {
   PhoneNote,
   PhoneRows,
   PhoneSection,
+  RadioRows,
   SwitchRow,
 } from "./PhoneRows";
-import { SheetForm } from "./PhoneSheet";
+import { PhoneSheet, SheetForm } from "./PhoneSheet";
 import { SettingRow } from "./SettingRow";
 import { missingForTakeover } from "./takeoverAccess";
 
@@ -49,6 +56,24 @@ export interface MobileAccess {
   // Staying connected while the phone sleeps.
   background: boolean;
 }
+
+/** The phone's own, whichever computer it shows. */
+type PhonePreferences = Pick<
+  DevicePreferences,
+  "showNewThreadHints" | "composerMaxRows"
+>;
+
+const LINES = Array.from(
+  { length: MAX_COMPOSER_MAX_ROWS - COMPOSER_MIN_ROWS + 1 },
+  (_, i) => {
+    const lines = COMPOSER_MIN_ROWS + i;
+    const isDefault = lines === DEFAULT_COMPOSER_MAX_ROWS;
+    return {
+      value: String(lines),
+      name: `${lines} lines${isDefault ? " (default)" : ""}`,
+    };
+  },
+);
 
 type DemoEvent =
   | "permission"
@@ -82,6 +107,11 @@ export interface MobileSettingsScreenProps {
   onTakeoverPausedChange: (isPaused: boolean) => void;
   onTakeoverChange: (id: string, isOn: boolean) => void;
   onRemove: (id: string) => void;
+  preferences: PhonePreferences;
+  onPreferencesChange: (changes: Partial<PhonePreferences>) => void;
+  // The sheet to pick `composerMaxRows` in.
+  areLinesOpen: boolean;
+  onLinesOpenChange: (isOpen: boolean) => void;
   access: MobileAccess;
   // Opens the system's screen for it.
   onAllow: (key: keyof MobileAccess) => void;
@@ -111,6 +141,10 @@ export function MobileSettingsScreen({
   onTakeoverPausedChange,
   onTakeoverChange,
   onRemove,
+  preferences,
+  onPreferencesChange,
+  areLinesOpen,
+  onLinesOpenChange,
   access,
   onAllow,
   onBack,
@@ -223,6 +257,29 @@ export function MobileSettingsScreen({
           })}
         </PhoneSection>
         <PhoneDivider />
+        <PhoneSection title="Threads on this phone">
+          <SwitchRow
+            label="New-thread hints"
+            description="Show a tip when a new thread opens."
+            value={preferences.showNewThreadHints}
+            onChange={(showNewThreadHints) =>
+              onPreferencesChange({ showNewThreadHints })
+            }
+          />
+          <PhoneRows
+            label="Message box"
+            rows={[
+              {
+                id: "lines",
+                label: "Max message box height",
+                value: `${preferences.composerMaxRows} lines`,
+                hasChevron: true,
+              },
+            ]}
+            onActivate={() => onLinesOpenChange(true)}
+          />
+        </PhoneSection>
+        <PhoneDivider />
         <PhoneSection title="What Android allows">
           {accessRow(
             "notifications",
@@ -308,6 +365,25 @@ export function MobileSettingsScreen({
           onActivate={openExternal}
         />
       </VStack>
+      <PhoneSheet
+        isOpen={areLinesOpen}
+        onClose={() => onLinesOpenChange(false)}
+        title="Max message box height"
+      >
+        <PhoneNote>
+          Lines the message box grows to before it scrolls: fewer if the
+          keyboard leaves too little room.
+        </PhoneNote>
+        <RadioRows
+          label="Max message box height"
+          rows={LINES}
+          value={String(preferences.composerMaxRows)}
+          onChange={(lines) => {
+            onPreferencesChange({ composerMaxRows: Number(lines) });
+            onLinesOpenChange(false);
+          }}
+        />
+      </PhoneSheet>
       <AlertDialog
         isOpen={removing !== null}
         onOpenChange={(isOpen) => {

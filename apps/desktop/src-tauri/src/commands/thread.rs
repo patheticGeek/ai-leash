@@ -150,6 +150,11 @@ pub async fn list_projects(ctx: State<'_, AppContext>) -> Result<Vec<db::Project
 }
 
 #[tauri::command]
+pub async fn add_projects(ctx: State<'_, AppContext>, roots: Vec<String>) -> Result<(), String> {
+    history::add_projects(&ctx, roots).await
+}
+
+#[tauri::command]
 pub async fn project_icon(
     ctx: State<'_, AppContext>,
     project_root: String,

@@ -428,11 +428,20 @@ pub async fn list_mention_threads(
     blocking(move || Ok(db::list_mention_threads(ctx.db(), &thread_id))).await
 }
 
-/// Lists canonical projects for future project-management UI. The current
-/// frontend still owns its existing project picker and does not call this yet.
+/// Every project there ever was; those the user added have a place in the list.
 pub async fn list_projects(ctx: &AppContext) -> Result<Vec<db::ProjectSummary>, String> {
     let ctx = ctx.clone();
     blocking(move || Ok(db::list_projects(ctx.db()))).await
+}
+
+/// `db::add_projects`, for folders the user added.
+pub async fn add_projects(ctx: &AppContext, roots: Vec<String>) -> Result<(), String> {
+    let ctx = ctx.clone();
+    blocking(move || {
+        db::add_projects(ctx.db(), &roots);
+        Ok(())
+    })
+    .await
 }
 
 /// The project at `project_root`'s icon as a `data:` URL, or `None` when it

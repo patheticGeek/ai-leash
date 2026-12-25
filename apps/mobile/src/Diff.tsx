@@ -2,7 +2,7 @@ import { DiffScreen, type DiffSheet } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf } from "./connection";
-import { changeDraft, draftKey, useDraft } from "./drafts";
+import { changeDraft, useDraft } from "./drafts";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { useCheckoutOwner } from "./useCheckout";
@@ -64,15 +64,15 @@ export function Diff({
     diff?.threadId ?? owner.threadId,
     projectId,
   );
-  const key = draftKey(current.id, threadId ?? "");
+  const box = { drafts: host.drafts, of: { threadId: threadId ?? "" } };
   const [problem, setProblem] = useState<string | null>(null);
   const review = useReview({
     host,
     threadId: current.features === null || cannotOpen ? null : threadId,
-    draftKey: key,
+    box,
     onError: setProblem,
   });
-  const draft = useDraft(key);
+  const draft = useDraft(box);
 
   // Where their lines are changes with the files.
   const { drafts } = reviews;
@@ -128,7 +128,7 @@ export function Diff({
         review.comments.length > 0 && !cannotComment
           ? {
               note: draft.text,
-              onNoteChange: (text) => changeDraft(key, (d) => ({ ...d, text })),
+              onNoteChange: (text) => changeDraft(box, (d) => ({ ...d, text })),
               attachmentCount: draft.attachments.length,
               onSend: send,
               isSending: review.isSending,

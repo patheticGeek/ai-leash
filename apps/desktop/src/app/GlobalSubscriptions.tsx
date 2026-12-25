@@ -2,6 +2,7 @@ import { useAcpSessionOptionsListener } from "../data/acpSessionOptions";
 import { useBackendModels, useBackendsListener } from "../data/backends";
 import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
+import { usePreferencesListener } from "../data/preferences";
 import { useProjectsListener } from "../data/projects";
 import { useQueuedMessagesListener } from "../data/queuedMessages";
 import { useSubAgentsListener } from "../data/subAgents";
@@ -87,6 +88,8 @@ export default function GlobalSubscriptions() {
   useAcpSessionOptionsListener();
   // Always on — keeps the backend registry live off `backends://changed`.
   useBackendsListener();
+  // Always on — a phone may change the preferences they share.
+  usePreferencesListener();
   // Always on — keeps every checkout's Actions list live off `run://status`
   // and `action://defs-changed` (see `useActions.ts`); nothing polls it.
   useActionEvents();

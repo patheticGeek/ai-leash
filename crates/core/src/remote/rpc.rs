@@ -9,10 +9,12 @@
 
 use super::board;
 use super::compose::{self, Uploads};
+use super::drafts;
 use super::files;
 use super::git;
 use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::new_thread;
+use super::preferences;
 use super::review;
 use super::thread_actions;
 use super::transcript;
@@ -156,6 +158,13 @@ fn route(
     }
     if feature == feature::GIT {
         return git::route(ctx, &request.method, request.params);
+    }
+    if feature == feature::PREFERENCES {
+        return preferences::route(ctx, &request.method, request.params);
+    }
+    if feature == feature::DRAFTS {
+        let work = drafts::route(ctx, &request.method, request.params)?;
+        return Some((Access::ReadWrite, work));
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
@@ -543,7 +552,7 @@ fn needed_for(topic: &Topic) -> Access {
     match topic {
         // Every phone is told these changes anyway.
         Topic::Thread(_) => Access::Read,
-        Topic::Compose(_) => Access::ReadWrite,
+        Topic::Compose(_) | Topic::Drafts(_) => Access::ReadWrite,
         Topic::Board(_) | Topic::Review(_) => Access::Read,
     }
 }
@@ -555,6 +564,11 @@ fn join(last: &mut TopicPayload, next: &TopicPayload) -> bool {
         (TopicPayload::Compose(last), TopicPayload::Compose(next)) => compose::join(last, next),
         (TopicPayload::Board(last), TopicPayload::Board(next)) => last == next,
         (TopicPayload::Review(last), TopicPayload::Review(next)) => last == next,
+        // The latest says it.
+        (TopicPayload::Drafts(last), TopicPayload::Drafts(next)) => {
+            last.clone_from(next);
+            true
+        }
         _ => false,
     }
 }

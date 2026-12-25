@@ -14,6 +14,7 @@ import type {
   OnSheetChange,
 } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useDevicePreferences } from "./devicePreferences";
 import { changeDraft, useDraft } from "./drafts";
 import { isUncertain, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
@@ -22,7 +23,6 @@ import { newId } from "./newId";
 import {
   changeNewThread,
   finishNewThread,
-  newThreadKey,
   pickProject,
   useNewThreadSettings,
 } from "./newThreadSettings";
@@ -81,10 +81,11 @@ export function useNewThread({
 }) {
   const { api, newThreadPicks } = host;
   const { id: computerId } = computer;
-  const draftKey = newThreadKey(computerId);
-  const draft = useDraft(draftKey);
   const { settings, lastProjectId } = useNewThreadSettings(computerId);
   const projectId = projectFor(computer, settings.projectId, lastProjectId);
+  const box = { drafts: host.drafts, of: { projectId } };
+  const draft = useDraft(box);
+  const { composerMaxRows } = useDevicePreferences();
   const [error, setError] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -125,7 +126,7 @@ export function useNewThread({
   const attaching = useAttaching({
     link,
     compose: api.compose,
-    draftKey,
+    box,
     options,
     onError: setError,
     closeSheet: () => onSheetChange(null, true),
@@ -140,7 +141,7 @@ export function useNewThread({
     };
   }, []);
   const finish = (threadId: string) => {
-    finishNewThread(computerId, threadId);
+    finishNewThread(host.drafts, computerId, threadId);
     if (isShown.current) onStarted(threadId);
   };
   const finishRef = useRef(finish);
@@ -166,13 +167,15 @@ export function useNewThread({
   }, [arrivedId, sheet]);
 
   function setText(text: string) {
-    if (!isStarting) changeDraft(draftKey, (d) => ({ ...d, text }));
+    if (!isStarting) changeDraft(box, (d) => ({ ...d, text }));
   }
 
   function start(command: string | null) {
     // The same thread again, should it be there already.
     const threadId = sent?.what === what ? sent.threadId : newId();
-    changeNewThread(computerId, { sent: { threadId, text: draft.text, what } });
+    changeNewThread(computerId, {
+      sent: { threadId, projectId, text: draft.text, what },
+    });
     setIsStarting(true);
     api.newThread
       .start({
@@ -242,6 +245,7 @@ export function useNewThread({
   const writing: NewThreadWriting | null = isOn
     ? {
         value: draft.text,
+        maxRows: composerMaxRows,
         onChange: setText,
         onSend,
         attachments: draft.attachments,
@@ -263,7 +267,11 @@ export function useNewThread({
     writing,
     projects: computer.projects.map((p) => ({ ...p, path: paths.get(p.id) })),
     projectId,
-    onProjectChange: (id: string | null) => pickProject(computerId, id),
+    onProjectChange: (id: string | null) => {
+      pickProject(computerId, id);
+      // What's written goes along.
+      void host.drafts.move({ projectId }, { projectId: id });
+    },
     checkouts,
     checkout,
     onCheckoutChange: (next: CheckoutPick) =>

@@ -5,6 +5,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import {
+  changeDevicePreferences,
+  importOldPreferences,
+  readDevicePreferences,
+} from "./devicePreferences";
 import { createThreadHosts, type ThreadHosts } from "./host/threadHosts";
 import { createBrowserLink } from "./link/browserLink";
 import type { ComputerLink, HostLink, LinkState } from "./link/hostLink";
@@ -425,6 +430,25 @@ it("keeps a draft until it's sent, and gives back what wasn't", async () => {
   expect(box()?.value).toBe("Half a thought");
 });
 
+it("shares what's written with the computer, whichever wrote it last", async () => {
+  const { api } = hosts.of("demo");
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  const threadId = new URLSearchParams(window.location.hash.split("?")[1]).get(
+    "id",
+  ) as string;
+  const of = { threadId };
+  await type("Half a thought");
+  await wait(1000);
+  expect((await api.drafts.get(of))?.text).toBe("Half a thought");
+  // As the computer's window does.
+  const updatedAt = Date.now() + 1;
+  await act(() =>
+    api.drafts.set(of, { text: "Finished there", attachments: [], updatedAt }),
+  );
+  await eventually(() => expect(box()?.value).toBe("Finished there"));
+});
+
 it("sends files of the phone's with a message", async () => {
   await tap("Fix the flaky upload test");
   await sees("It waited 50 ms for three uploads");
@@ -521,6 +545,33 @@ it("starts a thread, and opens it live", async () => {
   await press("New thread");
   await sees("What should the agent work on?");
   expect(box()?.value).toBe("");
+});
+
+it("keeps the phone's own preferences in one place", async () => {
+  const change = (preferences: object) =>
+    act(async () => changeDevicePreferences(preferences));
+  localStorage.setItem("diff-source", "all");
+  localStorage.setItem("threads-view", JSON.stringify({ layout: "flat" }));
+  localStorage.setItem("boards-view", "{}");
+  importOldPreferences();
+  const { threadsView, showNewThreadHints } = readDevicePreferences();
+  expect(threadsView).toEqual({ layout: "flat" });
+  expect(showNewThreadHints).toBe(true);
+  expect(localStorage.getItem("threads-view")).toBeNull();
+  await change({ showNewThreadHints: false });
+
+  await press("Settings");
+  await sees("Threads on this phone");
+  await tap("Max message box height");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("8 lines");
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(text()).toContain("8 lines");
+  expect(readDevicePreferences()).toMatchObject({
+    threadsView: { layout: "flat" },
+    showNewThreadHints: false,
+    composerMaxRows: 8,
+  });
 });
 
 it("begins with the project of the thread last looked at", async () => {

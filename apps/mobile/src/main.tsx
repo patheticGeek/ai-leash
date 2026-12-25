@@ -7,6 +7,7 @@ import { getIdentifier, getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
+import { importOldPreferences } from "./devicePreferences";
 import { createThreadHosts } from "./host/threadHosts";
 import {
   createNativeLink,
@@ -32,6 +33,7 @@ const [link, role, version, appId, isDev] = isTauri()
       true,
     ];
 
+importOldPreferences();
 const hosts = createThreadHosts(link);
 
 // Android's webview opens no other page by itself.

@@ -27,7 +27,9 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   list and from a thread),
                   useUsageLimit (resuming after one, or not), useQuotas (how
                   much of their limits the agents have used),
-                  useBoardView (how each board was left, in localStorage),
+                  useBoardView (how each board was left),
+                  devicePreferences (the phone's own, under one key: how
+                  things are listed, the hints, the message box's height),
                   boardAccess (what may be done on it), useTask (an open task),
                   useTaskAgent (who is to work on one), useFinishTask,
                   useDiff (the files that changed and their lines), useReview
@@ -38,8 +40,9 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   asking again),
                   newThreadHints, useAttaching (files for either),
                   access (why the phone may not), errors,
-                  useMessageOptions (who answers), drafts (what's typed, in
-                  localStorage), pickFiles (Android's picker),
+                  useMessageOptions (who answers), drafts (what's typed,
+                  shared with the computer), stored (what the phone keeps
+                  per computer), pickFiles (Android's picker),
                   connection (what the screens say of it, sending an answer),
                   useScreen (history, for Android's back),
                   useAppUpdate (how far behind its newest release the app
@@ -53,6 +56,7 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   a thread itself), demoUsage (usage limits),
                   demoBoard (the projects' boards), demoReview (what changed),
                   demoFiles and demoMedia (the files), demoGit (branches and worktrees),
+                  demoPreferences, demoDrafts,
                   demoAgents (who can answer)
 src/host/         threadHosts (each computer's open threads, for the page),
                   remoteHost (one computer's `HostApi`, for

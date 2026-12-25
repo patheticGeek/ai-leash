@@ -20,7 +20,7 @@
 //! phone that connects later has to be told what is already waiting, and
 //! `AppState` keeps only where the answer goes.
 
-use super::{compose, transcript};
+use super::{compose, drafts, transcript};
 use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::db::{self, ProjectSummary, ThreadSummary};
@@ -30,6 +30,7 @@ use crate::state::AppState;
 use crate::thread::history::{running_under_threads, RunningUnder};
 use ai_leash_protocol::board::BoardTopicEvent;
 use ai_leash_protocol::compose::ComposeTopicEvent;
+use ai_leash_protocol::drafts::DraftsTopicEvent;
 use ai_leash_protocol::remote::{
     DoneThreads, HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread,
     ThreadState,
@@ -100,6 +101,7 @@ pub enum TopicPayload {
     Compose(ComposeTopicEvent),
     Board(BoardTopicEvent),
     Review(ReviewTopicEvent),
+    Drafts(DraftsTopicEvent),
 }
 
 pub struct Hub {
@@ -223,6 +225,21 @@ impl Hub {
         if let Some(id) = payload["threadId"].as_str() {
             let changed = || Some(TopicPayload::Review(ReviewTopicEvent::CommentsChanged));
             self.tell_on(Topic::Review(id.to_string()), changed);
+        }
+    }
+
+    /// To those who follow the draft that `event` says changed.
+    fn tell_of_draft(&self, event: &str, payload: &str) {
+        if event != "drafts://changed" {
+            return;
+        }
+        if let Some((place, updated_at)) = drafts::changed(payload) {
+            let changed = || {
+                Some(TopicPayload::Drafts(DraftsTopicEvent::Changed {
+                    updated_at,
+                }))
+            };
+            self.tell_on(Topic::Drafts(place), changed);
         }
     }
 
@@ -573,6 +590,7 @@ impl EventSink for PhoneSink {
     fn emit_json(&self, event: &str, payload: String) -> Result<(), String> {
         self.0.remote.hub.tell_of_compose(event, &payload);
         self.0.remote.hub.tell_of_review(event, &payload);
+        self.0.remote.hub.tell_of_draft(event, &payload);
         if let Some(change) = change(event, &payload) {
             let _ = self.0.remote.hub.changes.send(change);
         } else if let Some((id, kind)) = thread_event(event) {
@@ -778,13 +796,15 @@ pub fn set_nav_projects(state: &AppState, projects: Vec<NavProject>) {
 }
 
 /// What the nav panel most likely lists, until the window has said: the
-/// projects with threads (`used`), in the order they were added.
+/// projects the user added, then others with threads (`used`), each in the
+/// order they came.
 fn likely_nav_projects(known: &[ProjectSummary], used: &HashSet<&str>) -> Vec<NavProject> {
     let mut known: Vec<_> = known
         .iter()
-        .filter(|p| used.contains(p.id.as_str()))
+        .filter(|p| p.list_position.is_some() || used.contains(p.id.as_str()))
         .collect();
-    known.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+    let place = |p: &ProjectSummary| (p.list_position.is_none(), p.list_position, p.created_at);
+    known.sort_by(|a, b| (place(a), &a.id).cmp(&(place(b), &b.id)));
     known
         .into_iter()
         .map(|p| NavProject {
@@ -1371,7 +1391,7 @@ mod tests {
 
     #[test]
     fn projects_are_in_the_order_they_were_added_until_the_window_says() {
-        let project = |id: &str, created_at| ProjectSummary {
+        let project = |id: &str, created_at, list_position| ProjectSummary {
             id: id.into(),
             root_path: format!("/code/{id}"),
             name: id.into(),
@@ -1379,11 +1399,18 @@ mod tests {
             updated_at: 7,
             last_opened_at: None,
             icon_path: None,
+            list_position,
         };
-        let known = [project("b", 2), project("a", 1), project("unused", 0)];
+        let known = [
+            project("b", 2, None),
+            project("a", 1, None),
+            project("unused", 0, None),
+            project("second", 0, Some(5)),
+            project("first", 3, Some(2)),
+        ];
         let listed = likely_nav_projects(&known, &HashSet::from(["a", "b"]));
         let names: Vec<_> = listed.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["a", "b"]);
+        assert_eq!(names, ["first", "second", "a", "b"]);
     }
 
     /// The nav panel's own list: its names, never a path, and its order,

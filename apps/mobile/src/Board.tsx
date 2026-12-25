@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { boardAccess, projectNameOf } from "./boardAccess";
 import { connectAgain, connectionOf } from "./connection";
-import { draftKey, mentionInDraft } from "./drafts";
+import { mentionInDraft } from "./drafts";
 import { isUncertain, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -179,7 +179,7 @@ export function Board({
           ? (threadId) =>
               withProjectThread((id) => {
                 mentionInDraft(
-                  draftKey(current.id, id),
+                  { drafts: host.drafts, of: { threadId: id } },
                   threadMentionText(threadId),
                 );
                 openThread(id);

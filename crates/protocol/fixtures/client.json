@@ -16,7 +16,9 @@
       "board",
       "review",
       "files",
-      "git"
+      "git",
+      "preferences",
+      "drafts"
     ],
     "device": {
       "id": "d1",
@@ -1140,6 +1142,102 @@
     }
   },
   {
+    "type": "request",
+    "id": "p1",
+    "method": "preferences.get",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "p2",
+    "method": "preferences.set",
+    "params": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "projectThreads": {
+        "agent": "acp-preset-claude-code"
+      },
+      "taskThreads": {
+        "model": "opus",
+        "effort": "high",
+        "permission": "auto_review"
+      },
+      "autoResumeOnLimit": false,
+      "ideCommand": "zed",
+      "watcherExclude": [
+        "**/dist"
+      ],
+      "onboardingDone": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "p3",
+    "method": "preferences.set",
+    "params": {
+      "autoResumeOnLimit": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr1",
+    "method": "drafts.get",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr2",
+    "method": "drafts.get",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr3",
+    "method": "drafts.get",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "dr4",
+    "method": "drafts.set",
+    "params": {
+      "threadId": "t1",
+      "text": "Also check the ",
+      "attachments": [
+        "a1"
+      ],
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr5",
+    "method": "drafts.set",
+    "params": {
+      "projectId": "p1",
+      "text": "",
+      "updatedAt": 1790000000500
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr6",
+    "method": "drafts.set",
+    "params": {
+      "text": "What's on port 5173?",
+      "updatedAt": 1790000000900
+    }
+  },
+  {
     "type": "subscribe",
     "topic": "thread:t1"
   },
@@ -1158,5 +1256,17 @@
   {
     "type": "subscribe",
     "topic": "review:t1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "drafts:thread:t1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "drafts:project:p1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "drafts:no_project"
   }
 ]

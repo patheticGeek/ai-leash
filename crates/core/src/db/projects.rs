@@ -23,6 +23,9 @@ pub struct ProjectSummary {
     /// The project's icon, relative to its root (`project_icon.rs`), or
     /// `None` when it has none or hasn't been looked for yet.
     pub icon_path: Option<String>,
+    /// Its place among the projects the user added; None for one they removed,
+    /// or never added.
+    pub list_position: Option<i64>,
 }
 
 fn project_name(root_path: &str) -> String {
@@ -121,7 +124,8 @@ pub fn touch_project(db: &Db, root_path: &str) {
 pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
     let conn = db.reader();
     let Ok(mut stmt) = conn.prepare(
-        "SELECT id, root_path, name, created_at, updated_at, last_opened_at, icon_path
+        "SELECT id, root_path, name, created_at, updated_at, last_opened_at, icon_path,
+                list_position
          FROM projects ORDER BY COALESCE(last_opened_at, updated_at) DESC",
     ) else {
         return vec![];
@@ -135,10 +139,42 @@ pub fn list_projects(db: &Db) -> Vec<ProjectSummary> {
             updated_at: row.get(4)?,
             last_opened_at: row.get(5)?,
             icon_path: row.get(6)?,
+            list_position: row.get(7)?,
         })
     })
     .map(|rows| rows.filter_map(Result::ok).collect())
     .unwrap_or_default()
+}
+
+/// Lists them after those that are, in this order. One that's listed stays
+/// where it is.
+pub fn add_projects(db: &Db, root_paths: &[String]) {
+    let conn = db.0.lock().unwrap();
+    for root in root_paths {
+        let id = ensure_project_connection(&conn, root);
+        let _ = conn.execute(
+            "UPDATE projects SET list_position =
+                 (SELECT COALESCE(MAX(list_position), 0) + 1 FROM projects)
+             WHERE id = ?1 AND list_position IS NULL",
+            params![id],
+        );
+    }
+}
+
+/// The user removed it: it's no longer listed, and what was only the
+/// project's own, its board and the draft of its next thread, goes too. Its row
+/// stays.
+pub fn remove_project(db: &Db, root_path: &str) {
+    super::tasks::delete_project_board(db, root_path);
+    let conn = db.0.lock().unwrap();
+    let Some(id) = existing_project_id(&conn, root_path) else {
+        return;
+    };
+    let _ = conn.execute(
+        "UPDATE projects SET list_position = NULL WHERE id = ?1",
+        params![id],
+    );
+    super::drafts::delete_project_draft(&conn, &id);
 }
 
 /// Every project's root and the icon found for it last, as
@@ -206,5 +242,25 @@ mod tests {
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].root_path, "/workspace/app");
         assert_eq!(projects[0].name, "app");
+    }
+
+    #[test]
+    fn projects_are_listed_in_the_order_they_were_added() {
+        let db = temp_db();
+        let listed = || {
+            let mut listed = list_projects(&db);
+            listed.retain(|p| p.list_position.is_some());
+            listed.sort_by_key(|p| p.list_position);
+            listed.into_iter().map(|p| p.name).collect::<Vec<_>>()
+        };
+        ensure_project(&db, "/code/only-opened");
+        add_projects(&db, &["/code/b".into(), "/code/a".into()]);
+        add_projects(&db, &["/code/a".into(), "/code/c".into()]);
+        assert_eq!(listed(), ["b", "a", "c"]);
+        // Added again, it goes last.
+        remove_project(&db, "/code/b");
+        assert_eq!(listed(), ["a", "c"]);
+        add_projects(&db, &["/code/b".into()]);
+        assert_eq!(listed(), ["a", "c", "b"]);
     }
 }

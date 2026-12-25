@@ -670,6 +670,7 @@ fn wipe_rows_keeping_ledger(conn: &Connection, id: &str, include_row: bool, keep
         super::terminals::delete_thread_terminals(conn, id);
         super::queued_messages::delete_thread_queue(conn, id);
         super::review_comments::delete_thread_comments(conn, id);
+        super::drafts::delete_thread_draft(conn, id);
     }
     // Cleared or deleted, a thread's ledger rows stay for the period and
     // project totals (Settings > Usage), but no longer count as the thread's.

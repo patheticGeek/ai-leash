@@ -46,6 +46,7 @@ export interface NewThreadWriting
       MessageBoxProps,
       | "value"
       | "onChange"
+      | "maxRows"
       | "onSend"
       | "attachments"
       | "uploads"

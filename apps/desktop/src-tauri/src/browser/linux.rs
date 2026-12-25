@@ -419,7 +419,7 @@ fn judge(app: &AppHandle, tab_id: &str, address: &str) -> Verdict {
     });
     let own = asset_protocol::app_url(&app.config().build);
     let ctx = app.state::<AppContext>();
-    let preferences = ctx.state.preferences.lock().unwrap();
+    let preferences = ctx.state.device_preferences.lock().unwrap();
     Rules {
         sites: &preferences.browser_allowed_sites,
         once: &once,

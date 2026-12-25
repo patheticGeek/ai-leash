@@ -29,6 +29,8 @@ internal object Protocol {
       "review",
       "files",
       "git",
+      "preferences",
+      "drafts",
     )
 
   /** What only the page asked for: answers, and events on what it follows. */

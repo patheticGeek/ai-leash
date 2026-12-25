@@ -3,7 +3,6 @@ import { type CommentSheet, FileScreen } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useState } from "react";
 import { whyNot, whyTooOld } from "./access";
 import { connectAgain, connectionOf } from "./connection";
-import { draftKey } from "./drafts";
 import { FileLinks } from "./FileLinks";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -57,7 +56,7 @@ export function File({
   const { comments, onDelete } = useReview({
     host,
     threadId: canReview ? threadId : null,
-    draftKey: draftKey(current.id, threadId ?? ""),
+    box: { drafts: host.drafts, of: { threadId: threadId ?? "" } },
     onError: setProblem,
   });
   // Where their lines are changes with the file.

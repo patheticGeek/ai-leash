@@ -32,6 +32,7 @@ import {
 
 const SCREENS = [
   "settings",
+  "message-lines",
   "computers",
   "search",
   "filter",
@@ -322,7 +323,7 @@ export function useScreen(): Screen {
 function hasSheet(screen: Screen): boolean {
   if (screen === null) return false;
   if (typeof screen === "string") {
-    return screen === "computers" || screen === "search" || screen === "filter";
+    return ["computers", "search", "filter", "message-lines"].includes(screen);
   }
   if ("newThread" in screen) return screen.newThread.sheet !== null;
   if ("filesOf" in screen) return screen.isMenuOpen === true;
@@ -339,6 +340,7 @@ export function sheetDepth(): number {
 export function openScreen(
   screen:
     | "settings"
+    | "message-lines"
     | "computers"
     | "search"
     | "filter"

@@ -22,17 +22,18 @@ function baseName(path: string): string {
 // the attach button (the native file dialog), a paste, or a drop from the
 // OS onto `dropTargetRef`. Each is copied into the app's attachments folder
 // as soon as it's added (`api.stageAttachment*`), so a sent message only
-// names their ids. In memory only, like a new thread's draft: a staged
-// attachment nobody sends is swept by the backend later.
+// names their ids. `attachments` are the draft's (`useThreadDraft`), which the
+// backend keeps for as long as they're in it.
 // `imagesUnsupportedReason`: set when the thread's agent doesn't take images
 // — one staged anyway (its kind is only known once it's staged) is dropped
 // with that as the error.
 export function useAttachments(
+  attachments: Attachment[],
+  setAttachments: (change: (files: Attachment[]) => Attachment[]) => void,
   dropTargetRef: RefObject<HTMLElement | null>,
   onError: (message: string | null) => void,
   imagesUnsupportedReason: string | null = null,
 ) {
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
   // Files being copied into the attachments folder, shown as loading chips.
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   // Files from the OS are being dragged over the drop target.
@@ -165,7 +166,7 @@ export function useAttachments(
     // Hands what's attached to a message being sent, leaving the box empty.
     take(): Attachment[] {
       const taken = attachments;
-      setAttachments([]);
+      setAttachments(() => []);
       return taken;
     },
     // Puts back what `take` handed out (the send was called off).

@@ -24,6 +24,12 @@ import {
   readComposeOptions,
 } from "./compose.ts";
 import {
+  type DraftsMethods,
+  type DraftsTopic,
+  type DraftsTopicEvent,
+  readDraftsEvent,
+} from "./drafts.ts";
+import {
   type FilesMethods,
   readChanges,
   readFileText,
@@ -33,6 +39,7 @@ import {
 import { type GitMethods, readBranches, readWorktrees } from "./git.ts";
 import type { RemoteThread } from "./messages.ts";
 import { type NewThreadMethods, readStartsWith } from "./newThread.ts";
+import type { PreferencesMethods } from "./preferences.ts";
 import { readThread } from "./read.ts";
 import {
   type ReviewMethods,
@@ -63,7 +70,9 @@ export interface RemoteMethods
     BoardMethods,
     ReviewMethods,
     FilesMethods,
-    GitMethods {
+    GitMethods,
+    PreferencesMethods,
+    DraftsMethods {
   /** A thread as the list has it; `not_found` for one that's neither in it nor
    * done, nor a project's own. */
   "threads.get": {
@@ -145,12 +154,14 @@ export type RemoteMethod = keyof RemoteMethods;
 
 /** `thread:<id>`: that thread, a sub-agent's or a side thread too.
  * `compose:<id>`: what changes around its message box. `board:<project id>`:
- * that project's board. `review:<id>`: a thread's review comments. */
+ * that project's board. `review:<id>`: a thread's review comments.
+ * `drafts:…`: what's in a message box and isn't sent yet. */
 export type RemoteTopic =
   | `thread:${string}`
   | `compose:${string}`
   | `board:${string}`
-  | `review:${string}`;
+  | `review:${string}`
+  | DraftsTopic;
 
 export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
   ? ThreadTopicEvent
@@ -158,7 +169,9 @@ export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
     ? BoardTopicEvent
     : T extends `review:${string}`
       ? ReviewTopicEvent
-      : ComposeTopicEvent;
+      : T extends DraftsTopic
+        ? DraftsTopicEvent
+        : ComposeTopicEvent;
 
 const ERROR_CODES = [
   // The desktop doesn't have it, or this phone didn't list its feature.
@@ -306,6 +319,10 @@ const RESULTS: {
   "git.create_worktree": asItIs,
   "git.delete_worktree": asItIs,
   "git.delete_branch": asItIs,
+  "preferences.get": asItIs,
+  "preferences.set": asItIs,
+  "drafts.get": asItIs,
+  "drafts.set": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */
@@ -327,7 +344,8 @@ export function readTopicEvent<T extends RemoteTopic>(
     | ThreadTopicEvent
     | ComposeTopicEvent
     | BoardTopicEvent
-    | ReviewTopicEvent;
+    | ReviewTopicEvent
+    | DraftsTopicEvent;
   if (!event?.type) return null;
   if (topic.startsWith("compose:")) {
     return readComposeEvent(event as ComposeTopicEvent) as TopicEvent<T> | null;
@@ -337,6 +355,9 @@ export function readTopicEvent<T extends RemoteTopic>(
   }
   if (topic.startsWith("review:")) {
     return readReviewEvent(event as ReviewTopicEvent) as TopicEvent<T> | null;
+  }
+  if (topic.startsWith("drafts:")) {
+    return readDraftsEvent(event as DraftsTopicEvent) as TopicEvent<T> | null;
   }
   if (!topic.startsWith("thread:")) return null;
   return (

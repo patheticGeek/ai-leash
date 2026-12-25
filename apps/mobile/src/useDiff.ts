@@ -1,11 +1,12 @@
 import type { HostDiff, HostDiffFile } from "@ai-leash/core/host";
-import {
-  type DiffSourceKind,
-  isDiffSourceKind,
-} from "@ai-leash/core/workspace";
+import type { DiffSourceKind } from "@ai-leash/core/workspace";
 import type { DiffTool, OpenedFile } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { whyTooOld } from "./access";
+import {
+  changeDevicePreferences,
+  useDevicePreferences,
+} from "./devicePreferences";
 import { messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink } from "./link/hostLink";
@@ -13,22 +14,12 @@ import { useAnswer } from "./useAnswer";
 import { useCheckout } from "./useCheckout";
 import { type CheckoutOf, replaceScreen } from "./useScreen";
 
-const SOURCE_KEY = "diff-source";
-
 /** What a checkout is compared with: as last picked, for all of them. */
-function storedSource(): DiffSourceKind {
-  const stored = localStorage.getItem(SOURCE_KEY);
-  return isDiffSourceKind(stored) ? stored : "uncommitted";
-}
-
 export function useDiffSource() {
-  const [source, setSource] = useState(storedSource);
+  const { diffSource } = useDevicePreferences();
   return [
-    source,
-    (next: DiffSourceKind) => {
-      localStorage.setItem(SOURCE_KEY, next);
-      setSource(next);
-    },
+    diffSource,
+    (next: DiffSourceKind) => changeDevicePreferences({ diffSource: next }),
   ] as const;
 }
 
@@ -84,9 +75,10 @@ export function useDiffTool(
   of: CheckoutOf,
   isOn: boolean,
 ): DiffTool {
+  const [source] = useDiffSource();
   const { diff } = useDiff(host, current, {
     of,
-    source: storedSource(),
+    source,
     version: "",
     isOn,
   });

@@ -1,6 +1,7 @@
 import { isBinaryFileError, mediaTypeFor } from "@ai-leash/core/workspace";
 import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
+import { host } from "../lib/hostApi";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { baseName, isSameOrUnder, rebasePath } from "../lib/rebasePath";
 import { api } from "../lib/tauriApi";
@@ -58,27 +59,13 @@ export interface RecentProject {
   name: string;
 }
 
-function loadRecentProjects(): RecentProject[] {
-  const parsed = localStorageJson.read<unknown>(LS_KEYS.recentProjects, []);
-  if (Array.isArray(parsed) && parsed.length > 0) {
-    return parsed.map((p) => ({ path: p.path, name: p.name }));
+// Up to 0.2 each window kept the list itself: over to the database, once.
+async function importOldProjects() {
+  const old = localStorageJson.read<unknown>(LS_KEYS.oldRecentProjects, []);
+  if (Array.isArray(old) && old.length > 0) {
+    await api.addProjects(old.map((p: RecentProject) => p.path));
   }
-  // One-time migration from the old single-project key (pre-multi-project nav panel).
-  const legacy = localStorage.getItem(LS_KEYS.lastProjectRoot);
-  if (!legacy) return [];
-  const migrated = [
-    {
-      path: legacy,
-      name: legacy.split("/").filter(Boolean).pop() ?? legacy,
-    },
-  ];
-  localStorageJson.write(LS_KEYS.recentProjects, migrated);
-  localStorage.removeItem(LS_KEYS.lastProjectRoot);
-  return migrated;
-}
-
-function saveRecentProjects(projects: RecentProject[]) {
-  localStorageJson.write(LS_KEYS.recentProjects, projects);
+  localStorage.removeItem(LS_KEYS.oldRecentProjects);
 }
 
 export interface ProjectSlice {
@@ -92,7 +79,12 @@ export interface ProjectSlice {
   projectId: string | null;
   openFiles: OpenFile[];
   activePath: string | null;
+  // The projects the user added, in that order, as the database has them.
   recentProjects: RecentProject[];
+  // Loads them. Awaited before the first render (`main.tsx`).
+  loadProjects: () => Promise<void>;
+  // Puts a folder last among them, unless it's there.
+  listProject: (dir: string) => void;
   // Onboards a brand new project folder (the "Add project" flow:
   // `pickAndAddProject`, from the nav panel, the new-thread project picker and
   // `NoProjectState`'s CTA) and starts a
@@ -160,16 +152,33 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   projectId: null,
   openFiles: [],
   activePath: null,
-  recentProjects: loadRecentProjects(),
+  recentProjects: [],
+
+  loadProjects: async () => {
+    // One that can't be handed over is tried again next time.
+    await importOldProjects().catch(console.error);
+    const listed = (await host.threads.listProjects())
+      .filter((p) => p.listPosition !== null)
+      .sort((a, b) => Number(a.listPosition) - Number(b.listPosition));
+    set({
+      recentProjects: listed.map(({ rootPath, name }) => ({
+        path: rootPath,
+        name,
+      })),
+    });
+  },
+
+  listProject: (dir) => {
+    if (get().recentProjects.some((p) => p.path === dir)) return;
+    const name = dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
+    set((s) => ({
+      recentProjects: [...s.recentProjects, { path: dir, name }],
+    }));
+    void api.addProjects([dir]);
+  },
 
   addProject: async (dir) => {
-    set((s) => {
-      if (s.recentProjects.some((p) => p.path === dir)) return s;
-      const name = dir.split("/").filter(Boolean).pop() ?? dir;
-      const recentProjects = [...s.recentProjects, { path: dir, name }];
-      saveRecentProjects(recentProjects);
-      return { recentProjects };
-    });
+    get().listProject(dir);
     await get().startNewThread(dir);
   },
 
@@ -179,14 +188,13 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     // list needs no further filtering here — only this slice's own state.
     const toDelete = getThreads().filter((c) => c.projectRoot === root);
     await Promise.all(toDelete.map((c) => get().deleteThread(c.id)));
-    await api.deleteProjectBoard(root);
+    await api.removeProject(root);
     // An unsent new thread of the project goes too, with its tabs.
     if (get().projectRoot === root) {
       endTabs([...get().panelTabs, ...get().threadTabs]);
     }
     set((s) => {
       const recentProjects = s.recentProjects.filter((p) => p.path !== root);
-      saveRecentProjects(recentProjects);
       const rememberedDraftWorktree =
         s.rememberedDraftWorktree?.projectRoot === root
           ? null

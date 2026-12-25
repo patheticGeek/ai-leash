@@ -385,6 +385,14 @@ export function createDemoWriting({
   return {
     answers,
     mentionable,
+    /** Those of the files sent up that are still there. */
+    attached: (ids: readonly string[]): RemoteAttachment[] =>
+      ids.flatMap((id) => {
+        const file = files.get(id);
+        if (!file) return [];
+        const { received: _, ...attachment } = file;
+        return [attachment];
+      }),
     /** What there is, with what the user started and wrote. */
     rowsOf: (threads: readonly RemoteThread[]) =>
       [...created, ...threads].map(rowOf),

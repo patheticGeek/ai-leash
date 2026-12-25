@@ -4,6 +4,7 @@ import { NewThreadHero as NewThreadHeroView } from "@ai-leash/ui/composer";
 import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
 import { useBackends } from "@/data/backends";
+import { drafts } from "@/data/drafts";
 import { usePreference } from "@/data/preferences";
 import { getThreads } from "@/data/threads";
 import AgentSetupCard from "@/features/settings/AgentSetupCard";
@@ -39,6 +40,14 @@ export default function NewThreadHero({
       }),
     ),
   );
+  // What's written goes along to the project that's picked.
+  async function pick(start: () => Promise<unknown>) {
+    const from = useAppStore.getState().projectId;
+    await start();
+    const { activeThreadId, projectId } = useAppStore.getState();
+    if (activeThreadId === null)
+      await drafts.move({ projectId: from }, { projectId });
+  }
   function follow(action: HintAction) {
     switch (action.kind) {
       case "settings":
@@ -57,8 +66,8 @@ export default function NewThreadHero({
     <NewThreadHeroView
       projectRoot={projectRoot}
       recentProjects={recentProjects}
-      onSelectProject={(path) => void startNewThread(path)}
-      onAddProject={() => void pickAndAddProject()}
+      onSelectProject={(path) => void pick(() => startNewThread(path))}
+      onAddProject={() => void pick(pickAndAddProject)}
       setup={noAgent && <AgentSetupCard onAdd={() => openSettings("agents")} />}
       hint={
         showHints

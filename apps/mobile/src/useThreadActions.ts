@@ -8,7 +8,6 @@ import {
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useRef, useState } from "react";
 import { whyNot } from "./access";
-import { draftKey, storeDraft } from "./drafts";
 import { codeOf, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink } from "./link/hostLink";
@@ -165,7 +164,7 @@ export function useThreadActions({
             await (thread.kind === "sub-agent"
               ? threadActions.deleteSubAgent(id)
               : threadActions.delete(id));
-            storeDraft(draftKey(current.id, id), null);
+            host.drafts.forget({ threadId: id });
             closeThreadActions(id, { isGone: true });
           }),
       };

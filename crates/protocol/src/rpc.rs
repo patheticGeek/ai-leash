@@ -10,6 +10,7 @@
 //! - What goes in and comes out is always an object, so either can get more
 //!   fields.
 
+use crate::drafts::DraftPlace;
 use crate::remote::{feature, RemoteThread};
 use crate::transcript::{
     AgentSwitch, Attachment, Compaction, ContextUsage, Note, PlanChange, RateLimit, ToolCall,
@@ -218,6 +219,20 @@ pub mod method {
     pub const GIT_DELETE_WORKTREE: &str = "git.delete_worktree";
     /// `GitDeleteBranchParams` to `GitDone`.
     pub const GIT_DELETE_BRANCH: &str = "git.delete_branch";
+
+    // And of these in `preferences.rs`. The first takes only Read.
+
+    /// Nothing to `PreferencesResult`.
+    pub const PREFERENCES_GET: &str = "preferences.get";
+    /// `PreferencesSetParams` to `PreferencesResult`.
+    pub const PREFERENCES_SET: &str = "preferences.set";
+
+    // And of these in `drafts.rs`.
+
+    /// `DraftsGetParams` to `DraftsGetResult`.
+    pub const DRAFTS_GET: &str = "drafts.get";
+    /// `DraftsSetParams` to `DraftsSetResult`.
+    pub const DRAFTS_SET: &str = "drafts.set";
 }
 
 /// The feature a method belongs to.
@@ -438,6 +453,9 @@ pub enum Topic {
     Board(String),
     /// A thread's review comments, with `ReviewTopicEvent`s (`review.rs`).
     Review(String),
+    /// What's written in a message box and isn't sent yet, with
+    /// `DraftsTopicEvent`s (`drafts.rs`).
+    Drafts(DraftPlace),
 }
 
 impl Topic {
@@ -449,6 +467,7 @@ impl Topic {
             ("compose", id) => Some(Self::Compose(id.to_string())),
             ("board", id) => Some(Self::Board(id.to_string())),
             ("review", id) => Some(Self::Review(id.to_string())),
+            ("drafts", place) => DraftPlace::parse(place).map(Self::Drafts),
             _ => None,
         }
     }
@@ -459,6 +478,7 @@ impl Topic {
             Self::Compose(_) => feature::COMPOSE,
             Self::Board(_) => feature::BOARD,
             Self::Review(_) => feature::REVIEW,
+            Self::Drafts(_) => feature::DRAFTS,
         }
     }
 }

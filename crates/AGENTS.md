@@ -20,6 +20,11 @@ except `apps/...` and `docs/...`.
   state or the database takes `&AppState` or `&Db`. The host supplies the
   `EventSink` and the `Notifier`; the app's are `shell.rs` and
   `os_notifications.rs`.
+- **A new preference is the computer's or the device's**: `HostPreferences` if it's
+  about the threads, projects and agents here, which phones can change too (it
+  then goes in `protocol/src/preferences.rs` as well), `DevicePreferences` if it's
+  about how a window looks (`core/src/preferences.rs`; the table is in
+  `docs/features/ui-shell.md`). Nothing of either goes in a window's own storage.
 - **What the frontend calls** is a `pub` function here with the command's name
   and owned arguments, plus its wrapper in
   `apps/desktop/src-tauri/src/commands/`. One that reads files, runs git or

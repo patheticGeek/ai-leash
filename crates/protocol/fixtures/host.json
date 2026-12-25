@@ -24,7 +24,9 @@
       "board",
       "review",
       "files",
-      "git"
+      "git",
+      "preferences",
+      "drafts"
     ],
     "host": {
       "id": "h1",
@@ -1934,6 +1936,182 @@
     "result": {}
   },
   {
+    "type": "response",
+    "id": "p1",
+    "result": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "projectThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "taskThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "autoResumeOnLimit": true,
+      "ideCommand": "code",
+      "watcherExclude": [
+        ".git/objects/**"
+      ],
+      "onboardingDone": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "p2",
+    "result": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "projectThreads": {
+        "agent": "acp-preset-claude-code",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "taskThreads": {
+        "agent": "acp-preset-claude-code",
+        "model": "opus",
+        "effort": "high",
+        "mode": "plan",
+        "permission": "auto_review"
+      },
+      "autoResumeOnLimit": false,
+      "ideCommand": "zed",
+      "watcherExclude": [
+        "**/dist"
+      ],
+      "onboardingDone": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "p3",
+    "result": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "projectThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "taskThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "autoResumeOnLimit": true,
+      "ideCommand": "code",
+      "watcherExclude": [
+        ".git/objects/**"
+      ],
+      "onboardingDone": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr1",
+    "result": {
+      "draft": {
+        "text": "Also check the ",
+        "attachments": [
+          {
+            "id": "a1",
+            "kind": "image",
+            "name": "login.png",
+            "mime": "image/png",
+            "size": 48213,
+            "width": 1280,
+            "height": 720
+          }
+        ],
+        "updatedAt": 1790000000000
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr2",
+    "result": {
+      "draft": {
+        "text": "",
+        "updatedAt": 1790000000500
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr3",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "dr4",
+    "result": {
+      "draft": {
+        "text": "Also check the ",
+        "attachments": [
+          {
+            "id": "a1",
+            "kind": "image",
+            "name": "login.png",
+            "mime": "image/png",
+            "size": 48213,
+            "width": 1280,
+            "height": 720
+          }
+        ],
+        "updatedAt": 1790000000000
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr5",
+    "result": {
+      "draft": {
+        "text": "",
+        "updatedAt": 1790000000500
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr6",
+    "result": {
+      "draft": {
+        "text": "What's on port 5173, and who opened it?",
+        "updatedAt": 1790000000950
+      }
+    }
+  },
+  {
     "type": "event",
     "topic": "thread:t1",
     "payload": {
@@ -2466,6 +2644,14 @@
     "topic": "review:t1",
     "payload": {
       "type": "comments_changed"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "drafts:thread:t1",
+    "payload": {
+      "type": "changed",
+      "updatedAt": 1790000000000
     }
   },
   {

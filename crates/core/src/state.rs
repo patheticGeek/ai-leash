@@ -2,7 +2,7 @@ use crate::acp::AcpCommand;
 use crate::backend::NativeBackend;
 use crate::db::Db;
 use crate::mcp_bridge::McpBridgeInfo;
-use crate::preferences::Preferences;
+use crate::preferences::{DevicePreferences, HostPreferences};
 use crate::pty::PtyHandle;
 use crate::run::RunRegistry;
 use crate::thread::ChatMessage;
@@ -253,8 +253,9 @@ pub struct AppStateInner {
     /// One pending auto-resume timer per thread with an armed Claude
     /// session-limit resume — see `acp::rate_limit`.
     pub rate_limit_timers: Mutex<HashMap<String, tokio::task::AbortHandle>>,
-    /// Settings > Preferences — see `preferences.rs`.
-    pub preferences: Mutex<Preferences>,
+    /// The two sides of the preferences — see `preferences.rs`.
+    pub preferences: Mutex<HostPreferences>,
+    pub device_preferences: Mutex<DevicePreferences>,
     /// See `AcpAgentCatalogEntry`'s doc comment.
     pub acp_agent_catalog: Mutex<Vec<AcpAgentCatalogEntry>>,
     /// Guards `acp::refresh_acp_catalog_in_background` so it only ever runs
@@ -326,6 +327,7 @@ impl AppState {
             acp_sessions: Default::default(),
             rate_limit_timers: Default::default(),
             preferences: Default::default(),
+            device_preferences: Default::default(),
             acp_agent_catalog: Default::default(),
             acp_catalog_refresh_started: Default::default(),
             mcp_bridge: Default::default(),

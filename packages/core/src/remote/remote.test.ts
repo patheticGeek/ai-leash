@@ -14,6 +14,8 @@ import olderMessages from "../../../../crates/protocol/fixtures/older/host.json"
 import { messagesToEntries } from "../transcript/index.ts";
 import {
   applyHostMessage,
+  draftPlace,
+  draftsTopic,
   EMPTY_REMOTE_STATE,
   featureOf,
   type HostMessage,
@@ -27,8 +29,10 @@ import {
   readBranch,
   readComment,
   readDiffFile,
+  readDraft,
   readFolderEntry,
   readGitStatus,
+  readPreferences,
   readQueue,
   readQuota,
   readResult,
@@ -40,6 +44,7 @@ import {
   readWorktree,
   type TranscriptItem,
   waitingCount,
+  writePreferences,
   writeTaskAgent,
 } from "./index.ts";
 
@@ -237,6 +242,7 @@ describe("what the phone asks for and follows", () => {
       composed: [],
       boards: [],
       reviews: [],
+      drafts: [],
     } as {
       results: unknown[];
       errors: unknown[];
@@ -244,6 +250,7 @@ describe("what the phone asks for and follows", () => {
       composed: unknown[];
       boards: unknown[];
       reviews: unknown[];
+      drafts: unknown[];
     };
     for (const m of messages as HostMessage[]) {
       if (m.type === "response" && m.error) read.errors.push(m.error);
@@ -254,6 +261,7 @@ describe("what the phone asks for and follows", () => {
         if (m.topic.startsWith("compose:")) read.composed.push(event);
         else if (m.topic.startsWith("board:")) read.boards.push(event);
         else if (m.topic.startsWith("review:")) read.reviews.push(event);
+        else if (m.topic.startsWith("drafts:")) read.drafts.push(event);
         else read.events.push(event);
       }
     }
@@ -297,7 +305,7 @@ describe("what the phone asks for and follows", () => {
 
   it("makes do with what it doesn't know of a newer one's", () => {
     const { results, errors, events, ...topics } = read(newerMessages);
-    const { composed, boards, reviews } = topics;
+    const { composed, boards, reviews, drafts } = topics;
     expect(results.slice(0, 3)).toMatchObject([
       { thread: { id: "t1", state: "idle" } },
       { before: 1 },
@@ -311,19 +319,23 @@ describe("what the phone asks for and follows", () => {
     expect(composed).toEqual([null]);
     // Its card is still there to be seen.
     const card = { number: 18, status: "backlog", priority: "medium" };
-    const board = results.at(-3) as RemoteMethods["board.get"]["result"];
+    const board = results.at(-4) as RemoteMethods["board.get"]["result"];
     expect(board).toMatchObject({ tasks: [card], epics: [{ id: "e1" }] });
     expect(board.tasks[0]).not.toHaveProperty("size");
     expect(boards).toEqual([null]);
     // It changed, whatever that is.
-    const diff = results.at(-2) as RemoteMethods["review.files"]["result"];
+    const diff = results.at(-3) as RemoteMethods["review.files"]["result"];
     expect(diff.files).toMatchObject([{ path: "a.ts", change: "modified" }]);
     expect(diff.files[0]).not.toHaveProperty("staging");
     expect(reviews).toEqual([null]);
-    const changes = results.at(-1) as RemoteMethods["files.changes"]["result"];
+    const changes = results.at(-2) as RemoteMethods["files.changes"]["result"];
     expect(readGitStatus(changes.files).files).toMatchObject([
       { change: "modified" },
     ]);
+    expect(drafts).toEqual([null]);
+    // It asks at least as often as that.
+    const now = results.at(-1) as RemoteMethods["preferences.get"]["result"];
+    expect(readPreferences(now).sideThreadDefaultPermission).toBe("ask-first");
   });
 
   it("reads a checkout's branches and worktrees", () => {
@@ -607,6 +619,74 @@ describe("what the phone asks for and follows", () => {
     // What a computer leaves out.
     expect(readResult("review.files", {})).toEqual({ files: [] });
     expect(readResult("review.comments", {})).toEqual({ comments: [] });
+  });
+
+  it("has the computer's preferences both ways", () => {
+    const answer = (id: string) => {
+      const m = hostMessages.find((m) => m.type === "response" && m.id === id);
+      return readPreferences(readResult("preferences.set", m?.result));
+    };
+    expect(answer("p2")).toEqual({
+      sideThreadDefaultBackend: "",
+      sideThreadDefaultModel: "",
+      sideThreadDefaultEffort: "",
+      sideThreadDefaultAgentMode: "",
+      sideThreadDefaultPermission: "ask-first",
+      projectThreadDefaultBackend: "acp-preset-claude-code",
+      projectThreadDefaultModel: "",
+      projectThreadDefaultEffort: "",
+      projectThreadDefaultAgentMode: "",
+      projectThreadDefaultPermission: "ask-first",
+      taskThreadDefaultBackend: "acp-preset-claude-code",
+      taskThreadDefaultModel: "opus",
+      taskThreadDefaultEffort: "high",
+      taskThreadDefaultAgentMode: "plan",
+      taskThreadDefaultPermission: "auto-review",
+      autoResumeOnLimit: false,
+      ideCommand: "zed",
+      watcherExclude: ["**/dist"],
+      onboardingDone: true,
+    });
+    expect(
+      writePreferences({
+        taskThreadDefaultModel: "",
+        taskThreadDefaultPermission: "full-access",
+        autoResumeOnLimit: false,
+      }),
+    ).toEqual({
+      taskThreads: { model: "", permission: "full_access" },
+      autoResumeOnLimit: false,
+    });
+    const whole = answer("p2");
+    const { result } = hostMessages.find((m) => m.id === "p2") as {
+      result: unknown;
+    };
+    expect(writePreferences(whole)).toEqual(result);
+  });
+
+  it("reads a draft, and names whose it is", () => {
+    const m = hostMessages.find((m) => m.id === "dr1");
+    const { draft } = readResult("drafts.get", m?.result);
+    expect(draft && readDraft(draft)).toMatchObject({
+      text: "Also check the ",
+      attachments: [{ id: "a1", kind: "image" }],
+      updatedAt: 1790000000000,
+    });
+    expect(readDraft({ text: "", updatedAt: 1 }).attachments).toEqual([]);
+    expect(read(hostMessages).drafts).toEqual([
+      { type: "changed", updatedAt: 1790000000000 },
+    ]);
+    const places = [
+      { threadId: "t1" },
+      { projectId: "p1" },
+      { projectId: null },
+    ].map((of) => [draftPlace(of as never), draftsTopic(of as never)]);
+    expect(places).toEqual([
+      [{ threadId: "t1" }, "drafts:thread:t1"],
+      [{ projectId: "p1" }, "drafts:project:p1"],
+      [{}, "drafts:no_project"],
+    ]);
+    expect(featureOf("drafts:thread:t1")).toBe("drafts");
   });
 
   it("has who works on a task both ways", () => {

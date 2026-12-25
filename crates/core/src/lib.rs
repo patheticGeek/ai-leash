@@ -17,6 +17,7 @@ pub mod commands;
 pub mod context;
 pub mod crashlog;
 pub mod db;
+pub mod drafts;
 pub mod env;
 pub mod event_sink;
 mod file_context;

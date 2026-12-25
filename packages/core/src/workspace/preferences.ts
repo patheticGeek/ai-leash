@@ -1,3 +1,9 @@
+import type {
+  DevicePreferences,
+  HostPreferences,
+  Preferences,
+} from "../types/index.ts";
+
 // UI bounds and the size the font scale is measured against. Rust
 // (`preferences.rs`) owns the real defaults and clamps every write, so keep
 // these in step with it: they only shape the inputs, never the stored value.
@@ -25,3 +31,38 @@ export const DEFAULT_WATCHER_EXCLUDE = [
   "*/.git/subtree-cache/**",
   "*/.hg/store/**",
 ];
+
+const IS_HOST_PREFERENCE = {
+  onboardingDone: true,
+  ideCommand: true,
+  sideThreadDefaultBackend: true,
+  sideThreadDefaultModel: true,
+  sideThreadDefaultAgentMode: true,
+  sideThreadDefaultEffort: true,
+  sideThreadDefaultPermission: true,
+  projectThreadDefaultBackend: true,
+  projectThreadDefaultModel: true,
+  projectThreadDefaultAgentMode: true,
+  projectThreadDefaultEffort: true,
+  projectThreadDefaultPermission: true,
+  taskThreadDefaultBackend: true,
+  taskThreadDefaultModel: true,
+  taskThreadDefaultAgentMode: true,
+  taskThreadDefaultEffort: true,
+  taskThreadDefaultPermission: true,
+  autoResumeOnLimit: true,
+  watcherExclude: true,
+} as const satisfies Record<keyof HostPreferences, true>;
+
+/** Which of `patch` the host has, and which the device's own preferences. */
+export function splitPreferences(patch: Partial<Preferences>): {
+  host: Partial<HostPreferences>;
+  device: Partial<DevicePreferences>;
+} {
+  const entries = Object.entries(patch);
+  const isHost = ([key]: [string, unknown]) => key in IS_HOST_PREFERENCE;
+  return {
+    host: Object.fromEntries(entries.filter(isHost)),
+    device: Object.fromEntries(entries.filter((entry) => !isHost(entry))),
+  };
+}

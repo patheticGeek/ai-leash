@@ -333,4 +333,27 @@ export const host: HostApi = {
     deleteBranch: async ({ checkoutPath }, branch, isForced) =>
       api.deleteGitBranch(folder(checkoutPath), branch, isForced),
   },
+  preferences: {
+    get: () => api.getHostPreferences(),
+    set: (patch) => api.setHostPreferences(patch),
+  },
+  drafts: {
+    get: (of) => api.getDraft(of),
+    set: (of, draft) => api.setDraft(of, draft),
+    // One event for every draft.
+    subscribe: (of, onChange) =>
+      subscription([
+        listen<{
+          threadId: string | null;
+          projectId: string | null;
+          updatedAt: number;
+        }>("drafts://changed", ({ payload }) => {
+          const isOf =
+            "threadId" in of
+              ? payload.threadId === of.threadId
+              : payload.threadId === null && payload.projectId === of.projectId;
+          if (isOf) onChange(payload.updatedAt);
+        }),
+      ]),
+  },
 };

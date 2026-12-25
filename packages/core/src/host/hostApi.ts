@@ -6,7 +6,7 @@
 //
 // Types only. It has what the phone can use so far, and grows with it: one
 // group per group of the phone's methods (`threads`, `compose`, `board`,
-// `review`, `files`, `git`, …). What only a desktop has (windows, fonts, updates) never goes
+// `review`, `files`, `git`, `preferences`, `drafts`, …). What only a desktop has (windows, fonts, updates) never goes
 // in here.
 
 import type { ComposePick, NewWorktree } from "../remote/index.ts";
@@ -25,6 +25,7 @@ import type {
   GitDiffSource,
   GitStatus,
   GitWorktree,
+  HostPreferences,
   MentionCandidate,
   NewEpic,
   NewTask,
@@ -52,6 +53,8 @@ export interface HostApi {
   review: ReviewApi;
   files: FilesApi;
   git: GitApi;
+  preferences: PreferencesApi;
+  drafts: DraftsApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -538,4 +541,49 @@ export interface HostComment extends ReviewComment {
   /** Of a host far away, whose files the app can't look into: where its lines
    * are now. */
   anchor?: CommentAnchor;
+}
+
+/** The host's own preferences, the same from wherever its threads are used. How
+ * a screen looks is each device's (`DevicePreferences` for the desktop's). */
+export interface PreferencesApi {
+  get: () => Promise<HostPreferences>;
+  /** What's left out stays. Resolves with them as they are then, and rejects,
+   * having changed nothing, when a glob isn't one. */
+  set: (patch: Partial<HostPreferences>) => Promise<HostPreferences>;
+}
+
+/** Whose message box a draft is in: a thread's, or that of the next thread in a
+ * project. Null: the next one without a project. */
+export type DraftOf = { threadId: string } | { projectId: string | null };
+
+/** What's written in a message box and isn't sent yet. */
+export interface Draft {
+  text: string;
+  /** They're on the host already. */
+  attachments: Attachment[];
+}
+
+export interface SavedDraft extends Draft {
+  /** Epoch milliseconds. */
+  updatedAt: number;
+}
+
+/** Drafts, the same in every app. An app shows its own at once and saves it
+ * here a little later (`@ai-leash/client/drafts`): the last one written wins. */
+export interface DraftsApi {
+  /** Null: nothing was written there yet. One that was sent or emptied is there
+   * too, with nothing in it. */
+  get: (of: DraftOf) => Promise<SavedDraft | null>;
+  /** `updatedAt`: when it was written, and later than any the app knows of it.
+   * Resolves with the draft that's there then: another one, if that was written
+   * later. */
+  set: (of: DraftOf, draft: SavedDraft) => Promise<SavedDraft>;
+  /** Says when `get` may have something else to say: `updatedAt` is that
+   * draft's, also of one the app itself wrote. `onMissed` as a
+   * `ThreadListener`'s. */
+  subscribe: (
+    of: DraftOf,
+    onChange: (updatedAt: number) => void,
+    onMissed?: () => void,
+  ) => HostSubscription;
 }

@@ -44,6 +44,11 @@ pub mod feature {
     pub const FILES: &str = "files";
     /// The `git.…` requests (`git.rs`).
     pub const GIT: &str = "git";
+    /// The `preferences.…` requests (`preferences.rs`).
+    pub const PREFERENCES: &str = "preferences";
+    /// The `drafts.…` requests, and the topics `drafts:thread:<id>`,
+    /// `drafts:project:<id>` and `drafts:no_project` (`drafts.rs`).
+    pub const DRAFTS: &str = "drafts";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -60,6 +65,8 @@ pub const FEATURES: &[&str] = &[
     feature::REVIEW,
     feature::FILES,
     feature::GIT,
+    feature::PREFERENCES,
+    feature::DRAFTS,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.
