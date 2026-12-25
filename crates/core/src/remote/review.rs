@@ -7,6 +7,7 @@
 //! lines are now is found here.
 
 use super::compose::{self, failed, Outcome};
+use super::files::check_open;
 use super::new_thread::root_of;
 use super::rpc::{error, read, with_thread, write, Access, Answer};
 use super::transcript::MAX_BYTES;
@@ -35,6 +36,7 @@ use std::path::{Component, Path, PathBuf};
 /// What a method needs, and its work. None: there's no such method.
 pub fn route(
     ctx: &AppContext,
+    access: Access,
     name: &str,
     params: Value,
 ) -> Option<(Access, BoxFuture<'static, Answer>)> {
@@ -45,8 +47,8 @@ pub fn route(
     };
     let work: BoxFuture<'static, Answer> = match name {
         method::REVIEW_FILES => Box::pin(files(ctx, params)),
-        method::REVIEW_FILE => Box::pin(file(ctx, params)),
-        method::REVIEW_COMMENTS => Box::pin(comments(ctx, params)),
+        method::REVIEW_FILE => Box::pin(file(ctx, access, params)),
+        method::REVIEW_COMMENTS => Box::pin(comments(ctx, access, params)),
         method::REVIEW_ADD_COMMENT => Box::pin(add_comment(ctx, params)),
         method::REVIEW_EDIT_COMMENT => Box::pin(edit_comment(ctx, params)),
         method::REVIEW_DELETE_COMMENTS => Box::pin(delete_comments(ctx, params)),
@@ -58,13 +60,13 @@ pub fn route(
 
 // ---- The checkout -----------------------------------------------------------
 
-struct Checkout {
-    root: PathBuf,
+pub(super) struct Checkout {
+    pub root: PathBuf,
     /// Whose comments are on it.
-    thread_id: Option<String>,
+    pub thread_id: Option<String>,
 }
 
-async fn checkout_of(
+pub(super) async fn checkout_of(
     ctx: &AppContext,
     thread_id: Option<String>,
     project_id: Option<String>,
@@ -124,13 +126,13 @@ fn diff_source(source: ReviewSource) -> Outcome<DiffSource> {
 }
 
 /// Bytes it takes in a message.
-fn size(value: &impl Serialize) -> usize {
+pub(super) fn size(value: &impl Serialize) -> usize {
     serde_json::to_string(value).map_or(0, |text| text.len())
 }
 
 /// As many of `items` as go in a message, at least one if there is one, and
 /// whether there are more.
-fn page<T: Serialize>(items: impl Iterator<Item = T>) -> (Vec<T>, bool) {
+pub(super) fn page<T: Serialize>(items: impl Iterator<Item = T>) -> (Vec<T>, bool) {
     let mut taken = Vec::new();
     let mut bytes = 0;
     for item in items {
@@ -143,7 +145,7 @@ fn page<T: Serialize>(items: impl Iterator<Item = T>) -> (Vec<T>, bool) {
     (taken, false)
 }
 
-fn phone_change(change: git_status::FileChange) -> FileChange {
+pub(super) fn phone_change(change: git_status::FileChange) -> FileChange {
     use git_status::FileChange as Change;
     match change {
         Change::Modified => FileChange::Modified,
@@ -214,7 +216,7 @@ async fn files(ctx: AppContext, params: Value) -> Answer {
     })
 }
 
-async fn file(ctx: AppContext, params: Value) -> Answer {
+async fn file(ctx: AppContext, access: Access, params: Value) -> Answer {
     let ReviewFileParams {
         thread_id,
         project_id,
@@ -238,6 +240,14 @@ async fn file(ctx: AppContext, params: Value) -> Answer {
     };
     let diff = diff.await.map_err(failed)?.ok_or_else(unchanged)?;
     let file = phone_file(&root, &diff);
+    // It may have been tracked before git was told to ignore it, or be a link
+    // to one that's ignored.
+    let paths = [Some(file.path.clone()), file.orig_path.clone()];
+    let may_open = blocking(move || {
+        let mut paths = paths.into_iter().flatten();
+        Ok(paths.try_for_each(|path| check_open(access, &root, &path)))
+    });
+    may_open.await.map_err(failed)??;
     let (hunks, after) = if file.is_too_large {
         (vec![], None)
     } else {
@@ -282,7 +292,7 @@ fn hunks_after(hunks: &[DiffHunk], after: usize) -> (Vec<ReviewHunk>, Option<usi
 // ---- Comments ---------------------------------------------------------------
 
 /// `text` without what's over `most` bytes.
-fn cut(text: &mut String, most: usize) {
+pub(super) fn cut(text: &mut String, most: usize) {
     if text.len() > most {
         text.truncate(text.floor_char_boundary(most));
     }
@@ -324,16 +334,27 @@ fn phone_comment(
     }
 }
 
-async fn comments(ctx: AppContext, params: Value) -> Answer {
+async fn comments(ctx: AppContext, access: Access, params: Value) -> Answer {
     let ReviewCommentsParams { thread_id, after } = read(params)?;
     let comments = with_thread(ctx, thread_id, move |ctx, id| {
         let root = crate::commands::get_thread_cwd(&ctx.state, &id)?;
         let all = db::list_review_comments(ctx.db(), &id);
         // That one may have been sent meanwhile: from the first, then.
         let had = after.and_then(|after| all.iter().position(|c| c.id == after));
-        let mut texts = HashMap::new();
+        let (mut texts, mut may_open) = (HashMap::new(), HashMap::new());
         let left = all.into_iter().skip(had.map_or(0, |at| at + 1));
-        let (comments, has_more) = page(left.map(|c| phone_comment(&root, &mut texts, c)));
+        let (comments, has_more) = page(left.map(|comment| {
+            let mut comment = phone_comment(&root, &mut texts, comment);
+            let path = comment.path.clone();
+            let may_open = may_open
+                .entry(path)
+                .or_insert_with_key(|path| check_open(access, &root, path).is_ok());
+            if !*may_open {
+                // The file's own lines.
+                comment.snippet.clear();
+            }
+            comment
+        }));
         Ok(ReviewCommentsResult {
             after: comments.last().filter(|_| has_more).map(|c| c.id.clone()),
             comments,

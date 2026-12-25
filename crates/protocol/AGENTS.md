@@ -51,7 +51,8 @@ or a topic in `src/rpc.rs` and `rpc.ts` (what's in a thread: `transcript.rs` and
 `transcript.ts`; writing in one: `compose.rs` and `compose.ts`; starting one: `new_thread.rs` and
 `newThread.ts`; what's done to one itself: `thread_actions.rs` and `threadActions.ts`;
 usage limits: `usage_limits.rs` and `usageLimits.ts`; a project's board: `board.rs` and `board.ts`;
-what changed in a checkout, and the comments on it: `review.rs` and `review.ts`), carried by `request` and `subscribe`.
+what changed in a checkout, and the comments on it: `review.rs` and `review.ts`;
+a checkout's files: `files.rs` and `files.ts`), carried by `request` and `subscribe`.
 The rules above hold for what goes in and comes out, and:
 
 - **A method is named `<feature>.<what>`**, and a topic belongs to a feature too
@@ -68,10 +69,10 @@ The rules above hold for what goes in and comes out, and:
 - **`type` is written first.** The phone's service passes these on unread and
   tells them by how they begin; any other order works, but costs it a parse.
 - The computer's side is a line in `route` in `crates/core/src/remote/rpc.rs`, with
-  the access it needs (`compose.…`, `new_thread.…`, `thread_actions.…`, `usage.…`, `board.…` and `review.…` have their own `route`, in
-  `compose.rs`, `new_thread.rs`, `thread_actions.rs`, `usage_limits.rs`, `board.rs` and `review.rs`). The demo's answer is in `apps/mobile/src/link/demoRpc.ts`, or
+  the access it needs (`compose.…`, `new_thread.…`, `thread_actions.…`, `usage.…`, `board.…`, `review.…` and `files.…` have their own `route`, in
+  `compose.rs`, `new_thread.rs`, `thread_actions.rs`, `usage_limits.rs`, `board.rs`, `review.rs` and `files.rs`). The demo's answer is in `apps/mobile/src/link/demoRpc.ts`, or
   `demoWriting.ts` for `compose.…`, `demoNewThread.ts` for `new_thread.…`,
-  `demoThreadActions.ts` for `thread_actions.…`, `demoUsage.ts` for `usage.…`, `demoBoard.ts` for `board.…` and `demoReview.ts` for `review.…`.
+  `demoThreadActions.ts` for `thread_actions.…`, `demoUsage.ts` for `usage.…`, `demoBoard.ts` for `board.…`, `demoReview.ts` for `review.…` and `demoFiles.ts` for `files.…`.
 
 ## Breaking changes
 

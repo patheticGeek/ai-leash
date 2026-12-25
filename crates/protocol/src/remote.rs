@@ -40,6 +40,8 @@ pub mod feature {
     /// The `review.…` requests, and the topic `review:<thread id>`
     /// (`review.rs`).
     pub const REVIEW: &str = "review";
+    /// The `files.…` requests (`files.rs`).
+    pub const FILES: &str = "files";
 }
 
 pub const FEATURES: &[&str] = &[
@@ -54,6 +56,7 @@ pub const FEATURES: &[&str] = &[
     feature::USAGE,
     feature::BOARD,
     feature::REVIEW,
+    feature::FILES,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.

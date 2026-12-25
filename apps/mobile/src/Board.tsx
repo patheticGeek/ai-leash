@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { boardAccess, projectNameOf } from "./boardAccess";
 import { connectAgain, connectionOf } from "./connection";
-import { changeDraft, draftKey } from "./drafts";
+import { draftKey, mentionInDraft } from "./drafts";
 import { isUncertain, messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -16,6 +16,7 @@ import { prepareNewTask } from "./newTaskDraft";
 import { useAnswer } from "./useAnswer";
 import { useBoardView } from "./useBoardView";
 import { useDiffTool } from "./useDiff";
+import { filesTool } from "./useFiles";
 import { useFinishTask } from "./useFinishTask";
 import {
   type BoardScreenRef,
@@ -171,12 +172,10 @@ export function Board({
         canWrite && (projectThread || !cannotChange)
           ? (threadId) =>
               withProjectThread((id) => {
-                changeDraft(draftKey(current.id, id), (draft) => ({
-                  ...draft,
-                  text: `${[draft.text.trimEnd(), threadMentionText(threadId)]
-                    .filter(Boolean)
-                    .join(" ")} `,
-                }));
+                mentionInDraft(
+                  draftKey(current.id, id),
+                  threadMentionText(threadId),
+                );
                 openThread(id);
               })
           : undefined
@@ -184,6 +183,7 @@ export function Board({
       onMove={onMove}
       onOpenProjectThread={() => withProjectThread(openThread)}
       diff={diff}
+      files={filesTool(current, { projectId })}
       starting={{
         ...starting,
         onStart: () =>

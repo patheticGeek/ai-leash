@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { MessagesSquare } from "lucide-react";
 import { PanelRows } from "../panels/PanelRows";
 import { type DiffTool, diffToolRow } from "./diffTool";
+import { type FilesTool, filesToolRow } from "./filesTool";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import { THREAD_STATUS, type ThreadRow } from "./threadRows";
 
@@ -18,12 +19,13 @@ export interface BoardToolsSheetProps {
   cannotOpen?: string;
   // The computer is making it.
   isWorking: boolean;
-  // Of the project's main checkout.
+  // Of the project's main checkout, both.
   diff: DiffTool;
+  files: FilesTool;
 }
 
 // What goes with a board, from the bottom of its screen: the project's own
-// thread and its main checkout's diff. Its files, Actions and terminals go in
+// thread, and its main checkout's diff and files. Its Actions and terminals go in
 // here too.
 export function BoardToolsSheet({
   isOpen,
@@ -33,6 +35,7 @@ export function BoardToolsSheet({
   cannotOpen,
   isWorking,
   diff,
+  files,
 }: BoardToolsSheetProps) {
   const status = projectThread?.status;
   return (
@@ -61,10 +64,13 @@ export function BoardToolsSheet({
               isDisabled: isWorking || cannotOpen !== undefined,
             },
             diffToolRow(diff),
+            filesToolRow(files),
           ]}
-          onActivate={(id) =>
-            id === "diff" ? diff.onOpen() : onOpenProjectThread()
-          }
+          onActivate={(id) => {
+            if (id === "diff") diff.onOpen();
+            else if (id === "files") files.onOpen();
+            else onOpenProjectThread();
+          }}
         />
         {cannotOpen && (
           <Text type="supporting" color="secondary">

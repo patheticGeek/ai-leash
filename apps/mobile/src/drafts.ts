@@ -47,6 +47,13 @@ export function changeDraft(key: string, change: (draft: Draft) => Draft) {
   storeDraft(key, isEmptyDraft(next) ? null : next);
 }
 
+/** After what's written already. */
+export const mentionInDraft = (key: string, mention: string) =>
+  changeDraft(key, (draft) => ({
+    ...draft,
+    text: `${[draft.text.trimEnd(), mention].filter(Boolean).join(" ")} `,
+  }));
+
 /** What wasn't sent goes back in the box, before what was written since. */
 export function giveBack(key: string, { text, attachments }: Draft) {
   changeDraft(key, (now) => ({

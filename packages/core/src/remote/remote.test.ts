@@ -26,6 +26,8 @@ import {
   type RemoteThread,
   readComment,
   readDiffFile,
+  readFolderEntry,
+  readGitStatus,
   readQueue,
   readQuota,
   readResult,
@@ -294,15 +296,68 @@ describe("what the phone asks for and follows", () => {
     expect(composed).toEqual([null]);
     // Its card is still there to be seen.
     const card = { number: 18, status: "backlog", priority: "medium" };
-    const board = results.at(-2) as RemoteMethods["board.get"]["result"];
+    const board = results.at(-3) as RemoteMethods["board.get"]["result"];
     expect(board).toMatchObject({ tasks: [card], epics: [{ id: "e1" }] });
     expect(board.tasks[0]).not.toHaveProperty("size");
     expect(boards).toEqual([null]);
     // It changed, whatever that is.
-    const diff = results.at(-1) as RemoteMethods["review.files"]["result"];
+    const diff = results.at(-2) as RemoteMethods["review.files"]["result"];
     expect(diff.files).toMatchObject([{ path: "a.ts", change: "modified" }]);
     expect(diff.files[0]).not.toHaveProperty("staging");
     expect(reviews).toEqual([null]);
+    const changes = results.at(-1) as RemoteMethods["files.changes"]["result"];
+    expect(readGitStatus(changes.files).files).toMatchObject([
+      { change: "modified" },
+    ]);
+  });
+
+  it("reads a checkout's files", () => {
+    const { f1, f3, f4, f5, f6, f7, f8, f9, f10, f11 } = Object.fromEntries(
+      hostMessages.flatMap((m) =>
+        m.type === "response" && m.id?.startsWith("f")
+          ? [[m.id, readResult(METHODS[m.id], m.result)]]
+          : [],
+      ),
+    ) as Record<string, never>;
+    const list = f1 as RemoteMethods["files.list"]["result"];
+    expect(list.after).toBe(2);
+    expect(list.entries.map((e) => readFolderEntry(e, "docs"))).toEqual([
+      { name: "src", path: "docs/src", isDir: true, canOpen: true },
+      {
+        name: "AGENTS.md",
+        path: "docs/AGENTS.md",
+        isDir: false,
+        canOpen: true,
+      },
+    ]);
+    expect(f3).toEqual({ entries: [] });
+    expect(f4).toMatchObject({ files: [{}, { isBinary: true }] });
+    const [some, rest] = [f5, f6] as RemoteMethods["files.changes"]["result"][];
+    expect(some.after).toBe("node_modules");
+    expect(readGitStatus([...some.files, ...rest.files])).toEqual({
+      files: [
+        {
+          path: "drafts",
+          change: "untracked",
+          isDir: true,
+          isStaged: false,
+          origPath: null,
+        },
+        {
+          path: "src/auth/session.ts",
+          change: "added",
+          isDir: false,
+          isStaged: true,
+          origPath: null,
+        },
+      ],
+      ignored: [{ path: "node_modules", isDir: true }],
+    });
+    expect(f7).toMatchObject({ isNotARepository: true });
+    expect(f8).toMatchObject({ page: 0, pageCount: 1, lineCount: 3 });
+    expect(f9).toMatchObject({ page: 1, firstLine: 3001, isCut: true });
+    expect(f10).toMatchObject({ isBinary: true, text: "" });
+    expect(f11).toMatchObject({ size: 5, version: "18a-5" });
   });
 
   it("reads what there is to write a message with", () => {

@@ -314,7 +314,7 @@ changed in the thread from then on.
 What you've typed stays on the phone until you create it.
 
 **Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
-and the [diff](#what-changed) of the project's main checkout.
+and the [diff](#what-changed) and the [files](#files) of the project's main checkout.
 **Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
 the project thread waits for you, the board says so.
 
@@ -357,6 +357,40 @@ sent the comments on the computer a moment ago, nothing is sent twice.
 
 On **Read** you can look at the changes and the comments, but not write any. With an AI Leash
 on the computer that's too old for it, **Tools** says what to update.
+
+## Files
+
+**Files**, under **Tools** in a thread, has the files of the thread's checkout, to look at. A
+board has those of the project's main checkout. They can't be changed from the phone.
+
+- Folders open in place. Colours and letters say what git does on the computer's
+  [Files tab](./ui-shell.md#files): **M** is modified, and what git ignores is grey.
+- **Search files** finds files by any part of their path.
+- Tap a file to open it. Code has its line numbers and scrolls sideways. Markdown and SVG
+  open as a **Preview**, with **Source** beside it. Images and PDFs have buttons to zoom.
+- A long file is shown a page at a time, up to 3,000 lines each, with the arrows at the
+  bottom for the others. For an image or a PDF you see how much of it has arrived; leaving
+  the file stops that.
+- Other files that aren't text are listed, but not shown.
+- **Back** leads to the folders as you left them.
+
+**A file named in a thread** opens here too: tap a link to it, or a mention. If the link has
+line numbers, the file opens at those lines and marks them. So does a link in a Markdown preview.
+In a thread without a project they do nothing.
+
+From an open file:
+
+- **Show its diff** opens [what changed](#what-changed) in it, if something did.
+- **Mention in thread** puts it in the thread's message box, and you stay where you are. In
+  the list it's in the menu of a file or folder: hold it.
+- Tap a line's number to comment on it. These are the same comments as those on a diff,
+  and go the same way.
+
+The last two need **Read & write**. Looking at files doesn't, except for those git ignores, such as
+`.env`, build output and local settings: a phone on **Read** has them in the list, but they're
+locked, and say to give the phone **Read & write**. The same goes for their lines in a diff
+or a comment. In a project that doesn't use git nothing is ignored, so all of it opens.
+With an AI Leash on the computer that's too old for this, **Tools** says what to update.
 
 ## Starting a thread
 
@@ -423,7 +457,7 @@ lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
 rename, finish and delete its threads as well, and have one that reached the usage limit
-resume. Two of its threads have changed files, to comment on. All of that lasts until you leave the demo.
+resume. Two of its threads have changed files, to comment on, and its projects have files to open. All of that lasts until you leave the demo.
 
 ## Releases
 
@@ -527,6 +561,11 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `review` | `review.add_comment` `{threadId, commentId, path, startLine, endLine, snippet, body, isRemoved?}`, `.edit_comment` `{threadId, commentId, body}`, `.delete_comments` `{threadId, commentIds}` | changes them |
 | `review` | `review.send` `{threadId, text, commentIds, attachments?}` | sends the text, or queues it while a turn runs, and those comments are gone |
 | `review` | topic `review:<thread id>` | `comments_changed`: its comments are different |
+| `files` | `files.list` `{threadId or projectId, path?, after?}` | `{entries, after?}`: what's in a folder of the checkout |
+| `files` | `files.search` `{threadId or projectId, query}` | `{files}`: the files whose path matches, best first |
+| `files` | `files.changes` `{threadId or projectId, after?}` | `{files, after?, isNotARepository?}`: what git says of the files; one without a `change` is ignored |
+| `files` | `files.text` `{threadId or projectId, path, page? or line?}` | `{path, text, page, pageCount, firstLine, lineCount, isCut?, isBinary?}`: a page of its lines, or the one with that line |
+| `files` | `files.bytes` `{threadId or projectId, path, offset}` | `{data, size, version}`: a piece of any file, in base64 |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -765,6 +804,37 @@ the one that's set for it, and finishing one whose worktree still holds work:
 - `Diff.tsx` is the screen's container, `useDiff.ts` reads the files and `useReview.ts` has
   the comments, for the message box too.
 
+**Files** are `files.…` (`packages/core/src/remote/files.ts`, and
+`crates/core/src/remote/files.rs` on the computer). All of it needs `read`, and nothing writes:
+
+```json
+{"type": "request", "id": "18", "method": "files.list", "params": {"threadId": "t1", "path": "src"}}
+{"type": "response", "id": "18", "result": {"entries": [
+  {"name": "auth", "isDir": true}, {"name": "middleware.ts"}, {"name": "app.db", "isBinary": true}
+]}}
+{"type": "request", "id": "19", "method": "files.text", "params": {"threadId": "t1", "path": "server.log", "line": 3002}}
+{"type": "response", "id": "19", "result": {
+  "path": "server.log", "text": "GET /account 307\n…", "page": 1, "pageCount": 2, "firstLine": 3001, "lineCount": 3400
+}}
+{"type": "request", "id": "20", "method": "files.bytes", "params": {"threadId": "t1", "path": "logo.png", "offset": 0}}
+{"type": "response", "id": "20", "result": {"data": "iVBO…", "size": 48211, "version": "18f2a-48211"}}
+```
+
+- Every path has to be in the checkout, links followed. What isn't is refused, as is a thread
+  without a project: its folder is the user's home.
+- With `read`, a file that git ignores is listed and not opened: `files.text` and `files.bytes`
+  answer `not_allowed`, and so does `review.file` for one that was tracked before. The same goes for a
+  link to one, and for what's in `.git`. In `review.comments` their `snippet` is empty. The
+  computer asks `git check-ignore` each time (`check_open` in `files.rs`).
+- Paths are relative to the checkout, in what's asked and answered. `files.text` and
+  `files.bytes` also take a whole one, as an agent may have written it.
+- A page of text is at most 3,000 lines, as many as the Diff tab shows of a file, and at most half a
+  message. A line longer than that is cut (`isCut`).
+- `version` is another one once the file is different. When that happens between two pieces,
+  the phone begins again, and gives up after three times.
+- `Files.tsx` and `File.tsx` are the screens' containers, `useFiles.ts` has the tree and
+  the search, `useFile.ts` what's in a file. `FileLinks.tsx` has links and mentions lead there.
+
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
 computer that doesn't say, or with a level the app doesn't know, it's
@@ -814,6 +884,7 @@ version, and the optional parts they know (`features`):
 | `usage` | the `usage.…` requests |
 | `board` | the `board.…` requests and the topic `board:<project id>` |
 | `review` | the `review.…` requests and the topic `review:<thread id>` |
+| `files` | the `files.…` requests |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -854,7 +925,7 @@ address moves it instead of listing it twice.
 
 - **Refusing unencrypted connections**, on both sides, once no supported version
   needs them.
-- **A thread's** and a board's files, Actions and terminals under **Tools**.
+- **A thread's** and a board's Actions and terminals under **Tools**.
 - **Switching the main checkout's branch**, and adding a project.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

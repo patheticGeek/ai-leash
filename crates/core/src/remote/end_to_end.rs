@@ -15,6 +15,7 @@ use ai_leash_protocol::remote::{HOST_ID_HEADER, TLS_HEADER};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
@@ -2304,6 +2305,248 @@ async fn a_phone_reviews_a_checkouts_changes() {
     stop(state);
 }
 
+/// The lines of a file that git ignores by now are in a diff and in comments
+/// too: not for a phone on Read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_on_read_sees_no_lines_of_an_ignored_file() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let folder = folder.path();
+    let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    write(".env", "KEY=made-up\n");
+    write("a.ts", "one\n");
+    run_git(folder, &["init", "-b", "main"]);
+    run_git(folder, &["add", "."]);
+    run_git(folder, &["commit", "--no-gpg-sign", "-m", "First"]);
+    // It was tracked by mistake.
+    write(".gitignore", ".env\n");
+    write("a.ts", "1\n");
+    run_git(folder, &["rm", "--cached", ".env"]);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(".env", folder.join("link")).unwrap();
+    for (id, path, snippet) in [
+        (COMMENT, ".env", "KEY=made-up"),
+        ("7c9e6679-7425-40de-944b-e07fc1f90ae8", "a.ts", "1"),
+    ] {
+        let comment = on_t1(json!({
+            "commentId": id, "path": path, "startLine": 1, "endLine": 1,
+            "snippet": snippet, "body": "Why?",
+        }));
+        phone.review("add_comment", comment).await.unwrap();
+    }
+    let id = get_remote_status(&t.ctx).await.unwrap().phones[0]
+        .id
+        .clone();
+    for (access, is_open) in [(AccessLevel::Read, false), (AccessLevel::ReadWrite, true)] {
+        set_phone_access(&t.ctx, id.clone(), access).await.unwrap();
+        let source = on_t1(json!({ "source": "uncommitted" }));
+        let files = phone.review("files", source.clone()).await.unwrap();
+        let files = files["files"].as_array().unwrap();
+        assert!(files.iter().any(|f| f["path"] == ".env"), "{files:?}");
+        let ignored: &[&str] = if cfg!(unix) {
+            &[".env", "link"]
+        } else {
+            &[".env"]
+        };
+        for path in ignored.iter().chain(&["a.ts"]) {
+            let mut one = source.clone();
+            one["path"] = json!(path);
+            match phone.review("file", one).await {
+                Ok(_) => assert!(is_open || *path == "a.ts", "{path}"),
+                Err(error) => {
+                    assert!(!is_open && *path != "a.ts", "{path}: {error}");
+                    assert_eq!(error["code"], "not_allowed", "{path}");
+                }
+            }
+        }
+        let comments = phone.review("comments", on_t1(json!({}))).await.unwrap();
+        let [env, code] = &comments["comments"].as_array().unwrap()[..] else {
+            panic!("{comments}");
+        };
+        let shown = if is_open { "KEY=made-up" } else { "" };
+        assert_eq!(
+            (&env["snippet"], &env["body"]),
+            (&json!(shown), &json!("Why?"))
+        );
+        assert_eq!(code["snippet"], "1");
+    }
+    stop(&t.ctx.state);
+}
+
+impl Writer {
+    async fn files(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.request(&format!("files.{method}"), params).await
+    }
+}
+
+/// Looking at a checkout's files takes only Read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_looks_at_a_checkouts_files() {
+    let t = test_context();
+    let model = FakeModel::start().await;
+    let (mut phone, folder) = writing_phone(&t, &model).await;
+    let folder = folder.path();
+    let id = get_remote_status(&t.ctx).await.unwrap().phones[0]
+        .id
+        .clone();
+    set_phone_access(&t.ctx, id.clone(), AccessLevel::Read)
+        .await
+        .unwrap();
+    let none = phone.files("changes", on_t1(json!({}))).await.unwrap();
+    assert_eq!(none, json!({ "files": [], "isNotARepository": true }));
+
+    let write = |name: &str, bytes: &[u8]| std::fs::write(folder.join(name), bytes).unwrap();
+    for name in ["src", "node_modules", "logs"] {
+        std::fs::create_dir(folder.join(name)).unwrap();
+    }
+    write(".gitignore", b"logs\n");
+    write("src/login.tsx", b"one\ntwo\n");
+    write("website.db", b"\0");
+    run_git(folder, &["init", "-b", "main"]);
+    run_git(folder, &["add", "."]);
+    run_git(folder, &["commit", "--no-gpg-sign", "-m", "First"]);
+    write("src/login.tsx", b"one\n2\n");
+    write("logs/login.log", b"");
+    let top = phone.files("list", on_t1(json!({}))).await.unwrap();
+    let there = json!([
+        { "name": "logs", "isDir": true },
+        { "name": "src", "isDir": true },
+        { "name": ".gitignore" },
+        { "name": "login.tsx" },
+        { "name": "website.db", "isBinary": true },
+    ]);
+    assert_eq!(top, json!({ "entries": there }));
+    let src = on_t1(json!({ "path": "src" }));
+    let src = phone.files("list", src).await.unwrap();
+    assert_eq!(src["entries"], json!([{ "name": "login.tsx" }]));
+    let changes = phone.files("changes", on_t1(json!({}))).await.unwrap();
+    let changed = json!([
+        { "path": "logs", "isDir": true },
+        { "path": "src/login.tsx", "change": "modified" },
+    ]);
+    assert_eq!(changes, json!({ "files": changed }));
+    let query = on_t1(json!({ "query": "Src login" }));
+    let found = phone.files("search", query).await.unwrap();
+    assert_eq!(found, json!({ "files": [{ "path": "src/login.tsx" }] }));
+
+    // More than a message holds.
+    let many = folder.join("logs");
+    let name = "n".repeat(200);
+    for n in 0..3000 {
+        std::fs::write(many.join(format!("{n}{name}")), "").unwrap();
+    }
+    let (mut names, mut pages, mut after) = (HashSet::new(), 0, json!(null));
+    while pages == 0 || !after.is_null() {
+        let logs = on_t1(json!({ "path": "logs", "after": after }));
+        let page = phone.files("list", logs).await.unwrap();
+        let entries = page["entries"].as_array().unwrap();
+        names.extend(entries.iter().map(|e| e["name"].to_string()));
+        after = page["after"].clone();
+        pages += 1;
+    }
+    assert_eq!((names.len(), pages), (3001, 2));
+
+    // As an agent names it, too.
+    let whole = folder.join("src/login.tsx").display().to_string();
+    for path in ["src/login.tsx", &whole] {
+        let read = phone.files("text", on_t1(json!({ "path": path })));
+        let page = json!({
+            "path": "src/login.tsx", "text": "one\n2",
+            "page": 0, "pageCount": 1, "firstLine": 1, "lineCount": 2,
+        });
+        assert_eq!(read.await.unwrap(), page);
+    }
+    let database = on_t1(json!({ "path": "website.db" }));
+    let database = phone.files("text", database).await.unwrap();
+    assert_eq!(database["isBinary"], true);
+    let photo: Vec<u8> = (0..1_000_000).map(|n| (n % 251) as u8).collect();
+    write("photo.jpg", &photo);
+    let (mut read, mut pieces) = (Vec::new(), 0);
+    while read.len() < photo.len() {
+        let next = on_t1(json!({ "path": "photo.jpg", "offset": read.len() }));
+        let piece = phone.files("bytes", next).await.unwrap();
+        assert_eq!(piece["size"], photo.len());
+        let engine = base64::engine::general_purpose::STANDARD;
+        let data = piece["data"].as_str().unwrap();
+        read.extend(base64::Engine::decode(&engine, data).unwrap());
+        pieces += 1;
+    }
+    assert!(read == photo && pieces == 3, "{pieces}");
+    for (path, code) in [
+        ("gone.ts", "not_found"),
+        ("../etc", "invalid_params"),
+        ("/etc/hosts", "invalid_params"),
+        ("src", "invalid_params"),
+    ] {
+        for method in ["text", "bytes"] {
+            let refused = phone.files(method, on_t1(json!({ "path": path }))).await;
+            assert_eq!(refused.unwrap_err()["code"], code, "{method} {path}");
+        }
+    }
+
+    // What git ignores is listed, and opens with Read & write only.
+    std::fs::write(folder.join(".gitignore"), "logs\n.env\n").unwrap();
+    write(".env", b"KEY=made-up\n");
+    run_git(folder, &["add", ".gitignore"]);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(folder.join(".env"), folder.join("link")).unwrap();
+    let top = phone.files("list", on_t1(json!({}))).await.unwrap();
+    let names = top["entries"].as_array().unwrap();
+    assert!(names.contains(&json!({ "name": ".env" })), "{top}");
+    let whole = folder.join(".env").display().to_string();
+    let mut closed = vec![".env", &whole, "src/../.env", "logs/login.log"];
+    let gits_own = [".git/config", ".git/HEAD"];
+    closed.extend(gits_own);
+    if cfg!(unix) {
+        closed.push("link");
+    }
+    for path in &closed {
+        for method in ["text", "bytes"] {
+            let asked = on_t1(json!({ "path": path, "offset": 0 }));
+            let refused = phone.files(method, asked).await.unwrap_err();
+            assert_eq!(refused["code"], "not_allowed", "{method} {path}");
+            let why = refused["message"].as_str().unwrap();
+            assert!(why.contains("Read & write"), "{why}");
+        }
+    }
+    set_phone_access(&t.ctx, id.clone(), AccessLevel::ReadWrite)
+        .await
+        .unwrap();
+    for path in &closed {
+        for method in ["text", "bytes"] {
+            let asked = on_t1(json!({ "path": path, "offset": 0 }));
+            let read = phone.files(method, asked).await;
+            assert!(read.is_ok(), "{method} {path}: {read:?}");
+        }
+    }
+    let env = phone.files("text", on_t1(json!({ "path": ".env" }))).await;
+    assert_eq!(env.unwrap()["text"], "KEY=made-up");
+    set_phone_access(&t.ctx, id, AccessLevel::Read)
+        .await
+        .unwrap();
+
+    // One without a project works in the user's home.
+    let state = &t.ctx.state;
+    let message = crate::thread::ChatMessage {
+        role: "user".into(),
+        content: "Hi".into(),
+        tool_calls: None,
+        attachments: vec![],
+    };
+    db::save_message(&state.db, "home", "", &message);
+    let home = json!({ "threadId": "home" });
+    let refused = phone.files("list", home).await.unwrap_err();
+    assert_eq!(refused["code"], "invalid_params");
+
+    // A project's own folder.
+    let project = db::ensure_project(&state.db, &folder.to_string_lossy());
+    let own = json!({ "projectId": project, "path": "src" });
+    let src = phone.files("list", own).await.unwrap();
+    assert_eq!(src["entries"], json!([{ "name": "login.tsx" }]));
+    stop(state);
+}
+
 /// All of it takes Read & write, whatever it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_that_may_only_read_cannot_write() {
@@ -2352,7 +2595,7 @@ async fn a_phone_that_may_only_read_cannot_write() {
             "review.file",
             "review.comments",
         ];
-        if reads.contains(&method) {
+        if reads.contains(&method) || method.starts_with("files.") {
             if let Err(error) = phone.request(method, request["params"].clone()).await {
                 assert_eq!(error["code"], "not_found", "{method}");
             }

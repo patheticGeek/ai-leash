@@ -533,3 +533,60 @@ it("reads a file from its start again when it changes between its pages", async 
   });
   expect(await load()).toBeNull();
 });
+
+const ofThread = { threadId: "a", projectRoot: null, checkoutPath: null };
+
+it("puts a folder's and the changes' pages together", async () => {
+  const { transport } = createFakeTransport({
+    // What moved to the next page meanwhile is there once.
+    "files.list": ({ after }: { after?: number }) =>
+      after
+        ? { entries: [{ name: "a.ts" }, { name: "b.db", isBinary: true }] }
+        : {
+            entries: [{ name: "lib", isDir: true }, { name: "a.ts" }],
+            after: 2,
+          },
+    "files.changes": ({ after }: { after?: string }) =>
+      after
+        ? { files: [{ path: "dist", isDir: true }] }
+        : { files: [{ path: "a.ts", change: "added" }], after: "a.ts" },
+  });
+  const { files } = createRemoteHost(transport, lists);
+  const entries = await files.listFolder(ofThread, "src");
+  expect(entries.map((e) => [e.path, e.isDir, e.canOpen])).toEqual([
+    ["src/lib", true, true],
+    ["src/a.ts", false, true],
+    ["src/b.db", false, false],
+  ]);
+  expect(await files.getChanges(ofThread)).toMatchObject({
+    files: [{ path: "a.ts", change: "added" }],
+    ignored: [{ path: "dist", isDir: true }],
+  });
+});
+
+it("reads a file's bytes in pieces of one version, until it's called off", async () => {
+  const pieces = ["QUJD", "REU="];
+  let version = "1";
+  const read = vi.fn(({ offset }: { offset: number }) => {
+    const piece = { data: pieces[offset / 3], size: 5, version };
+    version = "2";
+    return piece;
+  });
+  const { transport } = createFakeTransport({ "files.bytes": read });
+  const { files } = createRemoteHost(transport, lists);
+  const onProgress = vi.fn();
+  const bytes = await files.readBytes(ofThread, "a.png", { onProgress });
+  expect(new TextDecoder().decode(bytes)).toBe("ABCDE");
+  // It changed after the first piece, so it was read from its start again.
+  expect(read.mock.calls.map(([{ offset }]) => offset)).toEqual([0, 3, 0, 3]);
+  expect(onProgress).toHaveBeenLastCalledWith(3 / 5, 5);
+
+  read.mockClear();
+  const stop = new AbortController();
+  const reading = files.readBytes(ofThread, "a.png", {
+    signal: stop.signal,
+    onProgress: () => stop.abort(),
+  });
+  await expect(reading).rejects.toThrow();
+  expect(read).toHaveBeenCalledOnce();
+});

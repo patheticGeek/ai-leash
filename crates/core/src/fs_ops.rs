@@ -60,7 +60,7 @@ fn resolve_entry(root: &Path, path: &str) -> Result<PathBuf, String> {
     // A symlink that leaves the checkout is refused, even as itself.
     if let Ok(target) = entry.canonicalize() {
         if !target.starts_with(&root_canonical) {
-            return Err("path escapes project root".into());
+            return Err(crate::commands::OUTSIDE_ROOT_ERROR.into());
         }
     }
     Ok(entry)

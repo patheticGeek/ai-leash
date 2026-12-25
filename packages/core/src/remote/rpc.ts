@@ -23,6 +23,13 @@ import {
   readComposeEvent,
   readComposeOptions,
 } from "./compose.ts";
+import {
+  type FilesMethods,
+  readChanges,
+  readFileText,
+  readFolder,
+  readFound,
+} from "./files.ts";
 import type { RemoteThread } from "./messages.ts";
 import { type NewThreadMethods, readStartsWith } from "./newThread.ts";
 import { readThread } from "./read.ts";
@@ -53,7 +60,8 @@ export interface RemoteMethods
     ThreadActionsMethods,
     UsageMethods,
     BoardMethods,
-    ReviewMethods {
+    ReviewMethods,
+    FilesMethods {
   /** A thread as the list has it; `not_found` for one that's neither in it nor
    * done, nor a project's own. */
   "threads.get": {
@@ -283,6 +291,11 @@ const RESULTS: {
   "review.edit_comment": asItIs,
   "review.delete_comments": asItIs,
   "review.send": asItIs,
+  "files.list": readFolder,
+  "files.search": readFound,
+  "files.changes": readChanges,
+  "files.text": readFileText,
+  "files.bytes": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */

@@ -8,15 +8,17 @@
 //! `rpc` what the phone can ask for in it, with a thread's `transcript`, what it
 //! takes to `compose` a message and to start a `new_thread`, its
 //! `thread_actions` and its `usage_limits`, a project's `board`, and a
-//! checkout's changes to `review`. Their frontend types are written by hand, in `packages/core/src/remote/`
+//! checkout's changes to `review` and its `files`. Their frontend types are written by hand, in `packages/core/src/remote/`
 //! (`messages.ts`, `rpc.ts`, `transcript.ts`, `compose.ts`, `newThread.ts`,
-//! `threadActions.ts`, `usageLimits.ts`, `board.ts`, `review.ts`).
+//! `threadActions.ts`, `usageLimits.ts`, `board.ts`, `review.ts`,
+//! `files.ts`).
 //!
 //! Data only, with no tokio and no database, so any client can link it. What
 //! fills the shapes in is `ai-leash-core`.
 
 pub mod board;
 pub mod compose;
+pub mod files;
 #[cfg(test)]
 mod generated;
 pub mod new_thread;

@@ -515,6 +515,15 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   a comment, by a tap, or for a range held (250 ms) and dragged. Holding the code selects it.
 - A comment's box stays open until the computer has it, and says why if it doesn't.
 
+### The phone's files
+
+- A list and a screen for each file, not a split. **Back** finds the tree as it was left.
+- A file's own screen has its name as the title, with its folder and what git says of it
+  below. Its actions are icons in the bar; what turns the pages of a long one is the footer.
+- One this phone may not open stays in the list. Its screen has a lock and says what to
+  change on the computer, without **Try again**.
+- Code is the diff's: one number a line, which takes a comment, and a sideways scroller.
+
 ### Transcript
 
 - Left is the agent's work; right is what comes into the thread. Your own

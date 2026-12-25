@@ -309,6 +309,35 @@ it("hears only its own thread's comments", async () => {
   expect(onChange).toHaveBeenCalledOnce();
 });
 
+it("has a checkout's files with the backend's commands", async () => {
+  const { files } = host;
+  const checkout = { threadId: "a", projectRoot: null, checkoutPath: "/r" };
+  const nowhere = { ...checkout, checkoutPath: null };
+  await files.listFolder(checkout, null);
+  await files.listFolder(checkout, "src");
+  await files.search(checkout, "log");
+  await files.getChanges(checkout);
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "list_dir",
+    "list_dir",
+    "search_files",
+    "git_status",
+  ]);
+  expect(await files.listFolder(nowhere, null)).toEqual([]);
+  expect(await files.getChanges(nowhere)).toBeNull();
+  expect(invoke).toHaveBeenCalledTimes(4);
+
+  invoke.mockResolvedValueOnce("one\ntwo" as never);
+  expect(await files.readText(checkout, "a.txt")).toMatchObject({
+    text: "one\ntwo",
+    pageCount: 1,
+    lineCount: 2,
+    isBinary: false,
+  });
+  invoke.mockRejectedValueOnce("No such file");
+  await expect(files.readText(checkout, "b.txt")).rejects.toBe("No such file");
+});
+
 it("stages a file's bytes under its name", async () => {
   const bytes = new Uint8Array([1, 2]);
   await host.compose.attach({

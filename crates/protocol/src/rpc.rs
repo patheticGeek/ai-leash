@@ -184,6 +184,19 @@ pub mod method {
     pub const REVIEW_DELETE_COMMENTS: &str = "review.delete_comments";
     /// `ReviewSendParams` to `ReviewDone`.
     pub const REVIEW_SEND: &str = "review.send";
+
+    // And of these in `files.rs`. They take only Read.
+
+    /// `FilesListParams` to `FilesListResult`.
+    pub const FILES_LIST: &str = "files.list";
+    /// `FilesSearchParams` to `FilesSearchResult`.
+    pub const FILES_SEARCH: &str = "files.search";
+    /// `FilesChangesParams` to `FilesChangesResult`.
+    pub const FILES_CHANGES: &str = "files.changes";
+    /// `FilesTextParams` to `FilesTextResult`.
+    pub const FILES_TEXT: &str = "files.text";
+    /// `FilesBytesParams` to `FilesBytesResult`.
+    pub const FILES_BYTES: &str = "files.bytes";
 }
 
 /// The feature a method belongs to.

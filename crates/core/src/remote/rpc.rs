@@ -9,6 +9,7 @@
 
 use super::board;
 use super::compose::{self, Uploads};
+use super::files;
 use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::new_thread;
 use super::review;
@@ -126,6 +127,8 @@ fn route(
     if !caller.agreed.has(feature) {
         return None;
     }
+    // For what's answered to some phones only.
+    let access = || access_of(&ctx.state, &caller.phone_id);
     if feature == feature::COMPOSE {
         let work = compose::route(ctx, uploads, &request.method, request.params)?;
         return Some((Access::ReadWrite, work));
@@ -145,7 +148,10 @@ fn route(
         return board::route(ctx, &request.method, request.params);
     }
     if feature == feature::REVIEW {
-        return review::route(ctx, &request.method, request.params);
+        return review::route(ctx, access(), &request.method, request.params);
+    }
+    if feature == feature::FILES {
+        return files::route(ctx, access(), &request.method, request.params);
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {

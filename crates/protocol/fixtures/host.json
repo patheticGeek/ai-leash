@@ -22,7 +22,8 @@
       "thread_actions",
       "usage",
       "board",
-      "review"
+      "review",
+      "files"
     ],
     "host": {
       "id": "h1",
@@ -1662,6 +1663,154 @@
     "type": "response",
     "id": "v15",
     "result": {}
+  },
+  {
+    "type": "response",
+    "id": "f1",
+    "result": {
+      "entries": [
+        {
+          "name": "src",
+          "isDir": true
+        },
+        {
+          "name": "AGENTS.md"
+        }
+      ],
+      "after": 2
+    }
+  },
+  {
+    "type": "response",
+    "id": "f2",
+    "result": {
+      "entries": [
+        {
+          "name": "package.json"
+        },
+        {
+          "name": "website.db",
+          "isBinary": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "f3",
+    "result": {
+      "entries": []
+    }
+  },
+  {
+    "type": "response",
+    "id": "f4",
+    "result": {
+      "files": [
+        {
+          "path": "src/auth/session.ts"
+        },
+        {
+          "path": "tests/auth.db",
+          "isBinary": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "f5",
+    "result": {
+      "files": [
+        {
+          "path": "drafts",
+          "isDir": true,
+          "change": "untracked"
+        },
+        {
+          "path": "node_modules",
+          "isDir": true
+        }
+      ],
+      "after": "node_modules"
+    }
+  },
+  {
+    "type": "response",
+    "id": "f6",
+    "result": {
+      "files": [
+        {
+          "path": "src/auth/session.ts",
+          "change": "added",
+          "isStaged": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "f7",
+    "result": {
+      "files": [],
+      "isNotARepository": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "f8",
+    "result": {
+      "path": "src/middleware.ts",
+      "text": "import { redirect } from \"./http\";\n\nexport function middleware(req) {}",
+      "page": 0,
+      "pageCount": 1,
+      "firstLine": 1,
+      "lineCount": 3
+    }
+  },
+  {
+    "type": "response",
+    "id": "f9",
+    "result": {
+      "path": "server.log",
+      "text": "GET /login 200\nGET /account 307",
+      "page": 1,
+      "pageCount": 2,
+      "firstLine": 3001,
+      "lineCount": 3002,
+      "isCut": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "f10",
+    "result": {
+      "path": "website.db",
+      "text": "",
+      "page": 0,
+      "pageCount": 0,
+      "firstLine": 0,
+      "lineCount": 0,
+      "isBinary": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "f11",
+    "result": {
+      "data": "iVBO",
+      "size": 5,
+      "version": "18a-5"
+    }
+  },
+  {
+    "type": "response",
+    "id": "f12",
+    "result": {
+      "data": "Rw0=",
+      "size": 5,
+      "version": "18a-5"
+    }
   },
   {
     "type": "event",

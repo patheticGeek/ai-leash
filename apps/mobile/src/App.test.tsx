@@ -1130,6 +1130,140 @@ it("reads the comments of a computer it may only read", async () => {
   await sees("Update AI Leash on laptop to see what changed from here.");
 });
 
+const openFiles = async () => {
+  await isOpen();
+  await press("Tools");
+  await eventually(() => expect(dialog()?.textContent).toContain("Files"));
+  await tap("Files", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#files/));
+};
+const tapFile = async (name: string) => {
+  await eventually(() =>
+    expect(page.querySelector(`[data-row-label="${name}"]`)).toBeTruthy(),
+  );
+  await tap(name, page);
+};
+
+it("looks through a thread's checkout, and Back keeps the place", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openFiles();
+  await tapFile("src");
+  await tapFile("upload");
+  await tapFile("upload.test.ts");
+  await sees("toHaveLength(3)");
+  expect(text()).toContain("src/upload · modified");
+  await press("Show its diff");
+  await eventually(() => expect(window.location.hash).toMatch(/^#diff/));
+  await press("Back");
+  await sees("src/upload · modified");
+
+  await press("Mention in thread");
+  await press("Back");
+  await sees("upload.test.ts");
+  await press("Back");
+  await isThread();
+  await eventually(() =>
+    expect(box()?.value).toBe("@src/upload/upload.test.ts "),
+  );
+});
+
+it("comments on a file's line, and shows a page as it reads", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openFiles();
+  await tapFile("README.md");
+  await sees("The shop: a gallery, a cart and a checkout.");
+  // A link in it leads on.
+  const link = [...page.querySelectorAll<HTMLElement>("a")].find(
+    (a) => a.textContent === "build",
+  );
+  await act(async () => link?.click());
+  await eventually(() => expect(window.location.hash).toContain("build.ts"));
+  await eventually(() =>
+    expect(page.querySelector('[data-diff-row="0"]')).toBeTruthy(),
+  );
+  await comment(1, "Is this still needed?");
+  expect(text()).toContain("Comment on line 2");
+  await press("Back");
+  await press("Back");
+  await press("Back");
+  await isThread();
+  await sees("Send review (1)");
+});
+
+it("opens the file an agent links to, at its lines", async () => {
+  await tap("Speed up the checkout page");
+  await isThread();
+  await sees("The checkout page feels slow.");
+  await wait(5000);
+  const link = [...page.querySelectorAll<HTMLElement>("a")].find(
+    (a) => a.textContent === "Item.tsx",
+  );
+  await act(async () => link?.click());
+  await eventually(() =>
+    expect(window.location.hash).toMatch(/^#file\?.*Item\.tsx&lines=10-18$/),
+  );
+  await eventually(() =>
+    expect(page.querySelector('[data-diff-row="9"]')).toBeTruthy(),
+  );
+});
+
+it("opens what git ignores only with Read & write", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openFiles();
+  await tapFile(".env");
+  await sees("SHOP_NAME");
+  // Changed on the computer while one looks, which refuses then.
+  const { files } = hosts.of("demo").api;
+  const { readText } = files;
+  const why = "Give this phone Read & write on the computer.";
+  let level: "read" | "read_write" = "read_write";
+  vi.spyOn(files, "readText").mockImplementation(async (of, path, at) => {
+    if (level === "read" && path === ".env") {
+      throw Object.assign(new Error(why), { code: "not_allowed" });
+    }
+    return readText(of, path, at);
+  });
+  const allow = async (next: typeof level) => {
+    level = next;
+    const changed = { ...demo(), access: { level } };
+    await show({ computers: [changed], currentId: "demo" });
+  };
+  await allow("read");
+  await sees(".env is locked");
+  expect(text()).toContain(why);
+  expect(text()).not.toContain("SHOP_NAME");
+  await press("Back");
+  // It's still listed, and the others open.
+  await sees(".env");
+  await tapFile("package.json");
+  await sees('"private": true');
+  await press("Back");
+  await tapFile(".env");
+  await sees(".env is locked");
+  await allow("read_write");
+  await sees("SHOP_NAME");
+});
+
+it("has no files of a computer that's too old", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openFiles();
+  await show({
+    computers: [
+      computer({
+        id: "demo",
+        name: "laptop",
+        features: ["threads", "compose"],
+      }),
+    ],
+    currentId: "demo",
+  });
+  await sees("Update AI Leash on laptop to see its files from here.");
+});
+
 // What only a phone can do: computers that aren't the demo.
 async function show(
   state: Partial<LinkState>,

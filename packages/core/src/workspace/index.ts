@@ -1,13 +1,16 @@
 // @ai-leash/core/workspace: what the side panel, Settings and the bars around
 // a thread show, as data: what's running under a thread, how an Action or a
 // background terminal stands, the nav
-// panel's lists and what each thread in them is doing, git markers, the Diff tab's sources, review
+// panel's lists and what each thread in them is doing, git markers, how a file
+// is shown and where a link to one goes, the Diff tab's sources, review
 // comments, usage (quota and spend), and the bounds Settings offers.
 
 export * from "./backends.ts";
 export * from "./bgTerminalState.ts";
 export * from "./diffModel.ts";
 export * from "./diffRows.ts";
+export * from "./fileKinds.ts";
+export * from "./fileLinks.ts";
 export * from "./gitMarkers.ts";
 export * from "./navLists.ts";
 export * from "./preferences.ts";

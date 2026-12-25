@@ -6,7 +6,7 @@
 //
 // Types only. It has what the phone can use so far, and grows with it: one
 // group per group of the phone's methods (`threads`, `compose`, `board`,
-// `review`, …). What only a desktop has (windows, fonts, updates) never goes
+// `review`, `files`, …). What only a desktop has (windows, fonts, updates) never goes
 // in here.
 
 import type { ComposePick, NewWorktree } from "../remote/index.ts";
@@ -17,10 +17,12 @@ import type {
   Board,
   BoardSummary,
   ContextUsagePayload,
+  DirEntryInfo,
   Epic,
   EpicPatch,
   GitDiffFile,
   GitDiffSource,
+  GitStatus,
   MentionCandidate,
   NewEpic,
   NewTask,
@@ -46,6 +48,7 @@ export interface HostApi {
   usage: UsageApi;
   board: BoardApi;
   review: ReviewApi;
+  files: FilesApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -373,12 +376,12 @@ export interface ReviewApi {
   /** Null: the checkout isn't in a git repository. Rejects with why, if there's
    * nothing to compare it with. */
   getDiff: (
-    checkout: ReviewCheckout,
+    checkout: HostCheckout,
     source: GitDiffSource["kind"],
   ) => Promise<HostDiff | null>;
   /** One file of it, whole. Null once nothing in it changed any more. */
   getFileDiff: (
-    checkout: ReviewCheckout,
+    checkout: HostCheckout,
     source: GitDiffSource["kind"],
     file: Pick<GitDiffFile, "path" | "origPath">,
   ) => Promise<HostDiffFile | null>;
@@ -402,10 +405,63 @@ export interface ReviewApi {
 /** A host in the same app goes by the folder, which a thread that isn't sent yet
  * has too. One far away goes by the thread, or else by the project, and keeps
  * its folders to itself. */
-export interface ReviewCheckout {
+export interface HostCheckout {
   threadId: string | null;
   projectRoot: string | null;
   checkoutPath: string | null;
+}
+
+/** A checkout's files, to look at. A path is one a call gave: whole from a host
+ * in the same app, from the checkout on from one far away. */
+export interface FilesApi {
+  /** What's in a folder, folders first; null for the checkout itself. */
+  listFolder: (
+    checkout: HostCheckout,
+    path: string | null,
+  ) => Promise<DirEntryInfo[]>;
+  /** The files whose path has every word of `query` in it: only so many. */
+  search: (checkout: HostCheckout, query: string) => Promise<DirEntryInfo[]>;
+  /** Null: the checkout isn't in a git repository. */
+  getChanges: (checkout: HostCheckout) => Promise<GitStatus | null>;
+  /** A file's lines: all of them, or a page from a host that gives one at a
+   * time. `at`: that page, or the one with that line on it; else the first.
+   * `path` may be one an agent wrote. */
+  readText: (
+    checkout: HostCheckout,
+    path: string,
+    at?: { page: number } | { line: number },
+  ) => Promise<FileText>;
+  /** The whole file, for an image or a PDF. */
+  readBytes: (
+    checkout: HostCheckout,
+    path: string,
+    options?: ReadOptions,
+  ) => Promise<Uint8Array>;
+}
+
+export interface FileText {
+  /** As this host gives them. */
+  path: string;
+  text: string;
+  /** From 0. */
+  page: number;
+  pageCount: number;
+  /** The number of the first line here. */
+  firstLine: number;
+  /** The whole file's. */
+  lineCount: number;
+  /** A line here was too long for the way here, and is cut. */
+  isCut: boolean;
+  /** It isn't text: there are no lines. */
+  isBinary: boolean;
+}
+
+export interface ReadOptions {
+  /** An `AbortSignal`: once it's `aborted`, the rest isn't asked for, and it
+   * rejects. */
+  signal?: { readonly aborted: boolean };
+  /** How much is here, from 0 to 1, and how many bytes that's of. */
+  onProgress?: (done: number, size: number) => void;
 }
 
 export interface HostDiff {

@@ -44,6 +44,7 @@ import { MetaText } from "../primitives";
 import { rowFocusStyles } from "../primitives/rowActions";
 import { useRowList } from "../primitives/useRowList";
 import { TouchPromptsContext } from "../thread/promptContext";
+import { anchorOf } from "./anchorOf";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import { filesChanged } from "./diffTool";
@@ -465,10 +466,6 @@ function Files({
     </VStack>
   );
 }
-
-/** The computer says where its lines are now, but for one just written. */
-const anchorOf = ({ anchor, startLine, endLine }: HostComment) =>
-  anchor ?? { startLine, endLine, outdated: false };
 
 // An open file's lines, or why there are none.
 function Lines({

@@ -3,6 +3,7 @@
 
 use ai_leash_protocol::board::*;
 use ai_leash_protocol::compose::*;
+use ai_leash_protocol::files::*;
 use ai_leash_protocol::new_thread::*;
 use ai_leash_protocol::remote::*;
 use ai_leash_protocol::review::*;
@@ -126,6 +127,7 @@ fn reads_older_builds() {
             "usage",
             "board",
             "review",
+            "files",
         ] {
             assert!(!agreed.has(feature), "{feature}");
         }
@@ -190,6 +192,9 @@ fn reads_newer_builds() {
         ..
     }, HostMessage::Event {
         payload: applause, ..
+    }, HostMessage::Response {
+        result: Some(files),
+        ..
     }] = &messages[..]
     else {
         panic!("{messages:?}");
@@ -266,6 +271,8 @@ fn reads_newer_builds() {
     );
     let event: ReviewTopicEvent = serde_json::from_value(applause.clone()).unwrap();
     assert_eq!(event, ReviewTopicEvent::Unknown);
+    let changes: FilesChangesResult = serde_json::from_value(files.clone()).unwrap();
+    assert_eq!(changes.files[0].change, Some(FileChange::Unknown));
 }
 
 /// Clearing a field isn't leaving it alone.
@@ -611,6 +618,31 @@ fn requests_and_topics_have_the_shapes_they_say() {
             method::REVIEW_SEND,
             same::<ReviewSendParams>,
             same::<ReviewDone>,
+        ),
+        (
+            method::FILES_LIST,
+            same::<FilesListParams>,
+            same::<FilesListResult>,
+        ),
+        (
+            method::FILES_SEARCH,
+            same::<FilesSearchParams>,
+            same::<FilesSearchResult>,
+        ),
+        (
+            method::FILES_CHANGES,
+            same::<FilesChangesParams>,
+            same::<FilesChangesResult>,
+        ),
+        (
+            method::FILES_TEXT,
+            same::<FilesTextParams>,
+            same::<FilesTextResult>,
+        ),
+        (
+            method::FILES_BYTES,
+            same::<FilesBytesParams>,
+            same::<FilesBytesResult>,
         ),
     ];
     // By the request's id, how its result reads.

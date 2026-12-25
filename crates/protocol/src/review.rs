@@ -189,7 +189,7 @@ pub struct ReviewComment {
     /// Where its lines were when it was left, from 1, the last one included.
     pub start_line: u32,
     pub end_line: u32,
-    /// Those lines then.
+    /// Those lines then. Empty for a phone on Read when git ignores the file.
     pub snippet: String,
     pub body: String,
     /// It's on lines the change removed: the numbers are the old file's.

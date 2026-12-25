@@ -388,5 +388,20 @@
     "payload": {
       "type": "applauded"
     }
+  },
+  {
+    "type": "response",
+    "id": "f5",
+    "result": {
+      "files": [
+        {
+          "path": "a.ts",
+          "change": "copied",
+          "isStaged": true,
+          "owner": "Sam"
+        }
+      ],
+      "branch": "main"
+    }
   }
 ]

@@ -425,7 +425,7 @@ instead of the browser:
   opens to the editor's usual "Binary file" note, and a missing HTML file to
   the browser tab's "Couldn't open this file" message.
 
-The routing is one function, `routeLink` in `lib/markdownLinks.ts`
+The routing is one function, `routeLink` in `packages/core/src/workspace/fileLinks.ts`
 (external, file, preview or outside), called by `MarkdownLinkProvider`
 (`features/links/`, at the app root) as the `UiHost`'s `openLink`
 (`@ai-leash/ui/host`); a

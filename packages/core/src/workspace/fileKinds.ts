@@ -1,6 +1,5 @@
-// How the side panel shows a file, by its name: images and PDFs in a viewer
-// (`MediaFileTab`), everything else in the editor — which shows a "Binary
-// file" state instead when the file turns out not to be text
+// How a file is shown, by its name: images and PDFs in a viewer, everything
+// else as text: the desktop's editor, which shows a "Binary file" state instead when the file turns out not to be text
 // (`read_file_text`'s `BINARY_FILE_ERROR`). SVG is text: the editor gives it
 // an image Preview beside its Source, like Markdown.
 

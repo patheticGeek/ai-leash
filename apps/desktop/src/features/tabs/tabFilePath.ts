@@ -1,5 +1,4 @@
-import { relativePath } from "@ai-leash/core/workspace";
-import { resolvePath } from "../../lib/markdownLinks";
+import { relativePath, resolvePath } from "@ai-leash/core/workspace";
 import type { WorkspaceTab } from "../../store";
 
 // The path of the file a tab shows (a file, or a preview of one), for its

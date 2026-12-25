@@ -27,6 +27,7 @@ internal object Protocol {
       "usage",
       "board",
       "review",
+      "files",
     )
 
   /** What only the page asked for: answers, and events on what it follows. */

@@ -1,4 +1,5 @@
 import { webAddressHost } from "@ai-leash/core/text";
+import { resolvePath } from "@ai-leash/core/workspace";
 import { useUiHost } from "@ai-leash/ui/host";
 import {
   HtmlFilePanel,
@@ -8,7 +9,6 @@ import {
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useBrowserSupported } from "../../data/browser";
-import { resolvePath } from "../../lib/markdownLinks";
 import { pageUrl, visit } from "../../lib/pageTrail";
 import { api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";

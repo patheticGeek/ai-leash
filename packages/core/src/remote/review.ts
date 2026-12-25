@@ -121,7 +121,7 @@ export interface RemoteCommentTarget {
   /** From 1, the last one included, as they were when it was left. */
   startLine: number;
   endLine: number;
-  /** Those lines then. */
+  /** Those lines then. Empty for a phone on Read when git ignores the file. */
   snippet: string;
   /** The change removed them: the numbers are the old file's. */
   isRemoved?: boolean;
@@ -158,11 +158,14 @@ const CHANGES: readonly GitFileChange[] = [
 const STAGINGS = ["staged", "unstaged", "partly"] as const;
 
 /** One that changed in a way this app doesn't know still changed. */
+export const readChange = (change: GitFileChange): GitFileChange =>
+  CHANGES.includes(change) ? change : "modified";
+
 function readRemoteFile(file: RemoteDiffFile): RemoteDiffFile {
   const { staging, ...rest } = file;
   return {
     ...rest,
-    change: CHANGES.includes(file.change) ? file.change : "modified",
+    change: readChange(file.change),
     additions: file.additions ?? 0,
     deletions: file.deletions ?? 0,
     ...(staging && STAGINGS.includes(staging) ? { staging } : {}),

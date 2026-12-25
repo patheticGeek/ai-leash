@@ -118,7 +118,7 @@ export interface ThreadScreenProps
       >
     >,
     Pick<UsagePartsProps, "usage" | "quotas">,
-    Pick<ThreadToolsSheetProps, "diff"> {
+    Pick<ThreadToolsSheetProps, "diff" | "files"> {
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
@@ -131,6 +131,8 @@ export interface ThreadScreenProps
   // `cannotWrite` says it.
   limitActions: RateLimitActions | null;
   cannotResume?: string;
+  // Those it mentions open, through the host's `openPath`.
+  canOpenFiles: boolean;
   // The computer's, for the ones it names.
   threads: readonly RemoteThread[];
   // Those that belong to this one.
@@ -190,6 +192,8 @@ export function ThreadScreen({
   usage,
   quotas,
   diff,
+  files,
+  canOpenFiles,
   threads,
   subAgents,
   sideThreads,
@@ -218,10 +222,10 @@ export function ThreadScreen({
         status: SUB_AGENT_STATUS[state],
       })),
       onOpenSubAgent: onOpenRelated,
-      checkoutPath: null,
+      checkoutPath: canOpenFiles ? "" : null,
       currentPlanText: null,
     }),
-    [subAgents, onOpenThread, onOpenRelated],
+    [subAgents, onOpenThread, onOpenRelated, canOpenFiles],
   );
   const hasLimit = [
     ...subAgents,
@@ -379,6 +383,7 @@ export function ThreadScreen({
       <ThreadToolsSheet
         {...sheetProps("tools")}
         diff={diff}
+        files={files}
         subAgents={subAgents}
         sideThreads={sideThreads}
         onOpenThread={onOpenRelated}

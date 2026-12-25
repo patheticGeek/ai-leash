@@ -47,6 +47,9 @@ pub struct DirEntryInfo {
 
 pub const IGNORED_NAMES: &[&str] = &[".git", "node_modules", "target", "dist"];
 
+/// `resolve_within_root`'s error for a path that leads out of it.
+pub const OUTSIDE_ROOT_ERROR: &str = "path escapes project root";
+
 pub fn resolve_within_root(root: &Path, requested: &str) -> Result<PathBuf, String> {
     let candidate = PathBuf::from(requested);
     let joined = if candidate.is_absolute() {
@@ -63,7 +66,7 @@ pub fn resolve_within_root(root: &Path, requested: &str) -> Result<PathBuf, Stri
         parent_canonical.join(joined.file_name().ok_or("invalid path")?)
     };
     if !canonical.starts_with(&root_canonical) {
-        return Err("path escapes project root".into());
+        return Err(OUTSIDE_ROOT_ERROR.into());
     }
     Ok(canonical)
 }
@@ -739,7 +742,7 @@ pub async fn read_file_text(
 }
 
 /// `read_file_text`'s error for a file that isn't text, which the editor
-/// shows as a "Binary file" state rather than garbage (`lib/fileKinds.ts`
+/// shows as a "Binary file" state rather than garbage (`packages/core`'s `workspace/fileKinds.ts`
 /// matches it).
 pub const BINARY_FILE_ERROR: &str = "binary file";
 
@@ -754,7 +757,7 @@ fn text_or_binary(bytes: Vec<u8>) -> Result<String, String> {
 }
 
 /// Files the side panel shows in a viewer rather than as text — the same
-/// list as the frontend's `lib/fileKinds.ts` (`MEDIA_TYPES`, plus SVG, which
+/// list as `packages/core`'s `workspace/fileKinds.ts` (`MEDIA_TYPES`, plus SVG, which
 /// is text with an image Preview). Keep the two in step.
 pub const VIEWABLE_MEDIA_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "pdf", "svg",

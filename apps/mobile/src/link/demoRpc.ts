@@ -3,8 +3,8 @@
 // what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
 // these messages to the page. What the user writes is `demoWriting`'s,
 // what they start `demoNewThread`'s, what they do to a thread itself
-// `demoThreadActions`'s, the boards are `demoBoard`'s, what changed in the
-// checkouts is `demoReview`'s, and what's about usage limits is `demoUsage`'s.
+// `demoThreadActions`'s, the boards are `demoBoard`'s, what's in the
+// checkouts `demoFiles`'s and what changed there `demoReview`'s, and what's about usage limits is `demoUsage`'s.
 
 import type {
   ClientMessage,
@@ -18,6 +18,7 @@ import type {
   TranscriptItem,
 } from "@ai-leash/core/remote";
 import { type BoardAnswers, createDemoBoard } from "./demoBoard";
+import { createDemoFiles, type FilesAnswers } from "./demoFiles";
 import { createDemoNewThread, type NewThreadAnswers } from "./demoNewThread";
 import { createDemoReview, type ReviewAnswers } from "./demoReview";
 import {
@@ -42,6 +43,7 @@ type Answers = {
     RemoteMethod,
     | keyof BoardAnswers
     | keyof ComposeAnswers
+    | keyof FilesAnswers
     | keyof NewThreadAnswers
     | keyof ReviewAnswers
     | keyof ThreadActionsAnswers
@@ -52,6 +54,7 @@ type Answers = {
   ) => RemoteMethods[M]["result"] | null;
 } & BoardAnswers &
   ComposeAnswers &
+  FilesAnswers &
   NewThreadAnswers &
   ReviewAnswers &
   ThreadActionsAnswers &
@@ -88,6 +91,7 @@ export function createDemoRpc(
   const actions = createDemoThreadActions(writing, onChange);
   const usage = createDemoUsage(writing, tell);
   const review = createDemoReview({ writing, tell });
+  const files = createDemoFiles(review);
   const board = createDemoBoard({
     writing,
     finishThread: (demo, threadId, isConfirmed) =>
@@ -134,6 +138,7 @@ export function createDemoRpc(
     ...usage.answers,
     ...board.answers,
     ...review.answers,
+    ...files.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;

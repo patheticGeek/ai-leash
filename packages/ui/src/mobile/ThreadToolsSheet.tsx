@@ -9,6 +9,7 @@ import { PanelEmptyState } from "../panels/PanelStates";
 import { MetaText } from "../primitives";
 import { useHostClock } from "../thread/useHostClock";
 import { type DiffTool, diffToolRow } from "./diffTool";
+import { type FilesTool, filesToolRow } from "./filesTool";
 import { subAgentState } from "./openThread";
 import { SheetPart } from "./SheetPart";
 import { UsageParts, type UsagePartsProps } from "./UsageParts";
@@ -19,18 +20,20 @@ export interface ThreadToolsSheetProps
   onOpenChange: (isOpen: boolean) => void;
   // Null for a thread with no checkout of its own.
   diff: DiffTool | null;
+  files: FilesTool | null;
   subAgents: readonly RemoteSubAgent[];
   sideThreads: readonly RemoteSideThread[];
   onOpenThread: (id: string) => void;
 }
 
-// What goes with a thread, from the bottom of its screen: its diff, the threads
-// that belong to it, and what it has used where there's no message box to say
-// so. Its files, Actions and terminals go in here too.
+// What goes with a thread, from the bottom of its screen: its diff and files, the
+// threads that belong to it, and what it has used where there's no message box to
+// say so. Its Actions and terminals go in here too.
 export function ThreadToolsSheet({
   isOpen,
   onOpenChange,
   diff,
+  files,
   subAgents,
   sideThreads,
   onOpenThread,
@@ -40,6 +43,7 @@ export function ThreadToolsSheet({
   const now = useHostClock(60_000);
   const isEmpty =
     !diff &&
+    !files &&
     subAgents.length + sideThreads.length === 0 &&
     !usage &&
     quotas.every((q) => q.pools.length === 0);
@@ -61,12 +65,15 @@ export function ThreadToolsSheet({
             description="Sub-agents and side threads of this thread show up here."
           />
         )}
-        {diff && (
+        {(diff || files) && (
           <PanelRows
             label="Tools"
             isInset={false}
-            rows={[diffToolRow(diff)]}
-            onActivate={diff.onOpen}
+            rows={[
+              ...(diff ? [diffToolRow(diff)] : []),
+              ...(files ? [filesToolRow(files)] : []),
+            ]}
+            onActivate={(id) => (id === "diff" ? diff : files)?.onOpen()}
           />
         )}
         {subAgents.length > 0 && (

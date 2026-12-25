@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "../../../data/keys";
-import { api } from "../../../lib/tauriApi";
+import { host, onDisk } from "../../../lib/hostApi";
 import { useTauriEvent } from "../../../lib/useTauriEvent";
 import { useAppStore } from "../../../store";
 
@@ -20,7 +20,7 @@ export function useFsDir(
 ) {
   return useQuery({
     queryKey: qk.fsDir(checkoutPath ?? "", path),
-    queryFn: () => api.listDir(checkoutPath as string, path),
+    queryFn: () => host.files.listFolder(onDisk(checkoutPath), path ?? null),
     enabled: enabled && checkoutPath != null,
   });
 }

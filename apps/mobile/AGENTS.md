@@ -14,7 +14,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   App (which screen), Thread (an open one),
                   NewThread (starting one), Board (a project's), Task
                   (one of its tasks), NewTask (making one), Diff (what changed
-                  in a checkout),
+                  in a checkout), Files and File (its files, and one of them),
+                  FileLinks (what's linked to or mentioned opens there),
                   useRelatedThreads (its sub-agents and side threads),
                   useDoneThreads (the done ones, a page at a time),
                   useThreadRow (an open thread's row, also a done one's),
@@ -30,6 +31,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   useTaskAgent (who is to work on one), useFinishTask,
                   useDiff (the files that changed and their lines), useReview
                   (the comments on them, and sending those),
+                  useFiles (the tree, the search and what git says), useFile
+                  (what's in one), useCheckout (which one, and whose),
                   newTaskDraft, useAnswer (one answer of the computer's, and
                   asking again),
                   newThreadHints, useAttaching (files for either),
@@ -48,6 +51,7 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   there), demoNewThread (the threads they start), demoThreadActions (what they do to
                   a thread itself), demoUsage (usage limits),
                   demoBoard (the projects' boards), demoReview (what changed),
+                  demoFiles and demoMedia (the files),
                   demoAgents (who can answer)
 src/host/         threadHosts (each computer's open threads, for the page),
                   remoteHost (one computer's `HostApi`, for

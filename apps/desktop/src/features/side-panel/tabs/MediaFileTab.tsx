@@ -1,10 +1,11 @@
+import { mediaTypeFor } from "@ai-leash/core/workspace";
 import {
   BinaryFileView,
   type FileMedia,
   MediaFileView,
 } from "@ai-leash/ui/panels";
 import { useEffect, useState } from "react";
-import { mediaTypeFor } from "../../../lib/fileKinds";
+import { host, onDisk } from "../../../lib/hostApi";
 import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 
@@ -34,11 +35,12 @@ export default function MediaFileTab({ path }: { path: string }) {
   useEffect(() => {
     let isCurrent = true;
     let url: string | null = null;
-    api.readFileBytes(threadId, path).then(
-      (buffer) => {
+    host.files.readBytes({ ...onDisk(null), threadId }, path).then(
+      (bytes) => {
         if (!isCurrent) return;
-        const bytes = new Uint8Array(buffer);
-        url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        url = URL.createObjectURL(
+          new Blob([bytes as BlobPart], { type: mime }),
+        );
         setLoaded({ status: "ready", kind, bytes, url });
       },
       (error: unknown) => {

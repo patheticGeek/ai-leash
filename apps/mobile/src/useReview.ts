@@ -1,8 +1,45 @@
 import { useReviewComments } from "@ai-leash/client/review";
-import { useState } from "react";
+import type { CommentTarget } from "@ai-leash/core/workspace";
+import { useRef, useState } from "react";
 import { changeDraft, type Draft, readDraft } from "./drafts";
 import { codeOf, explainSending } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
+import { newId } from "./newId";
+
+/** Leaves comments for a thread's agent. `known`: that thread, if it's there: a
+ * project's own is made for the first comment. */
+export function useAddComment(
+  { api, reviews }: ThreadHost,
+  known: string | null,
+  projectId: string | null,
+) {
+  const [made, setMade] = useState<string | null>(null);
+  const threadId = known ?? made;
+  // One that may have arrived all the same is sent again as the same one.
+  const lastTry = useRef<{ what: string; id: string } | null>(null);
+  async function add(path: string, target: CommentTarget, body: string) {
+    const what = JSON.stringify([path, target, body]);
+    if (lastTry.current?.what !== what) {
+      lastTry.current = { what, id: newId() };
+    }
+    const { id } = lastTry.current;
+    let to = threadId;
+    if (to === null && projectId !== null) {
+      to = await api.board.openProjectThread(projectId);
+      setMade(to);
+    }
+    if (to === null) return;
+    await reviews.drafts.add(to, {
+      id,
+      path,
+      ...target,
+      body,
+      createdAt: Date.now(),
+    });
+    lastTry.current = null;
+  }
+  return { threadId, add };
+}
 
 /** The comments left on a thread's checkout, here or elsewhere, and sending
  * them, with what's in its message box as a note. `threadId`: null for none. */

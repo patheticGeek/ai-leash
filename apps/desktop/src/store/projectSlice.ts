@@ -1,6 +1,6 @@
+import { isBinaryFileError, mediaTypeFor } from "@ai-leash/core/workspace";
 import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
-import { isBinaryFileError, mediaTypeFor } from "../lib/fileKinds";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { baseName, isSameOrUnder, rebasePath } from "../lib/rebasePath";
 import { api } from "../lib/tauriApi";
@@ -15,7 +15,7 @@ import {
 
 // What a file tab holds: text for the editor, or a file it shows another
 // way — an image or PDF in a viewer (`MediaFileTab`, which reads the bytes
-// itself) or a binary file it doesn't open (`lib/fileKinds.ts`).
+// itself) or a binary file it doesn't open (`fileKinds.ts` in `@ai-leash/core/workspace`).
 export type OpenFileKind = "text" | "media" | "binary";
 
 interface OpenFile {

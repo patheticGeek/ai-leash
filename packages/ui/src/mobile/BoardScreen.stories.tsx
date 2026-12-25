@@ -48,6 +48,7 @@ const meta = {
     onMove: fn(),
     onOpenProjectThread: fn(),
     diff: { diff, onOpen: fn() },
+    files: { onOpen: fn() },
     starting: {
       picks,
       opensThread: true,
@@ -396,6 +397,8 @@ export const ProjectThread: Story = {
     await expect(args.onOpenProjectThread).toHaveBeenCalled();
     await userEvent.click(sheet.getByRole("option", { name: /^Diff/ }));
     await expect(args.diff.onOpen).toHaveBeenCalled();
+    await userEvent.click(sheet.getByRole("option", { name: /^Files/ }));
+    await expect(args.files.onOpen).toHaveBeenCalled();
   },
 };
 

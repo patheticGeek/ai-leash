@@ -11,10 +11,12 @@ import { useCallback, useEffect, useState } from "react";
 import { whyNot, whyTooOld } from "./access";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { draftKey } from "./drafts";
+import { FileLinks } from "./FileLinks";
 import type { RelatedThreads, ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
 import { useDiffTool } from "./useDiff";
+import { filesTool, whyNoFiles } from "./useFiles";
 import { useQuotas } from "./useQuotas";
 import { useRelatedThreads } from "./useRelatedThreads";
 import {
@@ -145,58 +147,68 @@ export function Thread({
     current,
     sheet === "options" || (sheet === "tools" && !writing),
   );
-  const diffTool = useDiffTool(host, current, { threadId }, sheet === "tools");
+  const checkout = { threadId };
+  const diffTool = useDiffTool(host, current, checkout, sheet === "tools");
   const { usage } = stream;
 
+  // One that belongs to another is in the same checkout.
+  const isInProject = (thread ?? parent)?.projectId != null;
+  const canOpenFiles =
+    isInProject && current.features !== null && !whyNoFiles(current);
+
   return (
-    <ThreadScreen
-      connection={connectionOf(current)}
-      open={open}
-      entries={stream.entries}
-      historyLoaded={stream.historyLoaded}
-      historyError={stream.historyError}
-      onReloadHistory={stream.reloadHistory}
-      older={{
-        count: stream.olderCount,
-        hasMore: stream.hasOlder,
-        isLoading: stream.isLoadingOlder,
-        error: stream.olderError,
-        onLoad: stream.loadOlder,
-      }}
-      error={stream.error}
-      rateLimit={stream.rateLimit}
-      limitActions={limitActions}
-      // Once is enough.
-      cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
-      usage={
-        usage && {
-          usedTokens: usage.prompt + usage.completion,
-          contextLength: usage.contextLength ?? null,
+    <FileLinks of={canOpenFiles ? checkout : null}>
+      <ThreadScreen
+        connection={connectionOf(current)}
+        open={open}
+        entries={stream.entries}
+        historyLoaded={stream.historyLoaded}
+        historyError={stream.historyError}
+        onReloadHistory={stream.reloadHistory}
+        older={{
+          count: stream.olderCount,
+          hasMore: stream.hasOlder,
+          isLoading: stream.isLoadingOlder,
+          error: stream.olderError,
+          onLoad: stream.loadOlder,
+        }}
+        error={stream.error}
+        rateLimit={stream.rateLimit}
+        limitActions={limitActions}
+        // Once is enough.
+        cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
+        usage={
+          usage && {
+            usedTokens: usage.prompt + usage.completion,
+            contextLength: usage.contextLength ?? null,
+          }
         }
-      }
-      quotas={quotas}
-      // One that belongs to another is in the same checkout.
-      diff={thread?.projectId ? diffTool : null}
-      threads={threads}
-      subAgents={own?.subAgents ?? []}
-      sideThreads={own?.sideThreads ?? []}
-      prompts={prompts.filter((p) => isAbout(p, threadId))}
-      onAnswerPermission={(requestId, approved) =>
-        answer({ type: "answer_permission", requestId, approved })
-      }
-      onAnswerQuestion={(requestId, reply) =>
-        answer({ type: "answer_elicitation", requestId, answer: reply })
-      }
-      writing={writing}
-      cannotWrite={cannotWrite ?? undefined}
-      actions={actions}
-      sheet={sheet}
-      onSheetChange={onSheetChange}
-      onOpenThread={goTo}
-      onOpenRelated={goTo}
-      onBack={goBack}
-      onRetry={link.retryNow}
-      onConnect={() => connectAgain(link, current)}
-    />
+        quotas={quotas}
+        // One that belongs to another has that one's.
+        diff={thread?.projectId ? diffTool : null}
+        files={thread?.projectId ? filesTool(current, checkout) : null}
+        canOpenFiles={canOpenFiles}
+        threads={threads}
+        subAgents={own?.subAgents ?? []}
+        sideThreads={own?.sideThreads ?? []}
+        prompts={prompts.filter((p) => isAbout(p, threadId))}
+        onAnswerPermission={(requestId, approved) =>
+          answer({ type: "answer_permission", requestId, approved })
+        }
+        onAnswerQuestion={(requestId, reply) =>
+          answer({ type: "answer_elicitation", requestId, answer: reply })
+        }
+        writing={writing}
+        cannotWrite={cannotWrite ?? undefined}
+        actions={actions}
+        sheet={sheet}
+        onSheetChange={onSheetChange}
+        onOpenThread={goTo}
+        onOpenRelated={goTo}
+        onBack={goBack}
+        onRetry={link.retryNow}
+        onConnect={() => connectAgain(link, current)}
+      />
+    </FileLinks>
   );
 }

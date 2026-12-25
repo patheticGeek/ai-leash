@@ -14,7 +14,8 @@
       "thread_actions",
       "usage",
       "board",
-      "review"
+      "review",
+      "files"
     ],
     "device": {
       "id": "d1",
@@ -893,6 +894,115 @@
       "attachments": [
         "a1"
       ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "f1",
+    "method": "files.list",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f2",
+    "method": "files.list",
+    "params": {
+      "threadId": "t1",
+      "after": 2
+    }
+  },
+  {
+    "type": "request",
+    "id": "f3",
+    "method": "files.list",
+    "params": {
+      "projectId": "p1",
+      "path": "src/auth"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f4",
+    "method": "files.search",
+    "params": {
+      "threadId": "t1",
+      "query": "auth ts"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f5",
+    "method": "files.changes",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f6",
+    "method": "files.changes",
+    "params": {
+      "threadId": "t1",
+      "after": "node_modules"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f7",
+    "method": "files.changes",
+    "params": {
+      "projectId": "p2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f8",
+    "method": "files.text",
+    "params": {
+      "threadId": "t1",
+      "path": "src/middleware.ts"
+    }
+  },
+  {
+    "type": "request",
+    "id": "f9",
+    "method": "files.text",
+    "params": {
+      "projectId": "p1",
+      "path": "/home/sam/website/server.log",
+      "line": 3002
+    }
+  },
+  {
+    "type": "request",
+    "id": "f10",
+    "method": "files.text",
+    "params": {
+      "threadId": "t1",
+      "path": "website.db",
+      "page": 0
+    }
+  },
+  {
+    "type": "request",
+    "id": "f11",
+    "method": "files.bytes",
+    "params": {
+      "threadId": "t1",
+      "path": "public/logo.png",
+      "offset": 0
+    }
+  },
+  {
+    "type": "request",
+    "id": "f12",
+    "method": "files.bytes",
+    "params": {
+      "threadId": "t1",
+      "path": "public/logo.png",
+      "offset": 3
     }
   },
   {

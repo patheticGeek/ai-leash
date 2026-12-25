@@ -1,32 +1,17 @@
-import type {
-  HostDiff,
-  HostDiffFile,
-  ReviewCheckout,
-} from "@ai-leash/core/host";
+import type { HostDiff, HostDiffFile } from "@ai-leash/core/host";
 import {
   type DiffSourceKind,
   isDiffSourceKind,
 } from "@ai-leash/core/workspace";
 import type { DiffTool, OpenedFile } from "@ai-leash/ui/mobile";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { whyTooOld } from "./access";
 import { messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink } from "./link/hostLink";
 import { useAnswer } from "./useAnswer";
-import { type DiffScreenRef, replaceScreen } from "./useScreen";
-
-/** A thread's checkout, or a project's main one. */
-export type DiffOf = DiffScreenRef["diffOf"];
-
-function useCheckout(of: DiffOf): ReviewCheckout {
-  const threadId = "threadId" in of ? of.threadId : null;
-  const projectRoot = "projectId" in of ? of.projectId : null;
-  return useMemo(
-    () => ({ threadId, projectRoot, checkoutPath: null }),
-    [threadId, projectRoot],
-  );
-}
+import { useCheckout } from "./useCheckout";
+import { type CheckoutOf, replaceScreen } from "./useScreen";
 
 const SOURCE_KEY = "diff-source";
 
@@ -61,7 +46,7 @@ export function useDiff(
     source,
     version,
     isOn,
-  }: { of: DiffOf; source: DiffSourceKind; version: string; isOn: boolean },
+  }: { of: CheckoutOf; source: DiffSourceKind; version: string; isOn: boolean },
 ) {
   const { review } = api;
   const checkout = useCheckout(of);
@@ -96,7 +81,7 @@ export function useDiff(
 export function useDiffTool(
   host: ThreadHost,
   current: ComputerLink,
-  of: DiffOf,
+  of: CheckoutOf,
   isOn: boolean,
 ): DiffTool {
   const { diff } = useDiff(host, current, {
@@ -126,7 +111,7 @@ export function useOpenedFiles(
     openPaths,
     isOn,
   }: {
-    of: DiffOf;
+    of: CheckoutOf;
     source: DiffSourceKind;
     diff: HostDiff | null | undefined;
     openPaths: ReadonlySet<string>;

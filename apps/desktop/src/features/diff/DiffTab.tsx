@@ -2,13 +2,13 @@ import {
   anchorComment,
   type DiffSourceKind,
   isDiffSourceKind,
+  mediaTypeFor,
 } from "@ai-leash/core/workspace";
 import { DiffPanel, type DiffReview, NoDiffPanel } from "@ai-leash/ui/panels";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { qk } from "../../data/keys";
 import { useThreadReview } from "../../data/reviewComments";
-import { mediaTypeFor } from "../../lib/fileKinds";
 import { host } from "../../lib/hostApi";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { formatShortcut } from "../../lib/shortcuts";

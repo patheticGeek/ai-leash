@@ -79,7 +79,7 @@ pub struct GitDiff {
 }
 
 /// A file with more patch lines than this shows as too large.
-const MAX_FILE_LINES: usize = 3000;
+pub(crate) const MAX_FILE_LINES: usize = 3000;
 /// Untracked files bigger than this aren't read.
 const MAX_UNTRACKED_BYTES: u64 = 512 * 1024;
 /// Untracked files past this many are listed without content.

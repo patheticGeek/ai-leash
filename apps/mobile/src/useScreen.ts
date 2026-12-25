@@ -72,9 +72,26 @@ export interface NewTaskScreenRef {
   sheet: TaskAgentSheet | null;
 }
 
-/** What changed in a thread's checkout, or in a project's main one. */
+/** A thread's checkout, or a project's main one. */
+export type CheckoutOf = { threadId: string } | { projectId: string };
+
+/** A checkout's files. */
+export interface FilesScreenRef {
+  filesOf: CheckoutOf;
+}
+
+/** One of them. */
+export interface FileScreenRef {
+  fileOf: CheckoutOf;
+  /** Whole, if that's how an agent wrote it. */
+  path: string;
+  /** What to show of it. */
+  lines?: { startLine: number; endLine: number };
+}
+
+/** What changed in a checkout. */
 export interface DiffScreenRef {
-  diffOf: { threadId: string } | { projectId: string };
+  diffOf: CheckoutOf;
   /** The file to begin at. */
   path?: string;
 }
@@ -98,6 +115,8 @@ type Screen =
   | TaskScreenRef
   | NewTaskScreenRef
   | DiffScreenRef
+  | FilesScreenRef
+  | FileScreenRef
   | null;
 
 const isActionSheet = (sheet: string | null): sheet is ThreadActionSheet =>
@@ -140,17 +159,39 @@ function parse(hash: string): Screen {
   }
   if (name === "diff") {
     const params = new URLSearchParams(query);
-    const threadId = params.get("id");
-    const projectId = params.get("project");
-    const diffOf = threadId ? { threadId } : projectId ? { projectId } : null;
+    const diffOf = parseCheckout(params);
     const path = params.get("path");
     return diffOf && { diffOf, ...(path ? { path } : {}) };
+  }
+  if (name === "files") {
+    const filesOf = parseCheckout(new URLSearchParams(query));
+    return filesOf && { filesOf };
+  }
+  if (name === "file") {
+    const params = new URLSearchParams(query);
+    const fileOf = parseCheckout(params);
+    const path = params.get("path");
+    const [startLine, endLine] = (params.get("lines") ?? "")
+      .split("-")
+      .map(Number);
+    if (!fileOf || !path) return null;
+    const lines = startLine && endLine ? { startLine, endLine } : null;
+    return { fileOf, path, ...(lines ? { lines } : {}) };
   }
   if (name === "board" || name === "task" || name === "new-task") {
     return parseBoardScreen(name, new URLSearchParams(query));
   }
   return SCREENS.find((screen) => screen === name) ?? null;
 }
+
+function parseCheckout(params: URLSearchParams): CheckoutOf | null {
+  const threadId = params.get("id");
+  const projectId = params.get("project");
+  return threadId ? { threadId } : projectId ? { projectId } : null;
+}
+
+const writeCheckout = (of: CheckoutOf): Record<string, string> =>
+  "threadId" in of ? { id: of.threadId } : { project: of.projectId };
 
 function parseBoardScreen(
   name: "board" | "task" | "new-task",
@@ -207,12 +248,22 @@ function write(screen: NonNullable<Screen>): string {
   if ("diffOf" in screen) {
     const { diffOf, path } = screen;
     const params = new URLSearchParams({
-      ...("threadId" in diffOf
-        ? { id: diffOf.threadId }
-        : { project: diffOf.projectId }),
+      ...writeCheckout(diffOf),
       ...(path ? { path } : {}),
     });
     return `#diff?${params}`;
+  }
+  if ("filesOf" in screen) {
+    return `#files?${new URLSearchParams(writeCheckout(screen.filesOf))}`;
+  }
+  if ("fileOf" in screen) {
+    const { fileOf, path, lines } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(fileOf),
+      path,
+      ...(lines ? { lines: `${lines.startLine}-${lines.endLine}` } : {}),
+    });
+    return `#file?${params}`;
   }
   if (!("threadId" in screen)) return writeBoardScreen(screen);
   const params = new URLSearchParams({ id: screen.threadId });
@@ -238,7 +289,8 @@ export function openScreen(
     | BoardScreenRef
     | TaskScreenRef
     | NewTaskScreenRef
-    | DiffScreenRef,
+    | DiffScreenRef
+    | FileScreenRef,
 ) {
   window.location.hash = write(screen);
 }
@@ -252,7 +304,8 @@ export function replaceScreen(
     | BoardScreenRef
     | TaskScreenRef
     | NewTaskScreenRef
-    | DiffScreenRef,
+    | DiffScreenRef
+    | FilesScreenRef,
 ) {
   window.history.replaceState(null, "", write(screen));
   window.dispatchEvent(new HashChangeEvent("hashchange"));

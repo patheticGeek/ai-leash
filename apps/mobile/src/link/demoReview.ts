@@ -21,7 +21,7 @@ export type ReviewAnswers = {
   ) => ReviewMethods[M]["result"] | null;
 };
 
-type DemoFile = Pick<RemoteDiffFile, "path" | "change" | "isBinary"> & {
+export type DemoFile = Pick<RemoteDiffFile, "path" | "change" | "isBinary"> & {
   hunks: RemoteHunk[];
 };
 
@@ -133,6 +133,8 @@ const countOf = ({ hunks }: DemoFile, sign: "+" | "-") =>
     .flatMap(({ text }) => text.split("\n"))
     .filter((line) => line.startsWith(sign)).length;
 
+export type DemoReview = ReturnType<typeof createDemoReview>;
+
 export function createDemoReview({
   writing,
   tell,
@@ -242,6 +244,7 @@ export function createDemoReview({
 
   return {
     answers,
+    placeOf,
     /** The demo is gone. */
     forget: () => comments.clear(),
   };

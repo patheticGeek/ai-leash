@@ -1,5 +1,8 @@
 import {
   anchorComment,
+  folderOf,
+  isHtmlFile,
+  isSvgFile,
   linesOf,
   type ReviewComment,
 } from "@ai-leash/core/workspace";
@@ -21,8 +24,6 @@ import { createPortal } from "react-dom";
 import { usePreference } from "../../../data/preferences";
 import { useThreadReview } from "../../../data/reviewComments";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
-import { isSvgFile } from "../../../lib/fileKinds";
-import { folderOf, isHtmlFile } from "../../../lib/markdownLinks";
 import { formatShortcut } from "../../../lib/shortcuts";
 import { useAppStore } from "../../../store";
 import type { FileViewMode } from "../../../store/projectSlice";
