@@ -13,7 +13,8 @@
       "new_thread",
       "thread_actions",
       "usage",
-      "board"
+      "board",
+      "review"
     ],
     "device": {
       "id": "d1",
@@ -740,6 +741,161 @@
     }
   },
   {
+    "type": "request",
+    "id": "v1",
+    "method": "review.files",
+    "params": {
+      "threadId": "t1",
+      "source": "uncommitted"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v2",
+    "method": "review.files",
+    "params": {
+      "threadId": "t1",
+      "source": "uncommitted",
+      "after": "src/auth/session.ts"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v3",
+    "method": "review.files",
+    "params": {
+      "projectId": "p1",
+      "source": "branch"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v4",
+    "method": "review.files",
+    "params": {
+      "projectId": "p2",
+      "source": "uncommitted"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v5",
+    "method": "review.file",
+    "params": {
+      "threadId": "t1",
+      "source": "uncommitted",
+      "path": "src/auth/session.ts",
+      "origPath": "src/session.ts"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v6",
+    "method": "review.file",
+    "params": {
+      "threadId": "t1",
+      "source": "uncommitted",
+      "path": "src/auth/session.ts",
+      "origPath": "src/session.ts",
+      "after": 3
+    }
+  },
+  {
+    "type": "request",
+    "id": "v8",
+    "method": "review.comments",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v9",
+    "method": "review.comments",
+    "params": {
+      "threadId": "t1",
+      "after": "c2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "v10",
+    "method": "review.add_comment",
+    "params": {
+      "threadId": "t1",
+      "commentId": "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1",
+      "path": "src/auth/middleware.ts",
+      "startLine": 10,
+      "endLine": 12,
+      "snippet": "if (!session) {\n  return redirect(\"/login\");\n}",
+      "body": "Keep `next` here."
+    }
+  },
+  {
+    "type": "request",
+    "id": "v11",
+    "method": "review.add_comment",
+    "params": {
+      "threadId": "t1",
+      "commentId": "5d0c7e0b-64a5-4f2e-9a3b-0f7f7f1d2c3e",
+      "path": "src/auth/session.ts",
+      "startLine": 5,
+      "endLine": 5,
+      "snippet": "return user;",
+      "body": "Why not?",
+      "isRemoved": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "v12",
+    "method": "review.edit_comment",
+    "params": {
+      "threadId": "t1",
+      "commentId": "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1",
+      "body": "Keep `next` in the redirect."
+    }
+  },
+  {
+    "type": "request",
+    "id": "v13",
+    "method": "review.delete_comments",
+    "params": {
+      "threadId": "t1",
+      "commentIds": [
+        "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1",
+        "c2"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "v14",
+    "method": "review.send",
+    "params": {
+      "threadId": "t1",
+      "text": "Code review: 1 comment. Please address each one.\n\n### 1. @src/auth/middleware.ts:14-16\nKeep `next` here.",
+      "commentIds": [
+        "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1"
+      ]
+    }
+  },
+  {
+    "type": "request",
+    "id": "v15",
+    "method": "review.send",
+    "params": {
+      "threadId": "t1",
+      "text": "Code review: 1 comment. Please address each one.",
+      "commentIds": [
+        "c3"
+      ],
+      "attachments": [
+        "a1"
+      ]
+    }
+  },
+  {
     "type": "subscribe",
     "topic": "thread:t1"
   },
@@ -754,5 +910,9 @@
   {
     "type": "subscribe",
     "topic": "board:p1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "review:t1"
   }
 ]

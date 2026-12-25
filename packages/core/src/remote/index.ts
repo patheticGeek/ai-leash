@@ -59,6 +59,16 @@ export {
   readUsage,
 } from "./readTranscript.ts";
 export type {
+  RemoteCheckout,
+  RemoteComment,
+  RemoteDiffFile,
+  RemoteDiffSource,
+  RemoteHunk,
+  ReviewMethods,
+  ReviewTopicEvent,
+} from "./review.ts";
+export { joinHunks, readComment, readDiffFile } from "./review.ts";
+export type {
   DoneBefore,
   RemoteMethod,
   RemoteMethods,

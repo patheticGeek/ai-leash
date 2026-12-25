@@ -11,6 +11,7 @@ use super::board;
 use super::compose::{self, Uploads};
 use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::new_thread;
+use super::review;
 use super::thread_actions;
 use super::transcript;
 use super::usage_limits;
@@ -142,6 +143,9 @@ fn route(
     }
     if feature == feature::BOARD {
         return board::route(ctx, &request.method, request.params);
+    }
+    if feature == feature::REVIEW {
+        return review::route(ctx, &request.method, request.params);
     }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
@@ -530,7 +534,7 @@ fn needed_for(topic: &Topic) -> Access {
         // Every phone is told these changes anyway.
         Topic::Thread(_) => Access::Read,
         Topic::Compose(_) => Access::ReadWrite,
-        Topic::Board(_) => Access::Read,
+        Topic::Board(_) | Topic::Review(_) => Access::Read,
     }
 }
 
@@ -540,6 +544,7 @@ fn join(last: &mut TopicPayload, next: &TopicPayload) -> bool {
         (TopicPayload::Thread(last), TopicPayload::Thread(next)) => transcript::join(last, next),
         (TopicPayload::Compose(last), TopicPayload::Compose(next)) => compose::join(last, next),
         (TopicPayload::Board(last), TopicPayload::Board(next)) => last == next,
+        (TopicPayload::Review(last), TopicPayload::Review(next)) => last == next,
         _ => false,
     }
 }

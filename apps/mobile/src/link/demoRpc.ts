@@ -3,8 +3,8 @@
 // what's in its threads (`demoThreads`). The plugin's `DemoTransport` leaves
 // these messages to the page. What the user writes is `demoWriting`'s,
 // what they start `demoNewThread`'s, what they do to a thread itself
-// `demoThreadActions`'s, the boards are `demoBoard`'s, and what's about usage
-// limits is `demoUsage`'s.
+// `demoThreadActions`'s, the boards are `demoBoard`'s, what changed in the
+// checkouts is `demoReview`'s, and what's about usage limits is `demoUsage`'s.
 
 import type {
   ClientMessage,
@@ -19,6 +19,7 @@ import type {
 } from "@ai-leash/core/remote";
 import { type BoardAnswers, createDemoBoard } from "./demoBoard";
 import { createDemoNewThread, type NewThreadAnswers } from "./demoNewThread";
+import { createDemoReview, type ReviewAnswers } from "./demoReview";
 import {
   createDemoThreadActions,
   type ThreadActionsAnswers,
@@ -42,6 +43,7 @@ type Answers = {
     | keyof BoardAnswers
     | keyof ComposeAnswers
     | keyof NewThreadAnswers
+    | keyof ReviewAnswers
     | keyof ThreadActionsAnswers
     | keyof UsageAnswers
   >]: (
@@ -51,6 +53,7 @@ type Answers = {
 } & BoardAnswers &
   ComposeAnswers &
   NewThreadAnswers &
+  ReviewAnswers &
   ThreadActionsAnswers &
   UsageAnswers;
 
@@ -84,6 +87,7 @@ export function createDemoRpc(
   const newThread = createDemoNewThread(writing);
   const actions = createDemoThreadActions(writing, onChange);
   const usage = createDemoUsage(writing, tell);
+  const review = createDemoReview({ writing, tell });
   const board = createDemoBoard({
     writing,
     finishThread: (demo, threadId, isConfirmed) =>
@@ -129,6 +133,7 @@ export function createDemoRpc(
     ...actions.answers,
     ...usage.answers,
     ...board.answers,
+    ...review.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;
@@ -274,6 +279,7 @@ export function createDemoRpc(
         actions.forget();
         usage.forget();
         board.forget();
+        review.forget();
       }
       if (from?.phase !== "connected") {
         for (const topic of [...topics.keys()]) unfollow(topic);

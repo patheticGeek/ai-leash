@@ -17,12 +17,15 @@ import {
   EMPTY_REMOTE_STATE,
   featureOf,
   type HostMessage,
+  joinHunks,
   parseHostAddress,
   promptThreadId,
   type RemoteMethod,
   type RemoteMethods,
   type RemotePrompt,
   type RemoteThread,
+  readComment,
+  readDiffFile,
   readQueue,
   readQuota,
   readResult,
@@ -229,12 +232,14 @@ describe("what the phone asks for and follows", () => {
       events: [],
       composed: [],
       boards: [],
+      reviews: [],
     } as {
       results: unknown[];
       errors: unknown[];
       events: unknown[];
       composed: unknown[];
       boards: unknown[];
+      reviews: unknown[];
     };
     for (const m of messages as HostMessage[]) {
       if (m.type === "response" && m.error) read.errors.push(m.error);
@@ -244,6 +249,7 @@ describe("what the phone asks for and follows", () => {
         const event = readTopicEvent(m.topic as "thread:t1", m.payload);
         if (m.topic.startsWith("compose:")) read.composed.push(event);
         else if (m.topic.startsWith("board:")) read.boards.push(event);
+        else if (m.topic.startsWith("review:")) read.reviews.push(event);
         else read.events.push(event);
       }
     }
@@ -273,7 +279,8 @@ describe("what the phone asks for and follows", () => {
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
-    const { results, errors, events, composed, boards } = read(newerMessages);
+    const { results, errors, events, ...topics } = read(newerMessages);
+    const { composed, boards, reviews } = topics;
     expect(results.slice(0, 3)).toMatchObject([
       { thread: { id: "t1", state: "idle" } },
       { before: 1 },
@@ -287,10 +294,15 @@ describe("what the phone asks for and follows", () => {
     expect(composed).toEqual([null]);
     // Its card is still there to be seen.
     const card = { number: 18, status: "backlog", priority: "medium" };
-    const board = results.at(-1) as RemoteMethods["board.get"]["result"];
+    const board = results.at(-2) as RemoteMethods["board.get"]["result"];
     expect(board).toMatchObject({ tasks: [card], epics: [{ id: "e1" }] });
     expect(board.tasks[0]).not.toHaveProperty("size");
     expect(boards).toEqual([null]);
+    // It changed, whatever that is.
+    const diff = results.at(-1) as RemoteMethods["review.files"]["result"];
+    expect(diff.files).toMatchObject([{ path: "a.ts", change: "modified" }]);
+    expect(diff.files[0]).not.toHaveProperty("staging");
+    expect(reviews).toEqual([null]);
   });
 
   it("reads what there is to write a message with", () => {
@@ -444,6 +456,55 @@ describe("what the phone asks for and follows", () => {
     expect(
       readResult("board.summaries", { boards: [{ projectId: "p" }] }),
     ).toMatchObject({ boards: [{ todo: 0, inProgress: 0 }] });
+  });
+
+  it("reads what changed in a checkout, and the comments on it", () => {
+    const answers = hostMessages.flatMap((m) =>
+      m.type === "response" && m.id?.startsWith("v")
+        ? [[METHODS[m.id], readResult(METHODS[m.id], m.result)] as const]
+        : [],
+    );
+    const of = <M extends RemoteMethod>(method: M) =>
+      answers.flatMap(([m, answer]) =>
+        m === method ? [answer as RemoteMethods[M]["result"]] : [],
+      );
+    const [first, second, branch, none] = of("review.files");
+    expect(first.after).toBe(first.files.at(-1)?.path);
+    const files = [...first.files, ...second.files].map((f) => readDiffFile(f));
+    expect(files).toMatchObject([
+      { change: "modified", staging: "partly", origPath: null, hunks: [] },
+      { change: "renamed", origPath: "src/session.ts", isBinary: false },
+      { change: "untracked", isBinary: true, isTooLarge: false },
+      { change: "added", isTooLarge: true },
+    ]);
+    expect(branch.base).toBe("origin/main");
+    expect(branch.files.map((f) => readDiffFile(f).staging)).toEqual([
+      null,
+      null,
+    ]);
+    expect(none).toEqual({ files: [], isNotARepository: true });
+
+    // Two pages of one hunk.
+    const pages = of("review.file");
+    const [hunk, ...more] = pages
+      .map((page) => page.hunks)
+      .reduce(joinHunks, []);
+    expect(more).toEqual([]);
+    expect(hunk.text.split("\n")).toHaveLength(6);
+
+    const comments = of("review.comments")
+      .flatMap((page) => page.comments)
+      .map(readComment);
+    expect(comments).toMatchObject([
+      { startLine: 10, anchor: { startLine: 14, outdated: false } },
+      { isRemoved: true },
+      { path: "/etc/hosts", anchor: { outdated: true } },
+    ]);
+    expect(answers).toHaveLength(14);
+    expect(read(hostMessages).reviews).toEqual([{ type: "comments_changed" }]);
+    // What a computer leaves out.
+    expect(readResult("review.files", {})).toEqual({ files: [] });
+    expect(readResult("review.comments", {})).toEqual({ comments: [] });
   });
 
   it("has who works on a task both ways", () => {

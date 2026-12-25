@@ -1,3 +1,4 @@
+import { createReviewDrafts, type ReviewDrafts } from "@ai-leash/client/review";
 import {
   createThreadStreams,
   type ThreadStreams,
@@ -15,8 +16,14 @@ import {
   readTaskAgent,
   writeTaskAgent,
 } from "@ai-leash/core/remote";
+import { rememberMention } from "@ai-leash/core/text";
 import type { Task, TaskAgentSettings, TaskSize } from "@ai-leash/core/types";
-import { codeOf } from "../errors";
+import {
+  type AnchoredComment,
+  formatReview,
+  reviewMentions,
+} from "@ai-leash/core/workspace";
+import { nullIfGone } from "../errors";
 import { createHostClient } from "../link/hostClient";
 import type { HostLink } from "../link/hostLink";
 import { createRemoteHost, projectParams } from "./remoteHost";
@@ -65,12 +72,24 @@ export interface TaskReads {
   ) => Promise<ComposeOptions>;
 }
 
+/** The comments left on a thread's checkout, and their way to its agent. */
+export interface ThreadReviews {
+  drafts: ReviewDrafts;
+  /** All there are, as one message, or behind a turn that runs. With nothing to
+   * send, or if someone else just sent one, it rejects and nothing is sent. */
+  send: (
+    threadId: string,
+    rest: { note: string; attachments: readonly string[] },
+  ) => Promise<void>;
+}
+
 /** One computer's threads, for the screens. */
 export interface ThreadHost {
   api: HostApi;
   picks: MessagePicks;
   newThreadPicks: NewThreadPicks;
   tasks: TaskReads;
+  reviews: ThreadReviews;
   /** The transcripts that are open. */
   streams: ThreadStreams;
   /** The threads that belong to one. */
@@ -84,11 +103,6 @@ export interface ThreadHost {
   ) => Promise<RemoteMethods["threads.done"]["result"]>;
 }
 
-const nullIfGone = (e: unknown) => {
-  if (codeOf(e) === "not_found") return null;
-  throw e;
-};
-
 /** Each computer's, by its id. Made once for the page: it follows what's open
  * for as long as that's looked at. */
 export function createThreadHosts(link: HostLink) {
@@ -101,8 +115,38 @@ export function createThreadHosts(link: HostLink) {
       link.getState()?.computers.find((c) => c.id === computerId);
     const getLists = () => find() ?? { threads: [], projects: [] };
     const api = createRemoteHost(transport, getLists);
+    const drafts = createReviewDrafts(api.review);
     return {
       api,
+      reviews: {
+        drafts,
+        send: async (threadId, { note, attachments }) => {
+          // Where their lines are now, and whatever was left elsewhere.
+          const comments = await api.review.listComments(threadId);
+          if (comments.length === 0) {
+            throw new Error("There are no comments to send any more.");
+          }
+          const anchored = comments.map(
+            ({ anchor, ...comment }): AnchoredComment => ({
+              comment,
+              anchor: anchor ?? { ...comment, outdated: false },
+              code: comment.snippet,
+              relPath: comment.path,
+            }),
+          );
+          await transport.request("review.send", {
+            threadId,
+            text: formatReview(anchored, note),
+            commentIds: comments.map((c) => c.id),
+            ...(attachments.length > 0
+              ? { attachments: [...attachments] }
+              : {}),
+          });
+          // The files it attaches show as chips on the sent message.
+          for (const path of reviewMentions(anchored)) rememberMention(path);
+          drafts.reload(threadId);
+        },
+      },
       picks: {
         load: (threadId, isWriting) =>
           transport.request("compose.options", {

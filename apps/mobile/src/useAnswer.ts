@@ -4,14 +4,19 @@ import { messageOf } from "./errors";
 
 /** What the computer says to `ask`, asked anew with every `ask`; null until it
  * has said, and when it can't. `about`: an answer about something else doesn't
- * count, while an older one about the same does until the next is there. */
-export function useAnswer<T>(about: string, ask: (() => Promise<T>) | null) {
+ * count, while an older one about the same does until the next is there.
+ * `version`: asked anew with another one too. */
+export function useAnswer<T>(
+  about: string,
+  ask: (() => Promise<T>) | null,
+  version = "",
+) {
   const [answer, setAnswer] = useState<{ about: string; is: T } | null>(null);
   const [error, setError] = useState<{ about: string; is: string } | null>(
     null,
   );
   const [tries, setTries] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` asks again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` and `version` ask again
   useEffect(() => {
     if (!ask) return;
     let isStale = false;
@@ -29,7 +34,7 @@ export function useAnswer<T>(about: string, ask: (() => Promise<T>) | null) {
     return () => {
       isStale = true;
     };
-  }, [about, ask, tries]);
+  }, [about, ask, tries, version]);
   return {
     answer: answer?.about === about ? answer.is : null,
     /** Why there's none, or none newer. */

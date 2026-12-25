@@ -10,13 +10,22 @@ import {
 } from "@ai-leash/core/workspace";
 import { Icon } from "@astryxdesign/core/Icon";
 import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Plus } from "lucide-react";
-import { type PointerEvent, type ReactNode, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  type ReactNode,
+  useContext,
+  useRef,
+  useState,
+} from "react";
 import { CodeBlock } from "../primitives/CodeBlock";
+import { TouchPromptsContext } from "../thread/promptContext";
 import { CommentThread } from "./CommentThread";
+import { DiffNumbers } from "./DiffNumbers";
+import { useLinePicker } from "./useLinePicker";
 
 const styles = stylex.create({
   // CodeBlock pads its code (and bleeds its row tints) by `--spacing-4` on
@@ -54,12 +63,19 @@ const styles = stylex.create({
 // Draft review comments on the diff's lines; the app keeps them.
 export interface DiffReview {
   // Ctrl/⌘+Enter, as this platform writes it.
-  saveKeys: string;
+  saveKeys?: string;
+  // They can be read, not written.
+  isReadOnly?: boolean;
   // Each with where its lines are in the file now (a removed line's stay as
   // they were).
   comments: readonly { comment: ReviewComment; anchor: CommentAnchor }[];
-  onAdd: (path: string, target: CommentTarget, body: string) => void;
-  onEdit: (id: string, body: string) => void;
+  // A promise: the comment's box waits for it.
+  onAdd: (
+    path: string,
+    target: CommentTarget,
+    body: string,
+  ) => void | Promise<void>;
+  onEdit: (id: string, body: string) => void | Promise<void>;
   onDelete: (id: string) => void;
   // A new comment the app is writing, its text so far (the web demo's
   // script). One a person starts is the view's own.
@@ -94,7 +110,9 @@ function rowAt(area: HTMLElement, clientY: number) {
 // no header, so the whole file scrolls as one. With `review`, its lines take
 // comments as the file editor's do: a `+` beside the hovered line, clicked for
 // that line or dragged for a range. A comment sits under its lines, between
-// two code blocks that scroll sideways as one.
+// two code blocks that scroll sideways as one. On the phone
+// (`TouchPromptsContext`) the lines have their numbers, which take the comments
+// instead, and a comment on lines the diff leaves out is at its end.
 export function DiffLines({
   file,
   review,
@@ -104,14 +122,19 @@ export function DiffLines({
 }) {
   const rows = diffRows(file.hunks);
   const lines = diffCode(file.hunks).split("\n");
+  const isTouch = useContext(TouchPromptsContext);
   const areaRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<ReturnType<typeof rowAt>>(null);
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   // The lines picked for a comment not yet written.
   const [draft, setDraft] = useState<CommentTarget | null>(null);
+  const canComment = review !== undefined && !review.isReadOnly;
+  const touch = useLinePicker(areaRef, (from, to) => {
+    if (canComment) setDraft(targetOfRows(rows, from, to) ?? draft);
+  });
 
   function codeBlock(first: number, end: number, highlighted: number[]) {
-    return (
+    const block = (
       <CodeBlock
         key={`code-${first}`}
         data-first-row={first}
@@ -129,6 +152,19 @@ export function DiffLines({
         xstyle={styles.tightCode}
       />
     );
+    if (!isTouch) return block;
+    return (
+      <HStack key={`code-${first}`} gap={0}>
+        <DiffNumbers
+          rows={rows}
+          first={first}
+          end={end}
+          picked={new Set(highlighted)}
+          isPickable={canComment}
+        />
+        <StackItem size="fill">{block}</StackItem>
+      </HStack>
+    );
   }
   if (!review) return codeBlock(0, lines.length, []);
 
@@ -144,11 +180,11 @@ export function DiffLines({
   for (const { comment, anchor } of review.comments) {
     if (comment.path !== file.path) continue;
     const at = rowsOfComment(rows, comment, anchor);
-    if (!at) continue;
+    if (!at && !isTouch) continue;
     if (!anchor.outdated) highlight(at);
     threads.push({
       key: comment.id,
-      after: at.last,
+      after: at?.last ?? rows.length - 1,
       node: (
         <CommentThread
           saveKeys={review.saveKeys}
@@ -157,6 +193,7 @@ export function DiffLines({
           isRemoved={comment.isRemoved}
           isOutdated={anchor.outdated}
           body={comment.body}
+          isReadOnly={review.isReadOnly}
           onSave={(body) => review.onEdit(comment.id, body)}
           onDelete={() => review.onDelete(comment.id)}
         />
@@ -199,7 +236,8 @@ export function DiffLines({
           endLine={draft.endLine}
           isRemoved={draft.isRemoved}
           onSave={(body) => {
-            review.onAdd(file.path, draft, body);
+            const added = review.onAdd(file.path, draft, body);
+            if (added) return added.then(() => setDraft(null));
             setDraft(null);
           }}
           onCancel={() => setDraft(null)}
@@ -207,8 +245,9 @@ export function DiffLines({
       ),
     });
   }
-  if (drag) {
-    const target = targetOfRows(rows, drag.from, drag.to);
+  const dragged = canComment ? (drag ?? touch.drag) : null;
+  if (dragged) {
+    const target = targetOfRows(rows, dragged.from, dragged.to);
     if (target) highlight(rowsOfComment(rows, target));
   }
 
@@ -240,6 +279,18 @@ export function DiffLines({
     else if (at.row !== hovered?.row || at.top !== hovered.top) setHovered(at);
   }
 
+  const code = (
+    <ScrollableArea axis="inline" label="Diff" xstyle={styles.code}>
+      {parts}
+    </ScrollableArea>
+  );
+  if (isTouch) {
+    return (
+      <VStack ref={areaRef} gap={0} {...touch.handlers}>
+        {code}
+      </VStack>
+    );
+  }
   return (
     <VStack
       ref={areaRef}
@@ -279,9 +330,7 @@ export function DiffLines({
           </VStack>
         )}
       </VStack>
-      <ScrollableArea axis="inline" label="Diff" xstyle={styles.code}>
-        {parts}
-      </ScrollableArea>
+      {code}
     </VStack>
   );
 }

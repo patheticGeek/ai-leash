@@ -92,7 +92,9 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   time: TouchTaskList, TouchTaskCard) and its sheets
                   (TaskMenuSheet, StartTaskSheet, EpicsSheet,
                   BoardToolsSheet), TaskScreen, NewTaskScreen, TaskAgent (who
-                  works on a task); ThreadActionsSheets (the menu of what can be
+                  works on a task); DiffScreen (what changed in a checkout, with
+                  comments: the Diff tab's DiffLines, with DiffNumbers and
+                  useLinePicker under TouchPromptsContext); ThreadActionsSheets (the menu of what can be
                   done to a thread, for the list and ThreadScreen) and
                   useThreadDoneToast; MessageSheets are those both message boxes open;
                   TakeoverScreen, MobileSettingsScreen, on

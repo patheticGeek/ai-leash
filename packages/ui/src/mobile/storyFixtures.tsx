@@ -1,4 +1,4 @@
-import type { QueueItem } from "@ai-leash/core/host";
+import type { HostComment, HostDiff, QueueItem } from "@ai-leash/core/host";
 import type {
   AgentModels,
   AnswerablePrompt,
@@ -302,6 +302,83 @@ export const queue: QueueItem[] = [
 ];
 
 /** All of them, for a phone that may read and write. */
+const changed = {
+  origPath: null,
+  isBinary: false,
+  isTooLarge: false,
+  staging: "unstaged" as const,
+  hunks: [],
+};
+
+export const diff: HostDiff = {
+  base: null,
+  files: [
+    {
+      ...changed,
+      path: "src/middleware.ts",
+      change: "modified",
+      additions: 3,
+      deletions: 1,
+      version: "1",
+      hunks: [
+        {
+          header: "@@ -9,4 +9,6 @@",
+          text: [
+            " export function middleware(req: Request) {",
+            "-  if (!req.session) return toLogin();",
+            "+  const next = req.nextUrl.pathname;",
+            '+  if (!req.session && !PUBLIC.has(next)) return toLogin(next, { reason: "signed-out" });',
+            "+",
+            "   return proceed(req);",
+            " }",
+          ].join("\n"),
+        },
+      ],
+    },
+    {
+      ...changed,
+      path: "src/auth/session.ts",
+      change: "added",
+      additions: 28,
+      deletions: 0,
+      version: "1",
+      hunks: [{ header: "@@ -0,0 +1 @@", text: "+export const TTL = 60;" }],
+    },
+    {
+      ...changed,
+      path: "logo.png",
+      change: "deleted",
+      additions: 0,
+      deletions: 0,
+      isBinary: true,
+      version: "1",
+    },
+  ],
+};
+
+export const comments: HostComment[] = [
+  {
+    id: "c1",
+    path: "src/middleware.ts",
+    startLine: 10,
+    endLine: 11,
+    snippet: "",
+    body: "Keep the query string too, not just the path.",
+    createdAt: NOW - 60_000,
+    anchor: { startLine: 10, endLine: 11, outdated: false },
+  },
+  {
+    id: "c2",
+    path: "docs/sign-in.md",
+    startLine: 3,
+    endLine: 3,
+    snippet: "Sign in",
+    body: "Say where it leads now.",
+    createdAt: NOW,
+    anchor: { startLine: 3, endLine: 3, outdated: false },
+  },
+];
+
 export const actions: ThreadActionsProps = {
   isWorking: false,
   losesWork: null,

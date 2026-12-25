@@ -461,3 +461,75 @@ it("tells the first start of a subscription from the ones after it", async () =>
   listener.onStart?.();
   expect(onMissed).toHaveBeenCalledTimes(2);
 });
+
+const file = (path: string, version: string) => ({
+  path,
+  change: "modified" as const,
+  additions: 1,
+  deletions: 0,
+  version,
+});
+
+it("puts a diff's pages together", async () => {
+  const files = vi.fn(({ after }: { after?: string }) =>
+    after
+      ? { files: [file("b.ts", "1")] }
+      : { files: [file("a.ts", "1")], after: "a.ts", threadId: "a" },
+  );
+  const { transport } = createFakeTransport({ "review.files": files });
+  const { review } = createRemoteHost(transport, lists);
+  const ofThread = { threadId: "a", projectRoot: null, checkoutPath: null };
+  const diff = await review.getDiff(ofThread, "branch");
+  expect(diff?.files.map((f) => [f.path, f.hunks])).toEqual([
+    ["a.ts", []],
+    ["b.ts", []],
+  ]);
+  expect(files).toHaveBeenLastCalledWith({
+    threadId: "a",
+    source: "branch",
+    after: "a.ts",
+  });
+  files.mockReturnValueOnce({ files: [], isNotARepository: true } as never);
+  const ofProject = { threadId: null, projectRoot: "p", checkoutPath: null };
+  expect(await review.getDiff(ofProject, "uncommitted")).toBeNull();
+  expect(files).toHaveBeenLastCalledWith({
+    projectId: "p",
+    source: "uncommitted",
+  });
+});
+
+it("reads a file from its start again when it changes between its pages", async () => {
+  let version = "1";
+  const read = vi.fn(({ after }: { after?: number }) => {
+    const page = {
+      file: file("a.ts", version),
+      hunks: [
+        {
+          header: "@@ -1 +1,2 @@",
+          text: after ? "+two" : `+one, v${version}`,
+          ...(after ? { isContinued: true } : {}),
+        },
+      ],
+      ...(after ? {} : { after: 1 }),
+    };
+    version = "2";
+    return page;
+  });
+  const { transport } = createFakeTransport({ "review.file": read });
+  const { review } = createRemoteHost(transport, lists);
+  const load = () =>
+    review.getFileDiff(
+      { threadId: "a", projectRoot: null, checkoutPath: null },
+      "uncommitted",
+      { path: "a.ts", origPath: null },
+    );
+  expect(await load()).toMatchObject({
+    version: "2",
+    hunks: [{ header: "@@ -1 +1,2 @@", text: "+one, v2\n+two" }],
+  });
+  expect(read).toHaveBeenCalledTimes(4);
+  read.mockImplementationOnce(() => {
+    throw { code: "not_found", message: "Gone" };
+  });
+  expect(await load()).toBeNull();
+});

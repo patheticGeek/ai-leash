@@ -7,12 +7,14 @@ import { DiffPanel, type DiffReview, NoDiffPanel } from "@ai-leash/ui/panels";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { qk } from "../../data/keys";
+import { useThreadReview } from "../../data/reviewComments";
 import { mediaTypeFor } from "../../lib/fileKinds";
+import { host } from "../../lib/hostApi";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { formatShortcut } from "../../lib/shortcuts";
 import { api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
-import { reviewCommentsFor, useAppStore } from "../../store";
+import { useAppStore } from "../../store";
 import { localStorageJson } from "../../store/localStorageJson";
 
 const SAVE_KEYS = formatShortcut("mod+enter");
@@ -22,10 +24,7 @@ const SAVE_KEYS = formatShortcut("mod+enter");
 // has none until its first message.
 function useDiffReview(checkoutPath: string): DiffReview | undefined {
   const threadId = useAppStore((s) => s.activeThreadId);
-  const comments = useAppStore((s) => reviewCommentsFor(s, threadId));
-  const addReviewComment = useAppStore((s) => s.addReviewComment);
-  const editReviewComment = useAppStore((s) => s.editReviewComment);
-  const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
+  const { comments, add, edit, remove } = useThreadReview(threadId);
   // Where a comment's lines are now takes the whole file, not just its hunks.
   const paths = [
     ...new Set(comments.filter((c) => !c.isRemoved).map((c) => c.path)),
@@ -54,20 +53,22 @@ function useDiffReview(checkoutPath: string): DiffReview | undefined {
       };
     }),
     onAdd: (path, target, body) =>
-      addReviewComment(threadId, {
+      add({
         ...target,
         id: crypto.randomUUID(),
         path,
         body,
         createdAt: Date.now(),
       }),
-    onEdit: (id, body) => editReviewComment(threadId, id, body),
-    onDelete: (id) => deleteReviewComment(threadId, id),
+    onEdit: edit,
+    onDelete: (id) => remove(id),
   };
 }
 
 function Diff({ checkoutPath }: { checkoutPath: string }) {
   const openFile = useAppStore((s) => s.openFile);
+  const threadId = useAppStore((s) => s.activeThreadId);
+  const projectRoot = useAppStore((s) => s.projectRoot);
   const review = useDiffReview(checkoutPath);
   const [source, setSource] = useState<DiffSourceKind>(() => {
     const saved = localStorageJson.read<unknown>(LS_KEYS.diffSource, null);
@@ -78,7 +79,8 @@ function Diff({ checkoutPath }: { checkoutPath: string }) {
   const shownSource = useDeferredValue(source);
   const diff = useQuery({
     queryKey: qk.gitDiff(checkoutPath, shownSource),
-    queryFn: () => api.gitDiff(checkoutPath, { kind: shownSource }),
+    queryFn: () =>
+      host.review.getDiff({ threadId, projectRoot, checkoutPath }, shownSource),
   });
   return (
     <DiffPanel

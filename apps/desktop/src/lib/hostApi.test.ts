@@ -269,6 +269,46 @@ it("hears only its own project's board", async () => {
   expect(onChange).toHaveBeenCalledOnce();
 });
 
+it("has a checkout's diff and its comments with the backend's commands", async () => {
+  const { review } = host;
+  const checkout = { threadId: "a", projectRoot: "/r", checkoutPath: "/r" };
+  const comment = {
+    id: "c",
+    path: "/r/a.ts",
+    startLine: 1,
+    endLine: 1,
+    snippet: "",
+    body: "Why?",
+    createdAt: 0,
+  };
+  await review.getDiff(checkout, "branch");
+  await review.listComments("a");
+  await review.addComment("a", comment);
+  await review.editComment("a", "c", "How?");
+  await review.deleteComments("a", ["c"]);
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "git_diff",
+    "list_review_comments",
+    "add_review_comment",
+    "edit_review_comment",
+    "delete_review_comments",
+  ]);
+  expect(await review.getDiff({ ...checkout, checkoutPath: null }, "branch"))
+    // Nothing to ask about.
+    .toBeNull();
+  expect(invoke).toHaveBeenCalledTimes(5);
+});
+
+it("hears only its own thread's comments", async () => {
+  const onChange = vi.fn();
+  await host.review.subscribeComments("a", onChange).ready;
+  const tell = handlers.get("review://changed");
+  tell?.({ payload: { threadId: "b" } });
+  expect(onChange).not.toHaveBeenCalled();
+  tell?.({ payload: { threadId: "a" } });
+  expect(onChange).toHaveBeenCalledOnce();
+});
+
 it("stages a file's bytes under its name", async () => {
   const bytes = new Uint8Array([1, 2]);
   await host.compose.attach({

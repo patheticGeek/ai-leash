@@ -15,6 +15,7 @@ import type { ComputerLink, HostLink } from "./link/hostLink";
 import { prepareNewTask } from "./newTaskDraft";
 import { useAnswer } from "./useAnswer";
 import { useBoardView } from "./useBoardView";
+import { useDiffTool } from "./useDiff";
 import { useFinishTask } from "./useFinishTask";
 import {
   type BoardScreenRef,
@@ -121,6 +122,7 @@ export function Board({
     setIsWorking(false);
   }
 
+  const diff = useDiffTool(host, current, { projectId }, sheet === "tools");
   const epics = useEpicActions(host, projectId);
   const canWrite =
     current.features !== null && whyNot(current, "compose", "write") === null;
@@ -181,6 +183,7 @@ export function Board({
       }
       onMove={onMove}
       onOpenProjectThread={() => withProjectThread(openThread)}
+      diff={diff}
       starting={{
         ...starting,
         onStart: () =>

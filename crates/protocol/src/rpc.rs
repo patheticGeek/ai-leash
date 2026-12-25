@@ -167,6 +167,23 @@ pub mod method {
     pub const BOARD_UPDATE_EPIC: &str = "board.update_epic";
     /// `BoardEpicParams` to `BoardDone`. Its tasks stay, without one.
     pub const BOARD_DELETE_EPIC: &str = "board.delete_epic";
+
+    // And of these in `review.rs`. The first three take only Read.
+
+    /// `ReviewFilesParams` to `ReviewFilesResult`.
+    pub const REVIEW_FILES: &str = "review.files";
+    /// `ReviewFileParams` to `ReviewFileResult`.
+    pub const REVIEW_FILE: &str = "review.file";
+    /// `ReviewCommentsParams` to `ReviewCommentsResult`.
+    pub const REVIEW_COMMENTS: &str = "review.comments";
+    /// `ReviewAddCommentParams` to `ReviewDone`.
+    pub const REVIEW_ADD_COMMENT: &str = "review.add_comment";
+    /// `ReviewEditCommentParams` to `ReviewDone`.
+    pub const REVIEW_EDIT_COMMENT: &str = "review.edit_comment";
+    /// `ReviewDeleteCommentsParams` to `ReviewDone`.
+    pub const REVIEW_DELETE_COMMENTS: &str = "review.delete_comments";
+    /// `ReviewSendParams` to `ReviewDone`.
+    pub const REVIEW_SEND: &str = "review.send";
 }
 
 /// The feature a method belongs to.
@@ -385,6 +402,8 @@ pub enum Topic {
     Compose(String),
     /// A project's board, with `BoardTopicEvent`s (`board.rs`).
     Board(String),
+    /// A thread's review comments, with `ReviewTopicEvent`s (`review.rs`).
+    Review(String),
 }
 
 impl Topic {
@@ -395,6 +414,7 @@ impl Topic {
             ("thread", id) => Some(Self::Thread(id.to_string())),
             ("compose", id) => Some(Self::Compose(id.to_string())),
             ("board", id) => Some(Self::Board(id.to_string())),
+            ("review", id) => Some(Self::Review(id.to_string())),
             _ => None,
         }
     }
@@ -404,6 +424,7 @@ impl Topic {
             Self::Thread(_) => feature::THREADS,
             Self::Compose(_) => feature::COMPOSE,
             Self::Board(_) => feature::BOARD,
+            Self::Review(_) => feature::REVIEW,
         }
     }
 }

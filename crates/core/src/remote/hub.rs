@@ -12,8 +12,8 @@
 //! (`SendToPhones`) is left out here, so no phone ever gets it.
 //!
 //! What happens in a thread (`transcript`) and around its message box
-//! (`compose`) goes past `run`, straight to the connections, and only while a
-//! phone follows that topic (`follow`). That a project's board changed does so
+//! (`compose`), and to its review comments, goes past `run`, straight to the
+//! connections, and only while a phone follows that topic (`follow`). That a project's board changed does so
 //! from `run`: which project it is, is in the database.
 //!
 //! Prompts are followed even with no phone connected or the server off: a
@@ -34,6 +34,7 @@ use ai_leash_protocol::remote::{
     DoneThreads, HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread,
     ThreadState,
 };
+use ai_leash_protocol::review::ReviewTopicEvent;
 use ai_leash_protocol::rpc::{
     DoneBefore, ThreadTopicEvent, ThreadsDoneParams, ThreadsDoneResult, Topic,
 };
@@ -98,6 +99,7 @@ pub enum TopicPayload {
     Thread(ThreadTopicEvent),
     Compose(ComposeTopicEvent),
     Board(BoardTopicEvent),
+    Review(ReviewTopicEvent),
 }
 
 pub struct Hub {
@@ -209,6 +211,18 @@ impl Hub {
             if is_about {
                 self.tell_on(topic, || Some(TopicPayload::Compose(event.clone())));
             }
+        }
+    }
+
+    /// To those who follow the review comments that `event` says changed.
+    fn tell_of_review(&self, event: &str, payload: &str) {
+        if event != "review://changed" {
+            return;
+        }
+        let payload: serde_json::Value = serde_json::from_str(payload).unwrap_or_default();
+        if let Some(id) = payload["threadId"].as_str() {
+            let changed = || Some(TopicPayload::Review(ReviewTopicEvent::CommentsChanged));
+            self.tell_on(Topic::Review(id.to_string()), changed);
         }
     }
 
@@ -558,6 +572,7 @@ pub struct PhoneSink(pub AppState);
 impl EventSink for PhoneSink {
     fn emit_json(&self, event: &str, payload: String) -> Result<(), String> {
         self.0.remote.hub.tell_of_compose(event, &payload);
+        self.0.remote.hub.tell_of_review(event, &payload);
         if let Some(change) = change(event, &payload) {
             let _ = self.0.remote.hub.changes.send(change);
         } else if let Some((id, kind)) = thread_event(event) {

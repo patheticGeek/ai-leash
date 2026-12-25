@@ -21,7 +21,8 @@
       "new_thread",
       "thread_actions",
       "usage",
-      "board"
+      "board",
+      "review"
     ],
     "host": {
       "id": "h1",
@@ -1446,6 +1447,223 @@
     "result": {}
   },
   {
+    "type": "response",
+    "id": "v1",
+    "result": {
+      "files": [
+        {
+          "path": "src/auth/middleware.ts",
+          "change": "modified",
+          "additions": 28,
+          "deletions": 0,
+          "staging": "partly",
+          "version": "4be1"
+        },
+        {
+          "path": "src/auth/session.ts",
+          "origPath": "src/session.ts",
+          "change": "renamed",
+          "additions": 3,
+          "deletions": 1,
+          "staging": "staged",
+          "version": "70c2"
+        }
+      ],
+      "after": "src/auth/session.ts",
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "response",
+    "id": "v2",
+    "result": {
+      "files": [
+        {
+          "path": "src/login.png",
+          "change": "untracked",
+          "additions": 0,
+          "deletions": 0,
+          "isBinary": true,
+          "staging": "unstaged",
+          "version": "0a11"
+        },
+        {
+          "path": "src/routes.gen.ts",
+          "change": "added",
+          "additions": 4210,
+          "deletions": 0,
+          "isTooLarge": true,
+          "staging": "staged",
+          "version": "9d3f"
+        }
+      ],
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "response",
+    "id": "v3",
+    "result": {
+      "files": [
+        {
+          "path": "guard.ts",
+          "change": "deleted",
+          "additions": 0,
+          "deletions": 2,
+          "version": "11aa"
+        },
+        {
+          "path": "next.config.ts",
+          "change": "conflicted",
+          "additions": 1,
+          "deletions": 1,
+          "version": "c40e"
+        }
+      ],
+      "base": "origin/main"
+    }
+  },
+  {
+    "type": "response",
+    "id": "v4",
+    "result": {
+      "files": [],
+      "isNotARepository": true
+    }
+  },
+  {
+    "type": "response",
+    "id": "v5",
+    "result": {
+      "file": {
+        "path": "src/auth/session.ts",
+        "origPath": "src/session.ts",
+        "change": "renamed",
+        "additions": 3,
+        "deletions": 1,
+        "staging": "staged",
+        "version": "70c2"
+      },
+      "hunks": [
+        {
+          "header": "@@ -4,3 +4,5 @@ export function session()",
+          "text": " const user = read();\n-return user;\n+if (!user) return null;"
+        }
+      ],
+      "after": 3
+    }
+  },
+  {
+    "type": "response",
+    "id": "v6",
+    "result": {
+      "file": {
+        "path": "src/auth/session.ts",
+        "origPath": "src/session.ts",
+        "change": "renamed",
+        "additions": 3,
+        "deletions": 1,
+        "staging": "staged",
+        "version": "70c2"
+      },
+      "hunks": [
+        {
+          "header": "@@ -4,3 +4,5 @@ export function session()",
+          "text": "+touch(user);\n+return user;\n }",
+          "isContinued": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "v8",
+    "result": {
+      "comments": [
+        {
+          "id": "9b2f6c1e-3f0a-4c55-8d0e-2a7b61c4f0d1",
+          "path": "src/auth/middleware.ts",
+          "startLine": 10,
+          "endLine": 12,
+          "snippet": "if (!session) {\n  return redirect(\"/login\");\n}",
+          "body": "Keep `next` here.",
+          "createdAt": 1700000000000,
+          "anchor": {
+            "startLine": 14,
+            "endLine": 16
+          }
+        },
+        {
+          "id": "c2",
+          "path": "src/auth/session.ts",
+          "startLine": 5,
+          "endLine": 5,
+          "snippet": "return user;",
+          "body": "Why not?",
+          "isRemoved": true,
+          "createdAt": 1700000001000,
+          "anchor": {
+            "startLine": 5,
+            "endLine": 5
+          }
+        }
+      ],
+      "after": "c2"
+    }
+  },
+  {
+    "type": "response",
+    "id": "v9",
+    "result": {
+      "comments": [
+        {
+          "id": "c3",
+          "path": "/etc/hosts",
+          "startLine": 3,
+          "endLine": 3,
+          "snippet": "127.0.0.1 studio",
+          "body": "Not this.",
+          "createdAt": 1700000002000,
+          "anchor": {
+            "startLine": 3,
+            "endLine": 3,
+            "isOutdated": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "type": "response",
+    "id": "v10",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v11",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v12",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v13",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v14",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "v15",
+    "result": {}
+  },
+  {
     "type": "event",
     "topic": "thread:t1",
     "payload": {
@@ -1955,6 +2173,13 @@
     "topic": "board:p1",
     "payload": {
       "type": "changed"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "review:t1",
+    "payload": {
+      "type": "comments_changed"
     }
   },
   {

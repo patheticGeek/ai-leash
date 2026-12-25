@@ -124,6 +124,8 @@ the phone in its **Settings > Connectivity**.
   [write in it](#writing-in-a-thread) with **Read & write**.
 - **Starts threads** with **Read & write**, in any project the computer has
   ([below](#starting-a-thread)).
+- **Shows what changed** in a thread's or a project's checkout, and lets you comment on
+  it with **Read & write** ([below](#what-changed)).
 - **Renames, finishes and deletes threads** with **Read & write**, and opens side
   threads ([below](#what-you-can-do-to-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
@@ -311,7 +313,8 @@ changed in the thread from then on.
 **Review** or **Done**. Only a title is needed. **Start it right away** starts it too.
 What you've typed stays on the phone until you create it.
 
-**Tools** has the **project thread**, to plan work and start tasks by talking to an agent.
+**Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
+and the [diff](#what-changed) of the project's main checkout.
 **Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
 the project thread waits for you, the board says so.
 
@@ -319,6 +322,41 @@ Every phone that's allowed to connect can look at the boards and tasks. On **Rea
 them can be changed, and the board says where to give the phone **Read & write**. With an
 AI Leash on the computer that's too old for it, the board says what to update.
 Whether tasks of a project without git may run side by side is set on the computer.
+
+## What changed
+
+**Diff**, under **Tools** in a thread, shows what changed in the thread's checkout, file by
+file, as the computer's [Diff tab](./ui-shell.md#diff) does. A board has it too, for the
+project's main checkout. **Tools** says how much changed before you open it.
+
+- At the top you pick **Uncommitted changes** or **Branch changes**. Your last choice is
+  kept on the phone.
+- Tap a file to open it in place, and again to close it. Its row stays at the top while
+  you scroll through it. The button in the bar opens or closes all of them.
+- Long lines scroll sideways, a file at a time. The line numbers stay, and hold a line to
+  select its text.
+- Binary files and those with very large changes are listed, but not shown.
+- It's read again when you open it, when the thread's turn ends and when the phone
+  reconnects. **Refresh** does it at any other time.
+
+**Comments** are the same ones as on the computer: what you leave on one shows on the
+other. With **Read & write**:
+
+- Tap a line's number to comment on it. For several lines, hold the number until it lights
+  up, then drag. A removed line can have a comment too.
+- They're drafts until you send them. **Send review**, at the bottom, posts all of them as one
+  message, with a note of yours if you like, and takes you to the thread. While a turn runs
+  it's **Queue review**, and waits for that. The message is the
+  [same as the computer's](./threads.md#send-a-code-review).
+- They wait above the thread's message box too. Tap one to see its lines, or send them from
+  there: what's in the box is the note, here and there.
+- Comments on a project's main checkout go to its project thread, which is made with the first one.
+
+If a comment can't be saved, its box stays open with what you wrote and says why. If someone
+sent the comments on the computer a moment ago, nothing is sent twice.
+
+On **Read** you can look at the changes and the comments, but not write any. With an AI Leash
+on the computer that's too old for it, **Tools** says what to update.
 
 ## Starting a thread
 
@@ -385,7 +423,7 @@ lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
 rename, finish and delete its threads as well, and have one that reached the usage limit
-resume; that lasts until you leave the demo.
+resume. Two of its threads have changed files, to comment on. All of that lasts until you leave the demo.
 
 ## Releases
 
@@ -483,6 +521,12 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `board` | `board.delete_task` `{taskId}` | deletes it; its thread, worktree and branch stay |
 | `board` | `board.create_epic` `{projectId, title, description?, color?}`, `.update_epic` `{epicId, title?, description?, color?, isArchived?}`, `.delete_epic` `{epicId}` | the board's epics |
 | `board` | topic `board:<project id>` | `changed`: something on it is different |
+| `review` | `review.files` `{threadId or projectId, source, after?}` | `{files, after?, base?, isNotARepository?, threadId?}`: what changed in a checkout, without the lines |
+| `review` | `review.file` `{threadId or projectId, source, path, origPath?, after?}` | `{file, hunks, after?}`: the lines of one file |
+| `review` | `review.comments` `{threadId, after?}` | `{comments, after?}`: those that aren't sent yet |
+| `review` | `review.add_comment` `{threadId, commentId, path, startLine, endLine, snippet, body, isRemoved?}`, `.edit_comment` `{threadId, commentId, body}`, `.delete_comments` `{threadId, commentIds}` | changes them |
+| `review` | `review.send` `{threadId, text, commentIds, attachments?}` | sends the text, or queues it while a turn runs, and those comments are gone |
+| `review` | topic `review:<thread id>` | `comments_changed`: its comments are different |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -682,6 +726,45 @@ the one that's set for it, and finishing one whose worktree still holds work:
 - `Board.tsx`, `Task.tsx` and `NewTask.tsx` are the screens' containers, `useBoardView.ts`
   what the phone keeps of a board.
 
+**What changed** is `review.…` (`packages/core/src/remote/review.ts`, and
+`crates/core/src/remote/review.rs` on the computer). `review.files`, `.file` and `.comments` need
+`read`, the others `read_write`. `source` is `uncommitted` or `branch`:
+
+```json
+{"type": "request", "id": "15", "method": "review.files", "params": {"threadId": "t1", "source": "uncommitted"}}
+{"type": "response", "id": "15", "result": {"threadId": "t1", "files": [
+  {"path": "src/photos.tsx", "change": "modified", "additions": 1, "deletions": 1, "staging": "unstaged", "version": "9c1e"}
+]}}
+{"type": "request", "id": "16", "method": "review.file", "params": {
+  "threadId": "t1", "source": "uncommitted", "path": "src/photos.tsx"
+}}
+{"type": "response", "id": "16", "result": {
+  "file": {"path": "src/photos.tsx", "change": "modified", "additions": 1, "deletions": 1, "staging": "unstaged", "version": "9c1e"},
+  "hunks": [{"header": "@@ -9 +9 @@", "text": "-<img />\n+<img alt=\"\" />"}]
+}}
+{"type": "request", "id": "17", "method": "review.add_comment", "params": {
+  "threadId": "t1", "commentId": "7b0c6a0e-3f5d-4a53-9a55-0c1f0f6d8a11", "path": "src/photos.tsx",
+  "startLine": 9, "endLine": 9, "snippet": "<img alt=\"\" />", "body": "Say what's on it."
+}}
+{"type": "event", "topic": "review:t1", "payload": {"type": "comments_changed"}}
+```
+
+- A page is at most half a message. Files are paged, and the lines of each: a hunk that doesn't
+  fit goes on in the next page (`isContinued`). `version` is another one once what
+  changed in the file is. When it changes between two pages, the phone begins with
+  the file's first one again, and gives up after three times.
+- Paths are relative to the checkout, whose folder the phone isn't told.
+- `threadId` in the answer is whose comments are on it: for a project, its own thread, once
+  there is one (`board.open_thread` makes it).
+- Each comment has an `anchor`, where its lines are in the file now. The computer looks when it's
+  asked, so the phone reads them again with the diff.
+- `commentId` is a UUID of the phone's: sent twice after a lost answer, the comment is there once.
+- `review.send` is `not_found`, and sends nothing, if one of the comments is gone already. The
+  phone writes the text (`formatReview` in core), after reading the comments once more.
+- Nothing tells that the files changed.
+- `Diff.tsx` is the screen's container, `useDiff.ts` reads the files and `useReview.ts` has
+  the comments, for the message box too.
+
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
 computer that doesn't say, or with a level the app doesn't know, it's
@@ -730,6 +813,7 @@ version, and the optional parts they know (`features`):
 | `thread_actions` | the `thread_actions.…` requests, and what's said of done threads: `isDone`, `done` and `done_threads` |
 | `usage` | the `usage.…` requests |
 | `board` | the `board.…` requests and the topic `board:<project id>` |
+| `review` | the `review.…` requests and the topic `review:<thread id>` |
 
 They use the highest version both speak, and the computer sends only the parts
 the phone listed. The distraction killer isn't one of them: it's all on the phone.
@@ -770,7 +854,7 @@ address moves it instead of listing it twice.
 
 - **Refusing unencrypted connections**, on both sides, once no supported version
   needs them.
-- **A thread's** and a board's diff, files, Actions and terminals under **Tools**.
+- **A thread's** and a board's files, Actions and terminals under **Tools**.
 - **Switching the main checkout's branch**, and adding a project.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

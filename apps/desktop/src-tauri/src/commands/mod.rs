@@ -17,6 +17,7 @@ pub mod browser;
 pub mod files;
 pub mod git;
 pub mod remote;
+pub mod review;
 pub mod terminals;
 pub mod thread;
 

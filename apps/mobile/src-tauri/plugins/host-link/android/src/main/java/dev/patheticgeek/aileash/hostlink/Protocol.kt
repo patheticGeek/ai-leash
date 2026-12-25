@@ -26,6 +26,7 @@ internal object Protocol {
       "thread_actions",
       "usage",
       "board",
+      "review",
     )
 
   /** What only the page asked for: answers, and events on what it follows. */

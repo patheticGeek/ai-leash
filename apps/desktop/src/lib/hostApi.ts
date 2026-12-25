@@ -242,4 +242,24 @@ export const host: HostApi = {
         }),
       ]),
   },
+  review: {
+    getDiff: async ({ checkoutPath }, source) =>
+      checkoutPath ? api.gitDiff(checkoutPath, { kind: source }) : null,
+    getFileDiff: async (checkout, source, { path }) => {
+      const diff = await host.review.getDiff(checkout, source);
+      return diff?.files.find((f) => f.path === path) ?? null;
+    },
+    listComments: (threadId) => api.listReviewComments(threadId),
+    addComment: (threadId, comment) => api.addReviewComment(threadId, comment),
+    editComment: (threadId, id, body) =>
+      api.editReviewComment(threadId, id, body),
+    deleteComments: (threadId, ids) => api.deleteReviewComments(threadId, ids),
+    // One event for every thread's comments.
+    subscribeComments: (threadId, onChange) =>
+      subscription([
+        listen<{ threadId: string }>("review://changed", ({ payload }) => {
+          if (payload.threadId === threadId) onChange();
+        }),
+      ]),
+  },
 };

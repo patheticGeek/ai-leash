@@ -26,6 +26,14 @@ import {
 import type { RemoteThread } from "./messages.ts";
 import { type NewThreadMethods, readStartsWith } from "./newThread.ts";
 import { readThread } from "./read.ts";
+import {
+  type ReviewMethods,
+  type ReviewTopicEvent,
+  readReviewComments,
+  readReviewEvent,
+  readReviewFile,
+  readReviewFiles,
+} from "./review.ts";
 import { readSetDone, type ThreadActionsMethods } from "./threadActions.ts";
 import type {
   RemoteContextUsage,
@@ -44,7 +52,8 @@ export interface RemoteMethods
     NewThreadMethods,
     ThreadActionsMethods,
     UsageMethods,
-    BoardMethods {
+    BoardMethods,
+    ReviewMethods {
   /** A thread as the list has it; `not_found` for one that's neither in it nor
    * done, nor a project's own. */
   "threads.get": {
@@ -126,17 +135,20 @@ export type RemoteMethod = keyof RemoteMethods;
 
 /** `thread:<id>`: that thread, a sub-agent's or a side thread too.
  * `compose:<id>`: what changes around its message box. `board:<project id>`:
- * that project's board. */
+ * that project's board. `review:<id>`: a thread's review comments. */
 export type RemoteTopic =
   | `thread:${string}`
   | `compose:${string}`
-  | `board:${string}`;
+  | `board:${string}`
+  | `review:${string}`;
 
 export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
   ? ThreadTopicEvent
   : T extends `board:${string}`
     ? BoardTopicEvent
-    : ComposeTopicEvent;
+    : T extends `review:${string}`
+      ? ReviewTopicEvent
+      : ComposeTopicEvent;
 
 const ERROR_CODES = [
   // The desktop doesn't have it, or this phone didn't list its feature.
@@ -264,6 +276,13 @@ const RESULTS: {
   "board.create_epic": asItIs,
   "board.update_epic": asItIs,
   "board.delete_epic": asItIs,
+  "review.files": readReviewFiles,
+  "review.file": readReviewFile,
+  "review.comments": readReviewComments,
+  "review.add_comment": asItIs,
+  "review.edit_comment": asItIs,
+  "review.delete_comments": asItIs,
+  "review.send": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */
@@ -284,13 +303,17 @@ export function readTopicEvent<T extends RemoteTopic>(
   const event = payload as
     | ThreadTopicEvent
     | ComposeTopicEvent
-    | BoardTopicEvent;
+    | BoardTopicEvent
+    | ReviewTopicEvent;
   if (!event?.type) return null;
   if (topic.startsWith("compose:")) {
     return readComposeEvent(event as ComposeTopicEvent) as TopicEvent<T> | null;
   }
   if (topic.startsWith("board:")) {
     return readBoardEvent(event as BoardTopicEvent) as TopicEvent<T> | null;
+  }
+  if (topic.startsWith("review:")) {
+    return readReviewEvent(event as ReviewTopicEvent) as TopicEvent<T> | null;
   }
   if (!topic.startsWith("thread:")) return null;
   return (

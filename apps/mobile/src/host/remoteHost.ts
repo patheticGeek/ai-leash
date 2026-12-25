@@ -2,15 +2,23 @@ import type {
   AttachOptions,
   FileSource,
   HostApi,
+  HostDiffFile,
   MentionThread,
   NewThreadPlace,
   OutgoingMessage,
+  ReviewCheckout,
 } from "@ai-leash/core/host";
 import {
+  joinHunks,
   type MentionedThread,
+  type RemoteCheckout,
+  type RemoteComment,
+  type RemoteMethods,
   type RemoteProject,
   type RemoteThread,
   readAttachments,
+  readComment,
+  readDiffFile,
   readEpic,
   readQueue,
   readQuota,
@@ -22,12 +30,21 @@ import {
   writeTaskAgent,
 } from "@ai-leash/core/remote";
 import { THREAD_EVENT_TYPES } from "@ai-leash/core/transcript";
-import type { ProjectSummary, ThreadSummary } from "@ai-leash/core/types";
+import type {
+  GitDiffHunk,
+  ProjectSummary,
+  ThreadSummary,
+} from "@ai-leash/core/types";
+import { nullIfGone } from "../errors";
 import type { RemoteTransport } from "./remoteTransport";
 
 /** What a piece of a file holds: in base64, with what's around it, well under
  * `MAX_MESSAGE_BYTES`. */
 const PIECE_BYTES = 512 * 1024;
+
+/** How often a file is read from its start again because it changed between two
+ * of its pages: an agent may be at it. */
+const FILE_TRIES = 3;
 
 /** What a computer says of its threads by itself, whether asked or not. */
 export interface RemoteLists {
@@ -53,18 +70,10 @@ export function createRemoteHost(
     threads: {
       list: async () => getLists().threads.map(threadSummary),
       listProjects: async () => getLists().projects.map(projectSummary),
-      get: async (threadId) => {
-        try {
-          const { thread } = await transport.request("threads.get", {
-            threadId,
-          });
-          return threadSummary(thread);
-        } catch (e) {
-          if ((e as { code?: string } | null)?.code === "not_found")
-            return null;
-          throw e;
-        }
-      },
+      get: (threadId) =>
+        transport
+          .request("threads.get", { threadId })
+          .then(({ thread }) => threadSummary(thread), nullIfGone),
       loadHistory: async (threadId, before) => {
         const page = await transport.request("threads.history", {
           threadId,
@@ -398,7 +407,97 @@ export function createRemoteHost(
       subscribe: (projectId, onChange, onMissed) =>
         transport.subscribe(`board:${projectId}`, onChange, () => onMissed?.()),
     },
+    review: {
+      getDiff: async (checkout, source) => {
+        const params = { ...checkoutParams(checkout), source };
+        let after: string | undefined;
+        const files = new Map<string, HostDiffFile>();
+        while (true) {
+          const page = await transport.request("review.files", {
+            ...params,
+            ...(after === undefined ? {} : { after }),
+          });
+          if (page.isNotARepository) return null;
+          for (const file of page.files)
+            files.set(file.path, readDiffFile(file));
+          after = page.after;
+          if (after === undefined) {
+            return {
+              files: [...files.values()],
+              base: page.base ?? null,
+              threadId: page.threadId ?? null,
+            };
+          }
+        }
+      },
+      getFileDiff: (checkout, source, { path, origPath }) =>
+        readFile(transport, {
+          ...checkoutParams(checkout),
+          source,
+          path,
+          ...(origPath ? { origPath } : {}),
+        }).catch(nullIfGone),
+      listComments: async (threadId) => {
+        let after: string | undefined;
+        const comments: RemoteComment[] = [];
+        do {
+          const page = await transport.request("review.comments", {
+            threadId,
+            ...(after === undefined ? {} : { after }),
+          });
+          comments.push(...page.comments);
+          after = page.after;
+        } while (after !== undefined);
+        return comments.map(readComment);
+      },
+      addComment: async (threadId, { id, createdAt: _, ...comment }) => {
+        await transport.request("review.add_comment", {
+          threadId,
+          commentId: id,
+          ...comment,
+        });
+      },
+      editComment: async (threadId, commentId, body) => {
+        await transport.request("review.edit_comment", {
+          threadId,
+          commentId,
+          body,
+        });
+      },
+      deleteComments: async (threadId, ids) => {
+        await transport.request("review.delete_comments", {
+          threadId,
+          commentIds: [...ids],
+        });
+      },
+      subscribeComments: (threadId, onChange, onMissed) =>
+        transport.subscribe(`review:${threadId}`, onChange, () => onMissed?.()),
+    },
   };
+}
+
+/** All of a file's pages, of one and the same version of it. */
+async function readFile(
+  transport: RemoteTransport,
+  params: RemoteMethods["review.file"]["params"],
+): Promise<HostDiffFile> {
+  for (let tries = 0; tries < FILE_TRIES; tries++) {
+    let hunks: GitDiffHunk[] = [];
+    let after: number | undefined;
+    let version: string | undefined;
+    while (true) {
+      const page = await transport.request("review.file", {
+        ...params,
+        ...(after === undefined ? {} : { after }),
+      });
+      version ??= page.file.version;
+      if (page.file.version !== version) break;
+      hunks = joinHunks(hunks, page.hunks);
+      after = page.after;
+      if (after === undefined) return readDiffFile(page.file, hunks);
+    }
+  }
+  throw new Error("This file keeps changing. Try again in a moment.");
 }
 
 /** One piece after the other: the next one waits until the computer has the
@@ -455,6 +554,15 @@ function base64(bytes: Uint8Array): string {
 /** A project's root is its id here (`projectSummary`). */
 export const projectParams = (projectRoot: string | null) =>
   projectRoot === null ? {} : { projectId: projectRoot };
+
+const checkoutParams = ({
+  threadId,
+  projectRoot,
+}: ReviewCheckout): RemoteCheckout => {
+  if (threadId !== null) return { threadId };
+  if (projectRoot !== null) return { projectId: projectRoot };
+  throw new Error("There's no checkout to look at.");
+};
 
 const placeParams = ({ projectRoot, worktreePath }: NewThreadPlace) => ({
   ...projectParams(projectRoot),

@@ -507,6 +507,14 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   actions, Start, Epics), and a screen when it has text to write (a task, a new task).
 - What the phone can't do on **Read** isn't there, and one line at the bottom says why.
 
+### The phone's diff
+
+- One list of files that open in place, each with a sideways scroller of its own. The line
+  numbers and the comments don't scroll with it; comments have the screen's width.
+- One number a line: the current file's, or a removed line's old one. The number is what takes
+  a comment, by a tap, or for a range held (250 ms) and dragged. Holding the code selects it.
+- A comment's box stays open until the computer has it, and says why if it doesn't.
+
 ### Transcript
 
 - Left is the agent's work; right is what comes into the thread. Your own

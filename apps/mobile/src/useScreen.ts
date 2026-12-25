@@ -72,6 +72,13 @@ export interface NewTaskScreenRef {
   sheet: TaskAgentSheet | null;
 }
 
+/** What changed in a thread's checkout, or in a project's main one. */
+export interface DiffScreenRef {
+  diffOf: { threadId: string } | { projectId: string };
+  /** The file to begin at. */
+  path?: string;
+}
+
 const MESSAGE_SHEETS = ["attach", "options", "models"] as const;
 const SHEETS = ["tools", ...THREAD_ACTION_SHEETS, ...MESSAGE_SHEETS] as const;
 const NEW_THREAD_SHEETS = ["project", "checkout", ...MESSAGE_SHEETS] as const;
@@ -90,6 +97,7 @@ type Screen =
   | BoardScreenRef
   | TaskScreenRef
   | NewTaskScreenRef
+  | DiffScreenRef
   | null;
 
 const isActionSheet = (sheet: string | null): sheet is ThreadActionSheet =>
@@ -129,6 +137,14 @@ function parse(hash: string): Screen {
     const asked = new URLSearchParams(query).get("sheet");
     const sheet = NEW_THREAD_SHEETS.find((s) => s === asked) ?? null;
     return { newThread: { sheet } };
+  }
+  if (name === "diff") {
+    const params = new URLSearchParams(query);
+    const threadId = params.get("id");
+    const projectId = params.get("project");
+    const diffOf = threadId ? { threadId } : projectId ? { projectId } : null;
+    const path = params.get("path");
+    return diffOf && { diffOf, ...(path ? { path } : {}) };
   }
   if (name === "board" || name === "task" || name === "new-task") {
     return parseBoardScreen(name, new URLSearchParams(query));
@@ -188,6 +204,16 @@ function write(screen: NonNullable<Screen>): string {
     const { menuOf: id, sheet } = screen;
     return `#menu?${new URLSearchParams({ id, sheet })}`;
   }
+  if ("diffOf" in screen) {
+    const { diffOf, path } = screen;
+    const params = new URLSearchParams({
+      ...("threadId" in diffOf
+        ? { id: diffOf.threadId }
+        : { project: diffOf.projectId }),
+      ...(path ? { path } : {}),
+    });
+    return `#diff?${params}`;
+  }
   if (!("threadId" in screen)) return writeBoardScreen(screen);
   const params = new URLSearchParams({ id: screen.threadId });
   if (screen.parentId) params.set("of", screen.parentId);
@@ -211,7 +237,8 @@ export function openScreen(
     | NewThreadScreenRef
     | BoardScreenRef
     | TaskScreenRef
-    | NewTaskScreenRef,
+    | NewTaskScreenRef
+    | DiffScreenRef,
 ) {
   window.location.hash = write(screen);
 }
@@ -224,7 +251,8 @@ export function replaceScreen(
     | ThreadMenuRef
     | BoardScreenRef
     | TaskScreenRef
-    | NewTaskScreenRef,
+    | NewTaskScreenRef
+    | DiffScreenRef,
 ) {
   window.history.replaceState(null, "", write(screen));
   window.dispatchEvent(new HashChangeEvent("hashchange"));

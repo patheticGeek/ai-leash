@@ -25,14 +25,11 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useModelVision } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
+import { useThreadReview } from "@/data/reviewComments";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
 import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
 import { api } from "../../../lib/tauriApi";
-import {
-  type PermissionMode,
-  reviewCommentsFor,
-  useAppStore,
-} from "../../../store";
+import { type PermissionMode, useAppStore } from "../../../store";
 import ReviewDrawer from "../../review/ReviewDrawer";
 import { useAttachments } from "../hooks/useAttachments";
 import { useComposerFocusRequest } from "../hooks/useComposerFocusRequest";
@@ -181,8 +178,8 @@ export default function ThreadComposer({
   // without a real click.
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   // Draft review comments left on file lines (`features/review/`).
-  const reviewComments = useAppStore((s) => reviewCommentsFor(s, threadId));
-  const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
+  const { comments: reviewComments, remove: removeReviewComments } =
+    useThreadReview(threadId);
   const checkoutPath = useActiveCheckoutPath();
   const projectRoot = useAppStore((s) => s.projectRoot);
 
@@ -345,7 +342,7 @@ export default function ThreadComposer({
     for (const path of reviewMentions(anchored)) rememberMention(path);
     await onSubmit(formatReview(anchored, note), attachments);
     // Only the ones sent: more may have been left while it went out.
-    for (const c of comments) deleteReviewComment(threadId, c.id);
+    removeReviewComments(...comments.map((c) => c.id));
   }
 
   // An explicit stop means "I don't want this to keep going": the backend
@@ -424,7 +421,10 @@ export default function ThreadComposer({
               count: reviewComments.length,
               onSend: () => void sendReview(),
               drawer: (
-                <ReviewDrawer threadId={threadId} comments={reviewComments} />
+                <ReviewDrawer
+                  comments={reviewComments}
+                  onDelete={(c) => removeReviewComments(c.id)}
+                />
               ),
             }
           : null

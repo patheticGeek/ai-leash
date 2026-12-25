@@ -3,6 +3,8 @@ import type {
   BoardApi,
   ComposeApi,
   HostApi,
+  HostComment,
+  HostDiff,
   LosesWork,
   NewThread,
   OutgoingMessage,
@@ -49,6 +51,10 @@ export interface FakeHostData {
   /** By project root. Finishing a task whose thread is in `losesWork` asks
    * first. */
   boards: Record<string, ProjectBoard>;
+  /** By source; one that's missing isn't in a git repository. */
+  diffs: Partial<Record<"uncommitted" | "branch", HostDiff>>;
+  /** Review comments, by thread id. */
+  comments: Record<string, HostComment[]>;
 }
 
 export interface FakeHost extends HostApi {
@@ -100,6 +106,8 @@ export function createFakeHost(
     started: [],
     losesWork: {},
     boards: {},
+    diffs: {},
+    comments: {},
     ...data,
   };
   const listening = new Map<string, Set<ThreadListener>>();
@@ -167,6 +175,17 @@ export function createFakeHost(
         changeBoard(root, { epics: next(epics) });
       }
     }
+  };
+  const commentListeners = new Map<
+    string,
+    Set<{ onChange: () => void; onMissed: (() => void) | undefined }>
+  >();
+  const changeComments = (
+    id: string,
+    next: (comments: HostComment[]) => HostComment[],
+  ) => {
+    all.comments[id] = next(all.comments[id] ?? []);
+    for (const { onChange } of commentListeners.get(id) ?? []) onChange();
   };
   const send = async (message: OutgoingMessage) => {
     all.sent.push(message);
@@ -372,6 +391,35 @@ export function createFakeHost(
       },
       ...boardOverrides,
     },
+    review: {
+      getDiff: async (_, source) => all.diffs[source] ?? null,
+      getFileDiff: async (_, source, { path }) =>
+        all.diffs[source]?.files.find((f) => f.path === path) ?? null,
+      listComments: async (id) => all.comments[id] ?? [],
+      addComment: async (id, comment) =>
+        changeComments(id, (comments) =>
+          comments.some((c) => c.id === comment.id)
+            ? comments
+            : [...comments, comment],
+        ),
+      editComment: async (id, commentId, body) =>
+        changeComments(id, (comments) =>
+          comments.map((c) => (c.id === commentId ? { ...c, body } : c)),
+        ),
+      deleteComments: async (id, ids) =>
+        changeComments(id, (comments) =>
+          comments.filter((c) => !ids.includes(c.id)),
+        ),
+      subscribeComments: (id, onChange, onMissed) => {
+        const set = commentListeners.get(id) ?? new Set();
+        const listener = { onChange, onMissed };
+        commentListeners.set(id, set.add(listener));
+        return {
+          ready: Promise.resolve(),
+          close: () => set.delete(listener),
+        };
+      },
+    },
     setQueue,
     emit,
     miss: () => {
@@ -382,6 +430,9 @@ export function createFakeHost(
         for (const listener of set) listener.onMissed?.();
       }
       for (const set of boardListeners.values()) {
+        for (const listener of set) listener.onMissed?.();
+      }
+      for (const set of commentListeners.values()) {
         for (const listener of set) listener.onMissed?.();
       }
     },

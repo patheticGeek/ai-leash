@@ -8,12 +8,13 @@ import {
   type ThreadSheet,
 } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useState } from "react";
-import { whyNot } from "./access";
+import { whyNot, whyTooOld } from "./access";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { draftKey } from "./drafts";
 import type { RelatedThreads, ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
+import { useDiffTool } from "./useDiff";
 import { useQuotas } from "./useQuotas";
 import { useRelatedThreads } from "./useRelatedThreads";
 import {
@@ -124,6 +125,7 @@ export function Thread({
     threadId,
     draftKey: draftKey(current.id, threadId),
     isOn: open !== null && current.features !== null && !cannotWrite,
+    canReview: !whyTooOld(current, "review", "review"),
     isRunning: isRunning(open),
     stream,
     sheet,
@@ -143,6 +145,7 @@ export function Thread({
     current,
     sheet === "options" || (sheet === "tools" && !writing),
   );
+  const diffTool = useDiffTool(host, current, { threadId }, sheet === "tools");
   const { usage } = stream;
 
   return (
@@ -172,6 +175,8 @@ export function Thread({
         }
       }
       quotas={quotas}
+      // One that belongs to another is in the same checkout.
+      diff={thread?.projectId ? diffTool : null}
       threads={threads}
       subAgents={own?.subAgents ?? []}
       sideThreads={own?.sideThreads ?? []}

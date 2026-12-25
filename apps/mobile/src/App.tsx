@@ -20,6 +20,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { whyNot } from "./access";
 import { Board } from "./Board";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
+import { Diff } from "./Diff";
 import { forgetDrafts } from "./drafts";
 import type { ThreadHost, ThreadHosts } from "./host/threadHosts";
 import type {
@@ -186,6 +187,15 @@ function Main({
       return (
         <Board
           key={`${current.id} ${screen.boardOf}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("diffOf" in screen) {
+      return (
+        <Diff
+          key={`${current.id} ${JSON.stringify(screen.diffOf)}`}
           {...shared}
           screen={screen}
         />

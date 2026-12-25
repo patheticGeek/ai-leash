@@ -363,5 +363,30 @@
     "payload": {
       "type": "cheered"
     }
+  },
+  {
+    "type": "response",
+    "id": "v1",
+    "result": {
+      "files": [
+        {
+          "path": "a.ts",
+          "change": "copied",
+          "additions": 1,
+          "deletions": 0,
+          "staging": "stashed",
+          "version": "1",
+          "owner": "Sam"
+        }
+      ],
+      "lastTurn": true
+    }
+  },
+  {
+    "type": "event",
+    "topic": "review:t1",
+    "payload": {
+      "type": "applauded"
+    }
   }
 ]

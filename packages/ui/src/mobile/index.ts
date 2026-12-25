@@ -24,7 +24,14 @@ export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";
 export { ConnectScreen } from "./ConnectScreen";
 export type { CheckoutPick } from "./checkoutPick";
 export type { MobileComputer, MobileConnection } from "./computers";
-export type { MessageBoxProps, MessageUpload } from "./MessageBox";
+export type { DiffScreenProps, OpenedFile, ReviewSending } from "./DiffScreen";
+export { DiffScreen } from "./DiffScreen";
+export type { DiffTool } from "./diffTool";
+export type {
+  MessageBoxProps,
+  MessageReview,
+  MessageUpload,
+} from "./MessageBox";
 export type {
   MobileAccess,
   MobileSettingsScreenProps,

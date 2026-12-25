@@ -13,7 +13,8 @@ context. Paths here are relative to `apps/mobile/`.
 src/              containers only, no markup (Biome, as in apps/desktop):
                   App (which screen), Thread (an open one),
                   NewThread (starting one), Board (a project's), Task
-                  (one of its tasks), NewTask (making one),
+                  (one of its tasks), NewTask (making one), Diff (what changed
+                  in a checkout),
                   useRelatedThreads (its sub-agents and side threads),
                   useDoneThreads (the done ones, a page at a time),
                   useThreadRow (an open thread's row, also a done one's),
@@ -27,6 +28,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   useBoardView (how each board was left, in localStorage),
                   boardAccess (what may be done on it), useTask (an open task),
                   useTaskAgent (who is to work on one), useFinishTask,
+                  useDiff (the files that changed and their lines), useReview
+                  (the comments on them, and sending those),
                   newTaskDraft, useAnswer (one answer of the computer's, and
                   asking again),
                   newThreadHints, useAttaching (files for either),
@@ -44,7 +47,7 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   (what's in its threads), demoWriting (what the user writes
                   there), demoNewThread (the threads they start), demoThreadActions (what they do to
                   a thread itself), demoUsage (usage limits),
-                  demoBoard (the projects' boards),
+                  demoBoard (the projects' boards), demoReview (what changed),
                   demoAgents (who can answer)
 src/host/         threadHosts (each computer's open threads, for the page),
                   remoteHost (one computer's `HostApi`, for
