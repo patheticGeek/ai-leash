@@ -39,7 +39,12 @@ export type {
   TurnEnd,
   TurnReport,
 } from "./engine.js";
-export { InvalidParamsError, TODO_PRIORITY } from "./engine.js";
+export {
+  commandTitle,
+  historyToolName,
+  InvalidParamsError,
+  TODO_PRIORITY,
+} from "./engine.js";
 export { findOnPath, isExecutable } from "./executable.js";
 export {
   CONFIG_PREVIEW_METHOD,

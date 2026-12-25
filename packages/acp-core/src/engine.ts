@@ -158,6 +158,27 @@ export type HistoryEntry =
       }[];
     };
 
+/**
+ * A shell call's title: the model's own short description of the command.
+ * Never the command itself, which can be a whole script; clients have it in
+ * `rawInput.command`.
+ */
+export function commandTitle(description: unknown): string {
+  const line =
+    typeof description === "string" ? description.trim().split("\n")[0] : "";
+  return line || "Shell";
+}
+
+/**
+ * A past call's tool name as a model API takes it. Another agent's can be
+ * its call's title, such as a whole shell command, and one bad name fails
+ * every request the history is in. Anthropic allows
+ * `^[a-zA-Z0-9_-]{1,128}$`, OpenAI the same characters up to 64.
+ */
+export function historyToolName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64) || "tool";
+}
+
 export interface EngineHistory {
   /** Fork points of a session, oldest first. */
   boundaries(sessionId: string): Promise<HistoryBoundary[]>;

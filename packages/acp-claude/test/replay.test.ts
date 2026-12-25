@@ -187,7 +187,7 @@ describe("permissions", () => {
     const { turn } = await promptV2(h, sessionId);
     const start = tools(turn)[0];
     expect(start).toMatchObject({
-      title: "`echo hi > out.txt`",
+      title: 'Write "hi" into out.txt',
       kind: "execute",
     });
     expect(h.permissions).toHaveLength(1);

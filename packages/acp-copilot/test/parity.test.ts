@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { limitData } from "../src/engine.js";
+import { toImportEvents } from "../src/history.js";
 import { quotaPools } from "../src/quota.js";
 import { DEFAULT_SETTINGS, parseSettings } from "../src/settings.js";
 import {
@@ -1110,6 +1111,24 @@ describe("experimental history", () => {
     // importing ran no turn
     expect(h.client.sessions.at(-1)?.sent).toEqual([]);
     h.close();
+  });
+});
+
+describe("seeded tool names", () => {
+  it("makes a call's title a name the model API accepts", () => {
+    const title = `\`git status -sb && ${"echo hi; ".repeat(40)}\``;
+    const [message, start] = toImportEvents([
+      {
+        role: "assistant",
+        text: "",
+        toolCalls: [
+          { id: "t1", name: title, result: { success: true, text: "hi" } },
+        ],
+      },
+    ]) as { data: Record<string, unknown> }[];
+    const [request] = (message?.data.toolRequests ?? []) as { name: string }[];
+    expect(request?.name).toMatch(/^_git_status_-sb[a-zA-Z0-9_-]{1,49}$/);
+    expect(start?.data.toolName).toBe(request?.name);
   });
 });
 

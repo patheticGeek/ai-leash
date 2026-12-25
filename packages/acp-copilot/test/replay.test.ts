@@ -119,7 +119,7 @@ describe("text streaming", () => {
 });
 
 describe("shell", () => {
-  it("names the call by its command and asks with a command subject", async () => {
+  it("names the call by its description and asks with a command subject", async () => {
     const f = loadFixture("shell-approve");
     const h = harness(f);
     const sessionId = await openV2(h);
@@ -127,7 +127,7 @@ describe("shell", () => {
 
     const [start, end] = tools(turn);
     expect(start).toMatchObject({
-      title: "`echo hi > out.txt`",
+      title: "Write hi to out.txt",
       kind: "execute",
       status: "in_progress",
       rawInput: { command: "echo hi > out.txt" },
@@ -695,7 +695,10 @@ describe("v1 client", () => {
       ),
     );
     const call = h.updates.find((u) => u.sessionUpdate === "tool_call");
-    expect(call).toMatchObject({ title: "`ls`", kind: "execute" });
+    expect(call).toMatchObject({
+      title: "List current directory",
+      kind: "execute",
+    });
     expect(kinds(h.updates)).not.toContain("notice");
     expectCleanReplies(h.updates);
     const end = h.updates.find(
