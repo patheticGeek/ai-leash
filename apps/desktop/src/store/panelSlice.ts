@@ -5,6 +5,7 @@ import { closeBrowserPage } from "../lib/browserPages";
 import { isSvgFile } from "../lib/fileKinds";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import { isHtmlFile } from "../lib/markdownLinks";
+import type { PageTrail } from "../lib/pageTrail";
 import {
   persistResizableWidth,
   readPersistedResizableWidth,
@@ -95,6 +96,8 @@ export interface WorkspaceTab {
   /** File preview tabs: counts the times it was opened again while open, so
    * the tab reads the file afresh. */
   reloads?: number;
+  /** File preview tabs: the pages gone to from `path`, for Back and Forward. */
+  trail?: PageTrail;
   /** Side thread tabs only: the side thread's own thread (`SideThreadTab`). */
   sideThreadId?: string;
   /** The fallback title: "Terminal 2", a file's name, an Action's name. */
@@ -135,10 +138,18 @@ function hashText(text: string): string {
 
 const previewFileTabId = (path: string) => `preview:file:${path}`;
 
-// The same tabs, with file preview `id` told to read its file again.
+// The same tabs, with file preview `id` told to read its file again, from the
+// file it was opened on.
 function withReload(tabs: WorkspaceTab[], id: string): WorkspaceTab[] {
   return tabs.map((t) =>
-    t.id === id && t.path ? { ...t, reloads: (t.reloads ?? 0) + 1 } : t,
+    t.id === id && t.path
+      ? {
+          ...t,
+          reloads: (t.reloads ?? 0) + 1,
+          trail: undefined,
+          title: undefined,
+        }
+      : t,
   );
 }
 
@@ -561,6 +572,8 @@ export interface PanelSlice {
   // bringing the automatic title back).
   setTabTitle: (id: string, title: string | undefined) => void;
   renameTab: (id: string, userTitle: string | null) => void;
+  // A file preview went to another page: its name becomes the tab's title.
+  setPageTrail: (id: string, trail: PageTrail) => void;
   // A browser tab's page moved on. The tab may be another thread's: a page
   // goes on loading while it's hidden.
   setBrowserTab: (id: string, page: { url: string; title: string }) => void;
@@ -1030,6 +1043,17 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const panelTabs = update(s.panelTabs);
     if (threadTabs === s.threadTabs && panelTabs === s.panelTabs) return;
     set({ threadTabs, panelTabs });
+    get().persistActiveThreadTabState();
+  },
+
+  setPageTrail: (id, trail) => {
+    const title = trail.pages[trail.at]?.path.split("/").pop() || undefined;
+    const update = (tabs: WorkspaceTab[]) =>
+      tabs.map((t) => (t.id === id ? { ...t, trail, title } : t));
+    set((s) => ({
+      threadTabs: update(s.threadTabs),
+      panelTabs: update(s.panelTabs),
+    }));
     get().persistActiveThreadTabState();
   },
 

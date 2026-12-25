@@ -1748,8 +1748,8 @@ How it works (`crates/core/src/thread/queue.rs`): queued messages are rows in
 the `queued_messages` table (`db/queued_messages.rs`), ordered by
 `position`. Commands queue, edit, remove, reorder, list and send one now.
 After every change the backend emits `thread://queue` with that thread's
-whole queue; the frontend (`data/queuedMessages.ts`) only renders it and
-calls the commands. Every turn end, native (`agent_loop`) or ACP
+whole queue; the frontend (`data/queuedMessages.ts`) follows it for every
+thread, on screen or not, and only renders it and calls the commands. Every turn end, native (`agent_loop`) or ACP
 (`acp::process`), goes through `board::messaging::on_turn_end`, which first
 asks the queue to send its head. The user's queued message goes before board
 messages waiting for that thread; those wait for the next turn end.
@@ -2587,8 +2587,9 @@ for one complete, self-contained document in a fenced block tagged `html`.
   [the file's own tab](./editor.md#preview-html), which opens that file from the
   thread's checkout in a browser tab there too, with **Reload** to pick up
   later edits and **View source** to open the file in the editor. One that's already open comes forward where it is, even if
-  you dragged it to the centre. Only the file itself is loaded — relative links to its CSS, scripts
-  or images aren't, so a previewed file should inline them too.
+  you dragged it to the centre. Its links, CSS, scripts and images
+  from the project work there; it doesn't run in the sandbox below, but in [one
+  of its own](./browser.md#how-html-files-are-kept-apart).
 
 ### The sandbox
 
@@ -2613,10 +2614,9 @@ deliberate — a preview is a snapshot of what the agent wrote, it never
 reaches out (a `<meta>` CSP in the agent's own HTML can only tighten this,
 not loosen it). Link clicks that would leave the page are ignored; a page
 that navigates itself by script (`location = …`) or a meta refresh is
-caught when the next page loads without the preview's own bootstrap
-script, and stopped, with a **Reload preview** button. That
-navigation does still make its one request before it's caught, which can
-only carry what the page itself contains. The app's own IPC also needs an
+stopped, with a **Reload preview** button: the app's own policy
+(`frame-src` in `apps/desktop/index.html`) keeps frames off the network, and a
+load without the preview's bootstrap script is caught. The app's own IPC also needs an
 invoke key only the top frame holds, so a frame couldn't call a command
 even if it reached the webview's message handler.
 

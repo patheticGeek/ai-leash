@@ -1,10 +1,15 @@
 import { webAddressHost } from "@ai-leash/core/text";
 import { useUiHost } from "@ai-leash/ui/host";
-import { HtmlFilePanel, HtmlPreviewPanel } from "@ai-leash/ui/panels";
+import {
+  HtmlFilePanel,
+  HtmlPreviewPanel,
+  useOpenSiteToast,
+} from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useBrowserSupported } from "../../data/browser";
 import { resolvePath } from "../../lib/markdownLinks";
+import { pageUrl, visit } from "../../lib/pageTrail";
 import { api } from "../../lib/tauriApi";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import { useAppStore, type WorkspaceTab } from "../../store";
@@ -12,26 +17,12 @@ import { useOpenFileAddress } from "../browser/useOpenFileAddress";
 import { tabFilePath } from "../tabs/tabFilePath";
 import { useSaveHtml } from "./useHtmlPreviewActions";
 
-type Loaded = { html: string; error?: undefined } | { error: string };
-
-// Reads a file preview's `.html` from its thread's checkout. `null` while
-// loading. A new `reloads` reads it again.
-function useFileHtml(path: string, threadId: string | null, reloads: number) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const load = useCallback(() => {
-    setLoaded(null);
-    api
-      .readFileText(threadId, path)
-      .then((html) => setLoaded({ html }))
-      .catch((e) => setLoaded({ error: String(e) }));
-  }, [path, threadId]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `reloads` re-runs it when the tab is opened again
-  useEffect(load, [load, reloads]);
-  return { loaded, reload: load };
-}
+// The file's page: where it's served, and the address to start at. A new `key`
+// loads it again.
+type Opened = { origin: string; url: string; key: string };
 
 // HTML in a tab of its own: a thread's ```html block (`tab.html`), or an
-// `.html` file (`tab.path`, read again on Reload) in a browser tab's frame.
+// `.html` file (`tab.path`) served as a page, in a browser tab's frame.
 export default function HtmlPreviewTab({ tab }: { tab: WorkspaceTab }) {
   const saveHtml = useSaveHtml();
   if (tab.html !== undefined) {
@@ -46,21 +37,72 @@ export default function HtmlPreviewTab({ tab }: { tab: WorkspaceTab }) {
   return tab.path ? <HtmlFile tab={tab} path={tab.path} /> : null;
 }
 
+// Whether a page's message has a click or key press behind it (the frame's count
+// as the app's too), so that a script can't open things by itself.
+const isUserActing = () => navigator.userActivation?.isActive === true;
+
 function HtmlFile({ tab, path }: { tab: WorkspaceTab; path: string }) {
-  const { loaded, reload } = useFileHtml(
-    path,
-    tab.threadId ?? null,
-    tab.reloads ?? 0,
-  );
+  const { id, threadId = null, reloads = 0, trail } = tab;
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [error, setError] = useState<string>();
+  const [loads, setLoads] = useState(0);
   const checkoutPath = useActiveCheckoutPath();
   const hasBrowser = useBrowserSupported();
   const openPanelTab = useAppStore((s) => s.openPanelTab);
+  const setPageTrail = useAppStore((s) => s.setPageTrail);
   const openFileAddress = useOpenFileAddress();
+  const askToOpenSite = useOpenSiteToast();
   const { openExternal, openPath } = useUiHost();
   const showToast = useToast();
+
+  // Where the tab was, when it comes back into view or is loaded again.
+  const start = useEffectEvent(
+    (page: { origin: string; path: string }): Opened => ({
+      origin: page.origin,
+      url: trail?.pages[trail.at]?.url ?? pageUrl(page.path),
+      key: `${reloads}.${loads}`,
+    }),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `reloads` and `loads` re-run it to load the page again
+  useEffect(() => {
+    let isStale = false;
+    api
+      .openProjectPage(threadId, path)
+      .then((page) => {
+        if (isStale) return;
+        setOpened(start(page));
+        setError(undefined);
+      })
+      .catch((e) => {
+        if (!isStale) setError(String(e));
+      });
+    return () => {
+      isStale = true;
+    };
+  }, [threadId, path, reloads, loads]);
+
   // A tool call's Preview opens the path the agent wrote, which can be
   // relative to the checkout.
-  const fullPath = checkoutPath ? resolvePath(checkoutPath, path) : path;
+  const root = checkoutPath ? resolvePath("/", checkoutPath) : null;
+  const shown = trail?.pages[trail.at];
+  const fullPath =
+    root === null ? path : resolvePath(root, shown ? root + shown.path : path);
+
+  const showError = (e: unknown) =>
+    showToast({ type: "error", body: String(e) });
+
+  function onPage(url: string, pagePath: string) {
+    if (!opened || !url.startsWith(`${opened.origin}/`)) return;
+    const page = { url: url.slice(opened.origin.length), path: pagePath };
+    setPageTrail(id, visit(trail, page));
+  }
+
+  function step(by: number) {
+    const page = trail?.pages[trail.at + by];
+    if (!trail || !page) return;
+    setPageTrail(id, { ...trail, at: trail.at + by });
+    setLoads(loads + 1);
+  }
 
   // A website is a page of its own, in a tab beside this one: the file stays.
   function go(url: string) {
@@ -69,21 +111,44 @@ function HtmlFile({ tab, path }: { tab: WorkspaceTab; path: string }) {
     else openExternal(url);
   }
 
+  // The page's text is the agent's, so nothing it links to leaves the app
+  // unasked; the browser tab has its allow list.
+  function follow(url: string) {
+    if (!isUserActing()) return;
+    if (/^file:/i.test(url)) openFileAddress(url);
+    else if (hasBrowser && /^https?:/i.test(url)) go(url);
+    else askToOpenSite(url, () => openExternal(url));
+  }
+
+  function openLinkedFile(linkPath: string) {
+    if (!opened || !isUserActing()) return;
+    api
+      .findProjectPageFile(opened.origin, linkPath)
+      .then((file) => openPath(file))
+      .catch(showError);
+  }
+
   return (
     <HtmlFilePanel
-      title={tab.label}
+      title={tab.title ?? tab.label}
       path={fullPath}
       shownPath={tabFilePath(tab, checkoutPath) ?? path}
-      html={loaded && "html" in loaded ? loaded.html : null}
-      error={loaded?.error}
-      onReload={reload}
+      src={opened && opened.origin + opened.url}
+      loadKey={opened?.key ?? ""}
+      error={error}
+      canGoBack={!!trail && trail.at > 0}
+      canGoForward={!!trail && trail.at < trail.pages.length - 1}
+      onBack={() => step(-1)}
+      onForward={() => step(1)}
+      onPage={onPage}
+      onLink={follow}
+      onFile={openLinkedFile}
+      onReload={() => setLoads(loads + 1)}
       onViewSource={() => openPath(fullPath)}
       onGo={go}
       onOpenFile={openFileAddress}
       onOpenExternal={() =>
-        void api
-          .openPathExternally(fullPath)
-          .catch((e) => showToast({ type: "error", body: String(e) }))
+        void api.openPathExternally(fullPath).catch(showError)
       }
     />
   );

@@ -15,5 +15,7 @@ export function tabFilePath(
   }
   if (!checkoutPath) return tab.path;
   const root = resolvePath("/", checkoutPath);
-  return relativePath(resolvePath(root, tab.path), root);
+  const shown = tab.trail?.pages[tab.trail.at];
+  const path = shown ? `${root}${shown.path}` : tab.path;
+  return relativePath(resolvePath(root, path), root);
 }

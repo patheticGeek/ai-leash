@@ -190,7 +190,10 @@ pub fn get_view_root(state: &AppState) -> Result<PathBuf, String> {
 
 /// `thread_id`'s checkout, or the one currently shown when there's no
 /// thread — the file editor and terminal in a still-unsent new thread.
-fn get_thread_or_view_root(state: &AppState, thread_id: Option<&str>) -> Result<PathBuf, String> {
+pub(crate) fn get_thread_or_view_root(
+    state: &AppState,
+    thread_id: Option<&str>,
+) -> Result<PathBuf, String> {
     match thread_id {
         Some(id) => get_thread_cwd(state, id),
         None => get_view_root(state),

@@ -32,6 +32,7 @@ pub mod paths;
 mod platform;
 pub mod preferences;
 pub mod project_icon;
+pub mod project_pages;
 pub mod provider;
 pub mod pty;
 pub mod remote;

@@ -8,6 +8,7 @@ use ai_leash_core::{
     context::StartingContext,
     fs_ops,
     mentions::{self, MentionCandidate},
+    project_pages::{self, ProjectPage},
 };
 use std::path::PathBuf;
 use tauri::{ipc::Response, AppHandle, State};
@@ -70,6 +71,24 @@ pub async fn read_file_text(
     path: String,
 ) -> Result<String, String> {
     commands::read_file_text(&ctx, thread_id, path).await
+}
+
+#[tauri::command]
+pub async fn open_project_page(
+    ctx: State<'_, AppContext>,
+    thread_id: Option<String>,
+    path: String,
+) -> Result<ProjectPage, String> {
+    project_pages::open_project_page(&ctx, thread_id, path).await
+}
+
+#[tauri::command]
+pub async fn find_project_page_file(
+    ctx: State<'_, AppContext>,
+    origin: String,
+    path: String,
+) -> Result<String, String> {
+    project_pages::find_project_page_file(&ctx, origin, path).await
 }
 
 #[tauri::command]

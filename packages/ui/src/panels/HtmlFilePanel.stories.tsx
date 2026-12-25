@@ -24,7 +24,15 @@ const meta = {
     title: "login.html",
     path: "/r/mockups/login.html",
     shownPath: "mockups/login.html",
-    html: "<h1>Log in</h1>",
+    src: "about:blank",
+    loadKey: "0",
+    canGoBack: true,
+    canGoForward: false,
+    onBack: fn(),
+    onForward: fn(),
+    onPage: fn(),
+    onLink: fn(),
+    onFile: fn(),
     onReload: fn(),
     onViewSource: fn(),
     onGo: fn(),
@@ -73,10 +81,38 @@ export const Buttons: Story = {
 };
 
 export const Unreadable: Story = {
-  args: { html: null, error: "No such file" },
+  args: { src: null, error: "No such file" },
   play: async ({ canvas, userEvent, args }) => {
     await expect(canvas.getByText(/No such file/)).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: /try again/i }));
     await expect(args.onReload).toHaveBeenCalledOnce();
+  },
+};
+
+export const History: Story = {
+  play: async ({ canvas, userEvent, args }) => {
+    // What the app's script in a page says once it loads.
+    const data = {
+      alProjectPage: {
+        kind: "page",
+        url: "project-page://p.localhost/login.html",
+        path: "/login.html",
+      },
+    };
+    const frame = canvas.getByTitle<HTMLIFrameElement>("login.html");
+    const say = (source: Window | null) =>
+      window.dispatchEvent(new MessageEvent("message", { data, source }));
+    say(window);
+    await expect(args.onPage).not.toHaveBeenCalled();
+    say(frame.contentWindow);
+    await expect(args.onPage).toHaveBeenCalledWith(
+      "project-page://p.localhost/login.html",
+      "/login.html",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(args.onBack).toHaveBeenCalled();
+    await expect(
+      canvas.getByRole("button", { name: "Forward" }),
+    ).toHaveAttribute("aria-disabled", "true");
   },
 };

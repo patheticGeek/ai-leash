@@ -6,6 +6,7 @@ mod commands;
 mod edge_resize;
 mod ipc_guard;
 mod os_notifications;
+mod page_protocol;
 mod shell;
 mod updates;
 
@@ -82,7 +83,10 @@ pub fn run() {
     *state.preferences.lock().unwrap() = preferences::load_preferences_from_disk(&paths);
     *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(
+        ai_leash_core::project_pages::SCHEME,
+        page_protocol::respond,
+    );
     // Only where another webview could ask; elsewhere Tauri's own serves it.
     #[cfg(target_os = "linux")]
     let builder =
@@ -169,6 +173,8 @@ pub fn run() {
             commands::attachments::discard_attachment,
             commands::attachments::open_attachment,
             commands::files::read_file_text,
+            commands::files::open_project_page,
+            commands::files::find_project_page_file,
             commands::files::open_path_externally,
             commands::files::read_file_bytes,
             commands::files::open_file_externally,

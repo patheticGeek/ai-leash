@@ -157,6 +157,8 @@ impl std::ops::Deref for AppState {
 }
 
 pub struct AppStateInner {
+    /// The HTML files opened as pages — see `project_pages.rs`.
+    pub project_pages: crate::project_pages::ProjectPages,
     pub project_root: Mutex<Option<PathBuf>>,
     /// Per-thread working directory, keyed by top-level thread_id —
     /// see `commands::get_thread_root`/`set_thread_root`. Absent
@@ -297,6 +299,7 @@ impl AppState {
         AppState(Arc::new(AppStateInner {
             db,
             project_root: Default::default(),
+            project_pages: Default::default(),
             thread_roots: Default::default(),
             sub_agent_parents: Default::default(),
             sub_agent_backends: Default::default(),

@@ -3,6 +3,7 @@ import { useBackendModels, useBackendsListener } from "../data/backends";
 import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
 import { useProjectsListener } from "../data/projects";
+import { useQueuedMessagesListener } from "../data/queuedMessages";
 import { useSubAgentsListener } from "../data/subAgents";
 import { useThreadsListener } from "../data/threads";
 import { useUsageListener } from "../data/usage";
@@ -60,6 +61,8 @@ export default function GlobalSubscriptions() {
   // Settings > Usage live off `usage://changed`, open or not.
   useUsageListener();
   useBgTerminalsListener();
+  // Always on — a queued message goes out whether or not its thread shows.
+  useQueuedMessagesListener();
   // Always on — keeps each thread's ACP connection options live off
   // `acp://session-options`.
   useAcpSessionOptionsListener();
