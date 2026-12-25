@@ -147,6 +147,12 @@ A thread has an icon for how it is, its title, and how long it has run or since 
 it's been quiet. An amber icon needs you, a spinning one runs, a green one finished
 and a red one failed. A screen reader says it in words.
 
+**Your agents' limits** are at the bottom, over **Search** and **New thread**: for up to two agents,
+how much of the main limit is used ("5h 62%"). It's amber when the agent says you're close, and red
+at the limit, with when that resets. If another of its main limits is closer, you see that one. Tap
+the row for every agent's limits. The phone asks for them when you open the list, when it has a
+connection again and when a turn ends.
+
 **Waiting for you** is at the top, while there's anything in it: the threads that ask for
 permission or have a question, from every project and whatever the filter says. They keep
 their place in the lists below too.
@@ -487,7 +493,9 @@ the screen says what to change.
 ## Settings of the phone
 
 **Threads on this phone** in the settings has what's the phone's own, whichever computer it shows:
-**New-thread hints**, and **Max message box height**, 3 to 12 lines. How the threads and each board are
+**New-thread hints**, **Max message box height**, 3 to 12 lines, and **Limits on Home**: on or off, and
+which agents, two at most (the first two until you pick). They're the computer's two
+[settings for its nav panel](./ui-shell.md#usage), but the phone's own. How the threads and each board are
 listed, and what a checkout is compared with, stay on the phone as you left them too.
 
 What a computer's new threads start with, and the rest of
@@ -811,7 +819,7 @@ time. All of it needs only `read`:
 {"type": "response", "id": "11", "result": {"agents": [{
   "agent": {"id": "claude", "name": "Claude Code"}, "asOf": 1700000000,
   "pools": [{"id": "plan", "label": "Plan", "meters": [
-    {"id": "five_hour", "window": "PT5H", "usedPercent": 100, "status": "exceeded", "resetsAt": 1700003600}
+    {"id": "five_hour", "window": "PT5H", "usedPercent": 100, "status": "exceeded", "resetsAt": 1700003600, "primary": true}
   ]}]
 }]}}
 ```
@@ -819,7 +827,10 @@ time. All of it needs only `read`:
 - A resumed turn needs its agent running. The computer's window starts it when the thread is
   opened there; for a phone, `usage.resume_at_reset` and `usage.resume_now` do.
 - A sub-agent has `limitResetsAt` in `threads.related` while it's stopped at a limit.
-- Nothing tells of a new quota: the phone reads it each time it's looked at (`useQuotas.ts`).
+- `primary` marks the meters the nav panel's cards have. Home shows one of those (`mainMeter` in
+  core). Without the mark, from an older computer, it goes by all of them.
+- Nothing tells of a new quota: the phone reads it each time it's looked at, and on Home also when
+  a turn ends (`useQuotas.ts`).
   `useUsageLimit.ts` is what the buttons do.
 
 **A board** is `board.…` (`packages/core/src/remote/board.ts`, and

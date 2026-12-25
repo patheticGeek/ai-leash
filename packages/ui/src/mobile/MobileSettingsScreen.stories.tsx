@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import { MobileSettingsScreen } from "./MobileSettingsScreen";
-import { attic, laptop, phone } from "./storyFixtures";
+import { attic, laptop, phone, quotas } from "./storyFixtures";
 
 const meta = {
   title: "Mobile/MobileSettingsScreen",
@@ -13,7 +13,13 @@ const meta = {
     onTakeoverPausedChange: fn(),
     onTakeoverChange: fn(),
     onRemove: fn(),
-    preferences: { showNewThreadHints: true, composerMaxRows: 6 },
+    preferences: {
+      showNewThreadHints: true,
+      composerMaxRows: 6,
+      showUsageInSidebar: true,
+      sidebarUsageAgents: null,
+    },
+    quotas,
     onPreferencesChange: fn(),
     areLinesOpen: false,
     onLinesOpenChange: fn(),
@@ -102,6 +108,57 @@ export const Preferences: Story = {
       canvas.getByRole("option", { name: "Max message box height 6 lines" }),
     );
     await expect(args.onLinesOpenChange).toHaveBeenCalledWith(true);
+  },
+};
+
+const three = [
+  ...quotas,
+  { ...quotas[1], agentId: "copilot", agentLabel: "Copilot" },
+];
+const HOME = { ...meta.args.preferences, sidebarUsageAgents: ["copilot"] };
+
+// Two at most, as at the foot of the desktop's nav panel: the first two until
+// some are picked.
+export const LimitsOnHome: Story = {
+  args: { quotas: three },
+  play: async ({ args, canvas, userEvent }) => {
+    const group = within(canvas.getByRole("group", { name: "Limits on Home" }));
+    const [all, claude, codex, copilot] = group.getAllByRole("switch");
+    await expect(all).toBeChecked();
+    await expect(claude).toBeChecked();
+    await expect(codex).toBeChecked();
+    await expect(copilot).toHaveAttribute("aria-disabled", "true");
+    await expect(group.getByText(/turn one off first/)).toBeVisible();
+    await userEvent.click(claude);
+    await expect(args.onPreferencesChange).toHaveBeenLastCalledWith({
+      sidebarUsageAgents: ["codex"],
+    });
+    await userEvent.click(all);
+    await expect(args.onPreferencesChange).toHaveBeenLastCalledWith({
+      showUsageInSidebar: false,
+    });
+  },
+};
+
+// One that only another computer has stays picked.
+export const LimitsPickedElsewhere: Story = {
+  args: { preferences: HOME },
+  play: async ({ args, canvas, userEvent }) => {
+    const claude = canvas.getByRole("switch", { name: /^Claude Code limits/ });
+    await expect(claude).not.toBeChecked();
+    await userEvent.click(claude);
+    await expect(args.onPreferencesChange).toHaveBeenLastCalledWith({
+      sidebarUsageAgents: ["claude", "copilot"],
+    });
+  },
+};
+
+export const LimitsOffHome: Story = {
+  args: { preferences: { ...HOME, showUsageInSidebar: false } },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.queryByRole("switch", { name: /^Claude Code limits/ }),
+    ).toBeNull();
   },
 };
 

@@ -103,6 +103,7 @@ fn quota_meter(meter: QuotaMeterView) -> QuotaMeter {
         window: meter.window,
         resets_at: resets_at.map(|at| at.timestamp()),
         status: meter.status,
+        primary: meter.primary,
     }
 }
 
@@ -174,7 +175,7 @@ mod tests {
                 "agent": { "id": "claude", "name": "Claude Code" },
                 "asOf": 1_700_000_000,
                 "pools": [{ "id": "plan", "state": "_vendor", "meters": [
-                    { "id": "a", "usedPercent": 41.5, "resetsAt": 1_700_000_000 },
+                    { "id": "a", "usedPercent": 41.5, "resetsAt": 1_700_000_000, "primary": true },
                     { "id": "b" },
                 ] }],
             })

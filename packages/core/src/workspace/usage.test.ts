@@ -4,6 +4,8 @@ import {
   formatMeterFigure,
   formatResetShort,
   formatWindow,
+  formatWindowShort,
+  mainMeter,
   meterPercent,
   meterTone,
   navPanelAgentIds,
@@ -166,6 +168,33 @@ describe("quota", () => {
     expect(formatWindow("PT5H")).toBe("5 hours");
     expect(formatWindow("P7D")).toBe("7 days");
     expect(formatWindow("nonsense")).toBeNull();
+    expect(["PT5H", "P7D", "P1M", "nonsense"].map(formatWindowShort)).toEqual([
+      "5h",
+      "7d",
+      "1mo",
+      null,
+    ]);
+  });
+
+  it("picks one meter where there's room for one", () => {
+    const meter = (meterId: string, more = {}) => ({
+      meterId,
+      usedPercent: 10,
+      primary: true,
+      ...more,
+    });
+    const main = (...meters: ReturnType<typeof meter>[]) =>
+      mainMeter({ ...snapshot, pools: [{ poolId: "p", meters }] })?.meterId;
+    expect(main(meter("five"), meter("week"))).toBe("five");
+    const warns = meter("week", { status: "warning" });
+    expect(main(meter("five"), warns)).toBe("week");
+    expect(main(warns, meter("five", { status: "exceeded" }))).toBe("five");
+    // One that isn't a main one doesn't count, unless none is.
+    const other = meter("x", { status: "exceeded", primary: false });
+    expect(main(other, meter("five"))).toBe("five");
+    expect(main(other)).toBe("x");
+    // Nothing to say.
+    expect(main(meter("five", { usedPercent: undefined }))).toBeUndefined();
   });
 });
 

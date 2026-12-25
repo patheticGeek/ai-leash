@@ -568,6 +568,10 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
 - Threads that wait for an answer are in **Waiting for you**, over everything, whatever the
   filter leaves out. They keep their place in the lists as well, so nothing jumps away.
 
+- The agents' limits are one row of 40px over Search and New thread (`LimitsRow`): two agents at
+  most, each its name, a figure and a thin bar. The name is cut, never the figure, which is when the
+  limit resets once it's reached.
+
 ### The phone's board
 
 - One column at a time, under a `TabList` of all five with their dot and count. Tabs

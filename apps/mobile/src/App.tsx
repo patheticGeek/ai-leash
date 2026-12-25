@@ -42,6 +42,7 @@ import { Task } from "./Task";
 import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
+import { useHomeLimits, useQuotas } from "./useQuotas";
 import {
   closeThreadActions,
   goBack,
@@ -277,6 +278,7 @@ function Main({
       isComputersOpen={screen === "computers"}
       isSearchOpen={screen === "search"}
       isFilterOpen={screen === "filter"}
+      isLimitsOpen={screen === "limits"}
       update={updateProps.update}
       isDevBuild={updateProps.isDevBuild}
     />
@@ -436,6 +438,7 @@ function Threads({
   isComputersOpen,
   isSearchOpen,
   isFilterOpen,
+  isLimitsOpen,
   update,
   isDevBuild,
 }: ScreenProps & {
@@ -445,10 +448,12 @@ function Threads({
   isComputersOpen: boolean;
   isSearchOpen: boolean;
   isFilterOpen: boolean;
+  isLimitsOpen: boolean;
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
   const listView = useThreadsView();
+  const limits = useHomeLimits(host, current);
   const isConnected = current.phase === "connected";
   // It's still to be seen while its menu slides away.
   const [menuOf, setMenuOf] = useState(menu?.menuOf ?? null);
@@ -502,6 +507,12 @@ function Threads({
       onFilterOpenChange={(isOpen) => {
         if (isOpen) openScreen("filter");
         else if (isFilterOpen) goBack();
+      }}
+      {...limits}
+      isLimitsOpen={isLimitsOpen}
+      onLimitsOpenChange={(isOpen) => {
+        if (isOpen) openScreen("limits");
+        else if (isLimitsOpen) goBack();
       }}
       onSelectComputer={(id) => {
         link.showComputer(id);
@@ -579,10 +590,12 @@ function Settings({
   current: ComputerLink;
   areLinesOpen: boolean;
 } & UpdateProps) {
-  const { showNewThreadHints, composerMaxRows } = useDevicePreferences();
+  const preferences = useDevicePreferences();
+  const quotas = useQuotas(hosts.of(current.id), current, true);
   return (
     <MobileSettingsScreen
-      preferences={{ showNewThreadHints, composerMaxRows }}
+      preferences={preferences}
+      quotas={quotas}
       onPreferencesChange={changeDevicePreferences}
       areLinesOpen={areLinesOpen}
       onLinesOpenChange={(isOpen) => {

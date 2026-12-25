@@ -720,9 +720,10 @@ describe("what the phone asks for and follows", () => {
               {
                 meterId: "five_hour",
                 status: "exceeded",
+                primary: true,
                 resetsAt: expect.stringMatching(/^\d{4}-.*Z$/),
               },
-              { meterId: "seven_day", usedPercent: 41.5 },
+              { meterId: "seven_day", usedPercent: 41.5, primary: false },
             ],
           },
           { poolId: "extra", meters: [{ used: 12.4, limit: 50, unit: "USD" }] },

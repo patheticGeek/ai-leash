@@ -36,6 +36,7 @@ const SCREENS = [
   "computers",
   "search",
   "filter",
+  "limits",
   "connect",
   "takeover",
 ] as const;
@@ -323,7 +324,13 @@ export function useScreen(): Screen {
 function hasSheet(screen: Screen): boolean {
   if (screen === null) return false;
   if (typeof screen === "string") {
-    return ["computers", "search", "filter", "message-lines"].includes(screen);
+    return [
+      "computers",
+      "search",
+      "filter",
+      "limits",
+      "message-lines",
+    ].includes(screen);
   }
   if ("newThread" in screen) return screen.newThread.sheet !== null;
   if ("filesOf" in screen) return screen.isMenuOpen === true;
@@ -344,6 +351,7 @@ export function openScreen(
     | "computers"
     | "search"
     | "filter"
+    | "limits"
     | ThreadScreenRef
     | ThreadMenuRef
     | NewThreadScreenRef

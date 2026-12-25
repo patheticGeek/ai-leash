@@ -917,6 +917,39 @@ it("shows how much is used of the context and the limits", async () => {
   expect(dialog()?.textContent).toContain("64%");
 });
 
+it("has the limits at the foot of Home, and reads them again after a turn", async () => {
+  const quota = vi.spyOn(hosts.of("demo").api.usage, "listQuotas");
+  const row = () =>
+    page
+      .querySelector('button[aria-label^="Limits: "]')
+      ?.getAttribute("aria-label");
+  await eventually(() =>
+    expect(row()).toBe("Limits: Claude Code 5h 64%, GitHub Copilot 1mo 86%"),
+  );
+  await wait(5000);
+  expect(quota).not.toHaveBeenCalled();
+  await act(() => link.runDemoEvent("usage_limit", 0));
+  await eventually(() =>
+    expect(row()).toMatch(/^Limits: Claude Code 5h resets in 2h, /),
+  );
+  expect(quota).toHaveBeenCalledTimes(1);
+  await act(() => link.runDemoEvent("drop", 0));
+  await wait(3000);
+  expect(quota).toHaveBeenCalledTimes(2);
+
+  await openPicker(row() ?? "");
+  await asked("GitHub Copilot limits");
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+
+  await act(async () =>
+    changeDevicePreferences({ sidebarUsageAgents: ["copilot"] }),
+  );
+  expect(row()).toBe("Limits: GitHub Copilot 1mo 86%");
+  await act(async () => changeDevicePreferences({ showUsageInSidebar: false }));
+  expect(row()).toBeUndefined();
+});
+
 /** The titles on the cards of the column that shows. */
 const cards = () =>
   [

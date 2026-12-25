@@ -13,6 +13,7 @@ import {
   permission,
   phone,
   projects,
+  quotas,
   threads,
 } from "./storyFixtures";
 import type { DonePages } from "./ThreadLists";
@@ -60,6 +61,10 @@ const meta = {
     isSearchOpen: false,
     onSearchOpenChange: fn(),
     onOpenFound: fn(),
+    quotas,
+    limits: quotas,
+    isLimitsOpen: false,
+    onLimitsOpenChange: fn(),
     search: { query: "", onQueryChange: fn(), done: [], isLoading: false },
     onOpenSettings: fn(),
     onRetry: fn(),
@@ -748,5 +753,35 @@ export const Empty: Story = {
   args: { projects: [], threads: [], prompts: [] },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("No threads yet")).toBeVisible();
+  },
+};
+
+// How much the agents have used, over the buttons: when the limit is over in the
+// place of the figure once it's reached.
+export const Limits: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const row = canvas.getByRole("button", {
+      name: "Limits: Claude Code 5h resets in 1h, Codex 25%",
+    });
+    await userEvent.click(row);
+    await expect(args.onLimitsOpenChange).toHaveBeenCalledWith(true);
+  },
+};
+
+export const LimitsOpen: Story = {
+  args: { limits: quotas.slice(0, 1), isLimitsOpen: true },
+  play: async () => {
+    const sheet = within(await screen.findByRole("dialog", { name: "Limits" }));
+    await expect(sheet.getByText("Claude Code limits")).toBeVisible();
+    // Also those the row leaves out.
+    await expect(sheet.getByText("Codex limits")).toBeVisible();
+  },
+};
+
+// Turned off, or no agent has said.
+export const NoLimits: Story = {
+  args: { limits: [] },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button", { name: /^Limits/ })).toBeNull();
   },
 };

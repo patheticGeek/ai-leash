@@ -1083,7 +1083,8 @@
                   "usedPercent": 100.0,
                   "window": "PT5H",
                   "resetsAt": 1700003600,
-                  "status": "exceeded"
+                  "status": "exceeded",
+                  "primary": true
                 },
                 {
                   "id": "seven_day",

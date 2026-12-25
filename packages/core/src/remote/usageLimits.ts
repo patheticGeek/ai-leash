@@ -66,6 +66,9 @@ export interface QuotaMeter {
   resetsAt?: number;
   /** `ok`, `warning`, `exceeded`, or a word of the agent's own. */
   status?: string;
+  /** The agent's main ones, to show where there's little room. Left out for the
+   * others, and by a computer that's too old to say. */
+  primary?: boolean;
 }
 
 export function readAgentQuotas({
@@ -103,7 +106,6 @@ function readMeter({ id, resetsAt, ...meter }: QuotaMeter): QuotaMeterView {
     ...(resetsAt === undefined
       ? {}
       : { resetsAt: new Date(resetsAt * 1000).toISOString() }),
-    // Which ones the desktop's nav panel shows is its own business.
-    primary: false,
+    primary: meter.primary ?? false,
   };
 }

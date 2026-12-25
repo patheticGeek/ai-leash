@@ -1,8 +1,12 @@
-import type { DevicePreferences } from "@ai-leash/core/types";
+import type { DevicePreferences, QuotaSnapshot } from "@ai-leash/core/types";
 import {
   COMPOSER_MIN_ROWS,
   DEFAULT_COMPOSER_MAX_ROWS,
   MAX_COMPOSER_MAX_ROWS,
+  MAX_NAV_PANEL_AGENTS,
+  mainMeter,
+  navPanelAgentIds,
+  toggleNavPanelAgent,
 } from "@ai-leash/core/workspace";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Badge } from "@astryxdesign/core/Badge";
@@ -60,7 +64,10 @@ export interface MobileAccess {
 /** The phone's own, whichever computer it shows. */
 type PhonePreferences = Pick<
   DevicePreferences,
-  "showNewThreadHints" | "composerMaxRows"
+  | "showNewThreadHints"
+  | "composerMaxRows"
+  | "showUsageInSidebar"
+  | "sidebarUsageAgents"
 >;
 
 const LINES = Array.from(
@@ -109,6 +116,8 @@ export interface MobileSettingsScreenProps {
   onRemove: (id: string) => void;
   preferences: PhonePreferences;
   onPreferencesChange: (changes: Partial<PhonePreferences>) => void;
+  // What the agents of the computer it shows have used of their limits.
+  quotas: readonly QuotaSnapshot[];
   // The sheet to pick `composerMaxRows` in.
   areLinesOpen: boolean;
   onLinesOpenChange: (isOpen: boolean) => void;
@@ -143,6 +152,7 @@ export function MobileSettingsScreen({
   onRemove,
   preferences,
   onPreferencesChange,
+  quotas,
   areLinesOpen,
   onLinesOpenChange,
   access,
@@ -278,6 +288,11 @@ export function MobileSettingsScreen({
             ]}
             onActivate={() => onLinesOpenChange(true)}
           />
+          <HomeLimits
+            quotas={quotas}
+            preferences={preferences}
+            onChange={onPreferencesChange}
+          />
         </PhoneSection>
         <PhoneDivider />
         <PhoneSection title="What Android allows">
@@ -398,5 +413,61 @@ export function MobileSettingsScreen({
         }}
       />
     </MobileScreen>
+  );
+}
+
+// The desktop's two preferences for the foot of its nav panel: whether the
+// limits show, and whose.
+function HomeLimits({
+  quotas,
+  preferences: { showUsageInSidebar, sidebarUsageAgents },
+  onChange,
+}: {
+  quotas: readonly QuotaSnapshot[];
+  preferences: PhonePreferences;
+  onChange: (changes: Partial<PhonePreferences>) => void;
+}) {
+  const agents = quotas.filter((q) => mainMeter(q) !== null);
+  const shown = navPanelAgentIds(agents, sidebarUsageAgents);
+  const isFull = shown.length >= MAX_NAV_PANEL_AGENTS;
+  // Those of other computers stay picked.
+  const elsewhere = (sidebarUsageAgents ?? []).filter(
+    (id) => !agents.some((a) => a.agentId === id),
+  );
+  return (
+    <VStack role="group" aria-label="Limits on Home">
+      <SwitchRow
+        label="Limits on Home"
+        description={`How much up to ${MAX_NAV_PANEL_AGENTS} agents have used, over Search and New thread.`}
+        value={showUsageInSidebar}
+        onChange={(isOn) => onChange({ showUsageInSidebar: isOn })}
+      />
+      {showUsageInSidebar &&
+        agents.map(({ agentId, agentLabel }) => {
+          const isShown = shown.includes(agentId);
+          const hasNoRoom = isFull && !isShown;
+          return (
+            <SwitchRow
+              key={agentId}
+              label={`${agentLabel} limits`}
+              description={
+                hasNoRoom
+                  ? `Home shows ${MAX_NAV_PANEL_AGENTS} at most: turn one off first.`
+                  : undefined
+              }
+              value={isShown}
+              isDisabled={hasNoRoom}
+              onChange={(isOn) =>
+                onChange({
+                  sidebarUsageAgents: [
+                    ...toggleNavPanelAgent(shown, agentId, isOn),
+                    ...elsewhere,
+                  ],
+                })
+              }
+            />
+          );
+        })}
+    </VStack>
   );
 }
