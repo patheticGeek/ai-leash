@@ -267,6 +267,7 @@ mod tests {
             updated_at: 0,
             last_opened_at: None,
             icon_path: None,
+            list_position: None,
         }
     }
 

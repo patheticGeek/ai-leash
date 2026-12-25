@@ -1,8 +1,8 @@
-import { DiffScreen } from "@ai-leash/ui/mobile";
-import { useEffect, useState } from "react";
+import { DiffScreen, type DiffSheet } from "@ai-leash/ui/mobile";
+import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf } from "./connection";
-import { changeDraft, draftKey, useDraft } from "./drafts";
+import { changeDraft, useDraft } from "./drafts";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { useCheckoutOwner } from "./useCheckout";
@@ -13,7 +13,10 @@ import {
   goBack,
   goBackFrom,
   isStillAt,
+  openScreen,
   replaceScreen,
+  sheetDepth,
+  useSheet,
   whereIsIt,
 } from "./useScreen";
 
@@ -23,7 +26,7 @@ export function Diff({
   link,
   host,
   current,
-  screen: { diffOf, path: startPath },
+  screen: { diffOf, path: startPath, sheet = null },
 }: {
   link: HostLink;
   host: ThreadHost;
@@ -61,15 +64,15 @@ export function Diff({
     diff?.threadId ?? owner.threadId,
     projectId,
   );
-  const key = draftKey(current.id, threadId ?? "");
+  const box = { drafts: host.drafts, of: { threadId: threadId ?? "" } };
   const [problem, setProblem] = useState<string | null>(null);
   const review = useReview({
     host,
     threadId: current.features === null || cannotOpen ? null : threadId,
-    draftKey: key,
+    box,
     onError: setProblem,
   });
-  const draft = useDraft(key);
+  const draft = useDraft(box);
 
   // Where their lines are changes with the files.
   const { drafts } = reviews;
@@ -77,12 +80,18 @@ export function Diff({
     if (threadId && diff) drafts.reload(threadId);
   }, [drafts, threadId, diff]);
 
+  const openSheet = useCallback(
+    (next: DiffSheet) => openScreen({ diffOf, path: startPath, sheet: next }),
+    [diffOf, startPath],
+  );
+  const onSheetChange = useSheet(sheet, openSheet);
+
   function send() {
     const place = whereIsIt();
     void review.send(() => {
       if (!isStillAt(place)) return;
       // To the thread, which it's in now.
-      if (own) goBackFrom(place);
+      if (own) goBackFrom(place, sheetDepth() + 1);
       else if (threadId) {
         replaceScreen({ threadId, parentId: null, sheet: null });
       }
@@ -119,7 +128,7 @@ export function Diff({
         review.comments.length > 0 && !cannotComment
           ? {
               note: draft.text,
-              onNoteChange: (text) => changeDraft(key, (d) => ({ ...d, text })),
+              onNoteChange: (text) => changeDraft(box, (d) => ({ ...d, text })),
               attachmentCount: draft.attachments.length,
               onSend: send,
               isSending: review.isSending,
@@ -129,6 +138,8 @@ export function Diff({
       }
       problem={problem}
       onDismissProblem={() => setProblem(null)}
+      sheet={sheet}
+      onSheetChange={onSheetChange}
       onBack={goBack}
       onRetry={link.retryNow}
       onConnect={() => connectAgain(link, current)}

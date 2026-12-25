@@ -90,7 +90,8 @@ export interface ThreadEventPayloads {
   agent_message: { from: string; content: string };
   // A note another thread left without starting a turn here.
   board_note: { from: string; content: string; notice: FollowNotice | null };
-  acp_session_restore_failed: string;
+  // Null: it no longer is (`compose.new_session` from a phone).
+  acp_session_restore_failed: string | null;
   acp_history_truncated: boolean;
   // A title the agent itself picked; the app keeps titles, not this state.
   title: string | null;

@@ -2,7 +2,8 @@ import { useAcpSessionOptionsListener } from "../data/acpSessionOptions";
 import { useBackendModels, useBackendsListener } from "../data/backends";
 import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
-import { useProjectsListener } from "../data/projects";
+import { usePreferencesListener } from "../data/preferences";
+import { invalidateProjects, useProjectsListener } from "../data/projects";
 import { useQueuedMessagesListener } from "../data/queuedMessages";
 import { useSubAgentsListener } from "../data/subAgents";
 import { useThreadsListener } from "../data/threads";
@@ -49,6 +50,15 @@ export default function GlobalSubscriptions() {
     void useAppStore.getState().forgetDeletedThread(threadId);
   });
   useProjectsListener();
+  // Always on — a project can also be removed on a phone, which deletes its
+  // threads one by one first.
+  useTauriEvent<{ projectRoot: string }>(
+    "project://removed",
+    ({ projectRoot }) => {
+      useAppStore.getState().forgetRemovedProject(projectRoot);
+      invalidateProjects();
+    },
+  );
   // Always on — an agent tied a thread without a project to one
   // (`attach_to_project`): the nav panel moves it, and if it's the thread shown,
   // its project becomes the open one.
@@ -87,6 +97,8 @@ export default function GlobalSubscriptions() {
   useAcpSessionOptionsListener();
   // Always on — keeps the backend registry live off `backends://changed`.
   useBackendsListener();
+  // Always on — a phone may change the preferences they share.
+  usePreferencesListener();
   // Always on — keeps every checkout's Actions list live off `run://status`
   // and `action://defs-changed` (see `useActions.ts`); nothing polls it.
   useActionEvents();

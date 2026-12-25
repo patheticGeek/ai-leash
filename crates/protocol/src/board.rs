@@ -196,6 +196,9 @@ pub struct TaskThread {
     /// The folder's name. None: it works in the project's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<String>,
+    /// The full path of where it works. None: an older computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkout_path: Option<String>,
     /// None: none is checked out there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,

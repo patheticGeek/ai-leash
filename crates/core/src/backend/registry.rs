@@ -453,12 +453,11 @@ impl Registry {
 }
 
 /// Runs `Registry::migrate` on a saved registry at startup. A first launch
-/// (no `backends.json` yet) has nothing to migrate and must not create the
-/// file, which would stop the one-time localStorage import. Each thread's
-/// stored agent session is copied to the new command, so it tries to resume
-/// the same agent session (the adapter and the vendor's own ACP server
-/// share the vendor's session store); if that fails the thread starts a new
-/// one, as for any session the agent no longer knows.
+/// (no `backends.json` yet) has nothing to migrate. Each thread's stored agent
+/// session is copied to the new command, so it tries to resume the same agent
+/// session (the adapter and the vendor's own ACP server share the vendor's
+/// session store); if that fails the thread starts a new one, as for any
+/// session the agent no longer knows.
 pub fn migrate_saved_registry(ctx: &AppContext) {
     if !registry_path(&ctx.paths).exists() {
         return;
@@ -691,48 +690,8 @@ pub fn remember_model(ctx: &AppContext, id: &str, model: &str) {
     });
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BackendsSnapshot {
-    #[serde(flatten)]
-    pub view: RegistryView,
-    /// Whether `backends.json` exists yet. False on the first launch of this
-    /// build, which is when the frontend imports the settings it still has
-    /// in localStorage (`import_backends`).
-    pub persisted: bool,
-}
-
-pub fn get_backends(ctx: &AppContext) -> BackendsSnapshot {
-    BackendsSnapshot {
-        view: current_view(&ctx.state),
-        persisted: registry_path(&ctx.paths).exists(),
-    }
-}
-
-/// One-shot: replaces the registry with what the frontend had in
-/// localStorage. Refused once `backends.json` exists, so a stale window
-/// can't overwrite later edits.
-pub fn import_backends(ctx: &AppContext, registry: Registry) -> Result<RegistryView, String> {
-    import(ctx, registry)
-}
-
-fn import(ctx: &AppContext, registry: Registry) -> Result<RegistryView, String> {
-    if registry_path(&ctx.paths).exists() {
-        return Err("agents were already imported".into());
-    }
-    for backend in &registry.backends {
-        backend.native_settings.validate()?;
-    }
-    update(ctx, |r| {
-        let state = &ctx.state;
-        *r = registry;
-        for b in &mut r.backends {
-            store_api_key(state, b, None);
-        }
-        // An old preset imported with its old command becomes the built-in.
-        r.migrate();
-        Ok(())
-    })
+pub fn get_backends(ctx: &AppContext) -> RegistryView {
+    current_view(&ctx.state)
 }
 
 /// Adds `config`, or replaces the backend with the same id.

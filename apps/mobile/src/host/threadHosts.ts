@@ -1,3 +1,4 @@
+import type { Drafts } from "@ai-leash/client/drafts";
 import { createReviewDrafts, type ReviewDrafts } from "@ai-leash/client/review";
 import {
   createThreadStreams,
@@ -14,6 +15,7 @@ import {
   type RemoteThread,
   readTask,
   readTaskAgent,
+  type SendsToPhones,
   writeTaskAgent,
 } from "@ai-leash/core/remote";
 import { rememberMention } from "@ai-leash/core/text";
@@ -23,9 +25,11 @@ import {
   formatReview,
   reviewMentions,
 } from "@ai-leash/core/workspace";
+import { createComputerDrafts, forgetDrafts } from "../drafts";
 import { nullIfGone } from "../errors";
 import { createHostClient } from "../link/hostClient";
 import type { HostLink } from "../link/hostLink";
+import { forgetStored } from "../stored";
 import { createRemoteHost, projectParams } from "./remoteHost";
 import { createClientTransport } from "./remoteTransport";
 
@@ -90,6 +94,8 @@ export interface ThreadHost {
   newThreadPicks: NewThreadPicks;
   tasks: TaskReads;
   reviews: ThreadReviews;
+  /** What's written in its message boxes, here and elsewhere. */
+  drafts: Drafts;
   /** The transcripts that are open. */
   streams: ThreadStreams;
   /** The threads that belong to one. */
@@ -101,6 +107,8 @@ export interface ThreadHost {
   loadDone: (
     params: RemoteMethods["threads.done"]["params"],
   ) => Promise<RemoteMethods["threads.done"]["result"]>;
+  /** What it tells its phones. Null: it's too old to say. */
+  loadSends: () => Promise<SendsToPhones | null>;
 }
 
 /** Each computer's, by its id. Made once for the page: it follows what's open
@@ -118,6 +126,7 @@ export function createThreadHosts(link: HostLink) {
     const drafts = createReviewDrafts(api.review);
     return {
       api,
+      drafts: createComputerDrafts(api.drafts, computerId),
       reviews: {
         drafts,
         send: async (threadId, { note, attachments }) => {
@@ -208,16 +217,50 @@ export function createThreadHosts(link: HostLink) {
           .request("threads.get", { threadId })
           .then(({ thread }) => thread, nullIfGone),
       loadDone: (params) => transport.request("threads.done", params),
+      loadSends: async () =>
+        (await transport.request("preferences.get", {})).sends ?? null,
     };
   }
 
+  const of = (computerId: string): ThreadHost => {
+    const host = hosts.get(computerId) ?? create(computerId);
+    hosts.set(computerId, host);
+    return host;
+  };
+
+  // With each connection a computer is given what was written without one.
+  const connected = new Set<string>();
+  const syncDrafts = () => {
+    for (const { id, phase } of link.getState()?.computers ?? []) {
+      if (phase !== "connected") connected.delete(id);
+      else if (!connected.has(id)) {
+        connected.add(id);
+        of(id).drafts.sync();
+      }
+    }
+  };
+  const stopSyncing = link.subscribe(syncDrafts);
+  syncDrafts();
+  // Android may end the page once nobody sees it.
+  const onHidden = () => {
+    if (!document.hidden) return;
+    for (const { drafts } of hosts.values()) drafts.flush();
+  };
+  document.addEventListener("visibilitychange", onHidden);
+
   return {
-    of: (computerId: string): ThreadHost => {
-      const host = hosts.get(computerId) ?? create(computerId);
-      hosts.set(computerId, host);
-      return host;
+    of,
+    /** All the phone keeps of a computer that's removed. */
+    forget: (computerId: string) => {
+      hosts.delete(computerId);
+      forgetDrafts(computerId);
+      forgetStored(computerId);
     },
-    close: client.close,
+    close: () => {
+      stopSyncing();
+      document.removeEventListener("visibilitychange", onHidden);
+      client.close();
+    },
   };
 }
 

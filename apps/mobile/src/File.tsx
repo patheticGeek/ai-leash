@@ -1,9 +1,8 @@
 import { gitMarker } from "@ai-leash/core/workspace";
-import { FileScreen } from "@ai-leash/ui/mobile";
-import { useEffect, useState } from "react";
+import { type CommentSheet, FileScreen } from "@ai-leash/ui/mobile";
+import { useCallback, useEffect, useState } from "react";
 import { whyNot, whyTooOld } from "./access";
 import { connectAgain, connectionOf } from "./connection";
-import { draftKey } from "./drafts";
 import { FileLinks } from "./FileLinks";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -11,7 +10,7 @@ import { useCheckoutOwner, useMentionFile } from "./useCheckout";
 import { useFile } from "./useFile";
 import { rememberFile, useChanges, whyNoFiles } from "./useFiles";
 import { useAddComment, useReview } from "./useReview";
-import { type FileScreenRef, goBack, openScreen } from "./useScreen";
+import { type FileScreenRef, goBack, openScreen, useSheet } from "./useScreen";
 
 /** One of a checkout's files, on the computer the app is on. Key it by whose
  * that is, the file and its lines. */
@@ -19,7 +18,7 @@ export function File({
   link,
   host,
   current,
-  screen: { fileOf, path: asked, lines },
+  screen: { fileOf, path: asked, lines, sheet = null },
 }: {
   link: HostLink;
   host: ThreadHost;
@@ -57,7 +56,7 @@ export function File({
   const { comments, onDelete } = useReview({
     host,
     threadId: canReview ? threadId : null,
-    draftKey: draftKey(current.id, threadId ?? ""),
+    box: { drafts: host.drafts, of: { threadId: threadId ?? "" } },
     onError: setProblem,
   });
   // Where their lines are changes with the file.
@@ -66,6 +65,13 @@ export function File({
   useEffect(() => {
     if (canReview && threadId && text) drafts.reload(threadId);
   }, [canReview, drafts, threadId, text]);
+
+  const openSheet = useCallback(
+    (next: CommentSheet) =>
+      openScreen({ fileOf, path: asked, lines, sheet: next }),
+    [fileOf, asked, lines],
+  );
+  const onSheetChange = useSheet(sheet, openSheet);
 
   return (
     <FileLinks of={fileOf}>
@@ -88,6 +94,8 @@ export function File({
         onDelete={onDelete}
         problem={problem}
         onDismissProblem={() => setProblem(null)}
+        sheet={sheet}
+        onSheetChange={onSheetChange}
         onShowDiff={
           status && canReview
             ? () => openScreen({ diffOf: fileOf, path })

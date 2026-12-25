@@ -1,18 +1,50 @@
-import type { Preferences } from "@ai-leash/core/types";
+import type { HostPreferences, Preferences } from "@ai-leash/core/types";
+import { splitPreferences } from "@ai-leash/core/workspace";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { host } from "../lib/hostApi";
 import { queryClient } from "../lib/queryClient";
 import { api } from "../lib/tauriApi";
+import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
 const SET_MUTATION_KEY = ["preferences", "set"] as const;
 
-// Seeded by `bootPreferences` before the first render and only ever changed
-// by this app's own writes, so it never goes stale or gets collected.
+// The host's preferences and this device's, as one: only `savePreferences` has to
+// know which is which.
+async function loadPreferences(): Promise<Preferences> {
+  const [ofHost, ofDevice] = await Promise.all([
+    host.preferences.get(),
+    api.getDevicePreferences(),
+  ]);
+  return { ...ofHost, ...ofDevice };
+}
+
+/** Each where it belongs. Resolves with what's stored there then. */
+export async function savePreferences(
+  patch: Partial<Preferences>,
+): Promise<Partial<Preferences>> {
+  const { host: ofHost, device } = splitPreferences(patch);
+  const isIn = (part: object) => Object.keys(part).length > 0;
+  const saved = await Promise.all([
+    isIn(ofHost) ? host.preferences.set(ofHost) : {},
+    isIn(device) ? api.setDevicePreferences(device) : {},
+  ]);
+  return { ...saved[0], ...saved[1] };
+}
+
+const merge = (patch: Partial<Preferences>) =>
+  queryClient.setQueryData<Preferences>(qk.preferences, (old) =>
+    old ? { ...old, ...patch } : old,
+  );
+
+// Seeded by `bootPreferences` before the first render, and kept current by this
+// window's own writes and `usePreferencesListener`, so it never goes stale or
+// gets collected.
 function usePreferencesSelect<T>(select: (preferences: Preferences) => T): T {
   const { data } = useQuery({
     queryKey: qk.preferences,
-    queryFn: () => api.getPreferences().then((s) => s.preferences),
+    queryFn: loadPreferences,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: Number.POSITIVE_INFINITY,
     select,
@@ -44,22 +76,26 @@ export function usePreferences<K extends keyof Preferences>(
   );
 }
 
+const setMutation = {
+  mutationKey: SET_MUTATION_KEY,
+  // One at a time, so a burst of keystrokes lands in order.
+  scope: { id: "preferences" },
+  mutationFn: savePreferences,
+  onSuccess: (next: Partial<Preferences>) => {
+    // Only this write is still pending: no newer optimistic value to clobber.
+    if (queryClient.isMutating({ mutationKey: SET_MUTATION_KEY }) <= 1) {
+      merge(next);
+    }
+  },
+};
+
 /**
- * Returns a stable `set(patch)`. The cache updates immediately; writes are
- * serialized (one `scope`) so a burst of keystrokes lands in order, and the
- * clamped value Rust returns replaces the guess once the last one finishes.
+ * Returns a stable `set(patch)`. The cache updates immediately, and the clamped
+ * value Rust returns replaces the guess once the last write finishes.
  */
 export function useSetPreferences(): (patch: Partial<Preferences>) => void {
   const { mutate } = useMutation({
-    mutationKey: SET_MUTATION_KEY,
-    scope: { id: "preferences" },
-    mutationFn: (patch: Partial<Preferences>) => api.setPreferences(patch),
-    onSuccess: (next) => {
-      // Only this write is still pending: no newer optimistic value to clobber.
-      if (queryClient.isMutating({ mutationKey: SET_MUTATION_KEY }) <= 1) {
-        queryClient.setQueryData(qk.preferences, next);
-      }
-    },
+    ...setMutation,
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: qk.preferences });
     },
@@ -69,13 +105,22 @@ export function useSetPreferences(): (patch: Partial<Preferences>) => void {
   // write loses its cursor position.
   return useCallback(
     (patch: Partial<Preferences>) => {
-      queryClient.setQueryData<Preferences>(qk.preferences, (old) =>
-        old ? { ...old, ...patch } : old,
-      );
+      merge(patch);
       mutate(patch);
     },
     [mutate],
   );
+}
+
+/** For a field that shows Rust's message about a value it refuses: rejects with
+ * it, and nothing changes until the value is saved. */
+export function useSavePreferences(): (
+  patch: Partial<Preferences>,
+) => Promise<void> {
+  const { mutateAsync } = useMutation(setMutation);
+  return async (patch) => {
+    await mutateAsync(patch);
+  };
 }
 
 /** For code outside React (xterm setup). Only valid after `bootPreferences`. */
@@ -102,55 +147,25 @@ export function subscribePreferences(
   });
 }
 
-// The localStorage keys preferences used before they moved to Rust. Only
-// read here, once, to carry an existing user's values over. Preferences
-// added since then never lived in localStorage, so they have no key here.
-const LEGACY_KEYS = {
-  composeMode: "ai-leash:composeMode",
-  composerMaxRows: "ai-leash:composerMaxRows",
-  ideCommand: "ai-leash:ideCommand",
-  debugModeEnabled: "ai-leash:debugModeEnabled",
-  debugShowIds: "ai-leash:debugShowIds",
-  uiFontFamily: "ai-leash:uiFontFamily",
-  uiFontSize: "ai-leash:uiFontSize",
-  codeFontFamily: "ai-leash:codeFontFamily",
-  codeFontSize: "ai-leash:codeFontSize",
-} as const satisfies Partial<Record<keyof Preferences, string>>;
-
-function readLegacyPreferences(): Partial<Preferences> | null {
-  const patch: Record<string, string | number | boolean> = {};
-  for (const [field, key] of Object.entries(LEGACY_KEYS)) {
-    const raw = localStorage.getItem(key);
-    if (raw === null) continue;
-    if (field === "composeMode" || field.startsWith("debug")) {
-      patch[field] = raw === "1";
-    } else if (field.endsWith("Size") || field === "composerMaxRows") {
-      const n = Number(raw);
-      if (Number.isFinite(n)) patch[field] = n;
-    } else {
-      patch[field] = raw;
-    }
-  }
-  return Object.keys(patch).length > 0 ? (patch as Partial<Preferences>) : null;
-}
-
 /**
  * Loads preferences from Rust into the query cache. Awaited before the first
  * render (`main.tsx`) so fonts and toggles are right from the first paint.
- * On the first launch of a build that stores them in Rust, values still in
- * localStorage are copied over once and then removed.
  */
 export async function bootPreferences(): Promise<void> {
-  const snapshot = await api.getPreferences();
-  let preferences = snapshot.preferences;
-  if (!snapshot.persisted) {
-    const legacy = readLegacyPreferences();
-    if (legacy) {
-      preferences = await api.setPreferences(legacy);
-      for (const key of Object.values(LEGACY_KEYS)) {
-        localStorage.removeItem(key);
-      }
-    }
-  }
-  queryClient.setQueryData(qk.preferences, preferences);
+  queryClient.setQueryData(qk.preferences, await loadPreferences());
+}
+
+/** A phone can change the host's too. Of what this window is still saving, its
+ * own value stays. */
+export function takeHostPreferences(changed: HostPreferences) {
+  const writes = queryClient
+    .getMutationCache()
+    .findAll({ mutationKey: SET_MUTATION_KEY, status: "pending" })
+    .map((write) => write.state.variables as Partial<Preferences>);
+  merge(Object.assign({ ...changed }, ...writes));
+}
+
+/** Mounted once, in `GlobalSubscriptions`. */
+export function usePreferencesListener() {
+  useTauriEvent("preferences://changed", takeHostPreferences);
 }

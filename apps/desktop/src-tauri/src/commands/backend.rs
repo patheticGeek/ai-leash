@@ -2,7 +2,7 @@
 
 use ai_leash_core::{
     app_context::AppContext,
-    backend::registry::{self, BackendConfig, BackendsSnapshot, Registry, RegistryView},
+    backend::registry::{self, BackendConfig, RegistryView},
 };
 use tauri::State;
 
@@ -12,16 +12,8 @@ pub async fn refresh_builtin_agents(ctx: State<'_, AppContext>) -> Result<Regist
 }
 
 #[tauri::command]
-pub fn get_backends(ctx: State<'_, AppContext>) -> BackendsSnapshot {
+pub fn get_backends(ctx: State<'_, AppContext>) -> RegistryView {
     registry::get_backends(&ctx)
-}
-
-#[tauri::command]
-pub fn import_backends(
-    ctx: State<'_, AppContext>,
-    registry: Registry,
-) -> Result<RegistryView, String> {
-    registry::import_backends(&ctx, registry)
 }
 
 #[tauri::command]

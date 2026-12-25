@@ -44,6 +44,7 @@ const MIGRATIONS: &[Migration] = &[
     v25_paired_phones,
     v26_phone_access,
     v27_renamed_threads,
+    v28_project_list,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -608,6 +609,14 @@ fn v26_phone_access(conn: &Connection) {
 fn v27_renamed_threads(conn: &Connection) {
     if has_table(conn, "threads") {
         add_column_if_missing(conn, "threads", "is_renamed", "INTEGER NOT NULL DEFAULT 0");
+    }
+}
+
+/// The projects the user added, in their order (`db::add_projects`). Before,
+/// each window had its own list, which it hands over (`data/projects.ts`).
+fn v28_project_list(conn: &Connection) {
+    if has_table(conn, "projects") {
+        add_column_if_missing(conn, "projects", "list_position", "INTEGER");
     }
 }
 

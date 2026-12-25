@@ -112,6 +112,8 @@ export interface ProjectSummary {
   // The project's icon, relative to its root, or null when it has none
   // (`project_icon.rs`). `api.projectIcon` reads it.
   iconPath: string | null;
+  // Its place among the projects the user added; null for any other.
+  listPosition: number | null;
 }
 
 // A run's output from byte `offset` on (`data` is base64) — the payload of

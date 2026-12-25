@@ -57,6 +57,14 @@ export interface ResolveThreadProps {
   children: (thread: ResolvedThread | null) => ReactNode;
 }
 
+export interface SurfaceSubAgent
+  extends Pick<SubAgentSummary, "id" | "description" | "status"> {
+  /** The model it runs on, for its lines in the transcript. Left out where
+   * they don't say it: the desktop has it in its Sub-agents tab, in view beside
+   * the thread. */
+  shownModel?: string;
+}
+
 export interface ThreadSurface {
   /** Looks a thread up and hands it to its children to draw. A component, so
    * an app can look each one up with its own data hooks, only for the rows
@@ -65,7 +73,7 @@ export interface ThreadSurface {
   ResolveThread: ComponentType<ResolveThreadProps>;
   onOpenThread?: (id: string) => void;
   /** The sub-agents this thread started. */
-  subAgents: readonly Pick<SubAgentSummary, "id" | "description" | "status">[];
+  subAgents: readonly SurfaceSubAgent[];
   onOpenSubAgent?: (id: string, description: string) => void;
   /** The folder `@path` mentions are relative to; they open through the
    * host's `openPath`. "" where nobody knows it, on the phone: they open by
@@ -77,8 +85,26 @@ export interface ThreadSurface {
    * Open. */
   currentPlanText: string | null;
   onOpenPlan?: () => void;
+  /** Opens what there is to know of a reply and to do with it. With it a
+   * reply's footer is a phone's: the time, the model, Copy, and this. */
+  onOpenReply?: (reply: ReplyDetails) => void;
   /** Opens an attached file, or shows it in its folder (`isReveal`). */
   onOpenAttachment?: (id: string, isReveal: boolean) => void;
+}
+
+/** A reply that closes a turn, as its footer has it. */
+export interface ReplyDetails {
+  text: string;
+  /** Epoch ms. */
+  time: number;
+  /** In full: with who served it and its effort. */
+  model?: string;
+  /** In seconds. */
+  workedFor?: number;
+  /** What else the turn reported (`turnFigures`). */
+  figures: string[];
+  /** It's the last one, and can be asked for anew. */
+  canRetry: boolean;
 }
 
 /** One thread for `staticThreads`. */

@@ -5,10 +5,8 @@ import type {
 } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
-import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
-import { localStorageJson } from "./localStorageJson";
 import { isOpenSideThread, type TabState } from "./panelSlice";
 import type { ThreadSummary } from "./threadSlice";
 
@@ -20,15 +18,6 @@ export function isPermissionMode(value: unknown): value is PermissionMode {
   return (
     value === "ask-first" || value === "auto-review" || value === "full-access"
   );
-}
-
-// Ask/Bypass, from before the three levels, as a level (the old localStorage
-// blob; Rust migrated the database's own values).
-function legacyPermissionMode(value: unknown): PermissionMode | null {
-  if (isPermissionMode(value)) return value;
-  if (value === "ask") return "ask-first";
-  if (value === "bypass") return "full-access";
-  return null;
 }
 
 // Per-thread permission level for tool-call permission prompts (edits,
@@ -134,8 +123,7 @@ export interface PermissionSlice {
   // `permission_mode` column as part of deleting the thread, so this
   // only needs to clear the in-memory map.
   forgetPermissionMode: (threadId: string) => void;
-  // Seeds `permissionMode` from freshly loaded rows, migrating the old
-  // localStorage blob for a row that doesn't have a DB value yet — mirrors
+  // Seeds `permissionMode` from freshly loaded rows — mirrors
   // `selectionSlice.hydrateThreadBackendFromRows`.
   hydratePermissionModeFromRows: (rows: ThreadSummary[]) => void;
 }
@@ -206,25 +194,9 @@ export const permissionSlice: StateCreator<
     }),
 
   hydratePermissionModeFromRows: (rows) => {
-    const legacy = localStorageJson.read<Record<string, unknown>>(
-      LS_KEYS.permissionMode,
-      {},
-    );
-    const hasLegacy =
-      legacy && typeof legacy === "object" && Object.keys(legacy).length > 0;
-    for (const row of rows) {
-      if (get().permissionMode[row.id]) continue;
-      if (isPermissionMode(row.permissionMode)) {
-        const mode = row.permissionMode;
-        set((s) => ({
-          permissionMode: { ...s.permissionMode, [row.id]: mode },
-        }));
-        continue;
-      }
-      if (!hasLegacy) continue;
-      const migrated = legacyPermissionMode(legacy[row.id]);
-      if (migrated) get().setPermissionMode(row.id, migrated);
+    for (const { id, permissionMode: mode } of rows) {
+      if (get().permissionMode[id] || !isPermissionMode(mode)) continue;
+      set((s) => ({ permissionMode: { ...s.permissionMode, [id]: mode } }));
     }
-    if (hasLegacy) localStorage.removeItem(LS_KEYS.permissionMode);
   },
 });

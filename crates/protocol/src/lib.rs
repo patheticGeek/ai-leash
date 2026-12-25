@@ -19,11 +19,13 @@
 
 pub mod board;
 pub mod compose;
+pub mod drafts;
 pub mod files;
 #[cfg(test)]
 mod generated;
 pub mod git;
 pub mod new_thread;
+pub mod preferences;
 pub mod prompts;
 pub mod remote;
 pub mod review;

@@ -50,7 +50,8 @@ const CHANGED = [CHECKOUT, TESTS];
 
 export type DemoGit = ReturnType<typeof createDemoGit>;
 
-export function createDemoGit() {
+/** `onChange`: a checkout is on another branch. */
+export function createDemoGit(onChange: () => void) {
   let now = first();
   const worktreeOf = new Map(Object.entries(WORKTREE_OF));
 
@@ -110,13 +111,18 @@ export function createDemoGit() {
         ),
       };
     },
-    "git.switch": (demo, { branch, base, ...checkout }) => {
+    "git.switch": (demo, { branch, base, worktreePath, ...checkout }) => {
       const place = placeOf(demo, checkout as RemoteCheckout);
-      if (!place) return null;
+      const isIt = (worktree: RemoteWorktree) =>
+        worktreePath === undefined
+          ? worktree === place?.current
+          : worktree.path === worktreePath;
+      if (!place || !now.worktrees.some(isIt)) return null;
       addBranch(branch, base);
       now.worktrees = now.worktrees.map((worktree) =>
-        worktree === place.current ? { ...worktree, branch } : worktree,
+        isIt(worktree) ? { ...worktree, branch } : worktree,
       );
+      onChange();
       return {};
     },
     "git.create_worktree": (demo, { branch, base, ...checkout }) =>
@@ -154,6 +160,9 @@ export function createDemoGit() {
       };
     },
     addWorktree,
+    /** What the thread's checkout is on. */
+    branchOf: (demo: ComputerLink, threadId: string) =>
+      placeOf(demo, { threadId })?.current.branch,
     /** A new thread's, for good. */
     putThread: (threadId: string, worktree: string) =>
       worktreeOf.set(threadId, worktree),

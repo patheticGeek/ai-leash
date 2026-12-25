@@ -7,6 +7,7 @@
 //! plain move into Done is refused here.
 
 use super::compose::{self, failed, see_through, Outcome, Picked};
+use super::hub;
 use super::new_thread::root_of;
 use super::rpc::{error, read, write, Access, Answer};
 use super::thread_actions::confirmation;
@@ -15,6 +16,7 @@ use crate::board::lifecycle::{self, FinishOutcome, StartOptions};
 use crate::board::messaging::RowSelection;
 use crate::db::{self, AgentDefaults, Epic, EpicPatch, NewEpic, NewTask, Task, TaskPatch};
 use crate::state::blocking;
+use crate::thread::history;
 use crate::tools::PermissionLevel;
 use crate::{board, git};
 use ai_leash_protocol::board::{
@@ -30,7 +32,7 @@ use ai_leash_protocol::rpc::{method, ErrorCode, MAX_MESSAGE_BYTES};
 use futures_util::future::BoxFuture;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -67,6 +69,7 @@ pub fn route(
         method::BOARD_CREATE_EPIC => Box::pin(create_epic(ctx, params)),
         method::BOARD_UPDATE_EPIC => Box::pin(update_epic(ctx, params)),
         method::BOARD_DELETE_EPIC => Box::pin(delete_epic(ctx, params)),
+        method::BOARD_REMOVE_PROJECT => Box::pin(remove_project(ctx, params)),
         _ => return None,
     };
     Some((needs, work))
@@ -251,6 +254,7 @@ fn task_thread(ctx: &AppContext, thread_id: &str) -> Option<TaskThread> {
         permission: options.permission.filter(|_| mode.is_none()),
         mode,
         worktree: worktree.and_then(name),
+        checkout_path: Some(checkout.to_string_lossy().into_owned()),
         branch: git::current_branch(&checkout).unwrap_or_default(),
     })
 }
@@ -286,6 +290,38 @@ async fn open_thread(ctx: AppContext, params: Value) -> Answer {
     write(BoardOpenThreadResult {
         thread_id: opened.await.map_err(failed)?,
     })
+}
+
+/// Its threads go first, as in the window. One that's gone was removed before.
+async fn remove_project(ctx: AppContext, params: Value) -> Answer {
+    let BoardProjectParams { project_id } = read(params)?;
+    let work = ctx.clone();
+    see_through(&ctx, async move {
+        let state = work.state.clone();
+        let found = blocking(move || {
+            let mut listed = state.remote.hub.projects(&state).into_iter();
+            // Whether or not its folder is still there.
+            let found = listed.find(|(p, root)| p.id == project_id || *root == project_id);
+            Ok(found.map(|(_, root)| {
+                let all = db::list_all_threads(&state.db).into_iter();
+                let own = all.filter(|t| t.project_root == root);
+                let ids: Vec<_> = own.map(|t| t.id).collect();
+                (root, ids)
+            }))
+        });
+        let Some((root, ids)) = found.await? else {
+            return Ok(());
+        };
+        for id in ids {
+            history::delete_thread(&work, id).await?;
+        }
+        board::remove_project(&work, root.clone()).await?;
+        hub::forget_nav_project(&work.state, &root);
+        // The window's own list goes by what the user did in it.
+        work.emit("project://removed", json!({ "projectRoot": root }))
+    })
+    .await?;
+    write(BoardDone {})
 }
 
 async fn create_task(ctx: AppContext, params: Value) -> Answer {

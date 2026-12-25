@@ -180,4 +180,9 @@ export type ThreadTopicEvent =
   | { type: "done" }
   | { type: "error"; message: string }
   /** What was there is gone, or something else: read the history again. */
-  | { type: "history_changed" };
+  | { type: "history_changed" }
+  /** Its agent couldn't take up its session again. No `message`: that's no
+   * longer so. */
+  | { type: "session_lost"; message?: string }
+  /** Whether its agent can see what was said before it connected. */
+  | { type: "history_hidden"; hidden: boolean };

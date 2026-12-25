@@ -5,7 +5,7 @@ import { useToast } from "@ai-leash/ui/primitives";
 import { useMemo } from "react";
 import { whyNot } from "./access";
 import { projectNameOf } from "./boardAccess";
-import { draftKey, mentionInDraft } from "./drafts";
+import { mentionInDraft } from "./drafts";
 import { messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink } from "./link/hostLink";
@@ -53,7 +53,7 @@ export function useCheckoutOwner(
 /** Puts a file or folder in the message that's written to the thread, and stays
  * where it is. Undefined where none can be written. */
 export function useMentionFile(
-  { api }: ThreadHost,
+  { api, drafts }: ThreadHost,
   current: ComputerLink,
   {
     threadId,
@@ -75,7 +75,7 @@ export function useMentionFile(
     to.then(
       (id) => {
         if (!id) return;
-        mentionInDraft(draftKey(current.id, id), mentionToken(path));
+        mentionInDraft({ drafts, of: { threadId: id } }, mentionToken(path));
         showToast({ body: "Added to your message." });
       },
       (e) => showToast({ type: "error", body: messageOf(e) }),

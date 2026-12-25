@@ -22,25 +22,20 @@ export function NavFilterMenu({
   onLayoutChange,
   taskThreads,
   onTaskThreadsChange,
-  label = "Filter the nav panel",
-  size = "sm",
 }: {
   layout: NavLayout;
   onLayoutChange: (layout: NavLayout) => void;
   taskThreads: NavTaskThreads;
   onTaskThreadsChange: (taskThreads: NavTaskThreads) => void;
-  // The phone's list isn't a nav panel, and is used with a finger.
-  label?: string;
-  size?: "sm" | "lg";
 }) {
   return (
     <DropdownMenu
       placement="below"
       alignment="end"
       button={{
-        label,
+        label: "Filter the nav panel",
         variant: "ghost",
-        size,
+        size: "sm",
         icon: <Icon icon={ListFilter} size="sm" />,
         isIconOnly: true,
         xstyle: taskThreads !== "all" ? styles.filterOn : undefined,

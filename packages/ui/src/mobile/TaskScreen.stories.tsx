@@ -1,7 +1,6 @@
 import type { Task } from "@ai-leash/core/types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { BOARD, EPICS } from "../board/boardFixture";
 import {
   connection,
@@ -9,7 +8,9 @@ import {
   phone,
   picks,
   projects,
+  rowOf,
   threads,
+  useSheets,
 } from "./storyFixtures";
 import { TaskScreen } from "./TaskScreen";
 
@@ -25,6 +26,7 @@ const started: Task = {
   number: 12,
   status: "in_progress",
   threadId: checkout.id,
+  startedAt: checkout.updatedAt,
 };
 
 const meta = {
@@ -70,42 +72,50 @@ type Story = StoryObj<typeof meta>;
 
 // The app keeps which sheet is open.
 function Held(args: Parameters<typeof TaskScreen>[0]) {
-  const [sheet, setSheet] = useState(args.sheet);
-  return (
-    <TaskScreen
-      {...args}
-      sheet={sheet}
-      onSheetChange={(next) => {
-        setSheet(next);
-        args.onSheetChange(next);
-      }}
-    />
-  );
+  const [sheet, setSheet] = useSheets(args.sheet, args.onSheetChange);
+  return <TaskScreen {...args} sheet={sheet} onSheetChange={setSheet} />;
 }
 
-const agentRow = (canvas: ReturnType<typeof within>, label: string) =>
-  within(canvas.getByRole("listbox", { name: "Agent" }))
-    .getAllByRole("option")
-    .find((row) => row.dataset.rowLabel === label) as HTMLElement;
 const sheetOf = async (name: string) =>
   within(await screen.findByRole("dialog", { name }));
 
-// Start is at hand, and goes at once: who works on it is right above.
+const headings = (canvas: {
+  getAllByRole: (role: "heading") => HTMLElement[];
+}) => canvas.getAllByRole("heading").map((h) => h.textContent);
+
+// In the desktop dialog's order. Start goes at once, with what's set below it.
 export const NotStarted: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText("drafts").tagName).toBe("STRONG");
     await expect(
-      canvas.getByText("Creates a worktree on a new task/4-… branch"),
+      canvas.getByText(
+        "Starting creates a worktree on a new task/4-… branch for its thread.",
+      ),
     ).toBeVisible();
+    await expect(headings(canvas)).toEqual([
+      notStarted.title,
+      "Description",
+      "Its thread",
+      "Task thread",
+      "Checkout",
+      "Details",
+    ]);
+    await expect(canvas.getByText("studio board")).toBeVisible();
+    await expect(
+      canvas.getByText(/^Unset values use Settings > Threads/),
+    ).toBeVisible();
+    await expect(canvas.getAllByText("Created on start")).toHaveLength(2);
+    await expect(canvas.getByText("Created")).toBeVisible();
+    await expect(canvas.queryByText("Started")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Start" }));
     await expect(args.onStart).toHaveBeenCalled();
-    await userEvent.click(agentRow(canvas, "Effort: High"));
-    const sheet = await sheetOf("Agent");
-    await userEvent.click(sheet.getByRole("radio", { name: "Max" }));
+    await userEvent.click(rowOf(canvas, "Effort: High"));
+    const sheet = await sheetOf("Effort");
+    await userEvent.click(sheet.getByRole("option", { name: "Max" }));
     await expect(picks.onPick).toHaveBeenCalledWith({ effort: "max" });
     // Only what's set can go back to what Settings has.
     await userEvent.click(
-      sheet.getByRole("button", { name: "Use the Settings defaults" }),
+      canvas.getByRole("option", { name: "Use the Settings defaults" }),
     );
     await expect(picks.onReset).toHaveBeenCalled();
   },
@@ -114,7 +124,7 @@ export const NotStarted: Story = {
 export const PickingAModel: Story = {
   args: { sheet: "models" },
   play: async ({ args, userEvent }) => {
-    const sheet = await sheetOf("Models");
+    const sheet = await sheetOf("Model");
     await userEvent.click(sheet.getByText("Sonnet"));
     await expect(picks.onPick).toHaveBeenCalledWith({
       agent: options.agent.id,
@@ -128,12 +138,16 @@ export const Started: Story = {
   args: {
     task: started,
     thread: checkout,
-    lastReply: "The photos are smaller now. The tests are next.",
+    lastReply: {
+      content: "The photos are smaller now. The tests are next.",
+      createdAt: checkout.lastReplyAt ?? 0,
+    },
     runsWith: {
       agent: { id: "claude", name: "Claude Code" },
       model: "Opus",
       permission: "auto_review",
       worktree: "task-12",
+      checkoutPath: "/code/studio.worktrees/task-12",
       branch: "task/12-extract-the-composer",
     },
   },
@@ -144,11 +158,40 @@ export const Started: Story = {
       canvas.getByText("task/12-extract-the-composer"),
     ).toBeVisible();
     await expect(canvas.getByText("Auto-review")).toBeVisible();
+    // What isn't set is the agent's own.
+    await expect(canvas.getByText("Default")).toBeVisible();
+    await expect(canvas.getByText(/^Last reply ·/)).toHaveTextContent(
+      /\d{1,2}:\d{2}/,
+    );
+    await expect(
+      canvas.getByText(/^Speed up the checkout page · last active/),
+    ).toBeVisible();
+    await expect(canvas.getByText("Started")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Start" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
     await expect(args.onStop).toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Open thread" }));
     await expect(args.onOpenThread).toHaveBeenCalledWith("checkout");
+  },
+};
+
+// One that was only ever moved to Done.
+export const DoneWithoutAThread: Story = {
+  args: {
+    task: {
+      ...notStarted,
+      status: "done",
+      completedAt: notStarted.createdAt + 3600,
+    },
+    isSharedCheckout: true,
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("It was finished without a thread."),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Start" })).toBeNull();
+    await expect(canvas.getByText("Finished")).toBeVisible();
+    await expect(canvas.getByText("None — shares the project's")).toBeVisible();
   },
 };
 
@@ -178,18 +221,41 @@ export const Editing: Story = {
 // Moving it to Done takes its worktree, so that's no plain change.
 export const Finishing: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    canvas.getByRole("combobox", { name: "Status" }).focus();
-    // Typing picks, as in a native select.
-    await userEvent.keyboard("Done");
+    rowOf(canvas, "Status: Todo").focus();
+    await userEvent.keyboard("{Enter}");
+    const sheet = await sheetOf("Status");
+    sheet.getByRole("option", { name: "Todo" }).focus();
+    await userEvent.keyboard("{End}{Enter}");
     await expect(args.onFinish).toHaveBeenCalled();
     await expect(args.onSave).not.toHaveBeenCalled();
+  },
+};
+
+// Each field has a sheet, which picking closes.
+export const Fields: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const pick = async (row: RegExp, sheet: string, name: string) => {
+      await userEvent.click(canvas.getByRole("option", { name: row }));
+      await userEvent.click(
+        (await sheetOf(sheet)).getByRole("option", { name }),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    };
+    await pick(/^Priority/, "Priority", "Low");
+    await expect(args.onSave).toHaveBeenLastCalledWith({ priority: "low" });
+    await pick(/^Size/, "Size", "None");
+    await expect(args.onSave).toHaveBeenLastCalledWith({ size: null });
+    await pick(/^Epic/, "Epic", "Keyboard everywhere");
+    await expect(args.onSave).toHaveBeenLastCalledWith({ epicId: "e2" });
+    await pick(/^Status/, "Status", "Review");
+    await expect(args.onSave).toHaveBeenLastCalledWith({ status: "review" });
   },
 };
 
 export const Deleting: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Task actions" }));
-    const menu = await sheetOf("Task actions");
+    const menu = await sheetOf("Task 4");
     await userEvent.click(menu.getByText("Delete task"));
     const dialog = within(await screen.findByRole("alertdialog"));
     await expect(dialog.getByText(/worktree and branch stay/)).toBeVisible();
@@ -201,14 +267,13 @@ export const Deleting: Story = {
 export const ReadOnly: Story = {
   args: { cannotChange: "This phone can only read." },
   play: async ({ canvas }) => {
-    const why = canvas.getAllByText("This phone can only read.");
-    await expect(why[why.length - 1]).toBeVisible();
     for (const name of ["Start", "Edit title", "Edit description"]) {
       await expect(canvas.queryByRole("button", { name })).toBeNull();
     }
-    await expect(canvas.queryByRole("combobox")).toBeNull();
-    await expect(canvas.getByText("Todo")).toBeVisible();
-    await expect(agentRow(canvas, "Effort: High")).toHaveAttribute(
+    // Its fields are only there to read.
+    await expect(canvas.queryByRole("option", { name: /^Status/ })).toBeNull();
+    await expect(canvas.getAllByText("Todo")[0]).toBeVisible();
+    await expect(rowOf(canvas, "Effort: High")).toHaveAttribute(
       "aria-disabled",
       "true",
     );

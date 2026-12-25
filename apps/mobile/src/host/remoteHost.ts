@@ -10,6 +10,8 @@ import type {
   ReadOptions,
 } from "@ai-leash/core/host";
 import {
+  draftPlace,
+  draftsTopic,
   joinHunks,
   type MentionedThread,
   type RemoteChangedFile,
@@ -22,9 +24,11 @@ import {
   readBranch,
   readComment,
   readDiffFile,
+  readDraft,
   readEpic,
   readFolderEntry,
   readGitStatus,
+  readPreferences,
   readQueue,
   readQuota,
   readRateLimit,
@@ -33,6 +37,7 @@ import {
   readTranscript,
   readUsage,
   readWorktree,
+  writePreferences,
   writeTaskAgent,
 } from "@ai-leash/core/remote";
 import { THREAD_EVENT_TYPES } from "@ai-leash/core/transcript";
@@ -124,6 +129,15 @@ export function createRemoteHost(
       },
       retry: async (threadId) => {
         await transport.request("compose.retry", { threadId });
+      },
+      newSession: async (threadId) => {
+        await transport.request("compose.new_session", { threadId });
+      },
+      seesImages: async (threadId) => {
+        const { seesImages } = await transport.request("compose.sees_images", {
+          threadId,
+        });
+        return seesImages ?? null;
       },
       runCommand: async (threadId, command) => {
         await transport.request("compose.run_command", { threadId, command });
@@ -283,6 +297,9 @@ export function createRemoteHost(
           threadId,
         });
       },
+      stopTerminal: async (terminalId) => {
+        await transport.request("thread_actions.stop_terminal", { terminalId });
+      },
     },
     usage: {
       listQuotas: async () => {
@@ -412,6 +429,9 @@ export function createRemoteHost(
       },
       deleteEpic: async (epicId) => {
         await transport.request("board.delete_epic", { epicId });
+      },
+      removeProject: async (projectId) => {
+        await transport.request("board.remove_project", { projectId });
       },
       subscribe: (projectId, onChange, onMissed) =>
         transport.subscribe(`board:${projectId}`, onChange, () => onMissed?.()),
@@ -560,8 +580,12 @@ export function createRemoteHost(
         return isNotARepository ? null : worktrees.map(readWorktree);
       },
       switchBranch: async (checkout, branch, base) => {
+        const { threadId, checkoutPath } = checkout;
         await transport.request("git.switch", {
           ...checkoutParams(checkout),
+          ...(threadId === null && checkoutPath !== null
+            ? { worktreePath: checkoutPath }
+            : {}),
           branch,
           ...(base === null ? {} : { base }),
         });
@@ -588,6 +612,42 @@ export function createRemoteHost(
           ...(isForced ? { isForced } : {}),
         });
       },
+    },
+    preferences: {
+      get: async () =>
+        readPreferences(await transport.request("preferences.get", {})),
+      set: async (patch) =>
+        readPreferences(
+          await transport.request("preferences.set", writePreferences(patch)),
+        ),
+    },
+    drafts: {
+      get: async (of) => {
+        const { draft } = await transport.request("drafts.get", draftPlace(of));
+        return draft ? readDraft(draft) : null;
+      },
+      set: async (of, { text, attachments, updatedAt }) => {
+        const saved = await transport
+          .request("drafts.set", {
+            ...draftPlace(of),
+            text,
+            updatedAt,
+            ...(attachments.length > 0
+              ? { attachments: attachments.map((a) => a.id) }
+              : {}),
+          })
+          .catch(nullIfGone);
+        // Its thread is gone, and so is what was written for it.
+        return saved
+          ? readDraft(saved.draft)
+          : { text: "", attachments: [], updatedAt };
+      },
+      subscribe: (of, onChange, onMissed) =>
+        transport.subscribe(
+          draftsTopic(of),
+          ({ updatedAt }) => onChange(updatedAt),
+          () => onMissed?.(),
+        ),
     },
   };
 }
@@ -777,6 +837,7 @@ const projectSummary = ({
   id,
   name,
   lastOpenedAt,
+  iconPath,
 }: RemoteProject): ProjectSummary => ({
   id,
   rootPath: id,
@@ -784,5 +845,6 @@ const projectSummary = ({
   createdAt: lastOpenedAt,
   updatedAt: lastOpenedAt,
   lastOpenedAt,
-  iconPath: null,
+  iconPath: iconPath ?? null,
+  listPosition: null,
 });

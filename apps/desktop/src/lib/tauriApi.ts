@@ -1,3 +1,4 @@
+import type { DraftOf, SavedDraft } from "@ai-leash/core/host";
 import type {
   AcpAgentCatalogEntry,
   AcpSessionOptions,
@@ -13,6 +14,7 @@ import type {
   BrowserState,
   ContextUsagePayload,
   DetectedAgentCli,
+  DevicePreferences,
   DirEntryInfo,
   ElicitationAnswer,
   Epic,
@@ -24,6 +26,7 @@ import type {
   GitDiffSource,
   GitStatus,
   GitWorktree,
+  HostPreferences,
   MentionCandidate,
   ModelSummary,
   NewEpic,
@@ -32,8 +35,6 @@ import type {
   PairedPhone,
   PermissionLevel,
   PersistedMessage,
-  Preferences,
-  PreferencesSnapshot,
   ProjectSummary,
   PtySpawned,
   QueuedMessage,
@@ -201,9 +202,13 @@ export const api = {
     invoke<void>("open_in_ide", { command, path }),
   listSystemFonts: () => invoke<FontFamilyInfo[]>("list_system_fonts"),
   checkForUpdate: () => invoke<UpdateInfo | null>("check_for_update"),
-  getPreferences: () => invoke<PreferencesSnapshot>("get_preferences"),
-  setPreferences: (patch: Partial<Preferences>) =>
-    invoke<Preferences>("set_preferences", { patch }),
+  getHostPreferences: () => invoke<HostPreferences>("get_host_preferences"),
+  setHostPreferences: (patch: Partial<HostPreferences>) =>
+    invoke<HostPreferences>("set_host_preferences", { patch }),
+  getDevicePreferences: () =>
+    invoke<DevicePreferences>("get_device_preferences"),
+  setDevicePreferences: (patch: Partial<DevicePreferences>) =>
+    invoke<DevicePreferences>("set_device_preferences", { patch }),
   // The threads on screen, so the backend doesn't notify about them.
   setVisibleThreads: (ids: string[]) =>
     invoke<void>("set_visible_threads", { ids }),
@@ -235,10 +240,7 @@ export const api = {
   terminalResize: (id: string, cols: number, rows: number) =>
     invoke<void>("terminal_resize", { id, cols, rows }),
   terminalKill: (id: string) => invoke<void>("terminal_kill", { id }),
-  getBackends: () =>
-    invoke<BackendRegistry & { persisted: boolean }>("get_backends"),
-  importBackends: (registry: BackendRegistry) =>
-    invoke<BackendRegistry>("import_backends", { registry }),
+  getBackends: () => invoke<BackendRegistry>("get_backends"),
   saveBackend: (config: BackendConfig) =>
     invoke<BackendRegistry>("save_backend", { config }),
   deleteBackend: (id: string) =>
@@ -312,8 +314,9 @@ export const api = {
   deleteEpic: (epicId: string) => invoke<void>("delete_epic", { epicId }),
   setParallelMainCheckoutTasks: (projectRoot: string, allowed: boolean) =>
     invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
-  deleteProjectBoard: (projectRoot: string) =>
-    invoke<void>("delete_project_board", { projectRoot }),
+  // With its board. Its threads are deleted one by one before.
+  removeProject: (projectRoot: string) =>
+    invoke<void>("remove_project", { projectRoot }),
   // The thread's latest context usage, kept in memory by Rust for the
   // app's lifetime (`thread::usage`); null until a turn has reported one.
   getContextUsage: (threadId: string) =>
@@ -472,6 +475,19 @@ export const api = {
   listMentionThreads: (threadId: string) =>
     invoke<ThreadSummary[]>("list_mention_threads", { threadId }),
   listProjects: () => invoke<ProjectSummary[]>("list_projects"),
+  // Lists folders the user added, after those that are.
+  addProjects: (roots: readonly string[]) =>
+    invoke<void>("add_projects", { roots }),
+  // `of`: a thread's draft, or that of a project's next thread. Null: nothing
+  // was written there yet.
+  getDraft: (of: DraftOf) => invoke<SavedDraft | null>("get_draft", { ...of }),
+  setDraft: (of: DraftOf, { text, attachments, updatedAt }: SavedDraft) =>
+    invoke<SavedDraft>("set_draft", {
+      ...of,
+      text,
+      attachments: attachments.map((a) => a.id),
+      updatedAt,
+    }),
   // A project's icon as a `data:` URL, or null when it has none.
   projectIcon: (projectRoot: string) =>
     invoke<string | null>("project_icon", { projectRoot }),

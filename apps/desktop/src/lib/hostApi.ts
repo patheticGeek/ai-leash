@@ -116,6 +116,13 @@ export const host: HostApi = {
       const { backendId, model, effort } = need(agent);
       await api.retryLast(threadId, backendId, model, effort);
     },
+    newSession: async (threadId, agent) => {
+      await api.warmThread(threadId, need(agent).backendId);
+    },
+    seesImages: async (_threadId, agent) => {
+      const { backendId, model } = need(agent);
+      return model ? api.modelSupportsVision(backendId, model) : null;
+    },
     runCommand: async (threadId, command) => {
       await api.runShellCommand(threadId, command);
     },
@@ -223,6 +230,7 @@ export const host: HostApi = {
       await api.openSideThread(threadId, sideThreadId);
     },
     deleteSubAgent: (subAgentId) => api.deleteSubAgent(subAgentId),
+    stopTerminal: (terminalId) => api.stopBgTerminal(terminalId),
   },
   usage: {
     listQuotas: () => api.getQuotaSnapshots(),
@@ -264,6 +272,15 @@ export const host: HostApi = {
       await api.updateEpic(epicId, patch);
     },
     deleteEpic: (epicId) => api.deleteEpic(epicId),
+    // The window removes one with `projectSlice.removeProject`, which forgets
+    // what it had open of it too.
+    removeProject: async (projectRoot) => {
+      const own = (await api.listThreads()).filter(
+        (t) => t.projectRoot === projectRoot,
+      );
+      await Promise.all(own.map((t) => api.deleteThread(t.id)));
+      await api.removeProject(projectRoot);
+    },
     // One event for every project's board.
     subscribe: (projectRoot, onChange) =>
       subscription([
@@ -325,5 +342,28 @@ export const host: HostApi = {
       api.deleteGitWorktree(folder(projectRoot), path, isForced),
     deleteBranch: async ({ checkoutPath }, branch, isForced) =>
       api.deleteGitBranch(folder(checkoutPath), branch, isForced),
+  },
+  preferences: {
+    get: () => api.getHostPreferences(),
+    set: (patch) => api.setHostPreferences(patch),
+  },
+  drafts: {
+    get: (of) => api.getDraft(of),
+    set: (of, draft) => api.setDraft(of, draft),
+    // One event for every draft.
+    subscribe: (of, onChange) =>
+      subscription([
+        listen<{
+          threadId: string | null;
+          projectId: string | null;
+          updatedAt: number;
+        }>("drafts://changed", ({ payload }) => {
+          const isOf =
+            "threadId" in of
+              ? payload.threadId === of.threadId
+              : payload.threadId === null && payload.projectId === of.projectId;
+          if (isOf) onChange(payload.updatedAt);
+        }),
+      ]),
   },
 };

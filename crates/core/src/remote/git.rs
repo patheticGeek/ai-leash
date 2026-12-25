@@ -48,6 +48,8 @@ pub fn route(
 
 const DONE: GitDone = GitDone {};
 
+const GONE: &str = "That worktree isn't there any more.";
+
 // ---- Where ------------------------------------------------------------------
 
 struct Place {
@@ -100,6 +102,22 @@ async fn branch_of(place: &Place, branch: String, base: Option<String>) -> Outco
         return Err(error(ErrorCode::NotFound, gone));
     }
     Ok(branch)
+}
+
+/// The branch that's checked out in `folder`, which may be inside its
+/// repository. None: no branch is, or it's in none. Read from `HEAD` itself, as
+/// the phones' list asks for every thread's at each change.
+pub(super) fn checked_out(folder: &Path) -> Option<String> {
+    let mut above = folder.ancestors().map(|dir| dir.join(".git"));
+    let git = above.find(|git| git.exists())?;
+    // A worktree's is a file that names the folder.
+    let dir = match std::fs::read_to_string(&git) {
+        Ok(text) => git.parent()?.join(text.strip_prefix("gitdir:")?.trim()),
+        Err(_) => git,
+    };
+    let head = std::fs::read_to_string(dir.join("HEAD")).ok()?;
+    let branch = head.trim().strip_prefix("ref: refs/heads/")?;
+    Some(branch.to_string())
 }
 
 /// Which of them `checkout` is, or is in.
@@ -177,10 +195,18 @@ async fn switch(ctx: AppContext, params: Value) -> Answer {
     let GitSwitchParams {
         thread_id,
         project_id,
+        worktree_path,
         branch,
         base,
     } = read(params)?;
-    let place = place_of(&ctx, thread_id, project_id).await?;
+    let mut place = place_of(&ctx, thread_id, project_id).await?;
+    if let Some(path) = worktree_path {
+        let there = git::list_git_worktrees(place.project.clone()).await;
+        if !there.map_err(failed)?.iter().any(|w| w.path == path) {
+            return Err(error(ErrorCode::NotFound, GONE));
+        }
+        place.checkout = path.into();
+    }
     let branch = branch_of(&place, branch, base.clone()).await?;
     let done = git::checkout_git_branch(place.checkout(), branch, base);
     done.await.map_err(failed)?;
@@ -213,8 +239,7 @@ async fn delete_worktree(ctx: AppContext, params: Value) -> Answer {
     let there = git::list_git_worktrees(place.project.clone()).await;
     let there = there.map_err(failed)?;
     let Some(at) = there.iter().position(|w| w.path == path) else {
-        let gone = "That worktree isn't there any more.";
-        return Err(error(ErrorCode::NotFound, gone));
+        return Err(error(ErrorCode::NotFound, GONE));
     };
     let in_use = [place.checkout.as_path(), Path::new(&place.project)];
     let is_in_use = in_use.map(|folder| current_of(&there, folder) == Some(at));

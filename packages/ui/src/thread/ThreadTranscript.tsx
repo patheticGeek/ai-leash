@@ -514,6 +514,7 @@ export default function ThreadTranscript({
         onCopy={copyEntry}
         onRetry={retry}
         turnDuration={summarizedReplies.has(i) ? undefined : turnDurations[i]}
+        workedFor={turnDurations[i]}
         report={reports.footers.get(i)}
         showFooter={showFooter}
         allowRetry={allowRetry}

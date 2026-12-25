@@ -1,7 +1,7 @@
 import { useBoard } from "@ai-leash/client/board";
 import { taskLabel } from "@ai-leash/core/text";
 import type { Task } from "@ai-leash/core/types";
-import { NewTaskScreen, type TaskAgentSheet } from "@ai-leash/ui/mobile";
+import { NewTaskScreen, type NewTaskSheet } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useState } from "react";
 import { boardAccess, projectNameOf } from "./boardAccess";
@@ -19,10 +19,8 @@ import { showColumn } from "./useBoardView";
 import {
   goBack,
   goBackFrom,
-  isStillAt,
   type NewTaskScreenRef,
   openScreen,
-  replaceScreen,
   useSheet,
   whereIsIt,
 } from "./useScreen";
@@ -51,7 +49,7 @@ export function NewTask({
     if (!isCreating) changeNewTask(current.id, projectId, changes);
   };
   const openSheet = useCallback(
-    (next: TaskAgentSheet) => openScreen({ newTaskIn: projectId, sheet: next }),
+    (next: NewTaskSheet) => openScreen({ newTaskIn: projectId, sheet: next }),
     [projectId],
   );
   const onSheetChange = useSheet(sheet, openSheet);
@@ -97,11 +95,11 @@ export function NewTask({
   /** It's there by now, so it isn't made again if this fails. */
   async function startNow(taskId: string, name: string, place: string) {
     try {
-      const threadId = await api.startTask(taskId, null);
+      await api.startTask(taskId, null);
+      // Back on the board, where it now runs: as on the desktop, starting
+      // doesn't open its thread.
       showColumn(projectId, "in_progress");
-      if (isStillAt(place)) {
-        replaceScreen({ threadId, parentId: null, sheet: null });
-      }
+      goBackFrom(place);
     } catch (e) {
       showToast({
         type: "error",
@@ -118,6 +116,7 @@ export function NewTask({
       draft={draft}
       onChange={change}
       epics={board?.epics ?? []}
+      isSharedCheckout={board?.isSharedCheckout ?? false}
       picks={picks}
       cannotCreate={cannotChange}
       isCreating={isCreating}

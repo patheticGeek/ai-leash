@@ -12,6 +12,7 @@ import {
 import { Icon } from "@astryxdesign/core/Icon";
 import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Plus } from "lucide-react";
@@ -19,6 +20,7 @@ import {
   type PointerEvent,
   type ReactNode,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -26,6 +28,8 @@ import { CodeBlock } from "../primitives/CodeBlock";
 import { TouchPromptsContext } from "../thread/promptContext";
 import { CommentThread } from "./CommentThread";
 import { DiffNumbers } from "./DiffNumbers";
+import { TouchComment } from "./TouchComment";
+import type { TouchReview } from "./touchReview";
 import { useLinePicker } from "./useLinePicker";
 
 const styles = stylex.create({
@@ -53,6 +57,13 @@ const styles = stylex.create({
   code: { containerType: "inline-size" },
   // A comment is as wide as the scroller shows, and stays put as it scrolls.
   thread: { position: "sticky", insetInlineStart: 0, width: "100cqi" },
+  // Lines a finger can tell apart: 24px each. It's a custom property alone,
+  // hence the `minWidth`, as above.
+  touch: { "--text-code-leading": "1.8462", minWidth: 0 },
+  hunk: {
+    paddingInline: spacingVars["--spacing-4"],
+    paddingBlock: spacingVars["--spacing-2"],
+  },
   plus: (top: number, height: number) => ({
     position: "absolute",
     top,
@@ -78,6 +89,8 @@ export interface DiffReview {
   ) => void | Promise<void>;
   onEdit: (id: string, body: string) => void | Promise<void>;
   onDelete: (id: string) => void;
+  // Set on the phone.
+  touch?: TouchReview;
   // A new comment the app is writing, its text so far (the web demo's
   // script). One a person starts is the view's own.
   draft?: {
@@ -86,6 +99,18 @@ export interface DiffReview {
     body: string;
     onCancel: () => void;
   } | null;
+}
+
+// Which lines a hunk is about, for where its `@@` line would be too much to
+// read.
+function hunkLabel(rows: readonly DiffRow[], hunk: number) {
+  const own = rows.filter((r) => r.hunk === hunk && r.kind !== "note");
+  const current = own.flatMap((r) => r.newLine ?? []);
+  const lines =
+    current.length > 0 ? current : own.flatMap((r) => r.oldLine ?? []);
+  const first = lines[0] ?? 0;
+  const last = lines[lines.length - 1] ?? 0;
+  return first === last ? `Line ${first}` : `Lines ${first} to ${last}`;
 }
 
 // The row (0-based, over the whole file's diff) under a height on screen, and
@@ -165,7 +190,8 @@ export function FileLines({
 // that line or dragged for a range. A comment sits under its lines, between
 // two code blocks that scroll sideways as one. On the phone
 // (`TouchPromptsContext`) the lines have their numbers, which take the comments
-// instead, and a comment on lines the diff leaves out is at its end.
+// instead (`review.touch` has them written), and a comment on lines the diff
+// leaves out is at its end.
 function CodeRows({
   path,
   rows,
@@ -191,8 +217,28 @@ function CodeRows({
   const [draft, setDraft] = useState<CommentTarget | null>(null);
   const canComment = review !== undefined && !review.isReadOnly;
   const touch = useLinePicker(areaRef, (from, to) => {
-    if (canComment) setDraft(targetOfRows(rows, from, to) ?? draft);
+    if (!canComment || !targetOfRows(rows, from, to)) return;
+    review.touch?.onPick({
+      path,
+      rows,
+      from: Math.min(from, to),
+      to: Math.max(from, to),
+    });
   });
+  const lit = review?.touch?.picked;
+  const picked = lit?.path === path ? lit : null;
+  // In view over the sheet its comment is written in, and over the keyboard.
+  const { from: pickedFrom, to: pickedTo } = picked ?? {};
+  useEffect(() => {
+    if (pickedFrom === undefined) return;
+    const show = () =>
+      areaRef.current
+        ?.querySelector(`[data-diff-row="${pickedTo}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    show();
+    window.addEventListener("resize", show);
+    return () => window.removeEventListener("resize", show);
+  }, [pickedFrom, pickedTo]);
 
   function codeBlock(first: number, end: number, highlighted: number[]) {
     const block = (
@@ -237,7 +283,13 @@ function CodeRows({
   };
 
   // Each comment, after the row it goes under.
-  const threads: { key: string; after: number; node: ReactNode }[] = [];
+  const threads: {
+    key: string;
+    after: number;
+    node: ReactNode;
+    // Of the one that follows.
+    isInRowsPlace?: boolean;
+  }[] = [];
   for (const { comment, anchor } of review.comments) {
     if (comment.path !== path) continue;
     const at = rowsOfComment(rows, comment, anchor);
@@ -246,7 +298,20 @@ function CodeRows({
     threads.push({
       key: comment.id,
       after: at?.last ?? rows.length - 1,
-      node: (
+      node: isTouch ? (
+        <TouchComment
+          startLine={anchor.startLine}
+          endLine={anchor.endLine}
+          isRemoved={comment.isRemoved}
+          isOutdated={anchor.outdated}
+          body={comment.body}
+          onOpen={
+            review.isReadOnly
+              ? undefined
+              : () => review.touch?.onOpenComment(comment.id)
+          }
+        />
+      ) : (
         <CommentThread
           saveKeys={review.saveKeys}
           startLine={anchor.startLine}
@@ -306,17 +371,33 @@ function CodeRows({
       ),
     });
   }
-  const dragged = canComment ? (drag ?? touch.drag) : null;
+  const dragged = canComment ? (drag ?? touch.drag ?? picked) : null;
   if (dragged) {
     const target = targetOfRows(rows, dragged.from, dragged.to);
     if (target) highlight(rowsOfComment(rows, target));
   }
 
+  // A hunk's own line gives way to what it says.
+  if (isTouch && isDiff) {
+    rows.forEach((row, at) => {
+      if (row.kind !== "note" || rows[at - 1]?.hunk === row.hunk) return;
+      threads.push({
+        key: `hunk-${row.hunk}`,
+        after: at - 1,
+        isInRowsPlace: true,
+        node: (
+          <Text type="supporting" color="secondary" xstyle={styles.hunk}>
+            {hunkLabel(rows, row.hunk)}
+          </Text>
+        ),
+      });
+    });
+  }
   threads.sort((a, b) => a.after - b.after);
   const all = [...highlighted];
   const parts: ReactNode[] = [];
   let next = 0;
-  for (const { key, after, node } of threads) {
+  for (const { key, after, node, isInRowsPlace } of threads) {
     if (after >= next) {
       parts.push(codeBlock(next, after + 1, all));
       next = after + 1;
@@ -326,6 +407,7 @@ function CodeRows({
         {node}
       </VStack>,
     );
+    if (isInRowsPlace) next = after + 2;
   }
   if (next < lines.length) parts.push(codeBlock(next, lines.length, all));
 
@@ -351,7 +433,7 @@ function CodeRows({
   );
   if (isTouch) {
     return (
-      <VStack ref={areaRef} gap={0} {...touch.handlers}>
+      <VStack ref={areaRef} gap={0} xstyle={styles.touch} {...touch.handlers}>
         {code}
       </VStack>
     );

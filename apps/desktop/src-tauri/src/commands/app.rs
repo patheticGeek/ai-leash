@@ -6,7 +6,7 @@ use ai_leash_core::{
     crashlog,
     fonts::{self, FontFamilyInfo},
     notifications,
-    preferences::{self, Preferences, PreferencesSnapshot},
+    preferences::{self, DevicePreferences, HostPreferences},
 };
 use tauri::State;
 
@@ -36,14 +36,27 @@ pub fn set_visible_threads(ctx: State<'_, AppContext>, ids: Vec<String>) {
 }
 
 #[tauri::command]
-pub fn get_preferences(ctx: State<'_, AppContext>) -> PreferencesSnapshot {
-    preferences::get_preferences(&ctx)
+pub fn get_host_preferences(ctx: State<'_, AppContext>) -> HostPreferences {
+    preferences::get_host_preferences(&ctx)
 }
 
 #[tauri::command]
-pub fn set_preferences(
+pub fn set_host_preferences(
     ctx: State<'_, AppContext>,
     patch: serde_json::Value,
-) -> Result<Preferences, String> {
-    preferences::set_preferences(&ctx, patch)
+) -> Result<HostPreferences, String> {
+    preferences::set_host_preferences(&ctx, patch)
+}
+
+#[tauri::command]
+pub fn get_device_preferences(ctx: State<'_, AppContext>) -> DevicePreferences {
+    preferences::get_device_preferences(&ctx)
+}
+
+#[tauri::command]
+pub fn set_device_preferences(
+    ctx: State<'_, AppContext>,
+    patch: serde_json::Value,
+) -> Result<DevicePreferences, String> {
+    preferences::set_device_preferences(&ctx, patch)
 }

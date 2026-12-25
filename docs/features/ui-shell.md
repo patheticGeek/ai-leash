@@ -1005,9 +1005,10 @@ close only from their buttons or Escape, not from a click outside.
 ## Preferences
 
 The Preferences panels hold the app's personal settings. Changes apply
-immediately and are remembered in the app's config folder
-(`preferences.json`, with a `.dev` suffix in development builds), so they
-survive a restart and are not tied to the window.
+immediately and are remembered in the app's config folder, so they
+survive a restart and are not tied to the window. How the agents and threads of
+this computer work, which a [phone](./mobile.md) can change too, is kept apart from how
+this window looks ([below](#where-preferences-are-kept)).
 
 - **Thread**: turn on **Compose mode** to make **Enter** insert a new line in
   the message box and **Ctrl+Enter** (**Command+Enter** on macOS) send the message. It is off by
@@ -1028,8 +1029,6 @@ survive a restart and are not tied to the window.
   the agent.
   These settings are app-wide, not board-specific, and explicit
   thread, task, or sub-agent choices take precedence.
-  **Handing a task back** has the global **Summarise work when a task is
-  handed back** switch (on by default; it used to be a per-board setting).
   Under **Nav panel**, **Threads** and **Task threads** are the same choices as
   the nav panel's filter button (grouped by project or a flat list; task threads
   mixed in, at the top or hidden).
@@ -1038,6 +1037,31 @@ survive a restart and are not tied to the window.
 - **External editor**: the command behind the top bar's Open button; see
   [Open in external editor](#open-in-external-editor).
 - **Debug**: see [Debug mode](./debug-mode.md).
+
+### Where preferences are kept
+
+Each preference is on one of two sides (`crates/core/src/preferences.rs`,
+`packages/core/src/types/preferences.ts`). Both files are in the config folder,
+with a `.dev` suffix in development builds.
+
+| Side | File | What's in it |
+|---|---|---|
+| **The computer** (`HostPreferences`): how its threads, projects and agents work, whoever looks at them | `preferences.json` | what each kind of thread starts with: `sideThreadDefault…`, `projectThreadDefault…` and `taskThreadDefault…`, each with `Backend`, `Model`, `AgentMode`, `Effort` and `Permission`; `autoResumeOnLimit`, `ideCommand`, `watcherExclude`, `onboardingDone` |
+| **This device** (`DevicePreferences`): how it looks here, and what it tells you | `device-preferences.json` | the message box and transcript: `composeMode`, `composerMaxRows`, `transcriptWidth`, `collapseFinishedTurns`, `showNewThreadHints`; the fonts: `uiFontFamily`, `uiFontSize`, `codeFontFamily`, `codeFontSize`; the nav panel: `sidebarLayout`, `sidebarTaskThreads`, `showUsageInSidebar`, `sidebarUsageAgents`; `terminalScrollbackLines`; notifications: `notificationsEnabled`, `notifyOnComplete`, `notifyOnAsk`, `notifyOnPermission`, `notifyOnError`, `notificationSound`, `notifyAttention`; `browserAllowedSites`; `debugModeEnabled`, `debugShowIds` |
+
+- **Up to 0.2 one file had them all.** The first start without a
+  `device-preferences.json` reads this device's half out of `preferences.json` and
+  writes it to a file of its own, every value as it was. The old file loses that half the next
+  time one of the computer's preferences changes.
+- **The Settings panels don't know the sides**: `usePreferences` gives both as one,
+  and `useSetPreferences` sends each change where it belongs (`splitPreferences`).
+- **A phone changes only the computer's**, with [`preferences.set`](./mobile.md#how-it-works).
+  The window hears of it (`preferences://changed`) and shows it at once. The phone's own are
+  [on the phone](./mobile.md#settings-of-the-phone).
+- **The projects you added** are in the database (`projects.list_position`), in the order you added
+  them. **What's typed** in a message box is there too: see
+  [Drafts](./threads.md#drafts). Up to 0.2 both were in this window's own storage;
+  the first start hands them over.
 
 ### Fonts
 

@@ -80,7 +80,9 @@ pub fn run() {
     // "empty because nothing's loaded it yet" impossible by
     // construction, no ordering-with-`.setup()` assumption needed.
     *state.acp_agent_catalog.lock().unwrap() = acp::load_acp_catalog_from_disk(&paths);
-    *state.preferences.lock().unwrap() = preferences::load_preferences_from_disk(&paths);
+    let (host, device) = preferences::load_from_disk(&paths);
+    *state.preferences.lock().unwrap() = host;
+    *state.device_preferences.lock().unwrap() = device;
     *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
     let builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(
@@ -186,8 +188,10 @@ pub fn run() {
             commands::files::save_text_file_as,
             commands::files::open_in_ide,
             commands::app::list_system_fonts,
-            commands::app::get_preferences,
-            commands::app::set_preferences,
+            commands::app::get_host_preferences,
+            commands::app::set_host_preferences,
+            commands::app::get_device_preferences,
+            commands::app::set_device_preferences,
             commands::files::detect_agent_clis,
             commands::backend::refresh_builtin_agents,
             commands::git::list_git_branches,
@@ -207,7 +211,6 @@ pub fn run() {
             commands::terminals::terminal_close,
             commands::terminals::terminal_prune,
             commands::backend::get_backends,
-            commands::backend::import_backends,
             commands::backend::save_backend,
             commands::backend::delete_backend,
             commands::backend::set_default_backend,
@@ -245,6 +248,9 @@ pub fn run() {
             commands::thread::list_mention_threads,
             commands::thread::get_thread,
             commands::thread::list_projects,
+            commands::thread::add_projects,
+            commands::drafts::get_draft,
+            commands::drafts::set_draft,
             commands::thread::project_icon,
             commands::thread::delete_thread,
             commands::thread::open_side_thread,
@@ -259,7 +265,7 @@ pub fn run() {
             commands::board::update_epic,
             commands::board::delete_epic,
             commands::board::set_parallel_main_checkout_tasks,
-            commands::board::delete_project_board,
+            commands::board::remove_project,
             commands::board::start_task,
             commands::board::finish_task,
             commands::thread::respond_permission,

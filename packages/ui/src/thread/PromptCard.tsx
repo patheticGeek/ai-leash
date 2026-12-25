@@ -8,7 +8,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
@@ -51,6 +51,13 @@ const styles = stylex.create({
     outlineStyle: "none",
   },
   heading: { color: colorVars["--color-text-warning"] },
+  // On the phone, where it's in the message box's place: that one's corners.
+  touchCard: { borderRadius: spacingVars["--spacing-6"] },
+  // Two buttons are equally wide, more go two by two.
+  touchButton: {
+    flexGrow: 1,
+    flexBasis: `calc(50% - ${spacingVars["--spacing-2"]})`,
+  },
   headerEnd: { flexShrink: 0 },
   // A `Kbd` inside a `Button` (`endContent`). Kbd paints its own light text
   // on a light-tinted key, which vanishes on a `primary` button's light
@@ -82,6 +89,7 @@ export function ButtonKbd({ keys }: { keys: string }) {
 export function PromptButton({
   keys,
   tooltip,
+  isDisabled = false,
   ...props
 }: {
   variant: "primary" | "secondary" | "ghost";
@@ -89,15 +97,22 @@ export function PromptButton({
   onClick: () => void;
   tooltip?: string;
   keys?: string;
+  isDisabled?: boolean;
 }) {
   const isTouch = useContext(TouchPromptsContext);
   const isArmed = useContext(PromptArmedContext);
   return isTouch ? (
-    <Button {...props} size="lg" isDisabled={!isArmed} />
+    <Button
+      {...props}
+      size="lg"
+      isDisabled={isDisabled || !isArmed}
+      xstyle={styles.touchButton}
+    />
   ) : (
     <Button
       {...props}
       size="sm"
+      isDisabled={isDisabled}
       tooltip={tooltip}
       endContent={keys && <ButtonKbd keys={keys} />}
     />
@@ -189,6 +204,7 @@ export default function PromptCard({
   // ↑/↓ inside the card, for a question with choices.
   onMove?: (delta: 1 | -1) => void;
 }) {
+  const isTouch = useContext(TouchPromptsContext);
   const cardRef = useRef<HTMLDivElement>(null);
   const announce = useAnnounce({ hasReplace: true });
 
@@ -315,67 +331,133 @@ export default function PromptCard({
     <Card
       ref={cardRef}
       elevation="low"
-      padding={3}
+      padding={isTouch ? 4 : 3}
       role="region"
       aria-label={label}
       tabIndex={-1}
       onKeyDown={(e) => onKey(e.nativeEvent, true)}
-      xstyle={styles.card}
+      xstyle={[styles.card, isTouch && styles.touchCard]}
     >
-      <VStack gap={2}>
-        <HStack gap={2} align="center" justify="between">
-          {/* The heading and detail give way (truncate); the queue and the
+      <VStack gap={isTouch ? 3 : 2}>
+        {isTouch ? (
+          <TouchHeader
+            icon={icon}
+            heading={heading}
+            detail={[detail, waited && `Waiting ${waited}`]
+              .filter(Boolean)
+              .join(" · ")}
+            queue={queue}
+            headerEnd={headerEnd}
+          />
+        ) : (
+          <HStack gap={2} align="center" justify="between">
+            {/* The heading and detail give way (truncate); the queue and the
               waiting time keep their width on one line. */}
-          <StackItem size="fill">
-            <HStack gap={2} align="center">
-              <Icon icon={icon} size="xsm" color="warning" />
-              <Text size="sm" maxLines={1} xstyle={styles.heading}>
-                {heading}
-              </Text>
-              {detail && (
-                <Text size="sm" color="secondary" maxLines={1}>
-                  {detail}
+            <StackItem size="fill">
+              <HStack gap={2} align="center">
+                <Icon icon={icon} size="xsm" color="warning" />
+                <Text size="sm" maxLines={1} xstyle={styles.heading}>
+                  {heading}
                 </Text>
+                {detail && (
+                  <Text size="sm" color="secondary" maxLines={1}>
+                    {detail}
+                  </Text>
+                )}
+              </HStack>
+            </StackItem>
+            <HStack gap={1} align="center" xstyle={styles.headerEnd}>
+              {queue && queue.count > 1 && (
+                <>
+                  <IconButton
+                    variant="ghost"
+                    size="sm"
+                    label="Previous request"
+                    tooltip="Previous request ([)"
+                    icon={<ChevronLeft size={14} />}
+                    onClick={() => queue.onStep(-1)}
+                  />
+                  <MetaText type="body" size="xsm" color="secondary">
+                    {`${queue.index + 1} of ${queue.count}`}
+                  </MetaText>
+                  <IconButton
+                    variant="ghost"
+                    size="sm"
+                    label="Next request"
+                    tooltip="Next request (])"
+                    icon={<ChevronRight size={14} />}
+                    onClick={() => queue.onStep(1)}
+                  />
+                </>
               )}
-            </HStack>
-          </StackItem>
-          <HStack gap={1} align="center" xstyle={styles.headerEnd}>
-            {queue && queue.count > 1 && (
-              <>
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  label="Previous request"
-                  tooltip="Previous request ([)"
-                  icon={<ChevronLeft size={14} />}
-                  onClick={() => queue.onStep(-1)}
-                />
+              {waited && (
                 <MetaText type="body" size="xsm" color="secondary">
-                  {`${queue.index + 1} of ${queue.count}`}
+                  {waited}
                 </MetaText>
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  label="Next request"
-                  tooltip="Next request (])"
-                  icon={<ChevronRight size={14} />}
-                  onClick={() => queue.onStep(1)}
-                />
-              </>
-            )}
-            {waited && (
-              <MetaText type="body" size="xsm" color="secondary">
-                {waited}
-              </MetaText>
-            )}
-            {headerEnd}
+              )}
+              {headerEnd}
+            </HStack>
           </HStack>
-        </HStack>
+        )}
         {children}
         <HStack gap={2} align="center" wrap="wrap">
           <PromptArmedContext value={isArmed}>{actions}</PromptArmedContext>
         </HStack>
       </VStack>
     </Card>
+  );
+}
+
+// The header for a finger: what's asked at reading size, the rest under it, and
+// one button to go through the others.
+function TouchHeader({
+  icon,
+  heading,
+  detail,
+  queue,
+  headerEnd,
+}: {
+  icon: LucideIcon;
+  heading: string;
+  detail: string;
+  queue: PromptQueue | undefined;
+  headerEnd: ReactNode;
+}) {
+  return (
+    <HStack gap={3} align="center">
+      <Icon icon={icon} size="lg" color="warning" />
+      <StackItem size="fill">
+        <VStack>
+          <Text weight="medium" maxLines={1}>
+            {heading}
+          </Text>
+          {detail && (
+            <Text
+              type="supporting"
+              color="secondary"
+              maxLines={1}
+              hasTabularNumbers
+            >
+              {detail}
+            </Text>
+          )}
+        </VStack>
+      </StackItem>
+      {queue && queue.count > 1 && (
+        <Button
+          variant="ghost"
+          size="lg"
+          label="Next request"
+          endContent={<Icon icon={ChevronRight} size="md" />}
+          onClick={() => queue.onStep(1)}
+          xstyle={styles.headerEnd}
+        >
+          <MetaText color="secondary">
+            {`${queue.index + 1} of ${queue.count}`}
+          </MetaText>
+        </Button>
+      )}
+      {headerEnd}
+    </HStack>
   );
 }

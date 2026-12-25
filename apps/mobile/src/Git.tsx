@@ -78,7 +78,8 @@ export function Git({
       onUseWorktree={
         canStart
           ? ({ path, isPrimary }) => {
-              if (!isPicking) prepareNewThread(current.id, projectId);
+              if (!isPicking)
+                prepareNewThread(host.drafts, current.id, projectId);
               changeNewThread(current.id, {
                 checkout: isPrimary
                   ? { kind: "main" }

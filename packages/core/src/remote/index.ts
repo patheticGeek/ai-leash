@@ -32,6 +32,14 @@ export type {
   PermissionChoice,
   RemoteQueuedMessage,
 } from "./compose.ts";
+export type {
+  DraftsMethods,
+  DraftsTopic,
+  DraftsTopicEvent,
+  RemoteDraft,
+  RemoteDraftPlace,
+} from "./drafts.ts";
+export { draftPlace, draftsTopic, readDraft } from "./drafts.ts";
 export type { FilesMethods, RemoteChangedFile } from "./files.ts";
 export { readFolderEntry, readGitStatus } from "./files.ts";
 export type { GitMethods } from "./git.ts";
@@ -53,6 +61,16 @@ export type {
   NewWorktree,
   RemoteWorktree,
 } from "./newThread.ts";
+export type {
+  PreferencesMethods,
+  RemotePreferences,
+  RemotePreferencesPatch,
+  RemoteThreadDefaults,
+  SendsToPhones,
+} from "./preferences.ts";
+export { readPreferences, writePreferences } from "./preferences.ts";
+export type { ProtocolSide, ProtocolVersions } from "./protocol.ts";
+export { olderApp } from "./protocol.ts";
 export { readRemoteState } from "./read.ts";
 export {
   readAttachments,
@@ -78,6 +96,7 @@ export type {
   RemoteMethods,
   RemoteSideThread,
   RemoteSubAgent,
+  RemoteTerminal,
   RemoteTopic,
   RpcError,
   RpcErrorCode,

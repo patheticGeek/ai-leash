@@ -27,6 +27,7 @@
 mod board;
 mod compose;
 mod discovery;
+mod drafts;
 #[cfg(test)]
 mod end_to_end;
 mod files;
@@ -34,6 +35,7 @@ mod git;
 mod hub;
 mod new_thread;
 mod pairing;
+mod preferences;
 mod review;
 mod rpc;
 mod server;

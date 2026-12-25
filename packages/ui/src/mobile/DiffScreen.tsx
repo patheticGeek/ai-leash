@@ -12,7 +12,6 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Item } from "@astryxdesign/core/Item";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,38 +26,40 @@ import {
   CircleArrowUp,
   FileDiff,
   FolderX,
+  GitCompare,
   MessageSquare,
   RotateCw,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
-import { CommentThread } from "../panels/CommentThread";
-import { ChangeLetter, Counts } from "../panels/DiffFileParts";
+import { ChangeLetter } from "../panels/DiffFileParts";
 import { DiffLines, type DiffReview } from "../panels/DiffLines";
 import {
   PanelEmptyState,
   PanelErrorState,
   PanelSkeletonRows,
 } from "../panels/PanelStates";
+import { TouchComment } from "../panels/TouchComment";
+import type { TouchReview } from "../panels/touchReview";
 import { whyNoLines } from "../panels/whyNoLines";
-import { MetaText } from "../primitives";
 import { rowFocusStyles } from "../primitives/rowActions";
 import { useRowList } from "../primitives/useRowList";
 import { TouchPromptsContext } from "../thread/promptContext";
+import { AccessLine } from "./AccessLine";
 import { anchorOf } from "./anchorOf";
+import { CommentSheets } from "./CommentSheets";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { type DiffSheet, useCommenting } from "./commentSheets";
 import type { MobileConnection } from "./computers";
-import { filesChanged } from "./diffTool";
+import { countComments } from "./countComments";
+import { DiffCounts } from "./DiffCounts";
+import { diffSummary } from "./diffTool";
 import { MobileScreen } from "./MobileScreen";
+import { PhoneNote, PhoneRows, PhoneSection, RadioRows } from "./PhoneRows";
+import { type OnSheetChange, PhoneSheet, SheetForm } from "./PhoneSheet";
+import { phoneRow } from "./phoneRowStyles";
+import { useCloseWhen } from "./useCloseWhen";
 
 const styles = stylex.create({
-  bar: {
-    paddingInline: spacingVars["--spacing-2"],
-    paddingBlock: spacingVars["--spacing-1"],
-  },
-  row: {
-    paddingInline: spacingVars["--spacing-2"],
-    paddingBlock: spacingVars["--spacing-1"],
-  },
   // While its lines are in view.
   stickyRow: {
     position: "sticky",
@@ -66,9 +67,15 @@ const styles = stylex.create({
     zIndex: 2,
     backgroundColor: colorVars["--color-background-body"],
   },
+  letter: { width: spacingVars["--spacing-6"], textAlign: "center" },
   // The page has it off; what's on the lines can be copied.
   selectable: { userSelect: "text", WebkitUserSelect: "text" },
 });
+
+const ABOUT_SOURCE: Record<DiffSourceKind, string> = {
+  uncommitted: "What isn't in a commit yet",
+  branch: "All that's new since the default branch",
+};
 
 /** An open file's lines. */
 export interface OpenedFile {
@@ -120,6 +127,8 @@ export interface DiffScreenProps
   // Something that wasn't done.
   problem: string | null;
   onDismissProblem: () => void;
+  sheet: DiffSheet | null;
+  onSheetChange: OnSheetChange<DiffSheet>;
   onBack: () => void;
   onRetry: () => void;
   // Once it's offline.
@@ -144,13 +153,20 @@ export function DiffScreen({
   sending,
   problem,
   onDismissProblem,
+  sheet,
+  onSheetChange,
   onBack,
   onRetry,
   onConnect,
   ...list
 }: DiffScreenProps) {
   const files = diff?.files ?? [];
+  const commenting = useCommenting(sheet, onSheetChange);
+  const sourceLabel = DIFF_SOURCES.find((s) => s.value === source)?.label ?? "";
   const isAnyOpen = files.some((f) => openPaths.has(f.path));
+
+  // They were sent or deleted elsewhere.
+  useCloseWhen(sheet === "review" && !sending, () => onSheetChange(null));
 
   let body: ReactNode;
   if (cannotOpen) {
@@ -178,12 +194,13 @@ export function DiffScreen({
         openPaths={openPaths}
         onOpenPathsChange={onOpenPathsChange}
         isReadOnly={cannotComment !== undefined}
+        touch={commenting.touch}
       />
     );
   } else if (error) {
     body = (
       <PanelErrorState
-        title="Couldn't load the diff"
+        title="Couldn't read the diff"
         error={error}
         onRetry={onReload}
       />
@@ -201,12 +218,12 @@ export function DiffScreen({
         padding={0}
         end={
           !cannotOpen && (
-            <HStack gap={1}>
+            <HStack>
               <IconButton
                 variant="ghost"
                 size="lg"
                 label="Refresh"
-                icon={<RotateCw size={20} />}
+                icon={<RotateCw size={24} />}
                 isLoading={isReloading}
                 onClick={onReload}
               />
@@ -217,9 +234,9 @@ export function DiffScreen({
                 isDisabled={files.length === 0}
                 icon={
                   isAnyOpen ? (
-                    <ChevronsDownUp size={20} />
+                    <ChevronsDownUp size={24} />
                   ) : (
-                    <ChevronsUpDown size={20} />
+                    <ChevronsUpDown size={24} />
                   )
                 }
                 onClick={() =>
@@ -233,13 +250,25 @@ export function DiffScreen({
         }
         footer={
           sending ? (
-            <SendReview {...sending} count={list.comments.length} />
+            <Button
+              variant="primary"
+              size="lg"
+              width="100%"
+              label={sendLabel(sending, list.comments.length)}
+              aria-haspopup="dialog"
+              isLoading={sending.isSending}
+              onClick={() => onSheetChange("review")}
+            />
           ) : (
             cannotComment &&
             !cannotOpen && (
-              <Text type="supporting" color="secondary" justify="center">
-                {cannotComment}
-              </Text>
+              <AccessLine
+                reason={cannotComment}
+                isOpen={sheet === "access"}
+                onOpenChange={(isOpen) =>
+                  onSheetChange(isOpen ? "access" : null)
+                }
+              />
             )
           )
         }
@@ -249,7 +278,7 @@ export function DiffScreen({
           onRetry={onRetry}
           onConnect={onConnect}
         />
-        {problem && (
+        {problem && sheet !== "review" && (
           <Banner
             // One that comes after a dismissed one shows again.
             key={problem}
@@ -271,38 +300,78 @@ export function DiffScreen({
           />
         )}
         {!cannotOpen && (
-          <HStack gap={2} align="center" hAlign="between" xstyle={styles.bar}>
-            <Selector
-              label="Compare"
-              isLabelHidden
-              size="lg"
-              variant="ghost"
-              value={source}
-              onChange={(next) => {
-                if (isDiffSourceKind(next)) onSourceChange(next);
-              }}
-              options={DIFF_SOURCES.map(({ value, label }) => ({
-                value,
-                label,
-              }))}
-            />
-            {diff && files.length > 0 && (
-              <HStack gap={2} align="center">
-                <MetaText color="secondary">{filesChanged(diff)}</MetaText>
-                <Counts
-                  additions={files.reduce((n, f) => n + f.additions, 0)}
-                  deletions={files.reduce((n, f) => n + f.deletions, 0)}
-                />
-              </HStack>
-            )}
-          </HStack>
+          <PhoneRows
+            label="What's compared"
+            rows={[
+              {
+                id: "compare",
+                label: `Compare: ${sourceLabel}`,
+                title: sourceLabel,
+                description: comparison(diff),
+                icon: GitCompare,
+                hasChevron: true,
+              },
+            ]}
+            onActivate={() => onSheetChange("compare")}
+          />
         )}
         <Divider />
         {body}
+        <PhoneSheet
+          isOpen={sheet === "compare"}
+          onClose={() => onSheetChange(null)}
+          title="Compare"
+        >
+          <RadioRows
+            label="Compare"
+            rows={DIFF_SOURCES.map(({ value, label }) => ({
+              value,
+              name: label,
+              description: ABOUT_SOURCE[value],
+            }))}
+            value={source}
+            onChange={(next) => {
+              if (isDiffSourceKind(next)) onSourceChange(next);
+              onSheetChange(null);
+            }}
+          />
+        </PhoneSheet>
+        <PhoneSheet
+          isOpen={sheet === "review" && sending !== null}
+          onClose={() => onSheetChange(null)}
+          title="Send review"
+          isForm
+        >
+          {sending && (
+            <SendReview
+              {...sending}
+              count={list.comments.length}
+              to={subtitle}
+              problem={problem}
+            />
+          )}
+        </PhoneSheet>
+        <CommentSheets
+          {...commenting.sheets}
+          comments={list.comments}
+          onAdd={list.onAdd}
+          onEdit={list.onEdit}
+          onDelete={list.onDelete}
+        />
       </MobileScreen>
     </TouchPromptsContext>
   );
 }
+
+// What it's compared with, as the desktop's own summary has it, and how much
+// changed.
+const comparison = (diff: HostDiff | null | undefined) =>
+  [
+    diff?.base && `vs ${diff.base}`,
+    diff && diff.files.length > 0 && diffSummary(diff),
+  ]
+    .filter(Boolean)
+    .join(" · ") || "Compare";
 
 function Files({
   diff: { files },
@@ -314,6 +383,7 @@ function Files({
   startPath,
   comments,
   isReadOnly,
+  touch,
   onAdd,
   onEdit,
   onDelete,
@@ -329,7 +399,7 @@ function Files({
   | "onAdd"
   | "onEdit"
   | "onDelete"
-> & { diff: HostDiff; isReadOnly: boolean }) {
+> & { diff: HostDiff; isReadOnly: boolean; touch: TouchReview }) {
   const setOpen = (path: string, isOpen: boolean) => {
     const next = new Set(openPaths);
     if (isOpen) next.add(path);
@@ -359,6 +429,7 @@ function Files({
     onAdd,
     onEdit,
     onDelete,
+    touch,
   };
   const elsewhere = comments.filter(
     (c) => !files.some((f) => f.path === c.path),
@@ -380,13 +451,14 @@ function Files({
           const isOpen = openPaths.has(path);
           const { name, dir, rel } = splitPath("", path);
           const count = comments.filter((c) => c.path === path).length;
+          const from = file.origPath ? `from ${file.origPath}` : dir;
           return (
             <VStack
               key={path}
               ref={path === startPath ? start : undefined}
               gap={0}
             >
-              <VStack xstyle={[styles.row, isOpen && styles.stickyRow]}>
+              <VStack xstyle={isOpen && styles.stickyRow}>
                 <Item
                   {...rows.getRowProps(path, {
                     label: rel,
@@ -394,31 +466,33 @@ function Files({
                     setSize: files.length,
                     isExpanded: isOpen,
                   })}
-                  xstyle={rowFocusStyles.ring}
+                  xstyle={[rowFocusStyles.ring, phoneRow.base, phoneRow.tall]}
                   onClick={() => toggle(path)}
-                  startContent={<ChangeLetter file={file} />}
-                  label={<Text maxLines={1}>{name}</Text>}
-                  description={
-                    file.origPath ? `from ${file.origPath}` : dir || undefined
+                  startContent={
+                    <VStack xstyle={styles.letter}>
+                      <ChangeLetter file={file} size="base" />
+                    </VStack>
                   }
+                  label={name}
+                  labelLines={1}
+                  description={from || undefined}
+                  descriptionLines={1}
                   endContent={
                     <HStack gap={2} align="center">
                       {count > 0 && (
                         <Badge
                           icon={<Icon icon={MessageSquare} size="xsm" />}
                           label={String(count)}
-                          aria-label={
-                            count === 1 ? "1 comment" : `${count} comments`
-                          }
+                          aria-label={countComments(count)}
                         />
                       )}
-                      <Counts
+                      <DiffCounts
                         additions={file.additions}
                         deletions={file.deletions}
                       />
                       <Icon
                         icon={isOpen ? ChevronDown : ChevronRight}
-                        size="sm"
+                        size="md"
                         color="secondary"
                       />
                     </HStack>
@@ -439,29 +513,32 @@ function Files({
         })}
       </VStack>
       {elsewhere.length > 0 && (
-        <VStack gap={3} padding={3} role="group" aria-label="On other files">
-          <Text type="label">On other files</Text>
+        <PhoneSection title="On other files">
           {elsewhere.map((comment) => {
             const { startLine, endLine, outdated } = anchorOf(comment);
             return (
-              <VStack key={comment.id} gap={1}>
-                <Text type="supporting" color="secondary" maxLines={1}>
-                  {comment.path}
-                </Text>
-                <CommentThread
+              <VStack
+                key={comment.id}
+                role="group"
+                aria-label={`Comment on ${comment.path}`}
+              >
+                <PhoneNote>{comment.path}</PhoneNote>
+                <TouchComment
                   startLine={startLine}
                   endLine={endLine}
                   isOutdated={outdated}
                   isRemoved={comment.isRemoved}
                   body={comment.body}
-                  isReadOnly={isReadOnly}
-                  onSave={(body) => onEdit(comment.id, body)}
-                  onDelete={() => onDelete(comment.id)}
+                  onOpen={
+                    isReadOnly
+                      ? undefined
+                      : () => touch.onOpenComment(comment.id)
+                  }
                 />
               </VStack>
             );
           })}
-        </VStack>
+        </PhoneSection>
       )}
     </VStack>
   );
@@ -512,42 +589,46 @@ function Lines({
   );
 }
 
+const sendLabel = ({ isQueued }: ReviewSending, count: number) =>
+  `${isQueued ? "Queue" : "Send"} review (${count})`;
+
 function SendReview({
-  note,
-  onNoteChange,
-  attachmentCount,
-  onSend,
-  isSending,
-  isQueued,
   count,
-}: ReviewSending & { count: number }) {
+  to,
+  problem,
+  ...sending
+}: ReviewSending & { count: number; to: string; problem: string | null }) {
+  const { note, onNoteChange, attachmentCount, onSend, isSending } = sending;
   return (
-    <VStack gap={2}>
-      <TextArea
-        label="Overall note"
-        isLabelHidden
-        size="lg"
-        rows={1}
-        placeholder="Overall note (optional)"
-        value={note}
-        onChange={onNoteChange}
-        isDisabled={isSending}
-      />
-      {attachmentCount > 0 && (
-        <Text type="supporting" color="secondary">
-          {attachmentCount === 1
-            ? "The file you attached in the thread goes with it."
-            : `The ${attachmentCount} files you attached in the thread go with it.`}
-        </Text>
-      )}
-      <Button
-        variant="primary"
-        size="lg"
-        label={`${isQueued ? "Queue" : "Send"} review (${count})`}
-        icon={<Icon icon={MessageSquare} size="sm" />}
-        isLoading={isSending}
-        onClick={onSend}
-      />
-    </VStack>
+    <>
+      <PhoneNote>
+        {`${countComments(count)} ${count === 1 ? "goes" : "go"} to “${to}” as one message.`}
+        {attachmentCount > 0 &&
+          (attachmentCount === 1
+            ? " The file you attached in the thread goes with it."
+            : ` The ${attachmentCount} files you attached in the thread go with it.`)}
+      </PhoneNote>
+      <SheetForm>
+        {problem && (
+          <Banner status="error" collapsible={false} title={problem} />
+        )}
+        <TextArea
+          label="Overall note (optional)"
+          width="100%"
+          rows={3}
+          value={note}
+          onChange={onNoteChange}
+          isDisabled={isSending}
+        />
+        <Button
+          variant="primary"
+          size="lg"
+          width="100%"
+          label={sendLabel(sending, count)}
+          isLoading={isSending}
+          onClick={onSend}
+        />
+      </SheetForm>
+    </>
   );
 }

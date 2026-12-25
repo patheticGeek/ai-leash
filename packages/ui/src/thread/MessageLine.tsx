@@ -6,12 +6,17 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import {
+  colorVars,
+  spacingVars,
+  typeScaleVars,
+} from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useContext, useRef, useState } from "react";
 import { Markdown } from "../primitives";
+import { TouchPromptsContext } from "./promptContext";
 import { rowIcon, turnInset } from "./turnInset";
 import { transcriptControl } from "./useTranscriptKeys";
 
@@ -34,6 +39,12 @@ const styles = stylex.create({
     cursor: "pointer",
     minWidth: 0,
     maxWidth: { default: "60%", "@media (max-width: 600px)": "100%" },
+  },
+  // Its button's height, all of which toggles.
+  touchRow: { minHeight: spacingVars["--spacing-8"] },
+  // Its name's line and the room over and under it, as high as the row.
+  touchLink: {
+    paddingBlock: `calc((${spacingVars["--spacing-8"]} - ${typeScaleVars["--text-supporting-size"]} * ${typeScaleVars["--text-supporting-leading"]}) / 2)`,
   },
   fixed: { flexShrink: 0 },
 });
@@ -90,6 +101,7 @@ export default function MessageLine({
     remembered.set(persistKey, !isOpen);
     setIsOpen(!isOpen);
   };
+  const isTouch = useContext(TouchPromptsContext);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const isActive = isHovered || isFocused;
@@ -110,7 +122,12 @@ export default function MessageLine({
         // turn's, its icon in the tool rows' status icons' column (`rowIcon`);
         // on the right the text of the user's bubbles. The bubble under it
         // keeps its own padding to the same edge.
-        xstyle={[styles.row, turnInset.inset, turnInset.line]}
+        xstyle={[
+          styles.row,
+          turnInset.inset,
+          turnInset.line,
+          isTouch && styles.touchRow,
+        ]}
         onClick={clickable.onClick}
         onPointerDown={clickable.onPointerDown}
         onMouseEnter={() => setIsHovered(true)}
@@ -172,6 +189,7 @@ export function LineLink({
   /** Without it the name is plain muted text. */
   onClick?: () => void;
 }) {
+  const isTouch = useContext(TouchPromptsContext);
   if (!onClick) {
     return (
       <Text type="supporting" color="secondary" maxLines={1}>
@@ -187,7 +205,7 @@ export function LineLink({
       maxLines={1}
       tooltip={tooltip}
       onClick={onClick}
-      xstyle={styles.link}
+      xstyle={[styles.link, isTouch && styles.touchLink]}
     >
       {label}
     </Link>

@@ -8,6 +8,7 @@ import {
   type RemoteThread,
   type ThreadActionsMethods,
 } from "@ai-leash/core/remote";
+import { DEMO_THREADS } from "./demoThreads";
 import type { DemoWriting } from "./demoWriting";
 import type { ComputerLink } from "./hostLink";
 
@@ -33,6 +34,12 @@ const UNFINISHED: Record<
   },
 };
 
+export const terminalsOf = (threadId: string) =>
+  DEMO_THREADS[threadId]?.terminals ?? [];
+const TERMINALS = new Set(
+  Object.keys(DEMO_THREADS).flatMap((id) => terminalsOf(id).map((t) => t.id)),
+);
+
 const TITLE_LENGTH = 60;
 
 export function createDemoThreadActions(
@@ -44,7 +51,10 @@ export function createDemoThreadActions(
   const done = new Map<string, boolean>();
   /** Sub-agents and side threads too. */
   const deleted = new Set<string>();
+  /** Background terminals. */
+  const stopped = new Set<string>();
   const opened = new Map<string, { id: string; at: number }[]>();
+  const removedProjects = new Set<string>();
 
   const taskOf = ({ id, taskNumber }: RemoteThread) =>
     taskNumber === null ? null : { taskId: `task-${id}`, taskNumber };
@@ -99,6 +109,8 @@ export function createDemoThreadActions(
     },
     "thread_actions.delete_sub_agent": (_demo, { threadId }) =>
       act(!deleted.has(threadId), () => deleted.add(threadId)),
+    "thread_actions.stop_terminal": (_demo, { terminalId }) =>
+      act(TERMINALS.has(terminalId), () => stopped.add(terminalId)),
   };
 
   /** As a computer does: from the first thing that was written. */
@@ -113,6 +125,15 @@ export function createDemoThreadActions(
 
   return {
     answers,
+    /** With every thread in it. */
+    removeProject: (demo: ComputerLink, projectId: string) => {
+      for (const thread of demo.threads) {
+        if (thread.projectId !== projectId) continue;
+        answers["thread_actions.delete"](demo, { threadId: thread.id });
+      }
+      removedProjects.add(projectId);
+      onChange();
+    },
     /** What a computer says by itself: how many are done, and of those only the
      * ones that run. `demo` has them all, as `rowsOf` gives it. */
     listed: (demo: ComputerLink): ComputerLink => {
@@ -152,10 +173,16 @@ export function createDemoThreadActions(
     },
     rowsOf: (demo: ComputerLink): ComputerLink => ({
       ...demo,
+      projects: demo.projects.filter(({ id }) => !removedProjects.has(id)),
       threads: demo.threads.flatMap(({ isDone, ...thread }) => {
         const { id } = thread;
         if (deleted.has(id)) return [];
         const row = { ...thread, title: titles.get(id) ?? thread.title };
+        if (row.runningTerminals) {
+          row.runningTerminals -= terminalsOf(id).filter((t) =>
+            stopped.has(t.id),
+          ).length;
+        }
         return (done.get(id) ?? isDone)
           ? [{ ...row, isDone: true as const }]
           : [row];
@@ -165,7 +192,7 @@ export function createDemoThreadActions(
     /** With those the script has, and without those that were deleted. */
     relatedOf: (
       threadId: string,
-      { subAgents, sideThreads }: Related,
+      { subAgents, sideThreads, terminals }: Related,
     ): Related => ({
       subAgents: subAgents.filter(({ id }) => !deleted.has(id)),
       sideThreads: [
@@ -181,10 +208,20 @@ export function createDemoThreadActions(
           title: titles.get(side.id) ?? side.title,
         })),
       ].filter(({ id }) => !deleted.has(id)),
+      terminals: terminals.filter(({ id }) => !stopped.has(id)),
     }),
     /** The demo is gone. */
     forget: () => {
-      for (const kept of [titles, done, deleted, opened]) kept.clear();
+      for (const kept of [
+        titles,
+        done,
+        deleted,
+        stopped,
+        opened,
+        removedProjects,
+      ]) {
+        kept.clear();
+      }
     },
   };
 }

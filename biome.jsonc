@@ -15,6 +15,7 @@
       "!!target",
       "!!**/themes",
       "!!**/src/themes",
+      "!!**/theme/src/phone",
       "!!**/src/astryx-themes.ts",
       "!!**/src/types/generated",
       "!!docs/plans/**/*.html"

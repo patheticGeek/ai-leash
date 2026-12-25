@@ -1,13 +1,10 @@
 import type { LosesWork } from "@ai-leash/core/host";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import {
+  AtSign,
   Bot,
   Check,
   CircleSlash,
@@ -18,12 +15,12 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import FinishTaskDialog from "../board/FinishTaskDialog";
 import { DeleteThreadDialog } from "../panels/dialogs";
-import { type PanelRow, PanelRows } from "../panels/PanelRows";
-import { useHostClock } from "../thread/useHostClock";
 import { isRunning, type OpenThread, openThreadTitle } from "./openThread";
+import { PhoneDivider, PhoneNote, type PhoneRow, PhoneRows } from "./PhoneRows";
+import { type OnSheetChange, PhoneSheet, SheetForm } from "./PhoneSheet";
 import type { ThreadActionSheet } from "./threadActionSheets";
 
 /** What each row does. Left out, it isn't there. Which of them a thread has at
@@ -36,6 +33,8 @@ export interface ThreadActionHandlers {
   onClear?: () => void;
   onCompact?: () => void;
   onDoneChange?: (isDone: boolean) => void;
+  // Not from its own screen: it can't mention itself.
+  onMention?: () => void;
   // A sub-agent's: the thread won't have it go on.
   onForgetLimit?: () => void;
   // A sub-agent, too.
@@ -58,8 +57,7 @@ export interface ThreadActionsSheetsProps extends ThreadActionsProps {
   thread: OpenThread | null;
   // Any other one isn't these'.
   sheet: string | null;
-  // Null closes the one that's open.
-  onSheetChange: (sheet: ThreadActionSheet | null) => void;
+  onSheetChange: OnSheetChange<ThreadActionSheet>;
 }
 
 const NOUNS = {
@@ -79,8 +77,7 @@ export function ThreadActionsSheets({
 }: ThreadActionsSheetsProps) {
   const { isWorking, losesWork, error, onRename, onClear, onDelete } = actions;
   const { onConfirmFinish } = actions;
-  const now = useHostClock(null);
-  const { title } = openThreadTitle(thread, now);
+  const title = openThreadTitle(thread);
   // Come back to later, it has nothing to confirm any more.
   const shown = sheet === "finish" && !losesWork && !error ? "menu" : sheet;
   const sheetProps = (name: ThreadActionSheet) => ({
@@ -92,16 +89,16 @@ export function ThreadActionsSheets({
   const close = () => onSheetChange(null);
   return (
     <>
-      <BottomSheet {...sheetProps("menu")} label="Thread options" height="hug">
-        {thread && (
+      {thread && (
+        <PhoneSheet isOpen={shown === "menu"} onClose={close} title={title}>
           <Menu thread={thread} onSheetChange={onSheetChange} {...actions} />
-        )}
-      </BottomSheet>
-      <BottomSheet
-        {...sheetProps("rename")}
-        label="Rename thread"
-        purpose="form"
-        height="hug"
+        </PhoneSheet>
+      )}
+      <PhoneSheet
+        isOpen={thread !== null && shown === "rename"}
+        onClose={close}
+        title="Rename thread"
+        isForm
       >
         {thread && shown === "rename" && (
           <RenameForm
@@ -111,7 +108,7 @@ export function ThreadActionsSheets({
             onRename={(next) => onRename?.(next)}
           />
         )}
-      </BottomSheet>
+      </PhoneSheet>
       {thread && (
         <AlertDialog
           {...sheetProps("clear")}
@@ -151,35 +148,29 @@ function Menu({
   ...handlers
 }: ThreadActionsProps &
   Pick<ThreadActionsSheetsProps, "onSheetChange"> & { thread: OpenThread }) {
-  const now = useHostClock(null);
   const rows = rowsFor(thread, handlers, onSheetChange);
+  const isLast = ({ id }: PhoneRow) => id === "delete";
+  const list = (label: string, shown: typeof rows) =>
+    shown.length > 0 && (
+      <PhoneRows
+        label={label}
+        rows={shown.map(({ run: _, ...row }) => ({
+          ...row,
+          isDisabled: row.isDisabled || isWorking,
+        }))}
+        onActivate={(id) => rows.find((row) => row.id === id)?.run()}
+      />
+    );
+  const others = rows.filter((row) => !isLast(row));
   return (
-    <VStack gap={4}>
-      <Text type="label" maxLines={2}>
-        {openThreadTitle(thread, now).title}
-      </Text>
-      {rows.length > 0 && (
-        <PanelRows
-          label="Thread options"
-          isInset={false}
-          rows={rows.map(({ run: _, ...row }) => ({
-            ...row,
-            isDisabled: row.isDisabled || isWorking,
-          }))}
-          onActivate={(id) => rows.find((row) => row.id === id)?.run()}
-        />
+    <>
+      {list("Thread options", others)}
+      {others.length > 0 && rows.length > others.length && <PhoneDivider />}
+      {list("Delete", rows.filter(isLast))}
+      {(reason || rows.length === 0) && (
+        <PhoneNote>{reason ?? "There's nothing to change here."}</PhoneNote>
       )}
-      {reason && (
-        <Text type="supporting" color="secondary">
-          {reason}
-        </Text>
-      )}
-      {rows.length === 0 && !reason && (
-        <Text type="supporting" color="secondary">
-          There's nothing to change here.
-        </Text>
-      )}
-    </VStack>
+    </>
   );
 }
 
@@ -187,7 +178,7 @@ function rowsFor(
   thread: OpenThread,
   handlers: ThreadActionHandlers,
   open: (sheet: ThreadActionSheet) => void,
-): (PanelRow & { run: () => void })[] {
+): (PhoneRow & { run: () => void })[] {
   const { kind } = thread;
   const listed = kind === "thread" ? thread.thread : null;
   // The board's, which is the project's own.
@@ -197,42 +188,57 @@ function rowsFor(
   const isBusy = isRunning(thread);
   const { onRename, onOpenSideThread, onChangeAgent, onClear, onCompact } =
     handlers;
-  const { onDoneChange, onForgetLimit, onDelete } = handlers;
+  const { onDoneChange, onMention, onForgetLimit, onDelete } = handlers;
   const hasLimit =
     kind === "sub-agent" && !isBusy && !!thread.subAgent.limitResetsAt;
   const afterTurn = {
     isDisabled: isBusy,
     description: isBusy ? "Once the agent has finished this turn" : undefined,
   };
-  const icon = (which: typeof Check) => <Icon icon={which} color="secondary" />;
+  // In the desktop's order, and before Delete what it has as commands.
   const rows = [
+    listed &&
+      !isBoard &&
+      onDoneChange && {
+        id: "done",
+        label: isDone ? "Mark as not done" : "Mark as done",
+        icon: isDone ? Undo2 : Check,
+        run: () => onDoneChange(!isDone),
+      },
+    listed &&
+      onMention && {
+        id: "mention",
+        label: "Mention in thread",
+        icon: AtSign,
+        run: onMention,
+      },
     !isBoard &&
       !isSubAgent &&
       onRename && {
         id: "rename",
         label: "Rename",
-        startContent: icon(Pencil),
+        icon: Pencil,
         run: () => open("rename"),
       },
     listed &&
       onOpenSideThread && {
         id: "side-thread",
         label: "New side thread",
-        startContent: icon(MessagesSquare),
+        icon: MessagesSquare,
         run: onOpenSideThread,
       },
     !isSubAgent &&
       onChangeAgent && {
         id: "agent",
         label: "Change agent or model",
-        startContent: icon(Bot),
+        icon: Bot,
         run: onChangeAgent,
       },
     !isSubAgent &&
       onCompact && {
         id: "compact",
         label: "Compact",
-        startContent: icon(FoldVertical),
+        icon: FoldVertical,
         run: onCompact,
         ...afterTurn,
       },
@@ -240,31 +246,24 @@ function rowsFor(
       onClear && {
         id: "clear",
         label: "Clear history",
-        startContent: icon(Eraser),
+        icon: Eraser,
         run: () => open("clear"),
         ...afterTurn,
-      },
-    listed &&
-      !isBoard &&
-      onDoneChange && {
-        id: "done",
-        label: isDone ? "Mark as not done" : "Mark as done",
-        startContent: icon(isDone ? Undo2 : Check),
-        run: () => onDoneChange(!isDone),
       },
     hasLimit &&
       onForgetLimit && {
         id: "forget-limit",
         label: "Dismiss its usage limit",
         description: "For one that doesn't have to go on",
-        startContent: icon(CircleSlash),
+        icon: CircleSlash,
         run: onForgetLimit,
       },
     !isBoard &&
       onDelete && {
         id: "delete",
         label: `Delete ${NOUNS[kind]}`,
-        startContent: <Icon icon={Trash2} color="error" />,
+        icon: Trash2,
+        isDestructive: true,
         run: () => open("delete"),
         isDisabled: isSubAgent && isBusy,
         description: isSubAgent && isBusy ? "Once it has finished" : undefined,
@@ -287,15 +286,11 @@ function RenameForm({
   const [title, setTitle] = useState(initial);
   const name = title.trim();
   return (
-    <VStack
-      as="form"
-      gap={4}
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault();
+    <SheetForm
+      onSubmit={() => {
         if (name && !isWorking) onRename(name);
       }}
     >
-      <Text type="label">Rename thread</Text>
       {error && (
         <Banner
           status="error"
@@ -307,7 +302,6 @@ function RenameForm({
       <TextInput
         label="Name"
         isLabelHidden
-        size="lg"
         width="100%"
         hasAutoFocus
         value={title}
@@ -321,6 +315,6 @@ function RenameForm({
         isDisabled={!name}
         isLoading={isWorking}
       />
-    </VStack>
+    </SheetForm>
   );
 }

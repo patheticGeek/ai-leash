@@ -1,9 +1,16 @@
 import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import { Text } from "@astryxdesign/core/Text";
+import * as stylex from "@stylexjs/stylex";
 import { Bot } from "lucide-react";
 import { useContext } from "react";
 import MessageLine, { LineLink } from "./MessageLine";
 import { ThreadSurfaceContext } from "./threadSurface";
 import { argString } from "./toolArgs";
+
+const styles = stylex.create({
+  // A long one leaves room for the job.
+  model: { maxWidth: "7rem" },
+});
 
 // A sub-agent's finished result (`thread::record_sub_agent_result`) as a
 // `MessageLine` on the right, outside any activity group or Worked-for
@@ -29,9 +36,26 @@ export default function SubAgentResult({
       icon={Bot}
       label={failed ? "Sub-agent errored ·" : "Sub-agent finished ·"}
       sender={<SubAgentName id={subThreadId} description={description} />}
+      tag={task?.shownModel && <SubAgentModel name={task.shownModel} />}
       content={entry.result ?? ""}
       persistKey={`sub-agent-result:${entry.callId}`}
     />
+  );
+}
+
+// The model a sub-agent runs on, at the end of its line, where that says it
+// (`SurfaceSubAgent.shownModel`).
+export function SubAgentModel({ name }: { name: string }) {
+  return (
+    <Text
+      type="supporting"
+      color="secondary"
+      maxLines={1}
+      hasTruncateTooltip={false}
+      xstyle={styles.model}
+    >
+      · {name}
+    </Text>
   );
 }
 

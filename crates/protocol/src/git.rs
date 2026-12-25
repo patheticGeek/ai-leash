@@ -97,6 +97,10 @@ pub struct GitSwitchParams {
     pub thread_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
+    /// Another worktree of the project's, as `GitWorktree::path` has it. None:
+    /// the checkout those two name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
     pub branch: String,
     /// The branch is new, and made off this one. None: it's there already.
     #[serde(default, skip_serializing_if = "Option::is_none")]

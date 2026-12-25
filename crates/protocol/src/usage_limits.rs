@@ -78,4 +78,8 @@ pub struct QuotaMeter {
     /// `ok`, `warning`, `exceeded`, or a word of the agent's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    /// The agent's main ones, to show where there's little room. False, also
+    /// from a computer that's too old to say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub primary: bool,
 }

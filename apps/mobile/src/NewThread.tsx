@@ -2,6 +2,7 @@ import { NewThreadScreen, type NewThreadSheet } from "@ai-leash/ui/mobile";
 import { useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf } from "./connection";
+import { useDevicePreferences } from "./devicePreferences";
 import type { ThreadHost } from "./host/threadHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { pickNewThreadHint } from "./newThreadHints";
@@ -35,7 +36,7 @@ export function NewThread({
 }) {
   const onSheetChange = useSheet(sheet, openSheet);
   const cannotWrite = whyNot(current, "new_thread", "start threads");
-  const { addToMessage, ...thread } = useNewThread({
+  const { addToMessage, switchBranch, ...thread } = useNewThread({
     link,
     host,
     computer: current,
@@ -53,20 +54,29 @@ export function NewThread({
       threads: current.threads.some((t) => t.projectId === thread.projectId),
     }),
   );
-  const quotas = useQuotas(host, current, sheet === "options");
+  const quotas = useQuotas(
+    host,
+    current,
+    sheet === "options" || sheet === "usage",
+  );
+  const { showNewThreadHints } = useDevicePreferences();
   const { link: prefill } = hint;
   const { projectId } = thread;
   return (
     <NewThreadScreen
       {...thread}
       connection={connectionOf(current)}
-      hint={{
-        text: hint.text,
-        link: prefill && {
-          label: prefill.label,
-          onFollow: () => addToMessage(prefill.text),
-        },
-      }}
+      hint={
+        showNewThreadHints
+          ? {
+              text: hint.text,
+              link: prefill && {
+                label: prefill.label,
+                onFollow: () => addToMessage(prefill.text),
+              },
+            }
+          : null
+      }
       cannotWrite={cannotWrite ?? undefined}
       quotas={quotas}
       onManageCheckouts={
@@ -79,6 +89,9 @@ export function NewThread({
                 isPicking: true,
               })
           : undefined
+      }
+      onSwitchBranch={
+        whyNot(current, "git", "change its branches") ? undefined : switchBranch
       }
       sheet={sheet}
       onSheetChange={onSheetChange}

@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import type { RelatedThreads, ThreadHost } from "./host/threadHosts";
 
-const NONE: RelatedThreads = { subAgents: [], sideThreads: [] };
+const NONE: RelatedThreads = { subAgents: [], sideThreads: [], terminals: [] };
 
 /** The computer tells of a turn's start and end a moment before it says the same
  * here. */
 const AGAIN_AFTER_MS = 1000;
 
-/** The threads that belong to one, read again whenever `version` changes.
+/** The threads that belong to one, and what runs under it, read again whenever `version` changes.
  * Null until they're known; what there was stays when they can't be read. */
 export function useRelatedThreads(
   host: ThreadHost,

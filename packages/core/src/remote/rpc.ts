@@ -24,6 +24,12 @@ import {
   readComposeOptions,
 } from "./compose.ts";
 import {
+  type DraftsMethods,
+  type DraftsTopic,
+  type DraftsTopicEvent,
+  readDraftsEvent,
+} from "./drafts.ts";
+import {
   type FilesMethods,
   readChanges,
   readFileText,
@@ -33,6 +39,7 @@ import {
 import { type GitMethods, readBranches, readWorktrees } from "./git.ts";
 import type { RemoteThread } from "./messages.ts";
 import { type NewThreadMethods, readStartsWith } from "./newThread.ts";
+import type { PreferencesMethods } from "./preferences.ts";
 import { readThread } from "./read.ts";
 import {
   type ReviewMethods,
@@ -63,7 +70,9 @@ export interface RemoteMethods
     BoardMethods,
     ReviewMethods,
     FilesMethods,
-    GitMethods {
+    GitMethods,
+    PreferencesMethods,
+    DraftsMethods {
   /** A thread as the list has it; `not_found` for one that's neither in it nor
    * done, nor a project's own. */
   "threads.get": {
@@ -85,10 +94,17 @@ export interface RemoteMethods
     params: { threadId: string };
     result: { usage?: RemoteContextUsage; rateLimit?: RemoteRateLimit };
   };
-  /** The threads that belong to one, and aren't in the list themselves. */
+  /** The threads that belong to one, and aren't in the list themselves, and the
+   * background terminals that run under it. */
   "threads.related": {
     params: { threadId: string };
-    result: { subAgents: RemoteSubAgent[]; sideThreads: RemoteSideThread[] };
+    result: {
+      subAgents: RemoteSubAgent[];
+      sideThreads: RemoteSideThread[];
+      /** Its sub-agents' too, the first started first. As many as its
+       * `runningTerminals`: when that changes, so did these. */
+      terminals: RemoteTerminal[];
+    };
   };
   /** A page of the threads that are done, those that run too: from the latest,
    * or below an earlier page. What came is out of date once
@@ -132,6 +148,17 @@ export interface RemoteSubAgent {
   limitResetsAt?: number;
 }
 
+/** A command an agent keeps running in the background. */
+export interface RemoteTerminal {
+  id: string;
+  /** Who started it: the thread, or one of its sub-agents. */
+  threadId: string;
+  /** What its agent called it, or else the command. */
+  name: string;
+  /** Epoch seconds. */
+  startedAt: number;
+}
+
 export interface RemoteSideThread {
   id: string;
   title?: string;
@@ -145,12 +172,14 @@ export type RemoteMethod = keyof RemoteMethods;
 
 /** `thread:<id>`: that thread, a sub-agent's or a side thread too.
  * `compose:<id>`: what changes around its message box. `board:<project id>`:
- * that project's board. `review:<id>`: a thread's review comments. */
+ * that project's board. `review:<id>`: a thread's review comments.
+ * `drafts:…`: what's in a message box and isn't sent yet. */
 export type RemoteTopic =
   | `thread:${string}`
   | `compose:${string}`
   | `board:${string}`
-  | `review:${string}`;
+  | `review:${string}`
+  | DraftsTopic;
 
 export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
   ? ThreadTopicEvent
@@ -158,7 +187,9 @@ export type TopicEvent<T extends RemoteTopic> = T extends `thread:${string}`
     ? BoardTopicEvent
     : T extends `review:${string}`
       ? ReviewTopicEvent
-      : ComposeTopicEvent;
+      : T extends DraftsTopic
+        ? DraftsTopicEvent
+        : ComposeTopicEvent;
 
 const ERROR_CODES = [
   // The desktop doesn't have it, or this phone didn't list its feature.
@@ -219,12 +250,17 @@ const RESULTS: {
   // What's in one is read where it's shown (`readTranscript`).
   "threads.history": (result) => ({ ...result, items: [...result.items] }),
   "threads.status": asItIs,
-  "threads.related": ({ subAgents = [], sideThreads = [] }) => ({
+  "threads.related": ({
+    subAgents = [],
+    sideThreads = [],
+    terminals = [],
+  }) => ({
     subAgents: subAgents.map((agent) => ({
       ...agent,
       state: SUB_AGENT_STATES.includes(agent.state) ? agent.state : "finished",
     })),
     sideThreads,
+    terminals,
   }),
   "threads.done": (result) => ({
     ...result,
@@ -250,6 +286,8 @@ const RESULTS: {
   "compose.upload_piece": asItIs,
   "compose.upload_finish": asItIs,
   "compose.upload_discard": asItIs,
+  "compose.new_session": asItIs,
+  "compose.sees_images": asItIs,
   "new_thread.projects": ({ projects }) => ({ projects: [...projects] }),
   "new_thread.options": readComposeOptions,
   "new_thread.models": readModels,
@@ -267,6 +305,7 @@ const RESULTS: {
   "thread_actions.delete": asItIs,
   "thread_actions.open_side_thread": asItIs,
   "thread_actions.delete_sub_agent": asItIs,
+  "thread_actions.stop_terminal": asItIs,
   "usage.quota": readAgentQuotas,
   "usage.resume_at_reset": asItIs,
   "usage.resume_now": asItIs,
@@ -286,6 +325,7 @@ const RESULTS: {
   "board.create_epic": asItIs,
   "board.update_epic": asItIs,
   "board.delete_epic": asItIs,
+  "board.remove_project": asItIs,
   "review.files": readReviewFiles,
   "review.file": readReviewFile,
   "review.comments": readReviewComments,
@@ -304,6 +344,10 @@ const RESULTS: {
   "git.create_worktree": asItIs,
   "git.delete_worktree": asItIs,
   "git.delete_branch": asItIs,
+  "preferences.get": asItIs,
+  "preferences.set": asItIs,
+  "drafts.get": asItIs,
+  "drafts.set": asItIs,
 };
 
 /** A method's result as this app can use it. Throws if it can't at all. */
@@ -325,7 +369,8 @@ export function readTopicEvent<T extends RemoteTopic>(
     | ThreadTopicEvent
     | ComposeTopicEvent
     | BoardTopicEvent
-    | ReviewTopicEvent;
+    | ReviewTopicEvent
+    | DraftsTopicEvent;
   if (!event?.type) return null;
   if (topic.startsWith("compose:")) {
     return readComposeEvent(event as ComposeTopicEvent) as TopicEvent<T> | null;
@@ -335,6 +380,9 @@ export function readTopicEvent<T extends RemoteTopic>(
   }
   if (topic.startsWith("review:")) {
     return readReviewEvent(event as ReviewTopicEvent) as TopicEvent<T> | null;
+  }
+  if (topic.startsWith("drafts:")) {
+    return readDraftsEvent(event as DraftsTopicEvent) as TopicEvent<T> | null;
   }
   if (!topic.startsWith("thread:")) return null;
   return (

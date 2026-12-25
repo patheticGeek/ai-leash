@@ -44,6 +44,7 @@ import SubAgentResult from "./SubAgentResult";
 import SystemNotice from "./SystemNotice";
 import TerminalExit from "./TerminalExit";
 import { ThreadMentionById } from "./ThreadMentionChip";
+import TouchMessageFooter from "./TouchMessageFooter";
 import { ThreadCommandsContext } from "./threadCommandsContext";
 import { ThreadSurfaceContext } from "./threadSurface";
 import { toolCallFor } from "./toolCalls";
@@ -63,6 +64,8 @@ export interface ThreadEntryProps {
   onCopy: (text: string, index: number) => void;
   onRetry: () => void;
   turnDuration: number | undefined;
+  /** The same, where something else says it already. */
+  workedFor?: number;
   /** The turn's figures, when this reply's footer is where they show. */
   report: TurnReport | undefined;
   showFooter: boolean;
@@ -183,6 +186,7 @@ function ThreadEntry({
   onCopy,
   onRetry,
   turnDuration,
+  workedFor,
   report,
   showFooter,
   allowRetry,
@@ -191,6 +195,7 @@ function ThreadEntry({
   // The thread's commands: a user message that opens with one shows it
   // highlighted (`leadingCommand`).
   const commands = useContext(ThreadCommandsContext);
+  const { onOpenReply } = useContext(ThreadSurfaceContext);
   if (entry.kind === "compaction") {
     return <CompactionRow summary={entry.summary} />;
   }
@@ -232,19 +237,42 @@ function ThreadEntry({
 
   if (entry.kind === "text") {
     const isUser = entry.role === "user";
-    const footer = showFooter ? (
+    const canRetry = !isUser && !sending && isLast && allowRetry;
+    const model = isUser ? undefined : footerModel(report);
+    const figures = isUser ? [] : turnFigures(report);
+    const footer = !showFooter ? undefined : onOpenReply ? (
+      <TouchMessageFooter
+        time={entry.time}
+        model={model?.name}
+        copied={copied}
+        onCopy={() => onCopy(entry.content, index)}
+        onOpen={
+          isUser
+            ? undefined
+            : () =>
+                onOpenReply({
+                  text: entry.content,
+                  time: entry.time,
+                  model: model?.detail,
+                  workedFor,
+                  figures,
+                  canRetry,
+                })
+        }
+      />
+    ) : (
       <MessageFooter
         time={entry.time}
         copied={copied}
         onCopy={() => onCopy(entry.content, index)}
-        showRetry={!isUser && !sending && isLast && allowRetry}
+        showRetry={canRetry}
         onRetry={onRetry}
         turnDuration={isUser ? undefined : turnDuration}
-        figures={isUser ? [] : turnFigures(report)}
-        model={isUser ? undefined : footerModel(report)}
+        figures={figures}
+        model={model}
         isInset={!isUser}
       />
-    ) : undefined;
+    );
     if (isUser) {
       const chips =
         entry.mentions || entry.threads

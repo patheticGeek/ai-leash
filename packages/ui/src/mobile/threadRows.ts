@@ -76,6 +76,8 @@ export interface ThreadRow {
   title: string;
   status: ThreadStatus;
   projectName: string;
+  /** What's checked out where it works. */
+  branch: string | null;
   taskNumber: number | null;
   /** What `status` says of its work, for the nav panel's own timer. */
   activity: ThreadActivity;
@@ -107,6 +109,7 @@ function threadRow(
     title: thread.isBoard ? "Board" : threadTitle(thread),
     status: waitingFor ?? (threadWork(activity) ? "running" : thread.state),
     projectName: thread.projectName ?? "No project",
+    branch: thread.branch ?? null,
     taskNumber: thread.taskNumber,
     activity,
     lastReplyAt: thread.lastReplyAt,
@@ -142,6 +145,9 @@ export interface ProjectRow {
 }
 
 export interface ThreadLists {
+  /** Those that stand still until the user answers, a project's own thread and
+   * what the filter leaves out too. They're in the other lists as well. */
+  waiting: ThreadRow[];
   /** The Threads section: every one in the flat layout, else those with no
    * project. */
   threads: ThreadRow[];
@@ -160,6 +166,34 @@ export const findThreads = (threads: readonly ThreadRow[], query: string) =>
     projectName,
     ...(taskNumber === null ? [] : [taskLabel(taskNumber)]),
   ]);
+
+/** As the desktop's command palette names it. */
+export const boardName = (projectName: string) => `${projectName} Board`;
+
+/** The projects whose board `query` finds, as `findThreads`. */
+export const findBoards = <P extends { name: string }>(
+  projects: readonly P[],
+  query: string,
+) => fuzzyFilter(query, projects, ({ name }) => [boardName(name), "Projects"]);
+
+/** The projects in use, the one something happened in last first: with an open
+ * thread, one of its own, or tasks on its board (`withTasks`). */
+export function projectsInUse(
+  projects: readonly RemoteProject[],
+  threads: readonly RemoteThread[],
+  withTasks: readonly string[],
+): RemoteProject[] {
+  const last = new Map<string, number>();
+  const inUse = new Set(withTasks);
+  for (const { projectId, updatedAt, isBoard, isDone } of threads) {
+    if (projectId === null) continue;
+    last.set(projectId, Math.max(last.get(projectId) ?? 0, updatedAt));
+    if (isBoard || !isDone) inUse.add(projectId);
+  }
+  return projects
+    .filter(({ id }) => inUse.has(id))
+    .sort((a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0));
+}
 
 /** The nav panel's lists, by its own rules. */
 export function threadLists(
@@ -203,6 +237,9 @@ export function threadLists(
     threads: (lists.openByProject.get(path) ?? []).map((t) => t.row),
   });
   return {
+    waiting: listed
+      .map((t) => threadRow(t, asked.get(t.id) ?? t.waitingFor))
+      .filter((row) => isWaiting(row.status)),
     threads: (layout === "flat" ? lists.flatThreads : lists.looseThreads).map(
       (t) => t.row,
     ),

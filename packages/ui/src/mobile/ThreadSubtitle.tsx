@@ -1,0 +1,61 @@
+import type { RemotePrompt } from "@ai-leash/core/remote";
+import { type RunningCounts, runningNames } from "@ai-leash/core/workspace";
+import { useElapsed } from "../board/useElapsed";
+import { useHostClock } from "../thread/useHostClock";
+import {
+  type OpenThread,
+  openThreadPlace,
+  runningSince,
+  subAgentModel,
+  subAgentState,
+} from "./openThread";
+import { isWaiting, THREAD_STATUS, threadRowOf } from "./threadRows";
+
+// The line under an open thread's name: what it waits for, how long it's been
+// at it, or else where it is and how it ended. A sub-agent's has its model.
+export function ThreadSubtitle({
+  open,
+  running,
+  prompts,
+}: {
+  open: OpenThread | null;
+  // How many run under it.
+  running: RunningCounts;
+  // Those it waits on the user for.
+  prompts: readonly RemotePrompt[];
+}) {
+  const now = useHostClock(60_000);
+  if (!open) return null;
+  const status =
+    open.kind === "thread"
+      ? threadRowOf(open.thread, prompts).status
+      : prompts[0]?.kind;
+  if (status && isWaiting(status)) return THREAD_STATUS[status].label;
+
+  const since = runningSince(open);
+  // What it runs on comes first: that's what isn't said anywhere else here.
+  if (open.kind === "sub-agent") {
+    const model = subAgentModel(open.subAgent);
+    if (since !== null) return <Running since={since} before={model} />;
+    const { label } = subAgentState(open.subAgent, now);
+    return [model ?? "Sub-agent", label].join(" · ");
+  }
+  const names = runningNames(running);
+  if (since !== null) return <Running since={since} after={names} />;
+  const state =
+    status && status !== "idle" ? THREAD_STATUS[status].label : undefined;
+  return [...openThreadPlace(open), state, names].filter(Boolean).join(" · ");
+}
+
+function Running({
+  since,
+  before,
+  after,
+}: {
+  since: number;
+  before?: string;
+  after?: string;
+}) {
+  const elapsed = useElapsed(since);
+  return [before, `Running for ${elapsed}`, after].filter(Boolean).join(" · ");
+}

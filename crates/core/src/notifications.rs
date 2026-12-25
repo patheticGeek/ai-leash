@@ -19,7 +19,7 @@
 
 use crate::app_context::AppContext;
 use crate::db;
-use crate::preferences::Preferences;
+use crate::preferences::DevicePreferences;
 use crate::state::AppState;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,7 +36,7 @@ pub enum Trigger {
 }
 
 impl Trigger {
-    fn enabled(self, prefs: &Preferences) -> bool {
+    fn enabled(self, prefs: &DevicePreferences) -> bool {
         prefs.notifications_enabled
             && match self {
                 Trigger::Complete => prefs.notify_on_complete,
@@ -220,7 +220,7 @@ pub fn on_ask(ctx: &AppContext, thread_id: &str) {
 /// a toast says so.
 pub fn on_pair_request(ctx: &AppContext, name: &str) {
     let state = &ctx.state;
-    let prefs = state.preferences.lock().unwrap().clone();
+    let prefs = state.device_preferences.lock().unwrap().clone();
     if !prefs.notifications_enabled || state.notifications.focused.load(Ordering::Relaxed) {
         return;
     }
@@ -247,7 +247,7 @@ fn top_level(state: &AppState, thread_id: &str) -> String {
 
 fn notify(ctx: &AppContext, thread_id: &str, trigger: Trigger, body: String) {
     let state = &ctx.state;
-    let prefs = state.preferences.lock().unwrap().clone();
+    let prefs = state.device_preferences.lock().unwrap().clone();
     if !trigger.enabled(&prefs) {
         return;
     }
@@ -321,7 +321,10 @@ mod tests {
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].opens, Target::Thread("t1".into()));
         assert_eq!(shown[0].body, "Needs permission: Run shell command");
-        assert_eq!(shown[0].attention, Preferences::default().notify_attention);
+        assert_eq!(
+            shown[0].attention,
+            DevicePreferences::default().notify_attention
+        );
 
         let visible = &t.ctx.state.notifications.visible;
         visible.lock().unwrap().insert("t2".into());
@@ -393,7 +396,7 @@ mod tests {
 
     #[test]
     fn toggles_gate_each_trigger_and_the_master_switch_all() {
-        let mut prefs = Preferences::default();
+        let mut prefs = DevicePreferences::default();
         assert!(Trigger::Complete.enabled(&prefs));
         assert!(Trigger::Ask.enabled(&prefs));
         assert!(Trigger::Permission.enabled(&prefs));

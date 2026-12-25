@@ -14,21 +14,27 @@ import olderMessages from "../../../../crates/protocol/fixtures/older/host.json"
 import { messagesToEntries } from "../transcript/index.ts";
 import {
   applyHostMessage,
+  draftPlace,
+  draftsTopic,
   EMPTY_REMOTE_STATE,
   featureOf,
   type HostMessage,
   joinHunks,
+  olderApp,
   parseHostAddress,
   promptThreadId,
   type RemoteMethod,
   type RemoteMethods,
+  type RemotePreferences,
   type RemotePrompt,
   type RemoteThread,
   readBranch,
   readComment,
   readDiffFile,
+  readDraft,
   readFolderEntry,
   readGitStatus,
+  readPreferences,
   readQueue,
   readQuota,
   readResult,
@@ -40,6 +46,7 @@ import {
   readWorktree,
   type TranscriptItem,
   waitingCount,
+  writePreferences,
   writeTaskAgent,
 } from "./index.ts";
 
@@ -237,6 +244,7 @@ describe("what the phone asks for and follows", () => {
       composed: [],
       boards: [],
       reviews: [],
+      drafts: [],
     } as {
       results: unknown[];
       errors: unknown[];
@@ -244,6 +252,7 @@ describe("what the phone asks for and follows", () => {
       composed: unknown[];
       boards: unknown[];
       reviews: unknown[];
+      drafts: unknown[];
     };
     for (const m of messages as HostMessage[]) {
       if (m.type === "response" && m.error) read.errors.push(m.error);
@@ -254,6 +263,7 @@ describe("what the phone asks for and follows", () => {
         if (m.topic.startsWith("compose:")) read.composed.push(event);
         else if (m.topic.startsWith("board:")) read.boards.push(event);
         else if (m.topic.startsWith("review:")) read.reviews.push(event);
+        else if (m.topic.startsWith("drafts:")) read.drafts.push(event);
         else read.events.push(event);
       }
     }
@@ -268,7 +278,11 @@ describe("what the phone asks for and follows", () => {
       { before: 1 },
       { items: [] },
       { usage: { promptTokens: 42_000 }, rateLimit: { resumes: true } },
-      { subAgents: [{ state: "running" }, {}, {}], sideThreads: [{}, {}] },
+      {
+        subAgents: [{ state: "running" }, {}, {}],
+        sideThreads: [{}, {}],
+        terminals: [{ threadId: "s1", name: "Dev server" }, { threadId: "t1" }],
+      },
       { threads: [{ id: "t4", isDone: true }], before: { id: "t4" } },
       { threads: [] },
     ]);
@@ -280,15 +294,32 @@ describe("what the phone asks for and follows", () => {
     // says to read it again.
     const unread = events.filter((e) => !readThreadEvent(e as never));
     expect(unread).toEqual([events[0], { type: "history_changed" }]);
+    // What the desktop's banners say, as the desktop's own events.
+    expect(
+      events.flatMap((e) => {
+        const read = readThreadEvent(e as never);
+        return read?.type.startsWith("acp_") ? [read] : [];
+      }),
+    ).toEqual([
+      {
+        type: "acp_session_restore_failed",
+        payload: "The session wasn't found",
+      },
+      { type: "acp_history_truncated", payload: true },
+    ]);
   });
 
   it("makes do with what it doesn't know of a newer one's", () => {
     const { results, errors, events, ...topics } = read(newerMessages);
-    const { composed, boards, reviews } = topics;
+    const { composed, boards, reviews, drafts } = topics;
     expect(results.slice(0, 3)).toMatchObject([
       { thread: { id: "t1", state: "idle" } },
       { before: 1 },
-      { subAgents: [{ id: "s1", state: "finished" }], sideThreads: [] },
+      {
+        subAgents: [{ id: "s1", state: "finished" }],
+        sideThreads: [],
+        terminals: [{ id: "ab12" }],
+      },
     ]);
     expect(errors.map((e) => readRpcError(e as never))).toEqual([
       { code: "failed", message: "Put the kettle on" },
@@ -298,19 +329,23 @@ describe("what the phone asks for and follows", () => {
     expect(composed).toEqual([null]);
     // Its card is still there to be seen.
     const card = { number: 18, status: "backlog", priority: "medium" };
-    const board = results.at(-3) as RemoteMethods["board.get"]["result"];
+    const board = results.at(-4) as RemoteMethods["board.get"]["result"];
     expect(board).toMatchObject({ tasks: [card], epics: [{ id: "e1" }] });
     expect(board.tasks[0]).not.toHaveProperty("size");
     expect(boards).toEqual([null]);
     // It changed, whatever that is.
-    const diff = results.at(-2) as RemoteMethods["review.files"]["result"];
+    const diff = results.at(-3) as RemoteMethods["review.files"]["result"];
     expect(diff.files).toMatchObject([{ path: "a.ts", change: "modified" }]);
     expect(diff.files[0]).not.toHaveProperty("staging");
     expect(reviews).toEqual([null]);
-    const changes = results.at(-1) as RemoteMethods["files.changes"]["result"];
+    const changes = results.at(-2) as RemoteMethods["files.changes"]["result"];
     expect(readGitStatus(changes.files).files).toMatchObject([
       { change: "modified" },
     ]);
+    expect(drafts).toEqual([null]);
+    // It asks at least as often as that.
+    const now = results.at(-1) as RemoteMethods["preferences.get"]["result"];
+    expect(readPreferences(now).sideThreadDefaultPermission).toBe("ask-first");
   });
 
   it("reads a checkout's branches and worktrees", () => {
@@ -399,13 +434,14 @@ describe("what the phone asks for and follows", () => {
         ? [[m.id, readResult(METHODS[m.id], m.result)] as const]
         : [],
     );
-    const { c8, c13, c14, c15, c16, c17, c18, c21, ...rest } =
+    const { c8, c13, c14, c15, c16, c17, c18, c21, c24, ...rest } =
       Object.fromEntries(answers) as Record<string, never>;
     // The rest only says that it's done, or gives an upload its id.
     expect(Object.values(rest).filter((r) => Object.keys(r).length)).toEqual([
       { uploadId: "u1" },
     ]);
-    expect(answers).toHaveLength(22);
+    expect(answers).toHaveLength(24);
+    expect(c24).toEqual({ seesImages: false });
 
     const { messages } = c8 as RemoteMethods["compose.queue"]["result"];
     expect(readQueue(messages)).toMatchObject([
@@ -490,6 +526,7 @@ describe("what the phone asks for and follows", () => {
       {},
       { sideThread: { id: expect.any(String), updatedAt: 1000 } },
       {},
+      {},
     ]);
     // What a computer leaves out.
     const asked = { needsConfirmation: { taskId: "k1", taskNumber: 1 } };
@@ -538,7 +575,7 @@ describe("what the phone asks for and follows", () => {
       { needsConfirmation: asked },
       {},
     ]);
-    expect(answers).toHaveLength(23);
+    expect(answers).toHaveLength(24);
     expect(read(hostMessages).boards).toEqual([{ type: "changed" }]);
     // What a computer leaves out.
     expect(
@@ -595,6 +632,77 @@ describe("what the phone asks for and follows", () => {
     expect(readResult("review.comments", {})).toEqual({ comments: [] });
   });
 
+  it("has the computer's preferences both ways", () => {
+    const answer = (id: string) => {
+      const m = hostMessages.find((m) => m.type === "response" && m.id === id);
+      return readPreferences(readResult("preferences.set", m?.result));
+    };
+    expect(answer("p2")).toEqual({
+      sideThreadDefaultBackend: "",
+      sideThreadDefaultModel: "",
+      sideThreadDefaultEffort: "",
+      sideThreadDefaultAgentMode: "",
+      sideThreadDefaultPermission: "ask-first",
+      projectThreadDefaultBackend: "acp-preset-claude-code",
+      projectThreadDefaultModel: "",
+      projectThreadDefaultEffort: "",
+      projectThreadDefaultAgentMode: "",
+      projectThreadDefaultPermission: "ask-first",
+      taskThreadDefaultBackend: "acp-preset-claude-code",
+      taskThreadDefaultModel: "opus",
+      taskThreadDefaultEffort: "high",
+      taskThreadDefaultAgentMode: "plan",
+      taskThreadDefaultPermission: "auto-review",
+      autoResumeOnLimit: false,
+      ideCommand: "zed",
+      watcherExclude: ["**/dist"],
+      onboardingDone: true,
+    });
+    expect(
+      writePreferences({
+        taskThreadDefaultModel: "",
+        taskThreadDefaultPermission: "full-access",
+        autoResumeOnLimit: false,
+      }),
+    ).toEqual({
+      taskThreads: { model: "", permission: "full_access" },
+      autoResumeOnLimit: false,
+    });
+    const whole = answer("p2");
+    const { result } = hostMessages.find((m) => m.id === "p2") as {
+      result: RemotePreferences;
+    };
+    // What phones are told is only to show.
+    const { sends, ...own } = result;
+    expect(sends?.finished).toBe(true);
+    expect(writePreferences(whole)).toEqual(own);
+  });
+
+  it("reads a draft, and names whose it is", () => {
+    const m = hostMessages.find((m) => m.id === "dr1");
+    const { draft } = readResult("drafts.get", m?.result);
+    expect(draft && readDraft(draft)).toMatchObject({
+      text: "Also check the ",
+      attachments: [{ id: "a1", kind: "image" }],
+      updatedAt: 1790000000000,
+    });
+    expect(readDraft({ text: "", updatedAt: 1 }).attachments).toEqual([]);
+    expect(read(hostMessages).drafts).toEqual([
+      { type: "changed", updatedAt: 1790000000000 },
+    ]);
+    const places = [
+      { threadId: "t1" },
+      { projectId: "p1" },
+      { projectId: null },
+    ].map((of) => [draftPlace(of as never), draftsTopic(of as never)]);
+    expect(places).toEqual([
+      [{ threadId: "t1" }, "drafts:thread:t1"],
+      [{ projectId: "p1" }, "drafts:project:p1"],
+      [{}, "drafts:no_project"],
+    ]);
+    expect(featureOf("drafts:thread:t1")).toBe("drafts");
+  });
+
   it("has who works on a task both ways", () => {
     const agent = {
       agent: "claude",
@@ -626,9 +734,10 @@ describe("what the phone asks for and follows", () => {
               {
                 meterId: "five_hour",
                 status: "exceeded",
+                primary: true,
                 resetsAt: expect.stringMatching(/^\d{4}-.*Z$/),
               },
-              { meterId: "seven_day", usedPercent: 41.5 },
+              { meterId: "seven_day", usedPercent: 41.5, primary: false },
             ],
           },
           { poolId: "extra", meters: [{ used: 12.4, limit: 50, unit: "USD" }] },
@@ -725,4 +834,18 @@ describe("parseHostAddress", () => {
       expect(parseHostAddress(text).ok).toBe(false);
     },
   );
+});
+
+describe("olderApp", () => {
+  it("is the one whose newest version is lower", () => {
+    expect(olderApp({ phone: 1, computer: 2 })).toBe("phone");
+    expect(olderApp({ phone: 3, computer: 2 })).toBe("computer");
+  });
+
+  it("is neither with the same one, or before the computer has said", () => {
+    expect(olderApp({ phone: 2, computer: 2 })).toBeNull();
+    expect(olderApp(null)).toBeNull();
+    // From a plugin that doesn't say.
+    expect(olderApp(undefined)).toBeNull();
+  });
 });

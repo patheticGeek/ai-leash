@@ -7,9 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import * as stylex from "@stylexjs/stylex";
 import { Pencil, Trash2 } from "lucide-react";
-import { type KeyboardEvent, useContext, useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import Markdown from "../primitives/Markdown";
-import { TouchPromptsContext } from "../thread/promptContext";
 
 const styles = stylex.create({
   actions: { flexShrink: 0 },
@@ -30,7 +29,6 @@ function CommentForm({
   onSave: (body: string) => void | Promise<void>;
   onCancel: () => void;
 }) {
-  const size = useContext(TouchPromptsContext) ? "lg" : "sm";
   // What it starts with, until it's typed in.
   const [edited, setBody] = useState<string | null>(null);
   const body = edited ?? initial;
@@ -70,7 +68,7 @@ function CommentForm({
         onChange={setBody}
         placeholder="Leave a comment for the agent"
         rows={3}
-        size={size}
+        size="sm"
         hasAutoFocus
         isDisabled={isSaving}
         status={
@@ -80,10 +78,10 @@ function CommentForm({
         }
       />
       <HStack gap={2} hAlign="end">
-        <Button variant="ghost" size={size} label="Cancel" onClick={onCancel} />
+        <Button variant="ghost" size="sm" label="Cancel" onClick={onCancel} />
         <Button
           variant="primary"
-          size={size}
+          size="sm"
           label={saveLabel}
           isDisabled={!canSave}
           isLoading={isSaving}
@@ -129,7 +127,6 @@ export function CommentThread({
   onCancel?: () => void;
   onDelete?: () => void;
 }) {
-  const size = useContext(TouchPromptsContext) ? "lg" : "sm";
   const [isEditing, setIsEditing] = useState(body === undefined);
   const where = `${isRemoved ? "removed " : ""}${lineLabel(startLine, endLine)}`;
   const heading = isOutdated
@@ -151,7 +148,7 @@ export function CommentThread({
             <HStack gap={0.5} xstyle={styles.actions}>
               <IconButton
                 variant="ghost"
-                size={size}
+                size="sm"
                 label="Edit comment"
                 tooltip="Edit"
                 icon={<Pencil size={14} />}
@@ -159,7 +156,7 @@ export function CommentThread({
               />
               <IconButton
                 variant="ghost"
-                size={size}
+                size="sm"
                 label="Delete comment"
                 tooltip="Delete"
                 icon={<Trash2 size={14} />}

@@ -72,6 +72,7 @@ export function createDemoUsage(
                   {
                     id: "five_hour",
                     window: "PT5H",
+                    primary: true,
                     ...(limited
                       ? {
                           usedPercent: 100,
@@ -83,8 +84,31 @@ export function createDemoUsage(
                   {
                     id: "week",
                     window: "P7D",
+                    primary: true,
                     usedPercent: 38,
                     resetsAt: now + 4 * 86_400,
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            agent: { id: "copilot", name: "GitHub Copilot" },
+            asOf: now - 1800,
+            pools: [
+              {
+                id: "premium",
+                label: "Premium requests",
+                meters: [
+                  {
+                    id: "premium",
+                    window: "P1M",
+                    primary: true,
+                    used: 1290,
+                    limit: 1500,
+                    unit: "requests",
+                    status: "warning",
+                    resetsAt: now + 9 * 86_400,
                   },
                 ],
               },

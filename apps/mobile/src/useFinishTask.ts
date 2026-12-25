@@ -3,18 +3,15 @@ import type { Task } from "@ai-leash/core/types";
 import { useState } from "react";
 import { messageOf } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
-import { goBackFrom, isStillAt, whereIsIt } from "./useScreen";
+import { goBackFrom, isStillAt, sheetDepth, whereIsIt } from "./useScreen";
 
 /** Moving a task to Done, which takes its worktree: when that would lose work,
  * the user is asked first. */
 export function useFinishTask(
   { api }: ThreadHost,
   {
-    hasSheet,
     onAsk,
   }: {
-    /** One is open, which closes once it's done. */
-    hasSheet: boolean;
     /** Opens the sheet that shows `finish`. */
     onAsk: (task: Task) => void;
   },
@@ -38,7 +35,8 @@ export function useFinishTask(
       if (changes) {
         setAsked({ task, changes });
         ask();
-      } else if (hasSheet) goBackFrom(place);
+        // The sheet it was asked from has nothing left to say.
+      } else goBackFrom(place, sheetDepth());
     } catch (e) {
       setError(messageOf(e));
       ask();

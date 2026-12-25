@@ -1,6 +1,7 @@
 import { isHtmlFile, isSvgFile } from "@ai-leash/core/workspace";
 import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
+import { drafts } from "../data/drafts";
 import { getThreads } from "../data/threads";
 import { closeBrowserPage } from "../lib/browserPages";
 import { host } from "../lib/hostApi";
@@ -13,7 +14,6 @@ import {
 } from "../lib/resizableStorage";
 import { api } from "../lib/tauriApi";
 import { disposeTerminalSession } from "../lib/terminalSessions";
-import { threadDraftKey } from "../lib/threadDraft";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 
@@ -1027,11 +1027,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       get().clearSubAgentJobsForOwner(side);
       get().forgetThreadBackend(side);
       get().forgetPermissionMode(side);
-      try {
-        localStorage.removeItem(threadDraftKey(side));
-      } catch {
-        // Best-effort, as in `deleteThread`.
-      }
+      drafts.forget({ threadId: side });
     }
   },
 

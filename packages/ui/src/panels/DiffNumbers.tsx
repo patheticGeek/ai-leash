@@ -44,7 +44,13 @@ const styles = stylex.create({
   },
   context: {},
   note: {},
-  picked: { backgroundColor: colorVars["--color-accent-muted"] },
+  // Its margins are how far it stays from what covers the screen's edges: the
+  // file's name, and the sheet a comment on it is written in.
+  picked: {
+    backgroundColor: colorVars["--color-accent-muted"],
+    scrollMarginBlockStart: "5rem",
+    scrollMarginBlockEnd: "22rem",
+  },
 });
 
 // The line numbers beside a block of a diff's rows, on the phone: a removed

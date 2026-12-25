@@ -12,6 +12,8 @@ import {
   permission,
   phone,
   picks,
+  rowOf,
+  useSheets,
 } from "./storyFixtures";
 
 const READ_ONLY =
@@ -54,7 +56,7 @@ const meta = {
     files: { onOpen: fn() },
     starting: {
       picks,
-      opensThread: true,
+      opensThread: false,
       onOpensThreadChange: fn(),
       isStarting: false,
       error: null,
@@ -85,7 +87,7 @@ function Held(args: Parameters<typeof BoardScreen>[0]) {
   const [status, setStatus] = useState(args.status);
   const [view, setView] = useState(args.view);
   const [board, setBoard] = useState(args.board);
-  const [sheet, setSheet] = useState(args.sheet);
+  const [sheet, setSheet] = useSheets(args.sheet, args.onSheetChange);
   const [sheetTask, setSheetTask] = useState<Task | null>(args.sheetTask);
   return (
     <BoardScreen
@@ -108,10 +110,7 @@ function Held(args: Parameters<typeof BoardScreen>[0]) {
         setBoard({ ...board, tasks });
       }}
       sheet={sheet}
-      onSheetChange={(next) => {
-        setSheet(next);
-        args.onSheetChange(next);
-      }}
+      onSheetChange={setSheet}
       sheetTask={sheetTask}
       onOpenMenu={(task) => {
         setSheetTask(task);
@@ -132,20 +131,6 @@ const cardsIn = (canvas: Canvas, column: string) =>
     .map((card) => card.dataset.rowLabel);
 const sheetOf = async (name: string) =>
   within(await screen.findByRole("dialog", { name }));
-const pickOption = async (
-  canvas: Canvas,
-  userEvent: {
-    click: (e: Element) => Promise<void>;
-    keyboard: (keys: string) => Promise<void>;
-  },
-  name: string,
-) => {
-  const button = canvas.getByRole("button", { name: "Board options" });
-  await userEvent.click(button);
-  await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "true"));
-  screen.getByRole("menuitem", { name }).focus();
-  await userEvent.keyboard("{Enter}");
-};
 
 // One column at a time, under the names of all of them.
 export const InProgress: Story = {
@@ -154,7 +139,20 @@ export const InProgress: Story = {
       "Move the board views",
       "One tab stop per list",
     ]);
-    await expect(canvas.getByText("3m 12s")).toBeVisible();
+    // As the desktop's card: its size and priority on top, and at the bottom its
+    // epic, how long it's been at it, and its thread.
+    const [card] = within(
+      canvas.getByRole("listbox", { name: "In progress" }),
+    ).getAllByRole("option");
+    const inCard = within(card);
+    await expect(inCard.getByText(/^Task 5/)).toBeVisible();
+    await expect(inCard.getByText("3m 12s")).toBeVisible();
+    await expect(inCard.getByLabelText("Its thread is working")).toBeVisible();
+    await userEvent.click(
+      inCard.getByRole("button", { name: "Open its thread", hidden: true }),
+    );
+    await expect(args.onOpenThread).toHaveBeenCalledWith(WORKING_THREAD);
+    await expect(args.onOpenTask).not.toHaveBeenCalled();
     await expect(
       canvas.getByRole("button", { name: /^In progress/ }),
     ).toBeVisible();
@@ -166,7 +164,7 @@ export const InProgress: Story = {
     await expect(args.onStatusChange).toHaveBeenCalledWith("todo");
     await expect(cardsIn(canvas, "Todo")).toEqual(["Extract the composer"]);
     await userEvent.click(
-      canvas.getByRole("button", { name: "New task in Todo" }),
+      canvas.getByRole("button", { name: "Add a task to Todo" }),
     );
     await expect(args.onNewTask).toHaveBeenCalledWith({
       status: "todo",
@@ -190,8 +188,7 @@ export const WithAKeyboard: Story = {
       expect.objectContaining({ number: 6 }),
     );
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
-    const menu = await sheetOf("Task actions");
-    await expect(menu.getByText("Task 6")).toBeVisible();
+    await sheetOf("Task 6: One tab stop per list");
   },
 };
 
@@ -227,7 +224,8 @@ export const Reordering: Story = {
   },
 };
 
-// Its menu has the ways out of its column, which holding it hasn't.
+// Its menu has the ways out of its column, which holding it hasn't, on a page of
+// their own.
 export const CardMenu: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const [more] = canvas.getAllByRole("button", {
@@ -235,23 +233,25 @@ export const CardMenu: Story = {
       hidden: true,
     });
     await userEvent.click(more);
-    const menu = await sheetOf("Task actions");
-    const rows = (name: string) =>
-      within(menu.getByRole("listbox", { name }))
-        .getAllByRole("option")
-        .map((row) => row.dataset.rowLabel);
-    await expect(rows("Task actions")).toEqual([
+    const menu = await sheetOf("Task 5: Move the board views");
+    const rows = () =>
+      menu.getAllByRole("option").map((row) => row.dataset.rowLabel);
+    await expect(rows()).toEqual([
       "Open",
       "Open its thread",
       "Mention in thread",
+      "Move to",
     ]);
-    await expect(rows("Move to")).toEqual([
-      "Backlog",
-      "Todo",
-      "Review",
-      "Done",
-    ]);
-    await userEvent.click(menu.getByText("Review"));
+    await userEvent.click(menu.getByRole("option", { name: /^Move to/ }));
+    const move = await sheetOf("Move to");
+    await expect(
+      move.getByRole("option", { name: "In progress" }),
+    ).toHaveAttribute("aria-selected", "true");
+    // Back is the menu again.
+    await userEvent.click(move.getByRole("button", { name: "Back" }));
+    await sheetOf("Task 5: Move the board views");
+    await userEvent.click(menu.getByRole("option", { name: /^Move to/ }));
+    await userEvent.click(move.getByText("Review"));
     await expect(args.onMove).toHaveBeenCalledWith(
       expect.objectContaining({ number: 5 }),
       "review",
@@ -266,14 +266,22 @@ export const Starting: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Start", hidden: true }),
     );
-    const sheet = await sheetOf("Start task");
-    await expect(sheet.getByText("Start Task 4")).toBeVisible();
+    const sheet = await sheetOf("Start Task 4");
+    await expect(sheet.getByText(/on a new task\/4-… branch\.$/)).toBeVisible();
     await expect(
-      sheet.getByText("Creates a worktree on a new task/4-… branch"),
+      sheet.getByText(/^Default choices use saved task values/),
     ).toBeVisible();
-    await userEvent.click(sheet.getByRole("radio", { name: "Low" }));
+    await expect(
+      sheet.getByRole("switch", { name: "Open its thread after starting" }),
+    ).not.toBeChecked();
+    // Each on a page of its own, which picking goes back from.
+    await userEvent.click(rowOf(sheet, "Effort: High"));
+    const effort = await sheetOf("Effort");
+    await userEvent.click(effort.getByRole("option", { name: "Low" }));
     await expect(picks.onPick).toHaveBeenCalledWith({ effort: "low" });
-    await userEvent.click(sheet.getByText("Opus"));
+    await userEvent.click(
+      (await sheetOf("Start Task 4")).getByRole("option", { name: /^Model/ }),
+    );
     await expect(args.onSheetChange).toHaveBeenCalledWith("models");
   },
 };
@@ -289,7 +297,7 @@ export const CouldNotStart: Story = {
     },
   },
   play: async ({ args, userEvent }) => {
-    const sheet = await sheetOf("Start task");
+    const sheet = await sheetOf("Start Task 4");
     await expect(sheet.getByText("Couldn't start the task")).toBeVisible();
     await userEvent.click(sheet.getByRole("button", { name: "Start" }));
     await expect(args.starting.onStart).toHaveBeenCalled();
@@ -300,7 +308,17 @@ export const CouldNotStart: Story = {
 export const Epics: Story = {
   args: { status: "backlog" },
   play: async ({ args, canvas, userEvent }) => {
-    await pickOption(canvas, userEvent, "Group by epic");
+    await userEvent.click(rowOf(canvas, "Epic: All epics"));
+    const filter = await sheetOf("Show tasks");
+    await expect(
+      within(filter.getByRole("listbox", { name: "Epic" }))
+        .getAllByRole("option")
+        .slice(0, 3)
+        .map((row) => row.dataset.rowLabel),
+    ).toEqual(["All epics", "No epic", "Shared UI package"]);
+    await userEvent.click(
+      filter.getByRole("switch", { name: "Group by epic" }),
+    );
     await expect(args.onViewChange).toHaveBeenCalledWith({ groupByEpic: true });
     await waitFor(() =>
       expect(cardsIn(canvas, "Backlog, Shared UI package")).toEqual([
@@ -311,23 +329,74 @@ export const Epics: Story = {
       "Write the release notes",
     ]);
 
-    await pickOption(canvas, userEvent, "Epics");
+    await userEvent.click(filter.getByRole("option", { name: "Epics" }));
     const sheet = await sheetOf("Epics");
+    await expect(
+      sheet.getByText("Group related tasks. Deleting an epic keeps its tasks."),
+    ).toBeVisible();
     await userEvent.type(
       sheet.getByRole("textbox", { name: "New epic" }),
       "Sign-in{Enter}",
     );
     await expect(args.epics.onCreate).toHaveBeenCalledWith("Sign-in");
     await userEvent.click(sheet.getByText("Shared UI package"));
-    await userEvent.click(sheet.getByText("Teal"));
+    await userEvent.click(
+      (await sheetOf("Shared UI package")).getByText("Colour"),
+    );
+    await userEvent.click((await sheetOf("Colour")).getByText("Teal"));
     await expect(args.epics.onUpdate).toHaveBeenCalledWith("e1", {
       color: "#14b8a6",
     });
     // Asked about first: a finger slips.
-    await userEvent.click(sheet.getByText("Delete epic"));
+    await userEvent.click(
+      (await sheetOf("Shared UI package")).getByText("Delete epic"),
+    );
     await expect(args.epics.onDelete).not.toHaveBeenCalled();
-    await userEvent.click(sheet.getByRole("button", { name: "Delete epic" }));
+    await userEvent.click(
+      (await sheetOf("Delete “Shared UI package”?")).getByRole("button", {
+        name: "Delete epic",
+      }),
+    );
     await expect(args.epics.onDelete).toHaveBeenCalledWith("e1");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+// Picking one closes the sheet, and the row that opened it says which it is.
+export const OneEpic: Story = {
+  args: { status: "backlog" },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(rowOf(canvas, "Epic: All epics"));
+    const filter = await sheetOf("Show tasks");
+    await userEvent.click(
+      filter.getByRole("option", { name: "Shared UI package" }),
+    );
+    await expect(args.onViewChange).toHaveBeenCalledWith({ epicFilter: "e1" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(rowOf(canvas, "Epic: Shared UI package")).toBeVisible();
+    await expect(cardsIn(canvas, "Backlog")).toEqual(["Add a dark app icon"]);
+  },
+};
+
+// Its button says what its thread waits for, and goes there.
+export const WaitingCard: Story = {
+  args: {
+    prompts: [
+      {
+        kind: "permission",
+        request: {
+          ...permission.request,
+          ownerThreadId: WORKING_THREAD,
+        } as never,
+      },
+    ],
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Needs permission", hidden: true }),
+    );
+    await expect(args.onOpenThread).toHaveBeenCalledWith(WORKING_THREAD);
+    await expect(args.onOpenTask).not.toHaveBeenCalled();
   },
 };
 
@@ -335,7 +404,7 @@ export const Epics: Story = {
 export const Done: Story = {
   args: { status: "done" },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.queryByRole("button", { name: /^New task in/ })).toBe(
+    await expect(canvas.queryByRole("button", { name: /^Add a task/ })).toBe(
       null,
     );
     await userEvent.click(
@@ -344,6 +413,16 @@ export const Done: Story = {
     await expect(args.onViewChange).toHaveBeenCalledWith({
       includeOlderDone: true,
     });
+  },
+};
+
+export const CouldNotMove: Story = {
+  args: { problem: { title: "Couldn't move the task", message: "No room" } },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Couldn't move the task")).toBeVisible();
+    await expect(canvas.getByText("No room")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /dismiss/i }));
+    await expect(args.onDismissProblem).toHaveBeenCalled();
   },
 };
 
@@ -362,9 +441,18 @@ export const ReadOnly: Story = {
     onMentionThread: undefined,
   },
   play: async ({ canvas, userEvent }) => {
-    const why = canvas.getAllByText(READ_ONLY);
-    await expect(why[why.length - 1]).toBeVisible();
-    for (const name of [/^New task/, "Start"]) {
+    // One line, and all of it in a sheet.
+    await userEvent.click(
+      canvas.getByRole("button", { name: /^This phone can only read/ }),
+    );
+    await expect(
+      (await sheetOf("This phone can only read")).getByText(
+        /^Give it Read & write/,
+      ),
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    for (const name of ["New task", /^Add a task/, "Start"]) {
       await expect(
         canvas.queryByRole("button", { name, hidden: true }),
       ).toBeNull();
@@ -372,7 +460,7 @@ export const ReadOnly: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Task actions", hidden: true }),
     );
-    const menu = await sheetOf("Task actions");
+    const menu = await sheetOf("Task 4: Extract the composer");
     await expect(menu.getAllByRole("option")).toHaveLength(1);
     await expect(menu.getByText(READ_ONLY)).toBeVisible();
   },
@@ -396,13 +484,15 @@ export const ProjectThread: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Tools" }));
     const sheet = await sheetOf("Tools");
     await expect(sheet.getByText("Needs permission")).toBeVisible();
-    await userEvent.click(sheet.getByRole("option", { name: /^Project/ }));
+    await userEvent.click(rowOf(sheet, "Project thread"));
     await expect(args.onOpenProjectThread).toHaveBeenCalled();
     await userEvent.click(sheet.getByRole("option", { name: /^Diff/ }));
     await expect(args.diff.onOpen).toHaveBeenCalled();
     await userEvent.click(sheet.getByRole("option", { name: /^Files/ }));
     const git = sheet.getByRole("option", { name: /^Branches and worktrees/ });
-    await expect(within(git).getByText("Main checkout · main")).toBeVisible();
+    await expect(
+      within(git).getByText(/Main checkout · main|^main$/),
+    ).toBeVisible();
     await userEvent.click(git);
     await expect(args.git.onOpen).toHaveBeenCalled();
     await expect(args.files.onOpen).toHaveBeenCalled();

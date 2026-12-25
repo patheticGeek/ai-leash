@@ -25,6 +25,7 @@ import type {
   UseBoardGridFocusReturn,
 } from "../primitives/useBoardGridFocus";
 import { TouchTaskCard, type TouchTaskCardProps } from "./TouchTaskCard";
+import type { ThreadStatus } from "./threadRows";
 
 /** A column is only as wide as its cards. */
 const upAndDown: Modifier = ({ transform }) => ({ ...transform, x: 0 });
@@ -43,6 +44,8 @@ export interface TouchTaskListProps
   tasks: readonly Task[];
   epics: readonly Epic[];
   workingThreads: Readonly<Record<string, number | null>>;
+  // The threads that stand still until the user answers, and for what.
+  waitingThreads: ReadonlyMap<string, ThreadStatus>;
   columnProps: BoardColumnProps;
   getCardProps: UseBoardGridFocusReturn["getCardProps"];
   handlers: TouchTaskHandlers;
@@ -59,6 +62,7 @@ export function TouchTaskList({
   showEpic,
   canChange,
   workingThreads,
+  waitingThreads,
   columnProps,
   getCardProps,
   handlers,
@@ -126,6 +130,7 @@ export function TouchTaskList({
                 lane={lane}
                 showEpic={showEpic}
                 isWorking={isWorking}
+                waitingFor={(threadId && waitingThreads.get(threadId)) || null}
                 workingSince={isWorking ? workingThreads[threadId] : null}
                 rowProps={getCardProps(task.id, {
                   label: task.title,

@@ -26,10 +26,12 @@ const DEMO: ComputerLink = {
   isDemo: true,
   name: "the demo",
   phase: "connecting",
+  isEncrypted: false,
   detail: null,
   outdated: null,
   retryAt: null,
   features: null,
+  protocols: null,
   isTakeoverOn: false,
 };
 
@@ -92,6 +94,7 @@ export function createBrowserLink(): HostLink {
         name: message.host.name,
         detail: null,
         features: message.features ?? null,
+        protocols: { phone: message.protocol, computer: message.protocol },
       });
       return;
     }

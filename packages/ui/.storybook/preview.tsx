@@ -5,6 +5,7 @@ import type { Preview } from "@storybook/react-vite";
 import { themes } from "storybook/theming";
 import { themes as astryxThemes, defaultThemeSlug } from "../src/astryx-themes";
 import { createStaticUiHost, UiHostProvider } from "../src/host";
+import { phoneTheme } from "../src/mobile/phoneTheme";
 import "./storybook.css";
 
 // ai-leash is dark-only (see `color-scheme: dark` in storybook.css), so
@@ -38,9 +39,17 @@ const preview: Preview = {
     },
   },
   decorators: [
-    (Story) => (
+    (Story, { title }) => (
       <UiHostProvider host={host}>
-        <Theme theme={astryxThemes[defaultThemeSlug]} mode="dark">
+        <Theme
+          // The phone's screens, at its sizes.
+          theme={
+            title.startsWith("Mobile/")
+              ? phoneTheme
+              : astryxThemes[defaultThemeSlug]
+          }
+          mode="dark"
+        >
           <LayerProvider>
             <VStack padding={6}>
               <Story />

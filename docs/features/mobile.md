@@ -11,7 +11,7 @@ your browser. It needs a 64-bit ARM phone, as nearly all are, with Android 8.1 o
 later.
 
 At the end of its settings, as on the desktop, **Build** has the version, the
-commit it was built from and the app id, and **Links** opens the source code and
+commit it was built from and the app id, and opens the source code and
 the website. The version says **Update available** when there's
 a newer one, with **Download latest** to download its `.apk` in your browser,
 and **Latest** when it's the newest. Until the app has checked, it says neither.
@@ -36,8 +36,9 @@ counted after GitHub's list (the latest 50 of every app) no longer has them.
 Notifications keep coming while it's blocked.
 
 A build from source (`tauri android dev`, or `build --debug`) never asks
-GitHub and never asks to be updated. It shows a **Dev** badge next to the
-settings button and the settings' title.
+GitHub on its own and is never asked to update because of a release, only when a
+computer needs it (see [Updating](#updating)). It shows a **Dev** badge next to
+the settings button and the settings' title.
 
 ## Connecting
 
@@ -66,9 +67,21 @@ The app and AI Leash on your computer don't have to be the same version. An
 older one leaves out what it doesn't know. If an agent asks something your
 phone's app is too old to show, the thread says **Answer on your computer**.
 
-If they're too far apart to work together, the phone says **Update AI Leash on
-your phone** or **on your computer**, and stops trying to connect. Once you've
-updated, open the app: it tries again by itself.
+Each app says how new its side is when they connect, so the phone knows which one
+is behind. It looks at this on every connection, whatever GitHub's releases say,
+and in a build from source too:
+
+| | The home screen |
+| --- | --- |
+| The computer has a newer AI Leash, and they still work together | a banner: *studio-laptop has a newer AI Leash*, with **Update** |
+| The phone has the newer one, and they still work together | a line: *Update AI Leash on studio-laptop for everything this app can do* |
+| The phone's is too old for the computer | in place of its threads: **Update AI Leash on your phone to connect to studio-laptop**, with **Download update** |
+| The computer's is too old for the phone | in place of its threads: **Update AI Leash on studio-laptop** |
+
+In the last two the phone stops trying to connect. Once you've updated, open the
+app: it tries again by itself, or press **Try again**. Your other computers aren't
+affected: they're under the name at the top. A computer you're only adding says
+the same.
 
 ## Encryption
 
@@ -76,7 +89,7 @@ Once a computer has let the phone in, the phone knows it by its certificate, and
 the connection is encrypted. If something else answers at its address, the phone
 says **This isn't the … your phone knows**, sends it nothing and stops trying.
 That's also what you see after AI Leash was set up anew on the computer. Then
-remove the computer in the phone's settings and add it again.
+[remove the computer](#settings-of-the-phone) in the phone's settings and add it again.
 
 The first time, the phone can't tell your computer from another device that
 pretends to be it. So add a computer on a network you trust, or over
@@ -95,17 +108,15 @@ Each computer decides what your phone may do there, under **Paired devices** in 
 ## Several computers
 
 The phone stays connected to every computer you add, and shows the threads of
-one. Its name at the top opens the list: a tick on the one you're looking at,
-how each connection is, and how many of its threads wait for you. Tap one to
+one. Its name at the top, with how the connection is under it, opens the list: a tick on
+the one you're looking at, how each connection is, and how many of its threads wait for you. Tap one to
 switch, or **Add a computer** for another. An installed and a development build
 on the same computer count as two.
 
 Notifications come from all of them and say which computer they're from.
 Tapping one opens the app on that computer.
 
-**Settings > Computers** has each computer's switch for the
-[distraction killer](#distraction-killer), and **Remove**. That's only on the phone: to have the computer ask again, also remove
-the phone in its **Settings > Connectivity**.
+[The settings](#settings-of-the-phone) have what's set for each computer, and remove one.
 
 ## What it does
 
@@ -143,18 +154,32 @@ the phone in its **Settings > Connectivity**.
 
 ## The list
 
-It has the sections, order and names of the computer's
+A thread has an icon for how it is, its title, and how long it has run or since when
+it's been quiet. An amber icon needs you, a spinning one runs, a green one finished
+and a red one failed. A screen reader says it in words.
+
+**Your agents' limits** are at the bottom, over **Search** and **New thread**: for up to two agents,
+how much of the main limit is used ("5h 62%"). It's amber when the agent says you're close, and red
+at the limit, with when that resets. If another of its main limits is closer, you see that one. Tap
+the row for every agent's limits, with when each agent said so. The phone asks for them when you open the list, when it has a
+connection again and when a turn ends.
+
+**Waiting for you** is at the top, while there's anything in it: the threads that ask for
+permission or have a question, from every project and whatever the filter says. They keep
+their place in the lists below too.
+
+Below are the sections, order and names of the computer's
 [nav panel](./project-board.md#in-the-nav-panel). The filter button beside
 **Projects** has the same choices:
 
 - **Grouped by project**: one line per thread under its project, the latest
-  first. Tap a project to fold it. Threads without a project are above, under
-  **Threads**. Each project's **Board** row opens its [board](#a-projects-board).
+  first. Tap a project for its [board](#a-projects-board), and the chevron at its end to fold its
+  threads. It has the icon of its folder, if there is one, or what its own thread waits for. Threads
+  without a project are above, under **Threads**.
 - **Flat list**: the projects, then every thread under **Threads**. Tap a project
-  for its board. A second
-  line says how the thread is and which project it's from, and counts what runs
-  under it: a robot for sub-agents, a terminal for background terminals.
-- **Task threads**: mixed in, at the top, or hidden.
+  for its board. Each thread has a second line: its project, how many
+  sub-agents and background terminals run under it, and at the end its branch.
+- **Task threads**: mixed in, grouped at the top, or hidden.
 
 Threads you marked as done are at the bottom, folded into **Done** with how many
 there are. Tap it for the latest five, and **Show all** for the rest, which load as you
@@ -166,11 +191,14 @@ The projects have the nav panel's names and order: the five you opened last are
 listed, the rest under **More projects**. What you choose and fold is kept on
 the phone, for all your computers, and doesn't change the computer's nav panel.
 
-At the bottom, **Search** finds a thread by its title, task number or project, also
-one that's done or that the filter leaves out, and **New thread** starts one. The **+** beside a
+At the bottom, **Search** finds a project's board, or a thread by its title, task number or
+project, also one that's done or that the filter leaves out, and **New thread** starts one. The **+** beside a
 project starts one there.
 
-Hold a thread for what you can [do to it](#what-you-can-do-to-a-thread).
+Hold a thread for what you can [do to it](#what-you-can-do-to-a-thread). Hold a project
+for the menu it has on the computer, with **Read & write**: **Mention in thread**, once it has a thread
+of its own, and **Remove project**. That takes it out of AI Leash on the computer too, and deletes
+its board and every thread in it, after you confirm. The files in its folder stay.
 
 ## Reading a thread
 
@@ -186,10 +214,43 @@ A **permission request** or **question** of the thread, or of one of its
 sub-agents, is at the bottom until somebody answers it, here or on the computer.
 You can scroll through the thread meanwhile.
 
-**Tools** in the top bar has the thread's **sub-agents** and **side threads**. Tap one
-to read it the same way. A sub-agent's name in the transcript opens it too, and
-so does the name of another thread in the list. While sub-agents run, or have stopped at a
-usage limit, a line at the bottom says how many.
+An agent's **plan** is in its request, with the answers of the computer's Plan tab: **Approve**,
+**Reject**, or **Reject with feedback**, where you write what should change and the agent revises
+it. An AI Leash on the computer that's too old for feedback only gets the first two.
+
+Under each reply are its time, its model, **Copy** and **⋮**, which has what else can be
+done with it, how long it took and its **Turn cost**. Under your own messages **Copy** comes
+before the time. To copy a part of one, hold the text. With **Read & write**, **Quote** at the foot
+of the transcript puts what you selected in the message box as a quote, and **Side thread** puts it
+in the thread's newest side thread, or in a new one.
+
+What the computer shows as banners over the message box, or as drawers on it, is a line above it
+here, in the same order. Tap it for the rest:
+
+- **Error**: why the last turn, or what you asked for, didn't work. **Dismiss** hides it. When the
+  app's own agent stopped after as many steps as it may take, **Continue** has it go on.
+- **Couldn't restore the agent session**: the agent no longer remembers the thread. With
+  **Read & write**, **Start a new agent session** connects it afresh.
+- **Earlier history not shared**: this agent can't resume a previous session, so it doesn't see
+  what was said before it connected. **Dismiss** hides it until you open the thread again.
+- **This model can't see images**: images are attached and the model picked can't look at
+  them, so they go to it as file paths. The phone asks the computer once an image is attached.
+- **1 sub-agent and 1 background terminal running**: the sub-agents that run, and those that
+  stopped at a usage limit, each with the background terminals it started under it. Then come the
+  thread's own. A sub-agent that's done, but left one running, says **Waiting**. Tap a sub-agent to
+  open its thread. With **Read & write** each has **Stop sub-agent** or **Stop terminal**, or
+  **Remove from the list** for one at its limit. What a terminal printed is only on the computer.
+- **2 of 5 done**: the agent's to-do list, with what it's on. It's there until all of it is done
+  and the turn is over.
+
+Under the thread's title is how it is and how many sub-agents and background terminals run under
+it.
+**Tools** in the top bar has those **sub-agents**, each with its model and effort, and the **side
+threads**. Tap one to read it the same way. A sub-agent's model is also in the transcript, where it
+started and where it finished, and under its own thread's title. Once the agent has proposed a
+plan, **Tools** has it under **Plan**, with whether it's approved, and so does **Open** on its line
+in the transcript. A sub-agent's name in the transcript opens it too, and
+so does the name of another thread in the list.
 
 Images and files in a thread are only named: they stay on the computer. A very long message or tool output is cut short, and says
 so.
@@ -201,7 +262,8 @@ computer; without one, the thread says what to update.
 ### Usage limits
 
 When a turn stops at its agent's [usage limit](./threads.md#usage-limits), the thread
-says so above the message box, with when it resets. Usually the computer already has it
+says so on a line above the message box. Tap it for when it resets and what you can do.
+Usually the computer already has it
 resume by itself then, also without the phone: it counts down, and with **Read & write**
 **Don't resume** calls that off. If the computer asks each time instead, you can answer here:
 
@@ -215,7 +277,7 @@ A sub-agent that stopped at one says when it resets, under **Tools** and in its 
 thread has it go on. If it doesn't have to, **Dismiss its usage limit** is under its **⋮**.
 
 **How much is used** of the context, and of the agent's own limits as it last said, is
-under the button that sums up who answers. On **Read** it's under **Tools**, for each of the
+under **Context usage**, behind the button with the model's name. On **Read** it's under **Tools**, for each of the
 computer's agents. Not every agent reports its limits.
 
 ## Writing in a thread
@@ -227,17 +289,28 @@ should update it. A sub-agent has no message box: only its thread writes to it.
 
 - **Send** sends. **Enter** starts a new line, except while the list of `/` or `@`
   is open: there it picks the first one.
-- **While a turn runs**, **Queue** is beside **Stop**. What you queue goes once
-  the turn has ended by itself, one message per turn. It's listed above the box: its
-  arrow sends it now, which ends the turn that runs, and the cross removes it.
-  Tap one to edit it, or to send it **Earlier** or **Later**. It's the same queue
-  as on the computer, and it goes on without the phone.
-- **One button** sums up who answers: the model, effort, and mode or permission.
-  It opens all of them, how full the context is and how much is used of the agent's
-  [limits](#usage-limits). What you pick also counts on
+- The box starts with one line and grows as you write, up to six lines
+  ([or as many as you pick](#settings-of-the-phone)) or 40% of what the
+  keyboard leaves of the screen. After that its text scrolls.
+- **While a turn runs**, **Stop** is where **Send** was, and **Queue** comes beside it once
+  you've written something. What you queue goes once
+  the turn has ended by itself, one message per turn. A line above the box says how many
+  wait. Tap it for the list, where the arrow sends one now, which ends the turn that runs,
+  and the bin removes it. Tap one to edit it, or to send it **Earlier** or **Later**. It's
+  the same queue as on the computer, and it goes on without the phone.
+- **Next to the model's name** is how much the agent asks: its permission, or its own mode if it
+  has those. Full access is in amber. Tap it to change it. Beside **Queue** there's only room for its
+  icon.
+- **Under the box** is where the thread works, as on the computer: its worktree on the left and
+  its branch on the right. Tap the branch to [switch it](#branches-and-worktrees). A thread
+  stays in its worktree; for a new thread, either opens where you pick them. On **Read** it
+  only says where.
+- **The button with the model's name** has who answers, a row for each: model, effort, and
+  permission. Tap one to change it. It also has how full the context is and how much
+  is used of the agent's [limits](#usage-limits). What you pick also counts on
   the computer, for that thread. **Model** lists those of every agent that's set
-  up there.
-- **The paperclip** has **Take a photo**, attaches **Photos** or **Files on this phone**,
+  up there, with a search.
+- **+** has **Take a photo**, attaches **Photos** or **Files on this phone**,
   or puts in an `@` to mention a file or thread. You see how far a file is on its way, and can send
   once it's there. The computer's own
   [limits](./threads.md#attach-images-and-files) hold: 64 MB for an image, 5 MB for a
@@ -248,8 +321,10 @@ should update it. A sub-agent has no message box: only its thread writes to it.
 - **`/`** lists the commands of the thread's agent, and `/clear`, `/model`, `/help` and
   `/compact`. **`!command`** runs a command in the thread's folder right away,
   without asking.
-- **What you've typed** stays on the phone, for each thread, until you send it, also
-  when the app is closed. The computer doesn't see it. If a message couldn't be
+- **What you've typed** stays there until you send it, also when the app is closed. It's the
+  same on the computer and on your other phones, so you can begin a message on one and finish it on
+  another; the one written last stays ([Drafts](./threads.md#drafts)). Without a connection, or
+  with an AI Leash on the computer that's too old for it, it waits on the phone. If a message couldn't be
   sent, it's back in the box. If the connection was lost while it was being sent, the
   phone can't know whether it arrived, and says so.
 
@@ -261,16 +336,18 @@ does it say which commands it has.
 Hold a thread in the list, or tap **⋮** in its own top bar. With **Read & write** you
 can:
 
+- **Mark as done**, which moves it to [**Done**](#the-list) at the bottom of the list. **Undo**
+  takes that back for a few seconds, and **Mark as not done** at any time. A thread with a task
+  finishes the task too, and removes its worktree, so there's no **Undo**. If uncommitted
+  changes or unmerged commits would be left behind, the phone asks first, as the computer does.
+- **Mention in thread**, from the list: it's put in the message you were last at, in another
+  thread or a new one, and that opens. If there's none, it's a new thread's.
 - **Rename** it. A name you give stays: the agent no longer changes it.
 - Open a **New side thread**, to ask something that doesn't get into the thread. It
   isn't listed under **Tools** until you've written in it. It has no tab on the
   computer.
 - **Change agent or model**, **Compact** it or **Clear history**. The last two wait
   for the turn that runs.
-- **Mark as done**, which moves it to [**Done**](#the-list) at the bottom of the list. **Undo**
-  takes that back for a few seconds, and **Mark as not done** at any time. A thread with a task
-  finishes the task too, and removes its worktree, so there's no **Undo**. If uncommitted
-  changes or unmerged commits would be left behind, the phone asks first, as the computer does.
 - **Delete** it, for good, after you confirm. What runs in it is stopped.
 
 A sub-agent can only be deleted, once it has finished, or have its
@@ -283,21 +360,24 @@ that's too old for it, the menu says what to change.
 
 ## A project's board
 
-Tap a project's **Board** row for its [board](./project-board.md): the computer's, one
+Tap a project for its [board](./project-board.md): the computer's, one
 column at a time. The names at the top say how many tasks each has. Tap one, or
 swipe sideways, for another column. The first time it opens on **In progress**, then on
 the column you looked at last.
 
+- **A card** has what the computer's has: the task's number, size and priority, its title,
+  then its epic and, while its thread works, for how long. When the thread waits for you,
+  its button says for what.
 - **Tap a card** to open the task, or its thread button for its thread.
 - **Its ⋯** has what else can be done with it. **Move to** takes it to the end of another
   column. Into **Done** finishes it: that stops its thread and removes its worktree,
   and if work would be lost the phone asks first, as the computer does.
 - **Hold a card** and drag it to change the order in its column.
 - **Start** on a card asks who works on it first: the agent, model, effort, and
-  mode or permission, as they're set for the task. With **Open its thread after starting**
-  on, as it is at first, you see it work right away.
-- **The epic filter** and **Group by epic** are the computer's, and so are **Epics**, to
-  add, rename, recolour, archive or delete them. The last two are under the board's **⋯**.
+  permission, as they're set for the task. It stays on the board, as on the computer: turn on
+  **Open its thread after starting** to see it work right away.
+- **The line under the columns** says which epic's tasks you see. Tap it to pick another, to
+  **Group by epic**, or for **Epics**, to add, rename, recolour, archive or delete them.
   Deleting one asks first, and its tasks stay.
 - **Done** has the tasks of the last 30 days, and **Load older** the rest.
 
@@ -305,11 +385,14 @@ What you filter, group and look at is kept on the phone, for each project, and
 doesn't change the computer's board. What anyone does on the board, there or here,
 shows on both at once.
 
-**A task's own screen** has its description, and all that's set for it. With
-**Read & write** you can change any of it, and it's saved as you do. **Start** there starts it at
-once, with what's set for it, and opens its thread. Once it has one, you see how that's
-going and what its agent said last, can stop it, and open it. Who works on it is
-changed in the thread from then on.
+**A task's own screen** has what the computer's task window has, in the same order: its title,
+status, priority, size and epic, its description, **Its thread**, **Task thread** (who works on
+it), **Checkout** (its worktree and branch) and **Details** (when it was made, started and
+finished). With **Read & write** you can change what's set for it, and it's saved as you do.
+**Start** there starts it at once, with what's set for it, and you stay on the task, as on the
+computer. **Start it right away** on a new task takes you back to the board. Once it has one,
+you see how that's going and what its agent said last, and when, can stop it, and open it. Who
+works on it is changed in the thread from then on.
 
 **+** makes a new task, in the column you look at, or in **Todo** when that's
 **Review** or **Done**. Only a title is needed. **Start it right away** starts it too.
@@ -332,8 +415,9 @@ Whether tasks of a project without git may run side by side is set on the comput
 file, as the computer's [Diff tab](./ui-shell.md#diff) does. A board has it too, for the
 project's main checkout. **Tools** says how much changed before you open it.
 
-- At the top you pick **Uncommitted changes** or **Branch changes**. Your last choice is
-  kept on the phone.
+- The line at the top says what's compared, **Uncommitted changes** or **Branch changes**, and
+  with which branch.
+  Tap it to change that. Your last choice is kept on the phone.
 - Tap a file to open it in place, and again to close it. Its row stays at the top while
   you scroll through it. The button in the bar opens or closes all of them.
 - Long lines scroll sideways, a file at a time. The line numbers stay, and hold a line to
@@ -346,13 +430,14 @@ project's main checkout. **Tools** says how much changed before you open it.
 other. With **Read & write**:
 
 - Tap a line's number to comment on it. For several lines, hold the number until it lights
-  up, then drag. A removed line can have a comment too.
+  up, then drag, or use **Line above** and **Line below**. A removed line can have a comment
+  too. Tap a comment to change or delete it.
 - They're drafts until you send them. **Send review**, at the bottom, posts all of them as one
   message, with a note of yours if you like, and takes you to the thread. While a turn runs
   it's **Queue review**, and waits for that. The message is the
   [same as the computer's](./threads.md#send-a-code-review).
-- They wait above the thread's message box too. Tap one to see its lines, or send them from
-  there: what's in the box is the note, here and there.
+- A line above the thread's message box says how many there are. Tap it to send them from
+  there, or to see one's lines. What's in the message box is the note, here and there.
 - Comments on a project's main checkout go to its project thread, which is made with the first one.
 
 If a comment can't be saved, its box stays open with what you wrote and says why. If someone
@@ -398,7 +483,8 @@ With an AI Leash on the computer that's too old for this, **Tools** says what to
 ## Branches and worktrees
 
 **Tools** says what's checked out: **Branches** in a thread, for the thread's checkout, and
-**Branches and worktrees** on a board, for the project. It does what the pickers under the
+**Branches and worktrees** on a board, for the project. In a thread the line under the message
+box leads there too. It does what the pickers under the
 computer's [message box](./ui-shell.md#worktree-and-branch) do.
 
 - Tap a **branch** to switch to it, or **New branch…** to make one off another and switch
@@ -419,17 +505,20 @@ that's too old for this, **Tools** says what to update.
 ## Starting a thread
 
 **New thread** opens on the message box: write what the agent should work on and
-press **Send**. The rest is picked already, and each has a button to change it:
+press **Send**. The rest is picked already, and each has a row or button to change it. Where it works is
+under the box, and the permission in it, next to the model:
 
 - **The project**: the one whose **+** you tapped, or else that of the thread you
   looked at last. The list has the projects the computer has, and **No project**. Add
   others on the computer.
-- **Where it works**: the main checkout, as at first on the computer. You can also pick
-  a worktree there is, or **New worktree**, for a new branch or one that isn't
-  checked out. A new worktree is made when you send. **Branches and worktrees**
-  leads to [all of them](#branches-and-worktrees), also to have the main checkout on
-  another branch. A project that doesn't use git has no such button.
-- **Who answers**: the agent, model, effort, and mode or permission that a new thread in
+- **Where it works**: the main checkout, **primary**, as at first on the computer. You can also
+  pick a worktree there is, or **New worktree…**, for a new branch or one that isn't
+  checked out. The button beside it picks a new worktree at once, on a new branch with a name of its
+  own. A new worktree is made when you send.
+- **Its branch**, on the right: tap it to switch that checkout to another, or make a **New
+  branch…**. For a new worktree it's where you name its branch. **Branches and worktrees** in either
+  list leads to [all of them](#branches-and-worktrees), to delete some. A project that doesn't use git has neither.
+- **Who answers**: the agent, model, effort, and permission that a new thread in
   that project would have on the computer. What you pick here is for this thread.
 
 Above the box is what the agent starts with, and a hint, as on the computer's
@@ -439,23 +528,57 @@ Once it's there, the thread opens and you see it work. The computer lists it too
 doesn't open it. If it can't start, the phone says why and keeps your message. If the
 connection was lost meanwhile, send it again: it's never started twice.
 
-What you've written and picked stays on the phone until you send it, one new thread
-per computer. On **Read**, or with an AI Leash on the computer that's too old for it,
+What you've written stays until you send it, for each project and shared with the
+computer as in [any thread](#writing-in-a-thread). Pick another project and it goes along, unless
+something is written there already. What you've picked stays on the phone, one new thread per
+computer. On **Read**, or with an AI Leash on the computer that's too old for it,
 the screen says what to change.
+
+## Settings of the phone
+
+From the top:
+
+- **Computer**: whose settings the page shows, how it's connected, and whether this phone has
+  **Read** or **Read & write** there. It starts with the one Home shows. Tap it to pick another,
+  which doesn't change Home, or to **Add a computer**. The bin on a computer's row removes it, once
+  you confirm. That's only on the phone: to have the computer ask again, also remove the phone in its
+  **Settings > Connectivity**. On **Read**, a line under it says where to change that.
+- **What Android allows**: what's still missing, each with **Allow**, and nothing when it's all
+  allowed. **Show all** lists the rest too:
+  notifications, drawing over other apps (for the
+  [distraction killer](#distraction-killer)), the local network and running while the phone sleeps.
+- **On** that computer:
+  - its own **Distraction killer** switch;
+  - **What it sends here**: which events it tells phones about. That's chosen on the computer, under
+    [**Send to phones**](./connectivity.md#settings), and it's only there while the computer has said;
+  - **Limits on Home**: which of its agents have their limits on Home, two at most (the first two until
+    you pick). It's kept for each computer. An agent is listed once it reports its limits, and only
+    while the computer is connected.
+- **On this phone**, whichever computer it shows: **Distraction killer** pauses it for all of them,
+  **Limits on Home** has them there at all, **Show hints**, and **Max message box height**, 3 to
+  12 lines.
+- **Build**: the version, and a newer one if there is, then the links.
+
+How the threads and each board are
+listed, and what a checkout is compared with, stay on the phone as you left them too.
+
+What a computer's new threads start with, and the rest of
+[its preferences](./ui-shell.md#where-preferences-are-kept), you change on the computer for now: the phone
+app can already ask for them, but has no screen for it.
 
 ## Distraction killer
 
 The distraction killer has permission requests and questions take over the whole
 screen until you answer them or press **Not now**, which leaves them waiting. If
 several wait, you go through them one by one, and each says which computer it's
-from. Each computer under **Settings > Computers** has its own **Distraction
-killer** switch, at first off; the others only notify you.
+from. Each computer has its own **Distraction killer** switch in
+[the settings](#settings-of-the-phone), at first off; the others only notify you.
 
 **Pause distraction killer** in the ongoing notification stops it for all of them
 at once, and **Resume distraction killer** brings it back. You're still notified
 meanwhile, and what waits by then doesn't take over any more. The button is there
-once a computer uses the distraction killer. The **Distraction killer** switch at
-the top of the settings is the same thing. Neither changes the computers' own
+once a computer uses the distraction killer. The **Distraction killer** switch under
+**On this phone** in the settings is the same thing. Neither changes the computers' own
 switches, but turning one of those on also ends the pause.
 
 Android has to allow it first. When you turn it on and something is missing,
@@ -470,7 +593,9 @@ notification opens the app for this. The two permissions are:
 - **Display over other apps** opens it over the app you're using.
 
 If you take one back later, the distraction killer stays on and does what Android
-still allows: elsewhere you get a notification. The settings then say so.
+still allows: elsewhere you get a notification. **Draw over other apps** is then missing under
+**What Android allows** in the settings, whichever of the two it is, and **Allow** there asks as above.
+While the distraction killer is paused it opens Android's page itself, and the pause stays.
 
 ## The demo
 
@@ -518,12 +643,12 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `access` | the computer's user changed what the phone may do |
 | computer | `refused` | declined, nobody answered, asked too often, not paired, or one of the apps is too old (`phone_too_old`, `desktop_too_old`); the phone waits for its user |
 | computer | `snapshot` | every project, thread that isn't done and waiting prompt, and how many threads are done (`done`), after each connect and when prompts are switched on or off |
-| computer | `projects` | another set of projects, or one was opened |
-| computer | `thread`, `thread_removed` | a thread changed |
+| computer | `projects` | another set of projects, or one was opened; each with its `iconPath` and `threadCount` |
+| computer | `thread`, `thread_removed` | a thread changed, or the `branch` its checkout is on |
 | computer | `done_threads` | the done threads changed: how many there are now |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
 | computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
-| phone | `answer_permission`, `answer_elicitation` | your answer |
+| phone | `answer_permission`, `answer_elicitation` | your answer; with a rejected plan the `feedback` on it |
 | phone | `request` | asks for something: `id`, `method`, `params` |
 | computer | `response` | the answer to the request with that `id`: a `result`, or an `error` with a `code` and a `message` |
 | phone | `subscribe`, `unsubscribe` | follows a `topic`, or no longer |
@@ -538,7 +663,7 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `threads` | `threads.get` `{threadId}` | `{thread}`: a thread as the list has it, or one that's done |
 | `threads` | `threads.history` `{threadId, before?, limit?}` | `{items, before?}`: the last page of what's saved of any thread, or the one before an earlier page's `before` |
 | `threads` | `threads.status` `{threadId}` | `{usage?, rateLimit?}`: how full its context is, and the usage limit it waits on |
-| `threads` | `threads.related` `{threadId}` | `{subAgents, sideThreads}`: the threads that belong to it |
+| `threads` | `threads.related` `{threadId}` | `{subAgents, sideThreads, terminals}`: the threads that belong to it, and the background terminals that run under it, each with the `threadId` that started it |
 | `threads` | `threads.done` `{before?, limit?, query?, withoutTasks?}` | `{threads, before?}`: the latest done threads, or those below an earlier page |
 | `compose` | `compose.send` `{threadId, text, attachments?}` | sends it, or queues it while a turn runs |
 | `compose` | `compose.stop`, `.retry`, `.clear`, `.compact` `{threadId}`, `.run_command` `{threadId, command}` | what the desktop's buttons, `/` commands and `!command` do |
@@ -549,6 +674,8 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `compose` | `compose.pick` `{threadId, agent?, model?, effort?, mode?, permission?}` | picks those, and gives the options there are then |
 | `compose` | `compose.files` `{threadId, query}`, `compose.threads` `{threadId}` | what `@` can mention |
 | `compose` | `compose.upload_start` `{name, size}`, `.upload_piece` `{uploadId, offset, data}`, `.upload_finish` `{uploadId}`, `.upload_discard` `{id}` | a file for a message |
+| `compose` | `compose.new_session` `{threadId}` | its agent starts a session anew, after `session_lost`; the notice goes from every screen |
+| `compose` | `compose.sees_images` `{threadId}` | `{seesImages?}`: whether the model picked can see images; left out when its provider doesn't say, or for an agent of its own (`refusesImages`) |
 | `compose` | topic `compose:<id>` | `queue` with what waits now, `options_changed` |
 | `new_thread` | `new_thread.projects` | `{projects}`: those a thread can be for, with their folders |
 | `new_thread` | `new_thread.options` `{projectId?, agent?, model?, effort?, mode?, permission?}` | who would answer, as `compose.options` has it; what isn't picked is the computer's default |
@@ -562,6 +689,7 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `thread_actions` | `thread_actions.delete` `{threadId}` | deletes a thread or side thread |
 | `thread_actions` | `thread_actions.open_side_thread` `{threadId, sideThreadId}` | `{sideThread}`: a new one of that thread |
 | `thread_actions` | `thread_actions.delete_sub_agent` `{threadId}` | deletes a sub-agent that has finished |
+| `thread_actions` | `thread_actions.stop_terminal` `{terminalId}` | stops a background terminal of a thread or its sub-agents, as **Stop terminal** does on the computer; `not_found` for one that isn't there |
 | `usage` | `usage.quota` | `{agents}`: how much of its limits each agent's account has used |
 | `usage` | `usage.resume_at_reset` `{threadId}` | the turn that stopped at a limit goes on once that resets |
 | `usage` | `usage.resume_now` `{threadId}` | it goes on now: the limit is over already |
@@ -579,6 +707,7 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `board` | `board.finish_task` `{taskId, isConfirmed?}` | done; `{needsConfirmation}` when that would lose work, and nothing has changed |
 | `board` | `board.delete_task` `{taskId}` | deletes it; its thread, worktree and branch stay |
 | `board` | `board.create_epic` `{projectId, title, description?, color?}`, `.update_epic` `{epicId, title?, description?, color?, isArchived?}`, `.delete_epic` `{epicId}` | the board's epics |
+| `board` | `board.remove_project` `{projectId}` | removes the project, with its board and every thread in it; its folder stays |
 | `board` | topic `board:<project id>` | `changed`: something on it is different |
 | `review` | `review.files` `{threadId or projectId, source, after?}` | `{files, after?, base?, isNotARepository?, threadId?}`: what changed in a checkout, without the lines |
 | `review` | `review.file` `{threadId or projectId, source, path, origPath?, after?}` | `{file, hunks, after?}`: the lines of one file |
@@ -593,9 +722,14 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | `files` | `files.bytes` `{threadId or projectId, path, offset}` | `{data, size, version}`: a piece of any file, in base64 |
 | `git` | `git.branches` `{threadId or projectId, after?}` | `{branches, after?, isNotARepository?}`: the one that's checked out is `isCurrent` |
 | `git` | `git.worktrees` `{threadId or projectId}` | `{worktrees, isNotARepository?}`: the project's, the main checkout (`isPrimary`) included |
-| `git` | `git.switch` `{threadId or projectId, branch, base?}` | checks the branch out; with `base`, a new one made off that |
+| `git` | `git.switch` `{threadId or projectId, worktreePath?, branch, base?}` | checks the branch out, there or in that other worktree of the project's; with `base`, a new one made off that |
 | `git` | `git.create_worktree` `{threadId or projectId, branch, base?}` | `{path}`: a worktree for that branch, or for a new one made off `base` |
 | `git` | `git.delete_worktree` `{threadId or projectId, path, isForced?}`, `git.delete_branch` `{threadId or projectId, branch, isForced?}` | deletes it; without `isForced`, `failed` with git's words when something would be lost |
+| `preferences` | `preferences.get` | the computer's own: `{sideThreads, projectThreads, taskThreads, autoResumeOnLimit, ideCommand, watcherExclude, onboardingDone, sends}`, where the first three are `{agent, model, effort, mode, permission}` |
+| `preferences` | `preferences.set` with any of those, also only some of a thread's | all of them, as they are then |
+| `drafts` | `drafts.get` `{threadId or projectId or neither}` | `{draft?}`: `{text, attachments?, updatedAt}` |
+| `drafts` | `drafts.set` `{threadId or projectId or neither, text, attachments?, updatedAt}` | `{draft}`: the one that's there then, which is another if that was written later |
+| `drafts` | topic `drafts:thread:<id>`, `drafts:project:<id>` or `drafts:no_project` | `changed` with its `updatedAt`: someone wrote in it |
 | `threads` | topic `thread:<id>` | what happens in it: `{type: "thread", thread}` when its row in the list changes, and `user`, `text`, `tool_call`, `done`, … |
 
 - A method's name starts with its feature. The phone doesn't ask a computer that
@@ -626,7 +760,9 @@ those change with every version.
 - The topic's events say the same as it happens. `text` and `thinking` are what's
   added. `tool_output` is all a running call has said so far. `done` comes once
   the turn is saved. `history_changed` says the thread was cleared or
-  compacted: read it anew.
+  compacted: read it anew. `session_lost` `{message?}` says the agent couldn't take
+  up its session again (no `message`: that's over), and `history_hidden` `{hidden}`,
+  each time the agent connects, whether it can't see what was said before.
 - What's too big for one message is cut short on the computer
   (`crates/core/src/remote/transcript.rs`), with a line that says so.
 - The phone turns them into what the desktop's own transcript is made of
@@ -708,6 +844,9 @@ what's picked and says it with each request:
   a thread is only there for one that's done and still listed, as it runs or waits.
 - `useThreadActions.ts` is what the menu does, from the list and from a thread's own
   screen. Clearing, compacting and picking an agent are `compose.…`.
+- What runs under a thread is `threads.related`'s. The phone reads that again when the thread's
+  `runningSubAgents` or `runningTerminals` is another number (`Thread.tsx`), and after it stopped
+  one. The grouping and wording are the computer's (`runningItems.ts` in core).
 
 **Done threads** pile up, so the list only counts them, and a phone asks for them a page at a
 time. All of it needs only `read`:
@@ -751,7 +890,7 @@ time. All of it needs only `read`:
 {"type": "response", "id": "11", "result": {"agents": [{
   "agent": {"id": "claude", "name": "Claude Code"}, "asOf": 1700000000,
   "pools": [{"id": "plan", "label": "Plan", "meters": [
-    {"id": "five_hour", "window": "PT5H", "usedPercent": 100, "status": "exceeded", "resetsAt": 1700003600}
+    {"id": "five_hour", "window": "PT5H", "usedPercent": 100, "status": "exceeded", "resetsAt": 1700003600, "primary": true}
   ]}]
 }]}}
 ```
@@ -759,8 +898,11 @@ time. All of it needs only `read`:
 - A resumed turn needs its agent running. The computer's window starts it when the thread is
   opened there; for a phone, `usage.resume_at_reset` and `usage.resume_now` do.
 - A sub-agent has `limitResetsAt` in `threads.related` while it's stopped at a limit.
-- Nothing tells of a new quota: the phone reads it each time it's looked at (`useQuotas.ts`).
-  `useUsageLimit.ts` is what the banner's buttons do.
+- `primary` marks the meters the nav panel's cards have. Home shows one of those (`mainMeter` in
+  core). Without the mark, from an older computer, it goes by all of them.
+- Nothing tells of a new quota: the phone reads it each time it's looked at, and on Home also when
+  a turn ends (`useQuotas.ts`).
+  `useUsageLimit.ts` is what the buttons do.
 
 **A board** is `board.…` (`packages/core/src/remote/board.ts`, and
 `crates/core/src/remote/board.rs` on the computer). `board.get`, `.summaries`, `.task` and
@@ -789,11 +931,17 @@ the one that's set for it, and finishing one whose worktree still holds work:
   told once. Whether a task's thread runs is in the list, not on the board.
 - A board's cards have no descriptions, and of the done tasks only the latest that fit in half a
   message. `doneCount` is all of them.
+- The `thread` in `board.task` has the `worktree`'s name to show, and the full `checkoutPath` to copy.
 - What's left out of `agent` is as the computer's Settings have it for tasks.
 - A card that's moved is shown in its new place at once, and goes back if the
   computer says no.
 - `Board.tsx`, `Task.tsx` and `NewTask.tsx` are the screens' containers, `useBoardView.ts`
   what the phone keeps of a board.
+- `board.remove_project` deletes the threads one by one and then the project, as the window does. One
+  that's gone already is answered as if it was just removed, so it can be asked for again when the answer was
+  lost. The window hears of it as `project://removed`. From Home's list: `useProjectActions.ts`.
+- A project's `iconPath` is a file in its folder, which the phone reads with `files.bytes`
+  once (`useProjectIcons.ts`).
 
 **What changed** is `review.…` (`packages/core/src/remote/review.ts`, and
 `crates/core/src/remote/review.rs` on the computer). `review.files`, `.file` and `.comments` need
@@ -882,11 +1030,51 @@ the one that's set for it, and finishing one whose worktree still holds work:
 ```
 
 - With a `threadId` it's the thread's checkout whose branch is switched, with a `projectId` the
-  main one. Worktrees are the project's in either case.
+  main one, or the worktree `worktreePath` names: a new thread that's to work there isn't there
+  yet. Worktrees are the project's in either case.
 - The computer takes only a branch, a base and a worktree that it lists itself; others are
   `not_found`. Deleting the main checkout, or the one that's asked about, is refused.
 - A thread without a project has none of this: its folder is the user's home.
 - `Git.tsx` is the screen's container, and `useGit.ts` reads both lists.
+
+**The computer's preferences** are `preferences.…` (`packages/core/src/remote/preferences.ts`, and
+`crates/core/src/remote/preferences.rs` on the computer). `preferences.get` needs `read`,
+`preferences.set` `read_write`:
+
+```json
+{"type": "request", "id": "24", "method": "preferences.set", "params": {"taskThreads": {"agent": "claude", "effort": "high"}}}
+{"type": "response", "id": "24", "result": {
+  "sideThreads": {"agent": "", "model": "", "effort": "", "mode": "", "permission": "ask_first"},
+  "projectThreads": {"agent": "", "model": "", "effort": "", "mode": "", "permission": "ask_first"},
+  "taskThreads": {"agent": "claude", "model": "", "effort": "high", "mode": "", "permission": "ask_first"},
+  "autoResumeOnLimit": true, "ideCommand": "code", "watcherExclude": ["**/.git"], "onboardingDone": true,
+  "sends": {"finished": true, "failed": true, "usageLimit": true, "prompts": true}
+}}
+```
+
+- What's left out stays as it is. An empty text isn't set.
+- `sends` is what the computer tells its phones, which a phone can only read. A computer that's too old
+  leaves it out.
+- `watcherExclude` with a pattern that isn't one is `failed`, and nothing changes.
+- What a device keeps for itself isn't in there: the phone's own is in `devicePreferences.ts`, under one
+  key of the page's storage.
+
+**Drafts** are `drafts.…` (`packages/core/src/remote/drafts.ts`, and `crates/core/src/remote/drafts.rs` on the
+computer). All of them need `read_write`, the topics too, as a message box does:
+
+```json
+{"type": "subscribe", "topic": "drafts:thread:t1"}
+{"type": "request", "id": "25", "method": "drafts.set", "params": {"threadId": "t1", "text": "Also check", "updatedAt": 1790000000000}}
+{"type": "response", "id": "25", "result": {"draft": {"text": "Also check", "updatedAt": 1790000000000}}}
+{"type": "event", "topic": "drafts:thread:t1", "payload": {"type": "changed", "updatedAt": 1790000000000}}
+```
+
+- `updatedAt` is epoch milliseconds, and the later one wins. The computer takes one from the
+  future as now.
+- `attachments` are the ids of files that were sent up; those that are gone are left out.
+- A thread or project that isn't there is `not_found`, and the phone drops the draft.
+- `drafts.ts` has the phone's copies, one store per computer (`threadHosts.ts`), which gives the
+  computer what it's missing with each connection.
 
 **Access.** `access` is `{level}`, which is `read` or `read_write`. The page has it for each
 computer (`ComputerLink.access`), to show only what's possible there. From a
@@ -939,9 +1127,14 @@ version, and the optional parts they know (`features`):
 | `review` | the `review.…` requests and the topic `review:<thread id>` |
 | `files` | the `files.…` requests |
 | `git` | the `git.…` requests |
+| `preferences` | the `preferences.…` requests |
+| `drafts` | the `drafts.…` requests and the topics `drafts:…` |
+| `plan_feedback` | `feedback` in `answer_permission`: the phone only offers it to a computer that lists this |
 
 They use the highest version both speak, and the computer sends only the parts
-the phone listed. The distraction killer isn't one of them: it's all on the phone.
+the phone listed. `Link.kt` gives the page the newest version of each
+(`ComputerLink.protocols`), and `olderApp` in core says which app is behind; with none
+in common there's `outdated` instead, from `refused` or the `welcome` itself. The distraction killer isn't one of them: it's all on the phone.
 Each side ignores fields and messages it doesn't know. The rules for changing
 a message:
 
@@ -981,5 +1174,6 @@ address moves it instead of listing it twice.
   needs them.
 - **A thread's** and a board's Actions and terminals under **Tools**.
 - **Adding a project.**
+- **The computer's preferences** in the phone's settings.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

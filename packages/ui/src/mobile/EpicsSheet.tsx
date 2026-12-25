@@ -1,27 +1,26 @@
 import type { Epic, EpicPatch } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
+import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import {
   Archive,
   ArchiveRestore,
-  ChevronRight,
   Layers,
+  Palette,
   Plus,
   Trash2,
 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { EpicToken } from "../board/TaskMeta";
 import { EPIC_COLORS } from "../board/taskColors";
-import { PanelRows } from "../panels/PanelRows";
 import { PanelEmptyState } from "../panels/PanelStates";
-import { CheckRows } from "./CheckRows";
-import { SheetPart } from "./SheetPart";
+import type { BoardSheet } from "./boardSheets";
+import { PhoneDivider, PhoneNote, PhoneRows, RadioRows } from "./PhoneRows";
+import { type OnSheetChange, PhoneSheet, SheetForm } from "./PhoneSheet";
+import { useLastShown } from "./useLastShown";
 
 export interface EpicActions {
   // The computer is at one of these.
@@ -34,142 +33,217 @@ export interface EpicActions {
   onDelete: (epicId: string) => Promise<boolean>;
 }
 
+type EpicPage = Extract<BoardSheet, `epic${string}`>;
+
 export interface EpicsSheetProps extends EpicActions {
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
+  // Whichever is open on the board: closed when it's none of its pages.
+  sheet: BoardSheet | null;
+  onSheetChange: OnSheetChange<EpicPage>;
   epics: readonly Epic[];
   // Why they can only be looked at.
   cannotChange?: string;
 }
 
-// A board's epics. One of them opens in the list's place, to rename, recolour,
-// archive or delete it.
+const isEpicPage = (sheet: BoardSheet | null): sheet is EpicPage =>
+  sheet?.startsWith("epic") ?? false;
+
+const colourOf = (epic: Epic) =>
+  EPIC_COLORS.find(({ hex }) => hex === epic.color.toLowerCase());
+
+// A board's epics. Each has a page to rename, recolour, archive or delete it.
 export function EpicsSheet({
-  isOpen,
-  onOpenChange,
-  ...content
+  sheet,
+  onSheetChange,
+  epics,
+  cannotChange,
+  isWorking,
+  error,
+  onCreate,
+  onUpdate,
+  onDelete,
 }: EpicsSheetProps) {
+  const open = isEpicPage(sheet) ? sheet : null;
+  const shown = useLastShown(open);
+  const [epicId, setEpicId] = useState<string | null>(null);
+  // Deleted meanwhile, its pages are the list again.
+  const epic = epics.find((e) => e.id === epicId);
+  const page = epic && shown ? shown : "epics";
+  const back = () => onSheetChange(null);
+  const { title, content } = (() => {
+    if (!epic || page === "epics") {
+      return {
+        title: "Epics",
+        content: (
+          <List
+            epics={epics}
+            cannotChange={cannotChange}
+            isWorking={isWorking}
+            onCreate={onCreate}
+            onOpen={(id) => {
+              setEpicId(id);
+              onSheetChange("epic");
+            }}
+          />
+        ),
+      };
+    }
+    if (page === "epic-colour") {
+      return {
+        title: "Colour",
+        content: (
+          <RadioRows
+            label="Colour"
+            rows={EPIC_COLORS.map(({ hex, name, token }) => ({
+              value: hex,
+              name,
+              title: <Token label={name} color={token} />,
+            }))}
+            value={epic.color.toLowerCase()}
+            onChange={(color) => {
+              void onUpdate(epic.id, { color });
+              back();
+            }}
+          />
+        ),
+      };
+    }
+    if (page === "epic-delete") {
+      return {
+        title: `Delete “${epic.title}”?`,
+        content: (
+          <>
+            <PhoneNote>Its tasks stay, without an epic.</PhoneNote>
+            <SheetForm>
+              <HStack gap={2}>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  width="100%"
+                  label="Keep it"
+                  onClick={back}
+                />
+                <Button
+                  variant="destructive"
+                  size="lg"
+                  width="100%"
+                  label="Delete epic"
+                  isDisabled={isWorking}
+                  onClick={async () => {
+                    if (await onDelete(epic.id)) onSheetChange(null, true);
+                  }}
+                />
+              </HStack>
+            </SheetForm>
+          </>
+        ),
+      };
+    }
+    return {
+      title: epic.title,
+      content: (
+        <EditEpic
+          key={epic.id}
+          epic={epic}
+          isWorking={isWorking}
+          onUpdate={onUpdate}
+          onOpen={onSheetChange}
+        />
+      ),
+    };
+  })();
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      label="Epics"
-      purpose="form"
-      height="hug"
+    <PhoneSheet
+      isOpen={open !== null}
+      onClose={() => onSheetChange(null, true)}
+      title={title}
+      onBack={back}
+      isForm={page === "epics" || page === "epic"}
+      top={
+        page === "epics" && (
+          <Text type="supporting" color="secondary">
+            Group related tasks. Deleting an epic keeps its tasks.
+          </Text>
+        )
+      }
     >
-      {/* It begins with the list each time. */}
-      {isOpen && <Epics {...content} />}
-    </BottomSheet>
+      {error && (
+        <SheetForm>
+          <Banner
+            status="error"
+            collapsible={false}
+            title="Couldn't change the epics"
+            description={error}
+          />
+        </SheetForm>
+      )}
+      {content}
+    </PhoneSheet>
   );
 }
 
-function Epics({
+function List({
   epics,
   cannotChange,
-  ...actions
-}: Omit<EpicsSheetProps, "isOpen" | "onOpenChange">) {
-  const [openId, setOpenId] = useState<string | null>(null);
+  isWorking,
+  onCreate,
+  onOpen,
+}: Pick<
+  EpicsSheetProps,
+  "epics" | "cannotChange" | "isWorking" | "onCreate"
+> & { onOpen: (epicId: string) => void }) {
   const [title, setTitle] = useState("");
-  const { isWorking, error, onCreate } = actions;
-  const open = epics.find((e) => e.id === openId);
-  const problem = error && (
-    <Banner
-      status="error"
-      collapsible={false}
-      title="Couldn't change the epics"
-      description={error}
-    />
-  );
-  if (open) {
-    return (
-      <VStack gap={4}>
-        {problem}
-        <EditEpic
-          key={open.id}
-          epic={open}
-          {...actions}
-          onClose={() => setOpenId(null)}
-        />
-      </VStack>
-    );
-  }
+  const name = title.trim();
   return (
-    <VStack gap={4}>
-      <VStack gap={0}>
-        <Text type="label">Epics</Text>
-        <Text type="supporting" color="secondary">
-          Group related tasks.
-        </Text>
-      </VStack>
-      {problem}
+    <>
       {epics.length === 0 ? (
         <PanelEmptyState
           icon={Layers}
           title="No epics yet"
-          description="Add one, then pick it on a task."
+          description="Add one below, then pick it on a task."
         />
       ) : (
-        <PanelRows
+        <PhoneRows
           label="Epics"
-          isInset={false}
           rows={epics.map((epic) => ({
             id: epic.id,
             label: epic.archived ? `${epic.title}, archived` : epic.title,
             title: <EpicToken epic={epic} size="md" />,
+            value: epic.archived ? "Archived" : undefined,
             isDisabled: cannotChange !== undefined,
-            endContent: (
-              <HStack gap={2} align="center">
-                {epic.archived && (
-                  <Text type="supporting" color="secondary">
-                    Archived
-                  </Text>
-                )}
-                {!cannotChange && (
-                  <Icon icon={ChevronRight} size="sm" color="secondary" />
-                )}
-              </HStack>
-            ),
+            hasChevron: !cannotChange,
           }))}
-          onActivate={setOpenId}
+          onActivate={onOpen}
         />
       )}
       {cannotChange ? (
-        <Text type="supporting" color="secondary">
-          {cannotChange}
-        </Text>
+        <PhoneNote>{cannotChange}</PhoneNote>
       ) : (
-        <HStack
-          as="form"
-          gap={2}
-          align="center"
-          onSubmit={async (e: FormEvent) => {
-            e.preventDefault();
-            if (!title.trim() || isWorking) return;
-            if (await onCreate(title.trim())) setTitle("");
-          }}
-        >
-          <StackItem size="fill">
+        <>
+          <PhoneDivider />
+          <SheetForm
+            onSubmit={async () => {
+              if (name && !isWorking && (await onCreate(name))) setTitle("");
+            }}
+          >
             <TextInput
               label="New epic"
-              isLabelHidden
-              size="lg"
               width="100%"
-              placeholder="New epic"
               value={title}
               onChange={setTitle}
             />
-          </StackItem>
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            label="Add"
-            icon={<Icon icon={Plus} size="sm" />}
-            isDisabled={!title.trim() || isWorking}
-          />
-        </HStack>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              width="100%"
+              label="Add epic"
+              icon={<Plus size={20} />}
+              isDisabled={!name || isWorking}
+            />
+          </SheetForm>
+        </>
       )}
-    </VStack>
+    </>
   );
 }
 
@@ -177,56 +251,24 @@ function EditEpic({
   epic,
   isWorking,
   onUpdate,
-  onDelete,
-  onClose,
-}: Omit<EpicActions, "error" | "onCreate"> & {
+  onOpen,
+}: Pick<EpicActions, "isWorking" | "onUpdate"> & {
   epic: Epic;
-  onClose: () => void;
+  onOpen: (page: EpicPage) => void;
 }) {
   const [title, setTitle] = useState(epic.title);
-  const [isDeleting, setIsDeleting] = useState(false);
   const name = title.trim();
   const isNew = name !== "" && name !== epic.title;
-  if (isDeleting) {
-    return (
-      <VStack gap={4}>
-        <VStack gap={1}>
-          <Text type="label">Delete “{epic.title}”?</Text>
-          <Text color="secondary">Its tasks stay, without an epic.</Text>
-        </VStack>
-        <HStack gap={2} hAlign="end">
-          <Button
-            variant="secondary"
-            size="lg"
-            label="Keep it"
-            onClick={() => setIsDeleting(false)}
-          />
-          <Button
-            variant="destructive"
-            size="lg"
-            label="Delete epic"
-            isDisabled={isWorking}
-            onClick={async () => {
-              if (await onDelete(epic.id)) onClose();
-            }}
-          />
-        </HStack>
-      </VStack>
-    );
-  }
+  const colour = colourOf(epic);
   return (
-    <VStack gap={4}>
-      <VStack
-        as="form"
-        gap={2}
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
+    <>
+      <SheetForm
+        onSubmit={() => {
           if (isNew && !isWorking) void onUpdate(epic.id, { title: name });
         }}
       >
         <TextInput
           label="Name"
-          size="lg"
           width="100%"
           value={title}
           onChange={setTitle}
@@ -236,67 +278,52 @@ function EditEpic({
             type="submit"
             variant="primary"
             size="lg"
+            width="100%"
             label="Rename"
             isDisabled={isWorking}
           />
         )}
-      </VStack>
-      <SheetPart label="Colour">
-        <ColourRows
-          value={epic.color}
-          onChange={(color) => void onUpdate(epic.id, { color })}
-        />
-      </SheetPart>
-      <PanelRows
+      </SheetForm>
+      <PhoneDivider />
+      <PhoneRows
         label="Epic actions"
-        isInset={false}
         rows={[
+          {
+            id: "colour",
+            label: colour ? `Colour: ${colour.name}` : "Colour",
+            title: "Colour",
+            icon: Palette,
+            endContent: colour ? (
+              <Token label={colour.name} color={colour.token} />
+            ) : (
+              <Text color="secondary">Its own</Text>
+            ),
+            hasChevron: true,
+            isDisabled: isWorking,
+          },
           {
             id: "archive",
             label: epic.archived ? "Unarchive" : "Archive",
             description: epic.archived
               ? undefined
               : "Can't be picked for new tasks",
-            startContent: (
-              <Icon
-                icon={epic.archived ? ArchiveRestore : Archive}
-                color="secondary"
-              />
-            ),
+            icon: epic.archived ? ArchiveRestore : Archive,
             isDisabled: isWorking,
           },
           {
             id: "delete",
             label: "Delete epic",
-            startContent: <Icon icon={Trash2} color="error" />,
+            icon: Trash2,
+            isDestructive: true,
             isDisabled: isWorking,
           },
         ]}
         onActivate={(id) => {
-          if (id === "delete") setIsDeleting(true);
+          if (id === "colour") onOpen("epic-colour");
+          else if (id === "delete") onOpen("epic-delete");
           else void onUpdate(epic.id, { archived: !epic.archived });
         }}
       />
-      <Button variant="secondary" size="lg" label="Done" onClick={onClose} />
-    </VStack>
+    </>
   );
 }
-
-const ColourRows = ({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (hex: string) => void;
-}) => (
-  <CheckRows
-    label="Colour"
-    rows={EPIC_COLORS.map(({ hex, name, token }) => ({
-      value: hex,
-      name,
-      title: <Token label={name} color={token} />,
-    }))}
-    value={value.toLowerCase()}
-    onChange={onChange}
-  />
-);

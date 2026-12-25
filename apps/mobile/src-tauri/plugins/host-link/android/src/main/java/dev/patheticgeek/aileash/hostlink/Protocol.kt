@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 internal object Protocol {
   /** The newest version it knows, and the oldest it still speaks. */
-  private const val NEWEST = 1
+  const val NEWEST = 1
   private const val OLDEST = 1
 
   /** The optional parts it can use: a computer sends no others. */
@@ -29,6 +29,9 @@ internal object Protocol {
       "review",
       "files",
       "git",
+      "preferences",
+      "drafts",
+      "plan_feedback",
     )
 
   /** What only the page asked for: answers, and events on what it follows. */

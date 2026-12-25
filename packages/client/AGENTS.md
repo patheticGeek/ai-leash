@@ -33,11 +33,14 @@ src/board/     useBoard: a project's board, read again as it changes, and moving
 src/review/    the comments left on a checkout's changes: createReviewDrafts (one per
                host: shows a change before the host has answered),
                useReviewComments
+src/drafts/    what's written in the message boxes: createDrafts (one per host: this
+               device's copy, saved a little later), useDraft
 src/testing/   createFakeHost, a HostApi in memory for tests
 ```
 
 Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/compose`,
-`@ai-leash/client/board`, `@ai-leash/client/review` and `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
+`@ai-leash/client/board`, `@ai-leash/client/review`,
+`@ai-leash/client/drafts` and `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
 `@ai-leash/ui` does; relative imports have no extension.
 
 ```bash

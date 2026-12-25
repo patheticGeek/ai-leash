@@ -2,10 +2,11 @@ import type { AcpCommandInfo } from "@ai-leash/core/types";
 import type { ReactNode } from "react";
 import HelpBanner from "./HelpBanner";
 import NoVisionBanner from "./NoVisionBanner";
-import RateLimitBanner, { type RateLimit } from "./RateLimitBanner";
+import RateLimitBanner from "./RateLimitBanner";
 import TranscriptNotices, {
   type TranscriptNoticesProps,
 } from "./TranscriptNotices";
+import type { RateLimit } from "./useRateLimitText";
 
 export interface ThreadBannersProps {
   // The thread's own notices; omitted for one without them.

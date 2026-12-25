@@ -1,7 +1,7 @@
 import { fileSource, useUploads } from "@ai-leash/client/compose";
 import type { ComposeApi } from "@ai-leash/core/host";
 import type { ComposeOptions } from "@ai-leash/core/remote";
-import { changeDraft } from "./drafts";
+import { changeDraft, type DraftBox } from "./drafts";
 import { messageOf } from "./errors";
 import type { HostLink } from "./link/hostLink";
 import { pickFiles } from "./pickFiles";
@@ -10,14 +10,14 @@ import { pickFiles } from "./pickFiles";
 export function useAttaching({
   link,
   compose,
-  draftKey,
+  box,
   options,
   onError,
   closeSheet,
 }: {
   link: HostLink;
   compose: ComposeApi;
-  draftKey: string;
+  box: DraftBox;
   // Who they're for.
   options: ComposeOptions | null;
   onError: (message: string) => void;
@@ -26,7 +26,7 @@ export function useAttaching({
 }) {
   const { uploads, attach, cancel } = useUploads(compose, {
     onAttached: (attachment) =>
-      changeDraft(draftKey, (d) => ({
+      changeDraft(box, (d) => ({
         ...d,
         attachments: [...d.attachments, attachment],
       })),
@@ -61,7 +61,7 @@ export function useAttaching({
     uploads,
     onCancelUpload: cancel,
     onRemoveAttachment: (id: string) => {
-      changeDraft(draftKey, (d) => ({
+      changeDraft(box, (d) => ({
         ...d,
         attachments: d.attachments.filter((a) => a.id !== id),
       }));

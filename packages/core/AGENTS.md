@@ -35,7 +35,8 @@ src/types/        the shapes of the app's data
   board.ts        tasks, epics, starting and finishing a task
   agents.ts       backends, models, what an ACP agent offers
   workspace.ts    projects, files, git, terminals, Actions
-  preferences.ts  the Rust-owned preferences
+  preferences.ts  the Rust-owned preferences: the host's, which phones share, and
+                  the device's
   browser.ts      the Browser tab's page state
 src/transcript/   a thread's transcript as data: the event/message reducer
                   (threadEntries), a whole `thread://` event applied to a
@@ -55,7 +56,7 @@ src/workspace/    what the side panel, Settings and the bars show, as data:
                   terminal states, git markers, what kind a file is
                   (fileKinds), what a link leads to (fileLinks), the Diff tab's sources
                   (diffModel), review comments, quota, spend, `isUsable`,
-                  the preferences' bounds, the nav panel's lists
+                  the preferences' bounds and which side each is on (splitPreferences), the nav panel's lists
                   (navLists) and what a thread in them does
                   (threadActivity); the phone's list uses both
 src/remote/       how the phone app talks to a desktop: the messages, the state
@@ -64,9 +65,11 @@ src/remote/       how the phone app talks to a desktop: the messages, the state
                   (newThread), renaming, finishing and deleting them
                   (threadActions), usage limits (usageLimits), a project's board (board), what
                   changed (review), a checkout's files (files), its branches and
-                  worktrees (git), a thread's transcript as the desktop
+                  worktrees (git), the computer's preferences (preferences), what's
+                  written in its message boxes (drafts), a thread's transcript as the desktop
                   sends it (transcript) and as this app's own shapes
-                  (readTranscript), the address the user types
+                  (readTranscript), which of the two apps is older (protocol),
+                  the address the user types
 src/new-thread/   the new-thread screens' hints and what their links write, and a
                   new worktree's branch name
 src/host/         the HostApi: what an app asks of the AI Leash that runs the

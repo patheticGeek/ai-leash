@@ -10,6 +10,7 @@
 //! - What goes in and comes out is always an object, so either can get more
 //!   fields.
 
+use crate::drafts::DraftPlace;
 use crate::remote::{feature, RemoteThread};
 use crate::transcript::{
     AgentSwitch, Attachment, Compaction, ContextUsage, Note, PlanChange, RateLimit, ToolCall,
@@ -79,6 +80,12 @@ pub mod method {
     pub const COMPOSE_UPLOAD_FINISH: &str = "compose.upload_finish";
     /// `ComposeUploadDiscardParams`.
     pub const COMPOSE_UPLOAD_DISCARD: &str = "compose.upload_discard";
+    /// `ComposeThreadParams`. Its agent starts a session anew, after it
+    /// couldn't take up the old one (`ThreadTopicEvent::SessionLost`).
+    pub const COMPOSE_NEW_SESSION: &str = "compose.new_session";
+    /// `ComposeThreadParams` to `ComposeSeesImagesResult`: whether the model
+    /// picked for it can see images.
+    pub const COMPOSE_SEES_IMAGES: &str = "compose.sees_images";
 
     // And of these in `new_thread.rs`. Files go up by `compose.upload_…`.
 
@@ -114,6 +121,9 @@ pub mod method {
     /// `ThreadActionParams`, the sub-agent's own, to `ThreadActionDone`. Not
     /// while it runs.
     pub const THREAD_ACTIONS_DELETE_SUB_AGENT: &str = "thread_actions.delete_sub_agent";
+    /// `StopTerminalParams` to `ThreadActionDone`. Its agent is told that it was
+    /// the user. Nothing happens to one that has ended.
+    pub const THREAD_ACTIONS_STOP_TERMINAL: &str = "thread_actions.stop_terminal";
 
     // And of these in `usage_limits.rs`. The first takes only Read. The next
     // three are about the limit a thread waits on, which a sub-agent leaves to
@@ -167,6 +177,9 @@ pub mod method {
     pub const BOARD_UPDATE_EPIC: &str = "board.update_epic";
     /// `BoardEpicParams` to `BoardDone`. Its tasks stay, without one.
     pub const BOARD_DELETE_EPIC: &str = "board.delete_epic";
+    /// `BoardProjectParams` to `BoardDone`. Takes the project out of the app,
+    /// with its board and its threads. Its folder stays.
+    pub const BOARD_REMOVE_PROJECT: &str = "board.remove_project";
 
     // And of these in `review.rs`. The first three take only Read.
 
@@ -212,6 +225,20 @@ pub mod method {
     pub const GIT_DELETE_WORKTREE: &str = "git.delete_worktree";
     /// `GitDeleteBranchParams` to `GitDone`.
     pub const GIT_DELETE_BRANCH: &str = "git.delete_branch";
+
+    // And of these in `preferences.rs`. The first takes only Read.
+
+    /// Nothing to `PreferencesResult`.
+    pub const PREFERENCES_GET: &str = "preferences.get";
+    /// `PreferencesSetParams` to `PreferencesResult`.
+    pub const PREFERENCES_SET: &str = "preferences.set";
+
+    // And of these in `drafts.rs`.
+
+    /// `DraftsGetParams` to `DraftsGetResult`.
+    pub const DRAFTS_GET: &str = "drafts.get";
+    /// `DraftsSetParams` to `DraftsSetResult`.
+    pub const DRAFTS_SET: &str = "drafts.set";
 }
 
 /// The feature a method belongs to.
@@ -323,7 +350,8 @@ pub struct ThreadsRelatedParams {
     pub thread_id: String,
 }
 
-/// The threads that belong to one, and aren't in the list themselves.
+/// The threads that belong to one, and aren't in the list themselves, and the
+/// background terminals that run under it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadsRelatedResult {
@@ -332,6 +360,10 @@ pub struct ThreadsRelatedResult {
     pub sub_agents: Vec<SubAgent>,
     #[serde(default)]
     pub side_threads: Vec<SideThread>,
+    /// Those of its sub-agents too, the first started first. As many as
+    /// `RemoteThread::running_terminals`: when that changes, so did these.
+    #[serde(default)]
+    pub terminals: Vec<RunningTerminal>,
 }
 
 /// A page of the threads that are done, those that run too. What the phone has
@@ -408,6 +440,20 @@ pub enum SubAgentState {
     Unknown,
 }
 
+/// A command an agent keeps running in the background.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningTerminal {
+    pub id: String,
+    /// Who started it: the thread, or one of its sub-agents.
+    pub thread_id: String,
+    /// What its agent called it, or else the command. A very long one is cut
+    /// short.
+    pub name: String,
+    /// Epoch seconds.
+    pub started_at: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SideThread {
@@ -432,6 +478,9 @@ pub enum Topic {
     Board(String),
     /// A thread's review comments, with `ReviewTopicEvent`s (`review.rs`).
     Review(String),
+    /// What's written in a message box and isn't sent yet, with
+    /// `DraftsTopicEvent`s (`drafts.rs`).
+    Drafts(DraftPlace),
 }
 
 impl Topic {
@@ -443,6 +492,7 @@ impl Topic {
             ("compose", id) => Some(Self::Compose(id.to_string())),
             ("board", id) => Some(Self::Board(id.to_string())),
             ("review", id) => Some(Self::Review(id.to_string())),
+            ("drafts", place) => DraftPlace::parse(place).map(Self::Drafts),
             _ => None,
         }
     }
@@ -453,6 +503,7 @@ impl Topic {
             Self::Compose(_) => feature::COMPOSE,
             Self::Board(_) => feature::BOARD,
             Self::Review(_) => feature::REVIEW,
+            Self::Drafts(_) => feature::DRAFTS,
         }
     }
 }
@@ -553,6 +604,17 @@ pub enum ThreadTopicEvent {
     },
     /// What was there is gone, or something else: read the history again.
     HistoryChanged,
+    /// Its agent couldn't take up its session again, so it doesn't remember the
+    /// thread. None: that's no longer so.
+    SessionLost {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+    /// Whether its agent can see what was said in it before it connected.
+    /// Told each time the agent connects.
+    HistoryHidden {
+        hidden: bool,
+    },
     /// A newer computer's.
     #[serde(other)]
     Unknown,

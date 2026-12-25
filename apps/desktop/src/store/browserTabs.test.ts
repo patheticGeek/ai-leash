@@ -19,7 +19,7 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
       setViewRoot: vi.fn(() => Promise.resolve()),
       getThreadsRoot: vi.fn(() => Promise.resolve("/home")),
       setProjectRoot: vi.fn(() => Promise.resolve("project")),
-      deleteProjectBoard: vi.fn(() => Promise.resolve()),
+      removeProject: vi.fn(() => Promise.resolve()),
     },
   };
 });

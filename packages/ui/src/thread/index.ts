@@ -23,7 +23,6 @@ export type { PromptQueue } from "./PromptCard";
 export { ButtonKbd, default as PromptCard } from "./PromptCard";
 export type { QuoteActions, QuoteSelectionProps } from "./QuoteSelection";
 export { default as QuoteSelection } from "./QuoteSelection";
-export type { RateLimit } from "./RateLimitBanner";
 export type { RunningBannerProps } from "./RunningBanner";
 export { default as RunningBanner } from "./RunningBanner";
 export {
@@ -57,4 +56,5 @@ export type { ComposerInset } from "./useComposerInset";
 export { useComposerInset } from "./useComposerInset";
 export { useHostClock } from "./useHostClock";
 export type { OlderMessages } from "./useOlderMessages";
+export type { RateLimit } from "./useRateLimitText";
 export { useTurnDurations } from "./useTurnDurations";

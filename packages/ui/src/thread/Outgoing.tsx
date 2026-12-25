@@ -5,7 +5,7 @@ import { Bot, Send } from "lucide-react";
 import { useContext } from "react";
 import FromThread from "./FromThread";
 import MessageLine from "./MessageLine";
-import { SubAgentName } from "./SubAgentResult";
+import { SubAgentModel, SubAgentName } from "./SubAgentResult";
 import { ThreadSurfaceContext } from "./threadSurface";
 import { argString } from "./toolArgs";
 
@@ -70,7 +70,11 @@ export function MessagedSubAgent({ entry }: { entry: ToolEntry }) {
         />
       }
       tag={
-        failed ? <Token label="Not sent" size="sm" color="red" /> : undefined
+        failed ? (
+          <Token label="Not sent" size="sm" color="red" />
+        ) : (
+          subAgent?.shownModel && <SubAgentModel name={subAgent.shownModel} />
+        )
       }
       content={argString(entry.args, "message") ?? ""}
       persistKey={`messaged-sub-agent:${entry.callId}`}
@@ -116,6 +120,7 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
             (s) => s.description === job.description && !claimed.has(s.id),
           )?.id;
         if (id) claimed.add(id);
+        const model = subAgents.find((s) => s.id === id)?.shownModel;
         return (
           <MessageLine
             key={id ?? `${entry.callId}:${i}`}
@@ -125,6 +130,7 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
               failed && !id ? "Sub-agent not started ·" : "Sub-agent started ·"
             }
             sender={<SubAgentName id={id} description={job.description} />}
+            tag={model && <SubAgentModel name={model} />}
             content={job.prompt}
             persistKey={`spawned:${entry.callId}:${i}`}
           />

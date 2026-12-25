@@ -1,17 +1,15 @@
+import { effortForSize } from "@ai-leash/core/board";
 import { taskLabel } from "@ai-leash/core/text";
 import type { Task } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Icon } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
 import { Play } from "lucide-react";
-import { PanelErrorState, PanelSkeletonRows } from "../panels/PanelStates";
-import { OptionParts } from "./OptionParts";
-import type { TaskAgentPicks } from "./TaskAgent";
-import { startNote } from "./taskNotes";
+import type { OptionPage } from "./messageSheets";
+import { OptionsSheet } from "./OptionsSheet";
+import { PhoneDivider, PhoneNote, PhoneSection, SwitchRow } from "./PhoneRows";
+import { type OnSheetChange, SheetForm } from "./PhoneSheet";
+import { type TaskAgentPicks, TaskAgentRows } from "./TaskAgent";
 
 export interface StartingTask {
   picks: TaskAgentPicks;
@@ -25,86 +23,91 @@ export interface StartingTask {
 }
 
 export interface StartTaskSheetProps extends StartingTask {
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
-  task: Task | null;
-  isSharedCheckout: boolean;
-  onOpenModels: () => void;
+  // Whichever is open on the screen: closed when it's none of its pages.
+  sheet: string | null;
+  onSheetChange: OnSheetChange<OptionPage>;
+  task: Task;
 }
 
 // How to start a task, asked by its card's Start as on the desktop: who works
 // on it, from what's set for the task.
 export function StartTaskSheet({
-  isOpen,
-  onOpenChange,
+  sheet,
+  onSheetChange,
   task,
-  isSharedCheckout,
-  onOpenModels,
-  picks: { options, error: optionsError, onReload, onPick },
+  picks,
   opensThread,
   onOpensThreadChange,
   isStarting,
   error,
   onStart,
 }: StartTaskSheetProps) {
+  const sizeEffort = effortForSize(task.size);
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      label="Start task"
-      height="hug"
-    >
-      {task && (
-        <VStack gap={4}>
-          <VStack gap={0}>
-            <Text type="label">Start {taskLabel(task.number)}</Text>
-            <Text type="supporting" color="secondary" maxLines={2}>
-              {task.title}
-            </Text>
-          </VStack>
-          {options ? (
-            <OptionParts
-              options={options}
-              onPick={onPick}
-              onOpenModels={onOpenModels}
+    <OptionsSheet
+      sheet={sheet}
+      onSheetChange={onSheetChange}
+      options={picks.options}
+      onPick={picks.onPick}
+      models={picks.models}
+      modelsError={picks.modelsError}
+      onReloadModels={picks.onReloadModels}
+      first={{
+        name: "start",
+        title: `Start ${taskLabel(task.number)}`,
+        content: (
+          <>
+            <PhoneNote>{task.title}</PhoneNote>
+            <PhoneNote>
+              The task gets its own thread, which starts working on it straight
+              away. In a git repository it also gets its own worktree, on a new
+              task/{task.number}-… branch.
+            </PhoneNote>
+            <PhoneSection title="Agent">
+              <TaskAgentRows
+                picks={picks}
+                isDisabled={isStarting}
+                onOpen={onSheetChange}
+              />
+              <PhoneNote>
+                Default choices use saved task values, then Settings &gt;
+                Threads &gt; Task thread.
+              </PhoneNote>
+              {!picks.agent.effort && sizeEffort && (
+                <PhoneNote>
+                  The native agent uses {sizeEffort} effort for a task this size
+                  unless you pick otherwise.
+                </PhoneNote>
+              )}
+            </PhoneSection>
+            <PhoneDivider />
+            <SwitchRow
+              label="Open its thread after starting"
+              value={opensThread}
+              onChange={onOpensThreadChange}
             />
-          ) : optionsError ? (
-            <PanelErrorState
-              title="Couldn't load who works on it"
-              error={optionsError}
-              onRetry={onReload}
-            />
-          ) : (
-            <PanelSkeletonRows />
-          )}
-          <CheckboxInput
-            label="Open its thread after starting"
-            value={opensThread}
-            onChange={onOpensThreadChange}
-          />
-          {error && (
-            <Banner
-              status="error"
-              collapsible={false}
-              title="Couldn't start the task"
-              description={error}
-            />
-          )}
-          <VStack gap={2}>
-            <Button
-              variant="primary"
-              size="lg"
-              label={isStarting ? "Starting…" : "Start"}
-              icon={<Icon icon={Play} size="sm" />}
-              isDisabled={isStarting}
-              onClick={onStart}
-            />
-            <Text type="supporting" color="secondary" justify="center">
-              {startNote(task, isSharedCheckout)}
-            </Text>
-          </VStack>
-        </VStack>
-      )}
-    </BottomSheet>
+            <SheetForm>
+              {error && (
+                <Banner
+                  status="error"
+                  collapsible={false}
+                  title="Couldn't start the task"
+                  description={error}
+                />
+              )}
+              <Button
+                variant="primary"
+                size="lg"
+                width="100%"
+                label={isStarting ? "Starting…" : "Start"}
+                icon={<Icon icon={Play} size="md" />}
+                isDisabled={isStarting}
+                onClick={onStart}
+              />
+            </SheetForm>
+          </>
+        ),
+      }}
+    />
   );
 }

@@ -4,11 +4,14 @@
 
 export { VISIBLE_DONE } from "../nav/navRows";
 export type {
+  ComputerUpdateBlockProps,
   UpdateBannerProps,
   UpdateReminderDialogProps,
   UpdateRequiredScreenProps,
+  VersionNoticeProps,
 } from "./AppUpdate";
 export {
+  ComputerUpdateScreen,
   DevBadge,
   UpdateBanner,
   UpdateReminderDialog,
@@ -16,13 +19,25 @@ export {
 } from "./AppUpdate";
 export type { BoardScreenProps } from "./BoardScreen";
 export { BoardScreen } from "./BoardScreen";
-export type { BoardSheet, BoardView, TaskSheet } from "./boardSheets";
-export { BOARD_SHEETS, TASK_SHEETS } from "./boardSheets";
+export type {
+  BoardSheet,
+  BoardView,
+  NewTaskSheet,
+  TaskSheet,
+} from "./boardSheets";
+export {
+  BOARD_SHEETS,
+  isOfTask,
+  NEW_TASK_SHEETS,
+  TASK_SHEETS,
+} from "./boardSheets";
 export type { ComputersSheetProps } from "./ComputersSheet";
 export { ComputersSheet } from "./ComputersSheet";
 export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";
 export { ConnectScreen } from "./ConnectScreen";
 export type { CheckoutPick } from "./checkoutPick";
+export type { CommentSheet, DiffSheet } from "./commentSheets";
+export { COMMENT_SHEETS, DIFF_SHEETS } from "./commentSheets";
 export type { MobileComputer, MobileConnection } from "./computers";
 export type { DiffScreenProps, OpenedFile, ReviewSending } from "./DiffScreen";
 export { DiffScreen } from "./DiffScreen";
@@ -36,33 +51,39 @@ export type { GitScreenProps } from "./GitScreen";
 export { GitScreen } from "./GitScreen";
 export type { GitSheet, GitTool } from "./gitTool";
 export { GIT_SHEETS } from "./gitTool";
-export type {
-  MessageBoxProps,
-  MessageReview,
-  MessageUpload,
-} from "./MessageBox";
+export type { MessageBoxProps, MessageUpload } from "./MessageBox";
 export type {
   MobileAccess,
   MobileSettingsScreenProps,
 } from "./MobileSettingsScreen";
 export { MobileSettingsScreen } from "./MobileSettingsScreen";
+export { isOptionPage } from "./messageSheets";
 export type { NewTaskDraft, NewTaskScreenProps } from "./NewTaskScreen";
 export { NewTaskScreen } from "./NewTaskScreen";
 export type {
   NewThreadScreenProps,
-  NewThreadSheet,
   NewThreadWriting,
 } from "./NewThreadScreen";
 export { NewThreadScreen } from "./NewThreadScreen";
+export type { NewThreadSheet } from "./newThreadSheets";
+export { NEW_THREAD_SHEETS } from "./newThreadSheets";
 export type { OpenThread } from "./openThread";
 export { isRunning } from "./openThread";
 export type { PairingScreenProps } from "./PairingScreen";
 export { PairingScreen } from "./PairingScreen";
+export type { OnSheetChange } from "./PhoneSheet";
+export type { ProjectActionsProps } from "./ProjectActions";
+export { phoneTheme } from "./phoneTheme";
+export type { ProjectActionSheet } from "./projectActionSheets";
+export { PROJECT_ACTION_SHEETS } from "./projectActionSheets";
+export type { MessageReview } from "./ReviewSheet";
+export type { SettingsSheet } from "./settingsSheets";
+export { SETTINGS_SHEETS } from "./settingsSheets";
 export type { TakeoverAccessDialogProps } from "./TakeoverAccessDialog";
 export { TakeoverAccessDialog } from "./TakeoverAccessDialog";
 export type { TakeoverScreenProps } from "./TakeoverScreen";
 export { TakeoverScreen } from "./TakeoverScreen";
-export type { TaskAgentPicks, TaskAgentSheet } from "./TaskAgent";
+export type { TaskAgentPicks } from "./TaskAgent";
 export type { TaskScreenProps } from "./TaskScreen";
 export { TaskScreen } from "./TaskScreen";
 export type {
@@ -73,7 +94,6 @@ export { ThreadActionsSheets } from "./ThreadActions";
 export type { DonePages } from "./ThreadLists";
 export type {
   ThreadScreenProps,
-  ThreadSheet,
   ThreadWriting,
 } from "./ThreadScreen";
 export { ThreadScreen } from "./ThreadScreen";
@@ -82,4 +102,6 @@ export { ThreadsScreen } from "./ThreadsScreen";
 export type { ThreadActionSheet } from "./threadActionSheets";
 export { THREAD_ACTION_SHEETS } from "./threadActionSheets";
 export type { ThreadsView } from "./threadRows";
+export type { ThreadSheet } from "./threadSheets";
+export { threadSheetNamed } from "./threadSheets";
 export { useThreadDoneToast } from "./useThreadDoneToast";

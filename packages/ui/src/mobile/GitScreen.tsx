@@ -3,18 +3,15 @@ import { folderName } from "@ai-leash/core/text";
 import type { GitBranch } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@astryxdesign/core/SegmentedControl";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/Stack";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
 import {
   CircleArrowUp,
   FolderX,
@@ -31,12 +28,22 @@ import {
   PanelErrorState,
   PanelSkeletonRows,
 } from "../panels/PanelStates";
-import { BranchForm, type BranchPick } from "./BranchForm";
-import { CheckRows } from "./CheckRows";
+import { AccessLine } from "./AccessLine";
+import { BranchForm, BranchRows } from "./BranchForm";
+import {
+  BRANCH_PAGE_TITLES,
+  type BranchPage,
+  type BranchPick,
+  isBranchPage,
+} from "./branchPages";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { worktreeName } from "./checkoutPick";
 import type { MobileConnection } from "./computers";
 import { type GitSheet, gitTitle } from "./gitTool";
 import { MobileScreen } from "./MobileScreen";
+import { PhoneNote, RadioRows } from "./PhoneRows";
+import { type OnSheetChange, PhoneSheet } from "./PhoneSheet";
+import { useLastShown } from "./useLastShown";
 
 /** Resolves with why git refuses, which `isForced` gets past, or with null once
  * it's gone. */
@@ -72,19 +79,21 @@ export interface GitScreenProps {
   // A name no branch has.
   suggestBranch: () => string;
   sheet: GitSheet | null;
-  // Null closes the one that's open.
-  onSheetChange: (sheet: GitSheet | null) => void;
+  onSheetChange: OnSheetChange<GitSheet>;
   onBack: () => void;
   onRetry: () => void;
   // Once it's offline.
   onConnect: () => void;
 }
 
+const styles = stylex.create({
+  search: { paddingBlockEnd: spacingVars["--spacing-2"] },
+});
+
 const PARTS = ["branches", "worktrees"] as const;
 type Part = (typeof PARTS)[number];
 
-const whereOf = (worktree: HostWorktree) =>
-  worktree.isPrimary ? "Main checkout" : folderName(worktree.path);
+const whereOf = (worktree: HostWorktree) => worktreeName(worktree).name;
 
 // What's checked out, to switch, and a project's worktrees: the desktop's
 // branch and worktree pickers under its message box.
@@ -121,7 +130,9 @@ export function GitScreen({
     setDeleting({ part, id });
     onSheetChange("delete");
   };
-  const close = () => onSheetChange(null);
+  const close = () => onSheetChange(null, true);
+  const isNewOpen = sheet === "new" || isBranchPage(sheet);
+  const newPage = useLastShown(isNewOpen ? sheet : null);
 
   let body: ReactNode;
   if (cannotOpen) {
@@ -173,7 +184,7 @@ export function GitScreen({
             variant="ghost"
             size="lg"
             label="Refresh"
-            icon={<RotateCw size={20} />}
+            icon={<Icon icon={RotateCw} size="lg" />}
             isLoading={isReloading}
             onClick={onReload}
           />
@@ -182,15 +193,20 @@ export function GitScreen({
       footer={
         isThere &&
         (cannotChange ? (
-          <Text type="supporting" color="secondary" justify="center">
-            {cannotChange}
-          </Text>
+          <AccessLine
+            reason={cannotChange}
+            isOpen={sheet === "access"}
+            onOpenChange={(isOpen) =>
+              isOpen ? onSheetChange("access") : close()
+            }
+          />
         ) : (
           <Button
             variant="secondary"
             size="lg"
+            width="100%"
             label={`${newLabel}…`}
-            icon={<Icon icon={Plus} size="sm" />}
+            icon={<Icon icon={Plus} size="md" />}
             // It has to be made off one.
             isDisabled={!branches?.length}
             onClick={() => onSheetChange("new")}
@@ -212,39 +228,41 @@ export function GitScreen({
           description={error}
         />
       )}
-      <VStack gap={2} padding={2}>
-        {isThere && hasWorktrees && (
-          <SegmentedControl
-            label="Show"
-            size="lg"
-            layout="fill"
-            value={part}
-            onChange={(next) =>
-              setPart(PARTS.find((p) => p === next) ?? "branches")
-            }
-          >
-            <SegmentedControlItem value="branches" label="Branches" />
-            <SegmentedControlItem value="worktrees" label="Worktrees" />
-          </SegmentedControl>
-        )}
-        {body}
-      </VStack>
+      {isThere && hasWorktrees && (
+        <TabList
+          size="lg"
+          layout="fill"
+          hasDivider
+          value={part}
+          onChange={(next) =>
+            setPart(PARTS.find((p) => p === next) ?? "branches")
+          }
+        >
+          <Tab value="branches" label="Branches" />
+          <Tab value="worktrees" label="Worktrees" />
+        </TabList>
+      )}
+      {body}
       {branches && worktrees && !cannotChange && (
         <>
-          <BottomSheet
-            isOpen={sheet === "new"}
-            onOpenChange={(isOpen) => {
-              if (!isOpen && sheet === "new") close();
-            }}
-            label={newLabel}
-            purpose="form"
-            height="hug"
+          <PhoneSheet
+            isOpen={isNewOpen}
+            onClose={close}
+            title={
+              isBranchPage(newPage) ? BRANCH_PAGE_TITLES[newPage] : newLabel
+            }
+            onBack={
+              isBranchPage(newPage) ? () => onSheetChange(null) : undefined
+            }
+            isForm={!isBranchPage(newPage)}
           >
             {/* It begins anew each time. */}
-            {sheet === "new" && (
+            {isNewOpen && (
               <NewBranch
                 key={part}
-                title={newLabel}
+                page={isBranchPage(sheet) ? sheet : null}
+                onOpenPage={onSheetChange}
+                onLeavePage={() => onSheetChange(null)}
                 branches={branches}
                 worktrees={worktrees}
                 isWorktree={part === "worktrees"}
@@ -253,7 +271,7 @@ export function GitScreen({
                 onDone={close}
               />
             )}
-          </BottomSheet>
+          </PhoneSheet>
           {deleting && (
             <DeleteDialog
               key={`${deleting.part} ${deleting.id}`}
@@ -296,16 +314,18 @@ function SearchField({
   onChange: (value: string) => void;
 }) {
   return (
-    <TextInput
-      label={label}
-      isLabelHidden
-      size="lg"
-      placeholder={`${label}...`}
-      startIcon={<Icon icon={Search} size="sm" />}
-      hasClear
-      value={value}
-      onChange={onChange}
-    />
+    <VStack padding={4} xstyle={styles.search}>
+      <TextInput
+        label={label}
+        isLabelHidden
+        width="100%"
+        placeholder={label}
+        startIcon={<Icon icon={Search} size="md" />}
+        hasClear
+        value={value}
+        onChange={onChange}
+      />
+    </VStack>
   );
 }
 
@@ -313,9 +333,7 @@ const matches = (query: string, ...texts: (string | null)[]) =>
   texts.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 
 const Nothing = ({ hasSome }: { hasSome: boolean }) => (
-  <Text type="supporting" color="secondary" justify="center">
-    {hasSome ? "No matches." : "Nothing here yet."}
-  </Text>
+  <PhoneNote>{hasSome ? "No matches." : "Nothing here yet."}</PhoneNote>
 );
 
 // Always there: a finger has nothing to hover with.
@@ -332,7 +350,7 @@ function DeleteButton({
       size="lg"
       tabIndex={-1}
       label={`Delete ${name}`}
-      icon={<Icon icon={Trash2} color="secondary" />}
+      icon={<Icon icon={Trash2} size="lg" color="secondary" />}
       onClick={(e) => {
         // Not also the row's own.
         e.stopPropagation();
@@ -375,7 +393,7 @@ function Branches({
         />
       )}
       {found.length === 0 && <Nothing hasSome={branches.length > 0} />}
-      <CheckRows
+      <RadioRows
         label="Branches"
         value={current}
         rows={found.map(({ name, isCurrent }) => {
@@ -417,15 +435,9 @@ function Worktrees({
   return (
     <>
       <SearchField label="Search worktrees" value={query} onChange={setQuery} />
-      {onUse && (
-        <HStack paddingInline={2}>
-          <Text type="supporting" color="secondary">
-            Tap one to start a thread there.
-          </Text>
-        </HStack>
-      )}
+      {onUse && <PhoneNote>Tap one to start a thread there.</PhoneNote>}
       {found.length === 0 && <Nothing hasSome={worktrees.length > 0} />}
-      <CheckRows
+      <RadioRows
         label="Worktrees"
         value={worktrees.find((w) => w.isCurrent)?.path}
         rows={found.map((worktree) => {
@@ -434,7 +446,7 @@ function Worktrees({
           return {
             value: path,
             name,
-            description: branch ?? "No branch",
+            description: branch ?? undefined,
             endContent: !cannotChange && !isPrimary && !isCurrent && (
               <DeleteButton name={name} onClick={() => onDelete(path)} />
             ),
@@ -450,7 +462,9 @@ function Worktrees({
 }
 
 function NewBranch({
-  title,
+  page,
+  onOpenPage,
+  onLeavePage,
   branches,
   worktrees,
   isWorktree,
@@ -458,7 +472,10 @@ function NewBranch({
   onCreate,
   onDone,
 }: {
-  title: string;
+  // Where one of its branches is picked, in the form's place.
+  page: BranchPage | null;
+  onOpenPage: (page: BranchPage) => void;
+  onLeavePage: () => void;
   branches: readonly GitBranch[];
   worktrees: readonly HostWorktree[];
   isWorktree: boolean;
@@ -474,30 +491,41 @@ function NewBranch({
   const { pending, error, run, clearError } = useAsyncAction();
   const names = branches.map((b) => b.name);
   const used = new Set(worktrees.map((w) => w.branch));
-  return (
-    <VStack gap={4}>
-      <Text type="label">{title}</Text>
-      <BranchForm
+  const free = isWorktree ? names.filter((name) => !used.has(name)) : [];
+  const change = (next: BranchPick) => {
+    setValue(next);
+    clearError();
+  };
+  if (page) {
+    return (
+      <BranchRows
+        page={page}
         branches={names}
-        free={isWorktree ? names.filter((name) => !used.has(name)) : []}
+        free={free}
         value={value}
-        onChange={(next) => {
-          setValue(next);
-          clearError();
-        }}
-        onNewBranch={() => {
-          setValue(newBranch());
-          clearError();
-        }}
-        error={error}
-        submitLabel={pending ? "Creating…" : "Create"}
-        isWorking={pending}
-        onSubmit={async () => {
-          const { branch, base } = value;
-          if (await run(() => onCreate(branch.trim(), base))) onDone();
+        onPick={(next) => {
+          change(next);
+          onLeavePage();
         }}
       />
-    </VStack>
+    );
+  }
+  return (
+    <BranchForm
+      branches={names}
+      free={free}
+      value={value}
+      onChange={change}
+      onNewBranch={() => change(newBranch())}
+      onOpenPage={onOpenPage}
+      error={error}
+      submitLabel={pending ? "Creating…" : "Create"}
+      isWorking={pending}
+      onSubmit={async () => {
+        const { branch, base } = value;
+        if (await run(() => onCreate(branch.trim(), base))) onDone();
+      }}
+    />
   );
 }
 

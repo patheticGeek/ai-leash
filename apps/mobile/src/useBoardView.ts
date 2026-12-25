@@ -1,48 +1,39 @@
 import type { TaskStatus } from "@ai-leash/core/types";
 import type { BoardView } from "@ai-leash/ui/mobile";
 import { useState } from "react";
+import {
+  changeDevicePreferences,
+  readDevicePreferences,
+  type StoredBoardView,
+} from "./devicePreferences";
 
-// How each project's board is looked at: this phone's own choice, apart from
-// the desktop's.
-interface Stored extends BoardView {
-  /** The column looked at last. */
-  status: TaskStatus;
-}
-
-const KEY = "boards-view";
-
-const DEFAULT: Stored = {
+const DEFAULT: StoredBoardView = {
   status: "in_progress",
   epicFilter: "all",
   groupByEpic: false,
   includeOlderDone: false,
 };
 
-/** By project id, which no two computers share. */
-function loadAll(): Record<string, Partial<Stored>> {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-}
-
-function store(projectId: string, changes: Partial<Stored>) {
-  const all = loadAll();
-  const next = { ...all, [projectId]: { ...all[projectId], ...changes } };
-  localStorage.setItem(KEY, JSON.stringify(next));
+function store(projectId: string, changes: Partial<StoredBoardView>) {
+  const { boardViews } = readDevicePreferences();
+  const next = { ...boardViews[projectId], ...changes };
+  changeDevicePreferences({ boardViews: { ...boardViews, [projectId]: next } });
 }
 
 /** The next time the board is looked at. */
 export const showColumn = (projectId: string, status: TaskStatus) =>
   store(projectId, { status });
 
+/** How a project's board is looked at: this phone's own choice, apart from the
+ * desktop's. */
 export function useBoardView(projectId: string) {
-  const [stored, setStored] = useState<Stored>(() => ({
+  // As it was when the screen opened: a new task may be put in another column
+  // under it (`showColumn`).
+  const [stored, setStored] = useState<StoredBoardView>(() => ({
     ...DEFAULT,
-    ...loadAll()[projectId],
+    ...readDevicePreferences().boardViews[projectId],
   }));
-  const change = (changes: Partial<Stored>) => {
+  const change = (changes: Partial<StoredBoardView>) => {
     store(projectId, changes);
     setStored((was) => ({ ...was, ...changes }));
   };

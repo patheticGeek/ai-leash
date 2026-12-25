@@ -20,7 +20,7 @@
 //! phone that connects later has to be told what is already waiting, and
 //! `AppState` keeps only where the answer goes.
 
-use super::{compose, transcript};
+use super::{compose, drafts, transcript};
 use crate::app_context::AppContext;
 use crate::attachments::Attachment;
 use crate::db::{self, ProjectSummary, ThreadSummary};
@@ -30,6 +30,7 @@ use crate::state::AppState;
 use crate::thread::history::{running_under_threads, RunningUnder};
 use ai_leash_protocol::board::BoardTopicEvent;
 use ai_leash_protocol::compose::ComposeTopicEvent;
+use ai_leash_protocol::drafts::DraftsTopicEvent;
 use ai_leash_protocol::remote::{
     DoneThreads, HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread,
     ThreadState,
@@ -44,6 +45,7 @@ use std::cmp::Reverse;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
@@ -100,6 +102,7 @@ pub enum TopicPayload {
     Compose(ComposeTopicEvent),
     Board(BoardTopicEvent),
     Review(ReviewTopicEvent),
+    Drafts(DraftsTopicEvent),
 }
 
 pub struct Hub {
@@ -226,6 +229,21 @@ impl Hub {
         }
     }
 
+    /// To those who follow the draft that `event` says changed.
+    fn tell_of_draft(&self, event: &str, payload: &str) {
+        if event != "drafts://changed" {
+            return;
+        }
+        if let Some((place, updated_at)) = drafts::changed(payload) {
+            let changed = || {
+                Some(TopicPayload::Drafts(DraftsTopicEvent::Changed {
+                    updated_at,
+                }))
+            };
+            self.tell_on(Topic::Drafts(place), changed);
+        }
+    }
+
     /// To those who follow the board of the project at `root`.
     fn tell_of_board(&self, state: &AppState, root: String) {
         let is_board = |topic: &Topic| matches!(topic, Topic::Board(_));
@@ -294,7 +312,10 @@ impl Hub {
         let all = db::list_all_threads(&state.db);
         let known = db::list_projects(&state.db);
         let listed = self.listed_projects(&known, || all.clone());
-        let projects = remote_projects(&listed, &known);
+        let mut projects = remote_projects(&listed, &known);
+        for (project, NavProject { path, .. }) in projects.iter_mut().zip(&listed) {
+            project.thread_count = all.iter().filter(|t| t.project_root == *path).count();
+        }
         let mut done: Vec<_> = all.iter().filter(|t| t.done).cloned().collect();
         done.sort_by(|a, b| place(a.updated_at, &a.id).cmp(&place(b.updated_at, &b.id)));
         let mut rows: Vec<ThreadSummary> = all
@@ -315,13 +336,22 @@ impl Hub {
         let sends_prompts = state.remote.sends().prompts;
         let under = running_under_threads(state);
         let live = self.live.lock().unwrap();
-        let remote = |row: ThreadSummary| {
+        // Many work in the same folder.
+        let mut branches: HashMap<String, Option<String>> = HashMap::new();
+        let mut remote = |row: ThreadSummary| {
+            let is_wanted = !row.done && !row.project_root.is_empty();
+            let branch = is_wanted.then(|| {
+                let folder = row.worktree_path.as_ref().unwrap_or(&row.project_root);
+                let read = || super::git::checked_out(Path::new(folder));
+                branches.entry(folder.clone()).or_insert_with(read).clone()
+            });
             let is_running = generating.contains(&row.id);
             let under = under.get(&row.id).cloned().unwrap_or_default();
             let mut listed = listed.iter();
             let name = listed.find(|p| p.path == row.project_root);
             let name = name.map(|p| p.name.clone());
             let mut thread = remote_thread(row, name, is_running, under, &live);
+            thread.branch = branch.flatten();
             if !sends_prompts {
                 thread.waiting_for = live.waiting_for(&thread.id);
             }
@@ -329,7 +359,7 @@ impl Hub {
         };
         Listed {
             projects,
-            threads: rows.into_iter().map(remote).collect(),
+            threads: rows.into_iter().map(&mut remote).collect(),
             done: done.into_iter().map(remote).collect(),
         }
     }
@@ -353,7 +383,8 @@ impl Hub {
         })
     }
 
-    /// The projects the nav panel lists, each with its folder.
+    /// The projects the nav panel lists, each with its folder, and without how many
+    /// threads it has.
     pub fn projects(&self, state: &AppState) -> Vec<(RemoteProject, String)> {
         let known = db::list_projects(&state.db);
         let listed = self.listed_projects(&known, || db::list_all_threads(&state.db));
@@ -573,6 +604,7 @@ impl EventSink for PhoneSink {
     fn emit_json(&self, event: &str, payload: String) -> Result<(), String> {
         self.0.remote.hub.tell_of_compose(event, &payload);
         self.0.remote.hub.tell_of_review(event, &payload);
+        self.0.remote.hub.tell_of_draft(event, &payload);
         if let Some(change) = change(event, &payload) {
             let _ = self.0.remote.hub.changes.send(change);
         } else if let Some((id, kind)) = thread_event(event) {
@@ -600,10 +632,12 @@ fn change(event: &str, payload: &str) -> Option<Change> {
         }))
     };
     match event {
-        // What may change a thread in the phone's list.
-        "thread://changed" | "sub_agent://lifecycle" | "bg-terminal://changed" => {
-            Some(Change::Threads)
-        }
+        // What may change a thread in the phone's list, or a project.
+        "thread://changed"
+        | "sub_agent://lifecycle"
+        | "bg-terminal://changed"
+        | "git://branch_changed"
+        | "projects://changed" => Some(Change::Threads),
         "board://changed" => Some(Change::Board(
             payload()?["projectRoot"].as_str()?.to_string(),
         )),
@@ -777,14 +811,25 @@ pub fn set_nav_projects(state: &AppState, projects: Vec<NavProject>) {
     let _ = hub.changes.send(Change::Threads);
 }
 
+/// The project at `root` was removed. The window says so too, a moment later.
+pub fn forget_nav_project(state: &AppState, root: &str) {
+    let hub = &state.remote.hub;
+    if let Some(projects) = &mut *hub.nav_projects.lock().unwrap() {
+        projects.retain(|p| p.path != root);
+    }
+    let _ = hub.changes.send(Change::Threads);
+}
+
 /// What the nav panel most likely lists, until the window has said: the
-/// projects with threads (`used`), in the order they were added.
+/// projects the user added, then others with threads (`used`), each in the
+/// order they came.
 fn likely_nav_projects(known: &[ProjectSummary], used: &HashSet<&str>) -> Vec<NavProject> {
     let mut known: Vec<_> = known
         .iter()
-        .filter(|p| used.contains(p.id.as_str()))
+        .filter(|p| p.list_position.is_some() || used.contains(p.id.as_str()))
         .collect();
-    known.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+    let place = |p: &ProjectSummary| (p.list_position.is_none(), p.list_position, p.created_at);
+    known.sort_by(|a, b| (place(a), &a.id).cmp(&(place(b), &b.id)));
     known
         .into_iter()
         .map(|p| NavProject {
@@ -806,6 +851,8 @@ fn remote_projects(listed: &[NavProject], known: &[ProjectSummary]) -> Vec<Remot
                 id: row.map_or(path, |p| &p.id).clone(),
                 name: name.clone(),
                 last_opened_at: row.map_or(0, |p| p.last_opened_at.unwrap_or(p.updated_at)),
+                icon_path: row.and_then(|p| p.icon_path.clone()),
+                thread_count: 0,
             }
         })
         .collect()
@@ -838,6 +885,7 @@ fn remote_thread(
         title,
         project_id: row.project_id,
         project_name,
+        branch: None,
         is_board,
         is_done: row.done,
         task_number: row.task_number,
@@ -903,6 +951,7 @@ mod tests {
             title: Some(title.into()),
             project_id: None,
             project_name: None,
+            branch: None,
             is_board: false,
             is_done: false,
             task_number: None,
@@ -1354,6 +1403,7 @@ mod tests {
         let mut names: Vec<&str> = projects.iter().map(|p| p.name.as_str()).collect();
         names.sort_unstable();
         assert_eq!(names, ["blog", "studio"]);
+        assert!(projects.iter().all(|p| p.thread_count == 1));
         let loose = threads.iter().find(|t| t.id == "t3").unwrap();
         assert_eq!(loose.project_id, None);
         assert_eq!(loose.project_name, None);
@@ -1371,7 +1421,7 @@ mod tests {
 
     #[test]
     fn projects_are_in_the_order_they_were_added_until_the_window_says() {
-        let project = |id: &str, created_at| ProjectSummary {
+        let project = |id: &str, created_at, list_position| ProjectSummary {
             id: id.into(),
             root_path: format!("/code/{id}"),
             name: id.into(),
@@ -1379,11 +1429,18 @@ mod tests {
             updated_at: 7,
             last_opened_at: None,
             icon_path: None,
+            list_position,
         };
-        let known = [project("b", 2), project("a", 1), project("unused", 0)];
+        let known = [
+            project("b", 2, None),
+            project("a", 1, None),
+            project("unused", 0, None),
+            project("second", 0, Some(5)),
+            project("first", 3, Some(2)),
+        ];
         let listed = likely_nav_projects(&known, &HashSet::from(["a", "b"]));
         let names: Vec<_> = listed.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["a", "b"]);
+        assert_eq!(names, ["first", "second", "a", "b"]);
     }
 
     /// The nav panel's own list: its names, never a path, and its order,

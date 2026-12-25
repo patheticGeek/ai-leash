@@ -1,7 +1,7 @@
 import { useReviewComments } from "@ai-leash/client/review";
 import type { CommentTarget } from "@ai-leash/core/workspace";
 import { useRef, useState } from "react";
-import { changeDraft, type Draft, readDraft } from "./drafts";
+import { changeDraft, type DraftBox, readDraft } from "./drafts";
 import { codeOf, explainSending } from "./errors";
 import type { ThreadHost } from "./host/threadHosts";
 import { newId } from "./newId";
@@ -46,12 +46,12 @@ export function useAddComment(
 export function useReview({
   host,
   threadId,
-  draftKey,
+  box,
   onError,
 }: {
   host: ThreadHost;
   threadId: string | null;
-  draftKey: string;
+  box: DraftBox;
   onError: (error: string | null) => void;
 }) {
   const { drafts, send } = host.reviews;
@@ -66,7 +66,7 @@ export function useReview({
     },
     send: async (onSent?: () => void) => {
       if (!threadId || isSending) return;
-      const { text, attachments } = readDraft(draftKey);
+      const { text, attachments } = readDraft(box);
       setIsSending(true);
       onError(null);
       const sent = attachments.map((a) => a.id);
@@ -84,7 +84,7 @@ export function useReview({
       setIsSending(false);
       if (error) return onError(error);
       // What was written since stays.
-      changeDraft(draftKey, (now: Draft) => ({
+      changeDraft(box, (now) => ({
         text: now.text === text ? "" : now.text,
         attachments: now.attachments.filter((a) => !sent.includes(a.id)),
       }));

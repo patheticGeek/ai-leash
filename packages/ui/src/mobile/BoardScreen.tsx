@@ -4,37 +4,34 @@ import {
   TASK_STATUSES,
 } from "@ai-leash/core/board";
 import type { ProjectBoard } from "@ai-leash/core/host";
-import type { RemotePrompt, RemoteThread } from "@ai-leash/core/remote";
+import {
+  promptThreadId,
+  type RemotePrompt,
+  type RemoteThread,
+} from "@ai-leash/core/remote";
 import type { Task, TaskStatus } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import {
-  Check,
-  CircleArrowUp,
-  Layers,
-  Plus,
-  Rows3,
-  Wrench,
-} from "lucide-react";
+import { CircleArrowUp, Layers, Plus, Wrench } from "lucide-react";
 import { type TouchEvent, useRef, useState } from "react";
 import {
   ALL_EPICS,
   epicLanes,
   filterByEpic,
   filteredEpicId,
+  NO_EPIC,
   useEpicFilter,
 } from "../board/boardEpics";
 import { COLUMN_META } from "../board/columnMeta";
-import { EpicFilter } from "../board/EpicFilter";
 import FinishTaskDialog, {
   type FinishTaskDialogProps,
 } from "../board/FinishTaskDialog";
@@ -46,35 +43,42 @@ import {
   PanelSkeletonRows,
 } from "../panels/PanelStates";
 import { useBoardGridFocus } from "../primitives/useBoardGridFocus";
+import { AccessLine } from "./AccessLine";
+import { BoardFilterSheet } from "./BoardFilterSheet";
 import { BoardToolsSheet, type BoardToolsSheetProps } from "./BoardToolsSheet";
 import type { BoardSheet, BoardView } from "./boardSheets";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import { type EpicActions, EpicsSheet } from "./EpicsSheet";
 import { MobileScreen } from "./MobileScreen";
-import { ModelsSheet } from "./ModelsSheet";
+import { PhoneRows } from "./PhoneRows";
+import type { OnSheetChange } from "./PhoneSheet";
 import { type StartingTask, StartTaskSheet } from "./StartTaskSheet";
 import { TaskMenuSheet, type TaskMenuSheetProps } from "./TaskMenuSheet";
+import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import { TouchTaskList } from "./TouchTaskList";
-import { isWaiting, THREAD_STATUS, threadRowOf } from "./threadRows";
+import {
+  isWaiting,
+  THREAD_STATUS,
+  type ThreadStatus,
+  threadRowOf,
+} from "./threadRows";
 
 /** How far a finger goes sideways for the next column, in px. */
 const SWIPE = 64;
 
 const styles = stylex.create({
   fill: { height: "100%" },
-  columns: { paddingInline: spacingVars["--spacing-2"] },
-  toolbar: {
-    paddingInline: spacingVars["--spacing-3"],
-    paddingBlockStart: spacingVars["--spacing-2"],
-  },
+  // Theirs scroll sideways, the cards under them up and down.
+  columns: { flexShrink: 0, paddingInline: spacingVars["--spacing-1"] },
+  filter: { flexShrink: 0 },
   // The browser scrolls it up and down; sideways is the next column.
   cards: {
     flexGrow: 1,
     minHeight: 0,
     overflowY: "auto",
     touchAction: "pan-y",
-    padding: spacingVars["--spacing-3"],
+    padding: spacingVars["--spacing-4"],
   },
 });
 
@@ -109,12 +113,11 @@ export interface BoardScreenProps
   onNewTask: (at: { status: TaskStatus; epicId: string | null }) => void;
   // To another place in its column.
   onReorder: (task: Task, beforeId: string | null) => void;
-  // A move that failed, or whatever else did.
-  problem: string | null;
+  // A move that failed, or whatever else did, as the desktop's `error`.
+  problem: { title: string; message: string } | null;
   onDismissProblem: () => void;
   sheet: BoardSheet | null;
-  // Null closes the one that's open.
-  onSheetChange: (sheet: BoardSheet | null) => void;
+  onSheetChange: OnSheetChange<BoardSheet>;
   // The card whose menu is open, or that's being started.
   sheetTask: Task | null;
   onOpenMenu: (task: Task) => void;
@@ -184,10 +187,14 @@ export function BoardScreen({
     sheet === "finish" && !finish.pending && !finish.error ? "card" : sheet;
   const sheetProps = (name: BoardSheet) => ({
     isOpen: shown === name,
-    onOpenChange: (isOpen: boolean) => {
-      if (!isOpen && shown === name) onSheetChange(null);
-    },
+    onClose: () => onSheetChange(null),
   });
+  const waitingThreads = new Map<string, ThreadStatus>(
+    prompts.map((p) => [promptThreadId(p), p.kind]),
+  );
+  const epic = board?.epics.find((e) => e.id === epicFilter);
+  const filterName =
+    epic?.title ?? (epicFilter === NO_EPIC ? "No epic" : "All epics");
   const countOf = (s: TaskStatus) => {
     const shown = filtered.filter((t) => t.status === s).length;
     return s === "done" && epicFilter === ALL_EPICS
@@ -202,14 +209,14 @@ export function BoardScreen({
       padding={0}
       isScrollable={false}
       end={
-        <HStack gap={1}>
+        <HStack>
           <IconButton
             variant="ghost"
             size="lg"
             label="Tools"
             aria-haspopup="dialog"
             aria-expanded={sheet === "tools"}
-            icon={<Wrench size={20} />}
+            icon={<Wrench size={24} />}
             onClick={() => onSheetChange("tools")}
           />
           {canChange && (
@@ -218,7 +225,7 @@ export function BoardScreen({
               size="lg"
               label="New task"
               isDisabled={!board}
-              icon={<Plus size={20} />}
+              icon={<Plus size={24} />}
               onClick={addTask}
             />
           )}
@@ -227,9 +234,11 @@ export function BoardScreen({
       footer={
         cannotChange &&
         !cannotOpen && (
-          <Text type="supporting" color="secondary" justify="center">
-            {cannotChange}
-          </Text>
+          <AccessLine
+            reason={cannotChange}
+            isOpen={sheet === "access"}
+            onOpenChange={(isOpen) => onSheetChange(isOpen ? "access" : null)}
+          />
         )
       }
     >
@@ -240,19 +249,18 @@ export function BoardScreen({
           onConnect={onConnect}
         />
         {threadRow && isWaiting(threadRow.status) && (
-          <Banner
-            status="warning"
-            container="section"
-            title="The project thread waits for you"
-            description={THREAD_STATUS[threadRow.status].label}
-            endContent={
-              <Button
-                variant="secondary"
-                size="sm"
-                label="Open"
-                onClick={onOpenProjectThread}
-              />
-            }
+          <PhoneRows
+            label="Project thread"
+            rows={[
+              {
+                id: "project-thread",
+                label: "The project thread waits for you",
+                description: THREAD_STATUS[threadRow.status].label,
+                startContent: <ThreadStatusIcon status={threadRow.status} />,
+                hasChevron: true,
+              },
+            ]}
+            onActivate={onOpenProjectThread}
           />
         )}
         {problem && (
@@ -260,8 +268,8 @@ export function BoardScreen({
             status="error"
             container="section"
             collapsible={false}
-            title="Couldn't change the board"
-            description={problem}
+            title={problem.title}
+            description={problem.message}
             isDismissable
             onDismiss={onDismissProblem}
           />
@@ -295,40 +303,23 @@ export function BoardScreen({
                 />
               ))}
             </TabList>
-            <HStack hAlign="between" align="center" xstyle={styles.toolbar}>
-              <EpicFilter
-                size="lg"
-                variant="ghost"
-                value={epicFilter}
-                onChange={(next) => {
-                  pickEpic(next);
-                  onViewChange({ epicFilter: next });
-                }}
-                epics={board.epics}
-              />
-              <MoreMenu
-                label="Board options"
-                size="lg"
-                alignment="end"
-                items={[
+            <VStack xstyle={styles.filter}>
+              <PhoneRows
+                label="Which tasks show"
+                rows={[
                   {
-                    label: "Group by epic",
-                    icon: <Icon icon={Rows3} size="sm" />,
-                    endContent: view.groupByEpic ? (
-                      <Icon icon={Check} size="sm" />
-                    ) : undefined,
-                    onClick: () =>
-                      onViewChange({ groupByEpic: !view.groupByEpic }),
-                  },
-                  { type: "divider" },
-                  {
-                    label: "Epics",
-                    icon: <Icon icon={Layers} size="sm" />,
-                    onClick: () => onSheetChange("epics"),
+                    id: "filter",
+                    label: `Epic: ${filterName}`,
+                    title: filterName,
+                    icon: Layers,
+                    value: view.groupByEpic ? "Grouped" : undefined,
+                    hasChevron: true,
                   },
                 ]}
+                onActivate={() => onSheetChange("filter")}
               />
-            </HStack>
+              <Divider />
+            </VStack>
             <Column
               // Each begins at its top.
               key={status}
@@ -340,6 +331,7 @@ export function BoardScreen({
               view={view}
               onViewChange={onViewChange}
               workingThreads={workingThreads}
+              waitingThreads={waitingThreads}
               canChange={canChange}
               onOpenTask={onOpenTask}
               onOpenThread={onOpenThread}
@@ -359,40 +351,45 @@ export function BoardScreen({
           connection.phase !== "offline" && <PanelSkeletonRows />
         )}
       </VStack>
-      <TaskMenuSheet
-        {...sheetProps("card")}
-        task={sheetTask}
-        cannotChange={cannotChange}
-        isWorking={isWorking}
-        onOpen={onOpenTask}
-        onStart={onAskStart}
-        onOpenThread={onOpenThread}
-        onMentionThread={onMentionThread}
-        onMove={onMove}
-      />
-      <StartTaskSheet
-        {...sheetProps("start")}
-        {...starting}
-        task={sheetTask}
-        isSharedCheckout={board?.isSharedCheckout ?? false}
-        onOpenModels={() => onSheetChange("models")}
-      />
-      {starting.picks.options && (
-        <ModelsSheet
-          {...sheetProps("models")}
-          agents={starting.picks.models}
-          error={starting.picks.modelsError}
-          onReload={starting.picks.onReloadModels}
-          picked={starting.picks.options}
-          onPick={(pick) => {
-            starting.picks.onPick(pick);
-            onSheetChange(null);
-          }}
-        />
+      {sheetTask && (
+        <>
+          <TaskMenuSheet
+            sheet={shown}
+            onSheetChange={onSheetChange}
+            task={sheetTask}
+            cannotChange={cannotChange}
+            isWorking={isWorking}
+            onOpen={onOpenTask}
+            onStart={onAskStart}
+            onOpenThread={onOpenThread}
+            onMentionThread={onMentionThread}
+            onMove={onMove}
+          />
+          <StartTaskSheet
+            {...starting}
+            sheet={shown}
+            onSheetChange={onSheetChange}
+            task={sheetTask}
+          />
+        </>
       )}
+      <BoardFilterSheet
+        {...sheetProps("filter")}
+        epics={board?.epics ?? []}
+        value={epicFilter}
+        onChange={(next) => {
+          pickEpic(next);
+          onViewChange({ epicFilter: next });
+          onSheetChange(null);
+        }}
+        groupByEpic={view.groupByEpic}
+        onGroupByEpicChange={(groupByEpic) => onViewChange({ groupByEpic })}
+        onOpenEpics={() => onSheetChange("epics")}
+      />
       <EpicsSheet
-        {...sheetProps("epics")}
         {...epicActions}
+        sheet={shown}
+        onSheetChange={onSheetChange}
         epics={board?.epics ?? []}
         cannotChange={cannotChange}
       />
@@ -411,7 +408,7 @@ export function BoardScreen({
         {...finish}
         pending={shown === "finish" ? finish.pending : null}
         error={shown === "finish" ? finish.error : null}
-        onClose={() => onSheetChange(null)}
+        onClose={() => onSheetChange(null, true)}
       />
     </MobileScreen>
   );
@@ -426,6 +423,7 @@ function Column({
   view,
   onViewChange,
   workingThreads,
+  waitingThreads,
   canChange,
   onOpenTask,
   onOpenThread,
@@ -450,6 +448,7 @@ function Column({
   // Its tasks that the epic filter lets through.
   filtered: Task[];
   epicFilter: string;
+  waitingThreads: ReadonlyMap<string, ThreadStatus>;
   canChange: boolean;
   onAdd?: () => void;
 }) {
@@ -541,6 +540,7 @@ function Column({
                 showEpic={!view.groupByEpic}
                 canChange={canChange}
                 workingThreads={workingThreads}
+                waitingThreads={waitingThreads}
                 columnProps={getColumnProps(lane.key)}
                 getCardProps={getCardProps}
                 handlers={{
@@ -568,8 +568,8 @@ function Column({
         <Button
           variant="secondary"
           size="lg"
-          label={`New task in ${label}`}
-          icon={<Icon icon={Plus} size="sm" />}
+          label={`Add a task to ${label}`}
+          icon={<Icon icon={Plus} size="md" />}
           onClick={onAdd}
         />
       )}

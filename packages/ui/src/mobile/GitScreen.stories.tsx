@@ -1,10 +1,9 @@
 import type { HostWorktree } from "@ai-leash/core/host";
 import type { GitBranch } from "@ai-leash/core/types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { GitScreen, type GitScreenProps } from "./GitScreen";
-import { connection, phone } from "./storyFixtures";
+import { connection, phone, rowOf, useSheets } from "./storyFixtures";
 
 const branches: GitBranch[] = [
   { name: "main", isCurrent: true },
@@ -60,19 +59,14 @@ type Story = StoryObj<typeof meta>;
 
 // The app keeps which sheet is open.
 function Held(args: GitScreenProps) {
-  const [sheet, setSheet] = useState(args.sheet);
-  return (
-    <GitScreen
-      {...args}
-      sheet={sheet}
-      onSheetChange={(next) => {
-        args.onSheetChange(next);
-        setSheet(next);
-      }}
-    />
-  );
+  const [sheet, setSheet] = useSheets(args.sheet, args.onSheetChange);
+  return <GitScreen {...args} sheet={sheet} onSheetChange={setSheet} />;
 }
 
+const sheetOf = async (name: string) =>
+  within(await screen.findByRole("dialog", { name }));
+const isClosed = () =>
+  waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 const row = (canvas: ReturnType<typeof within>, name: RegExp) =>
   canvas.getByRole("option", { name });
 
@@ -113,34 +107,40 @@ export const NotSwitched: Story = {
 export const NewBranch: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New branch…" }));
-    const sheet = within(await screen.findByRole("dialog"));
+    const sheet = await sheetOf("New branch");
     const create = sheet.getByRole("button", { name: "Create" });
     await expect(create).toHaveAttribute("aria-disabled", "true");
-    const name = sheet.getByRole("textbox", { name: /New branch name/ });
+    const name = sheet.getByRole("textbox", { name: "New branch name" });
     await userEvent.type(name, "main");
     await expect(
       sheet.getByText("There's a branch with that name."),
     ).toBeVisible();
     await userEvent.type(name, "-2");
-    await userEvent.click(create);
-    await expect(args.onSwitch).toHaveBeenCalledWith("main-2", "main");
-    await waitFor(() =>
-      expect(args.onSheetChange).toHaveBeenLastCalledWith(null),
+    // What it's made off has a page of its own.
+    await userEvent.click(rowOf(sheet, "Base branch: main"));
+    await userEvent.click(
+      (await sheetOf("Base branch")).getByRole("option", {
+        name: "dark-theme",
+      }),
     );
+    await userEvent.click(
+      (await sheetOf("New branch")).getByRole("button", { name: "Create" }),
+    );
+    await expect(args.onSwitch).toHaveBeenCalledWith("main-2", "dark-theme");
+    await isClosed();
   },
 };
 
 const showWorktrees = async (
   canvas: ReturnType<typeof within>,
   userEvent: { click: (element: Element) => Promise<void> },
-) => userEvent.click(canvas.getByRole("radio", { name: "Worktrees" }));
+) => userEvent.click(canvas.getByRole("button", { name: "Worktrees" }));
 
 export const Worktrees: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await showWorktrees(canvas, userEvent);
-    await expect(canvas.getByText("No branch")).toBeVisible();
     await expect(
-      canvas.queryByRole("button", { name: "Delete Main checkout" }),
+      canvas.queryByRole("button", { name: "Delete primary" }),
     ).toBeNull();
     await userEvent.click(row(canvas, /^task-12/));
     await expect(args.onUseWorktree).toHaveBeenCalledWith(worktrees[1]);
@@ -148,14 +148,21 @@ export const Worktrees: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "New worktree…" }),
     );
-    const sheet = within(await screen.findByRole("dialog"));
+    const sheet = await sheetOf("New worktree");
     await expect(
-      sheet.getByRole("textbox", { name: /New branch name/ }),
+      sheet.getByRole("textbox", { name: "New branch name" }),
     ).toHaveValue("brave-otter");
     await userEvent.click(
-      sheet.getByRole("radio", { name: "Existing branch" }),
+      sheet.getByRole("option", { name: "Use an existing branch" }),
     );
-    await userEvent.click(sheet.getByRole("button", { name: "Create" }));
+    await userEvent.click(
+      (await sheetOf("Existing branch")).getByRole("option", {
+        name: "dark-theme",
+      }),
+    );
+    await userEvent.click(
+      (await sheetOf("New worktree")).getByRole("button", { name: "Create" }),
+    );
     await expect(args.onCreateWorktree).toHaveBeenCalledWith(
       "dark-theme",
       null,
@@ -193,9 +200,7 @@ export const ForcedDelete: Story = {
       `${FOLDER}/task-12`,
       true,
     );
-    await waitFor(() =>
-      expect(args.onSheetChange).toHaveBeenLastCalledWith(null),
-    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     // Tapped, the row itself did nothing.
     await expect(args.onUseWorktree).not.toHaveBeenCalled();
   },
@@ -230,7 +235,9 @@ export const OfAThread: Story = {
   args: { hasWorktrees: false, subtitle: "Fix the login redirect loop" },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Branches")).toBeVisible();
-    await expect(canvas.queryByRole("radio")).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "Worktrees" }),
+    ).toBeNull();
   },
 };
 
@@ -240,7 +247,9 @@ const READ_ONLY =
 export const ReadOnly: Story = {
   args: { cannotChange: READ_ONLY, onUseWorktree: undefined },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.getByText(READ_ONLY)).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: /^This phone can only read/ }),
+    ).toBeVisible();
     await userEvent.click(row(canvas, /^dark-theme/));
     await expect(args.onSwitch).not.toHaveBeenCalled();
     await expect(canvas.queryByRole("button", { name: /^Delete/ })).toBeNull();

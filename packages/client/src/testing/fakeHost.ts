@@ -2,6 +2,7 @@ import { placeTask } from "@ai-leash/core/board";
 import type {
   BoardApi,
   ComposeApi,
+  DraftOf,
   FileText,
   HostApi,
   HostComment,
@@ -13,6 +14,7 @@ import type {
   ProjectBoard,
   ProjectCheckouts,
   QueueItem,
+  SavedDraft,
   ThreadListener,
   ThreadsApi,
 } from "@ai-leash/core/host";
@@ -24,6 +26,7 @@ import type {
   Epic,
   GitBranch,
   GitStatus,
+  HostPreferences,
   PersistedMessage,
   ProjectSummary,
   QuotaSnapshot,
@@ -69,6 +72,10 @@ export interface FakeHostData {
   branches: GitBranch[] | null;
   /** Besides the main checkout. */
   worktrees: HostWorktree[];
+  /** The host's own; only those that are set. */
+  preferences: Partial<HostPreferences>;
+  /** By `JSON.stringify` of whose they are (a `DraftOf`). */
+  drafts: Record<string, SavedDraft>;
 }
 
 export interface FakeHost extends HostApi {
@@ -138,6 +145,8 @@ export function createFakeHost(
     changes: null,
     branches: null,
     worktrees: [],
+    preferences: {},
+    drafts: {},
     ...data,
   };
   const listening = new Map<string, Set<ThreadListener>>();
@@ -222,6 +231,13 @@ export function createFakeHost(
     all.comments[id] = next(all.comments[id] ?? []);
     for (const { onChange } of commentListeners.get(id) ?? []) onChange();
   };
+  const draftListeners = new Map<
+    string,
+    Set<{
+      onChange: (updatedAt: number) => void;
+      onMissed: (() => void) | undefined;
+    }>
+  >();
   const send = async (message: OutgoingMessage) => {
     all.sent.push(message);
   };
@@ -255,6 +271,8 @@ export function createFakeHost(
       queue: send,
       stop: async () => {},
       retry: async () => {},
+      newSession: async () => {},
+      seesImages: async () => null,
       runCommand: async () => {},
       clear: async () => {},
       compact: async () => null,
@@ -317,6 +335,7 @@ export function createFakeHost(
       delete: remove,
       openSideThread: async () => {},
       deleteSubAgent: remove,
+      stopTerminal: async () => {},
     },
     usage: {
       listQuotas: async () => all.quotas,
@@ -415,6 +434,11 @@ export function createFakeHost(
         ),
       deleteEpic: async (id) =>
         changeEpics(id, (epics) => epics.filter((e) => e.id !== id)),
+      removeProject: async (root) => {
+        delete all.boards[root];
+        all.projects = all.projects.filter((p) => p.rootPath !== root);
+        all.threads = all.threads.filter((t) => t.projectRoot !== root);
+      },
       subscribe: (root, onChange, onMissed) => {
         const set = boardListeners.get(root) ?? new Set();
         const listener = { onChange, onMissed };
@@ -524,6 +548,36 @@ export function createFakeHost(
         all.branches = all.branches?.filter((b) => b.name !== branch) ?? null;
       },
     },
+    preferences: {
+      get: async () => all.preferences as HostPreferences,
+      set: async (patch) => {
+        all.preferences = { ...all.preferences, ...patch };
+        return all.preferences as HostPreferences;
+      },
+    },
+    drafts: {
+      get: async (of) => all.drafts[JSON.stringify(of)] ?? null,
+      set: async (of: DraftOf, draft) => {
+        const key = JSON.stringify(of);
+        const there = all.drafts[key];
+        if (there && there.updatedAt >= draft.updatedAt) return there;
+        all.drafts[key] = draft;
+        for (const { onChange } of draftListeners.get(key) ?? []) {
+          onChange(draft.updatedAt);
+        }
+        return draft;
+      },
+      subscribe: (of, onChange, onMissed) => {
+        const key = JSON.stringify(of);
+        const set = draftListeners.get(key) ?? new Set();
+        const listener = { onChange, onMissed };
+        draftListeners.set(key, set.add(listener));
+        return {
+          ready: Promise.resolve(),
+          close: () => set.delete(listener),
+        };
+      },
+    },
     setQueue,
     emit,
     miss: () => {
@@ -537,6 +591,9 @@ export function createFakeHost(
         for (const listener of set) listener.onMissed?.();
       }
       for (const set of commentListeners.values()) {
+        for (const listener of set) listener.onMissed?.();
+      }
+      for (const set of draftListeners.values()) {
         for (const listener of set) listener.onMissed?.();
       }
     },

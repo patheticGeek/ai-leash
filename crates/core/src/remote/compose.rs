@@ -23,8 +23,8 @@ use ai_leash_protocol::compose::{
     AgentModels, Choice, Choices, Command, ComposeDone, ComposeFilesParams, ComposeFilesResult,
     ComposeModelsResult, ComposeOptionsParams, ComposeOptionsResult, ComposePickParams,
     ComposeQueueEditParams, ComposeQueueItemParams, ComposeQueueMoveParams, ComposeQueueResult,
-    ComposeRunCommandParams, ComposeSendParams, ComposeThreadParams, ComposeThreadsResult,
-    ComposeTopicEvent, ComposeUploadDiscardParams, ComposeUploadFinishParams,
+    ComposeRunCommandParams, ComposeSeesImagesResult, ComposeSendParams, ComposeThreadParams,
+    ComposeThreadsResult, ComposeTopicEvent, ComposeUploadDiscardParams, ComposeUploadFinishParams,
     ComposeUploadFinishResult, ComposeUploadPieceParams, ComposeUploadStartParams,
     ComposeUploadStartResult, MentionedFile, MentionedThread,
 };
@@ -70,6 +70,8 @@ pub fn route(
         method::COMPOSE_UPLOAD_PIECE => Box::pin(uploads.add(params)),
         method::COMPOSE_UPLOAD_FINISH => Box::pin(uploads.finish(ctx, params)),
         method::COMPOSE_UPLOAD_DISCARD => Box::pin(uploads.discard(ctx, params)),
+        method::COMPOSE_NEW_SESSION => Box::pin(on_thread(ctx, params, new_session)),
+        method::COMPOSE_SEES_IMAGES => Box::pin(sees_images(ctx, params)),
         _ => return None,
     })
 }
@@ -584,6 +586,41 @@ pub(super) fn send(ctx: &AppContext, row: &ThreadSummary, params: ComposeSendPar
 fn stop(ctx: &AppContext, row: &ThreadSummary, _: ComposeThreadParams) -> Outcome {
     thread::cancel_prompt(ctx, row.id.clone()).map_err(failed)?;
     DONE
+}
+
+/// What the window's "Start a new agent session" does: the stale session is
+/// already forgotten (`drive_acp_connection`), so connecting starts a new one.
+/// The notice goes from every screen that has it.
+fn new_session(ctx: &AppContext, row: &ThreadSummary, _: ComposeThreadParams) -> Outcome {
+    let _ = ctx.emit(
+        &format!("thread://{}/acp_session_restore_failed", row.id),
+        Option::<String>::None,
+    );
+    connect(ctx, row)?;
+    DONE
+}
+
+/// As the window asks (`useModelVision`): only of the app's own agent, whose
+/// provider can be asked about the model. Another agent says it in its options.
+async fn sees_images(ctx: AppContext, params: Value) -> Answer {
+    let asked = with_row(
+        ctx.clone(),
+        read::<ComposeThreadParams>(params)?,
+        |ctx, row, _| {
+            let picked = Picked::of(ctx, row);
+            let model = &picked.row.model;
+            Ok((picked.is_native() && !model.is_empty())
+                .then(|| (picked.row.backend_id.clone(), model.clone())))
+        },
+    );
+    let sees_images = match asked.await? {
+        Some((backend_id, model)) => registry::model_supports_vision(&ctx, backend_id, model)
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    write(ComposeSeesImagesResult { sees_images })
 }
 
 fn retry(ctx: &AppContext, row: &ThreadSummary, _: ComposeThreadParams) -> Outcome {

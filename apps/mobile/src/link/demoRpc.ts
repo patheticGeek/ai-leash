@@ -4,7 +4,9 @@
 // these messages to the page. What the user writes is `demoWriting`'s,
 // what they start `demoNewThread`'s, what they do to a thread itself
 // `demoThreadActions`'s, the boards are `demoBoard`'s, what's in the
-// checkouts `demoFiles`'s, their branches `demoGit`'s and what changed there `demoReview`'s, and what's about usage limits is `demoUsage`'s.
+// checkouts `demoFiles`'s, their branches `demoGit`'s and what changed there `demoReview`'s, what's
+// about usage limits is `demoUsage`'s, the drafts are `demoDrafts`'s and the
+// preferences `demoPreferences`'s.
 
 import type {
   ClientMessage,
@@ -18,13 +20,19 @@ import type {
   TranscriptItem,
 } from "@ai-leash/core/remote";
 import { type BoardAnswers, createDemoBoard } from "./demoBoard";
+import { createDemoDrafts, type DraftsAnswers } from "./demoDrafts";
 import { createDemoFiles, type FilesAnswers } from "./demoFiles";
 import { createDemoGit, type GitAnswers } from "./demoGit";
 import { createDemoNewThread, type NewThreadAnswers } from "./demoNewThread";
+import {
+  createDemoPreferences,
+  type PreferencesAnswers,
+} from "./demoPreferences";
 import { createDemoReview, type ReviewAnswers } from "./demoReview";
 import {
   createDemoThreadActions,
   type ThreadActionsAnswers,
+  terminalsOf,
 } from "./demoThreadActions";
 import { DEMO_THREADS, type DemoItem } from "./demoThreads";
 import { createDemoUsage, type UsageAnswers } from "./demoUsage";
@@ -44,9 +52,11 @@ type Answers = {
     RemoteMethod,
     | keyof BoardAnswers
     | keyof ComposeAnswers
+    | keyof DraftsAnswers
     | keyof FilesAnswers
     | keyof GitAnswers
     | keyof NewThreadAnswers
+    | keyof PreferencesAnswers
     | keyof ReviewAnswers
     | keyof ThreadActionsAnswers
     | keyof UsageAnswers
@@ -56,9 +66,11 @@ type Answers = {
   ) => RemoteMethods[M]["result"] | null;
 } & BoardAnswers &
   ComposeAnswers &
+  DraftsAnswers &
   FilesAnswers &
   GitAnswers &
   NewThreadAnswers &
+  PreferencesAnswers &
   ReviewAnswers &
   ThreadActionsAnswers &
   UsageAnswers;
@@ -90,12 +102,14 @@ export function createDemoRpc(
     tell,
     onChange,
   });
-  const git = createDemoGit();
+  const git = createDemoGit(onChange);
   const newThread = createDemoNewThread(writing, git);
   const actions = createDemoThreadActions(writing, onChange);
   const usage = createDemoUsage(writing, tell);
   const review = createDemoReview({ writing, tell });
   const files = createDemoFiles(review);
+  const drafts = createDemoDrafts(writing, tell);
+  const preferences = createDemoPreferences();
   const board = createDemoBoard({
     writing,
     finishThread: (demo, threadId, isConfirmed) =>
@@ -104,6 +118,7 @@ export function createDemoRpc(
         isDone: true,
         ...(isConfirmed ? { confirmedTaskId: `task-${threadId}` } : {}),
       }),
+    removeProject: actions.removeProject,
     onChange,
   });
   /** The boards followed, by topic: how each was last said to be. */
@@ -144,6 +159,8 @@ export function createDemoRpc(
     ...review.answers,
     ...files.answers,
     ...git.answers,
+    ...drafts.answers,
+    ...preferences.answers,
     "threads.get": (demo, { threadId }) => {
       const thread = find(demo, threadId);
       return thread ? { thread } : null;
@@ -183,10 +200,11 @@ export function createDemoRpc(
       const running = row?.runningSubAgents ?? 0;
       return actions.relatedOf(threadId, {
         subAgents: (thread?.subAgents ?? []).map(
-          ({ id, description, at }, i) => ({
+          ({ id, description, at, model, effort }, i) => ({
             id,
             description,
-            model: "opus",
+            model,
+            ...(effort ? { effort } : {}),
             startedAt: startedAt + at,
             ...(i < running
               ? { state: "running" as const }
@@ -199,6 +217,15 @@ export function createDemoRpc(
           updatedAt: startedAt + at,
           runningSince: writing.runningSince(id),
         })),
+        // As its row says: none once its turn is over.
+        terminals: (row?.runningTerminals ? terminalsOf(threadId) : []).map(
+          ({ id, name, at, startedBy = threadId }) => ({
+            id,
+            threadId: startedBy,
+            name,
+            startedAt: startedAt + at,
+          }),
+        ),
       });
     },
   };
@@ -259,8 +286,24 @@ export function createDemoRpc(
   }
 
   /** The demo with what the user did in it. */
-  const all = (demo: ComputerLink): ComputerLink =>
-    actions.rowsOf({ ...demo, threads: writing.rowsOf(demo.threads) });
+  function all(demo: ComputerLink): ComputerLink {
+    const own = actions.rowsOf({
+      ...demo,
+      threads: writing.rowsOf(demo.threads),
+    });
+    return {
+      ...own,
+      threads: own.threads.map((thread) => {
+        const branch = thread.isDone ? undefined : git.branchOf(own, thread.id);
+        return branch ? { ...thread, branch } : thread;
+      }),
+      projects: own.projects.map((project) => ({
+        ...project,
+        threadCount: own.threads.filter((t) => t.projectId === project.id)
+          .length,
+      })),
+    };
+  }
   const threadOn = (demo: ComputerLink, topic: string) =>
     demo.threads.find((t) => `thread:${t.id}` === topic);
 
@@ -290,6 +333,8 @@ export function createDemoRpc(
         usage.forget();
         board.forget();
         review.forget();
+        drafts.forget();
+        preferences.forget();
       }
       if (from?.phase !== "connected") {
         for (const topic of [...topics.keys()]) unfollow(topic);

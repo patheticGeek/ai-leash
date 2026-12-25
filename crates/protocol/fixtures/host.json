@@ -24,7 +24,10 @@
       "board",
       "review",
       "files",
-      "git"
+      "git",
+      "preferences",
+      "drafts",
+      "plan_feedback"
     ],
     "host": {
       "id": "h1",
@@ -42,7 +45,9 @@
       {
         "id": "p1",
         "name": "studio",
-        "lastOpenedAt": 1700000000
+        "lastOpenedAt": 1700000000,
+        "iconPath": "public/favicon.svg",
+        "threadCount": 6
       }
     ],
     "threads": [
@@ -51,6 +56,7 @@
         "title": "Fix the build",
         "projectId": "p1",
         "projectName": "studio",
+        "branch": "fix-the-build",
         "taskNumber": 12,
         "state": "running",
         "runningSince": 1700000000,
@@ -104,7 +110,9 @@
       {
         "id": "p1",
         "name": "studio",
-        "lastOpenedAt": 1700000000
+        "lastOpenedAt": 1700000000,
+        "iconPath": "public/favicon.svg",
+        "threadCount": 6
       },
       {
         "id": "p2",
@@ -534,6 +542,20 @@
           "id": "x2",
           "updatedAt": 1700000000
         }
+      ],
+      "terminals": [
+        {
+          "id": "ab12",
+          "threadId": "s1",
+          "name": "Dev server",
+          "startedAt": 1700000000
+        },
+        {
+          "id": "cd34",
+          "threadId": "t1",
+          "name": "pnpm test --watch",
+          "startedAt": 1700000010
+        }
       ]
     }
   },
@@ -828,6 +850,18 @@
   },
   {
     "type": "response",
+    "id": "c23",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "c24",
+    "result": {
+      "seesImages": false
+    }
+  },
+  {
+    "type": "response",
     "id": "n1",
     "result": {
       "projects": [
@@ -1047,6 +1081,11 @@
   },
   {
     "type": "response",
+    "id": "a8",
+    "result": {}
+  },
+  {
+    "type": "response",
     "id": "u1",
     "result": {
       "agents": [
@@ -1069,7 +1108,8 @@
                   "usedPercent": 100.0,
                   "window": "PT5H",
                   "resetsAt": 1700003600,
-                  "status": "exceeded"
+                  "status": "exceeded",
+                  "primary": true
                 },
                 {
                   "id": "seven_day",
@@ -1240,6 +1280,7 @@
         "effort": "High",
         "permission": "auto_review",
         "worktree": "task-12-fix-the-login-redirect-loop",
+        "checkoutPath": "/code/studio.worktrees/task-12-fix-the-login-redirect-loop",
         "branch": "task/12-fix-the-login-redirect-loop"
       }
     }
@@ -1446,6 +1487,11 @@
   {
     "type": "response",
     "id": "b23",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "b24",
     "result": {}
   },
   {
@@ -1889,6 +1935,11 @@
   },
   {
     "type": "response",
+    "id": "g14",
+    "result": {}
+  },
+  {
+    "type": "response",
     "id": "g8",
     "result": {
       "path": "/home/sam/website.worktrees/fix-login"
@@ -1920,6 +1971,200 @@
     "type": "response",
     "id": "g13",
     "result": {}
+  },
+  {
+    "type": "response",
+    "id": "p1",
+    "result": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "projectThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "taskThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "autoResumeOnLimit": true,
+      "ideCommand": "code",
+      "watcherExclude": [
+        ".git/objects/**"
+      ],
+      "onboardingDone": true,
+      "sends": {
+        "finished": true,
+        "failed": true,
+        "usageLimit": true,
+        "prompts": true
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "p2",
+    "result": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "projectThreads": {
+        "agent": "acp-preset-claude-code",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "taskThreads": {
+        "agent": "acp-preset-claude-code",
+        "model": "opus",
+        "effort": "high",
+        "mode": "plan",
+        "permission": "auto_review"
+      },
+      "autoResumeOnLimit": false,
+      "ideCommand": "zed",
+      "watcherExclude": [
+        "**/dist"
+      ],
+      "onboardingDone": true,
+      "sends": {
+        "finished": true,
+        "failed": true,
+        "usageLimit": true,
+        "prompts": true
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "p3",
+    "result": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "projectThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "taskThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "autoResumeOnLimit": true,
+      "ideCommand": "code",
+      "watcherExclude": [
+        ".git/objects/**"
+      ],
+      "onboardingDone": true,
+      "sends": {
+        "finished": false,
+        "failed": true,
+        "usageLimit": true,
+        "prompts": true
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr1",
+    "result": {
+      "draft": {
+        "text": "Also check the ",
+        "attachments": [
+          {
+            "id": "a1",
+            "kind": "image",
+            "name": "login.png",
+            "mime": "image/png",
+            "size": 48213,
+            "width": 1280,
+            "height": 720
+          }
+        ],
+        "updatedAt": 1790000000000
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr2",
+    "result": {
+      "draft": {
+        "text": "",
+        "updatedAt": 1790000000500
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr3",
+    "result": {}
+  },
+  {
+    "type": "response",
+    "id": "dr4",
+    "result": {
+      "draft": {
+        "text": "Also check the ",
+        "attachments": [
+          {
+            "id": "a1",
+            "kind": "image",
+            "name": "login.png",
+            "mime": "image/png",
+            "size": 48213,
+            "width": 1280,
+            "height": 720
+          }
+        ],
+        "updatedAt": 1790000000000
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr5",
+    "result": {
+      "draft": {
+        "text": "",
+        "updatedAt": 1790000000500
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "dr6",
+    "result": {
+      "draft": {
+        "text": "What's on port 5173, and who opened it?",
+        "updatedAt": 1790000000950
+      }
+    }
   },
   {
     "type": "event",
@@ -2391,6 +2636,22 @@
   },
   {
     "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "session_lost",
+      "message": "The session wasn't found"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "thread:t1",
+    "payload": {
+      "type": "history_hidden",
+      "hidden": true
+    }
+  },
+  {
+    "type": "event",
     "topic": "compose:t1",
     "payload": {
       "type": "queue",
@@ -2438,6 +2699,14 @@
     "topic": "review:t1",
     "payload": {
       "type": "comments_changed"
+    }
+  },
+  {
+    "type": "event",
+    "topic": "drafts:thread:t1",
+    "payload": {
+      "type": "changed",
+      "updatedAt": 1790000000000
     }
   },
   {

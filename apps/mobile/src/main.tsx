@@ -1,11 +1,13 @@
 // First: declares the cascade-layer order every other stylesheet lands in.
 import "@ai-leash/ui/app.css";
 import { createStaticUiHost } from "@ai-leash/ui/host";
+import { phoneTheme } from "@ai-leash/ui/mobile";
 import { UiRoot } from "@ai-leash/ui/shell";
 import { getIdentifier, getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
+import { importOldPreferences } from "./devicePreferences";
 import { createThreadHosts } from "./host/threadHosts";
 import {
   createNativeLink,
@@ -31,6 +33,7 @@ const [link, role, version, appId, isDev] = isTauri()
       true,
     ];
 
+importOldPreferences();
 const hosts = createThreadHosts(link);
 
 // Android's webview opens no other page by itself.
@@ -45,7 +48,7 @@ const host = createStaticUiHost(
 );
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <UiRoot host={host}>
+  <UiRoot host={host} theme={phoneTheme}>
     <App
       link={link}
       hosts={hosts}

@@ -479,16 +479,11 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   oldest first by default.
 - Announce the prompt through `useAnnounce` (what is asked, and which keys
   answer it); the card is a labelled `region`.
-- On the phone (`TouchPromptsContext`) the same prompts take `lg` buttons and
-  roomier choices, show no key hints, and their buttons wait the same moment
-  before they take a tap: the prompt can come up over another app, under a
-  finger already on its way down.
-- In the phone's thread (`ThreadScreen`) they take the message box's place too, at
+- On the phone (`TouchPromptsContext`) the same prompts have `lg` buttons that share a
+  line equally, choices as radio or checkbox rows and no key hints. Their buttons wait the
+  same moment before they take a tap: the prompt can come up over another app, under a
+  finger already on its way down. In a thread they take the message box's place too, at
   most 65% of the screen, so that some of the thread stays above them.
-- The phone's message box (`MessageBox`) is the desktop's with one row of
-  buttons: the pickers are behind one, labelled with all that's picked, which opens one
-  sheet (`MessageOptionsSheet`). `Enter` is a new line there. A sheet opened from another
-  one goes back to it.
 - A prompt about something too big for the composer's place (a plan-mode
   proposal) shows the thing in a side-panel tab (the **Plan** tab) with the
   same `PromptCard` at the tab's bottom, and leaves the message box alone.
@@ -497,15 +492,93 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   words: a third option opens a field for them, where `Enter` sends and
   `Esc` goes back.
 
+### On the phone
+
+A phone is used with a thumb and read from further away. Its screens
+(`packages/ui/src/mobile/`) are its own, not the desktop's made narrow: what's shared is
+what's inside, such as the transcript, a prompt or a diff's lines. The mockups they follow
+are in `docs/plans/mobile-mocks/v2/`.
+
+**Sizes** come from the phone's theme (`packages/theme/src/phone/`) and, for what a theme has no
+token for, `phone.stylex.ts`. Never write one of your own.
+
+| | |
+| --- | --- |
+| What a finger hits | 48 × 48px for a screen's own controls |
+| A row | 56px with one line, 64px with a second one, 40px when there's nothing to tap |
+| The top bar | 56px, with at most two buttons at its end |
+| Buttons | 48px and fully round. Two side by side are equally wide |
+| Small controls | 32px (`sm`) with a 16px icon, where they belong to a line of text |
+| An agent's steps | 28px |
+| Icons | 24px in rows and bars, 20px beside text |
+| Corners | 24px for sheets and the message box, 16px for cards, 12px for code |
+| Room at the sides | 16px for text and rows, 8px for the message box |
+| Room between things | 4, 8, 12, 16, 24 or 32px |
+
+**Type** (size/line, in px): 24/32 the one question or title of a screen (`Heading` 1),
+18/24 a screen's or sheet's title (`Text type="large"`), 16/24 all that's read and every
+row's name, 14/20 the chip and a section's name, 13/18 second lines, times and an agent's
+steps (`supporting`), 13/20 code, 13/24 a diff's lines.
+
+- **A control is as big as what it's for.** What a screen is there for (its rows, Send, a
+  prompt's buttons) is 48px or more. What belongs to a line of text (a reply's Copy and **⋮**,
+  a code block's Copy, **Show 3 more**, the line under the message box) is `sm`: Astryx grows what a
+  finger hits past what's drawn.
+- **Nothing wraps that isn't for reading.** A button, row, chip or title has one line and is
+  cut with "…". If words don't fit, use fewer, or put them on a second line that's meant as one.
+- **A list is `PhoneRows`**, or `RadioRows` to pick one, `SwitchRow` for on or off and
+  `PhoneSection` for a name over them. The whole row, from edge to edge, is what's tapped. A
+  setting's value is under its name.
+- **What a desktop has a menu, popover, dropdown or small dialog for is a `PhoneSheet`**: a handle,
+  a title and one thing per row. No dropdowns or segmented controls, and nothing opens
+  over a sheet: a row that leads on (`hasChevron`) has its page take the sheet's place,
+  with Back at the top. Only the question before something is removed does (`AlertDialog`). Search a long list at the top of a `tall` one. A sheet with
+  something typed in it (`isForm`) isn't closed by a slip. What takes much writing is a screen.
+- Android's Back closes a page, then the sheet, then the screen.
+- **What waits by the message box is one row** at the box's top (`MessageStrip`): the
+  queue, review comments, a usage limit, an error. Tapping it opens the sheet with the rest.
+  Two share the row.
+- **The message box** (`MessageBox`) is the text over one row: **+**, the chip with the model
+  and effort, right next to it how much the agent asks (a shield and its name, in amber for Full
+  access), and Send, or Stop in its place during a turn. Queue comes beside Stop once
+  there's something to queue; on a phone held upright only the shield is left of the permission
+  then. The model is cut first, then the permission, a button never. The chip keeps a button's
+  round ends however short its words are (**Auto**). The box grows from one line
+  to six, or 40% of the height over the keyboard. `Enter` is a new line. When it's empty it has the
+  desktop's hint without emoji and the keys to send, in full: two lines on a phone.
+- **The line under it** (`UnderMessageBox`) is the desktop's checkout bar: the checkout and
+  branch. The branch is cut first. Without a message box it's only told, not a button.
+- **A reply's footer** is its time, its model, and right after them Copy and **⋮** (`ReplySheet`),
+  28px each and side by side.
+- **A sub-agent's model** is on its lines in the transcript, in its row in Tools and first in the line
+  under its own name: there's no Sub-agents tab beside the thread to look it up in.
+- **What this phone may not do isn't there**, and `AccessLine` says why in one line where its
+  buttons would be. What to do about it is in its sheet.
+- Hold a row for its menu. That menu is always reachable without holding too.
+
+Check a screen at 390 × 844: nothing scrolls sideways but code and a table, no label has
+two lines, and everything tapped is 48px high, or `sm` in a line of text. Check the message box at 360 × 800 too.
+
+### The phone's list
+
+- Grouped by project, a thread is one line of 56px: `ThreadStatusIcon`, its title, the time.
+  The icon is the state and has it as its label, so the row says it nowhere else.
+- In the flat list it has a second line (`ThreadRowDetail`), as on the desktop: the state, the
+  project, and how many sub-agents and background terminals run under it. A done one doesn't.
+- Threads that wait for an answer are in **Waiting for you**, over everything, whatever the
+  filter leaves out. They keep their place in the lists as well, so nothing jumps away.
+
+- The agents' limits are one row of 40px over Search and New thread (`LimitsRow`): two agents at
+  most, each its name, a figure and a thin bar. The name is cut, never the figure, which is when the
+  limit resets once it's reached.
+
 ### The phone's board
 
 - One column at a time, under a `TabList` of all five with their dot and count. Tabs
   and a sideways swipe change it; nothing else scrolls sideways.
+- Which epic's tasks show is a row under them, whose sheet also groups by epic.
 - Holding a card (250 ms) lifts it to reorder, so a finger can still scroll the
   column. It never leaves its column: that's **Move to**, in the card's `⋯`.
-- A desktop dialog is a `BottomSheet` there when it's a few choices (a card's
-  actions, Start, Epics), and a screen when it has text to write (a task, a new task).
-- What the phone can't do on **Read** isn't there, and one line at the bottom says why.
 
 ### The phone's diff
 
@@ -513,7 +586,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   numbers and the comments don't scroll with it; comments have the screen's width.
 - One number a line: the current file's, or a removed line's old one. The number is what takes
   a comment, by a tap, or for a range held (250 ms) and dragged. Holding the code selects it.
-- A comment's box stays open until the computer has it, and says why if it doesn't.
+- A comment is written in a sheet without a scrim: the lines stay lit and in view over it, and
+  others can be tapped. It stays open until the computer has it, and says why if it doesn't.
 
 ### The phone's files
 

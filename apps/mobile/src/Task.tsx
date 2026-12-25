@@ -12,9 +12,9 @@ import { useFinishTask } from "./useFinishTask";
 import {
   goBack,
   goBackFrom,
-  isStillAt,
   openScreen,
   replaceScreen,
+  sheetDepth,
   type TaskScreenRef,
   useSheet,
   whereIsIt,
@@ -55,8 +55,10 @@ export function Task({
     (next: TaskSheet) => {
       const ref = { taskId, projectId, sheet: next };
       // What the menu leads to takes its place.
-      if (sheet === "menu") replaceScreen(ref);
-      else openScreen(ref);
+      // Done, among the statuses, may have to be asked about first.
+      if (sheet === "menu" || (sheet === "status" && next === "finish")) {
+        replaceScreen(ref);
+      } else openScreen(ref);
     },
     [taskId, projectId, sheet],
   );
@@ -75,7 +77,6 @@ export function Task({
     onChange: (agent) => trySave({ agent }),
   });
   const { finishTask, finish } = useFinishTask(host, {
-    hasSheet: sheet !== null,
     onAsk: () => onSheetChange("finish"),
   });
 
@@ -88,13 +89,13 @@ export function Task({
     else openScreen(next);
   };
 
+  // As on the desktop, it stays here: its thread shows on this screen once it
+  // has one.
   async function start() {
-    const place = whereIsIt();
     setIsStarting(true);
     setProblem(null);
     try {
-      const id = await api.board.startTask(taskId, null);
-      if (isStillAt(place)) openThread(id);
+      await api.board.startTask(taskId, null);
     } catch (e) {
       setProblem(
         isUncertain(e)
@@ -110,10 +111,10 @@ export function Task({
     setIsDeleting(true);
     try {
       await api.board.deleteTask(taskId);
-      goBackFrom(place, 2);
+      goBackFrom(place, sheetDepth() + 1);
     } catch (e) {
       setProblem(messageOf(e));
-      goBackFrom(place);
+      goBackFrom(place, sheetDepth());
     }
     setIsDeleting(false);
   }
@@ -172,10 +173,11 @@ function useLastReply(
   const ask = useCallback(async () => {
     if (!threadId) return null;
     const { messages } = await api.threads.loadHistory(threadId);
-    const reply = messages.findLast(
-      (m) => m.role === "assistant" && m.content.trim() !== "",
+    return (
+      messages.findLast(
+        (m) => m.role === "assistant" && m.content.trim() !== "",
+      ) ?? null
     );
-    return reply?.content ?? null;
   }, [api, threadId, at]);
   return useAnswer(threadId ?? "", threadId ? ask : null).answer;
 }

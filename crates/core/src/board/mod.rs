@@ -252,14 +252,14 @@ pub async fn set_parallel_main_checkout_tasks(
     .await
 }
 
-/// Forgets a project's whole board, for when the project itself is removed
-/// from the app.
-pub(crate) fn forget_project(ctx: &AppContext, project_root: &str) {
-    db::delete_project_board(ctx.db(), project_root);
+/// Takes a project out of the app (`db::remove_project`). Its threads are the
+/// caller's to delete.
+fn forget_project(ctx: &AppContext, project_root: &str) {
+    db::remove_project(ctx.db(), project_root);
     emit_board_changed(ctx, project_root, None, "deleted");
 }
 
-pub async fn delete_project_board(ctx: &AppContext, project_root: String) -> Result<(), String> {
+pub async fn remove_project(ctx: &AppContext, project_root: String) -> Result<(), String> {
     let ctx = ctx.clone();
     blocking(move || {
         forget_project(&ctx, &project_root);

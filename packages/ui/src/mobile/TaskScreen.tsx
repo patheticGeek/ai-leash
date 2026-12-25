@@ -1,4 +1,3 @@
-import { STATUS_LABELS } from "@ai-leash/core/board";
 import type {
   RemotePrompt,
   RemoteTaskThread,
@@ -8,58 +7,70 @@ import { taskLabel } from "@ai-leash/core/text";
 import type { Epic, Task, TaskPatch } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import {
-  MetadataList,
-  MetadataListItem,
-} from "@astryxdesign/core/MetadataList";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
 import {
   Check,
   EllipsisVertical,
   ExternalLink,
+  MessageSquare,
   Play,
   Square,
   SquareKanban,
   Trash2,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import FinishTaskDialog, {
   type FinishTaskDialogProps,
 } from "../board/FinishTaskDialog";
-import { EpicToken, PriorityBadge } from "../board/TaskMeta";
-import { STATUS_DOT } from "../board/taskColors";
-import {
-  Copyable,
-  ModalSection,
-  TaskFieldRow,
-  type TaskFields,
-} from "../board/taskModal";
+import type { TaskFields } from "../board/taskModal";
 import { DescriptionField, TitleField, WorkingFor } from "../board/taskText";
-import { PanelRows } from "../panels/PanelRows";
 import {
   PanelEmptyState,
   PanelErrorState,
   PanelSkeletonRows,
 } from "../panels/PanelStates";
-import type { TaskSheet } from "./boardSheets";
+import { AccessLine } from "./AccessLine";
+import type { TaskFieldSheet, TaskSheet } from "./boardSheets";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import { MobileScreen } from "./MobileScreen";
-import { permissionName } from "./messageOptions";
+import type { OptionPage } from "./messageSheets";
+import { OptionsSheet } from "./OptionsSheet";
 import {
-  type TaskAgentPicks,
-  TaskAgentRows,
-  TaskAgentSheets,
-} from "./TaskAgent";
+  PhoneDivider,
+  PhoneNote,
+  type PhoneRow,
+  PhoneRows,
+  PhoneSection,
+} from "./PhoneRows";
+import { type OnSheetChange, PhoneSheet } from "./PhoneSheet";
+import type { TaskAgentPicks } from "./TaskAgent";
+import { TaskFieldRows, TaskFieldSheets } from "./TaskFields";
+import {
+  TaskCheckoutFacts,
+  TaskThreadFacts,
+  TaskThreadPicks,
+  TaskTimes,
+} from "./TaskSections";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
-import { startNote } from "./taskNotes";
 import { THREAD_STATUS, threadRowOf } from "./threadRows";
+
+const styles = stylex.create({
+  // What isn't a row, in line with the rows' own text.
+  text: { paddingInline: spacingVars["--spacing-4"] },
+  title: { paddingBlockStart: spacingVars["--spacing-4"] },
+  details: { paddingBlockEnd: spacingVars["--spacing-6"] },
+});
 
 export interface TaskScreenProps {
   connection: MobileConnection;
@@ -77,8 +88,8 @@ export interface TaskScreenProps {
   prompts: readonly RemotePrompt[];
   // What its thread was started with. Null: as `thread`.
   runsWith: RemoteTaskThread | null;
-  // The last thing its agent said.
-  lastReply: string | null;
+  // The last thing its agent said; `createdAt` in epoch seconds.
+  lastReply: { content: string; createdAt: number } | null;
   // Why nothing about it can be changed from here.
   cannotChange?: string;
   // Who is to work on it, until it's started.
@@ -99,8 +110,7 @@ export interface TaskScreenProps {
   problem: string | null;
   onDismissProblem: () => void;
   sheet: TaskSheet | null;
-  // Null closes the one that's open.
-  onSheetChange: (sheet: TaskSheet | null) => void;
+  onSheetChange: OnSheetChange<TaskSheet>;
   onBack: () => void;
   onRetry: () => void;
   // Once it's offline.
@@ -116,11 +126,11 @@ export function TaskScreen({
   error,
   onReload,
   isGone,
+  epics,
   isSharedCheckout,
   cannotChange,
   picks,
-  onStart,
-  isStarting,
+  onSave,
   onOpenThread,
   onFinish,
   finish,
@@ -133,8 +143,6 @@ export function TaskScreen({
   onConnect,
   ...details
 }: TaskScreenProps) {
-  const canStart =
-    task !== null && !cannotChange && !task.threadId && task.status !== "done";
   const isOpen = task !== null && !isGone;
   // Come back to later, it has nothing to confirm any more.
   const shown =
@@ -142,13 +150,22 @@ export function TaskScreen({
   const sheetProps = (name: TaskSheet) => ({
     isOpen: shown === name,
     onOpenChange: (open: boolean) => {
-      if (!open && shown === name) onSheetChange(null);
+      if (!open && shown === name) onSheetChange(null, true);
     },
   });
+  const setFields = ({ status, priority, ...rest }: Partial<TaskFields>) => {
+    if (status === "done" && task?.status !== "done") return onFinish();
+    onSheetChange(null, true);
+    onSave({
+      ...rest,
+      ...(status ? { status } : {}),
+      ...(priority ? { priority } : {}),
+    });
+  };
   return (
     <MobileScreen
       title={task ? taskLabel(task.number) : "Task"}
-      subtitle={projectName}
+      subtitle={`${projectName} board`}
       onBack={onBack}
       padding={0}
       end={
@@ -159,34 +176,20 @@ export function TaskScreen({
             label="Task actions"
             aria-haspopup="dialog"
             aria-expanded={sheet === "menu"}
-            icon={<EllipsisVertical size={20} />}
+            icon={<EllipsisVertical size={24} />}
             onClick={() => onSheetChange("menu")}
           />
         )
       }
       footer={
         isOpen &&
-        (canStart ? (
-          <VStack gap={1}>
-            <Button
-              variant="primary"
-              size="lg"
-              label={isStarting ? "Starting…" : "Start"}
-              icon={<Icon icon={Play} size="sm" />}
-              isDisabled={isStarting}
-              onClick={onStart}
-            />
-            <Text type="supporting" color="secondary" justify="center">
-              {startNote(task, isSharedCheckout)}
-            </Text>
-          </VStack>
-        ) : (
-          cannotChange && (
-            <Text type="supporting" color="secondary" justify="center">
-              {cannotChange}
-            </Text>
-          )
-        ))
+        cannotChange && (
+          <AccessLine
+            reason={cannotChange}
+            isOpen={shown === "access"}
+            onOpenChange={(isOpen) => onSheetChange(isOpen ? "access" : null)}
+          />
+        )
       }
     >
       <ConnectionBanner
@@ -203,12 +206,12 @@ export function TaskScreen({
       ) : task ? (
         <Details
           task={task}
+          epics={epics}
           cannotChange={cannotChange}
           isSharedCheckout={isSharedCheckout}
           picks={picks}
-          isStarting={isStarting}
+          onSave={onSave}
           onOpenThread={onOpenThread}
-          onFinish={onFinish}
           onSheetChange={onSheetChange}
           {...details}
         />
@@ -223,10 +226,10 @@ export function TaskScreen({
       )}
       {isOpen && (
         <>
-          <BottomSheet
-            {...sheetProps("menu")}
-            label="Task actions"
-            height="hug"
+          <PhoneSheet
+            isOpen={shown === "menu"}
+            onClose={() => onSheetChange(null, true)}
+            title={taskLabel(task.number)}
           >
             <Menu
               task={task}
@@ -236,11 +239,19 @@ export function TaskScreen({
               onFinish={onFinish}
               onAskDelete={() => onSheetChange("delete")}
             />
-          </BottomSheet>
+          </PhoneSheet>
+          <TaskFieldSheets
+            sheet={cannotChange ? null : shown}
+            onClose={() => onSheetChange(null, true)}
+            value={task}
+            onChange={setFields}
+            epics={epics}
+            canClearPriority={false}
+          />
           {!task.threadId && (
-            <TaskAgentSheets
-              picks={picks}
-              sheet={sheet}
+            <OptionsSheet
+              {...picks}
+              sheet={shown}
               onSheetChange={onSheetChange}
             />
           )}
@@ -256,7 +267,7 @@ export function TaskScreen({
             {...finish}
             pending={shown === "finish" ? finish.pending : null}
             error={shown === "finish" ? finish.error : null}
-            onClose={() => onSheetChange(null)}
+            onClose={() => onSheetChange(null, true)}
           />
         </>
       )}
@@ -276,34 +287,37 @@ function Menu({
   "cannotChange" | "isWorking" | "onOpenThread" | "onFinish"
 > & { task: Task; onAskDelete: () => void }) {
   const { threadId } = task;
-  const rows = [
-    threadId !== null && {
-      id: "thread",
-      label: "Open its thread",
-      startContent: <Icon icon={ExternalLink} color="secondary" />,
-      run: () => onOpenThread(threadId),
-    },
-    !cannotChange &&
-      task.status !== "done" && {
-        id: "finish",
-        label: "Finish task",
-        startContent: <Icon icon={Check} color="secondary" />,
-        run: onFinish,
-      },
-    !cannotChange && {
-      id: "delete",
-      label: "Delete task",
-      startContent: <Icon icon={Trash2} color="error" />,
-      run: onAskDelete,
-    },
-  ].filter((row) => !!row);
+  const rows: (PhoneRow & { run: () => void })[] = [
+    ...(threadId
+      ? [
+          {
+            id: "thread",
+            label: "Open its thread",
+            icon: MessageSquare,
+            run: () => onOpenThread(threadId),
+          },
+        ]
+      : []),
+    ...(!cannotChange && task.status !== "done"
+      ? [{ id: "finish", label: "Finish task", icon: Check, run: onFinish }]
+      : []),
+    ...(cannotChange
+      ? []
+      : [
+          {
+            id: "delete",
+            label: "Delete task",
+            icon: Trash2,
+            isDestructive: true,
+            run: onAskDelete,
+          },
+        ]),
+  ];
   return (
-    <VStack gap={4}>
-      <Text type="label">{taskLabel(task.number)}</Text>
+    <>
       {rows.length > 0 && (
-        <PanelRows
+        <PhoneRows
           label="Task actions"
-          isInset={false}
           rows={rows.map(({ run: _, ...row }) => ({
             ...row,
             isDisabled: isWorking,
@@ -311,12 +325,8 @@ function Menu({
           onActivate={(id) => rows.find((row) => row.id === id)?.run()}
         />
       )}
-      {cannotChange && (
-        <Text type="supporting" color="secondary">
-          {cannotChange}
-        </Text>
-      )}
-    </VStack>
+      {cannotChange && <PhoneNote>{cannotChange}</PhoneNote>}
+    </>
   );
 }
 
@@ -330,11 +340,11 @@ function Details({
   lastReply,
   cannotChange,
   picks,
+  onStart,
   isStarting,
   onSave,
   onStop,
   onOpenThread,
-  onFinish,
   problem,
   onDismissProblem,
   onSheetChange,
@@ -348,65 +358,47 @@ function Details({
   | "lastReply"
   | "cannotChange"
   | "picks"
+  | "onStart"
   | "isStarting"
   | "onSave"
   | "onStop"
   | "onOpenThread"
-  | "onFinish"
   | "problem"
   | "onDismissProblem"
-  | "onSheetChange"
-> & { task: Task }) {
+> & {
+  task: Task;
+  onSheetChange: (sheet: TaskFieldSheet | OptionPage) => void;
+}) {
   const canChange = !cannotChange;
-  const setFields = ({ status, priority, ...rest }: Partial<TaskFields>) => {
-    if (status === "done" && task.status !== "done") return onFinish();
-    onSave({
-      ...rest,
-      ...(status ? { status } : {}),
-      ...(priority ? { priority } : {}),
-    });
-  };
   return (
-    <VStack gap={5} padding={4}>
-      <VStack gap={3}>
+    <VStack gap={2} xstyle={styles.details}>
+      <VStack xstyle={[styles.text, styles.title]}>
         <TitleField
           key={task.id}
           title={task.title}
           onSave={canChange ? (title) => onSave({ title }) : undefined}
           buttonSize="lg"
+          level={1}
         />
-        {canChange ? (
-          <TaskFieldRow
-            value={task}
-            onChange={setFields}
-            epics={epics}
-            canClearPriority={false}
-            size="lg"
-          />
-        ) : (
-          <ReadOnlyFields task={task} epics={epics} />
-        )}
       </VStack>
+      <TaskFieldRows
+        value={task}
+        epics={epics}
+        onOpen={canChange ? onSheetChange : undefined}
+      />
       {problem && (
-        <Banner
-          status="error"
-          collapsible={false}
-          title="Couldn't update the task"
-          description={problem}
-          isDismissable
-          onDismiss={onDismissProblem}
-        />
+        <VStack xstyle={styles.text}>
+          <Banner
+            status="error"
+            collapsible={false}
+            title="Couldn't update the task"
+            description={problem}
+            isDismissable
+            onDismiss={onDismissProblem}
+          />
+        </VStack>
       )}
-      {task.threadId && (
-        <ThreadCard
-          task={task}
-          thread={thread}
-          prompts={prompts}
-          lastReply={lastReply}
-          onStop={onStop}
-          onOpenThread={onOpenThread}
-        />
-      )}
+      <PhoneDivider />
       <DescriptionField
         key={task.id}
         description={task.description}
@@ -414,42 +406,102 @@ function Details({
           canChange ? (description) => onSave({ description }) : undefined
         }
         buttonSize="lg"
+        Section={TextSection}
       />
-      {task.threadId ? (
-        runsWith && (
-          <RunsWith runsWith={runsWith} isSharedCheckout={isSharedCheckout} />
-        )
-      ) : (
-        <ModalSection title="Agent">
-          <TaskAgentRows
-            picks={picks}
-            isDisabled={!canChange || isStarting}
-            onOpen={onSheetChange}
+      <TextSection title="Its thread">
+        {task.threadId ? (
+          <ThreadCard
+            task={task}
+            thread={thread}
+            prompts={prompts}
+            lastReply={lastReply}
+            onStop={onStop}
+            onOpenThread={onOpenThread}
           />
-        </ModalSection>
+        ) : (
+          <NotStartedCard
+            task={task}
+            isSharedCheckout={isSharedCheckout}
+            canStart={canChange && task.status !== "done"}
+            isStarting={isStarting}
+            onStart={onStart}
+          />
+        )}
+      </TextSection>
+      <PhoneDivider />
+      {task.threadId ? (
+        runsWith && <TaskThreadFacts runsWith={runsWith} />
+      ) : (
+        <TaskThreadPicks
+          picks={picks}
+          isDisabled={!canChange || isStarting}
+          onOpen={onSheetChange}
+        />
       )}
-      {canChange && (
-        <Text type="supporting" color="secondary">
-          Changes save as you make them.
-        </Text>
+      {(!task.threadId || runsWith) && (
+        <TaskCheckoutFacts runsWith={runsWith} isShared={isSharedCheckout} />
       )}
+      <TaskTimes task={task} />
     </VStack>
   );
 }
 
-function ReadOnlyFields({ task, epics }: { task: Task; epics: Epic[] }) {
-  const epic = epics.find((e) => e.id === task.epicId);
-  const status = STATUS_LABELS[task.status];
+// What isn't rows, in line with them.
+const TextSection = ({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) => (
+  <PhoneSection title={title} end={action}>
+    <VStack xstyle={styles.text}>{children}</VStack>
+  </PhoneSection>
+);
+
+function NotStartedCard({
+  task,
+  isSharedCheckout,
+  canStart,
+  isStarting,
+  onStart,
+}: Pick<TaskScreenProps, "isSharedCheckout" | "isStarting" | "onStart"> & {
+  task: Task;
+  canStart: boolean;
+}) {
   return (
-    <HStack gap={3} align="center" wrap="wrap">
-      <HStack gap={2} align="center">
-        <StatusDot variant={STATUS_DOT[task.status]} label={status} />
-        <Text>{status}</Text>
-      </HStack>
-      <PriorityBadge priority={task.priority} />
-      {task.size && <Text color="secondary">{task.size.toUpperCase()}</Text>}
-      {epic && <EpicToken epic={epic} size="md" />}
-    </HStack>
+    <Card variant="muted" padding={4}>
+      <VStack gap={3}>
+        <HStack gap={3} align="center">
+          <StatusDot variant="neutral" label="Not started" />
+          <StackItem size="fill">
+            <VStack>
+              <Text>Not started</Text>
+              <Text type="supporting" color="secondary">
+                {task.status === "done"
+                  ? "It was finished without a thread."
+                  : isSharedCheckout
+                    ? "Starting runs its thread in the project's checkout."
+                    : `Starting creates a worktree on a new task/${task.number}-… branch for its thread.`}
+              </Text>
+            </VStack>
+          </StackItem>
+        </HStack>
+        {canStart && (
+          <Button
+            variant="primary"
+            size="lg"
+            width="100%"
+            label={isStarting ? "Starting…" : "Start"}
+            icon={<Icon icon={Play} size="md" />}
+            isDisabled={isStarting}
+            onClick={onStart}
+          />
+        )}
+      </VStack>
+    </Card>
   );
 }
 
@@ -471,94 +523,71 @@ function ThreadCard({
   return (
     <Card variant="muted" padding={4}>
       <VStack gap={3}>
-        <HStack gap={2} align="center">
+        <HStack gap={3} align="center">
           {row && <ThreadStatusIcon status={row.status} />}
           <StackItem size="fill">
-            {row?.status === "running" && row.activity.startedAtMs != null ? (
-              <WorkingFor startedAtMs={row.activity.startedAtMs} />
-            ) : (
-              <Text>
-                {row ? THREAD_STATUS[row.status].label : "Its thread"}
-              </Text>
-            )}
+            <VStack>
+              {row?.status === "running" && row.activity.startedAtMs != null ? (
+                <WorkingFor startedAtMs={row.activity.startedAtMs} />
+              ) : (
+                <Text>
+                  {row?.status === "running"
+                    ? "Working"
+                    : THREAD_STATUS[row?.status ?? "idle"].label}
+                </Text>
+              )}
+              {thread && (
+                <Text type="supporting" color="secondary">
+                  {thread.title ?? taskLabel(task.number)} · last active{" "}
+                  <Timestamp
+                    value={thread.updatedAt}
+                    format="relative"
+                    isLive
+                    hasTooltip={false}
+                  />
+                </Text>
+              )}
+            </VStack>
           </StackItem>
         </HStack>
-        {lastReply && (
-          <VStack gap={1}>
-            <Text type="supporting" color="secondary">
-              Last reply
-            </Text>
-            <Text maxLines={4}>{lastReply}</Text>
-          </VStack>
-        )}
         <HStack gap={2}>
-          <StackItem size="fill">
-            <Button
-              variant="primary"
-              size="lg"
-              width="100%"
-              label="Open thread"
-              icon={<Icon icon={ExternalLink} size="sm" />}
-              onClick={() => {
-                if (threadId) onOpenThread(threadId);
-              }}
-            />
-          </StackItem>
           {isRunning && onStop && (
             <Button
-              variant="secondary"
               size="lg"
+              width="100%"
               label="Stop"
-              icon={<Icon icon={Square} size="sm" />}
+              icon={<Icon icon={Square} size="md" />}
               onClick={onStop}
             />
           )}
+          <Button
+            variant="primary"
+            size="lg"
+            width="100%"
+            label="Open thread"
+            icon={<Icon icon={ExternalLink} size="md" />}
+            onClick={() => {
+              if (threadId) onOpenThread(threadId);
+            }}
+          />
         </HStack>
+        {lastReply && (
+          <>
+            <Divider />
+            <VStack gap={1}>
+              <Text type="supporting" color="secondary">
+                Last reply ·{" "}
+                <Timestamp
+                  value={lastReply.createdAt}
+                  format="time"
+                  hasTooltip={false}
+                />
+              </Text>
+              <Text maxLines={6}>{lastReply.content}</Text>
+            </VStack>
+          </>
+        )}
       </VStack>
     </Card>
-  );
-}
-
-function RunsWith({
-  runsWith: { agent, model, effort, mode, permission, worktree, branch },
-  isSharedCheckout,
-}: {
-  runsWith: RemoteTaskThread;
-  isSharedCheckout: boolean;
-}) {
-  const how = mode ?? permissionName(permission);
-  return (
-    <ModalSection title="Runs with">
-      <MetadataList>
-        <MetadataListItem label="Agent">{agent.name}</MetadataListItem>
-        {model && <MetadataListItem label="Model">{model}</MetadataListItem>}
-        {effort && <MetadataListItem label="Effort">{effort}</MetadataListItem>}
-        {how && (
-          <MetadataListItem label={mode ? "Mode" : "Permission"}>
-            {how}
-          </MetadataListItem>
-        )}
-        <MetadataListItem label="Worktree">
-          {worktree ? (
-            <Copyable text={worktree} size="lg">
-              <Text>{worktree}</Text>
-            </Copyable>
-          ) : (
-            "Project checkout"
-          )}
-        </MetadataListItem>
-        {!isSharedCheckout && (
-          <MetadataListItem label="Branch">
-            {branch ? (
-              <Copyable text={branch} size="lg">
-                <Text>{branch}</Text>
-              </Copyable>
-            ) : (
-              "Detached"
-            )}
-          </MetadataListItem>
-        )}
-      </MetadataList>
-    </ModalSection>
   );
 }

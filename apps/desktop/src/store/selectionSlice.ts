@@ -1,9 +1,7 @@
 import type { StateCreator } from "zustand";
 import { getThreads } from "../data/threads";
-import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
-import { localStorageJson } from "./localStorageJson";
 import { isOpenSideThread } from "./panelSlice";
 import type { PermissionMode } from "./permissionSlice";
 import type { ThreadSummary } from "./threadSlice";
@@ -19,31 +17,6 @@ export interface ThreadBackendSelection {
   model: string;
   effort: string | null;
   agentMode: string | null;
-}
-
-// The pre-DB `LS_KEYS.backendByThread` blob held one of these per
-// thread — only read once, to migrate a row that has no `backend` yet.
-function fromLegacyEntry(value: unknown): ThreadBackendSelection | null {
-  if (!value || typeof value !== "object") return null;
-  const v = value as Record<string, unknown>;
-  const str = (x: unknown) => (typeof x === "string" ? x : "");
-  if (v.kind === "acp" && str(v.acpActiveId)) {
-    return {
-      backendId: str(v.acpActiveId),
-      model: str(v.acpModel),
-      effort: str(v.acpEffort) || null,
-      agentMode: null,
-    };
-  }
-  if (v.kind === "builtin" && str(v.providerActiveId)) {
-    return {
-      backendId: str(v.providerActiveId),
-      model: str(v.model),
-      effort: null,
-      agentMode: null,
-    };
-  }
-  return null;
 }
 
 export interface SelectionSlice {
@@ -68,8 +41,7 @@ export interface SelectionSlice {
   // Drops a deleted thread's entry — Rust already dropped the row.
   forgetThreadBackend: (threadId: string) => void;
   // Seeds `backendByThread` from freshly loaded rows — called once from
-  // `threadSlice.loadAllThreads`. A row without a `backend` yet
-  // falls back to the old localStorage blob once, and the blob is removed.
+  // `threadSlice.loadAllThreads`.
   hydrateThreadBackendFromRows: (rows: ThreadSummary[]) => void;
 }
 
@@ -119,33 +91,17 @@ export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
     }),
 
   hydrateThreadBackendFromRows: (rows) => {
-    const legacy = localStorageJson.read<Record<string, unknown>>(
-      LS_KEYS.backendByThread,
-      {},
-    );
-    const hasLegacy =
-      legacy && typeof legacy === "object" && Object.keys(legacy).length > 0;
     for (const row of rows) {
-      if (get().backendByThread[row.id]) continue;
-      if (row.backend) {
-        const selection = {
-          backendId: row.backend,
-          model: row.model ?? "",
-          effort: row.effort,
-          agentMode: row.agentMode,
-        };
-        set((s) => ({
-          backendByThread: {
-            ...s.backendByThread,
-            [row.id]: selection,
-          },
-        }));
-        continue;
-      }
-      if (!hasLegacy) continue;
-      const migrated = fromLegacyEntry(legacy[row.id]);
-      if (migrated) get().setThreadBackend(row.id, migrated);
+      if (get().backendByThread[row.id] || !row.backend) continue;
+      const selection = {
+        backendId: row.backend,
+        model: row.model ?? "",
+        effort: row.effort,
+        agentMode: row.agentMode,
+      };
+      set((s) => ({
+        backendByThread: { ...s.backendByThread, [row.id]: selection },
+      }));
     }
-    if (hasLegacy) localStorage.removeItem(LS_KEYS.backendByThread);
   },
 });

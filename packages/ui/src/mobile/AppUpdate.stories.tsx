@@ -2,6 +2,7 @@ import type { UpdateNotice } from "@ai-leash/core/releases";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen } from "storybook/test";
 import {
+  ComputerUpdateScreen,
   DevBadge,
   UpdateBanner,
   UpdateReminderDialog,
@@ -79,6 +80,34 @@ export const Required: Story = {
     ).toBeVisible();
     // No way past it.
     await expect(canvas.getAllByRole("button")).toHaveLength(1);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Download update" }),
+    );
+    await expect(args.onUpdate).toHaveBeenCalled();
+  },
+};
+
+// A computer that's only being added.
+export const AddingTooOld: Story = {
+  render: (args) => (
+    <ComputerUpdateScreen
+      connection={{
+        phase: "offline",
+        hostName: "192.168.1.20:4000",
+        outdated: "phone",
+      }}
+      onUpdate={args.onUpdate}
+      onRetry={fn()}
+      onBack={fn()}
+    />
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(
+        "Update AI Leash on your phone to connect to 192.168.1.20:4000",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Back" })).toBeVisible();
     await userEvent.click(
       canvas.getByRole("button", { name: "Download update" }),
     );

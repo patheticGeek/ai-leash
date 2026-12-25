@@ -15,6 +15,7 @@ use std::sync::Mutex;
 
 mod acp_sessions;
 mod action_last_run;
+mod drafts;
 mod epics;
 mod messages;
 mod migrations;
@@ -37,6 +38,7 @@ pub use acp_sessions::{
     set_acp_agent_session_id, AgentSessionId,
 };
 pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_run_action};
+pub use drafts::{get_draft, save_draft, Draft, DraftOf};
 pub use epics::{
     create_epic, delete_epic, find_epic, get_epic, list_epics, update_epic, Epic, EpicPatch,
     NewEpic,
@@ -54,8 +56,9 @@ pub use paired_phones::{
     touch_phone,
 };
 pub use projects::{
-    ensure_project, list_projects, project_icon_checked, project_icon_path, project_icons,
-    project_root_for_id, set_project_icon, touch_project, ProjectSummary,
+    add_projects, ensure_project, list_projects, project_icon_checked, project_icon_path,
+    project_icons, project_root_for_id, remove_project, set_project_icon, touch_project,
+    ProjectSummary,
 };
 pub use queued_messages::{
     edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
@@ -79,11 +82,11 @@ pub use sub_agents::{
     running_sub_agent_counts, save_sub_agent_runtime, sub_agent_parent, SubAgentSummary,
 };
 pub use tasks::{
-    board_summaries, count_done_tasks, create_task, delete_project_board, delete_task, find_task,
-    finish_task_records, get_task, list_tasks, move_task, parallel_main_checkout_tasks,
-    parse_task_number, running_tasks, set_parallel_main_checkout_tasks, set_task_thread,
-    task_for_thread, task_label, update_task, AgentDefaults, BoardSummary, NewTask, Task,
-    TaskPatch, TASK_PRIORITIES, TASK_SIZES, TASK_STATUSES,
+    board_summaries, count_done_tasks, create_task, delete_task, find_task, finish_task_records,
+    get_task, list_tasks, move_task, parallel_main_checkout_tasks, parse_task_number,
+    running_tasks, set_parallel_main_checkout_tasks, set_task_thread, task_for_thread, task_label,
+    update_task, AgentDefaults, BoardSummary, NewTask, Task, TaskPatch, TASK_PRIORITIES,
+    TASK_SIZES, TASK_STATUSES,
 };
 pub use terminals::{
     delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
@@ -226,6 +229,8 @@ impl Db {
         // it still opens in an older build.
         conn.execute_batch(review_comments::SCHEMA)
             .expect("failed to initialize review_comments table");
+        conn.execute_batch(drafts::SCHEMA)
+            .expect("failed to initialize drafts table");
         // Not a migration: reconciles rows the app itself may have written
         // without a project since (a thread created before its project
         // row existed), so it runs on every open. Projectless threads (an

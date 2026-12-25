@@ -108,6 +108,15 @@ export interface ComposeMethods {
   /** An upload that's called off, or an attachment that won't be sent, by its
    * id. */
   "compose.upload_discard": { params: { id: string }; result: Done };
+  /** Its agent starts a session anew, after it couldn't take up the old one
+   * (`session_lost`). */
+  "compose.new_session": { params: { threadId: string }; result: Done };
+  /** Whether the model picked for it can see images. Left out: its provider
+   * doesn't say, or the agent says it itself (`refusesImages`). */
+  "compose.sees_images": {
+    params: { threadId: string };
+    result: { seesImages?: boolean };
+  };
 }
 
 export interface RemoteQueuedMessage {

@@ -190,11 +190,13 @@ it("does things to threads with the backend's commands", async () => {
   await threadActions.delete("a");
   await threadActions.openSideThread("a", "b");
   await threadActions.deleteSubAgent("c");
+  await threadActions.stopTerminal("ab12");
   expect(invoke.mock.calls).toEqual([
     ["set_thread_title", { threadId: "a", title: "Mine" }],
     ["delete_thread", { threadId: "a" }],
     ["open_side_thread", { mainThreadId: "a", sideThreadId: "b" }],
     ["delete_sub_agent", { subThreadId: "c" }],
+    ["stop_bg_terminal", { id: "ab12" }],
   ]);
 
   const task = { id: "k", number: 12 };
@@ -387,4 +389,39 @@ it("hears only its own thread's queue", async () => {
   expect(onQueue).not.toHaveBeenCalled();
   say("a");
   expect(onQueue).toHaveBeenCalledWith([]);
+});
+
+it("keeps the computer's preferences and the drafts with the backend", async () => {
+  await host.preferences.get();
+  await host.preferences.set({ ideCommand: "code" });
+  await host.drafts.get({ projectId: null });
+  const draft = { text: "Fix", attachments: [], updatedAt: 2 };
+  await host.drafts.set({ threadId: "a" }, draft);
+  expect(invoke.mock.calls).toEqual([
+    ["get_host_preferences"],
+    ["set_host_preferences", { patch: { ideCommand: "code" } }],
+    ["get_draft", { projectId: null }],
+    ["set_draft", { threadId: "a", ...draft }],
+  ]);
+});
+
+it("hears only its own draft", async () => {
+  const onThread = vi.fn();
+  const onLoose = vi.fn();
+  const say = (threadId: string | null, projectId: string | null) =>
+    handlers.get("drafts://changed")?.({
+      payload: { threadId, projectId, updatedAt: 3 },
+    });
+  await host.drafts.subscribe({ threadId: "a" }, onThread, vi.fn()).ready;
+  say("b", null);
+  say(null, null);
+  expect(onThread).not.toHaveBeenCalled();
+  say("a", null);
+  expect(onThread).toHaveBeenCalledWith(3);
+  await host.drafts.subscribe({ projectId: null }, onLoose, vi.fn()).ready;
+  say("a", null);
+  say(null, "p");
+  expect(onLoose).not.toHaveBeenCalled();
+  say(null, null);
+  expect(onLoose).toHaveBeenCalledWith(3);
 });

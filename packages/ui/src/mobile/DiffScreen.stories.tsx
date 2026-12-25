@@ -1,8 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fireEvent, fn, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, screen, waitFor, within } from "storybook/test";
 import { DiffScreen, type OpenedFile } from "./DiffScreen";
-import { comments, connection, diff, phone } from "./storyFixtures";
+import {
+  comments,
+  connection,
+  diff,
+  phone,
+  rowOf,
+  useSheets,
+} from "./storyFixtures";
 
 const READ_ONLY =
   "This phone can only read. Give it Read & write on studio-laptop, in Settings > Connectivity.";
@@ -41,6 +48,8 @@ const meta = {
     },
     problem: null,
     onDismissProblem: fn(),
+    sheet: null,
+    onSheetChange: fn(),
     onBack: fn(),
     onRetry: fn(),
     onConnect: fn(),
@@ -52,10 +61,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// The app keeps which files are open, and the note.
+// The app keeps which files are open, the note and which sheet is.
 function Held(args: Parameters<typeof DiffScreen>[0]) {
   const [openPaths, setOpenPaths] = useState(args.openPaths);
   const [note, setNote] = useState(args.sending?.note ?? "");
+  const [sheet, setSheet] = useSheets(args.sheet, args.onSheetChange);
   return (
     <DiffScreen
       {...args}
@@ -65,17 +75,23 @@ function Held(args: Parameters<typeof DiffScreen>[0]) {
         args.onOpenPathsChange(paths);
       }}
       sending={args.sending && { ...args.sending, note, onNoteChange: setNote }}
+      sheet={sheet}
+      onSheetChange={setSheet}
     />
   );
 }
 
+const sheetOf = async (name: string) =>
+  within(await screen.findByRole("dialog", { name }));
+const isClosed = () =>
+  waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 const fileRow = (canvas: ReturnType<typeof within>, name: RegExp) =>
   canvas.getByRole("treeitem", { name });
 
 // Files open in place; what's on a file that didn't change is still there.
 export const Files: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.getByText("3 files")).toBeVisible();
+    await expect(canvas.getByText(/^3 files/)).toBeVisible();
     const row = fileRow(canvas, /middleware\.ts/);
     await expect(within(row).getByLabelText("1 comment")).toBeVisible();
     await userEvent.click(row);
@@ -103,26 +119,68 @@ const numberOf = (canvasElement: HTMLElement, row: number) => {
 export const Commenting: Story = {
   args: { openPaths: new Set([PATH]), comments: [], sending: null },
   play: async ({ args, canvas, canvasElement, userEvent }) => {
-    await expect(numberOf(canvasElement, 0)).toBeEmptyDOMElement();
+    // Between the parts there's nothing to comment on.
+    await expect(canvas.getByText("Lines 9 to 14")).toBeVisible();
     await userEvent.click(numberOf(canvasElement, 2));
-    await expect(canvas.getByText("Comment on removed line 10")).toBeVisible();
+    await sheetOf("Comment on removed line 10");
+    // The lines are still there to tap: it's about others then.
     await userEvent.click(numberOf(canvasElement, 4));
-    await expect(canvas.getByText("Comment on line 11")).toBeVisible();
-    await userEvent.type(canvas.getByRole("textbox"), "Why?");
-    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+    const sheet = await sheetOf("Comment on line 11");
+    await userEvent.type(sheet.getByRole("textbox"), "Why?");
+    await userEvent.click(sheet.getByRole("button", { name: "Comment" }));
     await expect(args.onAdd).toHaveBeenCalledWith(
       PATH,
       expect.objectContaining({ startLine: 11, endLine: 11 }),
       "Why?",
     );
-    await waitFor(() => expect(canvas.queryByRole("textbox")).toBeNull());
+    await isClosed();
+  },
+};
+
+// A finger hits one line of several more easily with buttons.
+export const MoreLines: Story = {
+  ...Commenting,
+  play: async ({ canvasElement, userEvent }) => {
+    await userEvent.click(numberOf(canvasElement, 4));
+    const sheet = await sheetOf("Comment on line 11");
+    await userEvent.click(sheet.getByRole("button", { name: "Line below" }));
+    await sheetOf("Comment on lines 11–12");
+    await userEvent.click(sheet.getByRole("button", { name: "Line above" }));
+    await sheetOf("Comment on lines 10–12");
+  },
+};
+
+// Its ⋮ changes one that's there.
+export const ChangingAComment: Story = {
+  args: { openPaths: new Set([PATH]) },
+  play: async ({ args, canvas, userEvent }) => {
+    const open = async () => {
+      await userEvent.click(
+        canvas.getAllByRole("button", { name: "Comment actions" })[0],
+      );
+      return sheetOf("Comment on lines 10–11");
+    };
+    await userEvent.click((await open()).getByRole("option", { name: "Edit" }));
+    const edit = await sheetOf("Edit comment");
+    const text = edit.getByRole("textbox");
+    await expect(text).toHaveValue(comments[0].body);
+    await userEvent.clear(text);
+    await userEvent.type(text, "All of it");
+    await userEvent.click(edit.getByRole("button", { name: "Save" }));
+    await expect(args.onEdit).toHaveBeenCalledWith("c1", "All of it");
+    await isClosed();
+    await userEvent.click(
+      (await open()).getByRole("option", { name: "Delete" }),
+    );
+    await expect(args.onDelete).toHaveBeenCalledWith("c1");
+    await isClosed();
   },
 };
 
 // Held, it's dragged over several.
 export const CommentingOnSeveral: Story = {
   ...Commenting,
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvasElement }) => {
     const [from, to] = [3, 5].map((row) => numberOf(canvasElement, row));
     const { elementFromPoint } = document;
     // The tests' DOM lays nothing out.
@@ -137,7 +195,7 @@ export const CommentingOnSeveral: Story = {
     } finally {
       document.elementFromPoint = elementFromPoint;
     }
-    await expect(canvas.getByText("Comment on lines 10–12")).toBeVisible();
+    await sheetOf("Comment on lines 10–12");
   },
 };
 
@@ -149,25 +207,44 @@ export const NotSaved: Story = {
       throw new Error("Not connected");
     }),
   },
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ canvasElement, userEvent }) => {
     await userEvent.click(numberOf(canvasElement, 4));
-    await userEvent.type(canvas.getByRole("textbox"), "Why?");
-    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
-    await expect(await canvas.findByText("Not connected")).toBeVisible();
-    await expect(canvas.getByRole("textbox")).toHaveValue("Why?");
+    const sheet = await sheetOf("Comment on line 11");
+    await userEvent.type(sheet.getByRole("textbox"), "Why?");
+    await userEvent.click(sheet.getByRole("button", { name: "Comment" }));
+    await expect(await sheet.findByText("Not connected")).toBeVisible();
+    await expect(sheet.getByRole("textbox")).toHaveValue("Why?");
   },
 };
 
 export const Sending: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.type(
-      canvas.getByPlaceholderText("Overall note (optional)"),
-      "Nice work",
-    );
     await userEvent.click(
       canvas.getByRole("button", { name: "Send review (2)" }),
     );
+    const sheet = await sheetOf("Send review");
+    await userEvent.type(
+      sheet.getByRole("textbox", { name: /^Overall note/ }),
+      "Nice work",
+    );
+    await userEvent.click(
+      sheet.getByRole("button", { name: "Send review (2)" }),
+    );
     await expect(args.sending?.onSend).toHaveBeenCalled();
+  },
+};
+
+export const Comparing: Story = {
+  args: { diff: { ...diff, base: "main" } },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText(/^vs main · 3 files/)).toBeVisible();
+    await userEvent.click(rowOf(canvas, "Compare: Uncommitted changes"));
+    const sheet = await sheetOf("Compare");
+    const [now, other] = sheet.getAllByRole("option");
+    await expect(now).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(other);
+    await expect(args.onSourceChange).toHaveBeenCalledWith("branch");
+    await isClosed();
   },
 };
 
@@ -178,13 +255,15 @@ export const ReadOnly: Story = {
     sending: null,
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await expect(canvas.getByText(READ_ONLY)).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: /^This phone can only read/ }),
+    ).toBeVisible();
     await expect(canvas.getByText("Comment on lines 10–11")).toBeVisible();
     await expect(
-      canvas.queryByRole("button", { name: "Edit comment" }),
+      canvas.queryByRole("button", { name: "Comment actions" }),
     ).toBeNull();
     await userEvent.click(numberOf(canvasElement, 4));
-    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(screen.queryByRole("dialog")).toBeNull();
   },
 };
 

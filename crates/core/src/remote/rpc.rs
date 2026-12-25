@@ -9,10 +9,12 @@
 
 use super::board;
 use super::compose::{self, Uploads};
+use super::drafts;
 use super::files;
 use super::git;
 use super::hub::{follow, Following, TopicEvent, TopicPayload};
 use super::new_thread;
+use super::preferences;
 use super::review;
 use super::thread_actions;
 use super::transcript;
@@ -22,10 +24,10 @@ use crate::db;
 use crate::state::{blocking, AppState};
 use ai_leash_protocol::remote::{feature, AccessLevel, Agreed, HostMessage, RemoteAccess};
 use ai_leash_protocol::rpc::{
-    feature_of, method, ErrorCode, Request, RpcError, SideThread, SubAgent, SubAgentState,
-    ThreadTopicEvent, ThreadsDoneParams, ThreadsDoneResult, ThreadsGetParams, ThreadsGetResult,
-    ThreadsHistoryParams, ThreadsRelatedParams, ThreadsRelatedResult, ThreadsStatusParams,
-    ThreadsStatusResult, Topic, MAX_MESSAGE_BYTES,
+    feature_of, method, ErrorCode, Request, RpcError, RunningTerminal, SideThread, SubAgent,
+    SubAgentState, ThreadTopicEvent, ThreadsDoneParams, ThreadsDoneResult, ThreadsGetParams,
+    ThreadsGetResult, ThreadsHistoryParams, ThreadsRelatedParams, ThreadsRelatedResult,
+    ThreadsStatusParams, ThreadsStatusResult, Topic, MAX_MESSAGE_BYTES,
 };
 use futures_util::future::BoxFuture;
 use serde::de::DeserializeOwned;
@@ -41,6 +43,10 @@ use tokio::time::timeout;
 /// As the MCP SDK's default (`DEFAULT_REQUEST_TIMEOUT_MSEC`). The phone waits
 /// a little longer (`hostClient.ts`), so it hears of this one.
 const ANSWER_WITHIN: Duration = Duration::from_secs(60);
+
+/// Of a background terminal's name, which can be a whole script: more than a
+/// row shows.
+const TERMINAL_NAME_BYTES: usize = 1000;
 
 /// Requests under way, and topics followed, per connection. What HTTP/2 says
 /// to allow at least (RFC 9113, `SETTINGS_MAX_CONCURRENT_STREAMS`).
@@ -157,6 +163,13 @@ fn route(
     if feature == feature::GIT {
         return git::route(ctx, &request.method, request.params);
     }
+    if feature == feature::PREFERENCES {
+        return preferences::route(ctx, &request.method, request.params);
+    }
+    if feature == feature::DRAFTS {
+        let work = drafts::route(ctx, &request.method, request.params)?;
+        return Some((Access::ReadWrite, work));
+    }
     let (ctx, caller, params) = (ctx.clone(), caller.clone(), request.params);
     Some(match request.method.as_str() {
         // The phone has the list already, and answers better for having read
@@ -246,6 +259,7 @@ async fn threads_related(ctx: AppContext, params: Value) -> Answer {
                 .filter(|thread| thread.title.is_some())
                 .map(|thread| side_thread(ctx, thread))
                 .collect(),
+            terminals: running_terminals(ctx, &id),
         }
     });
     write(related.await?)
@@ -258,6 +272,26 @@ pub(super) fn side_thread(ctx: &AppContext, thread: db::ThreadSummary) -> SideTh
         title: thread.title,
         updated_at: thread.updated_at,
     }
+}
+
+/// The background terminals that run under a thread, named as in the window.
+fn running_terminals(ctx: &AppContext, thread_id: &str) -> Vec<RunningTerminal> {
+    let all = ctx.state.bg_terminals.for_owner(thread_id);
+    let running = all.iter().filter_map(|term| {
+        let started_at = {
+            let run = term.run.lock().unwrap();
+            run.is_running().then_some(run.started_at)?
+        };
+        let mut name = term.title.as_ref().unwrap_or(&term.command).clone();
+        review::cut(&mut name, TERMINAL_NAME_BYTES);
+        Some(RunningTerminal {
+            id: term.id.clone(),
+            thread_id: term.thread_id.clone(),
+            name,
+            started_at,
+        })
+    });
+    running.collect()
 }
 
 fn sub_agent(agent: db::SubAgentSummary) -> SubAgent {
@@ -543,7 +577,7 @@ fn needed_for(topic: &Topic) -> Access {
     match topic {
         // Every phone is told these changes anyway.
         Topic::Thread(_) => Access::Read,
-        Topic::Compose(_) => Access::ReadWrite,
+        Topic::Compose(_) | Topic::Drafts(_) => Access::ReadWrite,
         Topic::Board(_) | Topic::Review(_) => Access::Read,
     }
 }
@@ -555,6 +589,11 @@ fn join(last: &mut TopicPayload, next: &TopicPayload) -> bool {
         (TopicPayload::Compose(last), TopicPayload::Compose(next)) => compose::join(last, next),
         (TopicPayload::Board(last), TopicPayload::Board(next)) => last == next,
         (TopicPayload::Review(last), TopicPayload::Review(next)) => last == next,
+        // The latest says it.
+        (TopicPayload::Drafts(last), TopicPayload::Drafts(next)) => {
+            last.clone_from(next);
+            true
+        }
         _ => false,
     }
 }

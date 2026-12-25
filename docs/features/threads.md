@@ -1645,6 +1645,28 @@ While the box is empty and not focused, a dimmed **/** key at the end of its
 first line shows the shortcut. It doesn't type the `/`; see
 [Keyboard shortcuts](./ui-shell.md#keyboard-shortcuts) for where it applies.
 
+### Drafts
+
+What you've typed and attached stays in the box until you send it, also when you open
+another thread or close the app. Each thread has its draft, and so has the next new thread of
+each project, and of no project. Pick another project on the new-thread screen and the draft
+goes along, unless something is written there already.
+
+Drafts are the same here and on your [phones](./mobile.md) with **Read & write**: begin a
+message on one and finish it on the other. If both write in one at the same time, the one written last
+stays.
+
+- **Typing never waits.** A box shows its device's own copy (`createDrafts` in
+  `@ai-leash/client/drafts`), which is saved once typing pauses for 300 ms, and at once when the
+  window closes. The copy stays in that device's storage until the computer has it, so
+  nothing is lost without a connection.
+- **The computer keeps them** in the database's `drafts` table (`crates/core/src/drafts.rs`): the
+  text, the attachments and when it was written (`updatedAt`). A draft that's older than the one there changes
+  nothing. A time later than the computer's clock counts as now, so a phone whose
+  clock is ahead doesn't win for good.
+- **An attachment in a draft** isn't swept while it's there. Deleting a thread, or removing a project,
+  takes its draft along.
+
 ### Quote part of the transcript
 
 Select text anywhere in a thread's transcript, in your messages or the

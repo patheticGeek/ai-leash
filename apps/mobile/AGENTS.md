@@ -25,9 +25,13 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   newThreadSettings (what's picked for it, beside its draft),
                   useThreadActions (renaming, finishing, deleting: from the
                   list and from a thread),
+                  useMentionThread (a thread in the message written last),
+                  useProjectActions (removing one), useProjectIcons,
                   useUsageLimit (resuming after one, or not), useQuotas (how
-                  much of their limits the agents have used),
-                  useBoardView (how each board was left, in localStorage),
+                  much of their limits the agents have used, and which are on Home),
+                  useBoardView (how each board was left),
+                  devicePreferences (the phone's own, under one key: how
+                  things are listed, the hints, the message box's height),
                   boardAccess (what may be done on it), useTask (an open task),
                   useTaskAgent (who is to work on one), useFinishTask,
                   useDiff (the files that changed and their lines), useReview
@@ -38,8 +42,9 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   asking again),
                   newThreadHints, useAttaching (files for either),
                   access (why the phone may not), errors,
-                  useMessageOptions (who answers), drafts (what's typed, in
-                  localStorage), pickFiles (Android's picker),
+                  useMessageOptions (who answers), drafts (what's typed,
+                  shared with the computer), stored (what the phone keeps
+                  per computer), pickFiles (Android's picker),
                   connection (what the screens say of it, sending an answer),
                   useScreen (history, for Android's back),
                   useAppUpdate (how far behind its newest release the app
@@ -53,6 +58,7 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   a thread itself), demoUsage (usage limits),
                   demoBoard (the projects' boards), demoReview (what changed),
                   demoFiles and demoMedia (the files), demoGit (branches and worktrees),
+                  demoPreferences, demoDrafts,
                   demoAgents (who can answer)
 src/host/         threadHosts (each computer's open threads, for the page),
                   remoteHost (one computer's `HostApi`, for
@@ -81,7 +87,8 @@ src-tauri/gen/android/   the Android project. Checked in and edited by hand:
                   the manifest, MainActivity, TakeoverActivity, SystemBars
 ```
 
-The screens are `@ai-leash/ui/mobile`; the messages and the state they add up
+The screens are `@ai-leash/ui/mobile`, in the phone's own theme (`phoneTheme`, which
+`main.tsx` gives `UiRoot`); the messages and the state they add up
 to are `@ai-leash/core/remote`.
 
 ## Commands
@@ -120,6 +127,11 @@ Never commit, print or ask for a key or a password. `.github/workflows/build-and
 releases it; "Releases" in `docs/features/mobile.md` has the versions and the key.
 
 ## Rules
+
+- **A sheet, and each page of it, is a step in the history** (`useSheet` in
+  `src/useScreen.ts`), so that Android's Back closes a page and then the sheet. A view asks
+  with `onSheetChange(name)`, `(null)` for a step back, or `(null, true)` to close it with
+  the pages under it.
 
 - **The connection lives in Kotlin, not in the page or in Rust.** Android
   ends the page whenever it likes and starts the service again without either.

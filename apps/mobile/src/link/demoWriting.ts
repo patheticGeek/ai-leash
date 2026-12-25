@@ -370,6 +370,11 @@ export function createDemoWriting({
       files.delete(id);
       return done;
     },
+    "compose.new_session": (demo, { threadId }) =>
+      isThere(demo, threadId) ? done : null,
+    // The demo's models all see images.
+    "compose.sees_images": (demo, { threadId }) =>
+      isThere(demo, threadId) ? { seesImages: true } : null,
   };
 
   const pickOf = (id: string): ComposePick =>
@@ -380,6 +385,14 @@ export function createDemoWriting({
   return {
     answers,
     mentionable,
+    /** Those of the files sent up that are still there. */
+    attached: (ids: readonly string[]): RemoteAttachment[] =>
+      ids.flatMap((id) => {
+        const file = files.get(id);
+        if (!file) return [];
+        const { received: _, ...attachment } = file;
+        return [attachment];
+      }),
     /** What there is, with what the user started and wrote. */
     rowsOf: (threads: readonly RemoteThread[]) =>
       [...created, ...threads].map(rowOf),

@@ -46,6 +46,9 @@ export interface RemoteThread {
   /** Its `RemoteProject.id`; null for a thread without a project. */
   projectId: string | null;
   projectName: string | null;
+  /** What's checked out where it works. Left out when nothing is, for one that's
+   * done or has no project, and by older desktops. */
+  branch?: string;
   /** It's its project's own thread, which the board shows. */
   isBoard?: true;
   /** Marked done. In the list all the same while it runs or waits; the others
@@ -91,6 +94,12 @@ export interface RemoteProject {
   name: string;
   /** Epoch seconds. */
   lastOpenedAt: number;
+  /** The image its folder uses as its icon, from there on: `files.bytes` has it.
+   * Left out when there is none. */
+  iconPath?: string;
+  /** All of its threads, those too that are done, and its own: what goes with it
+   * (`board.remove_project`). Left out when none, and by older desktops. */
+  threadCount?: number;
 }
 
 /** An agent standing still until the user answers. */
@@ -234,7 +243,14 @@ export type ClientMessage =
     } & Offer)
   // `respond_permission` and `respond_elicitation`. One that comes too late
   // is ignored: the phone hears `prompt_resolved` either way.
-  | { type: "answer_permission"; requestId: string; approved: boolean }
+  | {
+      type: "answer_permission";
+      requestId: string;
+      approved: boolean;
+      /** What to change, with a rejected plan: only to a computer that lists
+       * `plan_feedback`. */
+      feedback?: string;
+    }
   | {
       type: "answer_elicitation";
       requestId: string;

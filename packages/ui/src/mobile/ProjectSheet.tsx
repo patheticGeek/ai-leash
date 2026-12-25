@@ -1,10 +1,12 @@
 import type { NewThreadProject } from "@ai-leash/core/remote";
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { CheckRows } from "./CheckRows";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Check, Folder, MessageSquare } from "lucide-react";
+import { PhoneDivider, PhoneNote, PhoneRows, PhoneSection } from "./PhoneRows";
+import { PhoneSheet } from "./PhoneSheet";
 
 const NO_PROJECT = "\0no-project";
+
+const Picked = () => <Icon icon={Check} size="lg" color="primary" />;
 
 export interface ProjectSheetProps {
   isOpen: boolean;
@@ -32,45 +34,46 @@ export function ProjectSheet({
     (a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0),
   );
   return (
-    <BottomSheet
+    <PhoneSheet
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      label="Project"
-      height="hug"
+      onClose={() => onOpenChange(false)}
+      title="Project"
     >
-      <VStack gap={4}>
-        <Text type="label">Project</Text>
-        <CheckRows
-          label="Without a project"
-          rows={[
-            {
-              value: NO_PROJECT,
-              name: "No project",
-              description: "A thread in your home folder",
-            },
-          ]}
-          value={projectId ?? NO_PROJECT}
-          onChange={() => pick(null)}
-        />
-        {projects.length > 0 && (
-          <VStack gap={2}>
-            <Text type="label">Recent projects</Text>
-            <CheckRows
+      {/* As the desktop's picker: "No project" first, then the latest. */}
+      <PhoneRows
+        label="Project"
+        rows={[
+          {
+            id: NO_PROJECT,
+            label: "No project",
+            description: "A thread in your home folder",
+            icon: MessageSquare,
+            endContent: projectId === null && <Picked />,
+          },
+        ]}
+        selectedId={projectId === null ? NO_PROJECT : null}
+        onActivate={() => pick(null)}
+      />
+      {latestFirst.length > 0 && (
+        <>
+          <PhoneDivider />
+          <PhoneSection title="Recent projects">
+            <PhoneRows
               label="Recent projects"
               rows={latestFirst.map(({ id, name, path }) => ({
-                value: id,
-                name,
+                id,
+                label: name,
                 description: path,
+                icon: Folder,
+                endContent: id === projectId && <Picked />,
               }))}
-              value={projectId ?? undefined}
-              onChange={pick}
+              selectedId={projectId}
+              onActivate={pick}
             />
-          </VStack>
-        )}
-        <Text type="supporting" color="secondary">
-          Projects are added on your computer.
-        </Text>
-      </VStack>
-    </BottomSheet>
+          </PhoneSection>
+        </>
+      )}
+      <PhoneNote>Projects are added on your computer.</PhoneNote>
+    </PhoneSheet>
   );
 }

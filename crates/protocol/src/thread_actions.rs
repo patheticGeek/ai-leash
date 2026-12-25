@@ -80,3 +80,10 @@ pub struct OpenSideThreadResult {
     /// Without a title, until something is written in it.
     pub side_thread: SideThread,
 }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StopTerminalParams {
+    /// `RunningTerminal::id`.
+    pub terminal_id: String,
+}

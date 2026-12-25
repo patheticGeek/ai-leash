@@ -16,7 +16,10 @@
       "board",
       "review",
       "files",
-      "git"
+      "git",
+      "preferences",
+      "drafts",
+      "plan_feedback"
     ],
     "device": {
       "id": "d1",
@@ -30,6 +33,12 @@
     "type": "answer_permission",
     "requestId": "r1",
     "approved": true
+  },
+  {
+    "type": "answer_permission",
+    "requestId": "r3",
+    "approved": false,
+    "feedback": "Split it into smaller steps"
   },
   {
     "type": "answer_elicitation",
@@ -317,6 +326,22 @@
   },
   {
     "type": "request",
+    "id": "c23",
+    "method": "compose.new_session",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "c24",
+    "method": "compose.sees_images",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
     "id": "n1",
     "method": "new_thread.projects",
     "params": {}
@@ -478,6 +503,14 @@
     "method": "thread_actions.delete_sub_agent",
     "params": {
       "threadId": "s1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "a8",
+    "method": "thread_actions.stop_terminal",
+    "params": {
+      "terminalId": "ab12"
     }
   },
   {
@@ -740,6 +773,14 @@
     "method": "board.delete_epic",
     "params": {
       "epicId": "e2"
+    }
+  },
+  {
+    "type": "request",
+    "id": "b24",
+    "method": "board.remove_project",
+    "params": {
+      "projectId": "p2"
     }
   },
   {
@@ -1068,6 +1109,16 @@
   },
   {
     "type": "request",
+    "id": "g14",
+    "method": "git.switch",
+    "params": {
+      "projectId": "p1",
+      "worktreePath": "/home/sam/website.worktrees/fix-login",
+      "branch": "main"
+    }
+  },
+  {
+    "type": "request",
     "id": "g8",
     "method": "git.create_worktree",
     "params": {
@@ -1124,6 +1175,102 @@
     }
   },
   {
+    "type": "request",
+    "id": "p1",
+    "method": "preferences.get",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "p2",
+    "method": "preferences.set",
+    "params": {
+      "sideThreads": {
+        "agent": "",
+        "model": "",
+        "effort": "",
+        "mode": "",
+        "permission": "ask_first"
+      },
+      "projectThreads": {
+        "agent": "acp-preset-claude-code"
+      },
+      "taskThreads": {
+        "model": "opus",
+        "effort": "high",
+        "permission": "auto_review"
+      },
+      "autoResumeOnLimit": false,
+      "ideCommand": "zed",
+      "watcherExclude": [
+        "**/dist"
+      ],
+      "onboardingDone": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "p3",
+    "method": "preferences.set",
+    "params": {
+      "autoResumeOnLimit": true
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr1",
+    "method": "drafts.get",
+    "params": {
+      "threadId": "t1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr2",
+    "method": "drafts.get",
+    "params": {
+      "projectId": "p1"
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr3",
+    "method": "drafts.get",
+    "params": {}
+  },
+  {
+    "type": "request",
+    "id": "dr4",
+    "method": "drafts.set",
+    "params": {
+      "threadId": "t1",
+      "text": "Also check the ",
+      "attachments": [
+        "a1"
+      ],
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr5",
+    "method": "drafts.set",
+    "params": {
+      "projectId": "p1",
+      "text": "",
+      "updatedAt": 1790000000500
+    }
+  },
+  {
+    "type": "request",
+    "id": "dr6",
+    "method": "drafts.set",
+    "params": {
+      "text": "What's on port 5173?",
+      "updatedAt": 1790000000900
+    }
+  },
+  {
     "type": "subscribe",
     "topic": "thread:t1"
   },
@@ -1142,5 +1289,17 @@
   {
     "type": "subscribe",
     "topic": "review:t1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "drafts:thread:t1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "drafts:project:p1"
+  },
+  {
+    "type": "subscribe",
+    "topic": "drafts:no_project"
   }
 ]

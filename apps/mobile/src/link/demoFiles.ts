@@ -56,6 +56,12 @@ const STUDIO: Files = {
     "| Checkout | `src/checkout` |",
   ),
   "docs/prices.pdf": { base64: PRICES_PDF },
+  "public/favicon.svg": lines(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">',
+    '  <rect width="32" height="32" rx="8" fill="#7c3aed" />',
+    '  <circle cx="16" cy="16" r="7" fill="#fff" />',
+    "</svg>",
+  ),
   "package.json": lines(
     "{",
     '  "name": "studio",',

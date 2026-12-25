@@ -6,7 +6,7 @@
 //
 // Types only. It has what the phone can use so far, and grows with it: one
 // group per group of the phone's methods (`threads`, `compose`, `board`,
-// `review`, `files`, `git`, …). What only a desktop has (windows, fonts, updates) never goes
+// `review`, `files`, `git`, `preferences`, `drafts`, …). What only a desktop has (windows, fonts, updates) never goes
 // in here.
 
 import type { ComposePick, NewWorktree } from "../remote/index.ts";
@@ -25,6 +25,7 @@ import type {
   GitDiffSource,
   GitStatus,
   GitWorktree,
+  HostPreferences,
   MentionCandidate,
   NewEpic,
   NewTask,
@@ -52,6 +53,8 @@ export interface HostApi {
   review: ReviewApi;
   files: FilesApi;
   git: GitApi;
+  preferences: PreferencesApi;
+  drafts: DraftsApi;
 }
 
 /** Reading threads. Every call rejects when the host can't be reached. */
@@ -159,6 +162,16 @@ export interface ComposeApi {
   attach: (file: FileSource, options?: AttachOptions) => Promise<Attachment>;
   /** One that won't be sent after all. */
   discardAttachment: (attachmentId: string) => Promise<void>;
+
+  /** Its agent starts a session anew, after it couldn't take up the old one
+   * (`acpRestoreFailed`). */
+  newSession: (threadId: string, agent: AgentPick | null) => Promise<void>;
+  /** Whether the model that answers can see images. Null: nobody can say, or
+   * the agent tells it itself (`ComposeOptions.refusesImages`). */
+  seesImages: (
+    threadId: string,
+    agent: AgentPick | null,
+  ) => Promise<boolean | null>;
 }
 
 export interface OutgoingMessage {
@@ -284,6 +297,9 @@ export interface ThreadActionsApi {
   openSideThread: (threadId: string, sideThreadId: string) => Promise<void>;
   /** One that has ended. */
   deleteSubAgent: (subAgentId: string) => Promise<void>;
+  /** A background terminal of its or a sub-agent's. The agent is told that it
+   * was the user. */
+  stopTerminal: (terminalId: string) => Promise<void>;
 }
 
 /** Usage limits: what's used of them, and a turn that stopped at one. What a
@@ -355,6 +371,9 @@ export interface BoardApi {
   updateEpic: (epicId: string, patch: EpicPatch) => Promise<void>;
   /** Its tasks stay, without one. */
   deleteEpic: (epicId: string) => Promise<void>;
+  /** Takes it out of the app, with its board and every thread in it. Its folder
+   * stays. */
+  removeProject: (projectRoot: string) => Promise<void>;
   /** Says when `get` may have something else to say, whoever changed it.
    * `onMissed` as a `ThreadListener`'s. */
   subscribe: (
@@ -406,8 +425,9 @@ export interface ReviewApi {
 }
 
 /** A host in the same app goes by the folder, which a thread that isn't sent yet
- * has too. One far away goes by the thread, or else by the project, and keeps
- * its folders to itself. */
+ * has too. One far away goes by the thread, or else by the project, whose main
+ * checkout it is then: only `GitApi.switchBranch` takes another worktree's
+ * `checkoutPath` there. */
 export interface HostCheckout {
   threadId: string | null;
   projectRoot: string | null;
@@ -528,4 +548,49 @@ export interface HostComment extends ReviewComment {
   /** Of a host far away, whose files the app can't look into: where its lines
    * are now. */
   anchor?: CommentAnchor;
+}
+
+/** The host's own preferences, the same from wherever its threads are used. How
+ * a screen looks is each device's (`DevicePreferences` for the desktop's). */
+export interface PreferencesApi {
+  get: () => Promise<HostPreferences>;
+  /** What's left out stays. Resolves with them as they are then, and rejects,
+   * having changed nothing, when a glob isn't one. */
+  set: (patch: Partial<HostPreferences>) => Promise<HostPreferences>;
+}
+
+/** Whose message box a draft is in: a thread's, or that of the next thread in a
+ * project. Null: the next one without a project. */
+export type DraftOf = { threadId: string } | { projectId: string | null };
+
+/** What's written in a message box and isn't sent yet. */
+export interface Draft {
+  text: string;
+  /** They're on the host already. */
+  attachments: Attachment[];
+}
+
+export interface SavedDraft extends Draft {
+  /** Epoch milliseconds. */
+  updatedAt: number;
+}
+
+/** Drafts, the same in every app. An app shows its own at once and saves it
+ * here a little later (`@ai-leash/client/drafts`): the last one written wins. */
+export interface DraftsApi {
+  /** Null: nothing was written there yet. One that was sent or emptied is there
+   * too, with nothing in it. */
+  get: (of: DraftOf) => Promise<SavedDraft | null>;
+  /** `updatedAt`: when it was written, and later than any the app knows of it.
+   * Resolves with the draft that's there then: another one, if that was written
+   * later. */
+  set: (of: DraftOf, draft: SavedDraft) => Promise<SavedDraft>;
+  /** Says when `get` may have something else to say: `updatedAt` is that
+   * draft's, also of one the app itself wrote. `onMissed` as a
+   * `ThreadListener`'s. */
+  subscribe: (
+    of: DraftOf,
+    onChange: (updatedAt: number) => void,
+    onMissed?: () => void,
+  ) => HostSubscription;
 }

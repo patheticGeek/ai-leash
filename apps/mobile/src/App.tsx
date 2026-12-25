@@ -4,10 +4,12 @@ import {
   waitingCount,
 } from "@ai-leash/core/remote";
 import {
+  ComputerUpdateScreen,
   ConnectScreen,
   type MobileComputer,
   MobileSettingsScreen,
   PairingScreen,
+  type ProjectActionSheet,
   TakeoverAccessDialog,
   TakeoverScreen,
   type ThreadActionSheet,
@@ -16,12 +18,15 @@ import {
   UpdateRequiredScreen,
   VISIBLE_DONE,
 } from "@ai-leash/ui/mobile";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { whyNot } from "./access";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { knownAccess, takesPlanFeedback, whyNot } from "./access";
 import { Board } from "./Board";
 import { connectAgain, connectionOf, useSendAnswer } from "./connection";
 import { Diff } from "./Diff";
-import { forgetDrafts } from "./drafts";
+import {
+  changeDevicePreferences,
+  useDevicePreferences,
+} from "./devicePreferences";
 import { File } from "./File";
 import { Files } from "./Files";
 import { Git } from "./Git";
@@ -37,16 +42,27 @@ import { NewThread } from "./NewThread";
 import { prepareNewThread } from "./newThreadSettings";
 import { Task } from "./Task";
 import { Thread } from "./Thread";
+import { useAnswer } from "./useAnswer";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
+import { rememberMessageBox, useMentionThread } from "./useMentionThread";
+import { useProjectActions } from "./useProjectActions";
+import { useProjectIcons } from "./useProjectIcons";
+import { useHomeLimits, useLimitAgents, useQuotas } from "./useQuotas";
 import {
   closeThreadActions,
   goBack,
+  goBackFrom,
   openScreen,
+  type ProjectMenuRef,
   replaceScreen,
+  replaceUnderSheet,
+  type SettingsScreenRef,
+  sheetDepth,
   type ThreadMenuRef,
   useScreen,
   useSheet,
+  whereIsIt,
 } from "./useScreen";
 import { useThreadActions } from "./useThreadActions";
 import { useThreadsView } from "./useThreadsView";
@@ -75,7 +91,7 @@ export function App({
   // What it was built from, for the settings.
   commit: string;
   appId: string;
-  // Built from source: never asked to update.
+  // Built from source: only asked to update for a computer that needs it.
   isDevBuild: boolean;
 }) {
   const state = useSyncExternalStore(link.subscribe, link.getState);
@@ -155,20 +171,51 @@ function Main({
   screen: ReturnType<typeof useScreen>;
 } & UpdateProps) {
   const current = state.computers.find((c) => c.id === state.currentId);
+  const currentId = current?.id;
+  useEffect(() => {
+    if (currentId) rememberMessageBox(currentId, screen);
+  }, [currentId, screen]);
   if (!current || screen === "connect") {
     return (
       <AddComputer
         link={link}
         state={state}
         isAnother={current !== undefined}
+        onUpdate={updateProps.update.download}
       />
     );
   }
-  if (screen === "settings") {
+  if (screen !== null && typeof screen === "object" && "settingsOf" in screen) {
     return (
-      <Settings link={link} state={state} current={current} {...updateProps} />
+      <Settings
+        link={link}
+        hosts={hosts}
+        state={state}
+        current={current}
+        screen={screen}
+        {...updateProps}
+      />
     );
   }
+  const threadsScreen = (menu: ThreadMenuRef | ProjectMenuRef | null) => (
+    <Threads
+      link={link}
+      host={hosts.of(current.id)}
+      state={state}
+      current={current}
+      menu={menu && "menuOf" in menu ? menu : null}
+      projectMenu={menu && "menuOfProject" in menu ? menu : null}
+      isComputersOpen={screen === "computers"}
+      isSearchOpen={screen === "search"}
+      isFilterOpen={screen === "filter"}
+      isLimitsOpen={screen === "limits"}
+      update={updateProps.update}
+      isDevBuild={updateProps.isDevBuild}
+    />
+  );
+  // Whatever was open is of a computer this app can't talk to any more: that
+  // screen says so, and leads to the others.
+  if (current.outdated) return threadsScreen(null);
   if (screen !== null && typeof screen === "object" && "newThread" in screen) {
     return (
       <NewThread
@@ -180,11 +227,10 @@ function Main({
       />
     );
   }
-  const menu =
-    screen !== null && typeof screen === "object" && "menuOf" in screen
-      ? screen
-      : null;
-  if (screen !== null && typeof screen === "object" && !("menuOf" in screen)) {
+  if (screen !== null && typeof screen === "object") {
+    if ("menuOf" in screen || "menuOfProject" in screen) {
+      return threadsScreen(screen);
+    }
     const shared = { link, host: hosts.of(current.id), current };
     if ("boardOf" in screen) {
       return (
@@ -225,7 +271,7 @@ function Main({
     if ("fileOf" in screen) {
       return (
         <File
-          key={`${current.id} ${JSON.stringify(screen)}`}
+          key={`${current.id} ${JSON.stringify([screen.fileOf, screen.path, screen.lines])}`}
           {...shared}
           screen={screen}
         />
@@ -257,19 +303,7 @@ function Main({
       />
     );
   }
-  return (
-    <Threads
-      link={link}
-      host={hosts.of(current.id)}
-      state={state}
-      current={current}
-      menu={menu}
-      isComputersOpen={screen === "computers"}
-      isSearchOpen={screen === "search"}
-      update={updateProps.update}
-      isDevBuild={updateProps.isDevBuild}
-    />
-  );
+  return threadsScreen(null);
 }
 
 interface ScreenProps {
@@ -282,6 +316,7 @@ const computerOf = (computer: ComputerLink): MobileComputer => ({
   connection: connectionOf(computer),
   waiting: waitingCount(computer),
   isTakeoverOn: computer.isTakeoverOn,
+  access: knownAccess(computer),
 });
 
 // Picking a computer, then waiting for its user to accept.
@@ -289,7 +324,8 @@ function AddComputer({
   link,
   state,
   isAnother,
-}: ScreenProps & { isAnother: boolean }) {
+  onUpdate,
+}: ScreenProps & { isAnother: boolean; onUpdate: () => void }) {
   const { adding, computers } = state;
   const [isAdded, setIsAdded] = useState<(c: ComputerLink) => boolean>();
   const isDone = isAdded !== undefined && computers.some(isAdded);
@@ -302,6 +338,22 @@ function AddComputer({
   // Leaving gives up.
   useEffect(() => () => void link.cancelAdding(), [link]);
 
+  const connect = async (address: string) => {
+    await link.requestAccess();
+    await link.connect(address);
+    setIsAdded(() => (c: ComputerLink) => c.address === address);
+  };
+
+  if (adding?.outdated) {
+    return (
+      <ComputerUpdateScreen
+        connection={connectionOf(adding)}
+        onUpdate={onUpdate}
+        onRetry={() => connect(adding.address)}
+        onBack={link.cancelAdding}
+      />
+    );
+  }
   if (adding && adding.phase !== "refused") {
     return (
       <PairingScreen
@@ -318,11 +370,7 @@ function AddComputer({
     <Connect
       link={link}
       state={state}
-      onConnect={async (address) => {
-        await link.requestAccess();
-        await link.connect(address);
-        setIsAdded(() => (c: ComputerLink) => c.address === address);
-      }}
+      onConnect={connect}
       onTryDemo={
         computers.some((c) => c.isDemo)
           ? undefined
@@ -422,20 +470,27 @@ function Threads({
   state,
   current,
   menu,
+  projectMenu,
   isComputersOpen,
   isSearchOpen,
+  isFilterOpen,
+  isLimitsOpen,
   update,
   isDevBuild,
 }: ScreenProps & {
   host: ThreadHost;
   current: ComputerLink;
   menu: ThreadMenuRef | null;
+  projectMenu: ProjectMenuRef | null;
   isComputersOpen: boolean;
   isSearchOpen: boolean;
+  isFilterOpen: boolean;
+  isLimitsOpen: boolean;
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
   const listView = useThreadsView();
+  const limits = useHomeLimits(host, current);
   const isConnected = current.phase === "connected";
   // It's still to be seen while its menu slides away.
   const [menuOf, setMenuOf] = useState(menu?.menuOf ?? null);
@@ -462,6 +517,30 @@ function Threads({
     canCompact:
       useCanCompact(host, menu && canWrite ? menu.menuOf : null) === menuOf,
   });
+  const mention = useMentionThread(host, current);
+  const [menuOfProject, setMenuOfProject] = useState(
+    projectMenu?.menuOfProject ?? null,
+  );
+  if (projectMenu && projectMenu.menuOfProject !== menuOfProject) {
+    setMenuOfProject(projectMenu.menuOfProject);
+  }
+  const projectActions = useProjectActions({
+    host,
+    current,
+    projectId: menuOfProject,
+    onMention: mention,
+  });
+  const onProjectMenuSheetChange = useSheet(
+    projectMenu?.sheet ?? null,
+    (sheet: ProjectActionSheet) => {
+      if (projectMenu) replaceScreen({ ...projectMenu, sheet });
+    },
+  );
+  const { board } = host.api;
+  const askBoards = useCallback(() => board.listSummaries(), [board]);
+  const hasBoards = isConnected && current.features?.includes("board") === true;
+  const boards = useAnswer("", isSearchOpen && hasBoards ? askBoards : null);
+  const projectIcons = useProjectIcons(host, current);
   const onMenuSheetChange = useSheet(
     menu?.sheet ?? null,
     (sheet: ThreadActionSheet) => {
@@ -485,6 +564,17 @@ function Threads({
         if (isOpen) openScreen("computers");
         else if (isComputersOpen) goBack();
       }}
+      isFilterOpen={isFilterOpen}
+      onFilterOpenChange={(isOpen) => {
+        if (isOpen) openScreen("filter");
+        else if (isFilterOpen) goBack();
+      }}
+      {...limits}
+      isLimitsOpen={isLimitsOpen}
+      onLimitsOpenChange={(isOpen) => {
+        if (isOpen) openScreen("limits");
+        else if (isLimitsOpen) goBack();
+      }}
       onSelectComputer={(id) => {
         link.showComputer(id);
         goBack();
@@ -502,6 +592,9 @@ function Threads({
         query,
         onQueryChange: setQuery,
         done: isSearching ? found.threads : [],
+        withTasks: (boards.answer ?? [])
+          .filter((b) => b.backlog + b.todo + b.inProgress + b.review + b.done)
+          .map((b) => b.projectRoot),
         isLoading: found.isLoading,
         note:
           isSearching && done?.count && (found.error || !isConnected)
@@ -516,9 +609,21 @@ function Threads({
       menuThread={menuThread}
       menuSheet={menu?.sheet ?? null}
       onMenuSheetChange={onMenuSheetChange}
-      actions={actions}
+      actions={{
+        ...actions,
+        onMention:
+          menuThread && mention ? () => mention(menuThread.id) : undefined,
+      }}
+      projectIcons={projectIcons}
+      onOpenProjectMenu={(id) =>
+        openScreen({ menuOfProject: id, sheet: "menu" })
+      }
+      menuProject={projects.find((p) => p.id === menuOfProject) ?? null}
+      projectMenuSheet={projectMenu?.sheet ?? null}
+      onProjectMenuSheetChange={onProjectMenuSheetChange}
+      projectActions={projectActions}
       onNewThread={(projectId) => {
-        prepareNewThread(current.id, projectId);
+        prepareNewThread(host.drafts, current.id, projectId);
         openScreen({ newThread: { sheet: null } });
       }}
       isSearchOpen={isSearchOpen}
@@ -531,7 +636,8 @@ function Threads({
       onOpenFound={(threadId) =>
         replaceScreen({ threadId, parentId: null, sheet: null })
       }
-      onOpenSettings={() => openScreen("settings")}
+      onOpenFoundBoard={(boardOf) => replaceScreen({ boardOf, sheet: null })}
+      onOpenSettings={() => openScreen({ settingsOf: null, sheet: null })}
       onRetry={link.retryNow}
       onConnect={() => connectAgain(link, current)}
       update={
@@ -547,27 +653,64 @@ function Threads({
 
 function Settings({
   link,
+  hosts,
   state,
   current,
+  screen,
   version,
   commit,
   appId,
   isDevBuild,
   update,
-}: ScreenProps & { current: ComputerLink } & UpdateProps) {
+}: ScreenProps & {
+  hosts: ThreadHosts;
+  current: ComputerLink;
+  screen: SettingsScreenRef;
+} & UpdateProps) {
+  const { computers } = state;
+  // It may have been removed since.
+  const shown = computers.find((c) => c.id === screen.settingsOf) ?? current;
+  const { id } = shown;
+  const host = hosts.of(id);
+  const preferences = useDevicePreferences();
+  const quotas = useQuotas(host, shown, preferences.showUsageInSidebar);
+  const [limitAgents, setLimitAgents] = useLimitAgents(id);
+  const canAsk =
+    shown.phase === "connected" &&
+    shown.features?.includes("preferences") === true;
+  const sends = useAnswer(id, canAsk ? host.loadSends : null);
+  const onSheetChange = useSheet(screen.sheet, (sheet) =>
+    openScreen({ ...screen, sheet }),
+  );
   return (
     <MobileSettingsScreen
-      computers={state.computers.map(computerOf)}
-      currentId={current.id}
+      computers={computers.map(computerOf)}
+      homeId={current.id}
+      computer={computerOf(shown)}
+      onShowComputer={(settingsOf) =>
+        replaceUnderSheet({ settingsOf, sheet: null })
+      }
+      onAddComputer={() => replaceScreen("connect")}
+      onRemove={(removedId) => {
+        // Without a computer there are no settings to come back to.
+        if (computers.length === 1) goBackFrom(whereIsIt(), sheetDepth() + 1);
+        link.removeComputer(removedId);
+        hosts.forget(removedId);
+      }}
+      cannotWrite={
+        (knownAccess(shown) && whyNot(shown, "compose", "write")) ?? undefined
+      }
+      sends={sends.answer}
+      quotas={quotas}
+      limitAgents={limitAgents}
+      onLimitAgentsChange={setLimitAgents}
+      preferences={preferences}
+      onPreferencesChange={changeDevicePreferences}
+      sheet={screen.sheet}
+      onSheetChange={onSheetChange}
       isTakeoverPaused={state.isTakeoverPaused}
       onTakeoverPausedChange={link.setTakeoverPaused}
       onTakeoverChange={link.setTakeover}
-      onRemove={(id) => {
-        // Without a computer there are no settings to come back to.
-        if (state.computers.length === 1) goBack();
-        link.removeComputer(id);
-        forgetDrafts(id);
-      }}
       access={state.access}
       onAllow={link.openSystemSetting}
       onBack={goBack}
@@ -579,7 +722,7 @@ function Settings({
       onDownloadLatest={update.download}
       isDevBuild={isDevBuild}
       onDemoEvent={
-        state.computers.some((c) => c.isDemo)
+        computers.some((c) => c.isDemo)
           ? (event: DemoEvent) =>
               link.runDemoEvent(event, DEMO_DELAY_SECONDS * 1000)
           : undefined
@@ -643,9 +786,10 @@ function Takeover({ link, state }: ScreenProps) {
       prompts={[shown, ...queue.filter((w) => w !== shown)].map(
         ({ prompt }) => prompt,
       )}
-      onAnswerPermission={(requestId, approved) =>
-        send({ type: "answer_permission", requestId, approved })
+      onAnswerPermission={(requestId, approved, feedback) =>
+        send({ type: "answer_permission", requestId, approved, feedback })
       }
+      canRejectWithFeedback={takesPlanFeedback(computer)}
       onAnswerQuestion={(requestId, answer) =>
         send({ type: "answer_elicitation", requestId, answer })
       }

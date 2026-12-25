@@ -16,7 +16,13 @@ const styles = stylex.create({
 });
 
 // How it changed, as a letter; in words, and whether it's staged, on hover.
-export function ChangeLetter({ file }: { file: GitDiffFile }) {
+export function ChangeLetter({
+  file,
+  size = "xsm",
+}: {
+  file: GitDiffFile;
+  size?: "xsm" | "base";
+}) {
   const { letter, tone, label } = gitMarker({
     change: file.change,
     isStaged: file.staging === "staged",
@@ -25,7 +31,7 @@ export function ChangeLetter({ file }: { file: GitDiffFile }) {
     file.staging === "partly" ? `${label} (partly staged)` : label;
   return (
     <Tooltip content={inWords} hasHoverIndication={false}>
-      <Text type="code" size="xsm" aria-label={inWords} xstyle={styles[tone]}>
+      <Text type="code" size={size} aria-label={inWords} xstyle={styles[tone]}>
         {letter}
       </Text>
     </Tooltip>
