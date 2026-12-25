@@ -1748,8 +1748,8 @@ How it works (`crates/core/src/thread/queue.rs`): queued messages are rows in
 the `queued_messages` table (`db/queued_messages.rs`), ordered by
 `position`. Commands queue, edit, remove, reorder, list and send one now.
 After every change the backend emits `thread://queue` with that thread's
-whole queue; the frontend (`data/queuedMessages.ts`) only renders it and
-calls the commands. Every turn end, native (`agent_loop`) or ACP
+whole queue; the frontend (`data/queuedMessages.ts`) follows it for every
+thread, on screen or not, and only renders it and calls the commands. Every turn end, native (`agent_loop`) or ACP
 (`acp::process`), goes through `board::messaging::on_turn_end`, which first
 asks the queue to send its head. The user's queued message goes before board
 messages waiting for that thread; those wait for the next turn end.
