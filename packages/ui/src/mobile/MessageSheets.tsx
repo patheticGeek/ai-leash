@@ -23,6 +23,7 @@ export interface MessageSheetsProps
   models: readonly Agent[] | null;
   modelsError: string | null;
   onReloadModels: () => void;
+  onTakePhoto: () => void;
   onPickPhotos: () => void;
   onPickFiles: () => void;
   onMention: () => void;
@@ -39,6 +40,7 @@ export function MessageSheets({
   onReloadModels,
   usage,
   quotas,
+  onTakePhoto,
   onPickPhotos,
   onPickFiles,
   onMention,
@@ -58,6 +60,7 @@ export function MessageSheets({
             ? `${options.agent.name} doesn't accept images.`
             : undefined
         }
+        onTakePhoto={onTakePhoto}
         onPickPhotos={onPickPhotos}
         onPickFiles={onPickFiles}
         onMention={() => {

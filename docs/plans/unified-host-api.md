@@ -465,3 +465,5 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 **Usage limits (Task 186).** `usage.resume_at_reset`, `resume_now`, `dismiss_limit` and `forget_limit`, and the topic `usage` in place of the phone's own `usage.quota`, so what's used is up to date while one looks. Nothing new in the host API.
 
 - **Resuming starts the thread's agent first,** whoever asks (`go_on` in `acp/rate_limit.rs`). A resume waits for a connection, and only the window made one, by opening the thread.
+
+**Taking a photo (Task 198).** Native, as it was: the plugin's `take_photo`, `read_photo` and `discard_photo`. The photo goes to the computer by `uploads.*`, like any other file. The host stack turns photos upright already. Nothing new in the host API.

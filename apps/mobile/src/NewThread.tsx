@@ -38,6 +38,7 @@ export function NewThread({
   const onSheetChange = useSheet(sheet, openSheet);
   const cannotWrite = whyNot(current, "threads.start", "start threads");
   const { addToMessage, ...thread } = useNewThread({
+    link,
     computer,
     current,
     lists,

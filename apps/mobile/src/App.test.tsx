@@ -462,6 +462,32 @@ it("says why nothing can be written", async () => {
   expect(box()).toBeNull();
 });
 
+const pressAttach = async (row: string) => {
+  await press("Attach");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap(row);
+};
+
+it("sends a photo taken with the phone's camera", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  const takePhoto = vi.spyOn(link, "takePhoto");
+  takePhoto.mockResolvedValueOnce(null);
+  await pressAttach("Take a photo");
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(text()).not.toContain("photo-1.jpg");
+
+  takePhoto.mockRejectedValueOnce("This phone has no camera app.");
+  await pressAttach("Take a photo");
+  await sees("Couldn't take a photo: This phone has no camera app.");
+
+  takePhoto.mockResolvedValueOnce(new File(["jpg"], "photo-1.jpg"));
+  await pressAttach("Take a photo");
+  await sees("photo-1.jpg");
+  await press("Send");
+  expect(text()).toContain("photo-1.jpg");
+});
+
 /** How many threads the demo has, side threads too. */
 const threadCount = () =>
   hosts("demo").topics.read(THREADS, {}).value?.byId.size ?? 0;

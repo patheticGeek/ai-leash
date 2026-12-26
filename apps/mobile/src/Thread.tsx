@@ -114,6 +114,7 @@ export function Thread({
       ? "Only its thread writes to it."
       : whyNot(current, "threads.send", "write");
   const { writing, isSending } = useWriting({
+    link,
     computer,
     threadId,
     thread,

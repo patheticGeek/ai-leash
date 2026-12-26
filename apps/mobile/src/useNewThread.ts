@@ -22,7 +22,7 @@ import type {
 } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComputerHost } from "./link/computerHosts";
-import type { ComputerLink } from "./link/hostLink";
+import type { ComputerLink, HostLink } from "./link/hostLink";
 import { newId } from "./newId";
 import {
   changeNewThread,
@@ -70,6 +70,7 @@ function checkoutIn(
 /** Writing a computer's next thread: its draft, what's picked for it, what the
  * computer has for it, and starting it. */
 export function useNewThread({
+  link,
   computer,
   current,
   lists: { listed, all },
@@ -78,6 +79,7 @@ export function useNewThread({
   onSheetChange,
   onStarted,
 }: {
+  link: HostLink;
   computer: ComputerHost;
   current: ComputerLink;
   lists: ComputerLists;
@@ -120,6 +122,7 @@ export function useNewThread({
   const models = useModels(computer, isOn && sheet === "models");
   const mentions = useMentionSearch(host, place, mentionQuery);
   const attaching = useAttaching({
+    link,
     computer,
     of,
     options,

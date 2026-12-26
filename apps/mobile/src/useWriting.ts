@@ -11,12 +11,14 @@ import type { ThreadSheet, ThreadWriting } from "@ai-leash/ui/mobile";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
+import type { HostLink } from "./link/hostLink";
 import { useAttaching } from "./useAttaching";
 import { useMessageOptions } from "./useMessageOptions";
 
 /** Writing in one thread: its draft, what the computer has queued and picked
  * for it, and what each button does. No `writing` while it isn't `isOn`. */
 export function useWriting({
+  link,
   computer,
   threadId,
   thread,
@@ -25,6 +27,7 @@ export function useWriting({
   sheet,
   onSheetChange,
 }: {
+  link: HostLink;
   computer: ComputerHost;
   threadId: string;
   /** Its row, if it has one. */
@@ -53,6 +56,7 @@ export function useWriting({
     onError: setError,
   });
   const attaching = useAttaching({
+    link,
     computer,
     of,
     options: options.options,

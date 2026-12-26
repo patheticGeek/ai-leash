@@ -45,6 +45,7 @@ const writing: NewThreadWriting = {
   models,
   modelsError: null,
   onReloadModels: fn(),
+  onTakePhoto: fn(),
   onPickPhotos: fn(),
   onPickFiles: fn(),
   isStarting: false,
