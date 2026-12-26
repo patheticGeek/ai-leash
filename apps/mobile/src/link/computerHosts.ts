@@ -2,8 +2,10 @@ import {
   createThreadStreams,
   type ThreadStreams,
 } from "@ai-leash/client/threads";
+import { createTopicStore, type TopicStore } from "@ai-leash/client/topics";
 import { createHostClient, type HostClient } from "@ai-leash/core/host";
 import type { HostMethods, HostTopics } from "@ai-leash/core/types";
+import { createDemoTransport } from "./demoHost";
 import type { HostLink } from "./hostLink";
 import { createLinkTransport } from "./hostTransport";
 
@@ -13,16 +15,28 @@ export interface ComputerHost {
   host: HostClient<HostMethods, HostTopics>;
   /** Its open threads. */
   streams: ThreadStreams;
+  /** What it tells of anything else. */
+  topics: TopicStore;
 }
 
+export type ComputerHosts = (computerId: string) => ComputerHost;
+
 /** Each computer's, by its id. Made once for the page. */
-export function createComputerHosts(link: HostLink) {
+export function createComputerHosts(link: HostLink): ComputerHosts {
   const hosts = new Map<string, ComputerHost>();
-  return (computerId: string): ComputerHost => {
+  return (computerId) => {
     const known = hosts.get(computerId);
     if (known) return known;
-    const host = createHostClient(createLinkTransport(link, computerId));
-    const added = { host, streams: createThreadStreams(host) };
+    const computers = link.getState()?.computers ?? [];
+    const isDemo = computers.some((c) => c.id === computerId && c.isDemo);
+    const host = createHostClient(
+      (isDemo ? createDemoTransport : createLinkTransport)(link, computerId),
+    );
+    const added = {
+      host,
+      streams: createThreadStreams(host),
+      topics: createTopicStore(host),
+    };
     hosts.set(computerId, added);
     return added;
   };

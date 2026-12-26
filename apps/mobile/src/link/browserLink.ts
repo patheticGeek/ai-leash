@@ -180,7 +180,7 @@ export function createBrowserLink(): HostLink {
         ),
       );
     },
-    // The demo has nothing of the host API.
+    // The demo's host API is in the page (`demoHost`).
     onMessage: () => () => {},
     setTakeover: async (_computerId, isTakeoverOn) => {
       setDemo({ isTakeoverOn });

@@ -80,8 +80,9 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
                   useNavPanelCollapse), and UiRoot, what an app renders
                   inside: host, ErrorBoundary, theme, toasts' layer
 src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
-                  ThreadsScreen, ComputersSheet, TakeoverScreen,
-                  MobileSettingsScreen, on
+                  ThreadsScreen, ComputersSheet, ThreadScreen (a transcript
+                  over what the thread waits for) and its ThreadToolsSheet,
+                  TakeoverScreen, MobileSettingsScreen, on
                   MobileScreen's frame; ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under

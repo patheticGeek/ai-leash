@@ -123,7 +123,8 @@ the phone in its **Settings > Connectivity**.
   sub-agent or background terminal of its does, though its own turn is over.
   **Idle** is one that hasn't run since AI Leash was
   started on the computer, or that you stopped.
-  Reading a thread on the phone isn't possible yet.
+- **Shows a thread** as it goes on, when you tap it
+  ([below](#reading-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
@@ -152,6 +153,32 @@ It has the sections, order and names of the computer's
 The projects have the nav panel's names and order: the five you opened last are
 listed, the rest under **More projects**. What you choose and fold is kept on
 the phone, for all your computers, and doesn't change the computer's nav panel.
+
+## Reading a thread
+
+Tap a thread to read it. It looks as on the computer: your messages on the
+right, each finished turn's work folded into one **Worked for** row, tables, code and
+charts in the replies. Code that's too wide scrolls sideways. While a turn runs
+you see it happen, and the view follows the end until you scroll up.
+
+It opens at the end. What's before that loads as you scroll up. Without a
+connection you keep what was loaded, and what you missed is there once it's back.
+
+A **permission request** or **question** of the thread, or of one of its
+sub-agents, is at the bottom until somebody answers it, here or on the computer.
+You can scroll through the thread meanwhile.
+
+**Tools** in the top bar has the thread's **sub-agents** and **side threads**. Tap one
+to read it the same way. A sub-agent's name in the transcript opens it too, and
+so does the name of another thread in the list. While sub-agents run, a line at the bottom says how
+many.
+
+You can't write yet, only read and answer. Images and files in a thread are
+only named: they stay on the computer.
+
+Every phone that's allowed to connect can read threads, also one on
+**Read**. It takes a recent AI Leash on the
+computer; without one, the thread says what to update.
 
 ## Distraction killer
 
@@ -187,7 +214,8 @@ still allows: elsewhere you get a notification. The settings then say so.
 **Try the demo** on the first screen connects to a made-up computer. The
 buttons under **Demo** in the settings have it ask for permission, ask a question,
 finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
-lock the phone or open another app first.
+lock the phone or open another app first. Its threads can be read, and the ones
+that run go on while you look.
 
 ## Releases
 
@@ -259,6 +287,14 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   more than 4 minutes after it first did. Then it says that there's no answer.
 - **The page follows only what's looked at** (`hostTransport.ts`): nothing while it's
   hidden. When it's shown again, and on each new connection, a topic starts over.
+- **The list and the threads are the computer's topics**: `threads` and `projects`, then
+  `thread` for the open one and `sub_agents` for those it started. Until the computer
+  has told them, and from one that's too old to, the list is what `snapshot` and
+  `thread` say (`pushedLists` in core makes the same shapes of it).
+- **Answers go by `prompts.answer_permission` and `prompts.answer_question`**, or by the
+  messages above to a computer without those. An error `not_found` means that somebody
+  answered already, perhaps this phone a moment ago: it says nothing then. What waits
+  is always what `prompt` told, so **Send to phones** counts here too.
 - **A slow phone only slows itself.** Each topic has a queue of its own on the
   computer, and nothing more is sent before the last of it is written. What waits
   is joined, and a topic that falls far behind starts over with its state.
@@ -338,4 +374,6 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **Reading a thread** on the phone.
+- **Writing in a thread**, and its diff, files, Actions and terminals under **Tools**.
+- **Opening a thread from its notification**: that opens the app on its computer.
+- **Images** in a thread.

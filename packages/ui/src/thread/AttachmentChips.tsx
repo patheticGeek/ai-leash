@@ -15,6 +15,7 @@ import {
   FileText,
   FileWarning,
   FolderOpen,
+  ImageIcon,
   Maximize2,
   X,
 } from "lucide-react";
@@ -78,7 +79,7 @@ type ImageState =
   | { status: "ready"; url: string }
   | { status: "error"; error: string };
 
-type AssetUrl = UiHost["assetUrl"];
+type AssetUrl = NonNullable<UiHost["assetUrl"]>;
 
 const images = new Map<string, ImageState>();
 const checked = new Set<string>();
@@ -132,8 +133,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-function useImage(attachment: Attachment): ImageState {
-  const { assetUrl } = useUiHost();
+function useImage(attachment: Attachment, assetUrl: AssetUrl): ImageState {
   useEffect(() => checkImage(attachment, assetUrl), [attachment, assetUrl]);
   return useSyncExternalStore(subscribe, () =>
     imageState(attachment, assetUrl),
@@ -142,8 +142,7 @@ function useImage(attachment: Attachment): ImageState {
 
 // Every image's state, for the viewer: re-read whenever any image's
 // changes (`version` is the store's snapshot, a stable number).
-function useImages(list: Attachment[]): ImageState[] {
-  const { assetUrl } = useUiHost();
+function useImages(list: Attachment[], assetUrl: AssetUrl): ImageState[] {
   useSyncExternalStore(subscribe, () => version);
   return list.map((attachment) => imageState(attachment, assetUrl));
 }
@@ -154,8 +153,8 @@ const BLANK_IMAGE =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 // What a chip's tooltip says beyond its name: the original path, size, and
-// anything changed on the way in.
-function details(a: Attachment) {
+// anything changed on the way in. No path where that's another computer's.
+function details(a: Attachment, hasPath = true) {
   const size =
     a.kind === "image" && a.width && a.height
       ? `${formatBytes(a.size)} · ${a.width}×${a.height}`
@@ -164,7 +163,7 @@ function details(a: Attachment) {
   return (
     <VStack gap={0}>
       <Text>{a.name}</Text>
-      <Text maxLines={3}>{a.originalPath ?? "Pasted"}</Text>
+      {hasPath && <Text maxLines={3}>{a.originalPath ?? "Pasted"}</Text>}
       <Text>{size}</Text>
       {warning && <Text>{warning}</Text>}
     </VStack>
@@ -173,17 +172,19 @@ function details(a: Attachment) {
 
 function ImageChip({
   attachment,
+  assetUrl,
   onOpen,
   onRemove,
   option,
 }: {
   attachment: Attachment;
+  assetUrl: AssetUrl;
   onOpen: () => void;
   onRemove?: () => void;
   // Set when it's a row of the composer drawer's list (`ChipRows`).
   option?: ChipOptionProps;
 }) {
-  const image = useImage(attachment);
+  const image = useImage(attachment, assetUrl);
   const thumbnail = (
     <Thumbnail
       src={image.status === "error" ? undefined : image.url}
@@ -214,8 +215,8 @@ function ImageChip({
   );
 }
 
-// A non-image file: its name and size; clicking offers to open it or show
-// it in the file manager.
+// A non-image file, or an image that isn't here to show: its name and size;
+// clicking offers to open it or show it in the file manager.
 function FileChip({
   attachment,
   onOpen,
@@ -227,9 +228,12 @@ function FileChip({
   onRemove?: () => void;
   option?: ChipOptionProps;
 }) {
+  const { assetUrl } = useUiHost();
   const warning = attachmentWarning(attachment);
   const icon = warning ? (
     <FileWarning size={12} />
+  ) : attachment.kind === "image" ? (
+    <ImageIcon size={12} />
   ) : attachment.kind === "text" ? (
     <FileText size={12} />
   ) : (
@@ -246,7 +250,7 @@ function FileChip({
     onRemove,
   } as const;
   const inTooltip = (chip: ReactNode) => (
-    <Tooltip content={details(attachment)} delay={400}>
+    <Tooltip content={details(attachment, assetUrl !== null)} delay={400}>
       {option ? <ChipOption {...option}>{chip}</ChipOption> : chip}
     </Tooltip>
   );
@@ -329,7 +333,9 @@ export default function AttachmentChips({
   // What follows the chips (a `PendingThumbnail`).
   children?: ReactNode;
 }) {
-  const imageAttachments = attachments.filter((a) => a.kind === "image");
+  const { assetUrl } = useUiHost();
+  const isShown = (a: Attachment) => a.kind === "image" && assetUrl !== null;
+  const imageAttachments = attachments.filter(isShown);
   const [viewing, setViewing] = useState<number | null>(null);
   const chip = (a: Attachment, option?: ChipOptionProps) => {
     const common = {
@@ -337,10 +343,11 @@ export default function AttachmentChips({
       onRemove: onRemove && (() => onRemove(a.id)),
       option,
     };
-    return a.kind === "image" ? (
+    return a.kind === "image" && assetUrl ? (
       <ImageChip
         key={a.id}
         {...common}
+        assetUrl={assetUrl}
         onOpen={() => setViewing(imageAttachments.indexOf(a))}
       />
     ) : (
@@ -351,9 +358,10 @@ export default function AttachmentChips({
       />
     );
   };
-  const lightbox = viewing !== null && (
+  const lightbox = viewing !== null && assetUrl && (
     <ImageViewer
       images={imageAttachments}
+      assetUrl={assetUrl}
       index={viewing}
       onIndexChange={setViewing}
       onClose={() => setViewing(null)}
@@ -371,7 +379,7 @@ export default function AttachmentChips({
 
   const actionsOf = (a: Attachment): RowAction[] => {
     const actions: RowAction[] = [];
-    if (a.kind === "image") {
+    if (isShown(a)) {
       actions.push({
         id: "view",
         label: "View",
@@ -410,10 +418,9 @@ export default function AttachmentChips({
     id: a.id,
     label: a.name,
     actions: actionsOf(a),
-    onActivate:
-      a.kind === "image"
-        ? () => setViewing(imageAttachments.indexOf(a))
-        : undefined,
+    onActivate: isShown(a)
+      ? () => setViewing(imageAttachments.indexOf(a))
+      : undefined,
     render: (option) => chip(a, option),
   }));
   return (
@@ -441,16 +448,18 @@ export default function AttachmentChips({
 // couldn't be read.
 function ImageViewer({
   images: list,
+  assetUrl,
   index,
   onIndexChange,
   onClose,
 }: {
   images: Attachment[];
+  assetUrl: AssetUrl;
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
 }) {
-  const states = useImages(list);
+  const states = useImages(list, assetUrl);
   return (
     <Lightbox
       isOpen

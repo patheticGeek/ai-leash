@@ -1,6 +1,7 @@
 import {
   applyHostMessage,
   EMPTY_REMOTE_STATE,
+  pushedLists,
   type RemoteThread,
 } from "@ai-leash/core/remote";
 import { navLists, navProjectSplit } from "@ai-leash/core/workspace";
@@ -63,7 +64,10 @@ function phone() {
     ),
     prompts: [],
   });
-  return threadLists(state, { layout: "project", taskThreads: "all" });
+  return threadLists(
+    { ...pushedLists(state), prompts: [] },
+    { layout: "project", taskThreads: "all" },
+  );
 }
 
 const names = (list: readonly { name: string }[]) => list.map((p) => p.name);

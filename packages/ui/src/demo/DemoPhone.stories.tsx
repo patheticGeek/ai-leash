@@ -2,7 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Bird, Cat, Soup } from "lucide-react";
 import { expect, fn } from "storybook/test";
 import { TakeoverScreen } from "../mobile";
-import { connection, permission, threads } from "../mobile/storyFixtures";
+import {
+  connection,
+  permission,
+  projects,
+  threads,
+} from "../mobile/storyFixtures";
 import { DemoPhone } from "./DemoPhone";
 
 const meta = {
@@ -41,6 +46,7 @@ export const TakenOver: Story = {
     takeover: (
       <TakeoverScreen
         connection={connection}
+        projects={projects}
         threads={threads}
         prompts={[permission]}
         onAnswerPermission={fn()}

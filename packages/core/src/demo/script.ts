@@ -115,7 +115,8 @@ const turnStarted = (
   informed(state, { runningSince: now / 1000, errors: undefined }),
 ];
 
-function tell(
+/** What a host would tell of `event`, at `now` (ms). */
+export function scriptEvents(
   state: ThreadState,
   event: ScriptEvent,
   now: number,
@@ -264,7 +265,7 @@ export const play = (
   state: ThreadState,
   event: ScriptEvent,
   now: number,
-): ThreadState => after(state, tell(state, event, now));
+): ThreadState => after(state, scriptEvents(state, event, now));
 
 // `state` once the user has sent a message, which starts a turn.
 export const playMessage = (

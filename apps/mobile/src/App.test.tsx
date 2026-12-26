@@ -1,4 +1,8 @@
+import { createFakeHost } from "@ai-leash/client/testing";
+import { createThreadStreams } from "@ai-leash/client/threads";
+import { createTopicStore } from "@ai-leash/client/topics";
 import type { RemotePrompt } from "@ai-leash/core/remote";
+import type { Thread } from "@ai-leash/core/types";
 import { createStaticUiHost } from "@ai-leash/ui/host";
 import { UiRoot } from "@ai-leash/ui/shell";
 import { act } from "react";
@@ -6,11 +10,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { createBrowserLink } from "./link/browserLink";
+import { type ComputerHosts, createComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink, LinkState } from "./link/hostLink";
 
 // The whole app against the demo's script, without a phone.
 
 let link: HostLink;
+let hosts: ComputerHosts;
 let root: Root;
 let page: HTMLElement;
 
@@ -29,12 +35,23 @@ const dialog = () => document.querySelector<HTMLElement>("dialog[open]");
 const status = (label: string) => page.querySelector(`[aria-label="${label}"]`);
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+// happy-dom lays nothing out: without a height a transcript renders no rows.
+Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this.getAttribute("aria-label") === "Transcript"
+      ? window.innerHeight
+      : 0;
+  },
+});
+
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   window.location.hash = "";
   localStorage.clear();
   link = createBrowserLink();
+  hosts = createComputerHosts(link);
   page = document.body.appendChild(document.createElement("div"));
   root = createRoot(page);
   await act(async () => {
@@ -42,6 +59,7 @@ beforeEach(async () => {
       <UiRoot host={createStaticUiHost()}>
         <App
           link={link}
+          hosts={hosts}
           role="main"
           version="0.2.0"
           commit="abc1234"
@@ -209,11 +227,84 @@ it("plays the rest of the demo's script", async () => {
   expect(state("demo-search")).toBe("finished");
 });
 
+const tap = (label: string) =>
+  act(async () => {
+    const row = document.querySelector<HTMLElement>(
+      `[data-row-label="${label}"]`,
+    );
+    if (!row) throw new Error(`No row "${label}" in: ${text()}`);
+    row.click();
+  });
+// The page's history moves in real time, whatever the timers say.
+const eventually = (check: () => void) => act(() => vi.waitFor(check));
+const sees = (words: string) =>
+  eventually(() => expect(text()).toContain(words));
+
+it("reads a thread, live", async () => {
+  await tap("Speed up the checkout page");
+  await sees("studio · Task 12");
+  expect(text()).toContain("You can only read here for now");
+  await sees("Do that. Have someone check the cart");
+  // The page before it came by itself.
+  await sees("The checkout page feels slow.");
+  expect(text()).toContain("Working for");
+  expect(text()).not.toContain("The build makes the copies now.");
+  await wait(5000);
+  expect(text()).toContain("The build makes the copies now.");
+
+  await act(() => link.runDemoEvent("permission", 0));
+  await wait(1000);
+  expect(text()).toContain("pnpm add sharp && pnpm build");
+  expect(text()).not.toContain("You can only read here for now");
+  await press("Allow once");
+  // Its turn ends.
+  await wait(6000);
+  expect(text()).toContain("is interactive after 1.4 s");
+  expect(text()).not.toContain("Working for");
+
+  await press("Back");
+  await sees("Projects");
+});
+
+it("opens a thread's sub-agents and side threads", async () => {
+  await tap("Speed up the checkout page");
+  await sees("2 sub-agents running");
+  await press("2 sub-agents running");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("What does decoding=async do?");
+  await sees("before it has decoded the photo");
+  expect(text()).toContain("Side thread");
+  // Not to the sheet.
+  await press("Back");
+  await sees("studio · Task 12");
+  expect(dialog()).toBeNull();
+
+  await sees("2 sub-agents running");
+  await press("Tools");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Check the cart's photos, Running");
+  await sees("Sub-agent · Running · opus");
+  expect(text()).toContain("Working for");
+});
+
+it("keeps what it read of a thread while there's no connection", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  await act(() => link.runDemoEvent("drop", 0));
+  await wait(0);
+  expect(text()).toContain("Can't reach studio-laptop");
+  expect(text()).toContain("It waited 50 ms for three uploads");
+  await wait(2000);
+  expect(text()).not.toContain("Can't reach studio-laptop");
+  expect(text()).toContain("It waited 50 ms for three uploads");
+});
+
 // What only a phone can do: computers that aren't the demo.
 async function show(
   state: Partial<LinkState>,
   calls: Partial<HostLink> = {},
   role: "main" | "takeover" = "main",
+  computerHosts = hosts,
 ) {
   const whole = { ...link.getState(), ...state } as LinkState;
   await act(async () => {
@@ -221,6 +312,7 @@ async function show(
       <UiRoot host={createStaticUiHost()}>
         <App
           link={{ ...link, ...calls, getState: () => whole }}
+          hosts={computerHosts}
           role={role}
           version="0.2.0"
           commit="abc1234"
@@ -248,6 +340,77 @@ const prompt = (id: string, title: string): RemotePrompt => ({
     title,
     detail: title,
   },
+});
+
+/** A computer that tells and answers only what the test has it. */
+function fakeComputer(answers: Parameters<typeof createFakeHost>[0] = {}) {
+  const host = createFakeHost(answers);
+  const streams = createThreadStreams(host);
+  const topics = createTopicStore(host);
+  return { host, hosts: () => ({ host, streams, topics }) };
+}
+
+it("lists what the computer tells, and until then what it was sent", async () => {
+  const { host, hosts } = fakeComputer();
+  const laptop = computer({ id: "a", topics: ["threads", "projects"] });
+  const state = { computers: [laptop], currentId: "a" };
+  await show(state, {}, "main", hosts);
+  expect(text()).toContain("Speed up the checkout page");
+
+  const threads: Thread[] = [
+    { id: "one", title: "Tidy up", state: "idle", updatedAt: 1 },
+    { id: "side", mainThreadId: "one", state: "idle", updatedAt: 2 },
+  ];
+  await act(async () => {
+    host.followers("projects", {}).start({ projects: [] });
+    host.followers("threads", {}).start({
+      threads,
+      done: { count: 0, taskCount: 0 },
+      homePath: "/home/demo",
+    });
+  });
+  const rows = page.querySelectorAll<HTMLElement>(
+    "[aria-label=Threads] [data-row-label]",
+  );
+  expect([...rows].map((r) => r.dataset.rowLabel)).toEqual(["Tidy up"]);
+  // An older AI Leash there by now.
+  const older = { ...laptop, methods: null, topics: null };
+  await show({ ...state, computers: [older] }, {}, "main", hosts);
+  expect(text()).toContain("Speed up the checkout page");
+  expect(host.followers("threads", {}).count()).toBe(0);
+});
+
+it("answers a prompt, unless that was done already", async () => {
+  const send = vi.fn(async () => {});
+  const answer = vi.fn(async () => ({}));
+  const { host, hosts } = fakeComputer({ "prompts.answer_permission": answer });
+  const laptop = computer({
+    id: "a",
+    name: "laptop",
+    methods: ["prompts.answer_permission"],
+    prompts: [prompt("p", "Build")],
+  });
+  const state = { computers: [laptop], currentId: "a" };
+  await show(state, { send }, "takeover", hosts);
+  await wait(1000);
+  const pressAndSee = async (code: string, message: string) => {
+    answer.mockRejectedValueOnce({ code, message });
+    await press("Allow once");
+    return document.body.textContent;
+  };
+  expect(await pressAndSee("not_found", "It's gone.")).not.toContain(
+    "your answer",
+  );
+  expect(host.askedFor("prompts.answer_permission")).toEqual([
+    { promptId: "p", isApproved: true },
+  ]);
+  expect(send).not.toHaveBeenCalled();
+  expect(await pressAndSee("no_answer", "The connection was lost.")).toContain(
+    "Your answer may not have reached laptop. The connection was lost.",
+  );
+  expect(await pressAndSee("not_connected", "Not connected.")).toContain(
+    "Not connected to laptop, so your answer wasn't sent.",
+  );
 });
 
 it("waits for the computer to accept", async () => {
@@ -298,12 +461,9 @@ it("leaves what it can't show to the computer", async () => {
   const state = { computers: [laptop], currentId: "a" };
   await show(state, calls);
   expect(status("Answer on your computer")).toBeTruthy();
-  const row = page.querySelector<HTMLElement>(
-    '[data-row-label="Add search to the gallery"]',
-  );
-  await act(async () => row?.click());
+  await tap("Add search to the gallery");
+  await sees("Answer this on your computer");
   expect(openTakeover).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain("Answer this on your computer");
   await show(state, calls, "takeover");
   expect(closeTakeover).toHaveBeenCalled();
 });
@@ -446,6 +606,7 @@ async function openApp(
       <UiRoot host={createStaticUiHost({ openExternal })}>
         <App
           link={link}
+          hosts={hosts}
           role="main"
           version="0.2.2"
           commit="abc1234"

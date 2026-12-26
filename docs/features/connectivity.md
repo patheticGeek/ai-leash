@@ -79,7 +79,11 @@ You choose that for each phone, under **Paired devices**:
 | **Read & write** | also send messages, start agents and tasks, change boards, files and settings, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
 
 The phone app has no screens yet for most of this. For now it lists the projects and
-threads, notifies you and answers, whichever you choose.
+threads, shows what's in a thread, notifies you and answers, whichever you choose.
+
+**Send to phones** is about what a phone is told by itself. A thread it opens
+shows everything in it, also with **Questions and permission requests** off: only
+answering isn't possible then.
 
 Neither lets it choose who may connect, what a phone may do or how your agents are set
 up. Only this computer's own window can.

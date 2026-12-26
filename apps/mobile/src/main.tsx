@@ -6,6 +6,7 @@ import { getIdentifier, getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
+import { createComputerHosts } from "./link/computerHosts";
 import {
   createNativeLink,
   isDevBuild,
@@ -30,21 +31,24 @@ const [link, role, version, appId, isDev] = isTauri()
       true,
     ];
 
-// Android's webview opens no other page by itself.
-const host = createStaticUiHost(
-  isTauri()
-    ? {
-        openExternal: (url) => {
-          openUrl(url).catch((e) => console.error(`Couldn't open ${url}:`, e));
-        },
-      }
-    : {},
-);
+const hosts = createComputerHosts(link);
+
+const host = createStaticUiHost({
+  // A thread's files are on its computer.
+  assetUrl: null,
+  // Android's webview opens no other page by itself.
+  ...(isTauri() && {
+    openExternal: (url: string) => {
+      openUrl(url).catch((e) => console.error(`Couldn't open ${url}:`, e));
+    },
+  }),
+});
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <UiRoot host={host}>
     <App
       link={link}
+      hosts={hosts}
       role={role}
       version={version}
       commit={`${__COMMIT_HASH__}${isDev ? " (dev)" : ""}`}

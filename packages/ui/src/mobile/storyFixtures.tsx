@@ -1,8 +1,5 @@
-import type {
-  AnswerablePrompt,
-  RemoteProject,
-  RemoteThread,
-} from "@ai-leash/core/remote";
+import type { AnswerablePrompt, ListedProject } from "@ai-leash/core/remote";
+import type { Thread } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Decorator } from "@storybook/react-vite";
 import { createStaticUiHost, UiHostProvider } from "../host";
@@ -40,20 +37,17 @@ export const attic: MobileComputer = {
   isTakeoverOn: false,
 };
 
-export const projects: RemoteProject[] = [
+export const projects: ListedProject[] = [
   { id: "studio", name: "studio", lastOpenedAt: NOW_SECONDS - 600 },
   { id: "blog", name: "blog", lastOpenedAt: NOW_SECONDS - 60 },
 ];
 
-export const threads: RemoteThread[] = [
+export const threads: Thread[] = [
   {
     id: "tests",
     title: "Fix the flaky upload test",
     projectId: "studio",
-    projectName: "studio",
-    taskNumber: null,
     state: "finished",
-    runningSince: null,
     lastReplyAt: NOW_SECONDS - 7200,
     updatedAt: NOW_SECONDS - 7200,
   },
@@ -61,18 +55,15 @@ export const threads: RemoteThread[] = [
     id: "search",
     title: "Add search to the gallery",
     projectId: "studio",
-    projectName: "studio",
-    taskNumber: null,
     state: "running",
     runningSince: NOW_SECONDS - 95,
-    lastReplyAt: null,
     updatedAt: NOW_SECONDS - 95,
   },
   {
     id: "checkout",
     title: "Speed up the checkout page",
     projectId: "studio",
-    projectName: "studio",
+    taskId: "12",
     taskNumber: 12,
     state: "running",
     runningSince: NOW_SECONDS - 300,
@@ -82,33 +73,26 @@ export const threads: RemoteThread[] = [
 ];
 
 // Its turn is over, its sub-agent isn't.
-export const feed: RemoteThread = {
+export const feed: Thread = {
   id: "feed",
   title: "Add an RSS feed",
   projectId: "blog",
-  projectName: "blog",
-  taskNumber: null,
   state: "finished",
-  runningSince: null,
   lastReplyAt: NOW_SECONDS - 180,
   updatedAt: NOW_SECONDS - 180,
   runningSubAgents: 1,
 };
 
-export const loose: RemoteThread = {
+export const loose: Thread = {
   id: "loose",
   title: "Which image format is smallest?",
-  projectId: null,
-  projectName: null,
-  taskNumber: null,
   state: "idle",
-  runningSince: null,
   lastReplyAt: NOW_SECONDS - 86_400,
   updatedAt: NOW_SECONDS - 86_400,
 };
 
 // The project thread, once somebody wrote in it.
-export const board: RemoteThread = {
+export const board: Thread = {
   ...threads[0],
   id: "board",
   title: "studio board",

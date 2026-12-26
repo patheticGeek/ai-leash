@@ -2,8 +2,9 @@
 // asks takes it over: the phone app's own screen, as its distraction killer
 // shows it over any other app.
 
-import type { AnswerablePrompt, RemoteThread } from "@ai-leash/core/remote";
+import type { AnswerablePrompt } from "@ai-leash/core/remote";
 import { isTurnRunning } from "@ai-leash/core/transcript";
+import type { Thread } from "@ai-leash/core/types";
 import { DemoPhone, type PhoneVideo } from "@ai-leash/ui/demo";
 import { TakeoverScreen } from "@ai-leash/ui/mobile";
 import { Armchair, Bird, Cat, Pizza, Soup, Turtle } from "lucide-react";
@@ -36,15 +37,12 @@ export function Phone({ demo, isNarrow }: { demo: Demo; isNarrow: boolean }) {
   if (!shown.phone) return null;
   const { meta, state } = shown.threads[scene.thread.id];
   const running = isTurnRunning(state);
-  const thread: RemoteThread = {
+  const thread: Thread = {
     id: meta.id,
     title: meta.title,
     projectId: PROJECT,
-    projectName: PROJECT,
-    taskNumber: threadById(meta.id)?.taskNumber ?? null,
+    taskNumber: threadById(meta.id)?.taskNumber,
     state: running ? "running" : "finished",
-    runningSince: null,
-    lastReplyAt: null,
     updatedAt: 0,
   };
   const prompts: AnswerablePrompt[] = [];
@@ -64,6 +62,7 @@ export function Phone({ demo, isNarrow }: { demo: Demo; isNarrow: boolean }) {
         waiting.length > 0 && (
           <TakeoverScreen
             connection={{ phase: "connected", hostName: HOST_NAME }}
+            projects={[{ id: PROJECT, name: PROJECT, lastOpenedAt: 0 }]}
             threads={[thread]}
             prompts={waiting}
             onAnswerPermission={(_, isApproved) =>

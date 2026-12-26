@@ -35,6 +35,7 @@ const meta = {
     onOpenBoard: fn(),
     onOpenSettings: fn(),
     onRetry: fn(),
+    onRetryList: fn(),
     onConnect: fn(),
   },
   decorators: [phone],
@@ -147,6 +148,16 @@ export const FlatList: Story = {
     await expect(args.onOpenBoard).toHaveBeenCalledWith("blog");
     await userEvent.click(rowsOf(canvas, "Threads")[2]);
     await expect(args.onOpenThread).toHaveBeenCalledWith("checkout");
+  },
+};
+
+// What was told before stays under the notice.
+export const ListFailed: Story = {
+  args: { listError: "database is locked" },
+  play: async ({ args, canvas, userEvent }) => {
+    await canvas.findByText("Couldn't load your threads");
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(args.onRetryList).toHaveBeenCalled();
   },
 };
 
@@ -303,12 +314,20 @@ export const RunningUnderThreads: Story = {
   args: {
     prompts: [],
     view: { layout: "flat", taskThreads: "all" },
+    projects: [
+      ...projects,
+      {
+        id: "long",
+        name: "a-project-with-quite-a-long-name-for-one-line",
+        lastOpenedAt: 0,
+      },
+    ],
     threads: [
       { ...threads[1], runningSubAgents: 1 },
       { ...threads[2], runningSubAgents: 2, runningTerminals: 1 },
       {
         ...threads[0],
-        projectName: "a-project-with-quite-a-long-name-for-one-line",
+        projectId: "long",
         runningTerminals: 12,
       },
       {

@@ -23,12 +23,15 @@ export type {
   MobileSettingsScreenProps,
 } from "./MobileSettingsScreen";
 export { MobileSettingsScreen } from "./MobileSettingsScreen";
+export type { OpenThread } from "./openThread";
 export type { PairingScreenProps } from "./PairingScreen";
 export { PairingScreen } from "./PairingScreen";
 export type { TakeoverAccessDialogProps } from "./TakeoverAccessDialog";
 export { TakeoverAccessDialog } from "./TakeoverAccessDialog";
 export type { TakeoverScreenProps } from "./TakeoverScreen";
 export { TakeoverScreen } from "./TakeoverScreen";
+export type { ThreadScreenProps } from "./ThreadScreen";
+export { ThreadScreen } from "./ThreadScreen";
 export type { ThreadsScreenProps } from "./ThreadsScreen";
 export { ThreadsScreen } from "./ThreadsScreen";
 export type { ThreadsView } from "./threadRows";

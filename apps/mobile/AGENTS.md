@@ -11,13 +11,19 @@ context. Paths here are relative to `apps/mobile/`.
 
 ```
 src/              containers only, no markup (Biome, as in apps/desktop):
-                  App (which screen), useScreen (history, for Android's back),
+                  App (which screen), Thread (an open one),
+                  useLists (the computer's projects and threads),
+                  connection (what the screens say of it, sending an answer),
+                  useScreen (history, for Android's back),
                   useAppUpdate (how far behind its newest release the app
                   is: the banner, reminder and block; About)
 src/link/         hostLink (the interface), nativeLink (the plugin),
                   browserLink (the demo in a browser and in the tests);
-                  computerHosts (each computer's host client and its open
-                  threads) over hostTransport (the host API over the link)
+                  computerHosts (each computer's host client, its open
+                  threads and what else it tells) over hostTransport (the
+                  host API over the link) or demoHost (the demo's, in the
+                  page): demoDesk (how its threads are now), demoThreads
+                  (what's in them)
 src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once
@@ -103,7 +109,7 @@ releases it; "Releases" in `docs/features/mobile.md` has the versions and the ke
   events on unread (`Protocol.isForPage`) to `hostTransport.ts`. Only what has to
   work with no screen open is a message `HostState` reads.
 - **A screen asks a computer through `createComputerHosts`**: `host` (typed as the
-  desktop's), and `streams` with `@ai-leash/client`'s hooks. The computer can be
+  desktop's), `streams` and `topics` with `@ai-leash/client`'s hooks. The computer can be
   too old for a method or topic, which `supports` in core tells, and the user may
   not let this phone use it (`access`). An error's `code` is the computer's,
   or `not_connected` (not sent) or `no_answer` (sent, and perhaps done).
@@ -112,8 +118,11 @@ releases it; "Releases" in `docs/features/mobile.md` has the versions and the ke
   computer said as it came; core's `read.ts` makes it safe for the screens.
 - A release build is shrunk by R8, a debug build isn't: Kotlin that's only
   reached by reflection needs a `-keep` in the plugin's `consumer-rules.pro`.
-- `demo-host.json` is played by the phone and by `browserLink`. It's made-up
-  data: never real names, paths or addresses.
+- `demo-host.json` is played by the phone and by `browserLink`, and
+  `demoThreads.ts` has what's in its threads. It's made-up data: never real names,
+  paths or addresses. The demo's host API is `demoHost.ts`, on the phone and in a
+  browser alike. A method or topic it gets also goes into the script's `welcome`,
+  as the screens go by that (`demoHost.test.ts`).
 - The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the
   `[profile.*]`s and `target/` are at the repo's root. So one version of Tauri
   serves this app and `apps/desktop`. The CLI refuses a build whose Tauri

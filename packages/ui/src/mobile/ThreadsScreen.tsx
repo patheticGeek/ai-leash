@@ -1,9 +1,5 @@
 import type { UpdateNotice } from "@ai-leash/core/releases";
-import type {
-  RemoteProject,
-  RemotePrompt,
-  RemoteThread,
-} from "@ai-leash/core/remote";
+import type { Lists, RemotePrompt } from "@ai-leash/core/remote";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -12,14 +8,15 @@ import { HStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, MessagesSquare, Settings } from "lucide-react";
-import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
+import {
+  PanelEmptyState,
+  PanelErrorState,
+  PanelSkeletonRows,
+} from "../panels/PanelStates";
 import { DevBadge, UpdateBanner } from "./AppUpdate";
 import { ComputersSheet } from "./ComputersSheet";
-import {
-  connectionLabel,
-  type MobileComputer,
-  type MobileConnection,
-} from "./computers";
+import { ConnectionBanner } from "./ConnectionBanner";
+import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import { ThreadLists, type ThreadListsProps } from "./ThreadLists";
 import { threadLists } from "./threadRows";
@@ -30,7 +27,9 @@ const styles = stylex.create({
   state: { flexShrink: 0 },
 });
 
-export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
+export interface ThreadsScreenProps
+  extends Omit<ThreadListsProps, "lists">,
+    Lists {
   computers: readonly MobileComputer[];
   // The one whose threads these are.
   current: MobileComputer;
@@ -39,11 +38,12 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   onComputersOpenChange: (isOpen: boolean) => void;
   onSelectComputer: (id: string) => void;
   onAddComputer: () => void;
-  projects: readonly RemoteProject[];
-  threads: readonly RemoteThread[];
   prompts: readonly RemotePrompt[];
   onOpenSettings: () => void;
   onRetry: () => void;
+  // Why the computer doesn't tell of its projects and threads, if it doesn't.
+  listError?: string;
+  onRetryList: () => void;
   // Once it's offline.
   onConnect: () => void;
   // When the app is behind enough for a banner.
@@ -53,16 +53,7 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   isDevBuild?: boolean;
 }
 
-function offlineTitle({ hostName, outdated }: MobileConnection): string {
-  switch (outdated) {
-    case "phone":
-      return "Update AI Leash on your phone";
-    case "computer":
-      return "Update AI Leash on your computer";
-    default:
-      return `Not connected to ${hostName}`;
-  }
-}
+const LIST_FAILED = "Couldn't load your threads";
 
 // The phone's main screen: one computer's projects and threads, and how each
 // one is.
@@ -78,6 +69,8 @@ export function ThreadsScreen({
   prompts,
   onOpenSettings,
   onRetry,
+  listError,
+  onRetryList,
   onConnect,
   update,
   onUpdate,
@@ -85,6 +78,7 @@ export function ThreadsScreen({
   ...listProps
 }: ThreadsScreenProps) {
   const { connection } = current;
+  const hasAny = projects.length + threads.length > 0;
   return (
     <MobileScreen
       title={connection.hostName}
@@ -126,54 +120,38 @@ export function ThreadsScreen({
       {update && onUpdate && (
         <UpdateBanner notice={update} onUpdate={onUpdate} />
       )}
-      {connection.phase === "retrying" && (
+      <ConnectionBanner
+        connection={connection}
+        onRetry={onRetry}
+        onConnect={onConnect}
+      />
+      {/* Over what was told before, if anything was. */}
+      {listError !== undefined && hasAny && (
         <Banner
           status="error"
           container="section"
-          title={`Can't reach ${connection.hostName}`}
-          description={connection.detail}
+          title={LIST_FAILED}
+          description={listError}
           endContent={
             <Button
               variant="secondary"
               size="sm"
-              label="Retry now"
-              onClick={onRetry}
+              label="Try again"
+              onClick={onRetryList}
             />
           }
         />
       )}
-      {connection.phase === "pairing" && (
-        <Banner
-          status="info"
-          container="section"
-          title={`Waiting for ${connection.hostName} to accept`}
-          description="Allow this phone on your computer, in Settings > Connectivity."
-        />
-      )}
-      {connection.phase === "offline" && (
-        <Banner
-          status="warning"
-          container="section"
-          title={offlineTitle(connection)}
-          description={
-            connection.outdated
-              ? `This version doesn't work with the one on ${connection.outdated === "phone" ? connection.hostName : "your phone"}.`
-              : connection.detail
-          }
-          endContent={
-            <Button
-              variant="secondary"
-              size="sm"
-              label={connection.outdated ? "Try again" : "Connect"}
-              onClick={onConnect}
-            />
-          }
-        />
-      )}
-      {projects.length + threads.length > 0 ? (
+      {hasAny ? (
         <ThreadLists
           lists={threadLists({ projects, threads, prompts }, listProps.view)}
           {...listProps}
+        />
+      ) : listError !== undefined ? (
+        <PanelErrorState
+          title={LIST_FAILED}
+          error={listError}
+          onRetry={onRetryList}
         />
       ) : connection.phase === "connecting" ? (
         <PanelSkeletonRows />

@@ -12,6 +12,10 @@
       "types": "./src/threads/index.ts",
       "default": "./src/threads/index.ts"
     },
+    "./topics": {
+      "types": "./src/topics/index.ts",
+      "default": "./src/topics/index.ts"
+    },
     "./testing": {
       "types": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"

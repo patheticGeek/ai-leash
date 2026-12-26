@@ -432,3 +432,14 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **Two codes are the transport's own**: `not_connected` (it wasn't sent) and `no_answer` (it was, and may have been done). A method or topic the computer hasn't got is `unknown_method` or `unknown_topic`, without asking.
 - **A subscription has a new id on each connection** and each time the page is shown, so nothing still under way is taken for the new one's.
 - **No screen uses it yet, and the demo has nothing of the host API.** Phase-1's thread screen is the first to need both.
+
+### phase-1 as built
+
+**Reading a thread (Task 182).** The topics `threads`, `projects`, `thread` and `sub_agents`, and `threads.page`, in place of the phone's own `threads.history`, `threads.status`, `threads.related` and topic per thread. Its translation of a transcript is gone, on both sides.
+
+- **`packages/client/topics` keeps what a computer tells of a topic** (`createTopicStore`, `useTopic`): the phone's `data/followed.ts`, as it has no React Query. What's kept of a topic is what core makes of it (`knownThreads`), as on the desktop.
+- **The phone's views take the host's own `Thread` and `SubAgent`.** Protocol 1's threads are made into them (`pushedLists` in core/remote), for the takeover, and for the list until a computer has told of its topics or when it's too old to.
+- **Side threads come from the list** (`mainThreadId`). Protocol 1 never told of them.
+- **What waits for the user still comes from protocol 1's `prompt`,** so the switch for it (Settings > Connectivity) counts in a thread as well. The answer is `prompts.answer_*`, and `not_found` means that it's done.
+- **The demo has a host API of its own, in the page** (`apps/mobile/src/link/demoHost.ts`), a `Transport` like the others. What its agents do is a script, played by the same code as the web demo's (`scriptEvents` in core/demo).
+- **Images are only named,** as before: `UiHost.assetUrl` is null on the phone. `files.bytes` could bring them.

@@ -65,8 +65,9 @@ src/host/         the host API's client (createHostClient): typed requests and
                   boxes' drafts, this device's first and the host's after
                   (createDrafts)
 src/remote/       how the phone app talks to a desktop: the messages, the state
-                  they add up to (applyHostMessage), what of the host API it has
-                  (supports), the address the user types
+                  they add up to (applyHostMessage) and as the host API has it
+                  (pushedLists), what of that API a desktop has (supports), the
+                  address the user types
 src/releases/     the newest desktop or phone release in GitHub's list, its files,
                   and the visitor's platform: the website's download page and
                   the phone app's About

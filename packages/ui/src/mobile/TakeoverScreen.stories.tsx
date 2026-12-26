@@ -4,6 +4,7 @@ import {
   connection,
   permission,
   phone,
+  projects,
   question,
   threads,
 } from "./storyFixtures";
@@ -14,6 +15,7 @@ const meta = {
   component: TakeoverScreen,
   args: {
     connection,
+    projects,
     threads,
     prompts: [permission, question],
     onAnswerPermission: fn(),

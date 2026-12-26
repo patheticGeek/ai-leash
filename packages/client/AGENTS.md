@@ -24,10 +24,14 @@ here and passes what it gives to a view.
 ```
 src/threads/   the open threads of a host: createThreadStreams (one per host),
                and the hooks useThreadStream and useThreadStreamField
+src/topics/    what the host tells of anything else: createTopicStore (one per
+               host), the hook useTopic, and what each topic's events make
+               of its state (THREADS, SUB_AGENTS, …). The phone's; the
+               desktop has React Query for that (`data/followed.ts`)
 src/testing/   createFakeHost, a host in memory for tests
 ```
 
-Consumers import only `@ai-leash/client/threads` and
+Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/topics` and
 `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
 `@ai-leash/ui` does; relative imports have no extension.
 
