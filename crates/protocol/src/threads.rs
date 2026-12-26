@@ -1,7 +1,7 @@
 //! The list of threads, and what's done to one. What's in one is
 //! `transcript.rs`.
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use std::ops::Not;
 
 /// A thread as the lists show it.
@@ -274,13 +274,25 @@ pub struct PickParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub agent: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "patch")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::patch"
+    )]
     #[cfg_attr(test, ts(optional, type = "string | null"))]
     pub model: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "patch")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::patch"
+    )]
     #[cfg_attr(test, ts(optional, type = "string | null"))]
     pub effort: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "patch")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::patch"
+    )]
     #[cfg_attr(test, ts(optional, type = "string | null"))]
     pub mode: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -292,29 +304,6 @@ pub struct PickParams {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ImportPicksParams {
     pub picks: Vec<PickParams>,
-}
-
-/// A field that `null` clears: `Some(None)`, where one that isn't there is
-/// `None`.
-mod patch {
-    use super::*;
-    use serde::Serializer;
-
-    pub fn serialize<S: Serializer>(
-        value: &Option<Option<String>>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        value
-            .as_ref()
-            .and_then(Option::as_ref)
-            .serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<Option<String>>, D::Error> {
-        Option::deserialize(deserializer).map(Some)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -348,6 +337,8 @@ pub struct SetDoneParams {
     pub confirmed_task_id: Option<String>,
 }
 
+/// What came of finishing a thread or a task, each of which finishes the
+/// other.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(
@@ -356,10 +347,10 @@ pub struct SetDoneParams {
     rename_all_fields = "camelCase"
 )]
 pub enum SetDoneResult {
-    /// The thread is as it was asked to be, and so is its task.
+    /// It's as it was asked to be, and so is the other.
     Changed,
-    /// Nothing happened: its task's worktree goes with it, and has work that's
-    /// nowhere else. The user has to agree to lose it.
+    /// Nothing happened: the task's worktree goes with it, and has work that's
+    /// nowhere else. The user has to agree to lose it (`confirmedTaskId`).
     NeedsConfirmation { confirmation: FinishConfirmation },
     #[serde(other)]
     Unknown,

@@ -1,20 +1,20 @@
-import type { Task, TaskStatus } from "@ai-leash/core/types";
+import type { BoardColumn } from "@ai-leash/core/board";
+import type { BoardTask } from "@ai-leash/core/types";
 import {
   type BoardThreadDrag,
   BoardView,
   type TaskMove,
 } from "@ai-leash/ui/board";
 import { useState } from "react";
-import { moveTask, useBoard } from "../../data/board";
+import { loadTask, moveTask, useBoard } from "../../data/board";
+import { useProject } from "../../data/projects";
 import { useWorkingThreads } from "../../data/threads";
 import { useHasOpened } from "../../hooks/useHasOpened";
-import { api } from "../../lib/tauriApi";
 import {
   endThreadDrag,
   moveThreadDrag,
   startThreadDrag,
 } from "../../lib/threadDrop";
-import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
 import { useMentionThread } from "../thread/hooks/useMentionThread";
 import BoardSettingsDialog from "./BoardSettingsDialog";
@@ -28,7 +28,7 @@ import { useFinishTask } from "./useFinishTask";
 
 type Editing =
   | { kind: "details"; taskId: string }
-  | { kind: "new"; status: TaskStatus; epicId: string | null };
+  | { kind: "new"; status: BoardColumn; epicId: string | null };
 
 // A dragged card's thread goes to the composers (`lib/threadDrop.ts`), which
 // sit outside the board.
@@ -49,7 +49,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [epicsOpen, setEpicsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [starting, setStarting] = useState<Task | null>(null);
+  const [starting, setStarting] = useState<BoardTask | null>(null);
   // The dialogs mount when first opened (`useHasOpened`).
   const hasOpened = {
     newTask: useHasOpened(editing?.kind === "new"),
@@ -65,27 +65,34 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   const openThread = useAppStore((s) => s.openThread);
   const mentionThread = useMentionThread();
   const { finish, dialog: finishDialog } = useFinishTask();
-  const board = useBoard(projectRoot, prefs.includeOlderDone);
-  // No branch: not a git repository (or a detached HEAD), so tasks share the
-  // main checkout instead of getting worktrees.
-  const sharedCheckout = useCurrentGitBranch(projectRoot) === null;
+  const projectId = useProject(projectRoot)?.id;
+  const board = useBoard(projectId, prefs.includeOlderDone);
+  const sharedCheckout = board?.isSharedCheckout ?? false;
   const tasks = board?.tasks ?? [];
   const epics = board?.epics ?? [];
   const workingThreads = useWorkingThreads(
     tasks.flatMap((t) => (t.threadId ? [t.threadId] : [])),
   );
 
-  function move(task: Task, { status, beforeId, epicId }: TaskMove) {
+  const failed = (title: string) => (err: unknown) =>
+    setBoardError({ title, message: String(err) });
+
+  function move(task: BoardTask, to: TaskMove) {
+    if (projectId === undefined) return;
     setBoardError(null);
-    if (epicId !== undefined) void api.updateTask(task.id, { epicId });
     // Into Done from elsewhere: finishing removes the task's worktree.
-    const done =
-      status === "done" && task.status !== "done"
-        ? finish(task, beforeId)
-        : moveTask(projectRoot, task.id, status, beforeId);
-    done.catch((err) =>
-      setBoardError({ title: "Couldn't move the task", message: String(err) }),
-    );
+    const isFinished = to.status === "done" && task.status !== "done";
+    const moved = isFinished
+      ? finish(task.id, to.beforeId, to.epicId)
+      : moveTask(projectId, task.id, to);
+    moved.catch(failed("Couldn't move the task"));
+  }
+
+  // What the board leaves out of its tasks is asked for before a dialog opens
+  // with it.
+  function withTask(id: string, open: (task: BoardTask) => void) {
+    setBoardError(null);
+    loadTask(id).then(open, failed("Couldn't open the task"));
   }
 
   return (
@@ -99,8 +106,10 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         workingThreads={workingThreads}
         error={boardError}
         onDismissError={() => setBoardError(null)}
-        onOpenTask={(task) => setEditing({ kind: "details", taskId: task.id })}
-        onStartTask={setStarting}
+        onOpenTask={({ id }) =>
+          withTask(id, () => setEditing({ kind: "details", taskId: id }))
+        }
+        onStartTask={({ id }) => withTask(id, setStarting)}
         onOpenThread={(threadId) => void openThread(threadId)}
         onMentionThread={mentionThread}
         onMoveTask={move}
@@ -115,6 +124,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         <NewTaskDialog
           open={editing?.kind === "new"}
           onOpenChange={(open) => !open && setEditing(null)}
+          projectId={projectId}
           projectRoot={projectRoot}
           epics={epics}
           status={editing?.kind === "new" ? editing.status : undefined}
@@ -127,16 +137,18 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
       )}
       {hasOpened.details && (
         <TaskDetailsDialog
-          task={
-            editing?.kind === "details"
-              ? (tasks.find((t) => t.id === editing.taskId) ?? null)
+          taskId={
+            // Not one that was deleted meanwhile.
+            editing?.kind === "details" &&
+            tasks.some((t) => t.id === editing.taskId)
+              ? editing.taskId
               : null
           }
           onClose={() => setEditing(null)}
           projectRoot={projectRoot}
           epics={epics}
           sharedCheckout={sharedCheckout}
-          onFinish={(task) => finish(task, null)}
+          onFinish={(taskId) => finish(taskId, null)}
         />
       )}
       {hasOpened.start && (
@@ -147,7 +159,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         <BoardSettingsDialog
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
-          projectRoot={projectRoot}
+          projectId={projectId}
           board={board}
           sharedCheckout={sharedCheckout}
         />
@@ -156,7 +168,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         <EpicsDialog
           open={epicsOpen}
           onOpenChange={setEpicsOpen}
-          projectRoot={projectRoot}
+          projectId={projectId}
           epics={epics}
         />
       )}

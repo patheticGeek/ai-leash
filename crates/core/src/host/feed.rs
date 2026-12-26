@@ -1,6 +1,7 @@
 //! What one follower has yet to hear of a topic.
 
 use super::connection::Waiting;
+use super::paging::lots;
 use super::{Caller, Follow};
 use ai_leash_protocol::envelope::FromHost;
 use std::sync::{Arc, Mutex};
@@ -165,7 +166,8 @@ impl<T: Follow> Take for Feed<T> {
         let state = queue.state.take();
         let events = std::mem::take(&mut queue.events);
         drop(queue);
-        let events = (!events.is_empty()).then_some(events);
+        // A phone's messages can only be so long.
+        let most = self.caller.max_bytes();
         let of = |state, events| FromHost::<T::State, T::Event>::Event {
             id: self.id.clone(),
             state,
@@ -173,7 +175,8 @@ impl<T: Follow> Take for Feed<T> {
             error: None,
         };
         let first = state.map(|state| of(Some(state), None));
-        let then = events.map(|events| of(None, Some(events)));
+        let then = lots(most, events).into_iter();
+        let then = then.map(|events| of(None, Some(events)));
         let messages = first.into_iter().chain(then);
         messages.filter_map(|m| super::json(&m)).collect()
     }

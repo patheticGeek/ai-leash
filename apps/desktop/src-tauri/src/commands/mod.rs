@@ -11,7 +11,6 @@ pub mod acp;
 pub mod actions;
 pub mod app;
 pub mod attachments;
-pub mod board;
 pub mod browser;
 pub mod files;
 pub mod git;

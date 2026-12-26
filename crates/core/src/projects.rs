@@ -219,7 +219,7 @@ impl Handle for ProjectsRemove {
             .map(|id| crate::thread::actions::delete(&ctx, id));
         futures::future::join_all(deleted).await;
         blocking(move || {
-            crate::board::forget_project(&ctx, &row.root_path);
+            crate::board::forget_project(&ctx, &row.id, &row.root_path);
             db::unlist_project(ctx.db(), &row.id);
             list_changed(&ctx);
             Ok(Empty {})

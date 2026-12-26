@@ -2,23 +2,16 @@ import type {
   ActionSummary,
   Attachment,
   BgTerminalSummary,
-  Board,
-  BoardSummary,
   BrowserBounds,
   BrowserHistoryAction,
   BrowserState,
   DirEntryInfo,
-  Epic,
-  EpicPatch,
-  FinishTaskOutcome,
   FontFamilyInfo,
   GitBranch,
   GitDiff,
   GitDiffSource,
   GitStatus,
   GitWorktree,
-  NewEpic,
-  NewTask,
   OwnerUsage,
   Preferences,
   PreferencesSnapshot,
@@ -28,10 +21,6 @@ import type {
   RunSnapshot,
   SendToPhones,
   SpendRow,
-  StartTaskOptions,
-  Task,
-  TaskPatch,
-  TaskStatus,
   UpdateInfo,
 } from "@ai-leash/core/types";
 import { invoke } from "@tauri-apps/api/core";
@@ -174,35 +163,6 @@ export const api = {
   terminalResize: (id: string, cols: number, rows: number) =>
     invoke<void>("terminal_resize", { id, cols, rows }),
   terminalKill: (id: string) => invoke<void>("terminal_kill", { id }),
-  getBoard: (projectRoot: string, includeOlderDone: boolean) =>
-    invoke<Board>("get_board", { projectRoot, includeOlderDone }),
-  listBoardSummaries: () => invoke<BoardSummary[]>("list_board_summaries"),
-  // The project's board thread id, created on first use.
-  openProjectThread: (projectRoot: string) =>
-    invoke<string>("open_project_thread", { projectRoot }),
-  createTask: (projectRoot: string, task: NewTask) =>
-    invoke<Task>("create_task", { projectRoot, task }),
-  updateTask: (taskId: string, patch: TaskPatch) =>
-    invoke<Task>("update_task", { taskId, patch }),
-  // Into `status`, just before `beforeTaskId` (null: the end of the column).
-  moveTask: (taskId: string, status: TaskStatus, beforeTaskId: string | null) =>
-    invoke<Task>("move_task", { taskId, status, beforeTaskId }),
-  deleteTask: (taskId: string) => invoke<void>("delete_task", { taskId }),
-  // Gives the task its own worktree (git projects) and thread, and sends the
-  // task as its first message. Resolves to the thread's id.
-  startTask: (taskId: string, options: StartTaskOptions) =>
-    invoke<string>("start_task", { taskId, options }),
-  // Moves the task to Done and removes its worktree — or, without `force`,
-  // reports what that would lose instead of doing anything.
-  finishTask: (taskId: string, beforeTaskId: string | null, force: boolean) =>
-    invoke<FinishTaskOutcome>("finish_task", { taskId, beforeTaskId, force }),
-  createEpic: (projectRoot: string, epic: NewEpic) =>
-    invoke<Epic>("create_epic", { projectRoot, epic }),
-  updateEpic: (epicId: string, patch: EpicPatch) =>
-    invoke<Epic>("update_epic", { epicId, patch }),
-  deleteEpic: (epicId: string) => invoke<void>("delete_epic", { epicId }),
-  setParallelMainCheckoutTasks: (projectRoot: string, allowed: boolean) =>
-    invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
   // Every turn total recorded in [from, to) (Unix seconds), deleted and
   // cleared threads' too (`db::usage_report`), for Settings > Usage.
   getUsageReport: (from: number, to: number) =>

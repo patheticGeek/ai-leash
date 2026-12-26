@@ -298,3 +298,21 @@ Left for the next phases:
 
 - **`host-4`:** preferences as a topic, which ends `readPreferencesAgain` in `data/agentSettings.ts`. Quota and usage limits (`get_quota_snapshots`, `clear_rate_limit` and the rest) are still commands, in `commands/acp.rs`.
 - **`phase-*`:** dropping a phone's unfinished uploads when its connection ends.
+
+### host-3 as built
+
+**The board (Task 212).** The topics `board` and `boards`; the methods `board.task`, `create_task`, `update_task`, `delete_task`, `start_task`, `finish_task`, `create_epic`, `update_epic`, `delete_epic`, `update` and `open_thread`. 13 commands and `board://changed` are gone. Reading needs Read, everything else Read & write.
+
+- **The topics carry what `get_board` and `list_board_summaries` read,** so there's no method for either. Each event has the whole board, or every project's counts: `board://changed` only named the project, and every window read its board again.
+- **There's one `BoardTask`.** A board leaves out its `description` and `pick`, and `board.task` has them. The window asks for that when a task is opened, and again when its board changes.
+- **It's `pick`, not `agent`.** What's picked for a task is the `ThreadPick` that a thread and `threads.start` have, instead of a shape of its own with other names for the same things.
+- **The array is the order.** `position` stays in the database.
+- **`board.update_task` moves a task too,** by `status` and `beforeTaskId` (`null`: the column's end), so a card dropped in another epic's lane is one change and not two. All of it happens or nothing. It refuses Done, which only `board.finish_task` does.
+- **A confirmation names its task.** `finish_task` answers as `threads.set_done` does (`SetDoneResult`), and goes ahead only with the `confirmedTaskId` it was given. It was `force`, which agreed to whatever there was to lose. A task that's done already answers `changed`.
+- **`finish_task` takes the epic too** (`epicId`, `null` for none), for a card that's dropped in Done in another epic's lane. It only gets it once it's finished, not when the user doesn't agree to what's lost. An epic or a place that isn't there is refused before the worktree is removed.
+- **`null` clears a description,** of a task and of an epic, as in every other patch.
+- **A phone gets as many tasks as go in one message** (half of one, as all its answers): the open ones first, those in progress and in review before those that wait, then the latest done ones. `Board.isCut` says that open ones are missing; `boards` has the counts.
+- **The host says whether tasks share the project's folder** (`isSharedCheckout`). The window took a project without a branch for one without git, which was wrong while its `HEAD` is detached.
+- **`set_parallel_main_checkout_tasks` became `board.update`,** for the settings a board may get later. A colour that isn't `#rrggbb` is refused for everyone, not only for agents.
+- **Deleting a task tells of its thread,** which kept the number of a task that was gone until the next change.
+- **Starting a task still works out its agent by itself** (`board/lifecycle.rs`: the start's pick, the task's, then Settings), as a task's size sets the effort there. A phone can offer the same choices from `agents`; its own `board.options` isn't needed.

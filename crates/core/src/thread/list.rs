@@ -108,6 +108,12 @@ pub(super) fn thread(state: &AppState, row: ThreadSummary) -> Thread {
     thread_of(state, row, &Around::load(state))
 }
 
+/// A thread as it's now.
+pub(crate) fn get(state: &AppState, id: &str) -> Answer<Thread> {
+    let row = db::get_thread(&state.db, id).ok_or_else(super::actions::gone)?;
+    Ok(thread(state, row))
+}
+
 fn threads(state: &AppState, rows: Vec<ThreadSummary>) -> Vec<Thread> {
     let around = Around::load(state);
     let rows = rows.into_iter();
@@ -200,7 +206,7 @@ pub(super) fn pick(row: &ThreadSummary) -> ThreadPick {
     }
 }
 
-pub(super) fn permission(level: PermissionLevel) -> Permission {
+pub(crate) fn permission(level: PermissionLevel) -> Permission {
     match level {
         PermissionLevel::AskFirst => Permission::AskFirst,
         PermissionLevel::AutoReview => Permission::AutoReview,
@@ -208,7 +214,7 @@ pub(super) fn permission(level: PermissionLevel) -> Permission {
     }
 }
 
-pub(super) fn level(permission: Permission) -> Option<PermissionLevel> {
+pub(crate) fn level(permission: Permission) -> Option<PermissionLevel> {
     Some(match permission {
         Permission::AskFirst => PermissionLevel::AskFirst,
         Permission::AutoReview => PermissionLevel::AutoReview,

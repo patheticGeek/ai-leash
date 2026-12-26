@@ -136,6 +136,86 @@ originalPath?: string, };
 
 export type AttachmentKind = "image" | "text" | "file" | "unknown";
 
+export type Board = { 
+/**
+ * Those of one status in the order of its column. Of the done ones it can
+ * be only the latest: `doneCount` has them all.
+ */
+tasks: Array<BoardTask>, 
+/**
+ * In their order.
+ */
+epics: Array<BoardEpic>, doneCount: number, 
+/**
+ * The project isn't a git repository: its tasks work in its one folder,
+ * not each in a worktree.
+ */
+isSharedCheckout?: boolean, 
+/**
+ * More tasks are open than go in a message, and these are the ones that
+ * are worked on first: the topic `boards` has how many there are.
+ */
+isCut?: boolean, 
+/**
+ * Several of its tasks may work in that one folder at once.
+ */
+parallelMainCheckoutTasks?: boolean, };
+
+/**
+ * What a board's tasks can be grouped by.
+ */
+export type BoardEpic = { id: string, title: string, description?: string, 
+/**
+ * As CSS writes it, in six digits (`#a855f7`).
+ */
+color: string, 
+/**
+ * It isn't offered for tasks any more. Those that have it keep it.
+ */
+isArchived?: boolean, };
+
+export type BoardEvent = { "type": "changed", board: Board, } | { "type": "unknown" };
+
+export type BoardParams = { projectId: string, 
+/**
+ * Also the tasks that were done more than 30 days ago.
+ */
+includeOlderDone?: boolean, };
+
+export type BoardSummaries = { 
+/**
+ * Of each project that has tasks.
+ */
+boards: Array<BoardSummary>, };
+
+/**
+ * How many tasks each column of a board has.
+ */
+export type BoardSummary = { projectId: string, backlog: number, todo: number, inProgress: number, review: number, done: number, };
+
+export type BoardTask = { id: string, 
+/**
+ * What people call it by, as `Task 12`. Only of its project, and never
+ * given again.
+ */
+number: number, title: string, status: TaskStatus, priority: TaskPriority, size?: TaskSize, epicId?: string, 
+/**
+ * Once it was started.
+ */
+threadId?: string, createdAt: number, updatedAt: number, startedAt?: number, completedAt?: number, 
+/**
+ * Markdown. Only `board.task` has it, and the next: a board leaves both
+ * out, whether there are any or not.
+ */
+description?: string, 
+/**
+ * What was picked for it. What wasn't is as Settings > Threads has it for
+ * tasks.
+ */
+pick?: ThreadPick, };
+
+export type BoardsEvent = { "type": "changed", boards: Array<BoardSummary>, } | { "type": "unknown" };
+
 /**
  * A thread's checkout, or that of a new thread, which has no id yet: a
  * project's main one or one of its worktrees. Nothing at all is the home
@@ -254,6 +334,33 @@ export type ContextUsage = { promptTokens: number, completionTokens: number,
  */
 contextLength?: number, };
 
+export type CreateEpicParams = { projectId: string, 
+/**
+ * Not empty.
+ */
+title: string, description?: string, 
+/**
+ * As `BoardEpic` has it. Left out: one that few others have.
+ */
+color?: string, };
+
+/**
+ * It goes to the end of its column.
+ */
+export type CreateTaskParams = { projectId: string, 
+/**
+ * Not empty.
+ */
+title: string, description?: string, 
+/**
+ * Left out: Todo.
+ */
+status?: TaskStatus, 
+/**
+ * Left out: Medium.
+ */
+priority?: TaskPriority, size?: TaskSize, epicId?: string, pick?: ThreadPick, };
+
 export type DiscardUploadParams = { 
 /**
  * An upload's that's called off, or that of an attachment that won't be
@@ -293,6 +400,10 @@ agentLabel?: string, message: string, schema: unknown, };
  */
 export type Empty = Record<symbol, never>;
 
+export type EpicParams = { epicId: string, };
+
+export type EpicResult = { epic: BoardEpic, };
+
 export type ErrorCode = "invalid_request" | "invalid_params" | "unknown_method" | "unknown_topic" | "not_allowed" | "not_found" | "failed" | "internal" | "unknown";
 
 export type FindThreadParams = { 
@@ -313,6 +424,22 @@ uncommitted: Array<string>,
  * `<short hash> <subject>` of each commit that no other branch has.
  */
 unmergedCommits: Array<string>, };
+
+export type FinishTaskParams = { taskId: string, 
+/**
+ * The done task that it goes before. Left out: at the column's end.
+ */
+beforeTaskId?: string, 
+/**
+ * The epic it's in from then on, `null` for none. It stays in its own if
+ * it isn't finished after all, or if this is left out.
+ */
+epicId?: string | null, 
+/**
+ * The task the user agreed to finish, whatever that loses: this one
+ * (`SetDoneResult`).
+ */
+confirmedTaskId?: string, };
 
 /**
  * Neither when there's no such thread, or more than one.
@@ -630,6 +757,10 @@ export type SetDoneParams = { threadId: string, isDone: boolean,
  */
 confirmedTaskId?: string, };
 
+/**
+ * What came of finishing a thread or a task, each of which finishes the
+ * other.
+ */
 export type SetDoneResult = { "outcome": "changed" } | { "outcome": "needs_confirmation", confirmation: FinishConfirmation, } | { "outcome": "unknown" };
 
 /**
@@ -644,6 +775,13 @@ name: string, description: string,
  * What can follow it.
  */
 hint?: string, };
+
+export type StartTaskParams = { taskId: string, 
+/**
+ * What goes before the task's own `pick`. With an agent, none of that one
+ * counts but the permission.
+ */
+pick?: ThreadPick, };
 
 /**
  * A new thread, with what's first said in it.
@@ -725,6 +863,23 @@ subAgents: Array<SubAgent>, };
 export type SubAgentStatus = "running" | "finished" | "failed" | "unknown";
 
 export type TaskNotice = "started" | "taken_over" | "handed_back" | "unknown";
+
+/**
+ * `not_found` once it was deleted.
+ */
+export type TaskParams = { taskId: string, };
+
+export type TaskPriority = "urgent" | "high" | "medium" | "low" | "unknown";
+
+export type TaskResult = { 
+/**
+ * With its description and pick, if it has any.
+ */
+task: BoardTask, };
+
+export type TaskSize = "xs" | "s" | "m" | "l" | "xl" | "unknown";
+
+export type TaskStatus = "backlog" | "todo" | "in_progress" | "review" | "done" | "unknown";
 
 /**
  * A thread as the lists show it.
@@ -1085,6 +1240,47 @@ permissionDenials?: number,
  */
 compactions?: number, model?: TurnModel, };
 
+/**
+ * What's left out stays as it is.
+ */
+export type UpdateBoardParams = { projectId: string, 
+/**
+ * `Board.parallelMainCheckoutTasks`.
+ */
+parallelMainCheckoutTasks?: boolean, };
+
+/**
+ * What's left out stays as it is, and `null` clears it.
+ */
+export type UpdateEpicParams = { epicId: string, 
+/**
+ * Not empty.
+ */
+title?: string, description?: string | null, color?: string, isArchived?: boolean, };
+
+/**
+ * What's left out stays as it is, and `null` clears it. All of it is changed,
+ * or nothing.
+ */
+export type UpdateTaskParams = { taskId: string, 
+/**
+ * Not empty.
+ */
+title?: string, description?: string | null, 
+/**
+ * Not Done, unless it is already: `board.finish_task` does that.
+ */
+status?: TaskStatus, 
+/**
+ * The task of the same column that it goes before. `null`: at its end,
+ * which is also where it goes in another column if this is left out.
+ */
+beforeTaskId?: string | null, priority?: TaskPriority, size?: TaskSize | null, epicId?: string | null, 
+/**
+ * All that's picked for it.
+ */
+pick?: ThreadPick, };
+
 export type UploadParams = { uploadId: string, };
 
 export type UploadPieceParams = { uploadId: string, 
@@ -1301,6 +1497,53 @@ export type HostMethods = {
    * for that case, like an effort, was for the one before, and is cleared.
    */
   "agents.set_default": { params: AgentParams; result: Empty };
+  /**
+   * One task, with what the topic `board` leaves out of it.
+   */
+  "board.task": { params: TaskParams; result: TaskResult };
+  /**
+   * Adds a task. It isn't started by that.
+   */
+  "board.create_task": { params: CreateTaskParams; result: TaskResult };
+  /**
+   * Changes a task, its place too.
+   */
+  "board.update_task": { params: UpdateTaskParams; result: Empty };
+  /**
+   * Takes a task off the board. Its thread stays, and what that made.
+   */
+  "board.delete_task": { params: TaskParams; result: Empty };
+  /**
+   * Gives a task its thread, in a worktree of its own if the project is a
+   * git repository, and has that work on it.
+   */
+  "board.start_task": { params: StartTaskParams; result: ThreadResult };
+  /**
+   * Moves a task into Done. Its thread is stopped and done too, and its
+   * worktree removed.
+   */
+  "board.finish_task": { params: FinishTaskParams; result: SetDoneResult };
+  /**
+   * Adds an epic after the others.
+   */
+  "board.create_epic": { params: CreateEpicParams; result: EpicResult };
+  /**
+   * Changes an epic.
+   */
+  "board.update_epic": { params: UpdateEpicParams; result: Empty };
+  /**
+   * Deletes an epic. Its tasks stay, in none.
+   */
+  "board.delete_epic": { params: EpicParams; result: Empty };
+  /**
+   * Changes how a project's board works.
+   */
+  "board.update": { params: UpdateBoardParams; result: Empty };
+  /**
+   * The project's own thread, which works on its board. It's made when it's
+   * asked for first.
+   */
+  "board.open_thread": { params: ProjectParams; result: ThreadResult };
 };
 
 export type HostTopics = {
@@ -1330,6 +1573,14 @@ export type HostTopics = {
    * The agents a thread can be given.
    */
   "agents": { params: Empty; state: AgentList; event: AgentsEvent };
+  /**
+   * A project's board. Whether a task's thread runs is with the threads.
+   */
+  "board": { params: BoardParams; state: Board; event: BoardEvent };
+  /**
+   * How many tasks each project has, by column.
+   */
+  "boards": { params: Empty; state: BoardSummaries; event: BoardsEvent };
 };
 
 /** What a caller has to be allowed for each method. */
@@ -1376,4 +1627,15 @@ export const METHOD_ACCESS = {
   "agents.check_connection": "read",
   "agents.check_installed": "read",
   "agents.set_default": "read_write",
+  "board.task": "read",
+  "board.create_task": "read_write",
+  "board.update_task": "read_write",
+  "board.delete_task": "read_write",
+  "board.start_task": "read_write",
+  "board.finish_task": "read_write",
+  "board.create_epic": "read_write",
+  "board.update_epic": "read_write",
+  "board.delete_epic": "read_write",
+  "board.update": "read_write",
+  "board.open_thread": "read_write",
 } as const;

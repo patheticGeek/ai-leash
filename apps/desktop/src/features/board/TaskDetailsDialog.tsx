@@ -1,14 +1,13 @@
-import { resolveAgent } from "@ai-leash/core/board";
-import type { Epic, Task } from "@ai-leash/core/types";
+import type { BoardEpic } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
 import { useEffect } from "react";
+import { startTask, updateTask, useTask } from "../../data/board";
 import { runningSinceMs, stopThread, useFoundThread } from "../../data/threads";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/host";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
 import { useThreadStream } from "../thread/hooks/useThreadStream";
 import { TaskAgentFields } from "./AgentFields";
-import { startTaskWith } from "./startTaskWith";
 import { useThreadAgent } from "./useThreadAgent";
 
 // The last thing its thread's agent said.
@@ -29,24 +28,25 @@ function useLastReply(threadId: string | null) {
 
 // Task details, with its thread's live state.
 export default function TaskDetailsDialog({
-  task,
+  taskId,
   onClose,
   projectRoot,
   epics,
   sharedCheckout,
   onFinish,
 }: {
-  // The live task (from the board query); null when closed.
-  task: Task | null;
+  // Null when closed.
+  taskId: string | null;
   onClose: () => void;
   projectRoot: string;
-  epics: Epic[];
+  epics: BoardEpic[];
   sharedCheckout: boolean;
   // Moving it to Done goes through here instead of a plain status change —
   // see `useFinishTask`.
-  onFinish: (task: Task) => Promise<void>;
+  onFinish: (taskId: string) => Promise<void>;
 }) {
   const openThread = useAppStore((s) => s.openThread);
+  const task = useTask(taskId ?? undefined);
   const threadId = task?.threadId ?? null;
   // The thread of a task that was done long ago may not be loaded.
   const thread = useFoundThread(threadId)?.thread;
@@ -57,7 +57,7 @@ export default function TaskDetailsDialog({
     threadId && !sharedCheckout ? (thread?.worktreePath ?? projectRoot) : null,
   );
 
-  if (!task) return null;
+  if (!task || taskId === null) return null;
 
   return (
     <TaskDetailsDialogView
@@ -78,14 +78,14 @@ export default function TaskDetailsDialog({
             }
           : null
       }
-      onSave={async (patch) => {
-        await api.updateTask(task.id, patch);
-      }}
-      onFinish={() => onFinish(task)}
+      onSave={(patch) => updateTask(taskId, patch)}
+      onFinish={() => onFinish(taskId)}
       onStart={async () => {
-        await startTaskWith(task, resolveAgent(task.agent));
+        await startTask(taskId);
       }}
-      onDelete={() => api.deleteTask(task.id)}
+      onDelete={async () => {
+        await host.request("board.delete_task", { taskId });
+      }}
       onStop={() => {
         if (threadId) void stopThread(threadId);
       }}

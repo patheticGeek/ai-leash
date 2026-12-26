@@ -5,8 +5,8 @@
 use super::list::{self, changed, sub_agent, thread};
 use super::{composer, selection};
 use crate::app_context::AppContext;
-use crate::board::lifecycle::{self, FinishOutcome};
-use crate::db::{self, ThreadSummary};
+use crate::board::lifecycle;
+use crate::db::{self, DonePlace, ThreadSummary};
 use crate::host::{blocking, Answer, Caller, Handle};
 use crate::state::{AppState, ThreadRoot};
 use crate::tools::sub_agent_tools::emit_agent_lifecycle;
@@ -147,19 +147,14 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
         changed(ctx, id);
         return Ok(SetDoneResult::Changed);
     };
-    let finished = lifecycle::finish(ctx, &task.id, None, confirmed.is_some(), Some(id));
-    Ok(match finished.await? {
-        FinishOutcome::Done { .. } => SetDoneResult::Changed,
-        FinishOutcome::NeedsConfirmation { changes } => SetDoneResult::NeedsConfirmation {
-            confirmation: FinishConfirmation {
-                task_id: task.id,
-                task_number: task.number,
-                task_title: task.title,
-                uncommitted: changes.uncommitted,
-                unmerged_commits: changes.unmerged_commits,
-            },
-        },
-    })
+    let finished = lifecycle::finish(
+        ctx,
+        &task.id,
+        DonePlace::default(),
+        confirmed.is_some(),
+        Some(id),
+    );
+    Ok(finished.await?.answer(task))
 }
 
 /// Removes one thread for good — its own row plus everything it owns (see

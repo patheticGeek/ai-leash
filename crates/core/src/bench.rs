@@ -54,9 +54,7 @@ fn bench_commands() {
     time(&format!("load_messages ({n} msgs)"), 10, || {
         crate::db::load_messages(&db, &biggest)
     });
-    time("list_tasks + json", 20, || {
-        serde_json::to_string(&crate::db::list_tasks(&db, &root, None)).unwrap()
-    });
+    time("list_tasks", 20, || crate::db::list_tasks(&db, &root, None));
     time("board_summaries + json", 20, || {
         serde_json::to_string(&crate::db::board_summaries(&db)).unwrap()
     });

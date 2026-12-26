@@ -10,6 +10,7 @@
 mod connection;
 mod feed;
 mod page;
+pub mod paging;
 mod topics;
 
 pub use connection::Connection;

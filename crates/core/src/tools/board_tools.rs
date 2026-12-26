@@ -9,7 +9,7 @@
 //! the task the calling thread was started for.
 
 use crate::app_context::AppContext;
-use crate::board::{emit_board_changed, lifecycle, messaging, read_thread};
+use crate::board::{self, lifecycle, messaging, read_thread};
 use crate::commands;
 use crate::db::{self, AgentDefaults, Epic, NewEpic, NewTask, Task, TaskPatch};
 use crate::state::AppState;
@@ -336,7 +336,7 @@ fn epic_named(ctx: &AppContext, root: &str, title: &str) -> Result<Epic, String>
             ..Default::default()
         },
     )?;
-    emit_board_changed(ctx, root, None, "epic");
+    board::changed(ctx, &epic.project_id);
     Ok(epic)
 }
 
@@ -538,7 +538,7 @@ fn create_tasks(ctx: &AppContext, root: &str, args: &Value) -> Result<String, St
                 agent: agent_args(item)?.unwrap_or_default(),
             },
         )?;
-        emit_board_changed(ctx, root, Some(&task.id), "created");
+        board::changed(ctx, &task.project_id);
         created.push(format!("Task {}: {}", task.number, task.title));
     }
     Ok(format!("Created:\n{}", created.join("\n")))
@@ -593,9 +593,9 @@ async fn update_task(
         agent,
     };
     let mut task = db::update_task(&state.db, &task.id, patch)?;
-    emit_board_changed(ctx, root, Some(&task.id), "updated");
+    board::changed(ctx, &task.project_id);
     if to_done {
-        match lifecycle::finish(ctx, &task.id, None, false, None).await? {
+        match lifecycle::finish(ctx, &task.id, db::DonePlace::default(), false, None).await? {
             lifecycle::FinishOutcome::Done { task: done } => task = *done,
             lifecycle::FinishOutcome::NeedsConfirmation { changes } => {
                 let mut lines = changes.uncommitted;
@@ -679,7 +679,7 @@ fn create_epic(ctx: &AppContext, root: &str, args: &Value) -> Result<String, Str
             color: None,
         },
     )?;
-    emit_board_changed(ctx, root, None, "epic");
+    board::changed(ctx, &epic.project_id);
     Ok(format!("Created epic {}.", epic.title))
 }
 

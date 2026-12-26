@@ -18,6 +18,7 @@ import {
   getHomePath,
   getThread,
   getThreads,
+  openBoardThread,
   startThread,
 } from "../data/threads";
 import { host } from "../lib/host";
@@ -314,7 +315,10 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   },
 
   openProjectBoard: async (projectRoot) => {
-    await get().openThread(await api.openProjectThread(projectRoot));
+    const project = projectAt(projectRoot);
+    if (!project) throw new Error("That project is gone.");
+    const { id } = await openBoardThread(project.id);
+    await get().openThread(id);
   },
 
   // Shows a new thread for `projectRoot` — nothing is created for it (see

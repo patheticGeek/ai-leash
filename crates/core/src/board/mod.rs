@@ -1,8 +1,8 @@
 //! Project boards: a Kanban board of tasks per project (see `db/tasks.rs`
-//! and `db/epics.rs` for storage). This module is what the board UI reads
-//! and changes, plus `emit_board_changed`,
-//! which every write — from the UI or from an agent's tool call — goes
-//! through so open boards refresh.
+//! and `db/epics.rs` for storage). This module is the host API's `board.*`
+//! methods and its topics `board` and `boards`; starting and finishing a task
+//! is `lifecycle.rs`. Every write, a client's or an agent's tool call, says so
+//! with `changed`.
 
 pub mod lifecycle;
 pub mod messaging;
@@ -10,54 +10,76 @@ pub mod read_thread;
 pub mod thread_mentions;
 
 use crate::app_context::AppContext;
-use crate::db::{self, BoardSummary, Epic, EpicPatch, NewEpic, NewTask, Task, TaskPatch};
-use crate::state::blocking;
+use crate::checkouts::project_root;
+use crate::db::{self, AgentDefaults, Epic, EpicPatch, NewEpic, NewTask, Task, TaskPatch};
+use crate::git;
+use crate::host::paging::size;
+use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
+use crate::state::AppState;
+use crate::thread::list;
+use crate::tools::PermissionLevel;
+use ai_leash_protocol::board::*;
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::projects::ProjectParams;
+use ai_leash_protocol::registry::*;
+use ai_leash_protocol::threads::{ThreadPick, ThreadResult};
+use serde::de::DeserializeOwned;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::Value;
+use std::cmp::Reverse;
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Mutex;
 
 /// How far back the Done column reaches by default, in seconds — the
 /// rest is behind "load older".
 const RECENT_DONE_WINDOW_SECS: i64 = 30 * 24 * 60 * 60;
 
-/// Tells the frontend one project's board changed. Global with the project
-/// in the payload, which only names
-/// what changed, so listeners refetch rather than patch.
-pub fn emit_board_changed(
-    ctx: &AppContext,
-    project_root: &str,
-    task_id: Option<&str>,
-    reason: &str,
-) {
-    let _ = ctx.emit(
-        "board://changed",
-        json!({ "projectRoot": project_root, "taskId": task_id, "reason": reason }),
-    );
-}
+/// How many tasks there are, as those who follow the topic `boards` know it.
+/// Held while a board is read and told, so that an older one can't follow a
+/// newer one.
+#[derive(Default)]
+pub struct Told(Mutex<Option<Vec<BoardSummary>>>);
 
-/// `emit_board_changed` for a project known only by id (a task or epic row).
-pub fn emit_board_changed_for(
-    ctx: &AppContext,
-    project_id: &str,
-    task_id: Option<&str>,
-    reason: &str,
-) {
+/// Something on a project's board changed. Its followers are told before this
+/// returns, so before whoever did it gets the answer.
+pub(crate) fn changed(ctx: &AppContext, project_id: &str) {
     let state = &ctx.state;
-    if let Some(root) = db::project_root_for_id(&state.db, project_id) {
-        emit_board_changed(ctx, &root, task_id, reason);
+    let mut told = state.boards_told.0.lock().unwrap();
+    for include_older_done in [false, true] {
+        let of = BoardParams {
+            project_id: project_id.to_string(),
+            include_older_done,
+        };
+        let stream = BoardTopic::stream(&of);
+        if !state.topics.is_followed::<BoardTopic>(&stream) {
+            continue;
+        }
+        match load(state, &of) {
+            Ok(board) => {
+                let event = BoardEvent::Changed { board };
+                state.topics.tell::<BoardTopic>(&stream, event);
+            }
+            Err(why) => eprintln!("the board can't be read: {}", why.message),
+        }
     }
+    count(state, &mut told);
+    drop(told);
+    crate::remote::on_board_changed(state);
 }
 
-/// Everything one board renders, in one round trip.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Board {
-    pub tasks: Vec<Task>,
-    pub epics: Vec<Epic>,
-    /// Every done task, including those `tasks` leaves out.
-    pub done_count: i64,
-    /// Whether several tasks may run at once in a non-git project's main
-    /// checkout — see `db::parallel_main_checkout_tasks`.
-    pub parallel_main_checkout_tasks: bool,
+/// Counts the tasks, and tells if that's news.
+fn count(state: &AppState, told: &mut Option<Vec<BoardSummary>>) -> Vec<BoardSummary> {
+    let boards = db::board_summaries(&state.db);
+    let before = told.replace(boards.clone());
+    if before.is_some_and(|before| before != boards) {
+        let event = BoardsEvent::Changed {
+            boards: boards.clone(),
+        };
+        state.topics.tell::<BoardsTopic>("", event);
+    }
+    boards
 }
 
 fn now() -> i64 {
@@ -67,243 +89,787 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
-/// `project_root`'s board, with only the recently done tasks unless
-/// `include_older_done`.
-pub(crate) fn load(ctx: &AppContext, project_root: &str, include_older_done: bool) -> Board {
-    let db = ctx.db();
-    let done_since = (!include_older_done).then(|| now() - RECENT_DONE_WINDOW_SECS);
-    Board {
-        tasks: db::list_tasks(db, project_root, done_since),
-        epics: db::list_epics(db, project_root),
-        done_count: db::count_done_tasks(db, project_root),
-        parallel_main_checkout_tasks: db::parallel_main_checkout_tasks(db, project_root),
+fn load(state: &AppState, of: &BoardParams) -> Answer<Board> {
+    let db = &state.db;
+    let root = project_root(state, &of.project_id)?;
+    let done_since = (!of.include_older_done).then(|| now() - RECENT_DONE_WINDOW_SECS);
+    let tasks = db::list_tasks(db, &root, done_since);
+    Ok(Board {
+        tasks: tasks.into_iter().map(card).collect(),
+        epics: db::list_epics(db, &root).into_iter().map(epic).collect(),
+        done_count: usize::try_from(db::count_done_tasks(db, &root)).unwrap_or(0),
+        is_cut: false,
+        is_shared_checkout: !git::is_git_repo(Path::new(&root)),
+        parallel_main_checkout_tasks: db::parallel_main_checkout_tasks(db, &root),
+    })
+}
+
+/// The board as `caller` gets it. For a phone it's one message, however many
+/// tasks there are.
+fn board_for(caller: &Caller, mut board: Board) -> Board {
+    if matches!(caller, Caller::Phone { .. }) {
+        let most = caller.max_bytes().saturating_sub(size(&board.epics));
+        board.is_cut = !keep_first(&mut board.tasks, most);
+    }
+    board
+}
+
+/// Leaves as many of `tasks` as take `most` bytes: the open ones first, those
+/// that are worked on before those that wait, then the done ones, the latest
+/// first. Whether all the open ones are still there.
+fn keep_first(tasks: &mut Vec<BoardTask>, most: usize) -> bool {
+    let place = |task: &&BoardTask| {
+        let column = match task.status {
+            TaskStatus::InProgress => 0,
+            TaskStatus::Review => 1,
+            TaskStatus::Todo => 2,
+            TaskStatus::Backlog | TaskStatus::Unknown => 3,
+            TaskStatus::Done => 4,
+        };
+        // Only a done one has a time. The others stay in their column's order.
+        (column, Reverse(task.completed_at))
+    };
+    let mut all = Vec::from_iter(tasks.iter());
+    all.sort_by_key(place);
+    let mut left = most;
+    let kept = all.into_iter().take_while(|task| {
+        let length = size(task);
+        let fits = length <= left;
+        left = left.saturating_sub(length);
+        fits
+    });
+    let kept = HashSet::<String>::from_iter(kept.map(|task| task.id.clone()));
+    let is_kept = |task: &BoardTask| kept.contains(&task.id);
+    let mut open = tasks.iter().filter(|task| task.status != TaskStatus::Done);
+    let has_all = open.all(is_kept);
+    tasks.retain(is_kept);
+    has_all
+}
+
+// ---- Shapes -----------------------------------------------------------------
+
+/// The database has a status, a priority and a size by the names the protocol
+/// has for them. An unknown one is a newer client's.
+fn named(value: impl Serialize) -> Answer<String> {
+    let name = serde_json::to_value(value).ok();
+    let name = name.as_ref().and_then(Value::as_str);
+    let known = name.filter(|name| *name != "unknown");
+    known.map(str::to_string).ok_or_else(|| {
+        HostError::invalid_params("AI Leash on the computer doesn't know that. Update it there.")
+    })
+}
+
+fn by_name<T: DeserializeOwned>(name: String) -> Option<T> {
+    serde_json::from_value(Value::String(name)).ok()
+}
+
+/// A task as the board has it.
+fn card(task: Task) -> BoardTask {
+    BoardTask {
+        id: task.id,
+        number: task.number,
+        title: task.title,
+        status: by_name(task.status).unwrap_or(TaskStatus::Unknown),
+        priority: by_name(task.priority).unwrap_or(TaskPriority::Unknown),
+        size: task.size.and_then(by_name),
+        epic_id: task.epic_id,
+        thread_id: task.thread_id,
+        created_at: task.created_at,
+        updated_at: task.updated_at,
+        started_at: task.started_at,
+        completed_at: task.completed_at,
+        description: None,
+        pick: None,
     }
 }
 
-pub async fn get_board(
-    ctx: &AppContext,
-    project_root: String,
-    include_older_done: bool,
-) -> Result<Board, String> {
-    let ctx = ctx.clone();
-    blocking(move || Ok(load(&ctx, &project_root, include_older_done))).await
+/// All there is to a task.
+fn whole(mut task: Task) -> BoardTask {
+    let description = std::mem::take(&mut task.description);
+    let pick = pick(std::mem::take(&mut task.agent));
+    BoardTask {
+        description: Some(description).filter(|text| !text.is_empty()),
+        pick: Some(pick).filter(|pick| *pick != ThreadPick::default()),
+        ..card(task)
+    }
 }
 
-/// Per-column counts for every project with a board — see
-/// `db::board_summaries`.
-pub async fn list_board_summaries(ctx: &AppContext) -> Result<Vec<BoardSummary>, String> {
-    let ctx = ctx.clone();
-    blocking(move || Ok(db::board_summaries(ctx.db()))).await
+fn epic(epic: Epic) -> BoardEpic {
+    BoardEpic {
+        id: epic.id,
+        title: epic.title,
+        description: Some(epic.description).filter(|text| !text.is_empty()),
+        color: epic.color,
+        is_archived: epic.archived,
+    }
 }
+
+fn pick(agent: AgentDefaults) -> ThreadPick {
+    let level = agent.permission_mode.as_deref();
+    ThreadPick {
+        agent: agent.model_backend_id,
+        model: agent.model,
+        effort: agent.effort,
+        mode: agent.agent_mode,
+        permission: level.and_then(PermissionLevel::parse).map(list::permission),
+    }
+}
+
+fn permission_mode(pick: &ThreadPick) -> Answer<Option<String>> {
+    let level = |permission| {
+        list::level(permission)
+            .ok_or_else(|| HostError::invalid_params("There's no such permission."))
+    };
+    let level = pick.permission.map(level).transpose()?;
+    Ok(level.map(|level| level.id().to_string()))
+}
+
+fn saved_pick(pick: ThreadPick) -> Answer<AgentDefaults> {
+    Ok(AgentDefaults {
+        permission_mode: permission_mode(&pick)?,
+        backend_id: None,
+        model_backend_id: pick.agent,
+        model: pick.model,
+        effort: pick.effort,
+        agent_mode: pick.mode,
+    })
+}
+
+/// The views put it into their styles as it is.
+fn check_color(color: &str) -> Answer<()> {
+    let digits = color.strip_prefix('#').unwrap_or_default();
+    if digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(());
+    }
+    let invalid = "An epic's color is six digits, like #a855f7.";
+    Err(HostError::invalid_params(invalid))
+}
+
+pub(crate) fn find_task(state: &AppState, id: &str) -> Answer<Task> {
+    db::get_task(&state.db, id).ok_or_else(|| HostError::not_found("That task is gone."))
+}
+
+// ---- Looking ----------------------------------------------------------------
+
+impl Follow for BoardTopic {
+    fn stream(p: &BoardParams) -> String {
+        let older = if p.include_older_done { "+older" } else { "" };
+        format!("{}{older}", p.project_id)
+    }
+
+    async fn state(ctx: &AppContext, caller: &Caller, p: &BoardParams) -> Answer<Board> {
+        let (ctx, caller, p) = (ctx.clone(), caller.clone(), p.clone());
+        blocking(move || Ok(board_for(&caller, load(&ctx.state, &p)?))).await
+    }
+
+    /// Each has the whole board.
+    fn join(waiting: &mut BoardEvent, next: BoardEvent) -> Join<BoardEvent> {
+        *waiting = next;
+        Join::Joined
+    }
+
+    fn told_to(caller: &Caller, event: BoardEvent) -> Option<BoardEvent> {
+        Some(match event {
+            BoardEvent::Changed { board } => BoardEvent::Changed {
+                board: board_for(caller, board),
+            },
+            other => other,
+        })
+    }
+}
+
+impl Follow for BoardsTopic {
+    async fn state(ctx: &AppContext, _: &Caller, _: &Empty) -> Answer<BoardSummaries> {
+        let ctx = ctx.clone();
+        // What a new follower starts from has to be what later counts are
+        // compared with.
+        blocking(move || {
+            let mut told = ctx.state.boards_told.0.lock().unwrap();
+            Ok(BoardSummaries {
+                boards: count(&ctx.state, &mut told),
+            })
+        })
+        .await
+    }
+
+    /// Each has all of them.
+    fn join(waiting: &mut BoardsEvent, next: BoardsEvent) -> Join<BoardsEvent> {
+        *waiting = next;
+        Join::Joined
+    }
+}
+
+impl Handle for BoardTaskGet {
+    async fn handle(ctx: &AppContext, _: &Caller, p: TaskParams) -> Answer<TaskResult> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let task = whole(find_task(&ctx.state, &p.task_id)?);
+            Ok(TaskResult { task })
+        })
+        .await
+    }
+}
+
+// ---- Changing it ------------------------------------------------------------
 
 /// The id of `project_root`'s board thread, created on first use — opening a
 /// project's board is opening this thread.
 pub(crate) fn open_thread(ctx: &AppContext, project_root: &str) -> String {
     let id = db::ensure_project_thread(ctx.db(), project_root);
-    crate::thread::list::changed(ctx, &id);
+    list::changed(ctx, &id);
     id
 }
 
-pub async fn open_project_thread(ctx: &AppContext, project_root: String) -> Result<String, String> {
-    let ctx = ctx.clone();
-    blocking(move || Ok(open_thread(&ctx, &project_root))).await
-}
-
-pub(crate) fn add_task(
-    ctx: &AppContext,
-    project_root: &str,
-    task: NewTask,
-) -> Result<Task, String> {
-    let task = db::create_task(ctx.db(), project_root, task)?;
-    emit_board_changed(ctx, project_root, Some(&task.id), "created");
-    Ok(task)
-}
-
-pub async fn create_task(
-    ctx: &AppContext,
-    project_root: String,
-    task: NewTask,
-) -> Result<Task, String> {
-    let ctx = ctx.clone();
-    blocking(move || add_task(&ctx, &project_root, task)).await
-}
-
-pub(crate) fn edit_task(ctx: &AppContext, task_id: &str, patch: TaskPatch) -> Result<Task, String> {
-    let task = db::update_task(ctx.db(), task_id, patch)?;
-    emit_board_changed_for(ctx, &task.project_id, Some(&task.id), "updated");
-    Ok(task)
-}
-
-pub async fn update_task(
-    ctx: &AppContext,
-    task_id: String,
-    patch: TaskPatch,
-) -> Result<Task, String> {
-    let ctx = ctx.clone();
-    blocking(move || edit_task(&ctx, &task_id, patch)).await
-}
-
-/// Drag and drop: `task_id` goes into `status`, just before
-/// `before_task_id` (or at the end of the column).
-pub(crate) fn place_task(
-    ctx: &AppContext,
-    task_id: &str,
-    status: &str,
-    before_task_id: Option<&str>,
-) -> Result<Task, String> {
-    let task = db::move_task(ctx.db(), task_id, status, before_task_id)?;
-    emit_board_changed_for(ctx, &task.project_id, Some(&task.id), "moved");
-    Ok(task)
-}
-
-pub async fn move_task(
-    ctx: &AppContext,
-    task_id: String,
-    status: String,
-    before_task_id: Option<String>,
-) -> Result<Task, String> {
-    let ctx = ctx.clone();
-    blocking(move || place_task(&ctx, &task_id, &status, before_task_id.as_deref())).await
-}
-
-/// Removes a task from the board. Its thread, if it was started, stays as an
-/// ordinary thread.
-pub(crate) fn remove_task(ctx: &AppContext, task_id: &str) {
-    if let Some(task) = db::delete_task(ctx.db(), task_id) {
-        emit_board_changed_for(ctx, &task.project_id, Some(&task.id), "deleted");
+impl Handle for BoardOpenThread {
+    async fn handle(ctx: &AppContext, _: &Caller, p: ProjectParams) -> Answer<ThreadResult> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let root = project_root(&ctx.state, &p.project_id)?;
+            let id = open_thread(&ctx, &root);
+            Ok(ThreadResult {
+                thread: list::get(&ctx.state, &id)?,
+            })
+        })
+        .await
     }
 }
 
-pub async fn delete_task(ctx: &AppContext, task_id: String) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        remove_task(&ctx, &task_id);
-        Ok(())
-    })
-    .await
-}
-
-pub(crate) fn add_epic(
-    ctx: &AppContext,
-    project_root: &str,
-    epic: NewEpic,
-) -> Result<Epic, String> {
-    let epic = db::create_epic(ctx.db(), project_root, epic)?;
-    emit_board_changed(ctx, project_root, None, "epic");
-    Ok(epic)
-}
-
-pub async fn create_epic(
-    ctx: &AppContext,
-    project_root: String,
-    epic: NewEpic,
-) -> Result<Epic, String> {
-    let ctx = ctx.clone();
-    blocking(move || add_epic(&ctx, &project_root, epic)).await
-}
-
-pub(crate) fn edit_epic(ctx: &AppContext, epic_id: &str, patch: EpicPatch) -> Result<Epic, String> {
-    let epic = db::update_epic(ctx.db(), epic_id, patch)?;
-    emit_board_changed_for(ctx, &epic.project_id, None, "epic");
-    Ok(epic)
-}
-
-pub async fn update_epic(
-    ctx: &AppContext,
-    epic_id: String,
-    patch: EpicPatch,
-) -> Result<Epic, String> {
-    let ctx = ctx.clone();
-    blocking(move || edit_epic(&ctx, &epic_id, patch)).await
-}
-
-pub(crate) fn remove_epic(ctx: &AppContext, epic_id: &str) {
-    if let Some(epic) = db::delete_epic(ctx.db(), epic_id) {
-        emit_board_changed_for(ctx, &epic.project_id, None, "epic");
+impl Handle for BoardCreateTask {
+    async fn handle(ctx: &AppContext, _: &Caller, p: CreateTaskParams) -> Answer<TaskResult> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let root = project_root(&ctx.state, &p.project_id)?;
+            let new = NewTask {
+                title: p.title,
+                description: p.description.unwrap_or_default(),
+                status: p.status.map(named).transpose()?,
+                priority: p.priority.map(named).transpose()?,
+                size: p.size.map(named).transpose()?,
+                epic_id: p.epic_id,
+                agent: saved_pick(p.pick.unwrap_or_default())?,
+            };
+            let task = db::create_task(ctx.db(), &root, new)?;
+            changed(&ctx, &task.project_id);
+            Ok(TaskResult { task: whole(task) })
+        })
+        .await
     }
 }
 
-pub async fn delete_epic(ctx: &AppContext, epic_id: String) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        remove_epic(&ctx, &epic_id);
-        Ok(())
-    })
-    .await
+impl Handle for BoardUpdateTask {
+    async fn handle(ctx: &AppContext, _: &Caller, p: UpdateTaskParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let task = find_task(&ctx.state, &p.task_id)?;
+            let status = p.status.map(named).transpose()?;
+            if status.as_deref() == Some("done") && task.status != "done" {
+                let refused = "A task is finished to get it into Done.";
+                return Err(HostError::invalid_params(refused));
+            }
+            let patch = TaskPatch {
+                title: p.title,
+                description: p.description.map(Option::unwrap_or_default),
+                status,
+                priority: p.priority.map(named).transpose()?,
+                size: match p.size {
+                    Some(size) => Some(size.map(named).transpose()?),
+                    None => None,
+                },
+                epic_id: p.epic_id,
+                agent: p.pick.map(saved_pick).transpose()?,
+            };
+            let place = p.before_task_id.as_ref().map(Option::as_deref);
+            let task = db::change_task(ctx.db(), &task.id, patch, place)?;
+            changed(&ctx, &task.project_id);
+            Ok(Empty {})
+        })
+        .await
+    }
 }
 
-/// Whether several of the project's tasks may run at once in its main
-/// checkout — see `db::parallel_main_checkout_tasks`.
-pub(crate) fn allow_parallel_tasks(ctx: &AppContext, project_root: &str, allowed: bool) {
-    db::set_parallel_main_checkout_tasks(ctx.db(), project_root, allowed);
-    emit_board_changed(ctx, project_root, None, "settings");
+impl Handle for BoardDeleteTask {
+    /// One that's gone already is as it was asked for.
+    async fn handle(ctx: &AppContext, _: &Caller, p: TaskParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            if let Some(task) = db::delete_task(ctx.db(), &p.task_id) {
+                changed(&ctx, &task.project_id);
+                // Its thread's row says what it works on.
+                if let Some(thread_id) = &task.thread_id {
+                    list::changed(&ctx, thread_id);
+                }
+            }
+            Ok(Empty {})
+        })
+        .await
+    }
 }
 
-pub async fn set_parallel_main_checkout_tasks(
-    ctx: &AppContext,
-    project_root: String,
-    allowed: bool,
-) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        allow_parallel_tasks(&ctx, &project_root, allowed);
-        Ok(())
-    })
-    .await
+impl Handle for BoardCreateEpic {
+    async fn handle(ctx: &AppContext, _: &Caller, p: CreateEpicParams) -> Answer<EpicResult> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let root = project_root(&ctx.state, &p.project_id)?;
+            p.color.as_deref().map(check_color).transpose()?;
+            let new = NewEpic {
+                title: p.title,
+                description: p.description.unwrap_or_default(),
+                color: p.color,
+            };
+            let created = db::create_epic(ctx.db(), &root, new)?;
+            changed(&ctx, &created.project_id);
+            Ok(EpicResult {
+                epic: epic(created),
+            })
+        })
+        .await
+    }
+}
+
+impl Handle for BoardUpdateEpic {
+    async fn handle(ctx: &AppContext, _: &Caller, p: UpdateEpicParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            p.color.as_deref().map(check_color).transpose()?;
+            let patch = EpicPatch {
+                title: p.title,
+                description: p.description.map(Option::unwrap_or_default),
+                color: p.color,
+                archived: p.is_archived,
+            };
+            let updated = db::update_epic(ctx.db(), &p.epic_id, patch)?;
+            let updated = updated.ok_or_else(|| HostError::not_found("That epic is gone."))?;
+            changed(&ctx, &updated.project_id);
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+impl Handle for BoardDeleteEpic {
+    /// As a task.
+    async fn handle(ctx: &AppContext, _: &Caller, p: EpicParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            if let Some(epic) = db::delete_epic(ctx.db(), &p.epic_id) {
+                changed(&ctx, &epic.project_id);
+            }
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+impl Handle for BoardUpdate {
+    async fn handle(ctx: &AppContext, _: &Caller, p: UpdateBoardParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let root = project_root(&ctx.state, &p.project_id)?;
+            if let Some(allowed) = p.parallel_main_checkout_tasks {
+                db::set_parallel_main_checkout_tasks(ctx.db(), &root, allowed);
+                changed(&ctx, &p.project_id);
+            }
+            Ok(Empty {})
+        })
+        .await
+    }
 }
 
 /// Forgets a project's whole board, for when the project itself is removed
 /// from the app.
-pub(crate) fn forget_project(ctx: &AppContext, project_root: &str) {
+pub(crate) fn forget_project(ctx: &AppContext, project_id: &str, project_root: &str) {
     db::delete_project_board(ctx.db(), project_root);
-    emit_board_changed(ctx, project_root, None, "deleted");
+    changed(ctx, project_id);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_context::tests::test_context;
-    use serde_json::Value;
+    use crate::app_context::tests::{test_context, TestContext};
+    use crate::host::paging::MAX_BYTES;
+    use crate::host::Connection;
+    use crate::remote::MAX_MESSAGE_BYTES;
+    use crate::thread::composer::tests::{agents, ask};
+    use ai_leash_protocol::envelope::{ErrorCode, FromHost, Subscribe};
+    use ai_leash_protocol::host::Access;
+    use serde_json::json;
+    use std::process::Command;
+    use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
-    fn changed(task_id: Option<&str>, reason: &str) -> (String, Value) {
-        (
-            "board://changed".into(),
-            json!({ "projectRoot": "/proj", "taskId": task_id, "reason": reason }),
-        )
+    /// A project's folder and id.
+    fn project(t: &TestContext) -> (String, String) {
+        let id = uuid::Uuid::new_v4();
+        let root = crate::test_support::scratch_dir().join(format!("board-{id}/shop"));
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.to_str().unwrap().to_string();
+        let id = db::ensure_project(t.ctx.db(), &root);
+        (root, id)
     }
 
-    #[test]
-    fn every_task_change_tells_open_boards() {
-        let t = test_context();
-        let new = NewTask {
-            title: "a".into(),
-            ..Default::default()
+    fn git(root: &str, args: &[&str]) {
+        let out = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}");
+    }
+
+    async fn create(t: &TestContext, params: Value) -> BoardTask {
+        let made = ask(t, "board.create_task", params).await.unwrap();
+        serde_json::from_value(made["task"].clone()).unwrap()
+    }
+
+    async fn get(t: &TestContext, task_id: &str) -> BoardTask {
+        let found = ask(t, "board.task", json!({ "taskId": task_id })).await;
+        serde_json::from_value(found.unwrap()["task"].clone()).unwrap()
+    }
+
+    fn board(t: &TestContext, project_id: &str) -> Board {
+        let of = BoardParams {
+            project_id: project_id.into(),
+            include_older_done: false,
         };
-        let task = add_task(&t.ctx, "/proj", new).unwrap();
-        edit_task(&t.ctx, &task.id, TaskPatch::default()).unwrap();
-        place_task(&t.ctx, &task.id, "review", None).unwrap();
-        assert_eq!(load(&t.ctx, "/proj", false).tasks[0].status, "review");
-        remove_task(&t.ctx, &task.id);
-        assert!(load(&t.ctx, "/proj", true).tasks.is_empty());
+        load(&t.ctx.state, &of).unwrap()
+    }
 
-        let id = Some(task.id.as_str());
+    fn titles(board: &Board, status: TaskStatus) -> Vec<&str> {
+        let tasks = board.tasks.iter().filter(|t| t.status == status);
+        tasks.map(|t| t.title.as_str()).collect()
+    }
+
+    struct Follower<S, E> {
+        connection: Connection,
+        messages: UnboundedReceiver<String>,
+        taken: u64,
+        of: std::marker::PhantomData<(S, E)>,
+    }
+
+    impl<S: DeserializeOwned, E: DeserializeOwned> Follower<S, E> {
+        async fn new(t: &TestContext, topic: &str, params: Value) -> (Self, S) {
+            let (send, messages) = unbounded_channel();
+            let connection = Connection::new(&t.ctx, Caller::Window, move |message| {
+                let _ = send.send(message);
+            });
+            connection.subscribe(Subscribe {
+                id: "s1".into(),
+                topic: topic.into(),
+                params,
+            });
+            let of = std::marker::PhantomData;
+            let mut follower = Self {
+                connection,
+                messages,
+                taken: 0,
+                of,
+            };
+            let (state, _) = follower.next().await;
+            (follower, state.unwrap())
+        }
+
+        async fn next(&mut self) -> (Option<S>, Vec<E>) {
+            let message = self.messages.recv().await.unwrap();
+            self.taken += 1;
+            self.connection.ack(self.taken);
+            let FromHost::<S, E>::Event {
+                state,
+                events,
+                error: None,
+                ..
+            } = serde_json::from_str(&message).unwrap()
+            else {
+                panic!("{message}");
+            };
+            (state, events.unwrap_or_default())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_task_is_made_changed_and_moved() {
+        let t = test_context();
+        let (_, project) = project(&t);
+        let new = |title: &str| json!({ "projectId": project, "title": title });
+        let a = create(&t, new("a")).await;
         assert_eq!(
-            t.events.take(),
-            [
-                changed(id, "created"),
-                changed(id, "updated"),
-                changed(id, "moved"),
-                changed(id, "deleted"),
-            ]
+            (a.status, a.priority),
+            (TaskStatus::Todo, TaskPriority::Medium)
         );
+        let b = create(
+            &t,
+            json!({
+                "projectId": project, "title": "b", "description": "How it goes.",
+                "status": "review", "priority": "urgent", "size": "xl",
+                "pick": { "agent": "claude", "permission": "full_access" },
+            }),
+        )
+        .await;
+        assert_eq!(get(&t, &b.id).await, b);
+        assert_eq!(b.size, Some(TaskSize::Xl));
+        let pick = b.pick.unwrap();
+        assert_eq!(pick.agent.as_deref(), Some("claude"));
+
+        // All at once, and the rest stays.
+        let patch = json!({
+            "taskId": b.id, "status": "todo", "beforeTaskId": a.id, "size": null, "title": "c",
+        });
+        ask(&t, "board.update_task", patch).await.unwrap();
+        let now = get(&t, &b.id).await;
+        assert_eq!((now.size, now.priority), (None, TaskPriority::Urgent));
+        assert_eq!(now.description.as_deref(), Some("How it goes."));
+        let clear = json!({ "taskId": b.id, "description": null });
+        ask(&t, "board.update_task", clear).await.unwrap();
+        assert_eq!(get(&t, &b.id).await.description, None);
+        let board = board(&t, &project);
+        assert_eq!(titles(&board, TaskStatus::Todo), ["c", "a"]);
+        // The board has the cards alone.
+        assert!(board
+            .tasks
+            .iter()
+            .all(|t| t.description.is_none() && t.pick.is_none()));
+
+        let gone = json!({ "taskId": b.id });
+        ask(&t, "board.delete_task", gone.clone()).await.unwrap();
+        ask(&t, "board.delete_task", gone.clone()).await.unwrap();
+        let looked = ask(&t, "board.task", gone).await.unwrap_err();
+        assert_eq!(looked.code, ErrorCode::NotFound);
+    }
+
+    #[tokio::test]
+    async fn what_a_task_cant_be_is_refused() {
+        let t = test_context();
+        let (_, project) = project(&t);
+        let a = create(&t, json!({ "projectId": project, "title": "a" })).await;
+        for (method, params, code) in [
+            (
+                "board.create_task",
+                json!({ "projectId": "gone", "title": "b" }),
+                ErrorCode::NotFound,
+            ),
+            // Finishing asks what it may lose.
+            (
+                "board.update_task",
+                json!({ "taskId": a.id, "status": "done" }),
+                ErrorCode::InvalidParams,
+            ),
+            // A newer client's word.
+            (
+                "board.update_task",
+                json!({ "taskId": a.id, "status": "blocked" }),
+                ErrorCode::InvalidParams,
+            ),
+            (
+                "board.create_epic",
+                json!({ "projectId": project, "title": "E", "color": "red" }),
+                ErrorCode::InvalidParams,
+            ),
+            (
+                "board.update_epic",
+                json!({ "epicId": "gone", "title": "E" }),
+                ErrorCode::NotFound,
+            ),
+            (
+                "board.finish_task",
+                json!({ "taskId": a.id, "confirmedTaskId": "another" }),
+                ErrorCode::InvalidParams,
+            ),
+        ] {
+            let refused = ask(&t, method, params).await.unwrap_err();
+            assert_eq!(refused.code, code, "{method}");
+        }
+        assert_eq!(titles(&board(&t, &project), TaskStatus::Todo), ["a"]);
+    }
+
+    #[tokio::test]
+    async fn epics_and_the_boards_own_settings_change() {
+        let t = test_context();
+        let (_, project) = project(&t);
+        let new = json!({ "projectId": project, "title": "Theming", "color": "#A855f7" });
+        let made = ask(&t, "board.create_epic", new).await.unwrap();
+        let id = made["epic"]["id"].as_str().unwrap();
+        for change in [
+            json!({ "description": "How it looks." }),
+            json!({ "isArchived": true }),
+        ] {
+            let mut patch = change;
+            patch["epicId"] = id.into();
+            ask(&t, "board.update_epic", patch).await.unwrap();
+        }
+        let description = || board(&t, &project).epics[0].description.clone();
+        assert_eq!(description().as_deref(), Some("How it looks."));
+        let clear = json!({ "epicId": id, "description": null });
+        ask(&t, "board.update_epic", clear).await.unwrap();
+        assert_eq!(description(), None);
+        let on = json!({ "projectId": project, "parallelMainCheckoutTasks": true });
+        ask(&t, "board.update", on).await.unwrap();
+        let now = board(&t, &project);
+        assert!(now.epics[0].is_archived && now.parallel_main_checkout_tasks);
+        assert_eq!(now.epics[0].color, "#A855f7");
+        // Its folder isn't a git repository.
+        assert!(now.is_shared_checkout);
+
+        ask(&t, "board.delete_epic", json!({ "epicId": id }))
+            .await
+            .unwrap();
+        assert!(board(&t, &project).epics.is_empty());
+    }
+
+    #[tokio::test]
+    async fn who_follows_a_board_hears_of_each_change() {
+        let t = test_context();
+        let (_, project) = project(&t);
+        let of = json!({ "projectId": project });
+        let (mut follower, state) = Follower::<Board, BoardEvent>::new(&t, "board", of).await;
+        assert!(state.tasks.is_empty());
+        let (mut counts, state) =
+            Follower::<BoardSummaries, BoardsEvent>::new(&t, "boards", json!({})).await;
+        assert!(state.boards.is_empty());
+
+        let a = create(&t, json!({ "projectId": project, "title": "a" })).await;
+        let (_, events) = follower.next().await;
+        let [BoardEvent::Changed { board }] = &events[..] else {
+            panic!("{events:?}");
+        };
+        assert_eq!(board.tasks[0].id, a.id);
+        let (_, events) = counts.next().await;
+        let [BoardsEvent::Changed { boards }] = &events[..] else {
+            panic!("{events:?}");
+        };
+        assert_eq!(
+            (boards[0].project_id.as_str(), boards[0].todo),
+            (&*project, 1)
+        );
+
+        // Renaming one counts none anew, so the next they hear is of the last.
+        let rename = json!({ "taskId": a.id, "title": "b" });
+        ask(&t, "board.update_task", rename).await.unwrap();
+        ask(&t, "board.finish_task", json!({ "taskId": a.id }))
+            .await
+            .unwrap();
+        let (_, events) = counts.next().await;
+        let [BoardsEvent::Changed { boards }] = &events[..] else {
+            panic!("{events:?}");
+        };
+        assert_eq!((boards[0].todo, boards[0].done), (0, 1));
+        loop {
+            let (_, events) = follower.next().await;
+            let Some(BoardEvent::Changed { board }) = events.last() else {
+                panic!("{events:?}");
+            };
+            if board.done_count == 1 {
+                assert_eq!(titles(board, TaskStatus::Done), ["b"]);
+                break;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_started_task_is_finished_once_its_loss_is_agreed_to() {
+        let t = test_context();
+        agents(&t.ctx.state);
+        let (root, project) = project(&t);
+        git(&root, &["init", "-q", "-b", "main"]);
+        git(&root, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let a = create(&t, json!({ "projectId": project, "title": "a" })).await;
+        let pick = json!({ "agent": "local", "permission": "auto_review" });
+        let start = json!({ "taskId": a.id, "pick": pick });
+        let started = ask(&t, "board.start_task", start).await.unwrap();
+        let thread = &started["thread"];
+        assert_eq!(thread["taskNumber"], 1);
+        assert_eq!(thread["pick"]["permission"], "auto_review");
+        let worktree = thread["worktreePath"].as_str().unwrap().to_string();
+        std::fs::write(format!("{worktree}/new.txt"), "work").unwrap();
+
+        let new = json!({ "projectId": project, "title": "Theming" });
+        let epic = ask(&t, "board.create_epic", new).await.unwrap();
+        let epic = epic["epic"]["id"].as_str().unwrap();
+
+        let finish = json!({ "taskId": a.id, "epicId": epic });
+        let asked = ask(&t, "board.finish_task", finish.clone()).await.unwrap();
+        assert_eq!(asked["outcome"], "needs_confirmation");
+        assert_eq!(asked["confirmation"]["taskId"], json!(a.id));
+        // Nothing happened yet, also where it can't go.
+        for (key, gone) in [("epicId", "gone"), ("beforeTaskId", "gone")] {
+            let mut nowhere = json!({ "taskId": a.id, "confirmedTaskId": a.id });
+            nowhere[key] = gone.into();
+            assert!(ask(&t, "board.finish_task", nowhere).await.is_err());
+        }
+        assert!(Path::new(&worktree).is_dir());
+        assert_eq!(get(&t, &a.id).await.epic_id, None);
+
+        let agreed = json!({ "taskId": a.id, "epicId": epic, "confirmedTaskId": a.id });
+        let done = ask(&t, "board.finish_task", agreed).await.unwrap();
+        assert_eq!(done, json!({ "outcome": "changed" }));
+        assert_eq!(get(&t, &a.id).await.epic_id.as_deref(), Some(epic));
+        assert!(!Path::new(&worktree).exists());
+        // Whoever didn't get the answer asks again.
+        let again = ask(&t, "board.finish_task", finish).await.unwrap();
+        assert_eq!(again, json!({ "outcome": "changed" }));
     }
 
     #[test]
-    fn a_change_that_does_nothing_is_silent() {
-        let t = test_context();
-        remove_task(&t.ctx, "gone");
-        remove_epic(&t.ctx, "gone");
-        assert!(place_task(&t.ctx, "gone", "todo", None).is_err());
-        assert!(t.events.take().is_empty());
+    fn a_phone_gets_as_many_tasks_as_go_in_a_message() {
+        let task = |id: &str, status, completed_at| BoardTask {
+            id: id.into(),
+            number: 1,
+            title: "Fix the build".into(),
+            status,
+            priority: TaskPriority::Medium,
+            size: None,
+            epic_id: None,
+            thread_id: None,
+            created_at: 1,
+            updated_at: 1,
+            started_at: None,
+            completed_at,
+            description: None,
+            pick: None,
+        };
+        let tasks = vec![
+            task("a", TaskStatus::Done, Some(20)),
+            task("b", TaskStatus::Done, Some(10)),
+            task("c", TaskStatus::Done, Some(30)),
+            task("d", TaskStatus::Backlog, None),
+            task("e", TaskStatus::InProgress, None),
+            task("f", TaskStatus::Backlog, None),
+        ];
+        let one = serde_json::to_string(&tasks[0]).unwrap().len();
+        let kept = |most| {
+            let mut tasks = tasks.clone();
+            let has_all = keep_first(&mut tasks, most);
+            let ids = tasks.into_iter().map(|t| t.id).collect::<String>();
+            (ids, has_all)
+        };
+        assert_eq!(kept(MAX_BYTES), ("abcdef".into(), true));
+        // The latest done ones, then the first that wait.
+        assert_eq!(kept(one * 5), ("acdef".into(), true));
+        assert_eq!(kept(one * 2), ("de".into(), false));
+        assert_eq!(kept(0), (String::new(), false));
+
+        let board = |status, completed_at| Board {
+            tasks: Vec::from_iter(
+                (0..MAX_BYTES / one * 2).map(|i| task(&i.to_string(), status, completed_at)),
+            ),
+            epics: vec![],
+            done_count: 0,
+            is_cut: false,
+            is_shared_checkout: false,
+            parallel_main_checkout_tasks: false,
+        };
+        let phone = Caller::Phone {
+            id: "p1".into(),
+            access: Access::Read,
+        };
+        for board in [
+            board(TaskStatus::Done, Some(1)),
+            board(TaskStatus::Todo, None),
+        ] {
+            assert_eq!(board_for(&Caller::Window, board.clone()), board);
+            let part = board_for(&phone, board.clone());
+            assert!(part.tasks.len() < board.tasks.len());
+            assert!(size(&part) < MAX_MESSAGE_BYTES);
+            assert_eq!(part.is_cut, board.tasks[0].status != TaskStatus::Done);
+        }
     }
 }

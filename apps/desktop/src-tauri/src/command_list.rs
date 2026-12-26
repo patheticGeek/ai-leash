@@ -24,9 +24,6 @@ const WINDOW_ONLY: &str = "
 /// (`docs/plans/unified-host-api.md`, "Branches"). Never add to these.
 const TO_MOVE: &str = "
     host-3:
-    create_epic create_task delete_epic delete_task finish_task get_board list_board_summaries
-    move_task open_project_thread set_parallel_main_checkout_tasks start_task update_epic
-    update_task
     create_dir create_file delete_paths list_dir move_path read_file_bytes read_file_text
     rename_path search_files write_file_text
     checkout_git_branch create_git_worktree delete_git_branch delete_git_worktree

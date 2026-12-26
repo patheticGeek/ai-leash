@@ -908,5 +908,172 @@
         }
       }
     ]
+  },
+  "board": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "includeOlderDone": true
+      },
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "states": [
+      {
+        "tasks": [
+          {
+            "id": "task-1",
+            "number": 12,
+            "title": "Split the cart from the checkout",
+            "status": "in_progress",
+            "priority": "high",
+            "size": "m",
+            "epicId": "e-1",
+            "threadId": "t-1",
+            "createdAt": 1766600000,
+            "updatedAt": 1766700000,
+            "startedAt": 1766650000
+          },
+          {
+            "id": "task-2",
+            "number": 13,
+            "title": "Fix the build",
+            "status": "todo",
+            "priority": "medium",
+            "createdAt": 1766600000,
+            "updatedAt": 1766600000
+          },
+          {
+            "id": "task-3",
+            "number": 3,
+            "title": "Write the readme",
+            "status": "done",
+            "priority": "medium",
+            "createdAt": 1766600000,
+            "updatedAt": 1766600000,
+            "completedAt": 1766700000
+          }
+        ],
+        "epics": [
+          {
+            "id": "e-1",
+            "title": "Checkout",
+            "description": "Everything on the way to paying.",
+            "color": "#a855f7",
+            "isArchived": true
+          },
+          {
+            "id": "e-2",
+            "title": "Search",
+            "color": "#22c55e"
+          }
+        ],
+        "doneCount": 31,
+        "isCut": true,
+        "isSharedCheckout": true,
+        "parallelMainCheckoutTasks": true
+      },
+      {
+        "tasks": [],
+        "epics": [],
+        "doneCount": 0
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "board": {
+          "tasks": [
+            {
+              "id": "task-1",
+              "number": 12,
+              "title": "Split the cart from the checkout",
+              "status": "in_progress",
+              "priority": "high",
+              "size": "m",
+              "epicId": "e-1",
+              "threadId": "t-1",
+              "createdAt": 1766600000,
+              "updatedAt": 1766700000,
+              "startedAt": 1766650000
+            },
+            {
+              "id": "task-2",
+              "number": 13,
+              "title": "Fix the build",
+              "status": "todo",
+              "priority": "medium",
+              "createdAt": 1766600000,
+              "updatedAt": 1766600000
+            },
+            {
+              "id": "task-3",
+              "number": 3,
+              "title": "Write the readme",
+              "status": "done",
+              "priority": "medium",
+              "createdAt": 1766600000,
+              "updatedAt": 1766600000,
+              "completedAt": 1766700000
+            }
+          ],
+          "epics": [
+            {
+              "id": "e-1",
+              "title": "Checkout",
+              "description": "Everything on the way to paying.",
+              "color": "#a855f7",
+              "isArchived": true
+            },
+            {
+              "id": "e-2",
+              "title": "Search",
+              "color": "#22c55e"
+            }
+          ],
+          "doneCount": 31,
+          "isSharedCheckout": true,
+          "parallelMainCheckoutTasks": true
+        }
+      }
+    ]
+  },
+  "boards": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "boards": [
+          {
+            "projectId": "p-shop",
+            "backlog": 4,
+            "todo": 2,
+            "inProgress": 1,
+            "review": 0,
+            "done": 31
+          }
+        ]
+      },
+      {
+        "boards": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "boards": [
+          {
+            "projectId": "p-shop",
+            "backlog": 4,
+            "todo": 2,
+            "inProgress": 1,
+            "review": 0,
+            "done": 31
+          }
+        ]
+      }
+    ]
   }
 }

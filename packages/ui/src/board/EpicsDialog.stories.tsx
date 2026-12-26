@@ -1,4 +1,4 @@
-import type { Epic } from "@ai-leash/core/types";
+import type { BoardEpic } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,7 +9,7 @@ import { EPICS } from "./boardFixture";
 import EpicsDialog from "./EpicsDialog";
 
 // The dialog over a list it keeps itself, as an app without a backend would.
-function Demo({ initial = EPICS }: { initial?: Epic[] }) {
+function Demo({ initial = EPICS }: { initial?: BoardEpic[] }) {
   const [isOpen, setIsOpen] = useState(false);
   const [epics, setEpics] = useState(initial);
   const [last, setLast] = useState("none");
@@ -25,13 +25,17 @@ function Demo({ initial = EPICS }: { initial?: Epic[] }) {
           setLast(`add ${title}`);
           setEpics((all) => [
             ...all,
-            { ...EPICS[0], id: `new-${all.length}`, title } as Epic,
+            { id: `new-${all.length}`, title, color: "#f97316" },
           ]);
         }}
         onUpdate={(id, patch) => {
           setLast(`update ${id} ${JSON.stringify(patch)}`);
           setEpics((all) =>
-            all.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+            all.map((e) => {
+              if (e.id !== id) return e;
+              const { description = e.description, ...rest } = patch;
+              return { ...e, ...rest, description: description ?? undefined };
+            }),
           );
         }}
         onDelete={(id) => {
@@ -129,7 +133,7 @@ export const Menu: Story = {
     await open(userEvent);
     await pick(userEvent, "Archive");
     await expect(
-      canvas.getByText('Last: update e1 {"archived":true}'),
+      canvas.getByText('Last: update e1 {"isArchived":true}'),
     ).toBeInTheDocument();
     await waitFor(() => expect(row("Shared UI package")).toHaveFocus());
     await expect(screen.getByText("Archived")).toBeInTheDocument();
@@ -168,7 +172,7 @@ export const Mouse: Story = {
       within(epic).getByRole("button", { name: "Archive", hidden: true }),
     );
     await expect(
-      canvas.getByText('Last: update e2 {"archived":true}'),
+      canvas.getByText('Last: update e2 {"isArchived":true}'),
     ).toBeInTheDocument();
     await userEvent.click(
       within(epic).getByRole("button", { name: "Delete epic", hidden: true }),

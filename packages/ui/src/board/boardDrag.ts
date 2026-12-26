@@ -2,8 +2,8 @@
 // where a drop lands, and the keyboard's own drag (Space lifts a card, the
 // arrows move it, Space or Enter drops it, Esc puts it back).
 
-import { STATUS_LABELS } from "@ai-leash/core/board";
-import type { Task, TaskStatus } from "@ai-leash/core/types";
+import { type BoardColumn, STATUS_LABELS } from "@ai-leash/core/board";
+import type { BoardTask, TaskStatus } from "@ai-leash/core/types";
 import {
   type Announcements,
   type CollisionDetection,
@@ -29,7 +29,7 @@ export interface DropData {
   label?: string;
 }
 
-export const columnDropId = (lane: string, status: TaskStatus) =>
+export const columnDropId = (lane: string, status: BoardColumn) =>
   `column:${lane}:${status}`;
 
 export function dropData(entry: { data: DataRef } | null | undefined) {
@@ -40,7 +40,7 @@ export function dropData(entry: { data: DataRef } | null | undefined) {
 // target cell's cards; undefined when it's already right there. `overId` is
 // the card under it, null for the cell itself.
 export function dropBefore(
-  column: readonly Task[],
+  column: readonly BoardTask[],
   taskId: string,
   overId: string | null,
 ): string | null | undefined {

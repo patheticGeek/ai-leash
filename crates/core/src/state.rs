@@ -273,6 +273,8 @@ pub struct AppStateInner {
     pub projects: crate::projects::Told,
     /// What the thread list's followers know — see `thread/list.rs`.
     pub threads_told: crate::thread::list::Told,
+    /// What the boards' followers know — see `board/mod.rs`.
+    pub boards_told: crate::board::Told,
     /// What the app's own agents offer — see `backend/offers.rs`.
     pub offers: crate::backend::offers::Offers,
     /// Held while the agents are read and told, so that older ones can't follow
@@ -330,6 +332,7 @@ impl AppState {
             topics: Default::default(),
             projects: Default::default(),
             threads_told: Default::default(),
+            boards_told: Default::default(),
             offers: Default::default(),
             agents_told: Default::default(),
             composers_told: Default::default(),

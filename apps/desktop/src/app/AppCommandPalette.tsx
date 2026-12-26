@@ -67,7 +67,7 @@ export default function AppCommandPalette({
     // it) or its board thread. Most recent activity (any thread in it)
     // first.
     const lastActivity = new Map<string, number>();
-    const boardRoots = new Set(boardSummaries.map((b) => b.projectRoot));
+    const withBoard = new Set(boardSummaries.map((b) => b.projectId));
     const inUse = new Set<string>();
     for (const c of allThreads) {
       if (c.projectId === undefined) continue;
@@ -78,7 +78,7 @@ export default function AppCommandPalette({
       if (c.isBoard || !c.isDone) inUse.add(c.projectId);
     }
     const boards: CommandPaletteItem[] = projects
-      .filter((p) => inUse.has(p.id) || boardRoots.has(p.rootPath))
+      .filter((p) => inUse.has(p.id) || withBoard.has(p.id))
       .sort(
         (a, b) => (lastActivity.get(b.id) ?? 0) - (lastActivity.get(a.id) ?? 0),
       )

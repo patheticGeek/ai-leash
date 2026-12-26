@@ -1,4 +1,8 @@
-import type { Task, WorktreeChanges } from "@ai-leash/core/types";
+import type {
+  BoardTask,
+  FinishConfirmation,
+  TaskPatch,
+} from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,10 +17,23 @@ import StartTaskDialog from "./StartTaskDialog";
 import TaskDetailsDialog from "./TaskDetailsDialog";
 import { StoryStartFields, StoryTaskFields } from "./taskStoryFields";
 
-const CHANGES: WorktreeChanges = {
+const CHANGES: Pick<FinishConfirmation, "uncommitted" | "unmergedCommits"> = {
   uncommitted: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"],
   unmergedCommits: ["3f2a1c0 Move the views"],
 };
+
+// The task once `patch` is saved: null cleared what it's for.
+const patched = (
+  task: BoardTask,
+  { size, epicId, description, beforeTaskId: _, ...rest }: TaskPatch,
+): BoardTask => ({
+  ...task,
+  ...rest,
+  description:
+    description === undefined ? task.description : (description ?? undefined),
+  size: size === undefined ? task.size : (size ?? undefined),
+  epicId: epicId === undefined ? task.epicId : (epicId ?? undefined),
+});
 
 type Kind = "new" | "details" | "start" | "finish" | "failed" | "settings";
 
@@ -37,7 +54,7 @@ function Demo({
   const [isOpen, setIsOpen] = useState(false);
   const [last, setLast] = useState("none");
   const [task, setTask] = useState(
-    () => BOARD.tasks.find((t) => t.number === number) as Task,
+    () => BOARD.tasks.find((t) => t.number === number) as BoardTask,
   );
   const close = () => setIsOpen(false);
   const act = async (what: string) => {
@@ -63,8 +80,8 @@ function Demo({
             );
             close();
           }}
-          renderAgentFields={(agent, onChange) => (
-            <StoryTaskFields value={agent} onChange={onChange} />
+          renderAgentFields={(pick, onChange) => (
+            <StoryTaskFields value={pick} onChange={onChange} />
           )}
         />
       )}
@@ -78,7 +95,7 @@ function Demo({
           thread={task.threadId ? threadOf(task) : null}
           onSave={async (patch) => {
             await act(`save ${JSON.stringify(patch)}`);
-            setTask((t) => ({ ...t, ...patch }));
+            setTask((t) => patched(t, patch));
           }}
           onFinish={() => act("finish")}
           onStart={() => act("start")}
@@ -91,8 +108,8 @@ function Demo({
             setLast("open its thread");
             close();
           }}
-          renderAgentFields={(agent, onChange) => (
-            <StoryTaskFields value={agent} onChange={onChange} />
+          renderAgentFields={(pick, onChange) => (
+            <StoryTaskFields value={pick} onChange={onChange} />
           )}
         />
       )}
@@ -100,14 +117,14 @@ function Demo({
         <StartTaskDialog
           task={isOpen ? task : null}
           onClose={close}
-          onStart={async (agent, openAfter) => {
+          onStart={async (pick, openAfter) => {
             await act(
-              `start on ${agent.backendId ?? "the default"}${openAfter ? ", then open" : ""}`,
+              `start on ${pick.agent ?? "the default"}${openAfter ? ", then open" : ""}`,
             );
             close();
           }}
-          renderAgentFields={(agent, onChange) => (
-            <StoryStartFields value={agent} onChange={onChange} />
+          renderAgentFields={(pick, onChange) => (
+            <StoryStartFields value={pick} onChange={onChange} />
           )}
         />
       )}

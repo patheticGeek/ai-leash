@@ -892,5 +892,274 @@
     "results": [
       {}
     ]
+  },
+  "board.task": {
+    "params": [
+      {
+        "taskId": "task-1"
+      }
+    ],
+    "results": [
+      {
+        "task": {
+          "id": "task-1",
+          "number": 12,
+          "title": "Split the cart from the checkout",
+          "status": "in_progress",
+          "priority": "high",
+          "size": "m",
+          "epicId": "e-1",
+          "threadId": "t-1",
+          "createdAt": 1766600000,
+          "updatedAt": 1766700000,
+          "startedAt": 1766650000,
+          "description": "The cart does **both**.",
+          "pick": {
+            "agent": "claude",
+            "model": "opus",
+            "effort": "high",
+            "mode": "plan",
+            "permission": "ask_first"
+          }
+        }
+      },
+      {
+        "task": {
+          "id": "task-3",
+          "number": 3,
+          "title": "Write the readme",
+          "status": "done",
+          "priority": "medium",
+          "createdAt": 1766600000,
+          "updatedAt": 1766600000,
+          "completedAt": 1766700000
+        }
+      }
+    ]
+  },
+  "board.create_task": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "title": "Split the cart from the checkout",
+        "description": "The cart does **both**.",
+        "status": "backlog",
+        "priority": "high",
+        "size": "m",
+        "epicId": "e-1",
+        "pick": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "ask_first"
+        }
+      },
+      {
+        "projectId": "p-shop",
+        "title": "Fix the build"
+      }
+    ],
+    "results": [
+      {
+        "task": {
+          "id": "task-2",
+          "number": 13,
+          "title": "Fix the build",
+          "status": "todo",
+          "priority": "medium",
+          "createdAt": 1766600000,
+          "updatedAt": 1766600000
+        }
+      }
+    ]
+  },
+  "board.update_task": {
+    "params": [
+      {
+        "taskId": "task-1",
+        "title": "Split the cart",
+        "description": "",
+        "status": "review",
+        "beforeTaskId": "task-2",
+        "priority": "low",
+        "size": "xl",
+        "epicId": "e-1",
+        "pick": {}
+      },
+      {
+        "taskId": "task-1",
+        "description": null,
+        "beforeTaskId": null,
+        "size": null,
+        "epicId": null
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.delete_task": {
+    "params": [
+      {
+        "taskId": "task-1"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.start_task": {
+    "params": [
+      {
+        "taskId": "task-1",
+        "pick": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "ask_first"
+        }
+      },
+      {
+        "taskId": "task-2"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+          "projectId": "p-shop",
+          "state": "idle",
+          "updatedAt": 1766700200
+        }
+      }
+    ]
+  },
+  "board.finish_task": {
+    "params": [
+      {
+        "taskId": "task-1",
+        "beforeTaskId": "task-3",
+        "epicId": "e-1",
+        "confirmedTaskId": "task-1"
+      },
+      {
+        "taskId": "task-1",
+        "epicId": null
+      },
+      {
+        "taskId": "task-1"
+      }
+    ],
+    "results": [
+      {
+        "outcome": "changed"
+      },
+      {
+        "outcome": "needs_confirmation",
+        "confirmation": {
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "taskTitle": "Fix the cart total",
+          "uncommitted": [
+            " M src/cart.ts",
+            "?? notes.md"
+          ],
+          "unmergedCommits": [
+            "a1b2c3d Round the total"
+          ]
+        }
+      }
+    ]
+  },
+  "board.create_epic": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "title": "Checkout",
+        "description": "Everything on the way to paying.",
+        "color": "#a855f7"
+      },
+      {
+        "projectId": "p-shop",
+        "title": "Checkout"
+      }
+    ],
+    "results": [
+      {
+        "epic": {
+          "id": "e-1",
+          "title": "Checkout",
+          "description": "Everything on the way to paying.",
+          "color": "#a855f7",
+          "isArchived": true
+        }
+      },
+      {
+        "epic": {
+          "id": "e-2",
+          "title": "Search",
+          "color": "#22c55e"
+        }
+      }
+    ]
+  },
+  "board.update_epic": {
+    "params": [
+      {
+        "epicId": "e-1",
+        "title": "Paying",
+        "description": "",
+        "color": "#22c55e",
+        "isArchived": false
+      },
+      {
+        "epicId": "e-1",
+        "description": null
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.delete_epic": {
+    "params": [
+      {
+        "epicId": "e-1"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.update": {
+    "params": [
+      {
+        "projectId": "p-notes",
+        "parallelMainCheckoutTasks": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.open_thread": {
+    "params": [
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "t-board",
+          "projectId": "p-shop",
+          "isBoard": true,
+          "state": "idle",
+          "updatedAt": 1766700000
+        }
+      }
+    ]
   }
 }

@@ -8,12 +8,12 @@ import type {
   DemoThreadState,
   SceneState,
 } from "@ai-leash/core/demo";
-import type { Board, Task } from "@ai-leash/core/types";
+import type { Board, BoardTask } from "@ai-leash/core/types";
 import { runningSummary, type SubAgentJob } from "@ai-leash/core/workspace";
 import type { ThreadActivity } from "@ai-leash/ui/nav";
 import type { DirectorState } from "../playback/director";
 import { EPOCH } from "../playback/scenes";
-import { EPICS, PROJECT, threadById } from "./project";
+import { EPICS, threadById } from "./project";
 
 // The sub-agents a thread has as a scene goes on: a new list at each step
 // that changes them, so what's drawn from one only changes with it.
@@ -160,31 +160,23 @@ export function activityOf(
 // The scene's cards as the board's tasks.
 export function boardOf(shown: SceneState): Board {
   const tasks = shown.board.map(
-    (card, index): Task => ({
+    (card): BoardTask => ({
       id: card.id,
-      projectId: PROJECT,
-      epicId: card.epic ?? null,
       number: card.number,
       title: card.title,
-      description: "",
       status: card.status,
       priority: card.priority ?? "medium",
-      size: card.size ?? null,
-      position: (index + 1) * 1024,
-      threadId: card.thread ?? null,
-      startedByProject: true,
+      size: card.size,
+      epicId: card.epic,
+      threadId: card.thread,
       createdAt: EPOCH / 1000,
       updatedAt: EPOCH / 1000,
-      startedAt: null,
-      completedAt: null,
-      agent: {},
     }),
   );
   return {
     tasks,
     epics: EPICS,
     doneCount: tasks.filter((t) => t.status === "done").length,
-    parallelMainCheckoutTasks: false,
   };
 }
 

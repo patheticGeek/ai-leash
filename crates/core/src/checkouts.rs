@@ -28,9 +28,14 @@ pub(crate) fn resolve(state: &AppState, at: &CheckoutRef) -> Answer<ThreadRoot> 
     Ok(root)
 }
 
+/// A project's folder.
+pub(crate) fn project_root(state: &AppState, id: &str) -> Answer<String> {
+    db::project_root_for_id(&state.db, id)
+        .ok_or_else(|| HostError::not_found("That project isn't in AI Leash."))
+}
+
 fn of_project(state: &AppState, id: &str, worktree: Option<&str>) -> Answer<ThreadRoot> {
-    let root = db::project_root_for_id(&state.db, id)
-        .ok_or_else(|| HostError::not_found("That project isn't in AI Leash."))?;
+    let root = project_root(state, id)?;
     let Some(worktree) = worktree.filter(|path| *path != root) else {
         return Ok(ThreadRoot::for_row(&root, None));
     };

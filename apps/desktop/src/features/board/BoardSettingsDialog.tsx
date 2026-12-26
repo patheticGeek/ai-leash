@@ -1,19 +1,20 @@
 import type { Board } from "@ai-leash/core/types";
 import { BoardSettingsDialog as BoardSettingsDialogView } from "@ai-leash/ui/board";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/host";
 
 // For non-git projects, where tasks share one checkout, whether several may
 // be in progress at once.
 export default function BoardSettingsDialog({
   open,
   onOpenChange,
-  projectRoot,
+  projectId,
   board,
   sharedCheckout,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  projectRoot: string;
+  // Undefined until the window has the project.
+  projectId: string | undefined;
   board: Board | undefined;
   sharedCheckout: boolean;
 }) {
@@ -24,8 +25,11 @@ export default function BoardSettingsDialog({
       isParallel={board?.parallelMainCheckoutTasks ?? false}
       sharedCheckout={sharedCheckout}
       onSave={async (isParallel) => {
-        if (sharedCheckout) {
-          await api.setParallelMainCheckoutTasks(projectRoot, isParallel);
+        if (sharedCheckout && projectId !== undefined) {
+          await host.request("board.update", {
+            projectId,
+            parallelMainCheckoutTasks: isParallel,
+          });
         }
         onOpenChange(false);
       }}

@@ -46,14 +46,15 @@ export const qk = {
   // fetches.
   composer: (params: ComposerParams) =>
     ["thread", params.threadId ?? null, "composer", params] as const,
-  // One project's board — tasks, epics and settings (`data/board.ts`). Under
-  // `boardOf(projectRoot)` so a `board://changed` for that project
-  // invalidates both the recent-Done and the full-Done variants.
-  boardOf: (projectRoot: string) => ["board", projectRoot] as const,
-  board: (projectRoot: string, includeOlderDone: boolean) =>
-    ["board", projectRoot, includeOlderDone] as const,
-  // Per-column counts for every project's board — the nav panel's Project
-  // boards rows.
+  // One project's board, with and without its older done tasks, as the host
+  // tells of it (`data/board.ts`), which nothing fetches.
+  boardOf: (projectId: string) => ["board", projectId] as const,
+  board: (projectId: string, includeOlderDone: boolean) =>
+    ["board", projectId, includeOlderDone] as const,
+  // One task, with what its board leaves out of it.
+  tasks: ["board-task"] as const,
+  task: (taskId: string) => ["board-task", taskId] as const,
+  // Per-column counts of every project's board, which nothing fetches either.
   boardSummaries: ["board-summaries"] as const,
   // Prefix of every `fsDir` key — for predicate-based invalidation.
   fsDirs: ["fs-dir"] as const,

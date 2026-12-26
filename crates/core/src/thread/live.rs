@@ -1008,6 +1008,88 @@ pub(crate) mod tests {
             .all(|item| !item.is_cut));
     }
 
+    /// However much happens before a phone can take it, and however much a
+    /// running call says, no message to it is too long.
+    #[tokio::test]
+    async fn what_a_phone_hears_as_it_happens_fits_in_its_messages() {
+        let t = test_context();
+        open_thread(&t);
+        let state = &t.ctx.state;
+        let calls = vec![ToolCall {
+            id: Some("c".into()),
+            function: ToolCallFunction {
+                name: "run_shell_command".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }];
+        let message = ChatMessage {
+            role: "assistant".into(),
+            content: String::new(),
+            tool_calls: Some(calls),
+            attachments: Vec::new(),
+        };
+        super::super::push_message(state, THREAD, message);
+
+        let follow = |caller: Caller| {
+            let (send, messages) = unbounded_channel();
+            let connection = Connection::new(&t.ctx, caller, move |message| {
+                let _ = send.send(message);
+            });
+            connection.subscribe(Subscribe {
+                id: "thread".into(),
+                topic: "thread".into(),
+                params: json!({ "threadId": THREAD }),
+            });
+            (connection, messages)
+        };
+        let (phone_line, mut phone_heard) = follow(phone());
+        let (_window_line, mut window_heard) = follow(window());
+        let read = |message: &str| serde_json::from_str::<Value>(message).unwrap();
+        let state_of = read(&phone_heard.recv().await.unwrap());
+        let call = state_of["state"]["items"][0]["id"].clone();
+        window_heard.recv().await.unwrap();
+
+        // All of it before either can be sent any: more rows than go in one
+        // message, and output that alone is longer than one, which JSON makes
+        // longer still.
+        let limit = crate::remote::MAX_MESSAGE_BYTES;
+        let rows: Vec<String> = (0..8)
+            .map(|n| format!("{n}{}", "x".repeat(limit / 3)))
+            .collect();
+        for row in &rows {
+            super::super::save_row(state, THREAD, "status", row.clone());
+        }
+        let said = "\u{1}".repeat(limit * 2);
+        let call_id: ItemId = serde_json::from_value(call.clone()).unwrap();
+        output(state, THREAD, call_id, said.clone());
+
+        let (mut taken, mut events) = (1, Vec::new());
+        while events.last().is_none_or(|e: &Value| e["type"] != "output") {
+            let message = phone_heard.recv().await.unwrap();
+            assert!(message.len() < limit, "{} bytes", message.len());
+            events.extend(read(&message)["events"].as_array().unwrap().clone());
+            taken += 1;
+            phone_line.ack(taken);
+        }
+        // All of it, in order, over several messages.
+        assert!(taken > 3, "{taken} messages");
+        let told: Vec<_> = events
+            .iter()
+            .filter_map(|e| e["item"]["text"].as_str())
+            .collect();
+        assert_eq!(told, rows);
+        let last = events.last().unwrap();
+        assert_eq!(last["itemId"], call);
+        assert_eq!(last["output"], "\u{1}".repeat(MAX_TEXT));
+
+        // A window has no such limit.
+        let all = read(&window_heard.recv().await.unwrap());
+        let events = all["events"].as_array().unwrap();
+        assert_eq!(events.len(), rows.len() + 1);
+        assert_eq!(events.last().unwrap()["output"], said);
+    }
+
     /// What's written while a turn runs waits for the next: how long this one
     /// took, and what it used, aren't on it.
     #[tokio::test]

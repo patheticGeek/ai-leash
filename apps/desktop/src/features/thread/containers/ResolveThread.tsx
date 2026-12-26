@@ -1,7 +1,6 @@
 import type { ResolvedThread, ResolveThreadProps } from "@ai-leash/ui/thread";
 import type { ReactNode } from "react";
 import { useBoard } from "@/data/board";
-import { useProjectRootOf } from "@/data/projects";
 import { useThreadRow, useThreads } from "@/data/threads";
 import { useAppStore } from "@/store";
 import { useThreadHandle } from "../hooks/useThreadHandle";
@@ -53,7 +52,6 @@ function ThreadByRecipient({ to, children }: { to: string; children: Draw }) {
 function useRecipient(to: string): string | undefined {
   const activeThreadId = useAppStore((s) => s.activeThreadId);
   const self = useThreadRow(activeThreadId);
-  const projectRoot = useProjectRootOf(self);
   const threads = useThreads();
   const target = to.trim().toLowerCase();
   const digits = /^(?:task\s*)?#?(\d+)$/.exec(target)?.[1];
@@ -63,11 +61,7 @@ function useRecipient(to: string): string | undefined {
   const number = Number(digits);
   const known = digits && inProject.find((c) => c.taskNumber === number)?.id;
   // A task that was done long ago: its thread may not be loaded.
-  const board = useBoard(
-    projectRoot ?? "",
-    true,
-    projectRoot !== null && digits !== undefined && !known,
-  );
+  const board = useBoard(self?.projectId, true, digits !== undefined && !known);
   if (["project", "project thread", "project chat"].includes(target)) {
     return inProject.find((c) => c.isBoard)?.id;
   }

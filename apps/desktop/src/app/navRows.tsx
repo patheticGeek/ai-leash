@@ -75,14 +75,8 @@ function LiveThreadHoverCard(
   props: Omit<ThreadHoverCardProps, "usage" | "task">,
 ) {
   const { taskId } = props.thread;
-  const projectRoot = useProjectRootOf(props.thread);
   const usage = useOwnerUsage(props.thread.id);
-  // Cached with the board view's query.
-  const board = useBoard(
-    projectRoot ?? "",
-    false,
-    projectRoot !== null && taskId !== undefined,
-  );
+  const board = useBoard(props.thread.projectId, false, taskId !== undefined);
   const task = taskId ? board?.tasks.find((t) => t.id === taskId) : undefined;
   return <ThreadHoverCard {...props} usage={usage} task={task} />;
 }
@@ -109,7 +103,7 @@ function LiveProjectHoverCard({
       path={path}
       branchName={useCurrentGitBranch(path)}
       openThreadCount={openThreadCount}
-      tasks={useBoardSummaries().find((b) => b.projectRoot === path)}
+      tasks={useBoardSummaries().find((b) => b.projectId === projectId)}
       thread={useThreadRow(threadId)}
       activity={activity}
       usage={useOwnerUsage(threadId ?? null)}

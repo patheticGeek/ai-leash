@@ -18,6 +18,7 @@
 
 pub mod agent_settings;
 pub mod agents;
+pub mod board;
 pub mod checkouts;
 pub mod composer;
 pub mod envelope;
@@ -29,6 +30,7 @@ pub mod registry;
 mod fixtures;
 #[cfg(test)]
 mod generated;
+mod patch;
 pub mod projects;
 pub mod prompts;
 pub mod remote;

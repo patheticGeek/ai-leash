@@ -39,6 +39,8 @@ const states: States = {
   prompts: { prompts: [] },
   agents: { agents: [] },
   agent_settings: { agents: [] },
+  board: { tasks: [], epics: [], doneCount: 0 },
+  boards: { boards: [] },
 };
 
 /** Answers `{}` unless a test has it do otherwise. */

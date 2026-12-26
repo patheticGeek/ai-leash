@@ -16,7 +16,7 @@ import {
 } from "@ai-leash/core/board";
 import { folderName } from "@ai-leash/core/text";
 import type {
-  Epic,
+  BoardEpic,
   TaskPriority,
   TaskSize,
   TaskStatus,
@@ -167,8 +167,8 @@ export function ModalSection({
 export interface TaskFields {
   status: TaskStatus;
   priority: TaskPriority | null;
-  size: TaskSize | null;
-  epicId: string | null;
+  size?: TaskSize | null;
+  epicId?: string | null;
 }
 
 const STATUS_OPTIONS = TASK_STATUSES.map((s) => ({
@@ -200,10 +200,12 @@ export function TaskFieldRow({
 }: {
   value: TaskFields;
   onChange: (patch: Partial<TaskFields>) => void;
-  epics: Epic[];
+  epics: BoardEpic[];
   canClearPriority: boolean;
 }) {
-  const selectable = epics.filter((e) => !e.archived || e.id === value.epicId);
+  const selectable = epics.filter(
+    (e) => !e.isArchived || e.id === value.epicId,
+  );
   const epicById = (id: string) => selectable.find((e) => e.id === id);
   return (
     <HStack gap={1} vAlign="center" wrap="wrap">
@@ -252,7 +254,7 @@ export function TaskFieldRow({
         hasClear
         placeholder="Size"
         startIcon={Scale}
-        value={value.size}
+        value={value.size ?? null}
         onChange={(v) => onChange({ size: v as TaskSize | null })}
         options={SIZE_OPTIONS}
       />
@@ -262,7 +264,7 @@ export function TaskFieldRow({
         hasClear
         placeholder="Epic"
         startIcon={value.epicId ? undefined : Layers}
-        value={value.epicId}
+        value={value.epicId ?? null}
         onChange={(v) => onChange({ epicId: v })}
         options={selectable.map((e) => ({ value: e.id, label: e.title }))}
         emptyText="No epics yet — add them from the board's Epics"

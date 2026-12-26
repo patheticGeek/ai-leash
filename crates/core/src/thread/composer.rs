@@ -636,7 +636,7 @@ impl Handle for ComposerMentionableFiles {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::app_context::tests::{test_context, TestContext};
     use crate::backend::registry::NativeSettings;
@@ -998,11 +998,15 @@ pub(super) mod tests {
             // Nobody picked one: it goes along with the settings.
             (None, PermissionLevel::FullAccess),
         ] {
-            let task = serde_json::from_value(json!({
-                "title": "Fix it",
-                "agent": { "permissionMode": picked },
-            }));
-            let task = db::create_task(t.ctx.db(), root, task.unwrap()).unwrap();
+            let task = db::NewTask {
+                title: "Fix it".into(),
+                agent: db::AgentDefaults {
+                    permission_mode: picked.map(str::to_string),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let task = db::create_task(t.ctx.db(), root, task).unwrap();
             let thread = lifecycle::start(&t.ctx, &task.id, Default::default()).unwrap();
             wait_until(|| !said(&t, &thread).is_empty()).await;
             turn_started(&t.ctx, &thread, false);
@@ -1010,7 +1014,8 @@ pub(super) mod tests {
             let row = db::get_thread(t.ctx.db(), &thread).unwrap();
             assert_eq!(row.permission_mode.as_deref(), picked);
             // There's one checkout, for one task at a time.
-            let finished = lifecycle::finish(&t.ctx, &task.id, None, true, None);
+            let finished =
+                lifecycle::finish(&t.ctx, &task.id, db::DonePlace::default(), true, None);
             finished.await.unwrap();
         }
     }

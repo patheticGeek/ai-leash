@@ -4,7 +4,7 @@
 
 import type {
   ActionSummary,
-  Epic,
+  BoardEpic,
   GitBranch,
   GitWorktree,
   Thread,
@@ -166,23 +166,9 @@ const NAMED_THREADS: readonly StaticThread[] = [
 ];
 export const ResolveThread = staticThreads(NAMED_THREADS);
 
-function epic(id: string, title: string, color: string, position: number) {
-  return {
-    id,
-    projectId: PROJECT,
-    title,
-    description: "",
-    color,
-    position,
-    archived: false,
-    createdAt: EPOCH_SECONDS,
-    updatedAt: EPOCH_SECONDS,
-  } satisfies Epic;
-}
-
-export const EPICS: Epic[] = [
-  epic("onboarding", "Onboarding", "#14b8a6", 1024),
-  epic("release", "First release", "#a855f7", 2048),
+export const EPICS: BoardEpic[] = [
+  { id: "onboarding", title: "Onboarding", color: "#14b8a6" },
+  { id: "release", title: "First release", color: "#a855f7" },
 ];
 
 function action(id: string, name: string, command: string): ActionSummary {

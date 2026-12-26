@@ -4,7 +4,6 @@
 use super::projects::{ensure_project_connection, existing_project_id};
 use super::{now, Db};
 use rusqlite::{params, Connection, OptionalExtension, Row};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// Colours a new epic cycles through when it isn't given one, so
@@ -13,8 +12,7 @@ const EPIC_COLORS: &[&str] = &[
     "#f97316", "#a855f7", "#22c55e", "#3b82f6", "#ec4899", "#eab308", "#14b8a6", "#ef4444",
 ];
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Epic {
     pub id: String,
     pub project_id: String,
@@ -44,17 +42,14 @@ fn epic_from_row(row: &Row) -> rusqlite::Result<Epic> {
     })
 }
 
-#[derive(Deserialize, Default, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Debug, Clone)]
 pub struct NewEpic {
     pub title: String,
-    #[serde(default)]
     pub description: String,
     pub color: Option<String>,
 }
 
-#[derive(Deserialize, Default, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Debug, Clone)]
 pub struct EpicPatch {
     pub title: Option<String>,
     pub description: Option<String>,
@@ -136,9 +131,12 @@ pub fn create_epic(db: &Db, project_root: &str, new: NewEpic) -> Result<Epic, St
     get_epic_connection(&conn, &id).ok_or_else(|| "epic vanished after insert".into())
 }
 
-pub fn update_epic(db: &Db, epic_id: &str, patch: EpicPatch) -> Result<Epic, String> {
+/// `None` when there's no such epic.
+pub fn update_epic(db: &Db, epic_id: &str, patch: EpicPatch) -> Result<Option<Epic>, String> {
     let conn = db.0.lock().unwrap();
-    let current = get_epic_connection(&conn, epic_id).ok_or("no such epic")?;
+    let Some(current) = get_epic_connection(&conn, epic_id) else {
+        return Ok(None);
+    };
     let title = match patch.title.as_deref().map(str::trim) {
         Some("") => return Err("an epic needs a title".into()),
         Some(title) => title.to_string(),
@@ -161,7 +159,7 @@ pub fn update_epic(db: &Db, epic_id: &str, patch: EpicPatch) -> Result<Epic, Str
         ],
     )
     .map_err(|e| e.to_string())?;
-    get_epic_connection(&conn, epic_id).ok_or_else(|| "no such epic".into())
+    Ok(get_epic_connection(&conn, epic_id))
 }
 
 /// Deletes an epic; its tasks stay, with no epic.
@@ -228,6 +226,7 @@ mod tests {
                 ..Default::default()
             },
         )
+        .unwrap()
         .unwrap();
         assert!(updated.archived);
         assert_eq!((updated.title, updated.color), (a.title, a.color));

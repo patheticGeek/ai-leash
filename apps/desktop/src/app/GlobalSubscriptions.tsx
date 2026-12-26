@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useModelsRefresh } from "../data/agents";
 import { useBgTerminalsListener } from "../data/bgTerminals";
-import { useBoardListener } from "../data/board";
+import { followBoardSummaries } from "../data/board";
 import { useSubAgentsListener } from "../data/subAgents";
 import { useUsageListener } from "../data/usage";
 import { useActionEvents } from "../features/actions/useActions";
@@ -30,9 +30,8 @@ export default function GlobalSubscriptions() {
   useEffect(followHostChanges, []);
   // Always on — any thread can ask for a permission or have a question.
   useEffect(followPrompts, []);
-  // Always on — keeps every open board and the nav panel's board counts live
-  // off `board://changed`.
-  useBoardListener();
+  // Always on — the palette and the nav panel's cards have every board's counts.
+  useEffect(followBoardSummaries, []);
   // Always on — keeps every open sub-agent list live off `sub_agent://lifecycle`.
   useSubAgentsListener();
   // Always on — keeps every thread's spend (hover card, Sub-agents tab) and

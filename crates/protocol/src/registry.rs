@@ -9,6 +9,7 @@
 
 use crate::agent_settings::*;
 use crate::agents::*;
+use crate::board::*;
 use crate::checkouts::*;
 use crate::composer::*;
 use crate::host::Empty;
@@ -151,6 +152,32 @@ methods! { $
     /// once any were saved here (`AgentSettings.canImport`).
     "agents.import" AgentsImport(ImportAgentsParams) -> Empty, Local;
 
+    /// One task, with what the topic `board` leaves out of it.
+    "board.task" BoardTaskGet(TaskParams) -> TaskResult, Read;
+    /// Adds a task. It isn't started by that.
+    "board.create_task" BoardCreateTask(CreateTaskParams) -> TaskResult, ReadWrite;
+    /// Changes a task, its place too.
+    "board.update_task" BoardUpdateTask(UpdateTaskParams) -> Empty, ReadWrite;
+    /// Takes a task off the board. Its thread stays, and what that made.
+    "board.delete_task" BoardDeleteTask(TaskParams) -> Empty, ReadWrite;
+    /// Gives a task its thread, in a worktree of its own if the project is a
+    /// git repository, and has that work on it.
+    "board.start_task" BoardStartTask(StartTaskParams) -> ThreadResult, ReadWrite;
+    /// Moves a task into Done. Its thread is stopped and done too, and its
+    /// worktree removed.
+    "board.finish_task" BoardFinishTask(FinishTaskParams) -> SetDoneResult, ReadWrite;
+    /// Adds an epic after the others.
+    "board.create_epic" BoardCreateEpic(CreateEpicParams) -> EpicResult, ReadWrite;
+    /// Changes an epic.
+    "board.update_epic" BoardUpdateEpic(UpdateEpicParams) -> Empty, ReadWrite;
+    /// Deletes an epic. Its tasks stay, in none.
+    "board.delete_epic" BoardDeleteEpic(EpicParams) -> Empty, ReadWrite;
+    /// Changes how a project's board works.
+    "board.update" BoardUpdate(UpdateBoardParams) -> Empty, ReadWrite;
+    /// The project's own thread, which works on its board. It's made when it's
+    /// asked for first.
+    "board.open_thread" BoardOpenThread(ProjectParams) -> ThreadResult, ReadWrite;
+
     /// What the window shows the files of: its watcher goes there, and what
     /// it asks for without a thread is looked up there.
     "window.show_checkout" WindowShowCheckout(CheckoutRef) -> Empty, Local;
@@ -171,6 +198,10 @@ topics! { $
     "prompts" PromptsTopic(Empty) -> PromptList, PromptsEvent, Read;
     /// The agents a thread can be given.
     "agents" AgentsTopic(Empty) -> AgentList, AgentsEvent, Read;
+    /// A project's board. Whether a task's thread runs is with the threads.
+    "board" BoardTopic(BoardParams) -> Board, BoardEvent, Read;
+    /// How many tasks each project has, by column.
+    "boards" BoardsTopic(Empty) -> BoardSummaries, BoardsEvent, Read;
     /// How the agents are set up (Settings > Agents).
     "agent_settings" AgentSettingsTopic(Empty) -> AgentSettings, AgentSettingsEvent, Local;
 }

@@ -1,8 +1,8 @@
 import type {
-  Epic,
+  BoardEpic,
   NewTask,
-  TaskAgentSettings,
   TaskStatus,
+  ThreadPick,
 } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -25,7 +25,7 @@ interface Draft extends TaskFields {
   title: string;
   description: string;
   // Model, effort and permission overrides; unset parts use Settings.
-  agent: TaskAgentSettings;
+  pick: ThreadPick;
 }
 
 const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
@@ -35,7 +35,7 @@ const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
   priority: null,
   size: null,
   epicId,
-  agent: {},
+  pick: {},
 });
 
 export interface NewTaskDialogProps {
@@ -43,7 +43,7 @@ export interface NewTaskDialogProps {
   onOpenChange: (open: boolean) => void;
   // Names the board in the header ("website").
   projectName: string;
-  epics: Epic[];
+  epics: BoardEpic[];
   // The column (and epic lane) it was opened from.
   status?: TaskStatus;
   epicId?: string | null;
@@ -56,8 +56,8 @@ export interface NewTaskDialogProps {
   // The model, effort and permission rows (`TaskAgentFields`), whose
   // options are the app's.
   renderAgentFields: (
-    agent: TaskAgentSettings,
-    onChange: (agent: TaskAgentSettings) => void,
+    pick: ThreadPick,
+    onChange: (pick: ThreadPick) => void,
   ) => ReactNode;
 }
 
@@ -97,8 +97,13 @@ export default function NewTaskDialog({
     if (!draft.title.trim() || saving) return;
     setSaving(true);
     setError(null);
-    const { priority, ...rest } = draft;
-    const fields = { ...rest, priority: priority ?? undefined };
+    const { priority, size, epicId, ...rest } = draft;
+    const fields: NewTask = {
+      ...rest,
+      priority: priority ?? undefined,
+      size: size ?? undefined,
+      epicId: epicId ?? undefined,
+    };
     try {
       await onCreate(fields, startNow);
     } catch (err) {
@@ -154,7 +159,7 @@ export default function NewTaskDialog({
       rail={
         <>
           <ModalSection title="Task thread">
-            {renderAgentFields(draft.agent, (agent) => set({ agent }))}
+            {renderAgentFields(draft.pick, (pick) => set({ pick }))}
             <Text type="supporting" color="secondary">
               Unset values use Settings &gt; Threads &gt; Task thread defaults.
             </Text>

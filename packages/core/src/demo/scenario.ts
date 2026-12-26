@@ -10,8 +10,13 @@
 // The format is versioned: a change that old files can't be read with bumps
 // `SCENARIO_VERSION`.
 
-import type { TaskPriority, TaskSize, TaskStatus } from "../types/board.ts";
-import type { Attachment, PermissionRequest } from "../types/generated/host.ts";
+import type { BoardColumn } from "../board/board.ts";
+import type {
+  Attachment,
+  PermissionRequest,
+  TaskPriority,
+  TaskSize,
+} from "../types/generated/host.ts";
 import type {
   ElicitationAnswer,
   ElicitationRequestPayload,
@@ -58,7 +63,7 @@ export interface DemoCard {
   id: string;
   number: number;
   title: string;
-  status: TaskStatus;
+  status: BoardColumn;
   priority?: TaskPriority;
   // Its size, as a task's.
   size?: TaskSize;
@@ -90,7 +95,7 @@ export type UserAction =
   | { type: "answer_permission"; approved: boolean }
   | { type: "answer_elicitation"; answer: ElicitationAnswer }
   // Moves a board card to a column, at `index` in it (default: last).
-  | { type: "move_card"; card: string; to: TaskStatus; index?: number }
+  | { type: "move_card"; card: string; to: BoardColumn; index?: number }
   // Starts a card's task: it moves to In progress with `thread`, one of the
   // scene's, working on it.
   | { type: "start_task"; card: string; thread: string }
@@ -194,7 +199,7 @@ export class ScenarioError extends Error {
 
 type Json = Record<string, unknown>;
 
-const TASK_STATUSES: readonly TaskStatus[] = [
+const TASK_STATUSES: readonly BoardColumn[] = [
   "backlog",
   "todo",
   "in_progress",
