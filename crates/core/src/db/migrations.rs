@@ -46,6 +46,8 @@ const MIGRATIONS: &[Migration] = &[
     v27_thread_items,
     v28_queued_client_id,
     v29_review_comments,
+    v30_drafts,
+    v31_draft_worktrees,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -627,6 +629,17 @@ fn v28_queued_client_id(conn: &Connection) {
 fn v29_review_comments(conn: &Connection) {
     conn.execute_batch(super::review_comments::SCHEMA)
         .expect("failed to add review comments");
+}
+
+/// What's in the message boxes, which the window kept itself before.
+fn v30_drafts(conn: &Connection) {
+    conn.execute_batch(super::drafts::SCHEMA)
+        .expect("failed to add drafts");
+}
+
+/// The worktree a new thread's draft is to have.
+fn v31_draft_worktrees(conn: &Connection) {
+    add_column_if_missing(conn, "drafts", "new_worktree", "TEXT");
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see

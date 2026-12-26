@@ -16,6 +16,7 @@ export function CreatePanel({
   children,
   canSubmit,
   submitting,
+  submitLabel = "Create",
   onBack,
   onSubmit,
 }: {
@@ -23,6 +24,7 @@ export function CreatePanel({
   children: ReactNode;
   canSubmit: boolean;
   submitting: boolean;
+  submitLabel?: string;
   onBack: () => void;
   onSubmit: () => void;
 }) {
@@ -51,7 +53,7 @@ export function CreatePanel({
         <Button
           variant="primary"
           size="sm"
-          label={submitting ? "Creating…" : "Create"}
+          label={submitting ? "Creating…" : submitLabel}
           isLoading={submitting}
           isDisabled={!canSubmit}
           onClick={onSubmit}

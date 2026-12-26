@@ -9,7 +9,6 @@ mod edge_resize;
 mod ipc_guard;
 mod os_notifications;
 mod page_protocol;
-mod shell;
 mod updates;
 
 use ai_leash_core::app_context::AppContext;
@@ -81,7 +80,9 @@ pub fn run() {
     // "empty because nothing's loaded it yet" impossible by
     // construction, no ordering-with-`.setup()` assumption needed.
     *state.acp_agent_catalog.lock().unwrap() = acp::load_acp_catalog_from_disk(&paths);
-    *state.preferences.lock().unwrap() = preferences::load_preferences_from_disk(&paths);
+    let (host, device) = preferences::load_from_disk(&paths);
+    *state.preferences.lock().unwrap() = host;
+    *state.device_preferences.lock().unwrap() = device;
     *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
     let builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(
@@ -168,25 +169,10 @@ pub fn run() {
             commands::files::save_text_file_as,
             commands::files::open_in_ide,
             commands::app::list_system_fonts,
-            commands::app::get_preferences,
-            commands::app::set_preferences,
-            commands::thread::get_usage_report,
-            commands::thread::get_owner_usage,
-            commands::acp::get_quota_snapshots,
-            commands::acp::set_acp_debug_capture,
-            commands::acp::arm_rate_limit_resume,
-            commands::acp::resume_rate_limit_now,
-            commands::acp::dismiss_rate_limit_resume,
-            commands::acp::clear_rate_limit,
             commands::app::report_frontend_crash,
             commands::app::get_crash_log,
             commands::app::clear_crash_log,
             updates::check_for_update,
-            commands::app::set_visible_threads,
-            commands::remote::get_remote_status,
-            commands::remote::set_remote_settings,
-            commands::remote::answer_pair_request,
-            commands::remote::revoke_phone,
             commands::browser::browser_supported,
             commands::browser::browser_open,
             commands::browser::browser_navigate,
@@ -202,14 +188,13 @@ pub fn run() {
         ]))
         .build(context)
         .expect("error while building tauri application");
-    // Its sink needs the app's handle, so only now. Still before any window
+    // The notifier needs the app's handle, so only now. Still before any window
     // exists (`run` creates them, then calls `.setup()`), so no command can
     // look for it too early.
     app.manage(ai_leash_core::host::Page::default());
     app.manage(AppContext::new(
         state,
         paths,
-        Arc::new(shell::TauriSink(app.handle().clone())),
         Arc::new(os_notifications::OsNotifier(app.handle().clone())),
         tauri::async_runtime::handle().inner().clone(),
     ));

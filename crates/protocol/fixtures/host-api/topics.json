@@ -1417,5 +1417,269 @@
         ]
       }
     ]
+  },
+  "usage": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "quotas": [
+          {
+            "agent": {
+              "id": "claude",
+              "name": "Claude Code"
+            },
+            "asOf": 1766699400,
+            "pools": [
+              {
+                "id": "plan",
+                "label": "Max plan",
+                "description": "Shared by every session of this account",
+                "url": "https://example.com/usage",
+                "state": "available",
+                "meters": [
+                  {
+                    "id": "five_hour",
+                    "label": "Session",
+                    "usedPercent": 38.5,
+                    "window": "PT5H",
+                    "resetsAt": 1766707200,
+                    "status": "ok",
+                    "isPrimary": true
+                  },
+                  {
+                    "id": "seven_day"
+                  }
+                ]
+              },
+              {
+                "id": "extra",
+                "meters": [
+                  {
+                    "id": "credits",
+                    "used": 12.5,
+                    "limit": 50.0,
+                    "remaining": 37.5,
+                    "unit": "USD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "quotas": []
+      }
+    ],
+    "events": [
+      {
+        "type": "quota",
+        "quota": {
+          "agent": {
+            "id": "claude",
+            "name": "Claude Code"
+          },
+          "asOf": 1766699400,
+          "pools": [
+            {
+              "id": "plan",
+              "label": "Max plan",
+              "description": "Shared by every session of this account",
+              "url": "https://example.com/usage",
+              "state": "available",
+              "meters": [
+                {
+                  "id": "five_hour",
+                  "label": "Session",
+                  "usedPercent": 38.5,
+                  "window": "PT5H",
+                  "resetsAt": 1766707200,
+                  "status": "ok",
+                  "isPrimary": true
+                },
+                {
+                  "id": "seven_day"
+                }
+              ]
+            },
+            {
+              "id": "extra",
+              "meters": [
+                {
+                  "id": "credits",
+                  "used": 12.5,
+                  "limit": 50.0,
+                  "remaining": 37.5,
+                  "unit": "USD"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "type": "spent",
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ]
+  },
+  "preferences": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "sideThreads": {
+          "permission": "ask_first"
+        },
+        "projectThreads": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "auto_review"
+        },
+        "taskThreads": {
+          "permission": "ask_first"
+        },
+        "autoResumeOnLimit": true,
+        "ideCommand": "code",
+        "watcherExclude": [
+          ".git/objects/**"
+        ],
+        "onboardingDone": true,
+        "sends": {
+          "finished": true,
+          "failed": true,
+          "usageLimit": true,
+          "prompts": true
+        }
+      },
+      {
+        "sideThreads": {},
+        "projectThreads": {},
+        "taskThreads": {},
+        "sends": {}
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "preferences": {
+          "sideThreads": {
+            "permission": "ask_first"
+          },
+          "projectThreads": {
+            "agent": "claude",
+            "model": "opus",
+            "effort": "high",
+            "mode": "plan",
+            "permission": "auto_review"
+          },
+          "taskThreads": {
+            "permission": "ask_first"
+          },
+          "autoResumeOnLimit": true,
+          "ideCommand": "code",
+          "watcherExclude": [
+            ".git/objects/**"
+          ],
+          "onboardingDone": true,
+          "sends": {
+            "finished": true,
+            "failed": true,
+            "usageLimit": true,
+            "prompts": true
+          }
+        }
+      }
+    ]
+  },
+  "draft": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop"
+      },
+      {}
+    ],
+    "states": [
+      {
+        "draft": {
+          "text": "Also check the",
+          "attachments": [
+            {
+              "id": "a-4",
+              "kind": "image",
+              "name": "image.png",
+              "mime": "image/png",
+              "size": 4021
+            }
+          ],
+          "updatedAtMs": 1766700000123
+        }
+      },
+      {},
+      {
+        "draft": {
+          "text": "",
+          "newWorktree": {
+            "branch": "fix/login"
+          },
+          "updatedAtMs": 1766700000789
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "draft": {
+          "text": "Also check the",
+          "attachments": [
+            {
+              "id": "a-4",
+              "kind": "image",
+              "name": "image.png",
+              "mime": "image/png",
+              "size": 4021
+            }
+          ],
+          "updatedAtMs": 1766700000123
+        }
+      },
+      {
+        "type": "changed",
+        "draft": {
+          "text": "A very long",
+          "updatedAtMs": 1766700000456,
+          "isCut": true
+        }
+      }
+    ]
+  },
+  "opened_files": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {}
+    ],
+    "events": [
+      {
+        "type": "opened",
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "path": "/home/me/code/shop/docs/spec.md",
+        "line": 12
+      },
+      {
+        "type": "opened",
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "path": "/home/me/code/shop/docs/spec.md"
+      }
+    ]
   }
 }

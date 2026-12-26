@@ -10,7 +10,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Clapperboard } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import UsageNavPanelCards from "@/features/usage/UsageNavPanelCards";
-import { usePreference, useSetPreferences } from "../data/preferences";
+import { setPreferences, usePreference } from "../data/preferences";
 import { projectAt, useProjects } from "../data/projects";
 import {
   deleteThread,
@@ -54,7 +54,6 @@ export default function NavPanel() {
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
   const taskThreads = usePreference("sidebarTaskThreads");
   const layout = usePreference("sidebarLayout");
-  const setPreferences = useSetPreferences();
   const [pendingDelete, setPendingDelete] = useState<Thread | null>(null);
   const [pendingRemove, setPendingRemove] = useState<Project | null>(null);
   const { finishThread, dialog: finishDialog } = useFinishTask();

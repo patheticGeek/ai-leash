@@ -3,6 +3,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { VStack } from "@astryxdesign/core/Stack";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { SquareCode } from "lucide-react";
+import { useState } from "react";
 import type { PreferencesProps } from "./preferencesProps";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 
@@ -10,6 +11,10 @@ export function EditorSettings({
   values,
   onChange,
 }: PreferencesProps<"ideCommand">) {
+  // What's typed stays as it is until the field loses focus, whatever the host
+  // makes of it: each key saves it.
+  const [draft, setDraft] = useState<string | null>(null);
+
   return (
     <VStack gap={5}>
       <SettingsCard title="Open in external editor">
@@ -31,11 +36,15 @@ export function EditorSettings({
               isLabelHidden
               size="sm"
               width={CONTROL_WIDTH}
-              value={values.ideCommand}
+              value={draft ?? values.ideCommand ?? ""}
               placeholder={DEFAULT_IDE_COMMAND}
               hasSpellCheck={false}
               autoComplete="off"
-              onChange={(ideCommand) => onChange({ ideCommand })}
+              onChange={(ideCommand) => {
+                setDraft(ideCommand);
+                onChange({ ideCommand });
+              }}
+              onBlur={() => setDraft(null)}
             />
           }
         />

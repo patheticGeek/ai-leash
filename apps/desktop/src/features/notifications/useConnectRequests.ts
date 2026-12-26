@@ -1,6 +1,6 @@
 import { useConnectRequestToast } from "@ai-leash/ui/panels";
 import { useEffect, useRef } from "react";
-import { useRemoteStatus } from "../../data/remote";
+import { useConnectivity } from "../../data/connectivity";
 import { useAppStore } from "../../store";
 
 // Tells the user about a phone that asks to connect, with a toast that leads
@@ -8,7 +8,7 @@ import { useAppStore } from "../../store";
 // open: the request is on screen there. The toast goes once the request does.
 // (`notifications.rs` notifies when the window isn't focused.)
 export function useConnectRequests() {
-  const requests = useRemoteStatus()?.requests;
+  const requests = useConnectivity()?.requests;
   const isListOpen = useAppStore(
     (s) => s.settingsModalOpen && s.settingsPanel === "connectivity",
   );

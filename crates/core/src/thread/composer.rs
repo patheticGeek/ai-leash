@@ -18,7 +18,7 @@ use crate::backend::{offers, Backend};
 use crate::board::messaging;
 use crate::checkouts;
 use crate::db::{self, NewQueuedMessage, SavedComment, ThreadSummary};
-use crate::host::paging::MAX_BYTES;
+use crate::host::paging::{cut_written, MAX_BYTES};
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::review;
 use crate::state::{AcpAgentCatalogEntry, AppState};
@@ -341,15 +341,7 @@ fn queue_for(caller: &Caller, mut queue: Vec<QueuedMessage>) -> Vec<QueuedMessag
     }
     let longest = MAX_BYTES / queue.len().max(1);
     for message in &mut queue {
-        let length = message.text.len();
-        // As it's written in JSON, where a character can take more.
-        let written = |text: &str| Value::from(text).to_string().len();
-        let mut end = length;
-        while end > 0 && written(&message.text[..end]) > longest {
-            end = message.text.floor_char_boundary(end / 2);
-        }
-        message.text.truncate(end);
-        message.is_cut = end < length;
+        message.is_cut = cut_written(&mut message.text, longest);
     }
     queue
 }
@@ -1066,8 +1058,8 @@ pub(crate) mod tests {
             turn_ended(&t.ctx, &thread, TurnOutcome::Done, None);
         };
         // Nothing is picked, so it's what the settings say.
-        let settings = json!({ "taskThreadDefaultPermission": "auto-review" });
-        crate::preferences::set_preferences(&t.ctx, settings).unwrap();
+        let settings = json!({ "taskThreads": { "permission": "auto_review" } });
+        crate::preferences::tests::set(&t.ctx, settings);
         turn();
         assert_eq!(level(), PermissionLevel::AutoReview);
         // In force at once.
@@ -1085,8 +1077,8 @@ pub(crate) mod tests {
     async fn a_task_told_to_ask_first_does_whatever_the_settings_say() {
         let t = test_context();
         agents(&t.ctx.state);
-        let settings = json!({ "taskThreadDefaultPermission": "full-access" });
-        crate::preferences::set_preferences(&t.ctx, settings).unwrap();
+        let settings = json!({ "taskThreads": { "permission": "full_access" } });
+        crate::preferences::tests::set(&t.ctx, settings);
         let root = crate::test_support::scratch_dir().join(id());
         std::fs::create_dir_all(&root).unwrap();
         let root = root.to_str().unwrap();
@@ -1123,8 +1115,8 @@ pub(crate) mod tests {
     async fn a_handoff_asks_first_whatever_the_settings_say() {
         let t = test_context();
         let thread = thread(&t).await;
-        let settings = json!({ "taskThreadDefaultPermission": "full-access" });
-        crate::preferences::set_preferences(&t.ctx, settings).unwrap();
+        let settings = json!({ "taskThreads": { "permission": "full_access" } });
+        crate::preferences::tests::set(&t.ctx, settings);
         db::create_handoff_thread(t.ctx.db(), "h1", &thread, None, "local", None);
         for (id, runs_at) in [
             (thread.as_str(), PermissionLevel::FullAccess),

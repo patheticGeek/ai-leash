@@ -5,57 +5,59 @@ use super::discovery::{
 use super::mapping::{Effect, SegmentRole, TurnMapper};
 use crate::app_context::AppContext;
 use crate::db;
+use crate::host::{Answer, Caller, Follow, Join};
 use crate::thread::events::{CompactionEvent, PlanEvent, ToolCallEvent};
 use crate::thread::live::{self, Writing};
 use crate::thread::{self, ChatMessage};
 use crate::tools::{self, sub_agent_tools};
 use agent_client_protocol::v1::schema::SessionUpdate;
 use agent_client_protocol::v2::schema as v2;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::registry::AgentMessagesTopic;
 use ai_leash_protocol::transcript::ContextUsage;
+use ai_leash_protocol::window::{AgentMessage, AgentMessagesEvent, MessageDirection};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
-/// Emits one protocol-level ACP event for the global debug devtools panel.
-/// Emitted on a single app-wide channel (not a per-thread
-/// `thread://{id}/...` one) with the thread id embedded in the payload,
-/// so the frontend can capture events across every thread at once and
-/// filter by id client-side. Nothing here is persisted by the backend —
-/// whether the frontend keeps or drops these is entirely its call (see
-/// `debugSlice.ts`'s capture-only-while-enabled behavior).
-/// Whether anything is capturing `acp://debug` — Settings > Debug's "Enable
-/// debug mode" turns it on (`useDebugEventCapture`, via the
-/// `set_acp_debug_capture` command). Off, `emit_acp_debug` sends nothing, and the
-/// busiest call site (every `session/update`) doesn't even build its JSON.
-static DEBUG_CAPTURE: AtomicBool = AtomicBool::new(false);
-
-pub(super) fn debug_capture_enabled() -> bool {
-    DEBUG_CAPTURE.load(Ordering::Relaxed)
+/// Whether anyone looks at what the agents are told and say: the window in debug
+/// mode. If not, the busiest call site (every `session/update`) doesn't even
+/// build its JSON.
+pub(super) fn debug_capture_enabled(ctx: &AppContext) -> bool {
+    let topics = &ctx.state.topics;
+    topics.is_followed::<AgentMessagesTopic>("")
 }
 
-pub(super) fn set_debug_capture(enabled: bool) {
-    DEBUG_CAPTURE.store(enabled, Ordering::Relaxed);
-}
-
+/// Tells one message of an agent program's for the debug panel, which has those
+/// of every thread and filters them itself. None of them is kept here.
 pub(super) fn emit_acp_debug(
     ctx: &AppContext,
     thread_id: &str,
-    direction: &str,
+    direction: MessageDirection,
     event: &str,
     payload: serde_json::Value,
 ) {
-    if !debug_capture_enabled() {
-        return;
+    let message = AgentMessage {
+        thread_id: thread_id.to_string(),
+        direction,
+        event: event.to_string(),
+        payload,
+    };
+    let messages = vec![message];
+    let topics = &ctx.state.topics;
+    topics.tell::<AgentMessagesTopic>("", AgentMessagesEvent::Messages { messages });
+}
+
+impl Follow for AgentMessagesTopic {
+    async fn state(_: &AppContext, _: &Caller, _: &Empty) -> Answer<Empty> {
+        Ok(Empty {})
     }
-    let _ = ctx.emit(
-        "acp://debug",
-        json!({
-            "threadId": thread_id,
-            "direction": direction,
-            "event": event,
-            "payload": payload,
-        }),
-    );
+
+    /// Each counts as one of those a follower may be behind, or there'd be no end
+    /// to what's kept for a window that can't take them.
+    fn join(_: &mut AgentMessagesEvent, next: AgentMessagesEvent) -> Join<AgentMessagesEvent> {
+        Join::After(next)
+    }
 }
 
 /// Converts an ACP protocol value to real JSON for the connection
@@ -229,11 +231,11 @@ pub(super) fn handle_session_notification(
     suppress_replay: &SuppressReplay,
     update: SessionUpdate,
 ) {
-    if debug_capture_enabled() {
+    if debug_capture_enabled(ctx) {
         emit_acp_debug(
             ctx,
             thread_id,
-            "received",
+            MessageDirection::Received,
             "session/update",
             debug_json(&update),
         );
@@ -371,11 +373,11 @@ pub(super) fn handle_session_update_v2(
     tally: &super::ledger::SharedTally,
     update: v2::SessionUpdate,
 ) {
-    if debug_capture_enabled() {
+    if debug_capture_enabled(ctx) {
         emit_acp_debug(
             ctx,
             thread_id,
-            "received",
+            MessageDirection::Received,
             "session/update",
             debug_json(&update),
         );
@@ -398,7 +400,7 @@ pub(super) fn handle_session_update_v2(
                 let cost = update
                     .cost
                     .value()
-                    .map(|c| crate::thread::usage::UsageAmount {
+                    .map(|c| ai_leash_protocol::usage::UsageAmount {
                         amount: c.amount,
                         unit: c.currency.clone(),
                     });
@@ -586,8 +588,31 @@ fn persist_plan(ctx: &AppContext, thread_id: &str, mapper: &SharedMapper, plan: 
 mod tests {
     use super::*;
     use crate::app_context::tests::test_context;
+    use crate::test_support::follow;
     use crate::thread::live::tests::{open_thread, phone, window, Follower, THREAD};
     use ai_leash_protocol::transcript::TurnOutcome;
+
+    #[tokio::test]
+    async fn a_window_that_cannot_take_all_messages_starts_over() {
+        let t = test_context();
+        let mut following = follow(&t.ctx, Caller::Window, "agent_messages", json!({}));
+        assert_eq!(following.next().await.0, json!({}));
+        let say = |messages: usize| {
+            for i in 0..messages {
+                let direction = MessageDirection::Received;
+                emit_acp_debug(&t.ctx, THREAD, direction, "said", json!(i));
+            }
+        };
+        say(3);
+        let (_, told) = following.next().await;
+        let all = told.iter().map(|told| &told["messages"][0]["payload"]);
+        assert_eq!(all.collect::<Vec<_>>(), [&json!(0), &json!(1), &json!(2)]);
+        // None are sent meanwhile: more than any follower may be behind.
+        say(1000);
+        assert_eq!(following.next().await, (json!({}), vec![]));
+        say(1);
+        assert_eq!(following.next().await.1.len(), 1);
+    }
 
     #[tokio::test]
     async fn an_agents_turn_is_told_as_it_reads_back() {

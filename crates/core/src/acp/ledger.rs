@@ -1,7 +1,7 @@
 //! The usage ledger, ACP side: what an agent reports about usage and cost
 //! during a turn goes into `db::usage_ledger` as reported, and when the
 //! turn ends its total is worked out, stored, and told with the message that
-//! opened the turn (and `usage://changed`, for the views that add threads up).
+//! opened the turn (and by the topic `usage`, for the views that add threads up).
 //!
 //! Standard ACP first, our extension only where ACP has no field:
 //! - money: `usage_update.cost`, the session's cumulative cost; the turn's
@@ -25,9 +25,10 @@ use super::events::emit_acp_debug;
 use super::extension::NAMESPACE;
 use crate::app_context::AppContext;
 use crate::db::{self, LedgerRow};
-use crate::thread::usage::{TokenCounts, UsageAmount};
 use agent_client_protocol::v2::schema as v2;
 use agent_client_protocol::JsonRpcNotification;
+use ai_leash_protocol::usage::{TokenCounts, UsageAmount};
+use ai_leash_protocol::window::MessageDirection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
@@ -373,7 +374,7 @@ pub(super) fn on_record(
     emit_acp_debug(
         ctx,
         thread_id,
-        "received",
+        MessageDirection::Received,
         "_sh.pgd.ai-leash/ledger",
         json!(n),
     );
@@ -428,7 +429,7 @@ pub(super) fn end_turn(
         crate::thread::live::message_saved(state, thread_id, turn_id);
     }
     if total.is_some() {
-        crate::thread::usage::emit_usage_changed(ctx, thread_id);
+        crate::thread::usage::spent(ctx, thread_id);
     }
 }
 

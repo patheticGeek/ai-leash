@@ -1,30 +1,130 @@
-//! What threads have used: what the usage ledger adds up, and an agent's
-//! account quota.
+//! What threads have used: what the usage ledger adds up, and how much each
+//! agent's account has left of its limits. The limit a thread waits on is with
+//! the thread (`ThreadInfo::rate_limit`).
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
+use std::ops::Not;
+
+/// What the agents' accounts have used of their limits.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsageState {
+    /// By the agent's name. Only of those that ever said.
+    pub quotas: Vec<AgentQuota>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum UsageEvent {
+    /// Instead of what that agent said before.
+    Quota { quota: AgentQuota },
+    /// A turn of the thread was counted, or what it spent isn't the thread's
+    /// any more: `usage.of_thread` and `usage.report` have it. A side thread's
+    /// and a sub-agent's count for the thread they belong to, too.
+    Spent { thread_id: String },
+    #[serde(other)]
+    Unknown,
+}
+
+/// An agent's account, as the agent last said.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentQuota {
+    pub agent: QuotaAgent,
+    /// When it said so, in epoch seconds.
+    pub as_of: i64,
+    /// In the agent's order. Never empty: an agent that has nothing to say
+    /// right now doesn't take back what it said.
+    pub pools: Vec<QuotaPool>,
+}
+
+/// Its name as it was then: the agent may be gone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct QuotaAgent {
+    pub id: String,
+    pub name: String,
+}
+
+/// Limits that go together, such as a plan's.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+pub struct QuotaPool {
+    // The aliases are what the database has from before.
+    #[serde(alias = "poolId")]
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Where to read more of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// `available`, `exhausted`, `unavailable`, or a word of the agent's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    pub meters: Vec<QuotaMeter>,
+}
+
+/// One limit. Only what the agent said of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct QuotaMeter {
+    #[serde(alias = "meterId")]
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Above 100 when it's over the limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_percent: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<f64>,
+    /// Of the last three: a currency (`USD`), or a word (`requests`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// What it's counted over, as ISO 8601 has it (`PT5H`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+    /// Epoch seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<i64>,
+    /// `ok`, `warning`, `exceeded`, or a word of the agent's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// One of the agent's main ones, to show where there's little room.
+    #[serde(default, skip_serializing_if = "Not::not", alias = "primary")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_primary: bool,
+}
 
 /// Token counts by dimension, as ACP counts them: `input` includes the
 /// cached tokens and `output` the reasoning ones. A dimension nobody
 /// reported is left out, never zero.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct TokenCounts {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_read: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_write: Option<u64>,
 }
 
@@ -38,17 +138,16 @@ impl TokenCounts {
 /// `unit` is an ISO 4217 currency code (an agent's `usage_update.cost`, or
 /// a vendor's estimate in USD), another unit an agent's cost names, or one
 /// of ours: `premium_requests`, `ai_credits`.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UsageAmount {
     pub amount: f64,
     pub unit: String,
 }
 
-/// Turns added up (`get_owner_usage`), each dimension and unit on its own.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+/// Turns added up, each dimension and unit on its own.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
 pub struct UsageTotals {
     pub tokens: TokenCounts,
     pub costs: Vec<UsageAmount>,
@@ -56,144 +155,73 @@ pub struct UsageTotals {
     pub turns: u64,
 }
 
-/// A thread's usage with its side threads' and sub-agents' (`get_owner_usage`):
-/// its own totals, its side threads' added up, each sub-agent's, and theirs
-/// added up, per unit; three parts that don't overlap.
-/// Only rows that aren't detached, as for the thread's own figures.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+/// What a thread spent, what its side threads did and what its sub-agents did:
+/// three parts that don't overlap. Not what it spent before it was cleared.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct OwnerUsage {
-    /// The thread's own rows alone.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    /// Only its own turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<UsageTotals>,
-    /// Its side threads' rows and their sub-agents', added up.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    /// Its side threads' and their sub-agents'.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_threads: Option<UsageTotals>,
-    /// By the sub-agent's thread id; only those that reported usage.
-    pub sub_agents: HashMap<String, UsageTotals>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    /// By the sub-agent's thread id. Only those that reported any, and that
+    /// are still there.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<BTreeMap<String, UsageTotals>>"))]
+    pub sub_agents: BTreeMap<String, UsageTotals>,
+    /// All of its sub-agents', those that are gone too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sub_agent_total: Option<UsageTotals>,
 }
 
-/// One turn's total for Settings > Usage (`usage_report`), with its links.
-/// Every amount in its own unit; a unit nobody reported is absent.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+pub struct UsageReportParams {
+    /// Epoch seconds.
+    pub from: i64,
+    /// Epoch seconds: what's from then on isn't in it.
+    pub to: i64,
+    /// The `nextCursor` of the page before this one. Left out: from the start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct UsageReport {
+    /// Every turn that ended in that time, the oldest first, whether or not its
+    /// thread is still there.
+    pub turns: Vec<SpendRow>,
+    /// Left out: there are no more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+/// One turn's total. A unit nobody reported isn't there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct SpendRow {
-    /// When the turn ended, Unix seconds.
+    /// When the turn ended, in epoch seconds.
     pub at: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
-    /// The project's name, when it still has a row.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    /// Left out, too, once the project is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_id: Option<String>,
-    /// The agent's registry id, when the connection knew it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub backend_id: Option<String>,
-    /// The agent's own name (ACP `initialize`'s `info.name`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    /// The agent's id, if that was known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// What the agent calls itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub costs: Vec<UsageAmount>,
-}
-
-/// An agent's account quota as it last reported it (ACP's unstable
-/// `quota/status` and `quota/status_update`, `acp::quota`), kept per agent
-/// with when it came in (`db::quota`), so it shows after a restart before
-/// any thread runs. `usage://quota` sends each new one; `get_quota_snapshots`
-/// returns them all.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct QuotaSnapshot {
-    /// The agent's registry id (`backend::registry`).
-    pub agent_id: String,
-    /// Its name in Settings > Agents when the snapshot came in.
-    pub agent_label: String,
-    /// When it came in, ms since the epoch.
-    pub received_at: i64,
-    /// The agent's pools, in its display order. Never empty: an empty
-    /// snapshot ("no quota data") keeps the last one.
-    pub pools: Vec<QuotaPoolView>,
-}
-
-/// One ACP `QuotaPool`: a limit the account shares.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct QuotaPoolView {
-    pub pool_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub label: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub url: Option<String>,
-    /// `available`, `exhausted`, `unavailable` or an agent's own value.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub state: Option<String>,
-    pub meters: Vec<QuotaMeterView>,
-}
-
-/// One ACP `QuotaMeter`: a window or balance of a pool. Only what the agent
-/// reported; nothing is filled in.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct QuotaMeterView {
-    pub meter_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub label: Option<String>,
-    /// 0–100, above 100 when over the limit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub used_percent: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub used: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub limit: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub remaining: Option<f64>,
-    /// An ISO 4217 code, or a lowercase unit (`requests`, `credits`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub unit: Option<String>,
-    /// ISO 8601 duration (`PT5H`, `P7D`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub window: Option<String>,
-    /// RFC 3339.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub resets_at: Option<String>,
-    /// `ok`, `warning`, `exceeded` or an agent's own value.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
-    pub status: Option<String>,
-    /// One of the meters that sum the account up at a glance (our
-    /// extension's `primary`, `acp::quota`): the nav panel's bars.
-    #[serde(default)]
-    pub primary: bool,
 }

@@ -70,7 +70,6 @@ pub fn host_ack(loaded: State<'_, Page>, page: String, taken: u64) {
 mod tests {
     use super::*;
     use ai_leash_core::db::Db;
-    use ai_leash_core::event_sink::EventSink;
     use ai_leash_core::notifications::{Notification, Notifier};
     use ai_leash_core::paths::AppPaths;
     use ai_leash_core::state::AppState;
@@ -85,12 +84,6 @@ mod tests {
 
     impl Notifier for Silent {
         fn show(&self, _: Notification) {}
-    }
-
-    impl EventSink for Silent {
-        fn emit_json(&self, _: &str, _: String) -> Result<(), String> {
-            Ok(())
-        }
     }
 
     /// Everything goes over the page's one channel, and an answer after what
@@ -120,7 +113,6 @@ mod tests {
         app.manage(AppContext::new(
             AppState::new(Db::open(folder.path().join("test.db"))),
             AppPaths::at(folder.path()),
-            Arc::new(Silent),
             Arc::new(Silent),
             tauri::async_runtime::handle().inner().clone(),
         ));

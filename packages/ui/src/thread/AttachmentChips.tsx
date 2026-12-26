@@ -317,7 +317,7 @@ export default function AttachmentChips({
   onFocusLost,
   children,
 }: {
-  attachments: Attachment[];
+  attachments: readonly Attachment[];
   // Opens a file that isn't an image, or shows it in its folder
   // (`isReveal`); without it those chips have no menu.
   onOpenFile?: (id: string, isReveal: boolean) => void;

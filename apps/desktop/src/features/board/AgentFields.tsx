@@ -26,11 +26,9 @@ const permissionNamed = (level: string | null) =>
 function useTaskAgents() {
   const configs = useAgentConfigs();
   const agents = useAgents();
-  const taskThreadBackendId = usePreference("taskThreadDefaultBackend");
+  const { agent } = usePreference("taskThreads");
   const defaultId = useDefaultAgent();
-  const configured = configs.find(
-    (c) => c.id === taskThreadBackendId && isUsable(c),
-  );
+  const configured = configs.find((c) => c.id === agent && isUsable(c));
   return {
     configs,
     // Settings names an agent of its own for task threads.
@@ -133,7 +131,7 @@ export function TaskAgentFields({
 }) {
   const { configs, isConfigured, fallbackId, rows, offeredBy } =
     useTaskAgents();
-  const taskThreadModel = usePreference("taskThreadDefaultModel");
+  const { model: taskThreadModel } = usePreference("taskThreads");
   const backendId = value.agent ?? fallbackId;
   const offered = offeredBy(backendId);
   const modes = offered?.mode?.options;

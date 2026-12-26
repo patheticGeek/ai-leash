@@ -1,8 +1,9 @@
 import type { PendingMessage } from "@ai-leash/core/transcript";
-import type { Thread, ThreadPick } from "@ai-leash/core/types";
+import type { NewWorktree, Thread, ThreadPick } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
 import { checkoutOfThread } from "../data/checkouts";
 import { loadComposer } from "../data/composer";
+import { drafts, giveBack, importOldNewThreadDraft } from "../data/drafts";
 import { listWorktrees } from "../data/git";
 import {
   getProjects,
@@ -23,7 +24,6 @@ import {
   startThread,
 } from "../data/threads";
 import { LS_KEYS } from "../lib/localStorageKeys";
-import { dropDraft } from "../lib/threadDraft";
 import type { AppStore } from "./index";
 import type { WorkspaceTab } from "./panelSlice";
 import {
@@ -45,6 +45,14 @@ export interface NewThreadDraft {
   worktreePath: string | null;
   // What the user picked for it. The rest is the host's to say.
   pick: ThreadPick;
+}
+
+// The new worktree a project's next thread is to have is kept with its draft,
+// on the host. It's made when the thread starts.
+function setNewWorktree(projectId: string, newWorktree?: NewWorktree) {
+  drafts.change({ projectId }, (draft) =>
+    draft.newWorktree === newWorktree ? draft : { ...draft, newWorktree },
+  );
 }
 
 // See `ThreadSlice.rememberedDraftWorktree`.
@@ -125,6 +133,8 @@ export interface ThreadSlice {
   // Picks something for the shown new thread.
   pickForDraft: (change: PickChange) => void;
   setDraftWorktree: (worktreePath: string | null) => void;
+  // Has the shown new thread start in a worktree that's made for it then.
+  setDraftNewWorktree: (newWorktree: NewWorktree) => void;
   // Turns the shown new thread into a real one, with its first message (none
   // for one that starts with a command). It's shown as that at once; if the
   // host can't start it, it's a new thread again and this rejects. Resolves to
@@ -371,6 +381,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
         threadTabsByThread,
       };
     });
+    importOldNewThreadDraft({ projectId });
     localStorage.removeItem(LS_KEYS.lastActiveThread);
     // An unsent new thread's tabs aren't kept, so its terminals and pages end here.
     if (!prevThreadId) endTabs([...prevPanelTabs, ...prevThreadTabs]);
@@ -423,22 +434,39 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       return { draft: { ...draft, pick } };
     }),
 
-  setDraftWorktree: (worktreePath) =>
+  setDraftNewWorktree: (newWorktree) => {
+    // The one there is makes way.
+    get().setDraftWorktree(null);
+    const { projectId } = get();
+    if (get().draft && projectId) setNewWorktree(projectId, newWorktree);
+  },
+
+  setDraftWorktree: (worktreePath) => {
+    const { projectId, draft } = get();
+    if (draft && projectId) setNewWorktree(projectId);
     set((s) => {
       if (!s.draft) return s;
       const draft = { ...s.draft, worktreePath };
       return { draft, rememberedDraftWorktree: rememberedWorktree(draft) };
-    }),
+    });
+  },
 
   startDraft: async (message) => {
     const { draft } = get();
     if (!draft) throw new Error("There's no new thread here.");
     const id = crypto.randomUUID();
     const { projectRoot, worktreePath, pick } = draft;
+    const projectId =
+      projectRoot === null ? undefined : projectAt(projectRoot)?.id;
+    const newWorktree =
+      projectId === undefined
+        ? undefined
+        : drafts.read({ projectId }).newWorktree;
     const started = startThread({
       threadId: id,
-      projectId: projectRoot === null ? undefined : projectAt(projectRoot)?.id,
-      worktreePath: worktreePath ?? undefined,
+      projectId,
+      worktreePath: newWorktree ? undefined : (worktreePath ?? undefined),
+      newWorktree,
       pick,
       ...(message && {
         clientId: message.clientId,
@@ -446,6 +474,8 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
         attachments: message.attachments.map((a) => a.id),
       }),
     });
+    // The thread has it now.
+    if (newWorktree && projectId !== undefined) setNewWorktree(projectId);
     startNewThreadStream(id);
     if (message) setPendingMessage(id, message);
     set({ activeThreadId: id, draft: null, rememberedDraftWorktree: null });
@@ -471,9 +501,18 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
           };
         });
       }
+      // What was typed in its box since goes on in the new thread's.
+      giveBack({ projectId }, drafts.read({ threadId: id }));
+      // Unless another was picked meanwhile.
+      if (newWorktree && projectId !== undefined) {
+        if (!drafts.read({ projectId }).newWorktree) {
+          setNewWorktree(projectId, newWorktree);
+        }
+      }
       get().forgetThread(id);
       throw e;
     }
+    drafts.retry({ threadId: id });
     if (isShown()) {
       // Catches any tabs opened while this was still a new thread —
       // `persistActiveThreadTabState` skipped them until now, since there
@@ -488,7 +527,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     // A side thread's tab, or a sub-agent's.
     get().closeThreadTabs(id);
     get().forgetThreadPanelState(id);
-    dropDraft(id);
+    drafts.forget({ threadId: id });
     if (localStorage.getItem(LS_KEYS.lastActiveThread) === id) {
       localStorage.removeItem(LS_KEYS.lastActiveThread);
     }

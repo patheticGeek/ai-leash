@@ -1,4 +1,8 @@
-import type { CheckoutRef, GitWorktree } from "@ai-leash/core/types";
+import type {
+  CheckoutRef,
+  GitWorktree,
+  NewWorktree,
+} from "@ai-leash/core/types";
 import { CheckoutBar as CheckoutBarView } from "@ai-leash/ui/composer";
 import { useCallback, useEffect, useState } from "react";
 import { useCheckout } from "@/data/checkouts";
@@ -12,6 +16,8 @@ export interface CheckoutBarProps {
   projectRoot: string;
   // The thread's worktree; null: it's in the primary checkout.
   worktreePath: string | null;
+  // The one a new thread is to have, made when it starts; null: none.
+  newWorktree: NewWorktree | null;
   // Only a thread that hasn't sent its first message yet can change
   // its worktree — once a real ACP/tool session is running against a cwd,
   // that cwd is fixed for the thread's lifetime. The branch picker has
@@ -23,6 +29,7 @@ export interface CheckoutBarProps {
   editable: boolean;
   // `null` means the primary checkout.
   onWorktreeSelected: (worktreePath: string | null) => void;
+  onNewWorktree: (newWorktree: NewWorktree) => void;
 }
 
 // The worktree and branch pickers under the message box: lists what git has
@@ -32,8 +39,10 @@ export interface CheckoutBarProps {
 export default function CheckoutBar({
   projectRoot,
   worktreePath,
+  newWorktree,
   editable,
   onWorktreeSelected,
+  onNewWorktree,
 }: CheckoutBarProps) {
   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
   const projectId = useProject(projectRoot)?.id;
@@ -57,22 +66,23 @@ export default function CheckoutBar({
   }, [projectId]);
 
   useEffect(refreshWorktrees, [refreshWorktrees]);
+  // A thread's new worktree wasn't there to list before it started.
+  const isUnlisted =
+    worktreePath !== null && !worktrees.some((w) => w.path === worktreePath);
+  useEffect(() => {
+    if (isUnlisted) refreshWorktrees();
+  }, [isUnlisted, refreshWorktrees]);
 
-  async function createWorktree(branch: string, base: string | null) {
-    const { path } = await host.request("git.create_worktree", {
-      checkout: project,
-      branch,
-      base: base ?? undefined,
-    });
-    setWorktrees((prev) => [...prev, { path, branch }]);
-    onWorktreeSelected(path);
+  // Only made when the thread starts, so a draft that's left leaves nothing.
+  function createWorktree(branch: string, base: string | null) {
+    onNewWorktree({ branch, base: base ?? undefined });
   }
 
   // Branches are listed fresh, since the picker's list only loads when it
   // opens.
   async function quickCreateWorktree() {
     const list = await listBranches(project);
-    await createWorktree(
+    createWorktree(
       randomBranchName(list.map((b) => b.name)),
       list.find((b) => b.isCurrent)?.name ?? list[0]?.name ?? null,
     );
@@ -101,6 +111,7 @@ export default function CheckoutBar({
       worktree={{
         worktrees,
         activePath: cwd,
+        newWorktree,
         projectRoot,
         branches: repo.branches,
         isEditable: editable,

@@ -6,7 +6,7 @@ import {
 import { useEffect, useState } from "react";
 import { useAgentConfigs } from "@/data/agentSettings";
 import { useAgents } from "@/data/agents";
-import { usePreference, useSetPreferences } from "@/data/preferences";
+import { setPreferences, usePreference } from "@/data/preferences";
 import { type FirstRun, firstRunAtLaunch } from "@/lib/firstRun";
 import { useAppStore } from "@/store";
 import AgentsPanel from "./tabs/AgentsPanel";
@@ -18,7 +18,6 @@ import ThreadDefaultsCards from "./tabs/ThreadDefaultsCards";
 // the features.
 export default function OnboardingDialog() {
   const done = usePreference("onboardingDone");
-  const setPreferences = useSetPreferences();
   // Decided once at launch, so adding the first agent neither closes the
   // setup part-way through nor swaps it for the features.
   const [firstRun, setFirstRun] = useState<FirstRun | null>(null);
@@ -40,7 +39,6 @@ export default function OnboardingDialog() {
 }
 
 function Setup({ isOpen }: { isOpen: boolean }) {
-  const setPreferences = useSetPreferences();
   const isLoadingModels = useAgents().some((agent) => agent.isLoading);
   const hasAgent = useAgentConfigs().some(isUsable);
   const startNewProjectlessThread = useAppStore(

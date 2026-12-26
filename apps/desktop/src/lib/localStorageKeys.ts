@@ -43,11 +43,13 @@ export const LS_KEYS = {
   // The thread that was active when the app last switched views —
   // see `threadSlice.initializeStartupThread`.
   lastActiveThread: "ai-leash:lastActiveConversation",
-  // Per-thread draft text — not a standalone key, see `threadDraftKey` in
-  // `threadDraft.ts` for how a thread id is appended to this.
-  threadDraftPrefix: "ai-leash:chatDraft:",
-  // The text in the unsent new-thread composer, which has no thread id yet.
-  newThreadDraft: "ai-leash:newThreadDraft",
+  // What's in each message box, until the host has it and as a copy after
+  // that: not a standalone key, the box comes after it (`data/drafts.ts`).
+  draftPrefix: "ai-leash:draft:",
+  // The drafts' text up to 0.2, a thread's by its id and one for the next new
+  // thread: each is only read once, by `data/drafts.ts`.
+  oldThreadDraftPrefix: "ai-leash:chatDraft:",
+  oldNewThreadDraft: "ai-leash:newThreadDraft",
   // The draft review comments up to 0.2, by thread id: only read once, by
   // `importOldReviewComments` (`data/review.ts`), which hands them to the host.
   oldReviewComments: "ai-leash:reviewComments",

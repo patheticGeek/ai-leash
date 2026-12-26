@@ -44,6 +44,22 @@ messages, turn on **Compose mode** in Settings > Thread; then
 project and can be reopened from the project history; see
 [thread history](./thread-history.md).
 
+**What you haven't sent** stays in its message box, with its attachments, when
+you go to another thread, reload the window or quit. Each thread has its own, and
+so does the next new thread of each project. Pick another project on the
+new-thread screen and what you wrote goes along, unless something is waiting
+there already.
+
+The host keeps these drafts (`drafts.save` and the topic `draft`,
+`crates/core/src/drafts.rs`), so every client shows the same one. Typing never
+waits for it: the window shows its own copy at once and saves it when you pause
+for 300 ms (`packages/core/src/host/drafts.ts`, `data/drafts.ts`). A copy in
+`localStorage` has what couldn't be saved yet, which goes out the next time. Of
+two written in two places, the later one stays. A draft goes when its thread is
+deleted or its project removed. The next new thread's also keeps the [new
+worktree](./ui-shell.md#worktree-and-branch) it is to have (`newWorktree`),
+which stays with that project.
+
 ### The new-thread screen
 
 A new thread (one with no message sent yet) opens as a centred landing
@@ -1519,7 +1535,7 @@ pending limit, the one a thread's usage-limit banner shows, from
 rate limited"; once the reset time passes it reads "Was rate limited ·
 reset 3:05 PM" and the line "· 1 sub-agent was rate limited". Either way
 its row has an X that takes it off the list, for one that isn't needed any
-more: `clear_rate_limit` forgets its pending limit (and stops any resume
+more: `usage.forget_limit` forgets its pending limit (and stops any resume
 timer), and it stays a finished sub-agent that can still be continued.
 With only rate-limited ones left, the banner shows an hourglass instead
 of the spinner. The host tells of the list again when a sub-agent's limit is
@@ -1806,8 +1822,9 @@ holds for it too, and an approved plan doesn't put it back in plan mode.
   (the turn it was waiting on ended when the app quit); it goes after that
   thread's next turn ends, or with **Send now**.
 - **A message that's refused** right away, as when no model is picked, goes back
-  into the message box with its attachments. If you've gone to another thread by
-  then, it's in its own thread's box when you're back. A new thread that couldn't
+  into the message box it was sent from, before anything typed there since, with
+  its attachments. If you've gone to another thread by then, it's there when
+  you're back. A new thread that couldn't
   start is a new thread again.
 - **A failed send** (the agent was turned off or deleted, an attachment is
   gone, the agent process died) puts the message back at the head of the
@@ -2240,8 +2257,8 @@ and also holds the per-model vision cache. `ModelClient::supports_vision`
 answers from that cache (asking Ollama when it has no answer yet), and
 `agents.sees_images` passes it to the message box
 (`useSeesImages`, `NoVisionBanner`). At startup,
-`attachments::sweep` removes staged attachments that no message references
-and that are more than a day old (removed chips, deleted threads).
+`attachments::sweep` removes staged attachments that no message or draft
+references and that are more than a day old (removed chips, deleted threads).
 Thumbnails and the viewer load an image's stored copy over Tauri's asset
 protocol (`convertFileSrc(path)`), so the webview loads, decodes and
 caches it natively and both share one URL. The protocol is on in
@@ -2487,7 +2504,7 @@ does) and put the turn's permission denials on the idle state's
 also shows in the ACP Events panel.
 
 When a turn ends, its figures go out with the message that opened it (its
-item's `report`, next to how long it took), and `usage://changed` tells the views that add threads up to read again. The
+item's `report`, next to how long it took), and the topic `usage` says that the thread `spent` something, so the views that add threads up read again. The
 report shows in the footer of the turn's last reply,
 before **Worked for**; a turn with no reply (stopped, or ended on a
 refused or failed tool call) is folded whole into its **Worked for** row,
@@ -2505,12 +2522,12 @@ A thread's own figures — its turn reports and its hover card's spend — count
 only its rows that aren't detached, so a cleared thread starts from nothing,
 and a row of a turn in flight when the thread was cleared never joins the
 next turn. Settings > Usage counts every row, detached or not
-(`get_usage_report`), so a period's or a project's spend doesn't drop when
+(`usage.report`), so a period's or a project's spend doesn't drop when
 its threads go. A turn total also names the model the agent's records gave
 for its own calls (a sub-agent's model counts toward it), which the
 breakdown groups by; an agent without our ledger records leaves it empty.
 
-`get_owner_usage` adds up a thread with its side threads and sub-agents
+`usage.of_thread` adds up a thread with its side threads and sub-agents
 (`db::owner_usage`), in parts that don't overlap: the thread's own totals
 (`own`), its side threads' (`sideThreads`: rows recorded with the thread as their
 owner by a `role = 'side'` thread, and those of the side threads' own
@@ -2527,8 +2544,8 @@ counts only rows that aren't detached. The Sub-agents tab shows each sub-agent's
 nav panel's thread hover card, under **Cost**, the thread's own, its sub-agents'
 total and its side threads' total ([ui-shell.md](ui-shell.md)). A turn's end
 (a side thread's or sub-agent's too), clearing or deleting a thread and deleting
-a sub-agent send `usage://changed`. One listener for the whole app
-(`useUsageListener`) marks those views (and Settings > Usage) out of date,
+a sub-agent tell `spent` on the topic `usage`. One follower for the whole app
+(`followUsage`) marks those views (and Settings > Usage) out of date,
 so they read again now if showing, else the next time they open: the
 hover card isn't mounted while it's closed, and would otherwise show what
 it read before the side thread's turn.
@@ -2548,8 +2565,9 @@ the account up: the nav panel shows those as bars, in the agent's order.
 
 Each agent's last snapshot is kept with the time it came in, one row per
 agent by registry id (`quota_snapshots`, `db/quota.rs`, migration 18), so
-it shows after a restart before any session runs; `get_quota_snapshots`
-reads them and `usage://quota` sends each new one. An empty snapshot means
+it shows after a restart before any session runs. The topic `usage` starts with
+them all and tells each new one, with the reset times in epoch seconds whatever
+the agent wrote. An empty snapshot means
 the agent has no quota data right now (Claude Code before its first event
 or read), so it keeps the last one rather than clearing it. Several threads on
 one agent share the snapshot: the limits are the login's.
@@ -2585,7 +2603,7 @@ isn't open (a background task thread, a sub-agent) is armed too.
 
 If the limit is lifted before its time (you had it reset, say), **Already
 reset** on the banner resumes the turn right away
-(`resume_rate_limit_now`), whether or not a resume was armed. The limit
+(`usage.resume_now`), whether or not a resume was armed. The limit
 belongs to the agent's login, so every other thread waiting on a limit of the
 same agent then does what it would have done at its reset time: one set to
 resume does so now, one that still asks offers **Yes, continue**, and one you

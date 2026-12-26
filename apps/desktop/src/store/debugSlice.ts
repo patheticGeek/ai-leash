@@ -1,16 +1,12 @@
+import type { AgentMessage } from "@ai-leash/core/host-local";
 import type { StateCreator } from "zustand";
 import type { AppStore } from "./index";
 
-export interface AcpDebugEvent {
+/** `threadId` is AI Leash's own: the ACP protocol's session id (assigned by the
+ * agent) shows up inside the payloads instead, see `latestAcpSessionId` in
+ * `acpSessionId.ts`. */
+export interface AcpDebugEvent extends AgentMessage {
   id: number;
-  /** AI Leash's own thread id — the ACP protocol's own session id
-   * (assigned by the agent, distinct from this) shows up inside individual
-   * events' payloads instead, see `latestAcpSessionId` in
-   * `DebugEventsPanel.tsx`. */
-  threadId: string;
-  direction: "received" | "sent";
-  event: string;
-  payload: unknown;
   receivedAt: number;
 }
 
@@ -83,7 +79,7 @@ export interface DebugSlice {
   /** Bumps whenever `debugEventLog` changes. */
   debugEventsVersion: number;
   setDebugPanelOpen: (open: boolean) => void;
-  addDebugEvent: (event: Omit<AcpDebugEvent, "id" | "receivedAt">) => void;
+  addDebugEvents: (messages: AgentMessage[]) => void;
   clearDebugEvents: () => void;
   resetDebugState: () => void;
 }
@@ -95,12 +91,11 @@ export const debugSlice: StateCreator<AppStore, [], [], DebugSlice> = (
   debugEventsVersion: 0,
 
   setDebugPanelOpen: (open) => set({ debugPanelOpen: open }),
-  addDebugEvent: (event) => {
-    debugEventLog.push({
-      ...event,
-      id: nextDebugEventId++,
-      receivedAt: Date.now(),
-    });
+  addDebugEvents: (messages) => {
+    const receivedAt = Date.now();
+    for (const message of messages) {
+      debugEventLog.push({ ...message, id: nextDebugEventId++, receivedAt });
+    }
     set((s) => ({ debugEventsVersion: s.debugEventsVersion + 1 }));
   },
   clearDebugEvents: () => {

@@ -1,16 +1,16 @@
 // The agents' quota in a scene: made-up levels, but for the
 // 5-hour limit, which is at its end once the scene runs into it.
 
-import type { QuotaMeterView } from "@ai-leash/core/types";
+import type { QuotaMeter } from "@ai-leash/core/types";
 import type { UsageCardsProps } from "@ai-leash/ui/panels";
 import type { DirectorState } from "../playback/director";
 import { EPOCH } from "../playback/scenes";
 import { limitReset } from "./sceneData";
 
 const HOUR = 3_600_000;
-const iso = (ms: number) => new Date(ms).toISOString();
+const seconds = (ms: number) => ms / 1000;
 
-type Level = Pick<QuotaMeterView, "usedPercent" | "status">;
+type Level = Pick<QuotaMeter, "usedPercent" | "status">;
 
 function fiveHourLevel(isScenesLimit: boolean, isHit: boolean): Level {
   if (isHit) return { usedPercent: 100, status: "exceeded" };
@@ -30,29 +30,28 @@ export function quotasOf({
   return [
     {
       name: "Claude Code",
-      snapshot: {
-        agentId: "claude",
-        agentLabel: "Claude Code",
-        receivedAt: EPOCH,
+      quota: {
+        agent: { id: "claude", name: "Claude Code" },
+        asOf: seconds(EPOCH),
         pools: [
           {
-            poolId: "plan",
+            id: "plan",
             label: "Plan usage",
             meters: [
               {
-                meterId: "five_hour",
+                id: "five_hour",
                 label: "5-hour limit",
                 ...fiveHourLevel(resetAt !== null, isHit),
-                resetsAt: iso(resetAt ?? EPOCH + 3 * HOUR),
-                primary: true,
+                resetsAt: seconds(resetAt ?? EPOCH + 3 * HOUR),
+                isPrimary: true,
               },
               {
-                meterId: "weekly",
+                id: "weekly",
                 label: "Weekly limit",
                 usedPercent: 54,
                 status: "ok",
-                resetsAt: iso(EPOCH + 80 * HOUR),
-                primary: true,
+                resetsAt: seconds(EPOCH + 80 * HOUR),
+                isPrimary: true,
               },
             ],
           },
@@ -61,22 +60,21 @@ export function quotasOf({
     },
     {
       name: "GitHub Copilot",
-      snapshot: {
-        agentId: "copilot",
-        agentLabel: "GitHub Copilot",
-        receivedAt: EPOCH,
+      quota: {
+        agent: { id: "copilot", name: "GitHub Copilot" },
+        asOf: seconds(EPOCH),
         pools: [
           {
-            poolId: "premium",
+            id: "premium",
             label: "Premium requests",
             meters: [
               {
-                meterId: "premium",
+                id: "premium",
                 label: "Premium requests",
                 used: 412,
                 limit: 1500,
-                resetsAt: "2026-02-01T00:00:00Z",
-                primary: true,
+                resetsAt: seconds(Date.UTC(2026, 1, 1)),
+                isPrimary: true,
               },
             ],
           },

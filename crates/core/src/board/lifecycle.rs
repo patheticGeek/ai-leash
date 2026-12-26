@@ -182,12 +182,13 @@ pub(crate) fn start(
     };
     let agent = resolve_agent(&explicit, &task.agent);
     let (configured_backend, configured_model, configured_effort, configured_mode) = {
-        let prefs = state.preferences.lock().unwrap();
+        let threads = state.preferences.lock().unwrap().task_threads.clone();
+        let text = Option::unwrap_or_default;
         (
-            prefs.default_backend("task").trim().to_string(),
-            prefs.default_model("task").trim().to_string(),
-            prefs.default_effort("task").trim().to_string(),
-            prefs.default_agent_mode("task").trim().to_string(),
+            text(threads.agent),
+            text(threads.model),
+            text(threads.effort),
+            text(threads.mode),
         )
     };
     let (backend_id, model, configured_applies) = {

@@ -31,6 +31,13 @@ export interface CheckoutBarProps {
 // directory — and because what's checked out can also drift from outside the
 // app entirely.
 export default function CheckoutBar({ worktree, branch }: CheckoutBarProps) {
+  // With a new worktree still to be made, the branch is the one it's made from,
+  // or the one it's to check out.
+  const { newWorktree } = worktree;
+  const fixed = newWorktree && {
+    branch: newWorktree.base ?? newWorktree.branch,
+    isFixed: true,
+  };
   return (
     <HStack
       role="group"
@@ -47,7 +54,7 @@ export default function CheckoutBar({ worktree, branch }: CheckoutBarProps) {
         <WorktreePicker {...worktree} />
       </StackItem>
       <StackItem xstyle={styles.picker}>
-        <BranchPicker {...branch} />
+        <BranchPicker {...branch} {...fixed} />
       </StackItem>
     </HStack>
   );

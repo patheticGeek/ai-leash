@@ -586,8 +586,7 @@ export interface PanelSlice {
   // already open comes forward in whichever area it's in, and a file's reads
   // the file again.
   openPreviewTab: (source: PreviewSource) => void;
-  // The agent's `open_file` tool (`agent://open_file`, see
-  // `useAgentOpenFile`): opens `path` in `threadId`'s side panel — the
+  // The agent's `open_file` tool (`followOpenedFiles`): opens `path` in `threadId`'s side panel — the
   // file's own tab, landing in Preview for Markdown, or in Source at
   // `line`. An HTML file opens as its live preview instead, unless there's a
   // `line`. For a thread that isn't on screen, it's added to that

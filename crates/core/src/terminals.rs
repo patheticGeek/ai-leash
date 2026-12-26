@@ -303,7 +303,7 @@ fn save_screen(state: &AppState, p: SaveScreenParams) {
 
 /// How many lines the window's terminals go back.
 fn scrollback(state: &AppState) -> usize {
-    let preferences = state.preferences.lock().unwrap();
+    let preferences = state.device_preferences.lock().unwrap();
     preferences.terminal_scrollback_lines as usize
 }
 

@@ -12,7 +12,9 @@ use crate::state::AppState;
 use ai_leash_protocol::agent_settings::*;
 use ai_leash_protocol::agents::{AgentParams, ConnectionCheck};
 use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::preferences::{ThreadPickPatch, UpdatePreferencesParams};
 use ai_leash_protocol::registry::*;
+use ai_leash_protocol::threads::ThreadPick;
 
 /// How the agents are set up is different now.
 pub(super) fn changed(ctx: &AppContext) {
@@ -141,20 +143,22 @@ fn change(
     if default_agent(&ctx.state) == before {
         return Ok(Empty {});
     }
-    let mut patch = serde_json::Map::new();
-    {
-        let preferences = ctx.state.preferences.lock().unwrap();
-        for role in ["side", "project", "task"] {
-            if preferences.default_backend(role).is_empty() {
-                for what in ["Model", "Effort", "AgentMode"] {
-                    patch.insert(format!("{role}ThreadDefault{what}"), "".into());
-                }
-            }
-        }
-    }
-    if !patch.is_empty() {
-        preferences::set_preferences(ctx, patch.into())?;
-    }
+    let set = ctx.state.preferences.lock().unwrap().clone();
+    let cleared = |threads: &ThreadPick| {
+        threads.agent.is_none().then(|| ThreadPickPatch {
+            model: Some(None),
+            effort: Some(None),
+            mode: Some(None),
+            ..Default::default()
+        })
+    };
+    let patch = UpdatePreferencesParams {
+        side_threads: cleared(&set.side_threads),
+        project_threads: cleared(&set.project_threads),
+        task_threads: cleared(&set.task_threads),
+        ..Default::default()
+    };
+    preferences::change(ctx, patch)?;
     Ok(Empty {})
 }
 
@@ -258,7 +262,7 @@ mod tests {
     use super::*;
     use crate::app_context::tests::{test_context, TestContext};
     use crate::host::{answer, Connection};
-    use crate::preferences::set_preferences;
+    use crate::preferences::tests::set;
     use ai_leash_protocol::envelope::{ErrorCode, FromHost, Request, Subscribe};
     use ai_leash_protocol::host::Access;
     use serde_json::{json, Value};
@@ -452,18 +456,18 @@ mod tests {
         let t = test_context();
         agents(&t);
         let patch = json!({
-            "taskThreadDefaultEffort": "high",
-            "sideThreadDefaultBackend": "local",
-            "sideThreadDefaultEffort": "low",
+            "taskThreads": { "effort": "high" },
+            "sideThreads": { "agent": "local", "effort": "low" },
         });
-        set_preferences(&t.ctx, patch).unwrap();
+        set(&t.ctx, patch);
         let efforts = || {
-            let preferences = t.ctx.state.preferences.lock().unwrap();
-            ["task", "side"].map(|role| preferences.default_effort(role).to_string())
+            let now = t.ctx.state.preferences.lock().unwrap().clone();
+            [now.task_threads, now.side_threads].map(|threads| threads.effort)
         };
         let local = json!({ "agent": "local" });
         ask(&t, "agents.set_default", local).await.unwrap();
-        assert_eq!(efforts(), ["high", "low"]);
+        let low = Some("low".to_string());
+        assert_eq!(efforts(), [Some("high".into()), low.clone()]);
         // Turned off, it can't be the default any more.
         let off = AgentConfig {
             is_enabled: false,
@@ -473,7 +477,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(settings(&t.ctx).default_agent.as_deref(), Some("api"));
-        assert_eq!(efforts(), ["", "low"]);
+        assert_eq!(efforts(), [None, low]);
         let refused = ask(&t, "agents.set_default", json!({ "agent": "local" })).await;
         assert!(refused.unwrap_err().message.contains("turned off"));
     }

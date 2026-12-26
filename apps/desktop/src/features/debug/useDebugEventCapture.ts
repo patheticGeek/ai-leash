@@ -1,29 +1,19 @@
-import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { usePreference } from "@/data/preferences";
-import { api } from "@/lib/tauriApi";
+import { host } from "@/lib/host";
 import { useAppStore } from "../../store";
 
-interface AcpDebugEventPayload {
-  threadId: string;
-  direction: "received" | "sent";
-  event: string;
-  payload: unknown;
-}
-
 /**
- * Subscribes to Rust's app-wide `acp://debug` channel (every thread's
- * ACP connection, not just the active one) and appends each event into
- * `debugEvents` — but only while Settings > Debug's "Enable debug mode" is
- * on. Lives at the top level (`App.tsx`), not inside the devtools panel
- * itself, so events keep accumulating whether or not the panel is open;
- * closing the panel only hides the view, it never tears down capture. Also
- * tells the backend whether to emit them at all (`set_acp_debug_capture`),
- * so with debug mode off it doesn't serialise every ACP update for nobody.
+ * Follows what every agent program is told and says (not just the open
+ * thread's) into `debugEventLog`, but only while Settings > Debug's "Enable
+ * debug mode" is on: the host gathers none of it for nobody. Lives at the top
+ * level (`App.tsx`), not inside the devtools panel itself, so events keep
+ * accumulating whether or not the panel is open; closing the panel only hides
+ * the view.
  */
 export function useDebugEventCapture() {
   const debugModeEnabled = usePreference("debugModeEnabled");
-  const addDebugEvent = useAppStore((s) => s.addDebugEvent);
+  const addDebugEvents = useAppStore((s) => s.addDebugEvents);
   const resetDebugState = useAppStore((s) => s.resetDebugState);
 
   useEffect(() => {
@@ -33,22 +23,15 @@ export function useDebugEventCapture() {
       resetDebugState();
       return;
     }
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-
-    void listen<AcpDebugEventPayload>("acp://debug", ({ payload }) => {
-      if (disposed) return;
-      addDebugEvent(payload);
-    }).then((stop) => {
-      if (disposed) stop();
-      else unlisten = stop;
-    });
-    void api.setAcpDebugCapture(true);
-
-    return () => {
-      disposed = true;
-      unlisten?.();
-      void api.setAcpDebugCapture(false);
-    };
-  }, [debugModeEnabled, addDebugEvent, resetDebugState]);
+    return host.subscribe(
+      "agent_messages",
+      {},
+      {
+        onState: () => {},
+        onEvents: (events) =>
+          addDebugEvents(events.flatMap(({ messages }) => messages)),
+        onError: console.error,
+      },
+    );
+  }, [debugModeEnabled, addDebugEvents, resetDebugState]);
 }

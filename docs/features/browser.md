@@ -182,4 +182,5 @@ in the message box, and the page gets the keyboard back when the way is clear,
 unless you've gone somewhere else.
 
 The saved address and title are on the tab (`WorkspaceTab.url`, `title`), and
-the list is the `browserAllowedSites` preference.
+the list is the `browserAllowedSites` preference, one of this window's own: no
+phone can let a site in here.

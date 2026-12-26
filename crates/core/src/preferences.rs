@@ -1,12 +1,26 @@
-//! Settings > Preferences, owned here rather than in the webview's
-//! localStorage. Persisted as one JSON file (`AppPaths::versioned_file`), loaded
-//! into `AppState.preferences` before the webview can call anything (see
-//! `lib.rs`), and changed only through `set_preferences`, which merges a
-//! partial patch, clamps to the supported ranges, and writes the file.
+//! The preferences (docs/features/ui-shell.md), in two files. The threads' and
+//! agents' are the computer's (`HostPreferences`, the topic `preferences`): the
+//! same wherever the threads are used from. How a screen looks is each device's
+//! own; this computer's window has `DevicePreferences` (`device_preferences`).
+//!
+//! Loaded into `AppState` before the webview can call anything (see `lib.rs`),
+//! and changed by a partial patch, which is merged, clamped to the supported
+//! ranges, written to its file and told.
 
 use crate::app_context::AppContext;
+use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::paths::AppPaths;
+use crate::thread::list::{level, permission};
+use crate::tools::PermissionLevel;
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::preferences::*;
+use ai_leash_protocol::registry::*;
+use ai_leash_protocol::threads::{Permission, ThreadPick};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 pub const MIN_FONT_SIZE: f64 = 8.0;
@@ -17,111 +31,6 @@ pub const MIN_TERMINAL_SCROLLBACK: u32 = 100;
 pub const MAX_TERMINAL_SCROLLBACK: u32 = 100_000;
 /// The nav panel's quota cards fit two side by side.
 pub const MAX_SIDEBAR_USAGE_AGENTS: usize = 2;
-
-/// Every field has a serde default, so a file written by an older build
-/// (fewer fields) still loads, and later fields can be added without a
-/// migration.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Preferences {
-    /// Enter inserts a newline in the composer and Ctrl+Enter sends.
-    pub compose_mode: bool,
-    /// Most lines the composer grows to before it scrolls.
-    pub composer_max_rows: u32,
-    /// Maximum width of the transcript column.
-    pub transcript_width: String,
-    /// Folds a finished turn's thinking/tool calls/intermediate text into
-    /// one "Worked for" row above its final reply.
-    pub collapse_finished_turns: bool,
-    /// Shows the rotating suggestions on a new-thread landing.
-    pub show_new_thread_hints: bool,
-    /// The first-run setup dialog was finished or skipped.
-    pub onboarding_done: bool,
-    /// CLI launcher the title bar's "Open in IDE" button runs.
-    pub ide_command: String,
-    /// Gates ACP event capture and the floating devtools icon.
-    pub debug_mode_enabled: bool,
-    /// Shows project/thread/ACP session ids in the title bar.
-    pub debug_show_ids: bool,
-    /// CSS `font-family` lists put ahead of the built-in stacks ("" = only
-    /// the built-in stack). Sizes are px.
-    pub ui_font_family: String,
-    pub ui_font_size: f64,
-    pub code_font_family: String,
-    pub code_font_size: f64,
-    /// Where board task threads go in the nav panel's thread list: `"all"` mixed
-    /// in by recency, `"top"` grouped above the rest, or `"hide"`.
-    #[serde(alias = "sidebarTaskChats")]
-    pub sidebar_task_threads: String,
-    /// How the nav panel lists threads: `"project"` grouped under their
-    /// project, or `"flat"` one list across projects with the boards in
-    /// their own section above it.
-    pub sidebar_layout: String,
-    /// Lines a terminal tab keeps above its screen, also the most it saves
-    /// to restore after a restart (`lib/terminalSessions.ts`).
-    pub terminal_scrollback_lines: u32,
-    /// Global model defaults by thread role. An empty value means to use the
-    /// selected backend's own default.
-    #[serde(alias = "sideChatDefaultBackend")]
-    pub side_thread_default_backend: String,
-    #[serde(alias = "sideChatDefaultModel")]
-    pub side_thread_default_model: String,
-    #[serde(alias = "sideChatDefaultAgentMode")]
-    pub side_thread_default_agent_mode: String,
-    #[serde(alias = "sideChatDefaultEffort")]
-    pub side_thread_default_effort: String,
-    #[serde(alias = "sideChatDefaultPermission")]
-    pub side_thread_default_permission: String,
-    #[serde(alias = "projectChatDefaultBackend")]
-    pub project_thread_default_backend: String,
-    #[serde(alias = "projectChatDefaultModel")]
-    pub project_thread_default_model: String,
-    #[serde(alias = "projectChatDefaultAgentMode")]
-    pub project_thread_default_agent_mode: String,
-    #[serde(alias = "projectChatDefaultEffort")]
-    pub project_thread_default_effort: String,
-    #[serde(alias = "projectChatDefaultPermission")]
-    pub project_thread_default_permission: String,
-    #[serde(alias = "taskChatDefaultBackend")]
-    pub task_thread_default_backend: String,
-    #[serde(alias = "taskChatDefaultModel")]
-    pub task_thread_default_model: String,
-    #[serde(alias = "taskChatDefaultAgentMode")]
-    pub task_thread_default_agent_mode: String,
-    #[serde(alias = "taskChatDefaultEffort")]
-    pub task_thread_default_effort: String,
-    #[serde(alias = "taskChatDefaultPermission")]
-    pub task_thread_default_permission: String,
-    /// Arms a thread's auto-resume as soon as it hits an agent's usage limit,
-    /// instead of asking in the banner first (`acp/rate_limit.rs`).
-    pub auto_resume_on_limit: bool,
-    /// Settings > Usage: the agents' quota bars at the foot of the nav panel,
-    /// above Settings.
-    pub show_usage_in_sidebar: bool,
-    /// Settings > Usage > Limits' "Show in sidebar": the agents (registry
-    /// ids) whose quota card the nav panel shows, at most
-    /// `MAX_SIDEBAR_USAGE_AGENTS`. `None` until chosen: the first agents
-    /// with a snapshot. An id with no snapshot is ignored by the frontend.
-    pub sidebar_usage_agents: Option<Vec<String>>,
-    /// Settings > Files: glob patterns the file-tree watcher ignores (see
-    /// `watch::exclude_matcher`). Defaults to VS Code's own
-    /// `files.watcherExclude` default (VS Code 1.147).
-    pub watcher_exclude: Vec<String>,
-    /// Settings > Thread > Notifications (`notifications.rs`): the master
-    /// switch, then one per trigger.
-    pub notifications_enabled: bool,
-    pub notify_on_complete: bool,
-    pub notify_on_ask: bool,
-    pub notify_on_permission: bool,
-    pub notify_on_error: bool,
-    /// Plays the system's notification sound.
-    pub notification_sound: bool,
-    /// Flashes the taskbar/dock icon while an ask or permission waits.
-    pub notify_attention: bool,
-    /// The sites the Browser tab may load besides this computer's own
-    /// servers: hosts, see `browser_sites.rs`. Empty until the user adds one.
-    pub browser_allowed_sites: Vec<String>,
-}
 
 /// VS Code's `files.watcherExclude` default, verbatim (VS Code 1.147).
 pub const DEFAULT_WATCHER_EXCLUDE: &[&str] = &[
@@ -137,324 +46,638 @@ pub const SIDEBAR_TASK_THREADS: &[&str] = &["all", "top", "hide"];
 pub const SIDEBAR_LAYOUTS: &[&str] = &["project", "flat"];
 pub const TRANSCRIPT_WIDTHS: &[&str] = &["sm", "md", "lg", "xl", "full"];
 
-impl Default for Preferences {
+/// The computer's until the user changes them.
+pub fn defaults() -> HostPreferences {
+    let threads = ThreadPick {
+        permission: Some(Permission::AskFirst),
+        ..Default::default()
+    };
+    HostPreferences {
+        side_threads: threads.clone(),
+        project_threads: threads.clone(),
+        task_threads: threads,
+        auto_resume_on_limit: true,
+        ide_command: Some("code".to_string()),
+        watcher_exclude: DEFAULT_WATCHER_EXCLUDE
+            .iter()
+            .map(|p| p.to_string())
+            .collect(),
+        onboarding_done: false,
+        sends: None,
+    }
+}
+
+/// What a new thread starts with. `role`: "project", "side" or "task", which is
+/// also any other's.
+pub fn for_threads<'a>(preferences: &'a HostPreferences, role: &str) -> &'a ThreadPick {
+    match role {
+        "side" => &preferences.side_threads,
+        "project" => &preferences.project_threads,
+        _ => &preferences.task_threads,
+    }
+}
+
+/// `None` for text that says nothing.
+fn some(text: &str) -> Option<String> {
+    Some(text.trim().to_string()).filter(|text| !text.is_empty())
+}
+
+/// The editor's command as it's typed, which is saved at every key: trimmed, it
+/// would lose the space before a flag. `shlex` drops what's around it when it's
+/// run (`commands::open_in_ide`). `None` for a blank one.
+fn as_typed(command: String) -> Option<String> {
+    Some(command).filter(|command| !command.trim().is_empty())
+}
+
+fn patched(mut preferences: HostPreferences, patch: UpdatePreferencesParams) -> HostPreferences {
+    let set = |value: &mut Option<String>, new: Option<Option<String>>| {
+        if let Some(new) = new {
+            *value = new.as_deref().and_then(some);
+        }
+    };
+    for (threads, new) in [
+        (&mut preferences.side_threads, patch.side_threads),
+        (&mut preferences.project_threads, patch.project_threads),
+        (&mut preferences.task_threads, patch.task_threads),
+    ] {
+        let new = new.unwrap_or_default();
+        let agent = threads.agent.clone();
+        set(&mut threads.agent, new.agent);
+        // Those of the agent before mean nothing to another.
+        if threads.agent != agent {
+            (threads.model, threads.effort, threads.mode) = (None, None, None);
+        }
+        set(&mut threads.model, new.model);
+        set(&mut threads.effort, new.effort);
+        set(&mut threads.mode, new.mode);
+        // A newer client's level isn't one here: what's there stays.
+        let known = new.permission.filter(|new| level(*new).is_some());
+        threads.permission = known.or(threads.permission);
+    }
+    if let Some(command) = patch.ide_command {
+        preferences.ide_command = as_typed(command);
+    }
+    if let Some(patterns) = patch.watcher_exclude {
+        preferences.watcher_exclude = each_once(patterns);
+    }
+    let resumes = patch.auto_resume_on_limit;
+    preferences.auto_resume_on_limit = resumes.unwrap_or(preferences.auto_resume_on_limit);
+    let is_done = patch.onboarding_done;
+    preferences.onboarding_done = is_done.unwrap_or(preferences.onboarding_done);
+    preferences
+}
+
+/// Trimmed, blank ones dropped, each once.
+fn each_once(patterns: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let patterns = patterns.iter().filter_map(|pattern| some(pattern));
+    patterns.filter(|p| seen.insert(p.clone())).collect()
+}
+
+/// `HostPreferences` as the file has them. An older version's has fewer, which
+/// are at their defaults then.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Saved {
+    onboarding_done: bool,
+    ide_command: String,
+    auto_resume_on_limit: bool,
+    watcher_exclude: Vec<String>,
+    /// `<side|project|task>ThreadDefault<Backend|Model|Effort|AgentMode|Permission>`,
+    /// empty where nothing is set. In an old file also what isn't the
+    /// computer's.
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+impl Default for Saved {
     fn default() -> Self {
+        Self::of(&defaults())
+    }
+}
+
+const ROLES: [&str; 3] = ["side", "project", "task"];
+
+impl Saved {
+    fn of(preferences: &HostPreferences) -> Self {
+        let mut rest = Map::new();
+        for role in ROLES {
+            let threads = for_threads(preferences, role);
+            let level = threads.permission.and_then(level).unwrap_or_default();
+            for (what, value) in [
+                ("Backend", threads.agent.as_deref()),
+                ("Model", threads.model.as_deref()),
+                ("Effort", threads.effort.as_deref()),
+                ("AgentMode", threads.mode.as_deref()),
+                ("Permission", Some(level.id())),
+            ] {
+                let value = value.unwrap_or_default().into();
+                rest.insert(format!("{role}ThreadDefault{what}"), value);
+            }
+        }
         Self {
-            compose_mode: false,
-            composer_max_rows: 6,
-            transcript_width: "md".to_string(),
-            collapse_finished_turns: true,
-            show_new_thread_hints: true,
-            onboarding_done: false,
-            ide_command: "code".to_string(),
-            debug_mode_enabled: false,
-            debug_show_ids: false,
-            ui_font_family: String::new(),
-            ui_font_size: 14.0,
-            code_font_family: String::new(),
-            code_font_size: 12.0,
-            sidebar_task_threads: "all".to_string(),
-            sidebar_layout: "project".to_string(),
-            terminal_scrollback_lines: 5000,
-            side_thread_default_backend: String::new(),
-            side_thread_default_model: String::new(),
-            side_thread_default_agent_mode: String::new(),
-            side_thread_default_effort: String::new(),
-            side_thread_default_permission: "ask-first".to_string(),
-            project_thread_default_backend: String::new(),
-            project_thread_default_model: String::new(),
-            project_thread_default_agent_mode: String::new(),
-            project_thread_default_effort: String::new(),
-            project_thread_default_permission: "ask-first".to_string(),
-            task_thread_default_backend: String::new(),
-            task_thread_default_model: String::new(),
-            task_thread_default_agent_mode: String::new(),
-            task_thread_default_effort: String::new(),
-            task_thread_default_permission: "ask-first".to_string(),
-            auto_resume_on_limit: true,
-            show_usage_in_sidebar: true,
-            sidebar_usage_agents: None,
-            watcher_exclude: DEFAULT_WATCHER_EXCLUDE
-                .iter()
-                .map(|p| p.to_string())
+            onboarding_done: preferences.onboarding_done,
+            ide_command: preferences.ide_command.clone().unwrap_or_default(),
+            auto_resume_on_limit: preferences.auto_resume_on_limit,
+            watcher_exclude: preferences.watcher_exclude.clone(),
+            rest,
+        }
+    }
+
+    fn read(self) -> HostPreferences {
+        // Up to 0.1 a thread was a chat.
+        let text = |role: &str, what: &str| {
+            let names = ["Thread", "Chat"].map(|thread| format!("{role}{thread}Default{what}"));
+            let value = names.iter().find_map(|name| self.rest.get(name)?.as_str());
+            value.and_then(some)
+        };
+        let threads = |role: &str| {
+            // Ask and Bypass, before there were three levels.
+            let level = match text(role, "Permission").as_deref() {
+                Some("bypass") => PermissionLevel::FullAccess,
+                saved => saved.and_then(PermissionLevel::parse).unwrap_or_default(),
+            };
+            ThreadPick {
+                agent: text(role, "Backend"),
+                model: text(role, "Model"),
+                effort: text(role, "Effort"),
+                mode: text(role, "AgentMode"),
+                permission: Some(permission(level)),
+            }
+        };
+        HostPreferences {
+            side_threads: threads("side"),
+            project_threads: threads("project"),
+            task_threads: threads("task"),
+            auto_resume_on_limit: self.auto_resume_on_limit,
+            ide_command: as_typed(self.ide_command),
+            watcher_exclude: each_once(self.watcher_exclude),
+            onboarding_done: self.onboarding_done,
+            sends: None,
+        }
+    }
+}
+
+/// Clamps every bounded field into range; a non-finite size falls back
+/// to its default rather than propagating NaN into CSS.
+fn sanitized(mut preferences: DevicePreferences) -> DevicePreferences {
+    let defaults = DevicePreferences::default();
+    let size = |value: f64, fallback: f64| {
+        if value.is_finite() {
+            value.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
+        } else {
+            fallback
+        }
+    };
+    preferences.ui_font_size = size(preferences.ui_font_size, defaults.ui_font_size);
+    preferences.code_font_size = size(preferences.code_font_size, defaults.code_font_size);
+    preferences.composer_max_rows = preferences
+        .composer_max_rows
+        .clamp(MIN_COMPOSER_ROWS, MAX_COMPOSER_ROWS);
+    preferences.terminal_scrollback_lines = preferences
+        .terminal_scrollback_lines
+        .clamp(MIN_TERMINAL_SCROLLBACK, MAX_TERMINAL_SCROLLBACK);
+    if !SIDEBAR_TASK_THREADS.contains(&preferences.sidebar_task_threads.as_str()) {
+        preferences.sidebar_task_threads = defaults.sidebar_task_threads;
+    }
+    if !SIDEBAR_LAYOUTS.contains(&preferences.sidebar_layout.as_str()) {
+        preferences.sidebar_layout = defaults.sidebar_layout;
+    }
+    // An unknown width, or the old "default" (800 px, which is SM now),
+    // falls back to the default, MD.
+    if !TRANSCRIPT_WIDTHS.contains(&preferences.transcript_width.as_str()) {
+        preferences.transcript_width = defaults.transcript_width;
+    }
+    // Each agent once, at most the cap.
+    if let Some(agents) = preferences.sidebar_usage_agents.take() {
+        let mut seen = HashSet::new();
+        preferences.sidebar_usage_agents = Some(
+            agents
+                .into_iter()
+                .filter(|id| !id.is_empty() && seen.insert(id.clone()))
+                .take(MAX_SIDEBAR_USAGE_AGENTS)
                 .collect(),
-            notifications_enabled: true,
-            notify_on_complete: true,
-            notify_on_ask: true,
-            notify_on_permission: true,
-            notify_on_error: false,
-            notification_sound: false,
-            notify_attention: true,
-            browser_allowed_sites: Vec::new(),
-        }
+        );
     }
+    let sites = std::mem::take(&mut preferences.browser_allowed_sites);
+    preferences.browser_allowed_sites = crate::browser_sites::normalize_list(sites);
+    preferences
 }
 
-impl Preferences {
-    pub fn default_backend(&self, role: &str) -> &str {
-        match role {
-            "side" => &self.side_thread_default_backend,
-            "project" => &self.project_thread_default_backend,
-            _ => &self.task_thread_default_backend,
-        }
+/// `changes` over `current`. A name it doesn't know is ignored; a value of the
+/// wrong type refuses all of them, so a bad write can't half-apply.
+fn changed(current: &DevicePreferences, changes: Map<String, Value>) -> Answer<DevicePreferences> {
+    let unread = |e: serde_json::Error| HostError::invalid_params(e.to_string());
+    let mut next = serde_json::to_value(current).map_err(unread)?;
+    if let Value::Object(next) = &mut next {
+        next.extend(changes);
     }
-
-    /// An ACP agent's own mode (its "permission" picker) for a role.
-    pub fn default_agent_mode(&self, role: &str) -> &str {
-        match role {
-            "side" => &self.side_thread_default_agent_mode,
-            "project" => &self.project_thread_default_agent_mode,
-            _ => &self.task_thread_default_agent_mode,
-        }
-    }
-
-    pub fn default_model(&self, role: &str) -> &str {
-        match role {
-            "side" => &self.side_thread_default_model,
-            "project" => &self.project_thread_default_model,
-            _ => &self.task_thread_default_model,
-        }
-    }
-
-    pub fn default_effort(&self, role: &str) -> &str {
-        match role {
-            "side" => &self.side_thread_default_effort,
-            "project" => &self.project_thread_default_effort,
-            _ => &self.task_thread_default_effort,
-        }
-    }
-
-    pub fn default_permission(&self, role: &str) -> &str {
-        match role {
-            "side" => &self.side_thread_default_permission,
-            "project" => &self.project_thread_default_permission,
-            _ => &self.task_thread_default_permission,
-        }
-    }
-
-    /// Clamps every bounded field into range; a non-finite size falls back
-    /// to its default rather than propagating NaN into CSS.
-    fn sanitized(mut self) -> Self {
-        let defaults = Self::default();
-        let size = |value: f64, fallback: f64| {
-            if value.is_finite() {
-                value.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
-            } else {
-                fallback
-            }
-        };
-        self.ui_font_size = size(self.ui_font_size, defaults.ui_font_size);
-        self.code_font_size = size(self.code_font_size, defaults.code_font_size);
-        self.composer_max_rows = self
-            .composer_max_rows
-            .clamp(MIN_COMPOSER_ROWS, MAX_COMPOSER_ROWS);
-        self.terminal_scrollback_lines = self
-            .terminal_scrollback_lines
-            .clamp(MIN_TERMINAL_SCROLLBACK, MAX_TERMINAL_SCROLLBACK);
-        if !SIDEBAR_TASK_THREADS.contains(&self.sidebar_task_threads.as_str()) {
-            self.sidebar_task_threads = defaults.sidebar_task_threads;
-        }
-        if !SIDEBAR_LAYOUTS.contains(&self.sidebar_layout.as_str()) {
-            self.sidebar_layout = defaults.sidebar_layout;
-        }
-        // An unknown width, or the old "default" (800 px, which is SM now),
-        // falls back to the default, MD.
-        if !TRANSCRIPT_WIDTHS.contains(&self.transcript_width.as_str()) {
-            self.transcript_width = defaults.transcript_width;
-        }
-        // Trimmed, blank lines dropped, each pattern once.
-        let mut seen = std::collections::HashSet::new();
-        self.watcher_exclude = std::mem::take(&mut self.watcher_exclude)
-            .into_iter()
-            .map(|p| p.trim().to_string())
-            .filter(|p| !p.is_empty() && seen.insert(p.clone()))
-            .collect();
-        // Each agent once, at most the cap.
-        if let Some(agents) = self.sidebar_usage_agents.take() {
-            let mut seen = std::collections::HashSet::new();
-            self.sidebar_usage_agents = Some(
-                agents
-                    .into_iter()
-                    .filter(|id| !id.is_empty() && seen.insert(id.clone()))
-                    .take(MAX_SIDEBAR_USAGE_AGENTS)
-                    .collect(),
-            );
-        }
-        self.browser_allowed_sites =
-            crate::browser_sites::normalize_list(std::mem::take(&mut self.browser_allowed_sites));
-        for permission in [
-            &mut self.side_thread_default_permission,
-            &mut self.project_thread_default_permission,
-            &mut self.task_thread_default_permission,
-        ] {
-            // Ask/Bypass, before the three levels (`tools::PermissionLevel`).
-            *permission = match permission.as_str() {
-                "bypass" => "full-access",
-                p if crate::tools::PermissionLevel::parse(p).is_some() => p,
-                _ => "ask-first",
-            }
-            .to_string();
-        }
-        self
-    }
-
-    /// Merges the keys present in `patch` (an object of camelCase fields)
-    /// over `self`. Unknown keys are ignored; a value of the wrong type
-    /// rejects the whole patch so a bad write can't half-apply.
-    fn merged(&self, patch: serde_json::Value) -> Result<Self, String> {
-        let serde_json::Value::Object(patch) = patch else {
-            return Err("preferences patch must be an object".to_string());
-        };
-        let mut current = serde_json::to_value(self).map_err(|e| e.to_string())?;
-        if let serde_json::Value::Object(map) = &mut current {
-            map.extend(patch);
-        }
-        let merged: Self = serde_json::from_value(current).map_err(|e| e.to_string())?;
-        Ok(merged.sanitized())
-    }
+    serde_json::from_value(next).map(sanitized).map_err(unread)
 }
 
-fn preferences_path(paths: &AppPaths) -> PathBuf {
+fn host_path(paths: &AppPaths) -> PathBuf {
     paths.versioned_file("preferences", "json")
 }
 
-/// `Default` on any read/parse failure (no file yet on a first launch, a
-/// corrupt file) — same idiom as `actions::load_actions`.
-pub fn load_preferences_from_disk(paths: &AppPaths) -> Preferences {
-    std::fs::read_to_string(preferences_path(paths))
-        .ok()
-        .and_then(|s| serde_json::from_str::<Preferences>(&s).ok())
-        .map(Preferences::sanitized)
-        .unwrap_or_default()
+fn device_path(paths: &AppPaths) -> PathBuf {
+    paths.versioned_file("device-preferences", "json")
 }
 
-fn save_preferences_to_disk(paths: &AppPaths, preferences: &Preferences) -> Result<(), String> {
+/// `None` with no file yet, or one that doesn't parse.
+fn load<T: DeserializeOwned>(path: PathBuf) -> Option<T> {
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+fn save<T: Serialize>(path: PathBuf, preferences: &T) -> Result<(), String> {
     let json = serde_json::to_string_pretty(preferences).map_err(|e| e.to_string())?;
-    std::fs::write(preferences_path(paths), json).map_err(|e| e.to_string())
+    std::fs::write(path, json).map_err(|e| e.to_string())
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreferencesSnapshot {
-    pub preferences: Preferences,
-    /// Whether a preferences file exists yet. False on a first launch of
-    /// this build, which is when the frontend copies over any values it
-    /// still has in localStorage from before preferences moved here.
-    pub persisted: bool,
+/// Defaults on any read/parse failure (no file yet on a first launch, a
+/// corrupt file) — same idiom as `actions::load_actions`.
+///
+/// Up to 0.2 one file had them all. The window's are copied out of it the first
+/// time; they go from the old file when that's next saved.
+pub fn load_from_disk(paths: &AppPaths) -> (HostPreferences, DevicePreferences) {
+    let host: Option<Saved> = load(host_path(paths));
+    let device = if device_path(paths).exists() {
+        load(device_path(paths))
+    } else {
+        let from_the_one_file: Option<DevicePreferences> = load(host_path(paths));
+        if let Some(device) = &from_the_one_file {
+            // Failing, it's copied again at the next start.
+            let _ = save(device_path(paths), device);
+        }
+        from_the_one_file
+    };
+    (
+        host.map_or_else(defaults, Saved::read),
+        sanitized(device.unwrap_or_default()),
+    )
 }
 
-fn snapshot(ctx: &AppContext) -> PreferencesSnapshot {
-    PreferencesSnapshot {
-        preferences: ctx.state.preferences.lock().unwrap().clone(),
-        persisted: preferences_path(&ctx.paths).exists(),
+/// As clients have them. What phones are told is kept with the rest of Settings
+/// > Connectivity (`remote`).
+fn shown(ctx: &AppContext, preferences: &HostPreferences) -> HostPreferences {
+    HostPreferences {
+        sends: Some(ctx.state.remote.sends()),
+        ..preferences.clone()
     }
 }
 
-/// What `update` stored, and whether that changed `watcher_exclude`.
-#[derive(Debug)]
-struct Updated {
-    preferences: Preferences,
-    exclude_changed: bool,
+/// `current` is locked, so older ones can't follow newer ones.
+fn tell(ctx: &AppContext, current: &HostPreferences) {
+    let topics = &ctx.state.topics;
+    if topics.is_followed::<PreferencesTopic>("") {
+        let preferences = Box::new(shown(ctx, current));
+        topics.tell::<PreferencesTopic>("", PreferencesEvent::Changed { preferences });
+    }
 }
 
-/// Merges `patch` into the preferences and saves them. A `watcherExclude`
-/// pattern that isn't a valid glob refuses the whole patch, naming it.
-fn update(ctx: &AppContext, patch: serde_json::Value) -> Result<Updated, String> {
+/// What phones are told is something else now.
+pub(crate) fn sends_changed(ctx: &AppContext) {
+    let current = ctx.state.preferences.lock().unwrap();
+    tell(ctx, &current);
+}
+
+/// Changes the computer's, and does what follows from that: threads that go by
+/// the settings run on others now, and the checkouts are watched anew.
+pub fn change(ctx: &AppContext, patch: UpdatePreferencesParams) -> Answer<()> {
     let mut current = ctx.state.preferences.lock().unwrap();
-    let next = current.merged(patch)?;
+    let next = patched(current.clone(), patch);
     for pattern in &next.watcher_exclude {
-        crate::watch::exclude_glob(pattern)
-            .map_err(|e| format!("{pattern} isn't a valid glob pattern: {e}"))?;
+        crate::watch::exclude_glob(pattern).map_err(|e| {
+            HostError::invalid_params(format!("{pattern} isn't a valid glob pattern: {e}"))
+        })?;
     }
-    save_preferences_to_disk(&ctx.paths, &next)?;
-    let exclude_changed = current.watcher_exclude != next.watcher_exclude;
-    *current = next.clone();
-    Ok(Updated {
-        preferences: next,
-        exclude_changed,
-    })
-}
-
-pub fn get_preferences(ctx: &AppContext) -> PreferencesSnapshot {
-    snapshot(ctx)
-}
-
-/// Applies a partial update (`update`) and returns the full, clamped result
-/// so the caller's cache can't drift from what was actually stored. A
-/// changed `watcherExclude` watches the checkouts anew.
-pub fn set_preferences(ctx: &AppContext, patch: serde_json::Value) -> Result<Preferences, String> {
-    let mut names = patch.as_object().into_iter().flat_map(|patch| patch.keys());
-    let is_for_threads = names.any(|name| name.contains("ThreadDefault"));
-    let updated = update(ctx, patch)?;
+    if next == *current {
+        return Ok(());
+    }
+    save(host_path(&ctx.paths), &Saved::of(&next))?;
+    let before = std::mem::replace(&mut *current, next);
+    tell(ctx, &current);
+    let is_for_threads = ROLES
+        .iter()
+        .any(|role| for_threads(&before, role) != for_threads(&current, role));
+    let is_exclude_changed = before.watcher_exclude != current.watcher_exclude;
+    drop(current);
     if is_for_threads {
         crate::thread::composer::all_changed(ctx);
     }
-    if updated.exclude_changed {
+    if is_exclude_changed {
         crate::watch::begin_anew(&ctx.state);
     }
-    Ok(updated.preferences)
+    Ok(())
+}
+
+impl Handle for PreferencesUpdate {
+    async fn handle(ctx: &AppContext, _: &Caller, patch: UpdatePreferencesParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || change(&ctx, patch).map(|()| Empty {})).await
+    }
+}
+
+impl Follow for PreferencesTopic {
+    async fn state(ctx: &AppContext, _: &Caller, _: &Empty) -> Answer<HostPreferences> {
+        let current = ctx.state.preferences.lock().unwrap();
+        Ok(shown(ctx, &current))
+    }
+
+    /// Each has all of them.
+    fn join(waiting: &mut PreferencesEvent, next: PreferencesEvent) -> Join<PreferencesEvent> {
+        *waiting = next;
+        Join::Joined
+    }
+}
+
+fn change_device(ctx: &AppContext, changes: Map<String, Value>) -> Answer<()> {
+    let mut current = ctx.state.device_preferences.lock().unwrap();
+    let next = changed(&current, changes)?;
+    if next == *current {
+        return Ok(());
+    }
+    save(device_path(&ctx.paths), &next)?;
+    *current = next.clone();
+    let preferences = Box::new(next);
+    let topics = &ctx.state.topics;
+    topics.tell::<DevicePreferencesTopic>("", DevicePreferencesEvent::Changed { preferences });
+    Ok(())
+}
+
+impl Handle for DevicePreferencesUpdate {
+    async fn handle(
+        ctx: &AppContext,
+        _: &Caller,
+        p: UpdateDevicePreferencesParams,
+    ) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || change_device(&ctx, p.changes).map(|()| Empty {})).await
+    }
+}
+
+impl Follow for DevicePreferencesTopic {
+    async fn state(ctx: &AppContext, _: &Caller, _: &Empty) -> Answer<DevicePreferences> {
+        Ok(ctx.state.device_preferences.lock().unwrap().clone())
+    }
+
+    fn join(
+        waiting: &mut DevicePreferencesEvent,
+        next: DevicePreferencesEvent,
+    ) -> Join<DevicePreferencesEvent> {
+        *waiting = next;
+        Join::Joined
+    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::app_context::tests::test_context;
+    use crate::test_support::{ask, follow, phone};
+    use ai_leash_protocol::envelope::ErrorCode;
+    use ai_leash_protocol::host::Access;
     use serde_json::json;
 
-    #[test]
-    fn an_update_is_saved_and_loads_again() {
-        let t = test_context();
-        assert!(!snapshot(&t.ctx).persisted);
-        let updated = update(&t.ctx, json!({ "ideCommand": "zed" })).unwrap();
-        assert!(!updated.exclude_changed);
+    /// `preferences.update` with `patch`.
+    pub(crate) fn set(ctx: &AppContext, patch: Value) {
+        change(ctx, serde_json::from_value(patch).unwrap()).unwrap();
+    }
 
-        let now = snapshot(&t.ctx);
-        assert!(now.persisted);
-        assert_eq!(now.preferences.ide_command, "zed");
-        assert_eq!(load_preferences_from_disk(&t.ctx.paths), now.preferences);
+    fn device(changes: Value) -> Answer<DevicePreferences> {
+        let current = DevicePreferences::default();
+        changed(&current, changes.as_object().unwrap().clone())
+    }
+
+    fn read_file(json: Value) -> (HostPreferences, DevicePreferences) {
+        let t = test_context();
+        std::fs::write(host_path(&t.ctx.paths), json.to_string()).unwrap();
+        load_from_disk(&t.ctx.paths)
     }
 
     #[test]
-    fn an_invalid_exclude_pattern_refuses_the_whole_patch() {
+    fn each_side_is_saved_in_its_own_file_and_loads_again() {
+        let t = test_context();
+        let paths = &t.ctx.paths;
+        assert_eq!(load_from_disk(paths), (defaults(), Default::default()));
+        assert!(!host_path(paths).exists() && !device_path(paths).exists());
+
+        set(&t.ctx, json!({ "ideCommand": "zed" }));
+        let changes = json!({ "composeMode": true });
+        change_device(&t.ctx, changes.as_object().unwrap().clone()).unwrap();
+        let host = t.ctx.state.preferences.lock().unwrap().clone();
+        let device = t.ctx.state.device_preferences.lock().unwrap().clone();
+        assert_eq!(host.ide_command.as_deref(), Some("zed"));
+        assert!(device.compose_mode);
+        assert_eq!(load_from_disk(paths), (host, device));
+
+        let saved = |path| std::fs::read_to_string(path).unwrap();
+        assert!(!saved(host_path(paths)).contains("composeMode"));
+        assert!(!saved(device_path(paths)).contains("ideCommand"));
+    }
+
+    /// Every preference there was when one file had them all, none at its
+    /// default.
+    #[test]
+    fn the_one_file_there_was_is_split_with_every_value_kept() {
+        let mut old = json!({
+            "composeMode": true, "composerMaxRows": 9, "transcriptWidth": "xl",
+            "collapseFinishedTurns": false, "showNewThreadHints": false,
+            "onboardingDone": true, "ideCommand": "zed", "debugModeEnabled": true,
+            "debugShowIds": true, "uiFontFamily": "Inter", "uiFontSize": 15.0,
+            "codeFontFamily": "Hack", "codeFontSize": 13.0, "sidebarTaskThreads": "top",
+            "sidebarLayout": "flat", "terminalScrollbackLines": 900,
+            "autoResumeOnLimit": false, "showUsageInSidebar": false,
+            "sidebarUsageAgents": ["claude"], "watcherExclude": ["**/dist"],
+            "notificationsEnabled": false, "notifyOnComplete": false, "notifyOnAsk": false,
+            "notifyOnPermission": false, "notifyOnError": true, "notificationSound": true,
+            "notifyAttention": false, "browserAllowedSites": ["docs.rs"],
+        });
+        for role in ROLES {
+            for (what, value) in [
+                ("Backend", "claude"),
+                ("Model", "opus"),
+                ("AgentMode", "plan"),
+                ("Effort", "high"),
+                ("Permission", "full-access"),
+            ] {
+                old[format!("{role}ThreadDefault{what}")] = json!(value);
+            }
+        }
+        let t = test_context();
+        let paths = &t.ctx.paths;
+        std::fs::write(host_path(paths), old.to_string()).unwrap();
+
+        let (host, device) = load_from_disk(paths);
+        let sides = [
+            (json!(Saved::of(&host)), json!(Saved::default())),
+            (json!(device), json!(DevicePreferences::default())),
+        ];
+        let mut kept = Map::new();
+        for (now, defaults) in sides {
+            for (key, value) in now.as_object().unwrap() {
+                assert_ne!(*value, defaults[key], "{key} is at its default");
+                assert!(kept.insert(key.clone(), value.clone()).is_none(), "{key}");
+            }
+        }
+        assert_eq!(Value::Object(kept), old);
+        assert_eq!(load_from_disk(paths), (host, device.clone()));
+
+        // Once: from here on each file has its own.
+        std::fs::write(host_path(paths), r#"{ "composeMode": false }"#).unwrap();
+        assert_eq!(load_from_disk(paths).1, device);
+    }
+
+    #[test]
+    fn a_file_that_does_not_parse_is_left_alone() {
+        let t = test_context();
+        std::fs::write(host_path(&t.ctx.paths), "{ \"ideCommand\": ").unwrap();
+        let loaded = load_from_disk(&t.ctx.paths);
+        assert_eq!(loaded, (defaults(), Default::default()));
+        assert!(!device_path(&t.ctx.paths).exists());
+    }
+
+    #[test]
+    fn an_old_versions_file_still_loads() {
+        let (host, device) = read_file(json!({
+            "sidebarTaskChats": "top", "sideChatDefaultModel": "side",
+            "projectChatDefaultEffort": "high", "taskChatDefaultPermission": "bypass",
+        }));
+        assert_eq!(device.sidebar_task_threads, "top");
+        assert_eq!(host.side_threads.model.as_deref(), Some("side"));
+        assert_eq!(host.project_threads.effort.as_deref(), Some("high"));
+        assert_eq!(host.task_threads.permission, Some(Permission::FullAccess));
+        let saved = json!(Saved::of(&host));
+        assert_eq!(saved["sideThreadDefaultModel"], "side");
+        assert_eq!(saved["taskThreadDefaultPermission"], "full-access");
+        assert!(saved.get("sideChatDefaultModel").is_none());
+        // What it doesn't have is at its default.
+        assert_eq!(host.ide_command.as_deref(), Some("code"));
+        assert!(host.auto_resume_on_limit && !host.onboarding_done);
+    }
+
+    #[tokio::test]
+    async fn a_change_is_told_and_a_phone_may_make_it() {
+        let t = test_context();
+        let phone = phone(Access::ReadWrite);
+        let mut heard = follow(&t.ctx, Caller::Window, "preferences", json!({}));
+        let (state, _) = heard.next().await;
+        assert_eq!(state["taskThreads"], json!({ "permission": "ask_first" }));
+        assert_eq!(state["sends"]["prompts"], true);
+
+        let update = |patch: Value| ask(&t.ctx, &phone, "preferences.update", patch);
+        let patch = json!({
+            "taskThreads": { "agent": "claude", "model": " opus ", "permission": "full_access" },
+            "autoResumeOnLimit": false,
+        });
+        update(patch).await.unwrap();
+        let told = heard.until(|_| true).await["preferences"].clone();
+        let picked = json!({ "agent": "claude", "model": "opus", "permission": "full_access" });
+        assert_eq!(told["taskThreads"], picked);
+        assert_eq!(told.get("autoResumeOnLimit"), None);
+        assert_eq!(told["sideThreads"], state["sideThreads"]);
+
+        // `null` takes away; a level only a newer version has changes nothing.
+        let patch = json!({ "taskThreads": { "model": null, "permission": "ask_twice" } });
+        update(patch).await.unwrap();
+        let told = heard.until(|_| true).await["preferences"].clone();
+        let picked = json!({ "agent": "claude", "permission": "full_access" });
+        assert_eq!(told["taskThreads"], picked);
+    }
+
+    #[test]
+    fn the_editors_command_is_kept_as_it_is_typed() {
+        let t = test_context();
+        let saved = || {
+            let now = t.ctx.state.preferences.lock().unwrap().ide_command.clone();
+            assert_eq!(load_from_disk(&t.ctx.paths).0.ide_command, now);
+            now
+        };
+        for typed in ["code", "code ", "code -n"] {
+            set(&t.ctx, json!({ "ideCommand": typed }));
+            assert_eq!(saved().as_deref(), Some(typed));
+        }
+        set(&t.ctx, json!({ "ideCommand": "  " }));
+        assert_eq!(saved(), None);
+    }
+
+    #[test]
+    fn another_agent_does_not_take_over_what_was_picked_for_the_one_before() {
+        let t = test_context();
+        let picked = |patch: Value| {
+            set(&t.ctx, json!({ "taskThreads": patch }));
+            let now = t.ctx.state.preferences.lock().unwrap().clone();
+            json!(now.task_threads)
+        };
+        let claude = json!({
+            "agent": "claude", "model": "opus", "effort": "high", "mode": "plan",
+            "permission": "full_access",
+        });
+        assert_eq!(picked(claude.clone()), claude);
+        // The same one: what isn't named stays.
+        assert_eq!(picked(json!({ "agent": "claude" })), claude);
+        let codex = json!({ "agent": "codex", "effort": "low", "permission": "full_access" });
+        assert_eq!(picked(json!({ "agent": "codex", "effort": "low" })), codex);
+        // The default agent is another, too.
+        let default = json!({ "permission": "full_access" });
+        assert_eq!(picked(json!({ "agent": null })), default);
+    }
+
+    #[tokio::test]
+    async fn an_invalid_exclude_pattern_refuses_the_whole_change() {
         let t = test_context();
         let patch = json!({ "ideCommand": "zed", "watcherExclude": ["a[" ] });
-        let error = update(&t.ctx, patch).unwrap_err();
-        assert!(error.starts_with("a[ isn't a valid glob"), "{error}");
-        let now = snapshot(&t.ctx);
-        assert_eq!(now.preferences, Preferences::default());
-        assert!(!now.persisted);
+        let refused = ask(&t.ctx, &Caller::Window, "preferences.update", patch).await;
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::InvalidParams);
+        assert!(refused.message.starts_with("a[ isn't a valid glob"));
+        assert_eq!(*t.ctx.state.preferences.lock().unwrap(), defaults());
+        assert!(!host_path(&t.ctx.paths).exists());
 
-        let patch = json!({ "watcherExclude": ["**/dist"] });
-        assert!(update(&t.ctx, patch).unwrap().exclude_changed);
-    }
-
-    #[test]
-    fn a_patch_only_changes_the_keys_it_names() {
-        let next = Preferences::default()
-            .merged(json!({ "composeMode": true, "ideCommand": "zed" }))
-            .unwrap();
-        assert!(next.compose_mode);
-        assert_eq!(next.ide_command, "zed");
-        assert_eq!(
-            next.composer_max_rows,
-            Preferences::default().composer_max_rows
+        set(
+            &t.ctx,
+            json!({ "watcherExclude": [" **/dist ", "", "**/dist"] }),
         );
+        let now = t.ctx.state.preferences.lock().unwrap().clone();
+        assert_eq!(now.watcher_exclude, ["**/dist"]);
+    }
+
+    #[tokio::test]
+    async fn the_windows_own_are_told_to_it_alone() {
+        let t = test_context();
+        let changes = json!({ "changes": { "composeMode": true } });
+        let phone = phone(Access::ReadWrite);
+        let tried = ask(&t.ctx, &phone, "device_preferences.update", changes.clone()).await;
+        assert_eq!(tried.unwrap_err().code, ErrorCode::UnknownMethod);
+
+        let mut heard = follow(&t.ctx, Caller::Window, "device_preferences", json!({}));
+        assert_eq!(heard.next().await.0["composeMode"], false);
+        let window = Caller::Window;
+        let done = ask(&t.ctx, &window, "device_preferences.update", changes).await;
+        assert_eq!(done, Ok(json!({})));
+        let told = heard.until(|_| true).await;
+        assert_eq!(told["preferences"]["composeMode"], true);
     }
 
     #[test]
-    fn new_thread_hints_default_on_and_can_be_turned_off() {
-        assert!(Preferences::default().show_new_thread_hints);
-        let next = Preferences::default()
-            .merged(json!({ "showNewThreadHints": false }))
-            .unwrap();
-        assert!(!next.show_new_thread_hints);
+    fn a_change_leaves_what_it_does_not_name() {
+        let current = DevicePreferences {
+            composer_max_rows: 8,
+            ..Default::default()
+        };
+        let changes = json!({ "composeMode": true, "somethingNew": 1 });
+        let next = changed(&current, changes.as_object().unwrap().clone()).unwrap();
+        let expected = DevicePreferences {
+            compose_mode: true,
+            ..current
+        };
+        assert_eq!(next, expected);
+        assert!(device(json!({ "composeMode": "yes", "debugShowIds": true })).is_err());
     }
 
     #[test]
     fn out_of_range_values_are_clamped() {
-        let next = Preferences::default()
-            .merged(json!({ "uiFontSize": 500, "codeFontSize": 1, "composerMaxRows": 99 }))
-            .unwrap();
+        let changes = json!({ "uiFontSize": 500, "codeFontSize": 1, "composerMaxRows": 99 });
+        let next = device(changes).unwrap();
         assert_eq!(next.ui_font_size, MAX_FONT_SIZE);
         assert_eq!(next.code_font_size, MIN_FONT_SIZE);
         assert_eq!(next.composer_max_rows, MAX_COMPOSER_ROWS);
@@ -462,123 +685,41 @@ mod tests {
 
     #[test]
     fn browser_sites_start_empty_and_are_normalised() {
-        assert!(Preferences::default().browser_allowed_sites.is_empty());
-        let next = Preferences::default()
-            .merged(json!({ "browserAllowedSites": [
-                "Example.com", "*", "*.com", "https://a.com", "*.docs.rs", "example.com."
-            ] }))
-            .unwrap();
+        assert!(DevicePreferences::default()
+            .browser_allowed_sites
+            .is_empty());
+        let next = device(json!({ "browserAllowedSites": [
+            "Example.com", "*", "*.com", "https://a.com", "*.docs.rs", "example.com."
+        ] }));
+        let next = next.unwrap();
         assert_eq!(next.browser_allowed_sites, ["*.docs.rs", "example.com"]);
-        let hand_edited: Preferences =
-            serde_json::from_str(r#"{"browserAllowedSites": ["*", "B.com"]}"#).unwrap();
-        assert_eq!(hand_edited.sanitized().browser_allowed_sites, ["b.com"]);
+        let (_, hand_edited) = read_file(json!({ "browserAllowedSites": ["*", "B.com"] }));
+        assert_eq!(hand_edited.browser_allowed_sites, ["b.com"]);
     }
 
     #[test]
     fn sidebar_usage_agents_are_unchosen_then_at_most_two() {
-        assert_eq!(Preferences::default().sidebar_usage_agents, None);
-        let p = Preferences::default()
-            .merged(json!({ "sidebarUsageAgents": ["a", "", "a", "b", "c"] }))
-            .unwrap();
-        assert_eq!(
-            p.sidebar_usage_agents,
-            Some(vec!["a".to_string(), "b".to_string()])
-        );
-        let none = p.merged(json!({ "sidebarUsageAgents": [] })).unwrap();
-        assert_eq!(none.sidebar_usage_agents, Some(Vec::new()));
+        assert_eq!(DevicePreferences::default().sidebar_usage_agents, None);
+        let agents = |agents: &[&str]| {
+            let next = device(json!({ "sidebarUsageAgents": agents })).unwrap();
+            next.sidebar_usage_agents.unwrap()
+        };
+        assert_eq!(agents(&["a", "", "a", "b", "c"]), ["a", "b"]);
+        assert!(agents(&[]).is_empty());
     }
 
     #[test]
-    fn an_unknown_sidebar_option_falls_back_to_its_default() {
-        let next = Preferences::default()
-            .merged(json!({ "sidebarLayout": "tree", "sidebarTaskThreads": "nope" }))
-            .unwrap();
-        assert_eq!(next.sidebar_layout, "project");
-        assert_eq!(next.sidebar_task_threads, "all");
-        let flat = Preferences::default()
-            .merged(json!({ "sidebarLayout": "flat" }))
-            .unwrap();
+    fn an_unknown_option_falls_back_to_its_default() {
+        let changes = json!({
+            "sidebarLayout": "tree", "sidebarTaskThreads": "nope", "transcriptWidth": "default",
+        });
+        assert_eq!(device(changes).unwrap(), DevicePreferences::default());
+        let flat = device(json!({ "sidebarLayout": "flat" })).unwrap();
         assert_eq!(flat.sidebar_layout, "flat");
-    }
-
-    #[test]
-    fn a_file_with_the_old_chat_names_still_loads() {
-        let old_file: Preferences = serde_json::from_str(
-            r#"{"sidebarTaskChats": "top", "sideChatDefaultModel": "side",
-                "projectChatDefaultEffort": "high", "taskChatDefaultPermission": "full-access"}"#,
-        )
-        .unwrap();
-        assert_eq!(old_file.sidebar_task_threads, "top");
-        assert_eq!(old_file.side_thread_default_model, "side");
-        assert_eq!(old_file.project_thread_default_effort, "high");
-        assert_eq!(old_file.task_thread_default_permission, "full-access");
-        let saved = serde_json::to_value(&old_file).unwrap();
-        assert_eq!(saved["sideThreadDefaultModel"], "side");
-        assert!(saved.get("sideChatDefaultModel").is_none());
-    }
-
-    #[test]
-    fn transcript_width_defaults_and_round_trips_supported_choices() {
-        let old_file: Preferences = serde_json::from_str("{}").unwrap();
-        assert_eq!(old_file.transcript_width, "md");
         for width in TRANSCRIPT_WIDTHS {
-            let next = old_file
-                .merged(json!({ "transcriptWidth": width }))
-                .unwrap();
-            let saved = serde_json::to_string(&next).unwrap();
-            let restored: Preferences = serde_json::from_str(&saved).unwrap();
-            assert_eq!(restored.transcript_width, *width);
+            let next = device(json!({ "transcriptWidth": width })).unwrap();
+            assert_eq!(next.transcript_width, *width);
         }
-        let invalid = old_file
-            .merged(json!({ "transcriptWidth": "extra" }))
-            .unwrap();
-        assert_eq!(invalid.transcript_width, "md");
-        let old_default = old_file
-            .merged(json!({ "transcriptWidth": "default" }))
-            .unwrap();
-        assert_eq!(old_default.transcript_width, "md");
-        assert!(old_file.merged(json!({ "transcriptWidth": 1024 })).is_err());
-    }
-
-    #[test]
-    fn a_wrongly_typed_value_rejects_the_whole_patch() {
-        let current = Preferences::default();
-        assert!(current
-            .merged(json!({ "composeMode": "yes", "ideCommand": "zed" }))
-            .is_err());
-        assert!(current.merged(json!("nope")).is_err());
-    }
-
-    #[test]
-    fn unknown_keys_are_ignored_and_missing_fields_default() {
-        let next = Preferences::default()
-            .merged(json!({ "somethingNew": 1 }))
-            .unwrap();
-        assert_eq!(next, Preferences::default());
-        let old_file: Preferences = serde_json::from_str(r#"{"composeMode":true}"#).unwrap();
-        assert!(old_file.compose_mode);
-        assert_eq!(old_file.ide_command, "code");
-    }
-
-    #[test]
-    fn default_models_are_global_and_role_specific() {
-        let preferences = Preferences::default()
-            .merged(json!({
-                "sideThreadDefaultBackend": "b1",
-                "sideThreadDefaultModel": "side",
-                "projectThreadDefaultModel": "project",
-                "taskThreadDefaultModel": "task"
-            }))
-            .unwrap();
-        assert_eq!(preferences.default_model("side"), "side");
-        assert_eq!(preferences.default_model("project"), "project");
-        assert_eq!(preferences.default_model("task"), "task");
-        assert!(preferences.auto_resume_on_limit);
-        assert!(
-            !Preferences::default()
-                .merged(json!({ "autoResumeOnLimit": false }))
-                .unwrap()
-                .auto_resume_on_limit
-        );
+        assert!(device(json!({ "transcriptWidth": 1024 })).is_err());
     }
 }

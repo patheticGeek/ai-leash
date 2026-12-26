@@ -306,6 +306,13 @@ export function useMentionThreads(
 // Threads that are listed here already while the host still makes them.
 const making = new Map<string, Promise<unknown>>();
 
+// Those started here with a new worktree, until the host has told which.
+const awaitingWorktree = new Set<string>();
+
+/** Whether this window asked for the new worktree a thread turned out to be in.
+ * Told once. */
+export const takeNewWorktree = (id: string) => awaitingWorktree.delete(id);
+
 /** Starts a thread. It's listed at once, before the host has it: ask for
  * anything in it only once `threadMade` says so. If it can't be started, this
  * rejects and it isn't there any more. */
@@ -321,11 +328,13 @@ export async function startThread(params: StartThreadParams): Promise<void> {
       updatedAt: Math.floor(Date.now() / 1000),
     }),
   );
+  if (params.newWorktree) awaitingWorktree.add(id);
   const made = host.request("threads.start", params);
   making.set(id, made);
   try {
     await made;
   } catch (e) {
+    awaitingWorktree.delete(id);
     const gone = { type: "removed" as const, threadId: id };
     setKnown(withThreadsEvents(known(), [gone]));
     throw e;

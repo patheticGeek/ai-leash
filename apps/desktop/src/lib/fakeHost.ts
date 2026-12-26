@@ -28,6 +28,33 @@ export const messageBox = (more: Partial<ComposerState> = {}) => ({
   ...more,
 });
 
+const DEVICE_PREFERENCES: States["device_preferences"] = {
+  composeMode: false,
+  composerMaxRows: 6,
+  transcriptWidth: "md",
+  collapseFinishedTurns: true,
+  showNewThreadHints: true,
+  debugModeEnabled: false,
+  debugShowIds: false,
+  uiFontFamily: "",
+  uiFontSize: 14,
+  codeFontFamily: "",
+  codeFontSize: 12,
+  sidebarTaskThreads: "all",
+  sidebarLayout: "project",
+  terminalScrollbackLines: 5000,
+  showUsageInSidebar: true,
+  sidebarUsageAgents: null,
+  notificationsEnabled: true,
+  notifyOnComplete: true,
+  notifyOnAsk: true,
+  notifyOnPermission: true,
+  notifyOnError: true,
+  notificationSound: true,
+  notifyAttention: true,
+  browserAllowedSites: [],
+};
+
 const states: States = {
   projects: { projects: [] },
   threads: {
@@ -46,6 +73,21 @@ const states: States = {
   actions: { actions: [] },
   background_terminals: { terminals: [] },
   sub_agents: { subAgents: [] },
+  usage: { quotas: [] },
+  preferences: { sideThreads: {}, projectThreads: {}, taskThreads: {} },
+  draft: {},
+  opened_files: {},
+  device_preferences: DEVICE_PREFERENCES,
+  connectivity: {
+    isEnabled: false,
+    isDiscoverable: false,
+    sends: {},
+    deviceName: "",
+    defaultName: "me",
+    requests: [],
+    phones: [],
+  },
+  agent_messages: {},
 };
 
 /** Answers `{}` unless a test has it do otherwise. */

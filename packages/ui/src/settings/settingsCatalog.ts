@@ -160,26 +160,27 @@ export function panelConfig(id: PanelId): PanelConfig {
   return PANELS.find((p) => p.id === id) ?? PANELS[0];
 }
 
-/** A kind of thread with its own default agent, model, effort and permission. */
+/** A kind of thread with its own default agent, model, effort and permission,
+ * by the preference that has them. */
 export interface ThreadDefaultRole {
-  kind: "sideThread" | "projectThread" | "taskThread";
+  kind: "sideThreads" | "projectThreads" | "taskThreads";
   title: string;
   description: string;
 }
 
 export const THREAD_DEFAULT_ROLES: ThreadDefaultRole[] = [
   {
-    kind: "sideThread",
+    kind: "sideThreads",
     title: "Side thread",
     description: "Used when a side thread has no explicit choice.",
   },
   {
-    kind: "projectThread",
+    kind: "projectThreads",
     title: "Project thread",
     description: "Used when a project thread has no explicit choice.",
   },
   {
-    kind: "taskThread",
+    kind: "taskThreads",
     title: "Task and other threads",
     description: "Used when a task or any other thread has no explicit choice.",
   },

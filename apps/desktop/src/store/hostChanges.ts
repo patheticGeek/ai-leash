@@ -1,5 +1,11 @@
+import { drafts } from "../data/drafts";
 import { getProjects, listenToProjects } from "../data/projects";
-import { findThread, getThread, listenToThreads } from "../data/threads";
+import {
+  findThread,
+  getThread,
+  listenToThreads,
+  takeNewWorktree,
+} from "../data/threads";
 import { useAppStore } from "./index";
 
 /** Keeps what this window shows to what the host has: what's open here can be
@@ -13,7 +19,13 @@ export function followHostChanges(): () => void {
       const hasMoved =
         thread.projectId !== before.projectId ||
         thread.worktreePath !== before.worktreePath;
-      if (hasMoved) store().followCheckout(thread, before).catch(console.error);
+      if (!hasMoved) return;
+      // The new worktree it was started with is no move: nothing's open from
+      // where it was.
+      const isItsOwn =
+        before.worktreePath === undefined && takeNewWorktree(thread.id);
+      if (isItsOwn && store().openFiles.length === 0) return;
+      store().followCheckout(thread, before).catch(console.error);
     },
     onRemoved: (id) => store().forgetThread(id),
     // What happened while nobody told us.
@@ -28,10 +40,15 @@ export function followHostChanges(): () => void {
     },
   });
 
+  let projects = getProjects();
   const stopProjects = listenToProjects(() => {
+    const before = projects;
+    projects = getProjects();
+    const gone = before.filter(({ id }) => !projects.some((p) => p.id === id));
+    for (const { id } of gone) drafts.forget({ projectId: id });
     const { projectId, leaveProject } = store();
     if (projectId === null) return;
-    if (!getProjects().some((p) => p.id === projectId)) leaveProject();
+    if (!projects.some((p) => p.id === projectId)) leaveProject();
   });
 
   return () => {

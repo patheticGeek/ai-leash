@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { OwnerUsage } from "../types/generated/threadEvents.ts";
+import type { OwnerUsage } from "../types/generated/host.ts";
 import {
   formatAmount,
   modelFigure,

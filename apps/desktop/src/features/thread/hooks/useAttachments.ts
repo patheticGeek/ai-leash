@@ -1,3 +1,4 @@
+import type { DraftContent } from "@ai-leash/core/host";
 import type { Attachment } from "@ai-leash/core/types";
 import type { PendingAttachment } from "@ai-leash/ui/composer";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -22,21 +23,28 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+type Attachments = DraftContent["attachments"];
+
+interface BoxAttachments {
+  attachments: Attachments;
+  setAttachments: (change: (files: Attachments) => Attachments) => void;
+}
+
 // The composer's attachments (#73): files staged for the next message, from
 // the attach button (the native file dialog), a paste, or a drop from the
 // OS onto `dropTargetRef`. Each is copied into the app's attachments folder
 // as soon as it's added (`api.stageAttachment*`), so a sent message only
-// names their ids. In memory only, like a new thread's draft: a staged
-// attachment nobody sends is swept by the backend later.
+// names their ids. They're part of the box's draft (`useThreadDraft`): one
+// that's in none any more is swept by the host later.
 // `imagesUnsupportedReason`: set when the thread's agent doesn't take images
 // — one staged anyway (its kind is only known once it's staged) is dropped
 // with that as the error.
 export function useAttachments(
+  { attachments, setAttachments }: BoxAttachments,
   dropTargetRef: RefObject<HTMLElement | null>,
   onError: (message: string | null) => void,
   imagesUnsupportedReason: string | null = null,
 ) {
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
   // Files being copied into the attachments folder, shown as loading chips.
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   // Files from the OS are being dragged over the drop target.
@@ -154,7 +162,6 @@ export function useAttachments(
   }, [dropTargetRef]);
 
   return {
-    attachments,
     pending,
     isDragOver,
     pickFiles,
@@ -166,13 +173,8 @@ export function useAttachments(
     },
     // Hands what's attached to a message being sent, leaving the box empty.
     take(): Attachment[] {
-      const taken = attachments;
-      setAttachments([]);
-      return taken;
-    },
-    // Puts back what `take` handed out (the send was called off).
-    restore(taken: Attachment[]) {
-      setAttachments((prev) => [...taken, ...prev]);
+      setAttachments(() => []);
+      return [...attachments];
     },
   };
 }

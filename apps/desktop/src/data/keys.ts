@@ -15,8 +15,9 @@ export const qk = {
   // The agents and what they offer, as the host tells of them
   // (`data/agents.ts`), which nothing fetches.
   agents: ["agents"] as const,
-  // Each agent's last account-quota snapshot (`data/usage.ts`).
-  quotaSnapshots: ["usage", "quota"] as const,
+  // What each agent last said of its account's quota (`data/usage.ts`), which
+  // nothing fetches.
+  quotas: ["usage", "quota"] as const,
   // Turn totals in a period, for Settings > Usage (`data/usage.ts`).
   usageReport: (from: number, to: number) =>
     ["usage", "report", from, to] as const,
@@ -90,6 +91,8 @@ export const qk = {
   // fetches.
   reviewComments: (threadId: string) =>
     ["thread", threadId, "review-comments"] as const,
+  // The computer's and this window's, as they show (`data/preferences.ts`),
+  // which nothing fetches.
   preferences: ["preferences"] as const,
   // Every project row in the database with its `lastOpenedAt` — the
   // nav panel's recency (`data/projects.ts`).
@@ -105,8 +108,8 @@ export const qk = {
   // Whether one of its models takes images (`useSeesImages`).
   seesImages: (id: string, model: string) =>
     ["agent", id, "sees-images", model] as const,
-  // Settings > Connectivity (`data/remote.ts`).
-  remoteStatus: ["remote-status"] as const,
+  // Settings > Connectivity (`data/connectivity.ts`), which nothing fetches.
+  connectivity: ["connectivity"] as const,
   systemFonts: ["system-fonts"] as const,
   // Whether this build has the browser tab (`data/browser.ts`).
   browserSupported: ["browser-supported"] as const,

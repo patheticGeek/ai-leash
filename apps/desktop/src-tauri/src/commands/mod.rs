@@ -7,14 +7,11 @@
 //! runs git or waits on the `Db` lock is `async`, and its core function hands
 //! that work to `state::blocking`.
 
-pub mod acp;
 pub mod app;
 pub mod attachments;
 pub mod browser;
 pub mod files;
 pub mod host;
-pub mod remote;
-pub mod thread;
 
 use std::path::Path;
 use tauri::AppHandle;

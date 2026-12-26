@@ -364,3 +364,45 @@ Left for the next phases:
 - **`BackgroundTerminal` has no `origin`.** Nothing showed whether AI Leash's tool or the agent's own protocol started it.
 - **The phones' server hears of sub-agents and background terminals by a call,** as of everything else, so `PhoneSink` and `FanOut` are gone. What a released phone is sent is the same.
 - **Phones get no Actions of the home folder** (`not_allowed`), as with files. A shell there is allowed with Read & write: that's where a thread without a project runs, and a shell reaches any folder anyway.
+
+**Usage, preferences, drafts and the rest (Task 219).** The topics `usage`, `preferences`, `draft` and `opened_files`, and the `Local` ones `device_preferences`, `connectivity` and `agent_messages`; the methods `usage.of_thread`, `report`, `resume_at_reset`, `resume_now`, `dismiss_limit` and `forget_limit`, `preferences.update` and `drafts.save`, and the `Local` ones `device_preferences.update`, `connectivity.update`, `answer_request` and `revoke_phone`, and `window.set_visible_threads`. 15 commands and the last events of the backend (`usage://…`, `remote://changed`, `agent://open_file`, `acp://debug`) are gone, and with them `EventSink`: whatever a client hears now comes by a topic.
+
+- **Quota resets are in epoch seconds.** Agents write them as text; the host reads that once. Snapshots saved before are upgraded when they're read. `usage` tells a new quota, and which thread `spent` something, so that whoever adds threads up reads again.
+- **`usage.report` has a row per turn, in pages,** not sums: the periods are whole hours and days where the user is, which the host doesn't know of a phone.
+- **Resuming needs a limit that's pending** (`not_found` otherwise). Dismissing or forgetting one that's gone is fine: that's what was asked for.
+- **The preferences are in two files.** `preferences.json` is the computer's and keeps its keys; `device-preferences.json` is the window's, copied out of the first one once. Which preference is whose follows from what it's about: threads and their agents, or how a screen looks and behaves. The Browser tab's allowed sites are the window's, so that no phone can let a site in.
+- **What each kind of thread starts with is a `ThreadPick`** (`sideThreads`, `projectThreads`, `taskThreads`) instead of 15 fields. A change is a patch, where `null` clears. Another agent alone clears the model, effort and mode of the one before, as in `threads.pick`. With another default agent the host tells the preferences again, which ended `readPreferencesAgain`.
+- **The editor's command is kept as it's typed,** spaces and all, as each key saves it; only a blank one is none. It's trimmed where it's run. The field shows what's typed until it loses focus, whatever the host makes of it.
+- **`sends` is among the preferences to be seen, not changed:** what phones are sent is chosen on the computer (`connectivity.update`, `Local`). A phone can say why it hears nothing.
+- **A pattern that's no glob is `invalid_params`,** with the pattern in the message, and none of the change is saved.
+- **The window's own preferences are changed by field** (`changes`, any part of `DevicePreferences`), as they may change with each build. A value of the wrong type refuses the whole change.
+- **A draft is the client's first and the host's after.** `packages/core/src/host/drafts.ts` shows and stores what's typed at once, and saves it when typing pauses. The one written last (`updatedAtMs`) wins; a time ahead of the computer's clock counts as now. Drafts are in their own table (migration v30), and their files count as used.
+- **The next new thread's draft is its project's.** The window had one for all of them. It goes along when another project is picked on the new-thread screen. What the window kept is handed over once.
+- **A phone gets the beginning of a draft that's too long for a message** (`isCut`), and can't write over the rest.
+- **`draft` needs Read & write,** also to see: it's what somebody is still writing, and who can't send has no message box.
+- **`opened_files` and `agent_messages` have an empty state.** Both only say what happens from now on. The host gathers no agent messages while nobody follows. Each message counts as one of the 256 events a follower may be behind, so a window that can't take them misses some.
+- **Preferences from before they moved to the backend aren't read from `localStorage` any more.** That import was for builds from before 23 September 2026. The others (projects, picks, agents, comments, drafts) stay.
+
+What's left as Tauri commands (`command_list.rs` holds the list, and that `tauriApi.ts` calls just these): the four of the host API's own transport, the Browser tab (12), updates, fonts, the crash log (3), and what hands files to other programs or takes raw bytes (12).
+
+### What phones get
+
+Every method and topic that isn't `Local`: 93 methods and 18 topics. **Read** sees all of it but drafts, and answers prompts. **Read & write** is for the rest. Phones without either level hear that nothing of the kind exists.
+
+| Group | Topics | With Read | With Read & write |
+|---|---|---|---|
+| Projects | `projects` | `projects.list`, `icon` | `projects.add`, `open`, `rename`, `reorder`, `remove` |
+| Threads | `threads`, `thread`, `sub_agents` | `threads.list`, `find`, `page` | `threads.start`, `open_side`, `pick`, `rename`, `set_done`, `delete`, `send`, `stop`, `retry`, `run_command`, `clear`, `compact`, `connect` |
+| Message box | `composer`; `draft` (Read & write) | `composer.mentionable_threads`, `mentionable_files`, `starting_context` | `queue.edit`, `remove`, `move`, `send_now`; `uploads.start`, `piece`, `finish`, `discard`; `drafts.save` |
+| Prompts | `prompts` | `prompts.answer_permission`, `answer_question` | |
+| Agents | `agents` | `agents.refresh_models`, `sees_images`, `check_connection`, `check_installed` | `agents.set_default` |
+| Boards | `board`, `boards` | `board.task` | `board.create_task`, `update_task`, `delete_task`, `start_task`, `finish_task`, `create_epic`, `update_epic`, `delete_epic`, `update`, `open_thread` |
+| Files | `checkout`, `opened_files` | `files.list`, `search`, `changes`, `text`, `bytes` | `files.write`, `create`, `create_folder`, `rename`, `move`, `delete` |
+| Review | `review_comments` | `review.files`, `file` | `review.add_comment`, `edit_comment`, `delete_comments` |
+| Git | | `git.branches`, `worktrees` | `git.switch`, `create_worktree`, `delete_worktree`, `delete_branch` |
+| Actions | `actions` | | `actions.create`, `update`, `delete`, `run`, `stop` |
+| Terminals | `terminal`, `background_terminals` | | `terminals.start`, `write`, `resize`, `set_title`, `close`, `stop` |
+| Usage | `usage` | `usage.of_thread`, `report` | `usage.resume_at_reset`, `resume_now`, `dismiss_limit`, `forget_limit` |
+| Preferences | `preferences` | | `preferences.update` |
+
+Only the computer's own window has: agent settings (they can hold secrets and run programs), who may connect and what phones are sent, the window's preferences, the threads on its screen, what agent programs say (debug mode), the screens of its terminals, and the imports of what older windows kept.

@@ -2,3 +2,4 @@
 // in @ai-leash/core/types, generated from `crates/protocol`.
 
 export * from "./client.ts";
+export * from "./drafts.ts";

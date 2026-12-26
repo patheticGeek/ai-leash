@@ -246,9 +246,9 @@ task thread); anything outside it is refused, and so is a binary file the
 panel can't show (anything but text, images and PDFs): the agent is told
 the file isn't supported, and nothing opens. It only shows the file, so it
 needs no approval. The native agent and external agents both have it: the
-tool resolves the path against the thread's checkout and emits an
-`agent://open_file` event that the app opens the tab from
-(`tools/open_file.rs`, `useAgentOpenFile`); an external agent's MCP bridge
+tool resolves the path against the thread's checkout and tells it on the topic
+`opened_files`, which the app opens the tab from
+(`tools/open_file.rs`, `followOpenedFiles`); an external agent's MCP bridge
 relays the call to the app like the board tools.
 
 ### Use project skills

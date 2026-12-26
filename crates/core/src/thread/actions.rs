@@ -203,7 +203,7 @@ fn delete_sub_agent(ctx: &AppContext, id: &str) -> Answer<()> {
     db::delete_sub_agent(ctx.db(), id);
     super::live::forget(&ctx.state, id);
     // Its ledger rows no longer count as its owner's sub-agents'.
-    super::usage::emit_usage_changed(ctx, id);
+    super::usage::spent(ctx, id);
     super::list::tell(&ctx.state, id);
     super::list::sub_agents_changed(&ctx.state, &agent.owner_thread_id);
     Ok(())

@@ -17,7 +17,7 @@ import {
 } from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
 import { stopThread } from "@/data/threads";
-import { api } from "@/lib/tauriApi";
+import { host } from "@/lib/host";
 import { useAppStore } from "@/store";
 
 // What runs under this thread, in the banner above the composer
@@ -76,7 +76,10 @@ export default function RunningBanner({
     // to be continued like any finished sub-agent).
     onDismiss:
       status === "limited"
-        ? () => void api.clearRateLimit(agent.subThreadId)
+        ? () =>
+            void host.request("usage.forget_limit", {
+              threadId: agent.subThreadId,
+            })
         : undefined,
     children: commands.map(command),
   });

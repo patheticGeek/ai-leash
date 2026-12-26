@@ -27,8 +27,7 @@ what applies repo-wide.
 ```
 apps/desktop/     the Tauri app (@ai-leash/desktop)
   src-tauri/src/  the Tauri shell: lib.rs (startup, exit), commands/ (thin
-                  #[tauri::command] wrappers), shell.rs, os_notifications.rs,
-                  updates.rs
+                  #[tauri::command] wrappers), os_notifications.rs, updates.rs
   src/            React frontend (Vite): app/, features/, lib/, store/,
                   data/, hooks/
 crates/core/      ai-leash-core: the Rust backend, with no tauri dependency:

@@ -1,7 +1,7 @@
 import type { SpendRow, UsageAmount } from "../types/index.ts";
 
 // Settings > Usage's spend: the ledger's turn totals in a period
-// (`db::usage_report`), added up per unit. Units are never added to one
+// (`usage.report`), added up per unit. Units are never added to one
 // another: money in each currency, premium requests and AI credits each get
 // their own total, series and column, and turns are counted apart.
 
@@ -124,9 +124,9 @@ export interface SpendFilter {
   agent: string | null;
 }
 
-/** The ledger's agent link: its registry id, else the agent's own name. */
+/** Which agent it was: its id, else the agent's own name. */
 export function spendAgentKey(row: SpendRow): string | null {
-  return row.backendId ?? row.engine ?? null;
+  return row.agent ?? row.engine ?? null;
 }
 
 /** The rows the filters keep, on the ledger's own project and agent links. */

@@ -9,7 +9,7 @@ import { useActiveCheckout } from "../lib/useActiveCheckout";
 // External editor.
 export default function OpenInIdeButton() {
   const checkoutPath = useActiveCheckout()?.path ?? null;
-  const ideCommand = usePreference("ideCommand");
+  const ideCommand = usePreference("ideCommand") ?? "";
   const [error, setError] = useState<string | null>(null);
 
   if (!checkoutPath) return null;
@@ -27,7 +27,7 @@ export default function OpenInIdeButton() {
 
   return (
     <OpenInEditorButton
-      command={ideCommand}
+      command={ideCommand.trim()}
       error={error}
       onOpen={() => void handleClick()}
     />

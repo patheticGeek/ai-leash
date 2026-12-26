@@ -26,7 +26,7 @@ export default function AttachmentsDrawer({
   onRemove,
   onFocusLost,
 }: {
-  attachments: Attachment[];
+  attachments: readonly Attachment[];
   pending: readonly PendingAttachment[];
   isDragOver: boolean;
   onOpenFile?: (id: string, isReveal: boolean) => void;

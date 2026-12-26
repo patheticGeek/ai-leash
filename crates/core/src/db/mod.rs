@@ -15,6 +15,7 @@ use std::sync::Mutex;
 
 mod acp_sessions;
 mod action_last_run;
+mod drafts;
 mod epics;
 mod messages;
 mod migrations;
@@ -37,6 +38,7 @@ pub use acp_sessions::{
     set_acp_agent_session_id, AgentSessionId,
 };
 pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_run_action};
+pub use drafts::{get_draft, save_draft, SavedDraft};
 pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
 };
@@ -62,7 +64,7 @@ pub use queued_messages::{
     move_queued_message, remove_queued_message, requeue_at_head, take_queued_message, Enqueued,
     NewQueuedMessage, QueuedMessage,
 };
-pub use quota::{quota_snapshots, save_quota_snapshot};
+pub use quota::{quotas, save_quota};
 pub use rate_limit::{
     armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit, limited_threads,
     reset_rate_limit_early, set_pending_rate_limit, set_rate_limit_choice,
@@ -103,8 +105,8 @@ pub use threads::{
     threads_in_worktree, Narrowed, ThreadSummary,
 };
 pub use usage_ledger::{
-    close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
-    SpendRow, AI_CREDITS, PREMIUM_REQUESTS,
+    close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, AI_CREDITS,
+    PREMIUM_REQUESTS,
 };
 
 /// The connection, plus the streaming messages' text that `StreamingWrite`'s

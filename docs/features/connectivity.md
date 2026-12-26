@@ -84,7 +84,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 
 | File | What it does |
 |---|---|
-| `mod.rs` | the settings (`remote.json` in the config folder), starting and stopping, the commands Settings calls |
+| `mod.rs` | the settings (`remote.json` in the config folder), starting and stopping, and what Settings shows and does (the topic `connectivity`, `connectivity.update`, `answer_request` and `revoke_phone`) |
 | `hub.rs` | what phones are told; the only hook into the rest of the app |
 | `server.rs` | the WebSocket at `ws://<address>/remote` |
 | `pairing.rs` | requests and tokens |
@@ -93,8 +93,8 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 The messages are `crates/protocol/src/remote.rs`, as
 `packages/core/src/remote/messages.ts` defines them. A phone's app can be older
 or newer than this one: [AI Leash on your phone](./mobile.md#how-it-works) has
-how the two keep working together. The app adds only the
-commands (`commands/remote.rs`) and the wiring in `lib.rs`.
+how the two keep working together. What Settings uses is `Local`: only the
+computer's own window can change who may connect.
 
 - **One hook.** `hub.rs` hears what phones need: `board/mod.rs` tells it when a
   board changed, `thread/list.rs` when a thread or its sub-agents did,

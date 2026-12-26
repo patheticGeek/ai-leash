@@ -114,6 +114,20 @@ export type AgentParams = {
  */
 agent: string, };
 
+/**
+ * An agent's account, as the agent last said.
+ */
+export type AgentQuota = { agent: QuotaAgent, 
+/**
+ * When it said so, in epoch seconds.
+ */
+asOf: number, 
+/**
+ * In the agent's order. Never empty: an agent that has nothing to say
+ * right now doesn't take back what it said.
+ */
+pools: Array<QuotaPool>, };
+
 export type AgentRef = { id: string, 
 /**
  * As the user named it. Its id, for one that was deleted.
@@ -573,6 +587,39 @@ export type DoneCount = { count: number,
  */
 taskCount: number, };
 
+/**
+ * One that was sent or emptied is there too, with nothing in it.
+ */
+export type Draft = { text: string, attachments?: Array<Attachment>, 
+/**
+ * A new thread's: the worktree it's to have, which is made when it
+ * starts (`threads.start`).
+ */
+newWorktree?: NewWorktree, 
+/**
+ * When it was written, in epoch milliseconds.
+ */
+updatedAtMs: number, 
+/**
+ * `text` is only its beginning, as the rest is too long for this client:
+ * writing on from this would lose that.
+ */
+isCut?: boolean, };
+
+export type DraftEvent = { "type": "changed", draft: Draft, } | { "type": "unknown" };
+
+/**
+ * Whose message box: the thread's, or without one that of the project's next
+ * thread; without either, that of the next thread without a project.
+ */
+export type DraftOf = { threadId?: string, projectId?: string, };
+
+export type DraftState = { 
+/**
+ * Left out: nothing was written there yet.
+ */
+draft?: Draft, };
+
 export type EarlierScreen = { 
 /**
  * Lines with their colours, for a terminal of any size.
@@ -849,6 +896,41 @@ message: string,
  */
 data?: unknown, };
 
+export type HostPreferences = { 
+/**
+ * What a new side thread starts with. Without an agent the rest goes with
+ * whichever answers. Without a permission level it asks first.
+ */
+sideThreads: ThreadPick, 
+/**
+ * The same, for a project's own thread.
+ */
+projectThreads: ThreadPick, 
+/**
+ * The same, for a task's thread and any other.
+ */
+taskThreads: ThreadPick, 
+/**
+ * A thread that hits a usage limit goes on by itself once that resets.
+ */
+autoResumeOnLimit?: boolean, 
+/**
+ * What the computer's "Open in IDE" runs.
+ */
+ideCommand?: string, 
+/**
+ * Globs of files whose changes the computer doesn't watch for.
+ */
+watcherExclude?: Array<string>, 
+/**
+ * The first-run setup was finished, or skipped.
+ */
+onboardingDone?: boolean, 
+/**
+ * Only to show: it's chosen on the computer, whatever a phone's access.
+ */
+sends?: SendsToPhones, };
+
 /**
  * Names an item in its thread. Items are in the order of their ids: by
  * `message_id`, then by `part`.
@@ -954,6 +1036,44 @@ threadId: string,
 sideThreadId: string, };
 
 /**
+ * Files agents show the user (their `open_file` tool), as they do. None of
+ * them is kept.
+ */
+export type OpenedFilesEvent = { "type": "opened", 
+/**
+ * The thread to show it next to: for a sub-agent, the one that
+ * started it.
+ */
+threadId: string, 
+/**
+ * The whole path. It's in that thread's checkout.
+ */
+path: string, line?: number, } | { "type": "unknown" };
+
+/**
+ * What a thread spent, what its side threads did and what its sub-agents did:
+ * three parts that don't overlap. Not what it spent before it was cleared.
+ */
+export type OwnerUsage = { 
+/**
+ * Only its own turns.
+ */
+own?: UsageTotals, 
+/**
+ * Its side threads' and their sub-agents'.
+ */
+sideThreads?: UsageTotals, 
+/**
+ * By the sub-agent's thread id. Only those that reported any, and that
+ * are still there.
+ */
+subAgents?: { [key in string]: UsageTotals }, 
+/**
+ * All of its sub-agents', those that are gone too.
+ */
+subAgentTotal?: UsageTotals, };
+
+/**
  * AI Leash's own permission levels, least access first.
  */
 export type Permission = "ask_first" | "auto_review" | "full_access" | "unknown";
@@ -1007,6 +1127,8 @@ export type PlanApproval = "pending" | "approved" | "rejected" | "unknown";
 export type PlanItem = { text: string, status: PlanItemStatus, };
 
 export type PlanItemStatus = "pending" | "in_progress" | "completed" | "cancelled" | "unknown";
+
+export type PreferencesEvent = { "type": "changed", preferences: HostPreferences, } | { "type": "unknown" };
 
 /**
  * A project: a folder the user added, or one a thread is in.
@@ -1094,6 +1216,53 @@ export type QueuedMessageParams = { threadId: string,
  * `QueuedMessage.id`.
  */
 messageId: number, };
+
+/**
+ * Its name as it was then: the agent may be gone.
+ */
+export type QuotaAgent = { id: string, name: string, };
+
+/**
+ * One limit. Only what the agent said of it.
+ */
+export type QuotaMeter = { id: string, label?: string, 
+/**
+ * Above 100 when it's over the limit.
+ */
+usedPercent?: number, used?: number, limit?: number, remaining?: number, 
+/**
+ * Of the last three: a currency (`USD`), or a word (`requests`).
+ */
+unit?: string, 
+/**
+ * What it's counted over, as ISO 8601 has it (`PT5H`).
+ */
+window?: string, 
+/**
+ * Epoch seconds.
+ */
+resetsAt?: number, 
+/**
+ * `ok`, `warning`, `exceeded`, or a word of the agent's own.
+ */
+status?: string, 
+/**
+ * One of the agent's main ones, to show where there's little room.
+ */
+isPrimary?: boolean, };
+
+/**
+ * Limits that go together, such as a plan's.
+ */
+export type QuotaPool = { id: string, label?: string, description?: string, 
+/**
+ * Where to read more of it.
+ */
+url?: string, 
+/**
+ * `available`, `exhausted`, `unavailable`, or a word of the agent's own.
+ */
+state?: string, meters: Array<QuotaMeter>, };
 
 export type RateLimit = { 
 /**
@@ -1314,6 +1483,32 @@ command: string, };
 
 export type RunStatus = "running" | "exited" | "stopped" | "unknown";
 
+export type SaveDraftParams = { 
+/**
+ * As in `DraftOf`, and so the next.
+ */
+threadId?: string, projectId?: string, text: string, 
+/**
+ * The ids of files that were uploaded, or attached on the computer. One
+ * that's gone is left out.
+ */
+attachments?: Array<string>, 
+/**
+ * As in `Draft`. Left out: none is chosen.
+ */
+newWorktree?: NewWorktree, 
+/**
+ * When it was written, in epoch milliseconds, and later than any the
+ * client knows of it. Later than the computer's clock counts as now.
+ */
+updatedAtMs: number, };
+
+export type SavedDraft = { 
+/**
+ * The one that's there now: another, if that was written later.
+ */
+draft: Draft, };
+
 export type SearchFilesParams = { checkout: CheckoutRef, 
 /**
  * Words, which all have to be in the path.
@@ -1348,6 +1543,16 @@ attachments?: Array<string>,
  */
 commentIds?: Array<string>, };
 
+/**
+ * What phones are told besides how the threads are (Settings > Connectivity,
+ * "Send to phones").
+ */
+export type SendsToPhones = { finished?: boolean, failed?: boolean, usageLimit?: boolean, 
+/**
+ * Permission requests and questions.
+ */
+prompts?: boolean, };
+
 export type SessionLost = { 
 /**
  * Why, in the agent's words.
@@ -1381,6 +1586,27 @@ name: string, description: string,
  * What can follow it.
  */
 hint?: string, };
+
+/**
+ * One turn's total. A unit nobody reported isn't there.
+ */
+export type SpendRow = { 
+/**
+ * When the turn ended, in epoch seconds.
+ */
+at: number, projectId?: string, 
+/**
+ * Left out, too, once the project is gone.
+ */
+projectName?: string, taskId?: string, 
+/**
+ * The agent's id, if that was known.
+ */
+agent?: string, 
+/**
+ * What the agent calls itself.
+ */
+engine?: string, model?: string, costs: Array<UsageAmount>, };
 
 export type StartTaskParams = { taskId: string, 
 /**
@@ -1870,6 +2096,16 @@ agent?: string, model?: string, effort?: string,
  */
 mode?: string, permission?: Permission, };
 
+/**
+ * To a `ThreadPick`: `null` takes away what's there. With another agent, so does
+ * leaving out the model, effort or mode, as in `threads.pick`.
+ */
+export type ThreadPickPatch = { agent?: string | null, model?: string | null, effort?: string | null, mode?: string | null, 
+/**
+ * There's always one: "ask first" is what it is without.
+ */
+permission?: Permission, };
+
 export type ThreadResult = { thread: Thread, };
 
 /**
@@ -1894,6 +2130,13 @@ plans?: Array<ThreadItem>, info: ThreadInfo, };
 export type ThreadStatus = "idle" | "running" | "finished" | "failed" | "rate_limited" | "unknown";
 
 export type ThreadsEvent = { "type": "changed", thread: Thread, } | { "type": "removed", threadId: string, } | { "type": "done", done: DoneCount, } | { "type": "unknown" };
+
+/**
+ * Token counts by dimension, as ACP counts them: `input` includes the
+ * cached tokens and `output` the reasoning ones. A dimension nobody
+ * reported is left out, never zero.
+ */
+export type TokenCounts = { input?: number, output?: number, reasoning?: number, cacheRead?: number, cacheWrite?: number, };
 
 export type ToolCall = { 
 /**
@@ -1973,6 +2216,19 @@ export type UpdateEpicParams = { epicId: string,
 title?: string, description?: string | null, color?: string, isArchived?: boolean, };
 
 /**
+ * What's left out stays.
+ */
+export type UpdatePreferencesParams = { sideThreads?: ThreadPickPatch, projectThreads?: ThreadPickPatch, taskThreads?: ThreadPickPatch, autoResumeOnLimit?: boolean, 
+/**
+ * Kept as it's typed. Blank: none.
+ */
+ideCommand?: string, 
+/**
+ * All of them. One that's no glob refuses the whole change.
+ */
+watcherExclude?: Array<string>, onboardingDone?: boolean, };
+
+/**
  * What's left out stays as it is, and `null` clears it. All of it is changed,
  * or nothing.
  */
@@ -2012,6 +2268,59 @@ data: string, };
  * It's on the computer now, for `SendParams.attachments`.
  */
 export type UploadedFile = { attachment: Attachment, };
+
+/**
+ * An amount in one unit. Amounts in different units are never added up:
+ * `unit` is an ISO 4217 currency code (an agent's `usage_update.cost`, or
+ * a vendor's estimate in USD), another unit an agent's cost names, or one
+ * of ours: `premium_requests`, `ai_credits`.
+ */
+export type UsageAmount = { amount: number, unit: string, };
+
+export type UsageEvent = { "type": "quota", quota: AgentQuota, } | { "type": "spent", threadId: string, } | { "type": "unknown" };
+
+export type UsageReport = { 
+/**
+ * Every turn that ended in that time, the oldest first, whether or not its
+ * thread is still there.
+ */
+turns: Array<SpendRow>, 
+/**
+ * Left out: there are no more.
+ */
+nextCursor?: string, };
+
+export type UsageReportParams = { 
+/**
+ * Epoch seconds.
+ */
+from: number, 
+/**
+ * Epoch seconds: what's from then on isn't in it.
+ */
+to: number, 
+/**
+ * The `nextCursor` of the page before this one. Left out: from the start.
+ */
+cursor?: string, };
+
+/**
+ * What the agents' accounts have used of their limits.
+ */
+export type UsageState = { 
+/**
+ * By the agent's name. Only of those that ever said.
+ */
+quotas: Array<AgentQuota>, };
+
+/**
+ * Turns added up, each dimension and unit on its own.
+ */
+export type UsageTotals = { tokens: TokenCounts, costs: Array<UsageAmount>, 
+/**
+ * How many turns reported anything.
+ */
+turns: number, };
 
 /**
  * The kind of prompt that's open. The topic `prompts` has what it says.
@@ -2420,6 +2729,41 @@ export type HostMethods = {
    * told who stopped it.
    */
   "terminals.stop": { params: TerminalParams; result: Empty };
+  /**
+   * What a thread spent, and what its side threads and sub-agents did.
+   */
+  "usage.of_thread": { params: ThreadParams; result: OwnerUsage };
+  /**
+   * What every turn in some time spent (Settings > Usage).
+   */
+  "usage.report": { params: UsageReportParams; result: UsageReport };
+  /**
+   * Has a thread that waits for its usage limit go on by itself once that
+   * resets.
+   */
+  "usage.resume_at_reset": { params: ThreadParams; result: Empty };
+  /**
+   * The limit is over already, as the user knows: goes on now. So do the
+   * other threads that wait for the same agent's.
+   */
+  "usage.resume_now": { params: ThreadParams; result: Empty };
+  /**
+   * The user goes on themselves, whenever that is.
+   */
+  "usage.dismiss_limit": { params: ThreadParams; result: Empty };
+  /**
+   * Forgets that a thread hit its limit. For a sub-agent nobody needs any
+   * more.
+   */
+  "usage.forget_limit": { params: ThreadParams; result: Empty };
+  /**
+   * Changes the computer's preferences.
+   */
+  "preferences.update": { params: UpdatePreferencesParams; result: Empty };
+  /**
+   * Saves what's in a message box, unless something later is there.
+   */
+  "drafts.save": { params: SaveDraftParams; result: SavedDraft };
 };
 
 export type HostTopics = {
@@ -2483,6 +2827,23 @@ export type HostTopics = {
    * The sub-agents a thread started.
    */
   "sub_agents": { params: ThreadParams; state: SubAgentList; event: SubAgentsEvent };
+  /**
+   * What the agents' accounts have used of their limits, and that a thread
+   * spent something.
+   */
+  "usage": { params: Empty; state: UsageState; event: UsageEvent };
+  /**
+   * The computer's preferences.
+   */
+  "preferences": { params: Empty; state: HostPreferences; event: PreferencesEvent };
+  /**
+   * What's in a message box and isn't sent yet, as it's saved.
+   */
+  "draft": { params: DraftOf; state: DraftState; event: DraftEvent };
+  /**
+   * The files agents show the user, from now on.
+   */
+  "opened_files": { params: Empty; state: Empty; event: OpenedFilesEvent };
 };
 
 /** What a caller has to be allowed for each method. */
@@ -2572,4 +2933,12 @@ export const METHOD_ACCESS = {
   "terminals.set_title": "read_write",
   "terminals.close": "read_write",
   "terminals.stop": "read_write",
+  "usage.of_thread": "read",
+  "usage.report": "read",
+  "usage.resume_at_reset": "read_write",
+  "usage.resume_now": "read_write",
+  "usage.dismiss_limit": "read_write",
+  "usage.forget_limit": "read_write",
+  "preferences.update": "read_write",
+  "drafts.save": "read_write",
 } as const;

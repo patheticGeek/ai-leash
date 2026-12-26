@@ -7,8 +7,8 @@ except `apps/...` and `docs/...`.
 - **`core/`** (`ai-leash-core`): everything the backend does. It never depends
   on `tauri`: `cargo tree -p ai-leash-core -i tauri` finds nothing. What needs
   Tauri goes in the app, `apps/desktop/src-tauri`.
-- **`protocol/`** (`ai-leash-protocol`): what crosses to a client: the events
-  the backend sends, and the host API's methods and topics. No tokio, no
+- **`protocol/`** (`ai-leash-protocol`): what crosses to a client: the host
+  API's methods and topics, and what released phones speak. No tokio, no
   rusqlite: any client can link it. The frontend's types
   are generated from it (`packages/core/AGENTS.md`, "Generated types"). Its
   `AGENTS.md` has the rules for changing what the desktop and the phone say to
@@ -17,22 +17,23 @@ except `apps/...` and `docs/...`.
 ## Conventions
 
 - **Code takes an `&AppContext`** (`core/src/app_context.rs`): the state, the
-  paths, `emit`, `spawn` and the `Notifier`. A function that only needs the
+  paths, `spawn` and the `Notifier`. A function that only needs the
   state or the database takes `&AppState` or `&Db`. The host supplies the
-  `EventSink` and the `Notifier`; the app's are `shell.rs` and
-  `os_notifications.rs`.
-- **What a client calls** is a method of the host API (below). Only what makes
-  no sense away from the desktop's own window is a Tauri command: a `pub`
-  function here with the command's name and owned arguments, plus its wrapper
-  in `apps/desktop/src-tauri/src/commands/`. (The groups that haven't moved to
-  the host API yet are still commands:
-  `docs/plans/unified-host-api.md`, "Branches".) One that reads files, runs git or
+  `Notifier`; the app's is `os_notifications.rs`. Whatever a client should hear
+  is told on a topic (below): there's no other way to it.
+- **What a client calls** is a method of the host API (below), also what only
+  the desktop's own window may do (`Local`). A Tauri command is for what needs
+  the shell itself: the Browser tab, other programs, this computer's fonts and
+  crash log, updates, raw bytes. The full list is in
+  `apps/desktop/src-tauri/src/command_list.rs`. Where such a command has work for
+  this crate, that's a `pub` function here with the command's name and owned
+  arguments. One that reads files, runs git or
   waits on the `Db` lock is `async` and hands the work to `state::blocking`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain
   thread can reach: `tokio::spawn` panics off the runtime.
 - The app's own files are found through `ctx.paths`, so a test gets its own.
   `app_context::tests::test_context()` builds a context for a test and records
-  the events and notifications it sends.
+  the notifications it sends; `test_support::follow` hears a topic.
 - Tests that write other files (a test `Db`, a fake project or repo) put
   them under `crate::test_support::scratch_dir()`, never straight in
   `std::env::temp_dir()`: nothing deletes a test's files when it ends, and
@@ -72,9 +73,11 @@ To add one:
    `protocol/fixtures/host-api/`: the same test run fails until there are, and
    checks what a phone some versions older or newer would make of them.
    `protocol/AGENTS.md` has the rule for what may change once it's released.
-5. If it was a command, delete that, with its entry in `tauriApi.ts` and in
-   `TO_MOVE` (`apps/desktop/src-tauri/src/command_list.rs`, whose test keeps it
-   from coming back).
+
+Don't add a command instead: a test in
+`apps/desktop/src-tauri/src/command_list.rs` holds the list of those there may
+be, and that `tauriApi.ts` calls just these. Biome keeps every other file of the
+window from calling one, or from listening to an event past `useTauriEvent.ts`.
 
 - **Access** is `Read`, `ReadWrite` or `Local`. `Local` is only for the
   desktop's own window: nobody else hears that it exists, and its types go in

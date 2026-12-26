@@ -7,20 +7,19 @@ import { UsageSettings } from "./UsageSettings";
 const NOW = Date.UTC(2026, 11, 21, 12);
 
 const AGENTS = ["claude", "copilot", "gemini"];
-const SNAPSHOTS = AGENTS.map((agentId) => ({
-  agentId,
-  agentLabel: agentId,
-  receivedAt: NOW - 60_000,
+const QUOTAS = AGENTS.map((id) => ({
+  agent: { id, name: id },
+  asOf: NOW / 1000 - 60,
   pools: [
     {
-      poolId: "plan",
+      id: "plan",
       label: "Plan",
       meters: [
         {
-          meterId: "session",
+          id: "session",
           label: "Session",
           usedPercent: 42,
-          primary: true,
+          isPrimary: true,
         },
       ],
     },
@@ -42,7 +41,7 @@ function Demo({
         sidebarUsageAgents: ["claude", "copilot"],
       }}
       onChange={onChange}
-      snapshots={SNAPSHOTS}
+      quotas={QUOTAS}
       agentName={(id) => id}
       now={NOW}
       spend={{
@@ -57,7 +56,7 @@ function Demo({
             at: NOW / 1000 - 3600,
             projectId: "p1",
             projectName: "website",
-            backendId: "claude",
+            agent: "claude",
             model: "opus",
             costs: [{ amount: 1.5, unit: "USD" }],
           },

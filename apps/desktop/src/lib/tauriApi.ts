@@ -5,17 +5,14 @@ import type {
   BrowserState,
   CheckoutRef,
   FontFamilyInfo,
-  OwnerUsage,
-  Preferences,
-  PreferencesSnapshot,
-  QuotaSnapshot,
-  RemoteStatus,
-  SendToPhones,
-  SpendRow,
   UpdateInfo,
 } from "@ai-leash/core/types";
 import { invoke } from "@tauri-apps/api/core";
 
+// What only the desktop's own shell can do: the file manager and other programs,
+// its own files and fonts, raw bytes, the Browser tab. Which commands there may
+// be is held in src-tauri (`command_list.rs`); all the rest is the host's
+// (`host.ts`).
 export const api = {
   // Shows a checkout, or something in it, in the file manager.
   openCheckoutFolder: (checkout: CheckoutRef) =>
@@ -46,22 +43,6 @@ export const api = {
     invoke<void>("open_in_ide", { command, path }),
   listSystemFonts: () => invoke<FontFamilyInfo[]>("list_system_fonts"),
   checkForUpdate: () => invoke<UpdateInfo | null>("check_for_update"),
-  getPreferences: () => invoke<PreferencesSnapshot>("get_preferences"),
-  setPreferences: (patch: Partial<Preferences>) =>
-    invoke<Preferences>("set_preferences", { patch }),
-  // The threads on screen, so the backend doesn't notify about them.
-  setVisibleThreads: (ids: string[]) =>
-    invoke<void>("set_visible_threads", { ids }),
-  // Every turn total recorded in [from, to) (Unix seconds), deleted and
-  // cleared threads' too (`db::usage_report`), for Settings > Usage.
-  getUsageReport: (from: number, to: number) =>
-    invoke<SpendRow[]>("get_usage_report", { from, to }),
-  // Each agent's last account-quota snapshot (`acp::quota`).
-  getQuotaSnapshots: () => invoke<QuotaSnapshot[]>("get_quota_snapshots"),
-  // A thread's own totals, each sub-agent's and theirs added up, from rows
-  // that aren't detached (`db::owner_usage`).
-  getOwnerUsage: (threadId: string) =>
-    invoke<OwnerUsage>("get_owner_usage", { threadId }),
   // Attachments (#73): copy a file from disk, or pasted bytes, into the
   // app's attachments folder.
   stageAttachmentPath: (path: string) =>
@@ -79,36 +60,10 @@ export const api = {
   // app: a Markdown link outside the thread's checkout, once confirmed.
   openPathExternally: (path: string) =>
     invoke<void>("open_path_externally", { path }),
-  // Whether the backend emits `acp://debug` at all (see
-  // `useDebugEventCapture`) — off, it doesn't build the inspector's JSON.
-  setAcpDebugCapture: (enabled: boolean) =>
-    invoke<void>("set_acp_debug_capture", { enabled }),
-  armRateLimitResume: (threadId: string) =>
-    invoke<void>("arm_rate_limit_resume", { threadId }),
-  // The limit reset before its time: resumes the turn now.
-  resumeRateLimitNow: (threadId: string) =>
-    invoke<void>("resume_rate_limit_now", { threadId }),
-  dismissRateLimitResume: (threadId: string) =>
-    invoke<void>("dismiss_rate_limit_resume", { threadId }),
-  // Forgets a pending limit (a sub-agent's, from the running banner).
-  clearRateLimit: (threadId: string) =>
-    invoke<void>("clear_rate_limit", { threadId }),
   reportFrontendCrash: (kind: string, message: string, stack?: string) =>
     invoke<void>("report_frontend_crash", { kind, message, stack }),
   getCrashLog: () => invoke<string>("get_crash_log"),
   clearCrashLog: () => invoke<void>("clear_crash_log"),
-  // Settings > Connectivity (`remote/mod.rs`).
-  getRemoteStatus: () => invoke<RemoteStatus>("get_remote_status"),
-  // What's left out of the patch stays as it is.
-  setRemoteSettings: (
-    patch: Partial<
-      Pick<RemoteStatus, "enabled" | "discoverable" | "deviceName"> &
-        SendToPhones
-    >,
-  ) => invoke<RemoteStatus>("set_remote_settings", { patch }),
-  answerPairRequest: (id: string, isAllowed: boolean) =>
-    invoke<void>("answer_pair_request", { id, isAllowed }),
-  revokePhone: (id: string) => invoke<RemoteStatus>("revoke_phone", { id }),
   // The Browser tab (`src-tauri/src/browser`). Rust decides what may load, and
   // reports every change of a tab's page on `browser://state`. Pages are
   // driven through `lib/browserPages.ts`, which puts these in order.

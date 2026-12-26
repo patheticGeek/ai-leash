@@ -1,4 +1,4 @@
-import type { QuotaSnapshot } from "@ai-leash/core/types";
+import type { AgentQuota } from "@ai-leash/core/types";
 import {
   meterPercent,
   meterTone,
@@ -29,13 +29,13 @@ const styles = stylex.create({
 });
 
 export interface UsageCardsProps {
-  // The agents shown, in order, each with its name and last snapshot.
-  agents: readonly { name: string; snapshot: QuotaSnapshot }[];
+  // The agents shown, in order, each with its name and what it last said.
+  agents: readonly { name: string; quota: AgentQuota }[];
   now: number;
 }
 
 // The foot of the nav panel: one small outlined card per agent (at most two
-// fit) that has sent a quota snapshot, side by side. A card holds only the
+// fit) that has sent its quota, side by side. A card holds only the
 // agent's name and one thin bar per meter the agent marked primary, in its
 // order — no times, labels or figures; a bar turns amber when the agent warns
 // and red once the limit is reached. The cards in the row are all as tall as
@@ -43,13 +43,13 @@ export interface UsageCardsProps {
 // shows everything, compact: one line per meter (`QuotaDetails`).
 export function UsageCards({ agents, now }: UsageCardsProps) {
   const cards = agents
-    .map((agent) => ({ ...agent, meters: primaryMeters(agent.snapshot) }))
+    .map((agent) => ({ ...agent, meters: primaryMeters(agent.quota) }))
     .filter((c) => c.meters.length > 0);
   if (cards.length === 0) return null;
   return (
     <HStack gap={2} align="stretch" paddingBlockEnd={1}>
-      {cards.map(({ name, snapshot, meters }) => (
-        <StackItem key={snapshot.agentId} size="fill" xstyle={styles.slot}>
+      {cards.map(({ name, quota, meters }) => (
+        <StackItem key={quota.agent.id} size="fill" xstyle={styles.slot}>
           <HoverCard
             label={`${name} usage`}
             placement="above"
@@ -60,7 +60,7 @@ export function UsageCards({ agents, now }: UsageCardsProps) {
                 <Text type="supporting" weight="medium">
                   {name}
                 </Text>
-                <QuotaDetails snapshot={snapshot} now={now} />
+                <QuotaDetails quota={quota} now={now} />
               </VStack>
             }
           >
@@ -71,7 +71,7 @@ export function UsageCards({ agents, now }: UsageCardsProps) {
                 </Text>
                 {meters.map((m) => (
                   <MeterBar
-                    key={m.meterId}
+                    key={m.id}
                     value={meterPercent(m) ?? 0}
                     variant={meterTone(m)}
                   />

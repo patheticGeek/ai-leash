@@ -362,7 +362,7 @@ mod tests {
             "ftp://example.com/",
             "tauri://localhost/",
             "asset://localhost/%2Fetc%2Fpasswd",
-            "ipc://localhost/get_preferences",
+            "ipc://localhost/open_in_ide",
             "javascript:alert(1)",
             "data:text/html,hi",
             "blob:https://example.com/1",

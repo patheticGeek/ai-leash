@@ -20,8 +20,9 @@ vi.mock("../data/threadStreams", () => ({
 }));
 
 const { useAppStore } = await import("./index");
+const { drafts } = await import("../data/drafts");
 const { bootProjects } = await import("../data/projects");
-const { bootThreads } = await import("../data/threads");
+const { bootThreads, startThread } = await import("../data/threads");
 const { queryClient } = await import("../lib/queryClient");
 const { qk } = await import("../data/keys");
 const { followHostChanges } = await import("./hostChanges");
@@ -88,6 +89,21 @@ describe("what's open here, changed by someone else", () => {
     },
   );
 
+  it("forgets what was written in a message box that's gone", () => {
+    const boxes = [{ threadId: "other" }, { projectId: blog.id }];
+    const write = (text: string) => {
+      for (const of of boxes) drafts.change(of, (d) => ({ ...d, text }));
+    };
+    const texts = () => boxes.map((of) => drafts.read(of).text);
+    write("Not sent yet");
+    tellThreads({ type: "changed", thread: { ...other, title: "Named" } });
+    tellProjects(blog, shop);
+    expect(texts()).toEqual(["Not sent yet", "Not sent yet"]);
+    tellThreads({ type: "removed", threadId: "other" });
+    tellProjects(shop);
+    expect(texts()).toEqual(["", ""]);
+  });
+
   it("leaves another project's removal alone", async () => {
     tellProjects(shop);
     await settled();
@@ -120,6 +136,18 @@ describe("what's open here, changed by someone else", () => {
     await settled();
     expect(store().activeThreadId).toBe("open");
     expect(store().viewEpoch).toBe(viewEpoch + 1);
+  });
+
+  it("keeps the view as the new worktree it was started with arrives", async () => {
+    const newWorktree = { branch: "brave-otter", base: "main" };
+    await startThread({ threadId: "made", projectId: shop.id, newWorktree });
+    useAppStore.setState({ activeThreadId: "made" });
+    const { viewEpoch } = store();
+    const worktreePath = "/code/shop.worktrees/brave-otter";
+    const thread = threadRow("made", { projectId: shop.id, worktreePath });
+    tellThreads({ type: "changed", thread });
+    await settled();
+    expect(store().viewEpoch).toBe(viewEpoch);
   });
 
   it("does nothing for what doesn't move it", async () => {

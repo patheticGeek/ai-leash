@@ -8,7 +8,7 @@
 
 use super::hub::Event;
 use super::pairing::{self, Admission, Refusal};
-use super::{emit_changed, Connected};
+use super::{changed, Connected};
 use crate::app_context::AppContext;
 use crate::prompts::{answer_permission, answer_question};
 use crate::state::blocking;
@@ -222,7 +222,7 @@ async fn ask(
         ctx: ctx.clone(),
         request_id: request.id,
     };
-    emit_changed(ctx);
+    changed(ctx);
     crate::notifications::on_pair_request(ctx, &request.name);
     let pending = HostMessage::PairPending { host: host.clone() };
     send(socket, &pending).await.ok()?;
@@ -260,7 +260,7 @@ impl Drop for Asking {
     fn drop(&mut self) {
         let pairing = &self.ctx.state.remote.pairing;
         pairing.withdraw(&self.request_id);
-        emit_changed(&self.ctx);
+        changed(&self.ctx);
     }
 }
 
