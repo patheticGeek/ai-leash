@@ -433,7 +433,7 @@ pub fn stop_all(state: &AppState) {
     for term in state.bg_terminals.all() {
         term.silence();
         if let Some(pty_id) = mark_stopped(state, &term, false) {
-            state.ptys.lock().unwrap().remove(&pty_id);
+            pty::forget(state, &pty_id);
         }
     }
 }

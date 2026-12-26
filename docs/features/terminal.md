@@ -229,6 +229,8 @@ another one.
 - **In the window,** `lib/terminalClient.ts` follows one: it writes each byte
   once, and types and sizes one request after the other, since two on their way
   together can arrive in any order.
+- **A program that doesn't read what's typed** holds up its own terminal's
+  typing and no other's: each has a lock of its own for that (`pty.rs`).
 - What a terminal saves for after a restart is a snapshot of what its xterm shows, made by
   `@xterm/addon-serialize` in `apps/desktop/src/lib/terminalSessions.ts`: its lines and
   colours, up to the scrollback setting, without the alternate screen (a

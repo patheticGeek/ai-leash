@@ -7,12 +7,20 @@ use crate::state::AppState;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
+type ChildHandle = Arc<Mutex<Box<dyn Child + Send + Sync>>>;
+
+/// `AppState.ptys` has every terminal's, so whoever looks one up lets go of that
+/// before anything that can take long: writing to a process that doesn't read
+/// waits until it does, and killing one until it's gone. Those have a lock of
+/// their own here.
 pub struct PtyHandle {
-    writer: Box<dyn Write + Send>,
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
     master: Box<dyn MasterPty + Send>,
-    child: Box<dyn Child + Send + Sync>,
+    child: ChildHandle,
+    pid: Option<u32>,
 }
 
 /// Called with each raw output chunk as it's read.
@@ -128,9 +136,10 @@ fn spawn_pty(
     ctx.state.ptys.lock().unwrap().insert(
         id.clone(),
         PtyHandle {
-            writer,
+            writer: Arc::new(Mutex::new(writer)),
             master: pair.master,
-            child,
+            pid: child.process_id(),
+            child: Arc::new(Mutex::new(child)),
         },
     );
     let reader_ctx = ctx.clone();
@@ -160,20 +169,22 @@ fn pty_size((cols, rows): (u16, u16)) -> PtySize {
 
 /// Once a pty's output has ended, its process has exited or is about to —
 /// polls briefly for the exit status rather than blocking in `wait()`, which
-/// would need the `ptys` lock held (and `kill` needs it too). `None` if
+/// would need the child's lock held (and `kill` needs it too). `None` if
 /// the handle is gone (killed via `kill`) or nothing arrives in ~2s.
 fn wait_for_exit_code(state: &AppState, id: &str) -> Option<u32> {
     for _ in 0..100 {
-        {
-            let mut ptys = state.ptys.lock().unwrap();
-            let handle = ptys.get_mut(id)?;
-            if let Ok(Some(status)) = handle.child.try_wait() {
-                return Some(status.exit_code());
-            }
+        let status = child_of(state, id)?.lock().unwrap().try_wait();
+        if let Ok(Some(status)) = status {
+            return Some(status.exit_code());
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     None
+}
+
+fn child_of(state: &AppState, id: &str) -> Option<ChildHandle> {
+    let ptys = state.ptys.lock().unwrap();
+    ptys.get(id).map(|handle| handle.child.clone())
 }
 
 /// The shell's pid and the terminal's foreground process group, for
@@ -185,18 +196,21 @@ pub(crate) fn shell_and_foreground(
 ) -> Option<(Option<u32>, Option<i32>)> {
     let ptys = state.ptys.lock().unwrap();
     let handle = ptys.get(id)?;
-    Some((
-        handle.child.process_id(),
-        handle.master.process_group_leader(),
-    ))
+    Some((handle.pid, handle.master.process_group_leader()))
 }
 
-/// Writes `data` to the process's input, as if typed.
+/// Writes `data` to the process's input, as if typed. Waits for as long as the
+/// process has too much to read already: Linux doesn't end that wait even when
+/// the process is killed.
 pub(crate) fn write(state: &AppState, id: &str, data: &[u8]) -> Result<(), String> {
-    let mut ptys = state.ptys.lock().unwrap();
-    let handle = ptys.get_mut(id).ok_or("the terminal has ended")?;
-    handle.writer.write_all(data).map_err(|e| e.to_string())?;
-    handle.writer.flush().map_err(|e| e.to_string())
+    let writer = {
+        let ptys = state.ptys.lock().unwrap();
+        let handle = ptys.get(id).ok_or("the terminal has ended")?;
+        handle.writer.clone()
+    };
+    let mut writer = writer.lock().unwrap();
+    writer.write_all(data).map_err(|e| e.to_string())?;
+    writer.flush().map_err(|e| e.to_string())
 }
 
 pub(crate) fn resize(state: &AppState, id: &str, size: (u16, u16)) -> Result<(), String> {
@@ -210,14 +224,78 @@ pub(crate) fn resize(state: &AppState, id: &str, size: (u16, u16)) -> Result<(),
 /// can still collect the exit status (`wait_for_exit_code`) once the reader
 /// ends. The caller removes the handle afterwards (`kill`).
 pub fn kill_child(state: &AppState, id: &str) {
-    if let Some(handle) = state.ptys.lock().unwrap().get_mut(id) {
-        let _ = handle.child.kill();
+    if let Some(child) = child_of(state, id) {
+        let _ = child.lock().unwrap().kill();
     }
 }
 
 /// Kills the process behind `id` and drops its handle.
 pub fn kill(state: &AppState, id: &str) {
-    if let Some(mut handle) = state.ptys.lock().unwrap().remove(id) {
-        let _ = handle.child.kill();
+    let handle = state.ptys.lock().unwrap().remove(id);
+    if let Some(handle) = handle {
+        let _ = handle.child.lock().unwrap().kill();
+        let_go(handle);
+    }
+}
+
+/// Drops the handle of a process that was killed already.
+pub(crate) fn forget(state: &AppState, id: &str) {
+    let handle = state.ptys.lock().unwrap().remove(id);
+    handle.into_iter().for_each(let_go);
+}
+
+/// On a thread of its own: dropped, the writer still types an end-of-file, for
+/// which it waits as for anything else.
+fn let_go(handle: PtyHandle) {
+    std::thread::spawn(move || drop(handle));
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::app_context::tests::test_context;
+    use std::sync::mpsc::{channel, Receiver};
+    use std::time::Duration;
+
+    /// Runs `command` until it has said something.
+    fn run(ctx: &AppContext, command: &str) -> (String, Receiver<Vec<u8>>) {
+        let (say, said) = channel();
+        let on_data = Box::new(move |data: &[u8]| drop(say.send(data.to_vec())));
+        let id = spawn_command_pty(ctx, None, command, on_data, Box::new(|_| ())).unwrap();
+        said.recv_timeout(Duration::from_secs(10)).unwrap();
+        (id, said)
+    }
+
+    #[test]
+    fn a_process_that_does_not_read_holds_up_no_other_terminal() {
+        let t = test_context();
+        let state = &t.ctx.state;
+        let (deaf, _said) = run(&t.ctx, "stty raw -echo; echo ready; exec sleep 60");
+        let (other, echoed) = run(&t.ctx, "stty -echo; echo ready; exec cat");
+        let (done, written) = channel();
+        std::thread::spawn({
+            let (state, deaf) = (state.clone(), deaf.clone());
+            move || done.send(write(&state, &deaf, &vec![b'x'; 1024 * 1024]))
+        });
+        let soon = Duration::from_millis(300);
+        assert!(written.recv_timeout(soon).is_err(), "it read all of that");
+
+        let (done, went_on) = channel();
+        std::thread::spawn({
+            let state = state.clone();
+            move || {
+                write(&state, &other, b"hi\n").unwrap();
+                resize(&state, &other, (100, 30)).unwrap();
+                assert!(shell_and_foreground(&state, &deaf).is_some());
+                // And it can be ended.
+                kill(&state, &deaf);
+                kill(&state, &other);
+                done.send(()).unwrap();
+            }
+        });
+        let most = Duration::from_secs(10);
+        went_on.recv_timeout(most).expect("another terminal waits");
+        assert_eq!(echoed.recv_timeout(most).unwrap(), b"hi\r\n");
+        assert!(state.ptys.lock().unwrap().is_empty());
     }
 }
