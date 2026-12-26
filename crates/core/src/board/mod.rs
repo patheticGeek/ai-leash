@@ -13,6 +13,7 @@ use crate::app_context::AppContext;
 use crate::checkouts::project_root;
 use crate::db::{self, AgentDefaults, Epic, EpicPatch, NewEpic, NewTask, Task, TaskPatch};
 use crate::git;
+use crate::git_heads;
 use crate::host::paging::size;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::state::AppState;
@@ -45,7 +46,10 @@ pub struct Told(Mutex<Option<Vec<BoardSummary>>>);
 /// Something on a project's board changed. Its followers are told before this
 /// returns, so before whoever did it gets the answer.
 pub(crate) fn changed(ctx: &AppContext, project_id: &str) {
-    let state = &ctx.state;
+    changed_in(&ctx.state, project_id);
+}
+
+pub(crate) fn changed_in(state: &AppState, project_id: &str) {
     let mut told = state.boards_told.0.lock().unwrap();
     for include_older_done in [false, true] {
         let of = BoardParams {
@@ -94,6 +98,8 @@ fn load(state: &AppState, of: &BoardParams) -> Answer<Board> {
     let root = project_root(state, &of.project_id)?;
     let done_since = (!of.include_older_done).then(|| now() - RECENT_DONE_WINDOW_SECS);
     let tasks = db::list_tasks(db, &root, done_since);
+    // Once asked for, it's told when there's another or a first one.
+    git_heads::branch(state, Path::new(&root));
     Ok(Board {
         tasks: tasks.into_iter().map(card).collect(),
         epics: db::list_epics(db, &root).into_iter().map(epic).collect(),

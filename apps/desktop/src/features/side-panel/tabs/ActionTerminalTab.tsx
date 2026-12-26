@@ -3,7 +3,7 @@ import { TerminalBox } from "@ai-leash/ui/panels";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { attachActionTerminal } from "../../../lib/actionTerminals";
-import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
+import { useActiveCheckout } from "../../../lib/useActiveCheckout";
 import { useActions } from "../../actions/useActions";
 
 // Shows an Action's current or most recent run rather than spawning one —
@@ -20,7 +20,7 @@ export default function ActionTerminalTab({ actionId }: { actionId: string }) {
   // `actions.rs`'s `run_key` doc comment), not a thread id — this tab only
   // ever exists as part of the focused thread's own panel tabs, so
   // its resolved checkout is always the right one to ask.
-  const checkoutPath = useActiveCheckoutPath();
+  const checkoutPath = useActiveCheckout()?.path ?? null;
   const containerRef = useRef<HTMLDivElement>(null);
   const syncRef = useRef<((actions: ActionSummary[]) => void) | null>(null);
   const actionsRef = useRef<ActionSummary[]>([]);

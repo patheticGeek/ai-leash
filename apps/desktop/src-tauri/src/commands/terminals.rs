@@ -3,8 +3,10 @@
 use ai_leash_core::{
     app_context::AppContext,
     bg_terminals::{self, BgTerminalSummary},
+    checkouts,
     pty::{self, PtySpawned},
 };
+use ai_leash_protocol::checkouts::CheckoutRef;
 use tauri::State;
 
 #[tauri::command]
@@ -17,15 +19,18 @@ pub fn stop_bg_terminal(ctx: State<'_, AppContext>, id: String) -> Result<(), St
     bg_terminals::stop_bg_terminal(&ctx, id)
 }
 
+/// `thread_id` is the thread the tab is in, unless that has no id yet.
 #[tauri::command]
-pub fn terminal_spawn(
+pub async fn terminal_spawn(
     ctx: State<'_, AppContext>,
     thread_id: Option<String>,
+    checkout: CheckoutRef,
     cols: u16,
     rows: u16,
     terminal_id: Option<String>,
 ) -> Result<PtySpawned, String> {
-    pty::terminal_spawn(&ctx, thread_id, cols, rows, terminal_id)
+    let folder = checkouts::folder(&ctx, checkout).await?;
+    pty::terminal_spawn(&ctx, thread_id, folder, cols, rows, terminal_id)
 }
 
 #[tauri::command]

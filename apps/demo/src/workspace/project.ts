@@ -120,7 +120,6 @@ export const WORKTREES: GitWorktree[] = [
           {
             path: t.worktreePath,
             branch: checkoutOf(t.id).branch,
-            isPrimary: false,
           },
         ]
       : [],

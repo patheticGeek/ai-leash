@@ -62,7 +62,7 @@ fn bench_commands() {
     time("mentions::search (this repo, \"thread\")", 5, || {
         crate::mentions::search(repo.as_ref(), "thread").len()
     });
-    time("search_files (this repo, \"tsx\")", 5, || {
-        crate::commands::search_files_blocking(repo.clone(), "tsx".into())
+    time("files::search (this repo, \"tsx\")", 5, || {
+        crate::files::search(repo.as_ref(), "tsx").files.len()
     });
 }

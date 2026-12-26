@@ -26,10 +26,14 @@ pub struct Thread {
     #[serde(default, skip_serializing_if = "Not::not")]
     #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub is_done: bool,
-    /// The worktree it runs in. Left out: its project's main checkout. Never a
-    /// branch, as what's checked out there can change from outside the app.
+    /// The worktree it runs in. Left out: its project's main checkout, as when
+    /// the worktree is gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_path: Option<String>,
+    /// The branch that's checked out in its worktree. Left out: none is, or it
+    /// runs in the main checkout, whose branch is `Project.branch`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     /// The board task it works on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_id: Option<String>,

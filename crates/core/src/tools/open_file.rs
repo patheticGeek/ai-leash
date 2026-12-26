@@ -10,6 +10,7 @@
 
 use crate::app_context::AppContext;
 use crate::commands;
+use crate::files;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -35,7 +36,7 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
         .and_then(Value::as_str)
         .ok_or("missing `path`")?;
     let resolved = commands::resolve_within_root(root, path).map_err(|e| {
-        if e == "path escapes project root" {
+        if e == commands::OUTSIDE_ROOT_ERROR {
             format!(
                 "`{path}` is outside this thread's checkout ({})",
                 root.display()
@@ -50,7 +51,7 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
     if !resolved.is_file() {
         return Err(format!("`{path}` is not a file"));
     }
-    if !commands::can_view_file(&resolved) {
+    if !files::can_view_file(&resolved) {
         return Err(format!(
             "`{path}` is a binary file the side panel can't show. It opens text \
              files, images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs."
@@ -95,7 +96,7 @@ fn is_media(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
-        .is_some_and(|e| commands::VIEWABLE_MEDIA_EXTENSIONS.contains(&e.as_str()))
+        .is_some_and(|e| files::VIEWABLE_MEDIA_EXTENSIONS.contains(&e.as_str()))
 }
 
 fn is_html(path: &Path) -> bool {

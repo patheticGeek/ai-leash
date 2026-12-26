@@ -1,8 +1,9 @@
 //! How much goes in one answer. Only a phone has a limit: a message to it can
 //! only be so long (`remote`).
 
-use super::Caller;
+use super::{Answer, Caller};
 use crate::remote::MAX_MESSAGE_BYTES;
+use ai_leash_protocol::envelope::HostError;
 use serde::Serialize;
 
 /// The most a phone gets in one go. Half a message, so there's always room for
@@ -23,13 +24,57 @@ pub fn size(value: &impl Serialize) -> usize {
     serde_json::to_string(value).map_or(0, |json| json.len())
 }
 
+/// What it takes of `most` bytes: nothing where there's no limit.
+pub fn cost(most: usize, value: &impl Serialize) -> usize {
+    match most {
+        usize::MAX => 0,
+        _ => size(value),
+    }
+}
+
+/// As many of `items` as go in an answer to `caller`, at least one if there is
+/// one, and whether there are more.
+pub fn page<T: Serialize>(caller: &Caller, items: impl Iterator<Item = T>) -> (Vec<T>, bool) {
+    let most = caller.max_bytes();
+    if most == usize::MAX {
+        return (items.collect(), false);
+    }
+    let mut taken = Vec::new();
+    let mut bytes = 0;
+    for item in items {
+        bytes += size(&item);
+        if bytes > most && !taken.is_empty() {
+            return (taken, true);
+        }
+        taken.push(item);
+    }
+    (taken, false)
+}
+
+/// The cursor of a list that's paged by place: how many came before. None of it
+/// left out is 0.
+pub fn read_cursor(cursor: Option<&str>) -> Answer<usize> {
+    let read = cursor.map(str::parse).transpose();
+    read.map(Option::unwrap_or_default)
+        .map_err(|_| HostError::invalid_params("That's no cursor of this list."))
+}
+
+/// `text` without what's over `most` bytes. Whether anything was.
+pub fn cut(text: &mut String, most: usize) -> bool {
+    let is_long = text.len() > most;
+    if is_long {
+        text.truncate(text.floor_char_boundary(most));
+    }
+    is_long
+}
+
 /// `items`, in order, in the lots that each go in a message of no more than
 /// `most` bytes: at least one item in each.
 pub fn lots<T: Serialize>(most: usize, items: Vec<T>) -> Vec<Vec<T>> {
     let mut lots = Vec::<Vec<T>>::new();
     let mut bytes = 0;
     for item in items {
-        let takes = if most == usize::MAX { 0 } else { size(&item) };
+        let takes = cost(most, &item);
         match lots.last_mut() {
             Some(lot) if takes <= most.saturating_sub(bytes) => {
                 bytes += takes;

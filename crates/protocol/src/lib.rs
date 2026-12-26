@@ -22,6 +22,8 @@ pub mod board;
 pub mod checkouts;
 pub mod composer;
 pub mod envelope;
+pub mod files;
+pub mod git;
 #[macro_use]
 pub mod host;
 #[macro_use]
@@ -34,6 +36,7 @@ mod patch;
 pub mod projects;
 pub mod prompts;
 pub mod remote;
+pub mod review;
 pub mod threads;
 pub mod transcript;
 #[cfg(test)]

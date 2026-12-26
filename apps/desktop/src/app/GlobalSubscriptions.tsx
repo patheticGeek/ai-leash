@@ -8,20 +8,18 @@ import { useActionEvents } from "../features/actions/useActions";
 import { useBrowserEvents } from "../features/browser/useBrowserEvents";
 import { useConnectRequests } from "../features/notifications/useConnectRequests";
 import { useNotifications } from "../features/notifications/useNotifications";
-import { useGitStatusInvalidator } from "../features/side-panel/tabs/gitStatus";
 import { useAgentOpenFile } from "../features/side-panel/tabs/useAgentOpenFile";
-import { useFsChangeInvalidator } from "../features/side-panel/tabs/useFsDir";
-import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
+import { useActiveCheckout } from "../lib/useActiveCheckout";
 import { followHostChanges } from "../store/hostChanges";
 import { followPrompts } from "../store/prompts";
+import { useFollowedCheckout } from "../store/shownCheckout";
 
 // Every app-wide listener, in a component of its own that renders nothing: what
 // they subscribe to (the thread list, …) re-renders this, not the whole shell.
 export default function GlobalSubscriptions() {
-  // Always on regardless of which nav panel tab is open — see its comment for
-  // why this can't just live inside `FileTree`.
-  useFsChangeInvalidator();
-  useGitStatusInvalidator();
+  // Always on, whichever tab is open: what the tabs read stays there while
+  // they're closed.
+  useFollowedCheckout(useActiveCheckout());
   // Always on — the agent's `open_file` tool, for whichever thread
   // made the call (see its comment).
   useAgentOpenFile();
@@ -41,9 +39,6 @@ export default function GlobalSubscriptions() {
   // Always on — keeps every checkout's Actions list live off `run://status`
   // and `action://defs-changed` (see `useActions.ts`); nothing polls it.
   useActionEvents();
-  // Always on — watches every known project's git `HEAD`, not just the
-  // ones with a branch label mounted (see its comment).
-  useGitBranchWatchers();
   // Always on — a new model shows in every picker.
   useModelsRefresh();
   // Always on — reports the threads on screen for desktop notifications and

@@ -11,8 +11,8 @@
 //! `@thread:` mentions (`crate::board::thread_mentions`) work the same way,
 //! with a trailer of their own that `strip_trailer` strips too.
 
-use crate::commands::IGNORED_NAMES;
 use crate::file_context::{self, rel_string, Budget, FileContext};
+use crate::files::IGNORED_NAMES;
 use ai_leash_protocol::composer::MentionableFile;
 use std::path::Path;
 
@@ -60,7 +60,7 @@ impl PathRanker {
 
 /// Files and folders under `root` fuzzy-matching `query`, best first — the
 /// composer's `@` picker (`composer.mentionable_files`). `.gitignore`-aware
-/// like `search_files`; skips the same `IGNORED_NAMES`.
+/// like `files.search`; skips the same `IGNORED_NAMES`.
 pub(crate) fn search(root: &Path, query: &str) -> Vec<MentionableFile> {
     let mut ranker = PathRanker::new(query);
     let walker = ignore::WalkBuilder::new(root)
@@ -86,6 +86,14 @@ pub(crate) fn search(root: &Path, query: &str) -> Vec<MentionableFile> {
     });
     scored.truncate(MAX_SEARCH_RESULTS);
     scored.into_iter().map(|(_, c)| c).collect()
+}
+
+/// `path` as a message mentions it, which `mention_tokens` reads back.
+pub(crate) fn token(path: &str) -> String {
+    match path.contains(char::is_whitespace) {
+        true => format!("@\"{path}\""),
+        false => format!("@{path}"),
+    }
 }
 
 /// The `@path` tokens in `message`, in order and deduplicated: `@` at the

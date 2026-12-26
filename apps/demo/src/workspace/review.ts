@@ -2,12 +2,8 @@
 // in the Diff tab.
 
 import type { DemoComment, DemoThreadState } from "@ai-leash/core/demo";
-import {
-  anchorComment,
-  linesOf,
-  type ReviewComment,
-  relativePath,
-} from "@ai-leash/core/workspace";
+import type { ReviewComment } from "@ai-leash/core/types";
+import { linesOf } from "@ai-leash/core/workspace";
 import type { DiffReview } from "@ai-leash/ui/panels";
 import { textsOf } from "./diff";
 import { checkoutOf } from "./project";
@@ -22,19 +18,17 @@ export function reviewOf(
   const { visitor, change, say, skipTo } = demo;
   const { path: checkout } = checkoutOf(meta.id);
   const texts = textsOf(state.entries, checkout);
-  const textAt = (path: string) =>
-    texts.get(relativePath(path, checkout)) ?? "";
   const placed = ({ path, startLine, endLine }: DemoComment) => {
-    const file = `${checkout}/${path}`;
-    const snippet = linesOf(textAt(file), startLine, endLine);
-    return { path: file, startLine, endLine, snippet };
+    const snippet = linesOf(texts.get(path) ?? "", startLine, endLine);
+    return { path, startLine, endLine, snippet };
   };
   const scripted = comments.map(
     (c, i): ReviewComment => ({
       ...placed(c),
       id: `script-${i}`,
       body: c.body,
-      createdAt: 0,
+      createdAtMs: 0,
+      anchor: { startLine: c.startLine, endLine: c.endLine },
     }),
   );
   const own = visitor.comments[meta.id] ?? [];
@@ -45,22 +39,26 @@ export function reviewOf(
 
   return {
     saveKeys,
-    comments: [...scripted, ...own].map((c) => {
-      const { startLine, endLine } = c;
-      return {
-        comment: c,
-        anchor: c.isRemoved
-          ? { startLine, endLine, outdated: false }
-          : anchorComment(c, textAt(c.path)),
-      };
-    }),
+    // Those the visitor left can only be on the files as they end up: nothing
+    // is written after.
+    comments: [...scripted, ...own],
     onAdd(path, target, body) {
       if (written?.path === path && written.startLine === target.startLine) {
         skipTo(savesComment, "The app saves it as a draft.");
         return;
       }
-      const id = crypto.randomUUID();
-      setOwn([...own, { ...target, id, path, body, createdAt: demo.position }]);
+      const { startLine, endLine } = target;
+      setOwn([
+        ...own,
+        {
+          ...target,
+          id: crypto.randomUUID(),
+          path,
+          body,
+          createdAtMs: demo.position,
+          anchor: { startLine, endLine },
+        },
+      ]);
     },
     onEdit(id, body) {
       if (isOwn(id)) {

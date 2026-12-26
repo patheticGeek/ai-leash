@@ -12,7 +12,8 @@
             "name": "shop",
             "lastOpenedAt": 1766700000,
             "iconPath": "public/favicon.svg",
-            "threadCount": 12
+            "threadCount": 12,
+            "branch": "main"
           }
         ]
       }
@@ -450,7 +451,8 @@
             "updatedAt": 1766700100,
             "runningSubAgents": 2,
             "runningTerminals": 1,
-            "waitingFor": "permission"
+            "waitingFor": "permission",
+            "branch": "task/12-cart"
           },
           {
             "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
@@ -1071,6 +1073,113 @@
             "inProgress": 1,
             "review": 0,
             "done": 31
+          }
+        ]
+      }
+    ]
+  },
+  "checkout": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop"
+      },
+      {}
+    ],
+    "states": [
+      {
+        "path": "/home/me/code/shop",
+        "branch": "main"
+      },
+      {
+        "path": "/home/me",
+        "isNotARepository": true
+      }
+    ],
+    "events": [
+      {
+        "type": "files",
+        "folders": [
+          "",
+          "src"
+        ]
+      },
+      {
+        "type": "files"
+      },
+      {
+        "type": "git",
+        "checkout": {
+          "path": "/home/me/code/shop",
+          "branch": "main"
+        }
+      }
+    ]
+  },
+  "review_comments": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "states": [
+      {
+        "comments": [
+          {
+            "id": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+            "path": "src/cart.ts",
+            "startLine": 3,
+            "endLine": 4,
+            "snippet": "let total = 0;\ntotal += tax;",
+            "body": "Why twice?",
+            "isCut": true,
+            "isSnippetCut": true,
+            "createdAtMs": 1766700100000,
+            "anchor": {
+              "startLine": 5,
+              "endLine": 6
+            }
+          },
+          {
+            "id": "d1b9e4cf-2c3d-4e4f-9a5b-6c7d8e9f0a12",
+            "path": "src/cart.ts",
+            "startLine": 9,
+            "endLine": 9,
+            "snippet": "old();",
+            "body": "Keep this",
+            "isRemoved": true,
+            "createdAtMs": 1766700200000,
+            "anchor": {
+              "startLine": 9,
+              "endLine": 9,
+              "isOutdated": true
+            }
+          }
+        ]
+      },
+      {
+        "comments": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "comments": [
+          {
+            "id": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+            "path": "src/cart.ts",
+            "startLine": 3,
+            "endLine": 4,
+            "snippet": "let total = 0;\ntotal += tax;",
+            "body": "Why twice?",
+            "isCut": true,
+            "createdAtMs": 1766700100000,
+            "anchor": {
+              "startLine": 5,
+              "endLine": 6
+            }
           }
         ]
       }

@@ -12,7 +12,8 @@
             "name": "shop",
             "lastOpenedAt": 1766700000,
             "iconPath": "public/favicon.svg",
-            "threadCount": 12
+            "threadCount": 12,
+            "branch": "main"
           },
           {
             "id": "p-new",
@@ -513,6 +514,9 @@
         "text": "And the taxes?",
         "attachments": [
           "0f4e3d2c-1b0a-4998-8877-665544332211.png"
+        ],
+        "commentIds": [
+          "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01"
         ]
       },
       {
@@ -1160,6 +1164,645 @@
           "updatedAt": 1766700000
         }
       }
+    ]
+  },
+  "files.list": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        }
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src",
+        "cursor": "900"
+      }
+    ],
+    "results": [
+      {
+        "entries": [
+          {
+            "name": "src",
+            "isDir": true
+          },
+          {
+            "name": "cart.db",
+            "cannotOpen": true
+          },
+          {
+            "name": "README.md"
+          }
+        ],
+        "nextCursor": "3"
+      },
+      {
+        "entries": []
+      }
+    ]
+  },
+  "files.search": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "query": "cart ts"
+      }
+    ],
+    "results": [
+      {
+        "files": [
+          {
+            "path": "src/cart.ts"
+          },
+          {
+            "path": "fixtures/cart.ts.gz",
+            "cannotOpen": true
+          }
+        ],
+        "isCut": true
+      },
+      {
+        "files": []
+      }
+    ]
+  },
+  "files.changes": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        }
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "cursor": "src/cart.ts"
+      }
+    ],
+    "results": [
+      {
+        "files": [
+          {
+            "path": ".env",
+            "isIgnored": true
+          },
+          {
+            "path": "node_modules",
+            "isDir": true,
+            "isIgnored": true
+          },
+          {
+            "path": "src/cart.ts",
+            "change": "modified",
+            "isStaged": true
+          },
+          {
+            "path": "src/total.ts",
+            "change": "renamed",
+            "isStaged": true,
+            "origPath": "src/sum.ts"
+          },
+          {
+            "path": "tests",
+            "isDir": true,
+            "change": "untracked"
+          }
+        ],
+        "nextCursor": "tests"
+      },
+      {
+        "files": [],
+        "isNotARepository": true
+      }
+    ]
+  },
+  "files.text": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts",
+        "line": 4200
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts",
+        "page": 1
+      }
+    ],
+    "results": [
+      {
+        "path": "src/cart.ts",
+        "text": "export const cart = [];\n",
+        "page": 0,
+        "pageCount": 1,
+        "firstLine": 1,
+        "lineCount": 1,
+        "version": "18a3f-18"
+      },
+      {
+        "path": "dist.min.js",
+        "text": "!function(){",
+        "page": 1,
+        "pageCount": 2,
+        "firstLine": 3001,
+        "lineCount": 3001,
+        "version": "18a40-9f000",
+        "isCut": true
+      },
+      {
+        "path": "cart.db",
+        "text": "",
+        "page": 0,
+        "pageCount": 0,
+        "firstLine": 0,
+        "lineCount": 0,
+        "version": "18a41-2000",
+        "isNotText": true
+      }
+    ]
+  },
+  "files.bytes": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "public/logo.png"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "public/logo.png",
+        "offset": 393216
+      }
+    ],
+    "results": [
+      {
+        "data": "iVBORw0KGgo=",
+        "size": 8,
+        "version": "18a42-8"
+      }
+    ]
+  },
+  "files.write": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts",
+        "text": "export const cart = [];\n",
+        "version": "18a3f-18"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts",
+        "text": "export const cart = [];\n"
+      }
+    ],
+    "results": [
+      {
+        "type": "written",
+        "version": "18a43-19"
+      },
+      {
+        "type": "changed",
+        "version": "18a44-2c"
+      },
+      {
+        "type": "changed"
+      }
+    ]
+  },
+  "files.create": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "name": "notes.md"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "folder": "src",
+        "name": "tax.ts"
+      }
+    ],
+    "results": [
+      {
+        "path": "src/tax.ts"
+      }
+    ]
+  },
+  "files.create_folder": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "folder": "src",
+        "name": "taxes"
+      }
+    ],
+    "results": [
+      {
+        "path": "src/taxes"
+      }
+    ]
+  },
+  "files.rename": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/tax.ts",
+        "name": "taxes.ts"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/tax.ts",
+        "name": "taxes.ts",
+        "confirmedPath": "src/taxes.ts"
+      }
+    ],
+    "results": [
+      {
+        "type": "moved",
+        "path": "src/taxes.ts"
+      },
+      {
+        "type": "taken",
+        "path": "src/taxes.ts"
+      }
+    ]
+  },
+  "files.move": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/tax.ts"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/tax.ts",
+        "folder": "src/taxes",
+        "confirmedPath": "src/taxes/tax.ts"
+      }
+    ],
+    "results": [
+      {
+        "type": "moved",
+        "path": "src/taxes/tax.ts"
+      },
+      {
+        "type": "taken",
+        "path": "src/taxes/tax.ts"
+      }
+    ]
+  },
+  "files.delete": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "paths": [
+          "src/tax.ts",
+          "notes.md"
+        ]
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "review.files": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "source": "uncommitted"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "source": "branch",
+        "cursor": "src/cart.ts"
+      }
+    ],
+    "results": [
+      {
+        "files": [
+          {
+            "path": "src/total.ts",
+            "origPath": "src/sum.ts",
+            "change": "renamed",
+            "additions": 2,
+            "deletions": 1,
+            "staging": "partly",
+            "version": "3f1b0c5d7e9a2468"
+          },
+          {
+            "path": "public/logo.png",
+            "change": "added",
+            "additions": 0,
+            "deletions": 0,
+            "isBinary": true,
+            "staging": "staged",
+            "version": "a0"
+          },
+          {
+            "path": "pnpm-lock.yaml",
+            "change": "modified",
+            "additions": 4100,
+            "deletions": 3900,
+            "isTooLarge": true,
+            "staging": "unstaged",
+            "version": "a1"
+          }
+        ],
+        "nextCursor": "pnpm-lock.yaml",
+        "base": "origin/main"
+      },
+      {
+        "files": [],
+        "isNotARepository": true
+      }
+    ]
+  },
+  "review.file": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "source": "uncommitted",
+        "path": "src/cart.ts"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "source": "uncommitted",
+        "path": "src/total.ts",
+        "origPath": "src/sum.ts",
+        "version": "3f1b0c5d7e9a2468",
+        "cursor": "1200"
+      }
+    ],
+    "results": [
+      {
+        "file": {
+          "path": "src/total.ts",
+          "origPath": "src/sum.ts",
+          "change": "renamed",
+          "additions": 2,
+          "deletions": 1,
+          "staging": "partly",
+          "version": "3f1b0c5d7e9a2468"
+        },
+        "hunks": [
+          {
+            "header": "@@ -1,2 +1,3 @@",
+            "text": " export const sum = 0;\n-old\n+new\n+newer"
+          },
+          {
+            "header": "@@ -9 +10 @@",
+            "text": " rest",
+            "isContinued": true
+          }
+        ],
+        "nextCursor": "5"
+      }
+    ]
+  },
+  "review.add_comment": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "commentId": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "path": "src/cart.ts",
+        "startLine": 3,
+        "endLine": 4,
+        "snippet": "let total = 0;\ntotal += tax;",
+        "body": "Why twice?"
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "commentId": "d1b9e4cf-2c3d-4e4f-9a5b-6c7d8e9f0a12",
+        "path": "src/cart.ts",
+        "startLine": 9,
+        "endLine": 9,
+        "snippet": "old();",
+        "body": "Keep this",
+        "isRemoved": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "review.edit_comment": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "commentId": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "body": "Why is it added twice?"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "review.delete_comments": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "commentIds": [
+          "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+          "d1b9e4cf-2c3d-4e4f-9a5b-6c7d8e9f0a12"
+        ]
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "git.branches": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        }
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "cursor": "40"
+      }
+    ],
+    "results": [
+      {
+        "branches": [
+          {
+            "name": "main",
+            "isCurrent": true
+          },
+          {
+            "name": "task/12-cart"
+          }
+        ],
+        "nextCursor": "2"
+      },
+      {
+        "branches": [],
+        "isNotARepository": true
+      }
+    ]
+  },
+  "git.worktrees": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        }
+      }
+    ],
+    "results": [
+      {
+        "worktrees": [
+          {
+            "path": "/home/me/code/shop",
+            "branch": "main",
+            "isPrimary": true,
+            "isCurrent": true
+          },
+          {
+            "path": "/home/me/code/shop-worktrees/task-12-cart",
+            "branch": "task/12-cart"
+          },
+          {
+            "path": "/home/me/code/shop-worktrees/try"
+          }
+        ]
+      },
+      {
+        "worktrees": [],
+        "isNotARepository": true
+      }
+    ]
+  },
+  "git.switch": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "main"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop",
+          "worktreePath": "/home/me/code/shop-worktrees/task-12-cart"
+        },
+        "branch": "taxes",
+        "base": "main"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "git.create_worktree": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "task/12-cart"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "taxes",
+        "base": "main"
+      }
+    ],
+    "results": [
+      {
+        "path": "/home/me/code/shop.worktrees/taxes"
+      }
+    ]
+  },
+  "git.delete_worktree": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "path": "/home/me/code/shop-worktrees/task-12-cart"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "path": "/home/me/code/shop-worktrees/task-12-cart",
+        "isForced": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "git.delete_branch": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "taxes"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "taxes",
+        "isForced": true
+      }
+    ],
+    "results": [
+      {}
     ]
   }
 }

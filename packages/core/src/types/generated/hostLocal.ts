@@ -3,7 +3,7 @@
 // Don't edit: change the Rust and run
 // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
 
-import type { AgentParams, CheckoutRef, Empty, PickParams } from "./host.ts";
+import type { AgentParams, Empty, PickParams } from "./host.ts";
 
 export type AgentConfig = { 
 /**
@@ -95,6 +95,8 @@ vendorCommand: string, vendorName: string, };
 
 export type ImportAgentsParams = { agents: Array<SaveAgentParams>, defaultAgent?: string, };
 
+export type ImportCommentsParams = { comments: Array<ImportedComment>, };
+
 export type ImportPicksParams = { picks: Array<PickParams>, };
 
 export type ImportProjectsParams = { 
@@ -102,6 +104,15 @@ export type ImportProjectsParams = {
  * In their order.
  */
 rootPaths: Array<string>, };
+
+/**
+ * One that a window kept itself.
+ */
+export type ImportedComment = { threadId: string, id: string, 
+/**
+ * Whole.
+ */
+path: string, startLine: number, endLine: number, snippet: string, body: string, isRemoved?: boolean, createdAtMs: number, };
 
 /**
  * For AI Leash's own agent.
@@ -160,10 +171,10 @@ export type HostLocalMethods = {
    */
   "agents.import": { params: ImportAgentsParams; result: Empty };
   /**
-   * What the window shows the files of: its watcher goes there, and what
-   * it asks for without a thread is looked up there.
+   * Takes the comments a window kept itself, up to 0.2. Those of threads
+   * that are gone are passed over.
    */
-  "window.show_checkout": { params: CheckoutRef; result: Empty };
+  "review.import_comments": { params: ImportCommentsParams; result: Empty };
 };
 
 export type HostLocalTopics = {

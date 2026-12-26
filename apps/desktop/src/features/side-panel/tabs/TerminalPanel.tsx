@@ -2,6 +2,7 @@ import { TerminalBox } from "@ai-leash/ui/panels";
 import { useEffect, useRef } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { attachTerminalSession } from "../../../lib/terminalSessions";
+import { useActiveCheckout } from "../../../lib/useActiveCheckout";
 import { useAppStore } from "../../../store";
 
 // Where a terminal tab's xterm is shown. The terminal itself (xterm and its
@@ -19,18 +20,18 @@ export default function TerminalPanel({
   initialCommand?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  // Null in a new thread — the shell then opens in the checkout it's
-  // showing (see `terminal_spawn`). Only read when the shell first starts.
+  // Both only read when the shell first starts. A new thread has no id.
   const threadId = useAppStore((s) => s.activeThreadId);
-  const hasDraft = useAppStore((s) => s.draft !== null);
+  const checkout = useActiveCheckout();
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: attach once per mount — the terminal for this tab id is started on first attach and then only re-attached; threadId/initialCommand only matter that first time.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attach once per mount — the terminal for this tab id is started on first attach and then only re-attached; threadId/checkout/initialCommand only matter that first time.
   useEffect(() => {
-    if (!containerRef.current || (!threadId && !hasDraft)) return;
+    if (!containerRef.current || !checkout) return;
     return attachTerminalSession(
       tabId,
       containerRef.current,
       threadId,
+      checkout.ref,
       initialCommand,
     );
   }, []);

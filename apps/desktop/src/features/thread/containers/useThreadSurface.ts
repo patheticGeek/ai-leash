@@ -2,7 +2,7 @@ import type { ThreadSurface } from "@ai-leash/ui/thread";
 import { useMemo } from "react";
 import { useSubAgents } from "@/data/subAgents";
 import { api } from "@/lib/tauriApi";
-import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
+import { useActiveCheckout } from "@/lib/useActiveCheckout";
 import { useAppStore } from "@/store";
 import { useThreadStreamField } from "../hooks/useThreadStream";
 import { showThread } from "../showThread";
@@ -25,7 +25,7 @@ export function useThreadSurface(): ThreadSurface {
   const openPreviewTab = useAppStore((s) => s.openPreviewTab);
   const openPlanTab = useAppStore((s) => s.openPlanTab);
   const subAgents = useSubAgents(threadId);
-  const checkoutPath = useActiveCheckoutPath();
+  const checkoutPath = useActiveCheckout()?.path ?? null;
   const currentPlanText =
     useThreadStreamField(threadId, "plans")?.proposal?.text ?? null;
   return useMemo(
@@ -39,7 +39,7 @@ export function useThreadSurface(): ThreadSurface {
       })),
       onOpenSubAgent: openThreadTab,
       checkoutPath,
-      onPreviewFile: (path) => openPreviewTab({ path, threadId }),
+      onPreviewFile: (path) => openPreviewTab({ path }),
       currentPlanText,
       onOpenPlan: threadId ? () => openPlanTab(threadId) : undefined,
       onOpenAttachment,

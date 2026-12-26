@@ -8,6 +8,7 @@
 use super::live;
 use crate::app_context::AppContext;
 use crate::db::{self, Db, SubAgentSummary, ThreadSummary};
+use crate::git_heads;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::state::AppState;
 use crate::tools::PermissionLevel;
@@ -18,6 +19,7 @@ use ai_leash_protocol::registry::*;
 use ai_leash_protocol::threads::*;
 use ai_leash_protocol::transcript::{ThreadParams, TurnOutcome};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::Mutex;
 
 /// Done threads on one page: as many as a thread's page has items.
@@ -126,6 +128,8 @@ fn thread_of(state: &AppState, row: ThreadSummary, around: &Around) -> Thread {
     let is_limited = around.limited.contains(&row.id);
     let status = status(running_since, last_outcome, is_limited);
     let pick = pick(&row);
+    // It runs in the main checkout once that's gone (`ThreadRoot::for_row`).
+    let worktree = row.worktree_path.filter(|path| Path::new(path).is_dir());
     Thread {
         is_board: row.role.as_deref() == Some("project"),
         main_thread_id: row.owner_thread_id.filter(|_| {
@@ -135,7 +139,10 @@ fn thread_of(state: &AppState, row: ThreadSummary, around: &Around) -> Thread {
         title: row.title,
         project_id: row.project_id,
         is_done: row.done,
-        worktree_path: row.worktree_path,
+        branch: worktree
+            .as_ref()
+            .and_then(|path| git_heads::branch(state, Path::new(path))),
+        worktree_path: worktree,
         task_id: row.task_id,
         task_number: row.task_number,
         pick: Some(pick).filter(|pick| *pick != ThreadPick::default()),

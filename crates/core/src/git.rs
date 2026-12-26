@@ -4,24 +4,21 @@
 //! adding a native dependency to the Tauri bundle. Worktree porcelain
 //! (`git worktree add`) is also simpler to drive this way than through
 //! libgit2's own worktree support.
-//!
-//! Branch is deliberately never persisted (see `db::set_thread_worktree`
-//! — only `worktree_path` is stored): whatever's checked out in a worktree
-//! can change from outside the app (a manual `git checkout`, a rebase), so a
-//! stored branch name would go stale. `watch_git_branch` instead watches the
-//! relevant git dir for `HEAD` moving, live, so the frontend can always show
-//! the true current branch.
-
-use crate::platform::NoWindow;
-use notify::RecursiveMode;
-use serde::Serialize;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-#[cfg(test)]
-use std::time::Duration;
 
 use crate::app_context::AppContext;
-use crate::state::{blocking, AppState, GitWatcher};
+use crate::checkouts::{self, resolve_for};
+use crate::git_heads;
+use crate::host::paging::{page, read_cursor};
+use crate::host::{blocking, Answer, Caller, Handle};
+use crate::platform::NoWindow;
+use crate::state::AppState;
+use ai_leash_protocol::checkouts::{CheckoutPageParams, CheckoutParams};
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::git::*;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::registry::*;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
@@ -216,15 +213,70 @@ pub(crate) fn is_git_repo(root: &Path) -> bool {
 }
 
 /// Whether git lists `path` as a worktree of `root`'s repository, its primary
-/// checkout included. Git may write the same folder another way: on Windows
-/// never as `canonicalize`, which our own worktrees' paths come from.
+/// checkout included.
 pub(crate) fn is_worktree_of(root: &Path, path: &str) -> bool {
-    let Ok(folder) = Path::new(path).canonicalize() else {
-        return false;
-    };
-    let is_it = |listed: &str| Path::new(listed).canonicalize().is_ok_and(|p| p == folder);
-    list_git_worktrees_blocking(root.display().to_string())
-        .is_ok_and(|all| all.iter().any(|w| is_it(&w.path)))
+    list_worktrees(root).is_ok_and(|all| find_worktree(&all, path).is_some())
+}
+
+/// Git may write the same folder another way: on Windows never as
+/// `canonicalize`, which our own worktrees' paths come from.
+fn find_worktree(all: &[GitWorktree], path: &str) -> Option<usize> {
+    let folder = |path: &str| Path::new(path).canonicalize().ok();
+    let wanted = folder(path);
+    let is_it = |listed: &str| listed == path || wanted.is_some() && folder(listed) == wanted;
+    all.iter().position(|worktree| is_it(&worktree.path))
+}
+
+/// `path` for git, which on Windows doesn't know the form `canonicalize` gives.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(share) if share.starts_with("UNC\\") => format!(r"\\{}", &share[4..]).into(),
+        Some(local) => local.into(),
+        None => path.into(),
+    }
+}
+
+/// Whether git ignores `path`, itself or with a folder it's in; never one
+/// that's tracked. Both are canonical, and `path` is in `root`, there or not.
+///
+/// A repository in another one has rules of its own, and may be ignored as a
+/// whole: each up to `root`'s is asked. Fails rather than guess when there's a
+/// repository that git can't read.
+pub(crate) fn is_ignored(root: &Path, path: &Path) -> Result<bool, String> {
+    let mut path = path.to_path_buf();
+    loop {
+        let folder = path.ancestors().skip(1).find(|folder| folder.is_dir());
+        let folder = folder.ok_or("Its folder isn't there.")?.to_path_buf();
+        let up = match run_git(&plain(&folder), &["rev-parse", "--show-cdup"]) {
+            Ok(up) => up,
+            Err(why) => {
+                let is_in_one = folder.ancestors().any(|at| at.join(".git").exists());
+                return if is_in_one { Err(why) } else { Ok(false) };
+            }
+        };
+        let name = path.strip_prefix(&folder).map_err(|e| e.to_string())?;
+        let output = Command::new("git")
+            .no_window()
+            .arg("-C")
+            .arg(plain(&folder))
+            .args(["check-ignore", "--quiet", "--"])
+            // A name that begins with `:` means something else to git.
+            .arg(Path::new(".").join(name))
+            .output()
+            .map_err(|e| format!("failed to run git: {e}"))?;
+        match output.status.code() {
+            Some(0) => return Ok(true),
+            Some(1) => {}
+            _ => return Err(String::from_utf8_lossy(&output.stderr).trim().to_string()),
+        }
+        let levels = up.split('/').filter(|part| *part == "..").count();
+        let top = folder.ancestors().nth(levels).unwrap_or(&folder);
+        if top == root || !top.starts_with(root) {
+            return Ok(false);
+        }
+        path = top.to_path_buf();
+    }
 }
 
 /// A worktree for a board task on `branch`: attached to the branch if it
@@ -250,8 +302,7 @@ pub(crate) fn create_task_worktree(root: &Path, branch: &str) -> Result<PathBuf,
 }
 
 /// What removing a worktree would lose.
-#[derive(Serialize, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, PartialEq)]
 pub struct WorktreeChanges {
     /// `git status --porcelain` lines: uncommitted and untracked files.
     pub uncommitted: Vec<String>,
@@ -287,9 +338,8 @@ pub(crate) fn worktree_changes(worktree: &Path) -> Result<WorktreeChanges, Strin
     })
 }
 
-/// `git worktree remove` (`--force` past uncommitted changes), and forgets
-/// the branch watcher on it — its git dir is gone, so a worktree later
-/// recreated at the same path needs a fresh one.
+/// `git worktree remove` (`--force` past uncommitted changes). Whoever ran in
+/// it is in the main checkout from then on.
 pub(crate) fn remove_worktree(
     state: &AppState,
     root: &Path,
@@ -302,292 +352,214 @@ pub(crate) fn remove_worktree(
         args.push("--force");
     }
     args.push(worktree_str);
+    let paths = checkouts::paths_of(state, worktree);
     run_git(root, &args)?;
-    state.git_watchers.lock().unwrap().remove(worktree);
+    for path in paths {
+        checkouts::worktree_removed(state, &path);
+    }
     Ok(())
 }
 
-fn checkout_branch(worktree_path: &Path, branch: &str) -> Result<(), String> {
-    run_git(worktree_path, &["checkout", branch]).map(|_| ())
+/// Local branches only (`refs/heads/`): remotes aren't offered as a base
+/// branch. Sorted by most recently checked out (see `sort_by_recent_checkout`).
+fn branches(state: &AppState, root: &Path) -> Result<Vec<GitBranch>, String> {
+    let current = git_heads::branch(state, root);
+    let all = list_branches(root)?.into_iter().map(|name| GitBranch {
+        is_current: current.as_ref() == Some(&name),
+        name,
+    });
+    let mut all: Vec<GitBranch> = all.collect();
+    sort_by_recent_checkout(&mut all, &recently_checked_out(root));
+    Ok(all)
 }
 
-fn checkout_new_branch(
-    worktree_path: &Path,
-    new_branch: &str,
-    base_branch: &str,
-) -> Result<(), String> {
-    run_git(worktree_path, &["checkout", "-b", new_branch, base_branch]).map(|_| ())
-}
-
-/// The directory holding `root`'s `HEAD` — for the primary checkout this is
-/// `<repo>/.git`, but for a linked worktree `git` keeps its own `HEAD` under
-/// the main repo's `.git/worktrees/<name>/` instead, which `--git-dir`
-/// resolves correctly either way.
-fn git_dir(root: &Path) -> Result<PathBuf, String> {
-    let dir = run_git(root, &["rev-parse", "--git-dir"])?;
-    let dir = PathBuf::from(dir);
-    Ok(if dir.is_absolute() {
-        dir
-    } else {
-        root.join(dir)
-    })
-}
-
-/// `root`'s git dir as an absolute path (`--absolute-git-dir`), or `None`
-/// outside a repo. For a linked worktree that's its own
-/// `.git/worktrees/<name>` in the main repo, holding its `index` and `HEAD`.
-pub fn absolute_git_dir(root: &Path) -> Option<PathBuf> {
-    run_git(root, &["rev-parse", "--absolute-git-dir"])
-        .ok()
-        .map(PathBuf::from)
-}
-
-/// Whether a watcher event on a git dir is `HEAD` actually moving. `git
-/// checkout` never edits `HEAD` in place — it writes `HEAD.lock` and renames
-/// it over `HEAD` — so the events to look for are creates/renames/writes
-/// touching either name. Reads never get here: `head_watcher` subscribes to
-/// creates/removes/modifications only (refetching the branch runs `git`,
-/// which reads `HEAD`, so counting reads would loop).
-fn is_head_change(event: &notify::Event) -> bool {
-    event.paths.iter().any(|p| {
-        matches!(
-            p.file_name().and_then(|n| n.to_str()),
-            Some("HEAD" | "HEAD.lock")
-        )
-    })
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GitBranch {
-    pub name: String,
-    pub is_current: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorktreeInfo {
-    pub path: String,
-    pub branch: Option<String>,
-    pub is_primary: bool,
-}
-
-/// Local branches only (`refs/heads/`) — remotes aren't offered as a base
-/// branch. Takes an explicit `root_path` (a worktree's own path, not
-/// necessarily the primary checkout) rather than reading the app's global
-/// project root, since the branch bar operates on whichever worktree is
-/// currently selected. Sorted by most recently checked out (see
-/// `sort_by_recent_checkout`).
-pub async fn list_git_branches(root_path: String) -> Result<Vec<GitBranch>, String> {
-    blocking(move || list_git_branches_blocking(root_path)).await
-}
-
-fn list_git_branches_blocking(root_path: String) -> Result<Vec<GitBranch>, String> {
-    let root = PathBuf::from(root_path);
-    let current = current_branch(&root)?;
-    let mut branches: Vec<GitBranch> = list_branches(&root)?
-        .into_iter()
-        .map(|name| {
-            let is_current = current.as_deref() == Some(name.as_str());
-            GitBranch { name, is_current }
-        })
-        .collect();
-    sort_by_recent_checkout(&mut branches, &recently_checked_out(&root));
-    Ok(branches)
-}
-
-/// Every worktree for the repo containing `root_path` — the primary
-/// checkout first (`git worktree list` always lists it first), then each
-/// linked worktree.
-pub async fn list_git_worktrees(root_path: String) -> Result<Vec<WorktreeInfo>, String> {
-    blocking(move || list_git_worktrees_blocking(root_path)).await
-}
-
-fn list_git_worktrees_blocking(root_path: String) -> Result<Vec<WorktreeInfo>, String> {
-    let root = PathBuf::from(root_path);
-    let out = run_git(&root, &["worktree", "list", "--porcelain"])?;
-    let mut result: Vec<WorktreeInfo> = Vec::new();
-    let mut path: Option<String> = None;
-    let mut branch: Option<String> = None;
+/// Every worktree for the repo containing `root`: the primary checkout first
+/// (`git worktree list` always lists it first), then each linked worktree.
+fn list_worktrees(root: &Path) -> Result<Vec<GitWorktree>, String> {
+    let out = run_git(root, &["worktree", "list", "--porcelain"])?;
+    let mut all: Vec<GitWorktree> = Vec::new();
     for line in out.lines() {
-        if let Some(p) = line.strip_prefix("worktree ") {
-            if let Some(path) = path.take() {
-                result.push(WorktreeInfo {
-                    path,
-                    branch: branch.take(),
-                    is_primary: false,
-                });
+        if let Some(path) = line.strip_prefix("worktree ") {
+            all.push(GitWorktree {
+                path: path.to_string(),
+                branch: None,
+                is_primary: all.is_empty(),
+                is_current: false,
+            });
+        } else if let Some(branch) = line.strip_prefix("branch ") {
+            if let Some(worktree) = all.last_mut() {
+                let branch = branch.trim_start_matches("refs/heads/");
+                worktree.branch = Some(branch.to_string());
             }
-            path = Some(p.to_string());
-        } else if let Some(b) = line.strip_prefix("branch ") {
-            branch = Some(b.trim_start_matches("refs/heads/").to_string());
-        } else if line == "detached" {
-            branch = None;
         }
     }
-    if let Some(path) = path {
-        result.push(WorktreeInfo {
-            path,
-            branch,
-            is_primary: false,
-        });
+    Ok(all)
+}
+
+/// Which of them `checkout` is, or is in.
+fn current_of(all: &[GitWorktree], checkout: &Path) -> Option<usize> {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.into());
+    let checkout = real(checkout);
+    let paths = all.iter().map(|w| real(Path::new(&w.path))).enumerate();
+    paths
+        .filter(|(_, path)| checkout.starts_with(path))
+        .max_by_key(|(_, path)| path.components().count())
+        .map(|(at, _)| at)
+}
+
+/// The branch that's meant in the checkout at `root`, where it has to be, or
+/// else the one it's made off. Git would also take a path or an option for one.
+fn branch_of(state: &AppState, root: &Path, branch: &str, base: Option<&str>) -> Answer<String> {
+    let branch = branch.trim();
+    if branch.is_empty() {
+        return Err(HostError::invalid_params("A branch needs a name."));
     }
-    if let Some(first) = result.first_mut() {
-        first.is_primary = true;
+    let known = base.unwrap_or(branch);
+    if !branches(state, root)?.iter().any(|b| b.name == known) {
+        let gone = format!("There's no branch “{known}” any more.");
+        return Err(HostError::not_found(gone));
     }
-    Ok(result)
-}
-
-pub async fn get_current_git_branch(root_path: String) -> Result<Option<String>, String> {
-    blocking(move || current_branch(&PathBuf::from(root_path))).await
-}
-
-/// `base_branch: None` attaches the worktree to an existing branch;
-/// `Some(base)` creates `branch` fresh off `base` instead.
-pub async fn create_git_worktree(
-    root_path: String,
-    branch: String,
-    base_branch: Option<String>,
-) -> Result<String, String> {
-    blocking(move || {
-        let root = PathBuf::from(root_path);
-        let path = add_worktree(&root, &branch, base_branch.as_deref())?;
-        Ok(path.display().to_string())
-    })
-    .await
-}
-
-/// Switches what's checked out in `worktree_path` — a plain checkout of an
-/// existing `branch` (`base_branch: None`), or creating `branch` fresh off
-/// `base_branch` first. Independent of which worktree a thread is
-/// pinned to (`AppState::thread_roots`): this changes what's
-/// on disk at that path, not the path itself, so it's safe to call at any
-/// point in a thread's lifetime, not just before its first message.
-pub async fn checkout_git_branch(
-    worktree_path: String,
-    branch: String,
-    base_branch: Option<String>,
-) -> Result<(), String> {
-    blocking(move || {
-        let path = PathBuf::from(worktree_path);
-        match base_branch {
-            Some(base) => checkout_new_branch(&path, &branch, &base),
-            None => checkout_branch(&path, &branch),
-        }
-    })
-    .await
-}
-
-/// Removes a linked worktree and, unless still referenced elsewhere, the
-/// directory `git worktree add` created for it. `force` maps straight to
-/// `git worktree remove --force`, needed when the worktree has uncommitted
-/// changes or untracked files — the plain form refuses in that case so a
-/// caller can warn before retrying with `force: true`. Never called on the
-/// primary checkout; the frontend excludes it from the delete affordance.
-pub async fn delete_git_worktree(
-    ctx: &AppContext,
-    root_path: String,
-    worktree_path: String,
-    force: bool,
-) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        remove_worktree(
-            &ctx.state,
-            &PathBuf::from(root_path),
-            &PathBuf::from(worktree_path),
-            force,
-        )
-    })
-    .await
-}
-
-/// Deletes a local branch. `force` maps to `-D` instead of `-d`, needed when
-/// the branch has unmerged commits — the safe form refuses in that case so a
-/// caller can warn before retrying with `force: true`. `git` itself refuses
-/// to delete the currently checked-out branch or one attached to another
-/// worktree, so no extra guard is needed here.
-pub async fn delete_git_branch(
-    root_path: String,
-    branch: String,
-    force: bool,
-) -> Result<(), String> {
-    blocking(move || delete_branch(Path::new(&root_path), &branch, force)).await
+    Ok(branch.to_string())
 }
 
 pub(crate) fn delete_branch(root: &Path, branch: &str, force: bool) -> Result<(), String> {
     run_git(root, &["branch", if force { "-D" } else { "-d" }, branch]).map(|_| ())
 }
 
-/// Starts watching `root_path`'s git dir (see `git_dir`) for `HEAD` moving and
-/// emits `git://branch_changed` (payload: `root_path`, verbatim) on every
-/// change, debounced (see `head_watcher`) — a
-/// `git checkout`/rebase/branch switch touches `HEAD` in a quick burst of
-/// writes, not just one. Watches the directory, not the `HEAD` file: git
-/// replaces the file on every switch, and a watch on the old file dies with
-/// it. A no-op if this path is already being watched, so the frontend can
-/// call it freely (every mount of a branch picker, and once per known
-/// project/worktree at startup).
-pub async fn watch_git_branch(ctx: &AppContext, root_path: String) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || watch_git_branch_blocking(&ctx, root_path)).await
-}
-
-fn watch_git_branch_blocking(ctx: &AppContext, root_path: String) -> Result<(), String> {
-    let state = &ctx.state;
-    let root = PathBuf::from(&root_path);
-    if state.git_watchers.lock().unwrap().contains_key(&root) {
-        return Ok(());
-    }
-    let dir = git_dir(&root)?;
-    let head_ctx = ctx.clone();
-    let mut watcher = head_watcher(move || {
-        let _ = head_ctx.emit("git://branch_changed", &root_path);
-    })?;
-    watcher
-        .watch(&dir, RecursiveMode::NonRecursive)
-        .map_err(|e| e.to_string())?;
-    let mut watchers = state.git_watchers.lock().unwrap();
-    // Another call for the same path may have won the race since the check
-    // above — keep its watcher, drop ours.
-    watchers.entry(root).or_insert(watcher);
-    Ok(())
-}
-
-/// A debounced watcher (`notify-debouncer-full` at its defaults: 500 ms,
-/// creates/removes/modifications only) that calls `on_change` once per
-/// delivered batch that touches `HEAD` — see `is_head_change`. Not watching
-/// anything yet; the caller points it at a git dir.
-fn head_watcher(mut on_change: impl FnMut() + Send + 'static) -> Result<GitWatcher, String> {
-    notify_debouncer_full::new_debouncer_opt(
-        notify_debouncer_full::Config::default(),
-        move |result: notify_debouncer_full::DebounceEventResult| {
-            if result.is_ok_and(|events| events.iter().any(|e| is_head_change(&e.event))) {
-                on_change();
+impl Handle for GitGetBranches {
+    async fn handle(
+        ctx: &AppContext,
+        caller: &Caller,
+        p: CheckoutPageParams,
+    ) -> Answer<GitBranches> {
+        let (ctx, caller) = (ctx.clone(), caller.clone());
+        blocking(move || {
+            let root = resolve_for(&ctx.state, &caller, &p.checkout)?.cwd;
+            if git_heads::git_dir(&root).is_none() {
+                return Ok(GitBranches {
+                    is_not_a_repository: true,
+                    ..Default::default()
+                });
             }
-        },
-        notify_debouncer_full::RecommendedCache::new(),
-    )
-    .map_err(|e| e.to_string())
+            let had = read_cursor(p.cursor.as_deref())?;
+            let left = branches(&ctx.state, &root)?.into_iter().skip(had);
+            let (branches, has_more) = page(&caller, left);
+            Ok(GitBranches {
+                next_cursor: has_more.then(|| (had + branches.len()).to_string()),
+                branches,
+                is_not_a_repository: false,
+            })
+        })
+        .await
+    }
+}
+
+impl Handle for GitGetWorktrees {
+    async fn handle(ctx: &AppContext, caller: &Caller, p: CheckoutParams) -> Answer<GitWorktrees> {
+        let (ctx, caller) = (ctx.clone(), caller.clone());
+        blocking(move || {
+            let root = resolve_for(&ctx.state, &caller, &p.checkout)?.cwd;
+            if git_heads::git_dir(&root).is_none() {
+                return Ok(GitWorktrees {
+                    is_not_a_repository: true,
+                    ..Default::default()
+                });
+            }
+            let mut worktrees = list_worktrees(&root)?;
+            if let Some(at) = current_of(&worktrees, &root) {
+                worktrees[at].is_current = true;
+            }
+            Ok(GitWorktrees {
+                worktrees,
+                is_not_a_repository: false,
+            })
+        })
+        .await
+    }
+}
+
+impl Handle for GitSwitch {
+    async fn handle(ctx: &AppContext, caller: &Caller, p: SwitchBranchParams) -> Answer<Empty> {
+        let (ctx, caller) = (ctx.clone(), caller.clone());
+        blocking(move || {
+            let state = &ctx.state;
+            let root = resolve_for(state, &caller, &p.checkout)?.cwd;
+            let branch = branch_of(state, &root, &p.branch, p.base.as_deref())?;
+            match &p.base {
+                Some(base) => run_git(&root, &["checkout", "-b", &branch, base])?,
+                None => run_git(&root, &["checkout", &branch])?,
+            };
+            git_heads::changed(state, &root);
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+impl Handle for GitCreateWorktree {
+    async fn handle(
+        ctx: &AppContext,
+        caller: &Caller,
+        p: CreateWorktreeParams,
+    ) -> Answer<CreatedWorktree> {
+        let (ctx, caller) = (ctx.clone(), caller.clone());
+        blocking(move || {
+            let root = resolve_for(&ctx.state, &caller, &p.checkout)?;
+            let base = p.base.as_deref();
+            let branch = branch_of(&ctx.state, &root.cwd, &p.branch, base)?;
+            // Beside the project's own folder, whichever this was asked in.
+            let path = add_worktree(&root.project_root, &branch, base)?;
+            let path = path.display().to_string();
+            Ok(CreatedWorktree { path })
+        })
+        .await
+    }
+}
+
+impl Handle for GitDeleteWorktree {
+    async fn handle(ctx: &AppContext, caller: &Caller, p: DeleteWorktreeParams) -> Answer<Empty> {
+        let (ctx, caller) = (ctx.clone(), caller.clone());
+        blocking(move || {
+            let root = resolve_for(&ctx.state, &caller, &p.checkout)?;
+            let all = list_worktrees(&root.project_root)?;
+            let Some(at) = find_worktree(&all, &p.path) else {
+                let gone = "That worktree isn't there any more.";
+                return Err(HostError::not_found(gone));
+            };
+            let mut in_use = [&root.cwd, &root.project_root].into_iter();
+            if all[at].is_primary || in_use.any(|folder| current_of(&all, folder) == Some(at)) {
+                let kept = "The checkout you're in can't be deleted, nor the main one.";
+                return Err(HostError::invalid_params(kept));
+            }
+            let path = Path::new(&p.path);
+            remove_worktree(&ctx.state, &root.project_root, path, p.is_forced)?;
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+impl Handle for GitDeleteBranch {
+    async fn handle(ctx: &AppContext, caller: &Caller, p: DeleteBranchParams) -> Answer<Empty> {
+        let (ctx, caller) = (ctx.clone(), caller.clone());
+        blocking(move || {
+            let root = resolve_for(&ctx.state, &caller, &p.checkout)?.cwd;
+            let branch = branch_of(&ctx.state, &root, &p.branch, None)?;
+            delete_branch(&root, &branch, p.is_forced)?;
+            Ok(Empty {})
+        })
+        .await
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use notify::{Event, EventKind};
-
-    fn event(kind: EventKind, path: &str) -> Event {
-        Event::new(kind).add_path(PathBuf::from(path))
-    }
-
-    #[test]
-    fn head_and_its_lock_file_count_as_head_moving() {
-        let modify = EventKind::Modify(notify::event::ModifyKind::Any);
-        assert!(is_head_change(&event(modify, "/r/.git/HEAD")));
-        assert!(is_head_change(&event(modify, "/r/.git/HEAD.lock")));
-        assert!(!is_head_change(&event(modify, "/r/.git/index")));
-        assert!(!is_head_change(&event(modify, "/r/.git/ORIG_HEAD")));
-    }
+    use crate::app_context::tests::test_context;
+    use crate::db;
+    use crate::test_support::{ask, git, temp_repo};
+    use ai_leash_protocol::envelope::ErrorCode;
+    use serde_json::json;
 
     #[test]
     fn branches_sort_current_first_then_by_last_checkout() {
@@ -604,71 +576,49 @@ mod tests {
         assert_eq!(names, ["main", "c", "a", "b", "d"]);
     }
 
-    /// The regression this module's watcher exists for: switching branches
-    /// replaces `HEAD` (lock file + rename), and every switch — not just
-    /// the first — must still be seen.
     #[test]
-    fn repeated_branch_switches_are_each_observed() {
-        let root = crate::test_support::scratch_dir()
-            .join(format!("ai-leash-git-test-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&root).unwrap();
-        for args in [
-            &["init", "-q"][..],
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                // A developer's global signing config would otherwise pop a
-                // pinentry prompt and hang the test.
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "init",
-            ],
+    fn what_git_ignores_is_known_in_every_repository_on_the_way() {
+        let root = temp_repo().canonicalize().unwrap();
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(".gitignore", ".env\nbuild/\n*.log\n!keep.log\nscratch\n");
+        write("src/.gitignore", "local.ts\n");
+        write("src/kept.log", "");
+        run_git(&root, &["add", "-f", "src/kept.log"]).unwrap();
+        for inner in ["inner", "scratch/inner"] {
+            write(&format!("{inner}/.gitignore"), "secret\n");
+            run_git(&root.join(inner), &["init", "-q"]).unwrap();
+        }
+        for (path, expected) in [
+            (".env", true),
+            ("src/.env", true),
+            ("src/local.ts", true),
+            ("build/a/b.js", true),
+            ("a.log", true),
+            ("scratch/inner/a.ts", true),
+            ("inner/secret", true),
+            // Tracked, whatever the rules say.
+            ("src/kept.log", false),
+            ("keep.log", false),
+            ("local.ts", false),
+            ("inner/a.ts", false),
+            ("src/gone/a.ts", false),
+            // Names, not patterns.
+            ("*", false),
+            (":(top).env", false),
+            ("-v", false),
         ] {
-            run_git(&root, args).unwrap();
+            assert_eq!(is_ignored(&root, &root.join(path)), Ok(expected), "{path}");
         }
-
-        let (tx, rx) = std::sync::mpsc::channel();
-        let mut watcher = head_watcher(move || {
-            let _ = tx.send(());
-        })
-        .unwrap();
-        watcher
-            .watch(git_dir(&root).unwrap(), RecursiveMode::NonRecursive)
-            .unwrap();
-
-        for branch in ["one", "two", "three"] {
-            while rx.try_recv().is_ok() {}
-            run_git(&root, &["checkout", "-q", "-b", branch]).unwrap();
-            assert!(
-                rx.recv_timeout(Duration::from_secs(3)).is_ok(),
-                "no event for switch to `{branch}`"
-            );
-        }
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// A throwaway repo with one commit on `main`.
-    fn temp_repo() -> PathBuf {
-        let root = crate::test_support::scratch_dir()
-            .join(format!("ai-leash-git-{}", uuid::Uuid::new_v4()))
-            .join("repo");
-        std::fs::create_dir_all(&root).unwrap();
-        for args in [
-            vec!["init", "-q", "-b", "main"],
-            vec!["config", "user.email", "test@example.com"],
-            vec!["config", "user.name", "Test"],
-            vec!["config", "commit.gpgsign", "false"],
-            vec!["commit", "-q", "--allow-empty", "-m", "first"],
-        ] {
-            run_git(&root, &args).unwrap();
-        }
-        root
+        // It can't be read: nobody knows.
+        std::fs::write(root.join(".git/HEAD"), "?").unwrap();
+        assert!(is_ignored(&root, &root.join("a.ts")).is_err());
+        std::fs::remove_dir_all(root.join(".git")).unwrap();
+        assert_eq!(is_ignored(&root, &root.join(".env")), Ok(false));
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
     }
 
     #[test]
@@ -736,5 +686,96 @@ mod tests {
             current_branch(&second).unwrap().as_deref(),
             Some("task/2-again")
         );
+    }
+
+    #[tokio::test]
+    async fn branches_and_worktrees_are_listed_made_and_deleted() {
+        let t = test_context();
+        let root = temp_repo();
+        let path = root.to_str().unwrap();
+        let id = db::ensure_project(t.ctx.db(), path);
+        let main = json!({ "projectId": id });
+        let git_does = async |what: &str, params: serde_json::Value| {
+            let method = format!("git.{what}");
+            ask(&t.ctx, &Caller::Window, &method, params).await
+        };
+        let code = |answer: Answer<_>| answer.map(drop).unwrap_err().code;
+
+        let new = json!({ "checkout": main, "branch": " fix ", "base": "main" });
+        git_does("switch", new).await.unwrap();
+        let there = git_does("branches", json!({ "checkout": main })).await;
+        let expected = json!({ "branches": [
+            { "name": "fix", "isCurrent": true }, { "name": "main" },
+        ] });
+        assert_eq!(there.unwrap(), expected);
+        // Neither is a branch.
+        for branch in ["gone", "-f", "", "README.md"] {
+            let switch = json!({ "checkout": main, "branch": branch });
+            assert!(git_does("switch", switch).await.is_err(), "{branch}");
+        }
+
+        let make = json!({ "checkout": main, "branch": "task/1", "base": "main" });
+        let made = git_does("create_worktree", make).await.unwrap();
+        let made = made["path"].as_str().unwrap().to_string();
+        let worktree = json!({ "projectId": id, "worktreePath": made });
+        // Another of the project's goes beside its folder too.
+        let make = json!({ "checkout": worktree, "branch": "main" });
+        let other = git_does("create_worktree", make).await.unwrap();
+        let other = other["path"].as_str().unwrap().to_string();
+        assert_eq!(Path::new(&other).parent(), Path::new(&made).parent());
+        let there = git_does("worktrees", json!({ "checkout": worktree })).await;
+        let expected = json!({ "worktrees": [
+            { "path": path, "branch": "fix", "isPrimary": true },
+            { "path": other, "branch": "main" },
+            { "path": made, "branch": "task/1", "isCurrent": true },
+        ] });
+        assert_eq!(there.unwrap(), expected);
+
+        let delete = |at: &serde_json::Value, path: &str| {
+            let params = json!({ "checkout": at, "path": path });
+            git_does("delete_worktree", params)
+        };
+        for kept in [path, &made] {
+            let refused = code(delete(&worktree, kept).await);
+            assert_eq!(refused, ErrorCode::InvalidParams, "{kept}");
+        }
+        assert_eq!(code(delete(&main, "/tmp").await), ErrorCode::NotFound);
+
+        // The thread that ran there goes on in the main checkout.
+        assert!(db::create_thread(t.ctx.db(), "t1", path, Some(&made)));
+        let thread = || crate::thread::list::get(&t.ctx.state, "t1").unwrap();
+        let before = thread();
+        assert_eq!(before.worktree_path.as_ref(), Some(&made));
+        assert_eq!(before.branch.as_deref(), Some("task/1"));
+        std::fs::write(Path::new(&made).join("a"), "").unwrap();
+        assert_eq!(code(delete(&main, &made).await), ErrorCode::Failed);
+        let forced = json!({ "checkout": main, "path": made, "isForced": true });
+        git_does("delete_worktree", forced).await.unwrap();
+        assert_eq!((thread().worktree_path, thread().branch), (None, None));
+
+        let delete = json!({ "checkout": main, "branch": "task/1" });
+        git_does("delete_branch", delete.clone()).await.unwrap();
+        assert_eq!(
+            code(git_does("delete_branch", delete).await),
+            ErrorCode::NotFound
+        );
+        assert!(!git(&root, &["branch"]).contains("task/1"));
+    }
+
+    #[tokio::test]
+    async fn a_folder_without_a_repository_has_none() {
+        let t = test_context();
+        let folder = tempfile::tempdir().unwrap();
+        let id = db::ensure_project(t.ctx.db(), folder.path().to_str().unwrap());
+        let params = json!({ "checkout": { "projectId": id } });
+        for (method, list) in [
+            ("git.branches", "branches"),
+            ("git.worktrees", "worktrees"),
+            ("files.changes", "files"),
+        ] {
+            let none = ask(&t.ctx, &Caller::Window, method, params.clone()).await;
+            let expected = json!({ list: [], "isNotARepository": true });
+            assert_eq!(none.unwrap(), expected);
+        }
     }
 }

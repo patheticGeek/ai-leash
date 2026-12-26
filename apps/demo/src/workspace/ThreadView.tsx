@@ -173,7 +173,7 @@ export function ThreadView({
   };
 
   const review = reviewOf(demo, thread);
-  const comments = review.comments.map((c) => c.comment);
+  const { comments } = review;
 
   let prompt: ReactNode;
   if (shown.permission?.threadId === id) {
@@ -272,7 +272,6 @@ export function ThreadView({
                   drawer: (
                     <ReviewDrawer
                       comments={comments}
-                      checkoutPath={checkout.path}
                       onOpen={() => change({ sideTab: "diff" })}
                       onDelete={(c) => review.onDelete(c.id)}
                     />

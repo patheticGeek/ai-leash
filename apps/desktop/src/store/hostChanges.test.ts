@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  askedFor,
   hostHas,
   projectRow,
   request,
@@ -26,6 +25,7 @@ const { bootThreads } = await import("../data/threads");
 const { queryClient } = await import("../lib/queryClient");
 const { qk } = await import("../data/keys");
 const { followHostChanges } = await import("./hostChanges");
+const { shownCheckout } = await import("./projectSlice");
 queryClient.setQueryData(qk.preferences, {});
 
 const store = () => useAppStore.getState();
@@ -105,7 +105,10 @@ describe("what's open here, changed by someone else", () => {
       projectId: blog.id,
       viewEpoch,
     });
-    expect(askedFor("window.show_checkout")).toEqual([{ threadId: "open" }]);
+    expect(shownCheckout(store())).toEqual({
+      ref: { projectId: blog.id },
+      path: blog.rootPath,
+    });
   });
 
   it("reopens the thread when its worktree is gone", async () => {

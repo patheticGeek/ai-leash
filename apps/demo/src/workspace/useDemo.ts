@@ -3,7 +3,7 @@
 
 import type { BoardColumn } from "@ai-leash/core/board";
 import type { DemoStep, DemoThreadState } from "@ai-leash/core/demo";
-import type { ReviewComment } from "@ai-leash/core/workspace";
+import type { ReviewComment } from "@ai-leash/core/types";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { Director, DirectorState } from "../playback/director";

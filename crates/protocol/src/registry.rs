@@ -12,9 +12,12 @@ use crate::agents::*;
 use crate::board::*;
 use crate::checkouts::*;
 use crate::composer::*;
+use crate::files::*;
+use crate::git::*;
 use crate::host::Empty;
 use crate::projects::*;
 use crate::prompts::*;
+use crate::review::*;
 use crate::threads::*;
 use crate::transcript::*;
 use crate::uploads::*;
@@ -178,9 +181,59 @@ methods! { $
     /// asked for first.
     "board.open_thread" BoardOpenThread(ProjectParams) -> ThreadResult, ReadWrite;
 
-    /// What the window shows the files of: its watcher goes there, and what
-    /// it asks for without a thread is looked up there.
-    "window.show_checkout" WindowShowCheckout(CheckoutRef) -> Empty, Local;
+    /// What's in a folder.
+    "files.list" FilesList(ListFolderParams) -> Folder, Read;
+    /// Files by their path. Those git ignores aren't looked at.
+    "files.search" FilesSearch(SearchFilesParams) -> FoundFiles, Read;
+    /// What git says of the files: those that changed, and those it ignores.
+    "files.changes" FilesChanges(CheckoutPageParams) -> FileChanges, Read;
+    /// A file's lines, a page of them at a time.
+    "files.text" FilesText(ReadTextParams) -> FileText, Read;
+    /// A piece of a file as it is, for images and PDFs.
+    "files.bytes" FilesBytes(ReadBytesParams) -> FileBytes, Read;
+    /// Saves a file, there or not, unless it's another by now than the one that
+    /// was read.
+    "files.write" FilesWrite(WriteFileParams) -> WriteFileResult, ReadWrite;
+    /// Makes an empty file.
+    "files.create" FilesCreate(CreateFileParams) -> CreatedFile, ReadWrite;
+    /// Makes a folder.
+    "files.create_folder" FilesCreateFolder(CreateFileParams) -> CreatedFile, ReadWrite;
+    /// Names a file or folder.
+    "files.rename" FilesRename(RenameFileParams) -> MoveFileResult, ReadWrite;
+    /// Moves a file or folder into another folder.
+    "files.move" FilesMove(MoveFileParams) -> MoveFileResult, ReadWrite;
+    /// Moves files and folders to the trash of the computer.
+    "files.delete" FilesDelete(DeleteFilesParams) -> Empty, ReadWrite;
+
+    /// The files that changed, without their lines.
+    "review.files" ReviewGetFiles(ReviewFilesParams) -> ReviewFiles, Read;
+    /// What changed in one of them. `not_found` once nothing has.
+    "review.file" ReviewGetFile(ReviewFileParams) -> ReviewLines, Read;
+    /// Leaves a comment on lines of a file. It waits with the thread's others
+    /// until a message takes it along (`SendParams.commentIds`).
+    "review.add_comment" ReviewAddComment(AddCommentParams) -> Empty, ReadWrite;
+    /// Changes what one says. `not_found` once it was sent or deleted, and
+    /// `invalid_params` from a client that only got its beginning (`isCut`).
+    "review.edit_comment" ReviewEditComment(EditCommentParams) -> Empty, ReadWrite;
+    /// Deletes comments. Nobody is sent them.
+    "review.delete_comments" ReviewDeleteComments(DeleteCommentsParams) -> Empty, ReadWrite;
+    /// Takes the comments a window kept itself, up to 0.2. Those of threads
+    /// that are gone are passed over.
+    "review.import_comments" ReviewImportComments(ImportCommentsParams) -> Empty, Local;
+
+    /// The branches there are.
+    "git.branches" GitGetBranches(CheckoutPageParams) -> GitBranches, Read;
+    /// The project's checkouts.
+    "git.worktrees" GitGetWorktrees(CheckoutParams) -> GitWorktrees, Read;
+    /// Checks a branch out in the checkout, for every thread there.
+    "git.switch" GitSwitch(SwitchBranchParams) -> Empty, ReadWrite;
+    /// Makes a worktree of the project's, on a branch.
+    "git.create_worktree" GitCreateWorktree(CreateWorktreeParams) -> CreatedWorktree, ReadWrite;
+    /// Deletes a worktree, not its branch. Its threads go on in the main
+    /// checkout.
+    "git.delete_worktree" GitDeleteWorktree(DeleteWorktreeParams) -> Empty, ReadWrite;
+    /// Deletes a branch that's checked out nowhere.
+    "git.delete_branch" GitDeleteBranch(DeleteBranchParams) -> Empty, ReadWrite;
 }
 
 topics! { $
@@ -202,6 +255,11 @@ topics! { $
     "board" BoardTopic(BoardParams) -> Board, BoardEvent, Read;
     /// How many tasks each project has, by column.
     "boards" BoardsTopic(Empty) -> BoardSummaries, BoardsEvent, Read;
+    /// A checkout, and that something in it changed. It's watched for as long
+    /// as somebody follows this.
+    "checkout" CheckoutTopic(CheckoutRef) -> Checkout, CheckoutEvent, Read;
+    /// The comments that wait to be sent to a thread's agent.
+    "review_comments" ReviewCommentsTopic(ThreadParams) -> ReviewComments, ReviewCommentsEvent, Read;
     /// How the agents are set up (Settings > Agents).
     "agent_settings" AgentSettingsTopic(Empty) -> AgentSettings, AgentSettingsEvent, Local;
 }

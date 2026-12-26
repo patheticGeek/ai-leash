@@ -157,7 +157,7 @@ impl Hub {
         wanted.extend(also.map(str::to_string));
 
         let all = db::list_all_threads(&state.db);
-        let listed = projects::list(&state.db);
+        let listed = projects::list(state);
         let mut rows: Vec<ThreadSummary> = all
             .into_iter()
             .filter(|t| wanted.contains(&t.id) || (!t.done && !is_unused_board(t)))

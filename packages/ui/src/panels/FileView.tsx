@@ -7,7 +7,7 @@ import {
   SegmentedControlItem,
 } from "@astryxdesign/core/SegmentedControl";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { VStack } from "@astryxdesign/core/Stack";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
 import {
   colorVars,
   radiusVars,
@@ -180,10 +180,17 @@ export interface FileEditorFrameProps {
   linkBase: string;
   // The user's transcript width, which a Markdown preview's text follows.
   width?: Preferences["transcriptWidth"];
-  // Moved to the trash with unsaved edits.
+  // Gone from disk, with unsaved edits here.
   isDeleted: boolean;
+  // Another one on disk than the unsaved edits were made in, so it wasn't
+  // saved: it's either this one or that one.
+  hasChanged: boolean;
   // Ctrl/⌘+S inside this file.
   onSave: () => void;
+  // Saves it over the one on disk.
+  onOverwrite: () => void;
+  // Shows the one on disk instead.
+  onDiscard: () => void;
   // The box the app mounts its editor in; it stays mounted under Preview.
   editorRef: Ref<HTMLDivElement>;
   // The Markdown preview's scrolling box.
@@ -205,7 +212,10 @@ export function FileEditorFrame({
   linkBase,
   width = "md",
   isDeleted,
+  hasChanged,
   onSave,
+  onOverwrite,
+  onDiscard,
   editorRef,
   previewRef,
   children,
@@ -228,7 +238,31 @@ export function FileEditorFrame({
           status="warning"
           container="section"
           title="Deleted from disk"
-          description="This file was moved to the trash with unsaved edits. Saving writes it back."
+          description="This file is gone, but has unsaved edits here. Saving writes it back."
+        />
+      )}
+      {hasChanged && !isDeleted && (
+        <Banner
+          status="warning"
+          container="section"
+          title="Changed on disk"
+          description="Something else wrote this file since you opened it, so your edits aren't saved."
+          endContent={
+            <HStack gap={2}>
+              <Button
+                label="Discard my edits"
+                variant="ghost"
+                size="sm"
+                onClick={onDiscard}
+              />
+              <Button
+                label="Overwrite"
+                variant="secondary"
+                size="sm"
+                onClick={onOverwrite}
+              />
+            </HStack>
+          }
         />
       )}
       <VStack

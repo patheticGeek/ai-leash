@@ -113,6 +113,11 @@ pub fn project_root_for_id(db: &Db, project_id: &str) -> Option<String> {
     .ok()
 }
 
+/// The project whose folder it is.
+pub fn project_at(db: &Db, folder: &Path) -> Option<String> {
+    existing_project_id(&db.reader(), folder.to_str()?)
+}
+
 pub fn touch_project(db: &Db, root_path: &str) {
     let conn = db.0.lock().unwrap();
     let ts = now();

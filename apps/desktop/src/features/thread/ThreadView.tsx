@@ -21,7 +21,7 @@ import {
   setPendingMessage,
   setThreadStreamError,
 } from "../../data/threadStreams";
-import { getHomePath, stopThread, useThreadRow } from "../../data/threads";
+import { stopThread, useThreadRow } from "../../data/threads";
 import { host } from "../../lib/host";
 import { api } from "../../lib/tauriApi";
 import { threadReady, useAppStore } from "../../store";
@@ -79,8 +79,9 @@ export default function ThreadView({
   // The worktree a new thread has picked via `CheckoutBar` (`null` is the
   // primary checkout), else the thread's own — fixed for the rest of
   // its life once it has started.
-  const worktreePath = isNewThread ? draftWorktree : thread?.worktreePath;
-  const worktreeCwd = worktreePath ?? projectRoot ?? getHomePath();
+  const worktreePath = isNewThread
+    ? draftWorktree
+    : (thread?.worktreePath ?? null);
 
   const stream = useThreadStream(threadId);
   const { entries, info, pending } = stream;
@@ -229,13 +230,16 @@ export default function ThreadView({
 
   // Sends a message: at once, or with `isLater` once the turn that runs is over
   // (which the host sees to). A new thread's first is what makes it a real one
-  // (`startDraft`). The guards about whether the *user* is allowed to send right
-  // now live in the composer, not here. Resolves to whether the host took it: if
-  // not, it's still the user's to send.
+  // (`startDraft`). The comments of a `review` go with it, and are drafts no
+  // more: the host writes them into it, and `text` shows it until then. The
+  // guards about whether the *user* is allowed to send right now live in the
+  // composer, not here. Resolves to whether the host took it: if not, it's still
+  // the user's to send.
   async function submitPrompt(
     text: string,
     attachments: Attachment[] = [],
     isLater = false,
+    review?: { commentIds: string[]; note: string },
   ): Promise<boolean> {
     if (!isReady) return false;
     clearErrors();
@@ -246,6 +250,8 @@ export default function ThreadView({
       time: Date.now(),
     };
     if (!isLater) setSent({ clientId: message.clientId, mark });
+    const said = review ? review.note : text;
+    const commentIds = review?.commentIds;
     try {
       if (!threadId) {
         await startDraft(message);
@@ -257,8 +263,9 @@ export default function ThreadView({
       await host.request("threads.send", {
         threadId,
         clientId: message.clientId,
-        text,
+        text: said,
         attachments: attachments.map((a) => a.id),
+        commentIds,
       });
       return true;
     } catch (e) {
@@ -372,8 +379,8 @@ export default function ThreadView({
           showCheckout={showCheckout && projectRoot !== null}
           takesFocusRequests={!sideThread}
           checkout={{
-            projectRoot: projectRoot ?? worktreeCwd,
-            cwd: worktreeCwd,
+            projectRoot: projectRoot ?? "",
+            worktreePath,
             editable: isNewThread,
             // Only reachable while `editable` (a new thread) — the worktree
             // is fixed for the rest of the thread's life once it's

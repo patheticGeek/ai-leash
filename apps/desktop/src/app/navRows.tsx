@@ -13,13 +13,12 @@ import {
 } from "@ai-leash/ui/nav";
 import { memo } from "react";
 import { useBoard, useBoardSummaries } from "../data/board";
-import { useProject, useProjectIcon, useProjectRootOf } from "../data/projects";
+import { useBranchOf, useProject, useProjectIcon } from "../data/projects";
 import { useThreadAttention } from "../data/threadAttention";
 import { loadThreadStream } from "../data/threadStreams";
 import { runningSinceMs, useThreadRow, useThreads } from "../data/threads";
 import { useOwnerUsage } from "../data/usage";
 import { threadDragSource } from "../lib/threadDrop";
-import { useCurrentGitBranch } from "../lib/useCurrentGitBranch";
 
 // The nav panel's rows with their live data, one subscription each, so a turn
 // starting in one thread re-renders that thread's row only.
@@ -44,10 +43,7 @@ export const LiveThreadRow = memo(function LiveThreadRow(
   props: ThreadRowProps,
 ) {
   const { thread, projectName, isSelected } = props;
-  // Live: the same watcher-backed hook `CheckoutBar` uses, so a branch switch
-  // made from there (or from outside the app entirely) shows up here too.
-  const projectRoot = useProjectRootOf(thread);
-  const branchName = useCurrentGitBranch(thread.worktreePath ?? projectRoot);
+  const branchName = useBranchOf(thread);
   const activity = useThreadActivity(thread.id);
   return (
     <ThreadRow
@@ -93,7 +89,7 @@ function LiveProjectHoverCard({
   threadId: string | undefined;
   activity: ThreadActivity;
 }) {
-  const projectId = useProject(path)?.id;
+  const { id: projectId, branch } = useProject(path) ?? {};
   const openThreadCount = useThreads().filter(
     (t) => t.projectId === projectId && !t.isDone && !t.isBoard,
   ).length;
@@ -101,7 +97,7 @@ function LiveProjectHoverCard({
     <ProjectHoverCard
       name={name}
       path={path}
-      branchName={useCurrentGitBranch(path)}
+      branchName={branch}
       openThreadCount={openThreadCount}
       tasks={useBoardSummaries().find((b) => b.projectId === projectId)}
       thread={useThreadRow(threadId)}

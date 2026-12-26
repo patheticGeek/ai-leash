@@ -56,10 +56,12 @@ Search results have the same right-click actions. Creating at the root clears
 the search so the new row can be named. The list and git status refresh
 through the file watcher.
 
-Under the hood, `fs_ops.rs` has `create_file`, `create_dir`, `rename_path`,
-`move_path` and `delete_paths`. Every path must resolve inside the checkout:
-`..` escapes and symlinks pointing out are refused, the checkout root itself
-is never touched, and a symlink is renamed, moved or deleted as itself.
+Under the hood, `fs_ops.rs` has `files.create`, `files.create_folder`,
+`files.rename`, `files.move` and `files.delete`. Every path must resolve inside
+the checkout: `..` escapes and symlinks pointing out are refused, the checkout
+root itself is never touched, and a symlink is renamed, moved or deleted as
+itself. If a name is taken, the answer is `taken` with the path of what's there,
+and nothing happened. Asking again with that path as `confirmedPath` replaces it.
 
 ## Open and edit a file
 
@@ -150,8 +152,8 @@ Diff tab or the agent's `open_file` alike.
   first 8 KB, git's own test. In the Files tab clicking such a file or
   pressing Enter on it does nothing (its menu still works), and the
   Diff tab shows no open button for it; the Files tab learns this from its
-  listing (`list_dir` and `search_files` mark each file `canOpen`, from its
-  extension or a look at its first 8 KB). An `@` mention of one still opens
+  listing (`files.list` and `files.search` mark such a file `cannotOpen`, from
+  its extension or a look at its first 8 KB). An `@` mention of one still opens
   the note.
 
 When the file changes on disk, the viewer reads it again and keeps your
@@ -160,7 +162,8 @@ zoom.
 Under the hood, the viewers read the file's bytes with the
 `read_file_bytes` command, which applies the same checkout confinement as
 the editor's reads (nothing outside the thread's checkout or
-worktree), rather than widening the asset protocol's scope; **Open in
+worktree), rather than widening the asset protocol's scope. Other clients have
+`files.bytes`, in pieces; **Open in
 default app** goes through `open_file_externally`, confined the same way.
 pdf.js and its data files (CMaps, standard fonts, wasm decoders) are
 bundled and load only when a PDF is first opened. The viewers are
@@ -215,6 +218,12 @@ is the saved file: save, then press **Preview** again (or the page's
 Edits are held in the open file until you save them. Use **Ctrl+S** on
 Windows and Linux, or **Command+S** on macOS, to save the active file.
 
+If something else wrote the file since you opened it, such as an agent or
+another app, it isn't saved over that. A note above the file says **Changed on
+disk**: **Overwrite** saves your copy anyway, and **Discard my edits** shows the
+file as it is on disk. What you type while a file is being saved stays unsaved
+until you save again.
+
 A small dot on a file tab means it has unsaved changes. Save before closing
 the tab if you want to keep those changes; closing a tab does not provide a
 separate unsaved-changes prompt.
@@ -235,6 +244,7 @@ sideways.
 
 Comments show in the file under the lines they're on, and those lines are
 highlighted. Use the pencil to edit a comment and the bin to delete it.
+If a comment can't be saved, it stays in its box with the reason.
 They're drafts until you send them with **Send review** in the thread; see
 [Send a code review](./threads.md#send-a-code-review). They belong to the
 thread, so a new thread's files can take comments once its first
@@ -244,7 +254,8 @@ The [Diff tab](./ui-shell.md#diff) takes comments the same way, and shows the
 ones made here on lines it lists.
 
 When the file changes, a comment moves with its lines. If those lines are
-edited, it's marked outdated and stays at its original line.
+edited, it's marked outdated and stays at its original line. The editor does
+this as you type; everywhere else goes by the saved file.
 
 ## Working alongside an agent
 
@@ -256,5 +267,14 @@ continue from the updated version.
 If an agent or terminal command changes a file that is already open, the
 editor loads the new version, unless you have unsaved edits in it: then it
 keeps your copy (the tab's dot shows it) and the file tree still refreshes.
-Save to overwrite the file with your copy, or close and reopen the tab to
-load the version on disk.
+When you save, it asks which of the two to keep; see
+[Save your changes](#save-your-changes).
+
+Under the hood `files.text` gives the file's `version` along with its text, and
+`files.write` takes the version the edits were made in. If the file is another
+by then, it answers `changed` with that one's version and writes nothing. The
+window reads a changed file one read at a time (`store/projectSlice.ts`): a file
+that's written all the time, such as a log, is read again once the last read is
+done. What was read while the file was written is shown but stale: the next
+change in the checkout has it read again, and a save of it finds that the file
+has changed.

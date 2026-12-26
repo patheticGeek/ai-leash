@@ -41,6 +41,8 @@ const states: States = {
   agent_settings: { agents: [] },
   board: { tasks: [], epics: [], doneCount: 0 },
   boards: { boards: [] },
+  checkout: { path: "/home/me" },
+  review_comments: { comments: [] },
 };
 
 /** Answers `{}` unless a test has it do otherwise. */

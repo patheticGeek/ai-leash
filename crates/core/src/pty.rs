@@ -1,11 +1,11 @@
 use crate::app_context::AppContext;
-use crate::commands;
 use crate::db;
 use crate::state::AppState;
 use crate::terminals;
 use base64::{engine::general_purpose, Engine as _};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -49,10 +49,7 @@ pub struct PtySpawned {
     title: Option<String>,
 }
 
-/// Opens in whichever checkout `thread_id`'s thread is pinned to
-/// (primary or worktree) — same resolution tools/shell/ACP and Actions
-/// already use, via `commands::get_thread_cwd` — or, with no thread (a
-/// still-unsent new thread), the checkout currently shown.
+/// Opens in `folder`, for `thread_id` unless it's a still-unsent new thread.
 ///
 /// `terminal_id` is the tab's own id: its output is kept under it (see
 /// `terminals.rs`), and a tab reopening over saved output (after a restart)
@@ -60,20 +57,15 @@ pub struct PtySpawned {
 pub fn terminal_spawn(
     ctx: &AppContext,
     thread_id: Option<String>,
+    folder: PathBuf,
     cols: u16,
     rows: u16,
     terminal_id: Option<String>,
 ) -> Result<PtySpawned, String> {
     let mut cmd = CommandBuilder::new(crate::platform::interactive_shell());
     cmd.env("TERM", "xterm-256color");
+    cmd.cwd(folder);
     let state = &ctx.state;
-    let dir = match &thread_id {
-        Some(id) => commands::get_thread_cwd(state, id),
-        None => Ok(commands::get_view_root(state)),
-    };
-    if let Ok(dir) = dir {
-        cmd.cwd(dir);
-    }
     let Some(terminal_id) = terminal_id else {
         let id = spawn_pty(ctx, cmd, cols, rows, None, None)?;
         return Ok(PtySpawned {

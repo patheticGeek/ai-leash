@@ -15,7 +15,8 @@
 //! budget)` per path; hand the `Vec<FileContext>` to `native_block` or, via
 //! `AcpCommand::Prompt`, to `acp_blocks`.
 
-use crate::commands::{resolve_within_root, IGNORED_NAMES};
+use crate::commands::resolve_within_root;
+use crate::files::IGNORED_NAMES;
 use agent_client_protocol::v1::schema::{
     ContentBlock, EmbeddedResource, EmbeddedResourceResource, ResourceLink, TextResourceContents,
 };
@@ -100,10 +101,12 @@ impl FileContext {
 }
 
 pub fn rel_string(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/")
+    let path = path.strip_prefix(root).unwrap_or(path).to_string_lossy();
+    match cfg!(windows) {
+        true => path.replace('\\', "/"),
+        // It's a character like any other here.
+        false => path.into_owned(),
+    }
 }
 
 /// Reads `rel` under `root` — a file's text (capped by `MAX_FILE_BYTES` and

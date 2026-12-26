@@ -23,11 +23,13 @@ const SOURCE = "# Guide\n\nRead [the plan](./plan.md) first.\n";
 
 function Demo({
   isDeleted = false,
+  hasChanged = false,
   isWide = false,
   initialMode = "source",
   width,
 }: {
   isDeleted?: boolean;
+  hasChanged?: boolean;
   isWide?: boolean;
   initialMode?: FileViewMode;
   width?: Preferences["transcriptWidth"];
@@ -48,7 +50,10 @@ function Demo({
           linkBase="/r"
           width={width}
           isDeleted={isDeleted}
+          hasChanged={hasChanged}
           onSave={() => setLast("saved")}
+          onOverwrite={() => setLast("overwritten")}
+          onDiscard={() => setLast("discarded")}
           editorRef={editorRef}
           previewRef={previewRef}
         >
@@ -91,6 +96,20 @@ export const Deleted: Story = {
   },
 };
 
+// Something else wrote the file meanwhile: the user says which one it's to be.
+export const Changed: Story = {
+  args: { hasChanged: true },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Changed on disk")).toBeInTheDocument();
+    const press = async (name: string) =>
+      userEvent.click(canvas.getByRole("button", { name }));
+    await press("Discard my edits");
+    await expect(canvas.getByText("Last: discarded")).toBeInTheDocument();
+    await press("Overwrite");
+    await expect(canvas.getByText("Last: overwritten")).toBeInTheDocument();
+  },
+};
+
 // In a wide pane the document is a centred column, as wide as the user's
 // transcript, inside a scrolling box that fills the pane.
 export const PreviewWidth: Story = {
@@ -125,7 +144,10 @@ function HtmlDemo() {
           onOpenPreview={() => setLast("previewed")}
           linkBase="/r"
           isDeleted={false}
+          hasChanged={false}
           onSave={() => setLast("saved")}
+          onOverwrite={() => {}}
+          onDiscard={() => {}}
           editorRef={editorRef}
           previewRef={previewRef}
         >

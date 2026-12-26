@@ -351,8 +351,12 @@ async fn deliver(ctx: &AppContext, message: QueuedMessage, token: u64) {
 
 /// Puts a message where it goes in the queue: at the head if it can be sent at
 /// once, before whatever is queued there from earlier on, or else behind the
-/// rest. False when it's there already: the same one, asked for twice at once.
-fn enqueue(state: &AppState, thread_id: &str, message: NewQueuedMessage) -> Result<bool, String> {
+/// rest. `Known` when it's there already: the same one, asked for twice at once.
+fn enqueue(
+    state: &AppState,
+    thread_id: &str,
+    message: NewQueuedMessage,
+) -> Result<Enqueued, String> {
     let gate = &state.message_queue;
     // All in one step: meanwhile the same message can't get on its way, nor a
     // turn start. Locked in the order that `thread::turn_started` does.
@@ -360,11 +364,11 @@ fn enqueue(state: &AppState, thread_id: &str, message: NewQueuedMessage) -> Resu
     let on_the_way = gate.on_the_way.lock().unwrap();
     let client_id = message.client_id;
     if client_id.is_some_and(|id| is_known(state, &on_the_way, thread_id, id)) {
-        return Ok(false);
+        return Ok(Enqueued::Known);
     }
-    let id = match db::enqueue_message(&state.db, thread_id, message)? {
-        Enqueued::Queued(id) => id,
-        Enqueued::Known => return Ok(false),
+    let enqueued = db::enqueue_message(&state.db, thread_id, message)?;
+    let Enqueued::Queued(id) = enqueued else {
+        return Ok(enqueued);
     };
     // While a stopped turn still ends, this is the user's latest word: what was
     // queued before waits, but this doesn't.
@@ -375,15 +379,17 @@ fn enqueue(state: &AppState, thread_id: &str, message: NewQueuedMessage) -> Resu
     if was_stopped || is_free {
         db::move_queued_message(&state.db, id, 0);
     }
-    Ok(true)
+    Ok(enqueued)
 }
 
-/// Sends a message: at once if the thread is idle, or else in its turn.
-pub(super) fn send(ctx: &AppContext, thread_id: &str, message: NewQueuedMessage) -> Answer<()> {
-    if enqueue(&ctx.state, thread_id, message)? && !drain(ctx, thread_id) {
+/// Sends a message: at once if the thread is idle, or else in its turn. False:
+/// it isn't, as a review comment in it isn't so any more.
+pub(super) fn send(ctx: &AppContext, thread_id: &str, message: NewQueuedMessage) -> Answer<bool> {
+    let enqueued = enqueue(&ctx.state, thread_id, message)?;
+    if matches!(enqueued, Enqueued::Queued(_)) && !drain(ctx, thread_id) {
         changed(ctx, thread_id);
     }
-    Ok(())
+    Ok(enqueued != Enqueued::Outdated)
 }
 
 fn told(ctx: &AppContext, thread_id: &str, is_there: bool) -> Answer<()> {
@@ -456,6 +462,7 @@ pub(crate) mod tests {
                 model: "",
                 effort: None,
                 agent_mode: None,
+                comments: &[],
             },
         );
         match queued.unwrap() {
@@ -595,7 +602,13 @@ pub(crate) mod tests {
             model: "",
             effort: None,
             agent_mode: None,
+            comments: &[],
         }
+    }
+
+    /// Whether it wasn't there yet.
+    fn is_queued_now(state: &AppState, message: NewQueuedMessage) -> bool {
+        matches!(enqueue(state, "s", message), Ok(Enqueued::Queued(_)))
     }
 
     #[test]
@@ -609,7 +622,7 @@ pub(crate) mod tests {
             agent_mode: Some("bypass"),
             ..message("a", "A")
         };
-        assert!(enqueue(&state, "s", queued).unwrap());
+        assert!(is_queued_now(&state, queued));
         pick("claude", "ask");
         let (taken, _) = take_next(&state, "s").unwrap();
         assert_eq!(mode_now(&state, &taken).as_deref(), Some("ask"));
@@ -627,11 +640,11 @@ pub(crate) mod tests {
             let queue = list(&state, "s").into_iter();
             queue.map(|m| m.text).collect::<Vec<_>>()
         };
-        assert!(enqueue(&state, "s", message("a", "A")).unwrap());
+        assert!(is_queued_now(&state, message("a", "A")));
         // The thread was idle, so it goes before what waited there.
         assert_eq!(text(take_next(&state, "s")).as_deref(), Some("A"));
         for (id, text) in [("b", "B"), ("c", "C")] {
-            assert!(enqueue(&state, "s", message(id, text)).unwrap());
+            assert!(is_queued_now(&state, message(id, text)));
             assert!(take_next(&state, "s").is_none());
         }
         assert_eq!(waiting(), ["earlier", "B", "C"]);
@@ -645,13 +658,13 @@ pub(crate) mod tests {
     #[test]
     fn a_message_asked_for_twice_at_once_is_queued_once() {
         let state = test_state();
-        assert!(enqueue(&state, "s", message("a", "A")).unwrap());
-        assert!(!enqueue(&state, "s", message("a", "A")).unwrap());
+        assert!(is_queued_now(&state, message("a", "A")));
+        assert!(!is_queued_now(&state, message("a", "A")));
         // On its way: it isn't in the queue, nor in the thread yet.
         take_next(&state, "s").unwrap();
-        assert!(!enqueue(&state, "s", message("a", "A")).unwrap());
+        assert!(!is_queued_now(&state, message("a", "A")));
         run_turn(&state, "s");
-        assert!(!enqueue(&state, "s", message("a", "A")).unwrap());
+        assert!(!is_queued_now(&state, message("a", "A")));
         assert!(list(&state, "s").is_empty());
     }
 

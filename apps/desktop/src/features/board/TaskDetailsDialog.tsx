@@ -2,9 +2,9 @@ import type { BoardEpic } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
 import { useEffect } from "react";
 import { startTask, updateTask, useTask } from "../../data/board";
+import { useBranchOf } from "../../data/projects";
 import { runningSinceMs, stopThread, useFoundThread } from "../../data/threads";
 import { host } from "../../lib/host";
-import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
 import { useThreadStream } from "../thread/hooks/useThreadStream";
 import { TaskAgentFields } from "./AgentFields";
@@ -53,9 +53,7 @@ export default function TaskDetailsDialog({
   const startedAtMs = runningSinceMs(thread);
   const lastReply = useLastReply(threadId);
   const agent = useThreadAgent(thread);
-  const branch = useCurrentGitBranch(
-    threadId && !sharedCheckout ? (thread?.worktreePath ?? projectRoot) : null,
-  );
+  const branch = useBranchOf(thread);
 
   if (!task || taskId === null) return null;
 
@@ -74,7 +72,8 @@ export default function TaskDetailsDialog({
               startedAtMs,
               lastReply,
               agent,
-              branch,
+              // A shared one says nothing about this task.
+              branch: sharedCheckout ? null : branch,
             }
           : null
       }

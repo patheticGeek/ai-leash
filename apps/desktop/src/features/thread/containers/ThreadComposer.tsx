@@ -5,14 +5,7 @@ import {
   rememberMention,
 } from "@ai-leash/core/text";
 import type { Attachment, ContextUsage, RateLimit } from "@ai-leash/core/types";
-import {
-  type AnchoredComment,
-  anchorComment,
-  formatReview,
-  linesOf,
-  relativePath,
-  reviewMentions,
-} from "@ai-leash/core/workspace";
+import { formatReview, reviewMentions } from "@ai-leash/core/workspace";
 import { ComposerView, PERMISSION_LEVEL_OPTIONS } from "@ai-leash/ui/composer";
 import {
   ThreadBanners,
@@ -21,16 +14,19 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useSeesImages } from "@/data/agents";
 import { usePreference } from "@/data/preferences";
+import {
+  readReviewComments,
+  useFollowedReview,
+  useReviewComments,
+} from "@/data/review";
 import { addPrefill } from "@/lib/newThreadHints";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
-import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
 import { host } from "../../../lib/host";
 import { api } from "../../../lib/tauriApi";
 import {
   isPermissionMode,
   levelOf,
   permissionOf,
-  reviewCommentsFor,
   useAppStore,
 } from "../../../store";
 import ReviewDrawer from "../../review/ReviewDrawer";
@@ -82,11 +78,14 @@ interface ThreadComposerProps {
   // (talk to the backend, rewrite the transcript) is `ThreadView`'s.
   // `attachments`: the files attached in the box (`useAttachments`),
   // already staged. `isLater`: once the turn that runs is over.
+  // `review`: the review comments it has, and what's said besides, which the
+  // host writes into one message. `text` is what that comes to.
   // Both say whether it went out: if not, the box gets it back.
   onSubmit: (
     text: string,
     attachments: Attachment[],
     isLater?: boolean,
+    review?: { commentIds: string[]; note: string },
   ) => Promise<boolean>;
   onRunShell: (command: string) => Promise<boolean>;
   onCommand: (name: string) => Promise<void>;
@@ -175,9 +174,8 @@ export default function ThreadComposer({
   // without a real click.
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   // Draft review comments left on file lines (`features/review/`).
-  const reviewComments = useAppStore((s) => reviewCommentsFor(s, threadId));
-  const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
-  const checkoutPath = useActiveCheckoutPath();
+  useFollowedReview(threadId);
+  const reviewComments = useReviewComments(threadId);
   const projectId = useAppStore((s) => s.projectId) ?? undefined;
   const worktreePath = useAppStore((s) => s.draft?.worktreePath) ?? undefined;
 
@@ -295,64 +293,30 @@ export default function ThreadComposer({
     await submit(text, sending);
   }
 
-  // "Send review": every draft comment, re-anchored in its file's current
-  // text (the open tab's, else the file on disk), as one message — with
-  // whatever's in the box as the review's overall note.
+  // "Send review": every draft comment, with its lines where they are in the
+  // files by now, as one message — with whatever's in the box as the review's
+  // overall note.
   async function sendReview() {
     if (!threadId || sending || !isReady) return;
-    const comments = reviewComments;
-    if (comments.length === 0 || attach.pending.length > 0) return;
-    const note = input.trim();
-    const { openFiles } = useAppStore.getState();
-    const anchored = await Promise.all(
-      comments.map(async (comment): Promise<AnchoredComment> => {
-        const relPath = relativePath(comment.path, checkoutPath);
-        if (comment.isRemoved) {
-          const { startLine, endLine, snippet } = comment;
-          return {
-            comment,
-            anchor: { startLine, endLine, outdated: false },
-            code: snippet,
-            relPath,
-          };
-        }
-        let content = openFiles.find((f) => f.path === comment.path)?.content;
-        if (content === undefined) {
-          content = await api
-            .readFileText(threadId, comment.path)
-            .catch(() => undefined);
-        }
-        const anchor =
-          content === undefined
-            ? {
-                startLine: comment.startLine,
-                endLine: comment.endLine,
-                outdated: true,
-              }
-            : anchorComment(comment, content);
-        return {
-          comment,
-          anchor,
-          code:
-            anchor.outdated || content === undefined
-              ? comment.snippet
-              : linesOf(content, anchor.startLine, anchor.endLine),
-          relPath,
-        };
-      }),
+    if (reviewComments.length === 0 || attach.pending.length > 0) return;
+    // Only those that were there: more may be left while it goes out.
+    const seen = new Set(reviewComments.map((c) => c.id));
+    const comments = (await readReviewComments(threadId)).filter((c) =>
+      seen.has(c.id),
     );
+    // Sent or deleted by another client.
+    if (comments.length === 0) return;
+    const note = input.trim();
     setHelpOpen(false);
     setInputValue("");
     const attachments = attach.take();
     // The files it attaches show as chips on the sent message, like picked
     // `@` mentions.
-    for (const path of reviewMentions(anchored)) rememberMention(path);
-    if (!(await onSubmit(formatReview(anchored, note), attachments))) {
-      giveBack({ text: note, attachments });
-      return;
-    }
-    // Only the ones sent: more may have been left while it went out.
-    for (const c of comments) deleteReviewComment(threadId, c.id);
+    for (const path of reviewMentions(comments)) rememberMention(path);
+    const text = formatReview(comments, note);
+    const review = { commentIds: comments.map((c) => c.id), note };
+    if (await onSubmit(text, attachments, false, review)) return;
+    giveBack({ text: note, attachments });
   }
 
   // An explicit stop means "I don't want this to keep going": the host holds
@@ -440,7 +404,11 @@ export default function ThreadComposer({
               count: reviewComments.length,
               onSend: () => void sendReview(),
               drawer: (
-                <ReviewDrawer threadId={threadId} comments={reviewComments} />
+                <ReviewDrawer
+                  threadId={threadId}
+                  comments={reviewComments}
+                  onError={onError}
+                />
               ),
             }
           : null

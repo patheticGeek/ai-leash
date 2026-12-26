@@ -1,3 +1,4 @@
+import type { GitWorktree } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { askedFor, hostHas, projectRow, request } from "../lib/fakeHost";
 
@@ -8,20 +9,10 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => storage.delete(k),
 });
 
-let worktrees: { path: string; branch: string; isPrimary: boolean }[] = [];
-vi.mock("../lib/tauriApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../lib/tauriApi")>();
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      listGitWorktrees: () => Promise.resolve(worktrees),
-    },
-  };
-});
 vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const { useAppStore } = await import("./index");
+const { shownCheckout } = await import("./projectSlice");
 const { bootProjects } = await import("../data/projects");
 const { bootThreads, getThread } = await import("../data/threads");
 const { queryClient } = await import("../lib/queryClient");
@@ -33,34 +24,38 @@ const B = projectRow("b");
 const WT = "/code/a.worktrees/feature";
 await Promise.all([bootProjects(), bootThreads()]);
 
+const shown = () => shownCheckout(useAppStore.getState());
+
+let worktrees: GitWorktree[] = [];
+request.mockImplementation(async (method) =>
+  method === "git.worktrees" ? { worktrees } : {},
+);
+
 describe("a new thread's worktree", () => {
   beforeEach(async () => {
     storage.clear();
     request.mockClear();
     worktrees = [
       { path: A.rootPath, branch: "main", isPrimary: true },
-      { path: WT, branch: "feature", isPrimary: false },
+      { path: WT, branch: "feature" },
     ];
     hostHas([A, B], {});
     useAppStore.setState({ draft: null, rememberedDraftWorktree: null });
     await useAppStore.getState().startNewThread(A.rootPath);
-    await useAppStore.getState().setDraftWorktree(WT);
+    useAppStore.getState().setDraftWorktree(WT);
   });
 
   it("is what the window shows", () => {
-    expect(askedFor("window.show_checkout").at(-1)).toEqual({
-      projectId: A.id,
-      worktreePath: WT,
-    });
+    const ref = { projectId: A.id, worktreePath: WT };
+    expect(shown()).toEqual({ ref, path: WT });
+    useAppStore.getState().setDraftWorktree(null);
+    expect(shown()).toEqual({ ref: { projectId: A.id }, path: A.rootPath });
   });
 
   it("is kept for the next new thread in the same project", async () => {
     await useAppStore.getState().startNewThread(A.rootPath);
     expect(useAppStore.getState().draft?.worktreePath).toBe(WT);
-    expect(askedFor("window.show_checkout").at(-1)).toEqual({
-      projectId: A.id,
-      worktreePath: WT,
-    });
+    expect(shown()?.path).toBe(WT);
   });
 
   it("is dropped once another project is opened", async () => {

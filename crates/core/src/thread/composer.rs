@@ -9,7 +9,7 @@
 
 use super::actions::{gone, save_pick, thread_with, whole_pick, WRITABLE};
 use super::selection::{self, Selection};
-use super::{list, queue, transcript};
+use super::{list, queue};
 use crate::acp::AcpSessionOptions;
 use crate::app_context::AppContext;
 use crate::attachments;
@@ -17,8 +17,10 @@ use crate::backend::registry::{self, BackendConfig, BackendKind};
 use crate::backend::{offers, Backend};
 use crate::board::messaging;
 use crate::checkouts;
-use crate::db::{self, NewQueuedMessage, ThreadSummary};
+use crate::db::{self, NewQueuedMessage, SavedComment, ThreadSummary};
+use crate::host::paging::MAX_BYTES;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
+use crate::review;
 use crate::state::{AcpAgentCatalogEntry, AppState};
 use crate::tools::{self, PermissionLevel};
 use ai_leash_protocol::agents::Choices;
@@ -337,7 +339,7 @@ fn queue_for(caller: &Caller, mut queue: Vec<QueuedMessage>) -> Vec<QueuedMessag
     if *caller == Caller::Window {
         return queue;
     }
-    let longest = transcript::MAX_BYTES / queue.len().max(1);
+    let longest = MAX_BYTES / queue.len().max(1);
     for message in &mut queue {
         let length = message.text.len();
         // As it's written in JSON, where a character can take more.
@@ -433,7 +435,7 @@ pub(super) fn send(ctx: &AppContext, p: SendParams) -> Answer<()> {
     let state = &ctx.state;
     let row = writable(state, &p.thread_id)?;
     check_client_id(&p.client_id)?;
-    if p.text.trim().is_empty() && p.attachments.is_empty() {
+    if p.text.trim().is_empty() && p.attachments.is_empty() && p.comment_ids.is_empty() {
         return Err(HostError::invalid_params("There's nothing to send."));
     }
     // Whatever has changed since, it's on its way.
@@ -457,16 +459,35 @@ pub(super) fn send(ctx: &AppContext, p: SendParams) -> Answer<()> {
         picked
     };
     let attachments = attachments::load_all(&attachments::root(&ctx.paths), &p.attachments)?;
-    let message = NewQueuedMessage {
-        client_id: Some(&p.client_id),
-        text: &p.text,
-        attachments: &attachments,
-        backend_id: &agent,
-        model: &model,
-        effort: effort.as_deref(),
-        agent_mode: mode.as_deref(),
+    let send = |text: &str, comments: &[SavedComment]| {
+        let message = NewQueuedMessage {
+            client_id: Some(&p.client_id),
+            text,
+            attachments: &attachments,
+            backend_id: &agent,
+            model: &model,
+            effort: effort.as_deref(),
+            agent_mode: mode.as_deref(),
+            comments,
+        };
+        queue::send(ctx, &row.id, message)
     };
-    queue::send(ctx, &row.id, message)
+    if p.comment_ids.is_empty() {
+        return send(&p.text, &[]).map(drop);
+    }
+    loop {
+        let (comments, text) = match review::written(state, &row.id, &p.comment_ids, &p.text) {
+            Ok(written) => written,
+            // This same message took them, asked for twice at once.
+            Err(_) if queue::has(state, &row.id, &p.client_id) => return Ok(()),
+            Err(why) => return Err(why),
+        };
+        if send(&text, &comments)? {
+            review::changed(state, &row.id);
+            return Ok(());
+        }
+        // One was changed, sent or deleted since it was written.
+    }
 }
 
 fn retry(ctx: &AppContext, thread_id: &str) -> Answer<()> {
@@ -826,6 +847,83 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn comments_go_with_the_first_message_they_are_in() {
+        let t = test_context();
+        let thread = thread(&t).await;
+        let comment = db::SavedComment {
+            id: id(),
+            path: "/code/a.ts".into(),
+            start_line: 1,
+            end_line: 1,
+            snippet: "one".into(),
+            body: "Why?".into(),
+            is_removed: false,
+            created_at_ms: 1,
+        };
+        db::add_review_comment(t.ctx.db(), &thread, &comment).unwrap();
+        let message = || {
+            json!({
+                "threadId": thread, "clientId": id(), "text": "Thanks",
+                "commentIds": [comment.id],
+            })
+        };
+        let first = message();
+        let send = || ask(&t, "threads.send", first.clone());
+        // However close together it's asked for, it's the same message.
+        let (one, other, third) = tokio::join!(send(), send(), send());
+        assert!(one.is_ok() && other.is_ok() && third.is_ok());
+        send().await.unwrap();
+        assert!(db::list_review_comments(t.ctx.db(), &thread).is_empty());
+        let late = ask(&t, "threads.send", message()).await.unwrap_err();
+        assert_eq!(late.code, ErrorCode::NotFound);
+        wait_until(|| !said(&t, &thread).is_empty() && is_idle(&t, &thread)).await;
+        let review = "Code review: 1 comment. Please address each one.\n\n\
+                      ### 1. `/code/a.ts` line 1 (outdated: these lines have changed since; \
+                      the quote is what they said)\n```\none\n```\nWhy?\n\n### Overall\nThanks";
+        assert_eq!(said(&t, &thread), [review]);
+        // The client that left it didn't get the answer.
+        db::add_review_comment(t.ctx.db(), &thread, &comment).unwrap();
+        assert!(db::list_review_comments(t.ctx.db(), &thread).is_empty());
+    }
+
+    /// It was written with what they said before.
+    #[tokio::test]
+    async fn a_message_whose_comments_changed_is_not_the_one_that_goes() {
+        let t = test_context();
+        let thread = thread(&t).await;
+        let comment = |id: &str, body: &str| db::SavedComment {
+            id: id.into(),
+            path: "/code/a.ts".into(),
+            start_line: 1,
+            end_line: 1,
+            snippet: "one".into(),
+            body: body.into(),
+            is_removed: false,
+            created_at_ms: 1,
+        };
+        for id in ["a", "b"] {
+            let saved = comment(id, "Why?");
+            db::add_review_comment(t.ctx.db(), &thread, &saved).unwrap();
+        }
+        let send = |comments: &[SavedComment]| {
+            let message = NewQueuedMessage {
+                client_id: None,
+                text: "Why?",
+                attachments: &[],
+                backend_id: "local",
+                model: "",
+                effort: None,
+                agent_mode: None,
+                comments,
+            };
+            queue::send(&t.ctx, &thread, message).unwrap()
+        };
+        assert!(!send(&[comment("a", "Why?"), comment("b", "Why not?")]));
+        assert_eq!(db::list_review_comments(t.ctx.db(), &thread).len(), 2);
+        assert!(queue::list(&t.ctx.state, &thread).is_empty());
+    }
+
+    #[tokio::test]
     async fn what_cant_be_sent_says_why() {
         let t = test_context();
         let thread = thread(&t).await;
@@ -893,7 +991,7 @@ pub(crate) mod tests {
         let t = test_context();
         let thread = thread(&t).await;
         turn_started(&t.ctx, &thread, false);
-        let long = "\n\"é".repeat(transcript::MAX_BYTES / 4);
+        let long = "\n\"é".repeat(MAX_BYTES / 4);
         for text in [long.as_str(), "short"] {
             let message = json!({ "threadId": thread, "clientId": id(), "text": text });
             ask(&t, "threads.send", message).await.unwrap();
@@ -905,7 +1003,7 @@ pub(crate) mod tests {
         let (_, state) = Follower::new(&t, phone, &thread).await;
         assert!(state.queue[0].is_cut && !state.queue[1].is_cut);
         assert!(!state.queue[0].text.is_empty());
-        assert!(json!(state.queue).to_string().len() < transcript::MAX_BYTES + 1024);
+        assert!(json!(state.queue).to_string().len() < MAX_BYTES + 1024);
         let (_, state) = Follower::new(&t, Caller::Window, &thread).await;
         assert_eq!(state.queue[0].text, long);
     }

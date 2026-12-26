@@ -11,7 +11,7 @@ import { useBrowserSupported } from "../../data/browser";
 import { resolvePath } from "../../lib/markdownLinks";
 import { pageUrl, visit } from "../../lib/pageTrail";
 import { api } from "../../lib/tauriApi";
-import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
+import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import { useOpenFileAddress } from "../browser/useOpenFileAddress";
 import { tabFilePath } from "../tabs/tabFilePath";
@@ -42,11 +42,13 @@ export default function HtmlPreviewTab({ tab }: { tab: WorkspaceTab }) {
 const isUserActing = () => navigator.userActivation?.isActive === true;
 
 function HtmlFile({ tab, path }: { tab: WorkspaceTab; path: string }) {
-  const { id, threadId = null, reloads = 0, trail } = tab;
+  const { id, reloads = 0, trail } = tab;
   const [opened, setOpened] = useState<Opened | null>(null);
   const [error, setError] = useState<string>();
   const [loads, setLoads] = useState(0);
-  const checkoutPath = useActiveCheckoutPath();
+  const checkout = useActiveCheckout();
+  const checkoutPath = checkout?.path ?? null;
+  const checkoutKey = JSON.stringify(checkout?.ref);
   const hasBrowser = useBrowserSupported();
   const openPanelTab = useAppStore((s) => s.openPanelTab);
   const setPageTrail = useAppStore((s) => s.setPageTrail);
@@ -65,9 +67,10 @@ function HtmlFile({ tab, path }: { tab: WorkspaceTab; path: string }) {
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: `reloads` and `loads` re-run it to load the page again
   useEffect(() => {
+    if (!checkoutKey) return;
     let isStale = false;
     api
-      .openProjectPage(threadId, path)
+      .openProjectPage(JSON.parse(checkoutKey), path)
       .then((page) => {
         if (isStale) return;
         setOpened(start(page));
@@ -79,7 +82,7 @@ function HtmlFile({ tab, path }: { tab: WorkspaceTab; path: string }) {
     return () => {
       isStale = true;
     };
-  }, [threadId, path, reloads, loads]);
+  }, [checkoutKey, path, reloads, loads]);
 
   // A tool call's Preview opens the path the agent wrote, which can be
   // relative to the checkout.

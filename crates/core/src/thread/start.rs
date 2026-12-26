@@ -138,6 +138,7 @@ impl Handle for ThreadsStart {
         let (thread, p) = blocking(move || start(&task_ctx, p)).await?;
         if has_message(&p) {
             let message = SendParams {
+                comment_ids: vec![],
                 thread_id: p.thread_id,
                 client_id: p.client_id.unwrap_or_default(),
                 text: p.text.unwrap_or_default(),

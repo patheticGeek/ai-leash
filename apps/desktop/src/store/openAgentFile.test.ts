@@ -65,7 +65,6 @@ describe("openAgentFile", () => {
           id: `preview:file:${html}`,
           kind: "preview",
           path: html,
-          threadId: "other",
           label: "mock.html",
         },
       ],
@@ -130,7 +129,7 @@ describe("openPreviewTab", () => {
 
   it("opens a file or a block in the side panel, opening the panel", () => {
     const { openPreviewTab } = useAppStore.getState();
-    openPreviewTab({ path: "/proj/mock.html", threadId: "on-screen" });
+    openPreviewTab({ path: "/proj/mock.html" });
     let s = useAppStore.getState();
     expect(s.sidePanelOpen).toBe(true);
     expect(s.activePanelTabId).toBe("preview:file:/proj/mock.html");
@@ -148,7 +147,7 @@ describe("openPreviewTab", () => {
 
   it("brings one dragged to the centre forward there, read again", () => {
     const { openPreviewTab, moveTab, activateTab } = useAppStore.getState();
-    const source = { path: "/proj/mock.html", threadId: "on-screen" };
+    const source = { path: "/proj/mock.html" };
     const id = "preview:file:/proj/mock.html";
     openPreviewTab(source);
     moveTab(id, "center", 1);

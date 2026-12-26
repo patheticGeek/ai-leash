@@ -10,7 +10,7 @@ use ai_leash_protocol::transcript::ContextUsage;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use tokio::sync::mpsc;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::Notify;
@@ -118,17 +118,6 @@ impl ThreadRoot {
     }
 }
 
-/// The Files tab's checkout watcher — see `commands::build_fs_watcher`
-/// (why it runs without a file-id cache).
-pub type FsWatcher =
-    notify_debouncer_full::Debouncer<notify::RecommendedWatcher, notify_debouncer_full::NoCache>;
-
-/// A `HEAD` watcher for one checkout's git dir — see `git::watch_git_branch`.
-pub type GitWatcher = notify_debouncer_full::Debouncer<
-    notify::RecommendedWatcher,
-    notify_debouncer_full::RecommendedCache,
->;
-
 /// The app's shared state: a handle to one `AppStateInner`, whose fields it
 /// derefs to. A clone is the same state.
 #[derive(Clone)]
@@ -139,6 +128,15 @@ impl std::ops::Deref for AppState {
 
     fn deref(&self) -> &AppStateInner {
         &self.0
+    }
+}
+
+/// The same state, for what the state itself keeps: it doesn't keep it alive.
+pub(crate) struct WeakState(Weak<AppStateInner>);
+
+impl WeakState {
+    pub(crate) fn upgrade(&self) -> Option<AppState> {
+        self.0.upgrade().map(AppState)
     }
 }
 
@@ -199,26 +197,13 @@ pub struct AppStateInner {
     /// initiated or a background sub-agent job's autonomous resume) so the two can
     /// never run concurrently and interleave writes to the same history.
     pub thread_locks: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
-    /// The active filesystem watcher for the current project root, if any.
-    /// Replacing it (opening a different folder) drops the old one, which
-    /// stops it automatically.
-    pub fs_watcher: Mutex<Option<FsWatcher>>,
-    /// The checkout `fs_watcher` is (or is about to be) watching — set
-    /// synchronously by `commands::start_fs_watcher` before the watcher
-    /// itself is built on a background thread, so a switch back to the same
-    /// checkout is a no-op and a slow build for an abandoned switch can tell
-    /// it lost and discard itself.
-    pub fs_watch_target: Mutex<Option<PathBuf>>,
-    /// The checkout the window shows — the open thread's cwd, or the
-    /// one a still-unsent new thread is set to (which has no thread id
-    /// yet). Set by `window.show_checkout`; what thread-less file and
-    /// terminal commands resolve against (see `commands::get_view_root`).
-    pub view_root: Mutex<Option<PathBuf>>,
-    /// One `HEAD`-file watcher per worktree path currently being observed by
-    /// a `BranchBar` — see `git::watch_git_branch`. Unlike `fs_watcher`,
-    /// several of these can be live at once (one per open thread's
-    /// worktree), so this is a map rather than a single slot.
-    pub git_watchers: Mutex<HashMap<PathBuf, GitWatcher>>,
+    /// The checkouts somebody shows — see `watch.rs`.
+    pub watches: crate::watch::Watches,
+    /// Which branches are checked out — see `git_heads.rs`.
+    pub heads: crate::git_heads::Heads,
+    /// Held while a thread's review comments are read and told, so that older
+    /// ones can't follow newer ones.
+    pub comments_told: Mutex<()>,
     /// SQLite-backed thread history — see `db.rs`.
     pub db: Db,
     /// One entry per thread_id (a project's path) that currently has a live
@@ -289,6 +274,10 @@ pub struct AppStateInner {
 }
 
 impl AppState {
+    pub(crate) fn downgrade(&self) -> WeakState {
+        WeakState(Arc::downgrade(&self.0))
+    }
+
     /// Fresh state on `db`: nothing open or running, default settings.
     /// `lib.rs` fills in what the app keeps on disk.
     pub fn new(db: Db) -> Self {
@@ -314,10 +303,9 @@ impl AppState {
             touched_dirs: Default::default(),
             context_usage: Default::default(),
             thread_locks: Default::default(),
-            fs_watcher: Default::default(),
-            fs_watch_target: Default::default(),
-            view_root: Default::default(),
-            git_watchers: Default::default(),
+            watches: Default::default(),
+            heads: Default::default(),
+            comments_told: Default::default(),
             acp_sessions: Default::default(),
             rate_limit_timers: Default::default(),
             preferences: Default::default(),

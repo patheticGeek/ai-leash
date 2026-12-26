@@ -1,7 +1,9 @@
 import type { PendingMessage } from "@ai-leash/core/transcript";
-import type { CheckoutRef, Thread, ThreadPick } from "@ai-leash/core/types";
+import type { Thread, ThreadPick } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
+import { checkoutOfThread } from "../data/checkouts";
 import { loadComposer } from "../data/composer";
+import { listWorktrees } from "../data/git";
 import {
   getProjects,
   openProject,
@@ -15,15 +17,12 @@ import {
 } from "../data/threadStreams";
 import {
   findThread,
-  getHomePath,
   getThread,
   getThreads,
   openBoardThread,
   startThread,
 } from "../data/threads";
-import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
-import { api } from "../lib/tauriApi";
 import { dropDraft } from "../lib/threadDraft";
 import type { AppStore } from "./index";
 import type { WorkspaceTab } from "./panelSlice";
@@ -34,23 +33,6 @@ import {
 } from "./panelSlice";
 import { readOpenFile } from "./projectSlice";
 import { type PickChange, picksSaved, withChange } from "./selectionSlice";
-
-// The resolved checkout a thread runs in — a worktree, or the
-// project's primary checkout when there isn't one, or the home folder
-// for a thread with no project. Backend state that's
-// scoped per-checkout rather than per-thread (see `actions.rs`'s
-// `run_key`) should key off this, not off a thread/thread id:
-// multiple threads routinely share a checkout (every brand-new
-// thread defaults to the primary root), and nothing keeps that data
-// in sync across sessions on its own.
-export const threadCheckoutPath = (
-  thread: Pick<Thread, "worktreePath" | "projectId">,
-): string => thread.worktreePath ?? projectRootOf(thread) ?? getHomePath();
-
-// Points the file tree, and the file and terminal commands without a thread,
-// at a checkout.
-const showCheckout = (checkout: CheckoutRef) =>
-  host.request("window.show_checkout", checkout);
 
 // A "new thread" that hasn't sent its first message yet: what it will start
 // with once it does. Lives only here, in memory — it has no id, no row, and
@@ -142,7 +124,7 @@ export interface ThreadSlice {
   leaveProject: () => void;
   // Picks something for the shown new thread.
   pickForDraft: (change: PickChange) => void;
-  setDraftWorktree: (worktreePath: string | null) => Promise<void>;
+  setDraftWorktree: (worktreePath: string | null) => void;
   // Turns the shown new thread into a real one, with its first message (none
   // for one that starts with a command). It's shown as that at once; if the
   // host can't start it, it's a new thread again and this rejects. Resolves to
@@ -193,9 +175,8 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       .catch(() => {});
   },
 
-  // Switches to a thread of its own (not a side thread or a sub-agent): has
-  // the host point the window at its checkout, then swaps
-  // panel/thread-tab state.
+  // Switches to a thread of its own (not a side thread or a sub-agent), with
+  // its panel and tabs.
   openThread: async (id) => {
     const token = ++latestSwitchToken;
     const known = getThread(id);
@@ -209,7 +190,6 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       await Promise.all([
         // A projectless thread has no project to open.
         thread.projectId === undefined ? null : openProject(thread.projectId),
-        showCheckout({ threadId: id }),
         loadThreadStream(id),
         loadComposer({ threadId: id }),
       ]);
@@ -300,9 +280,11 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       (t): t is WorkspaceTab & { path: string } =>
         t.kind === "file" && !!t.path,
     );
+    const checkout = checkoutOfThread(thread);
+    if (!checkout) return;
     for (const tab of fileTabs) {
       try {
-        const file = await readOpenFile(id, tab.path, tab.label);
+        const file = await readOpenFile(checkout.ref, tab.path, tab.label);
         set((s) => ({
           openFiles: s.openFiles.some((f) => f.path === tab.path)
             ? s.openFiles
@@ -334,10 +316,9 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     // it still exists (see `rememberedDraftWorktree`).
     const remembered = get().rememberedDraftWorktree;
     const worktreePath =
-      projectRoot !== null &&
+      projectId !== undefined &&
       remembered?.projectRoot === projectRoot &&
-      (await api
-        .listGitWorktrees(projectRoot)
+      (await listWorktrees(projectId)
         .then((ws) => ws.some((w) => w.path === remembered.worktreePath))
         .catch(() => false))
         ? remembered.worktreePath
@@ -345,10 +326,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     const draft: NewThreadDraft = { projectRoot, worktreePath, pick: {} };
     // It can start as the thread that's left goes on.
     await picksSaved();
-    await Promise.all([
-      showCheckout({ projectId, worktreePath: worktreePath ?? undefined }),
-      loadComposer({ projectId, pick: draft.pick }),
-    ]);
+    await loadComposer({ projectId, pick: draft.pick });
     // See `openThread`'s identical guard — a newer switch already won.
     if (token !== latestSwitchToken) return;
 
@@ -410,8 +388,6 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     // The same folder tree, so its turn and its tabs are left alone.
     if (thread.projectId !== undefined) await openProject(thread.projectId);
     if (get().activeThreadId !== thread.id) return;
-    await showCheckout({ threadId: thread.id });
-    if (get().activeThreadId !== thread.id) return;
     set({
       projectRoot: projectRootOf(thread),
       projectId: thread.projectId ?? null,
@@ -447,20 +423,12 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       return { draft: { ...draft, pick } };
     }),
 
-  setDraftWorktree: async (worktreePath) => {
-    const token = latestSwitchToken;
-    await showCheckout({
-      projectId: get().projectId ?? undefined,
-      worktreePath: worktreePath ?? undefined,
-    });
-    // Something else was opened meanwhile.
-    if (token !== latestSwitchToken) return;
+  setDraftWorktree: (worktreePath) =>
     set((s) => {
       if (!s.draft) return s;
       const draft = { ...s.draft, worktreePath };
       return { draft, rememberedDraftWorktree: rememberedWorktree(draft) };
-    });
-  },
+    }),
 
   startDraft: async (message) => {
     const { draft } = get();
@@ -520,7 +488,6 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     // A side thread's tab, or a sub-agent's.
     get().closeThreadTabs(id);
     get().forgetThreadPanelState(id);
-    get().clearReviewComments(id);
     dropDraft(id);
     if (localStorage.getItem(LS_KEYS.lastActiveThread) === id) {
       localStorage.removeItem(LS_KEYS.lastActiveThread);

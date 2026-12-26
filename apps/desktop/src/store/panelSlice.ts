@@ -89,8 +89,7 @@ export interface WorkspaceTab {
   /** Browser tabs: the page's address, or the one asked for while there's no
    * page, to open again after a restart. */
   url?: string;
-  /** File preview tabs: the thread whose checkout `path` is read from.
-   * Side thread tabs: the main thread it was opened from. */
+  /** Side thread tabs: the main thread it was opened from. */
   threadId?: string;
   /** File preview tabs: counts the times it was opened again while open, so
    * the tab reads the file afresh. */
@@ -119,10 +118,10 @@ export function tabTitle(tab: WorkspaceTab, isBoard = false): string {
 }
 
 // What `openPreviewTab` opens: a ```html block's own HTML, or an `.html`
-// file in a thread's checkout.
+// file in the checkout on screen.
 export type PreviewSource =
   | { html: string; label?: string }
-  | { path: string; threadId: string | null; label?: string };
+  | { path: string; label?: string };
 
 // A short, stable id for a block's HTML, so opening the same block twice
 // re-activates its tab instead of adding another.
@@ -813,7 +812,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     const name = path.split(/[\\/]/).pop() ?? path;
     const isPreview = isHtmlFile(path) && !line;
     if (isPreview && get().activeThreadId === threadId) {
-      get().openPreviewTab({ path, threadId });
+      get().openPreviewTab({ path });
       return;
     }
     set((s) => ({
@@ -840,7 +839,6 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
           id: previewFileTabId(path),
           kind: "preview",
           path,
-          threadId,
           label: name,
         }
       : { id: panelTabIdFor("file", path), kind: "file", path, label: name };
@@ -966,7 +964,6 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             id,
             kind: "preview",
             path: source.path,
-            threadId: source.threadId ?? undefined,
             label:
               source.label ?? source.path.split(/[\\/]/).pop() ?? "Preview",
           };

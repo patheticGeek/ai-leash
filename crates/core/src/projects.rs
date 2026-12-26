@@ -7,8 +7,10 @@
 
 use crate::app_context::AppContext;
 use crate::db::{self, Db, ProjectSummary};
+use crate::git_heads;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::project_icon;
+use crate::state::AppState;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::projects::*;
@@ -25,18 +27,28 @@ pub struct Told {
     is_due: AtomicBool,
 }
 
+#[cfg(test)]
+impl Told {
+    pub(crate) fn branch_of(&self, root: &str) -> Option<String> {
+        let told = self.projects.lock().unwrap();
+        let project = told.iter().flatten().find(|p| p.root_path == root)?;
+        project.branch.clone()
+    }
+}
+
 /// What the user sees, in their order.
-pub fn list(db: &Db) -> Vec<Project> {
-    let mut listed = db::list_projects(db);
+pub(crate) fn list(state: &AppState) -> Vec<Project> {
+    let mut listed = db::list_projects(&state.db);
     listed.retain(|p| p.list_position.is_some() || p.thread_count > 0);
     let place = |p: &ProjectSummary| (p.list_position.is_none(), p.list_position, p.created_at);
     listed.sort_by(|a, b| (place(a), &a.id).cmp(&(place(b), &b.id)));
-    listed.into_iter().map(project).collect()
+    listed.into_iter().map(|row| project(state, row)).collect()
 }
 
-fn project(row: ProjectSummary) -> Project {
+fn project(state: &AppState, row: ProjectSummary) -> Project {
     Project {
         id: row.id,
+        branch: git_heads::branch(state, Path::new(&row.root_path)),
         root_path: row.root_path,
         name: row.name,
         last_opened_at: row.last_opened_at.unwrap_or(row.updated_at),
@@ -52,16 +64,16 @@ fn find(db: &Db, project_id: &str) -> Answer<ProjectSummary> {
 
 /// Tells the topic's followers how the list is now, if that's news. Read under
 /// the lock, so an older list can't follow a newer one.
-fn sync(ctx: &AppContext) -> Vec<Project> {
-    let mut told = ctx.state.projects.projects.lock().unwrap();
-    let now = list(ctx.db());
+pub(crate) fn sync(state: &AppState) -> Vec<Project> {
+    let mut told = state.projects.projects.lock().unwrap();
+    let now = list(state);
     // Where there was none before, nobody has had a state yet either.
     let before = told.replace(now.clone());
     if before.is_some_and(|before| before != now) {
         let event = ProjectsEvent::Changed {
             projects: now.clone(),
         };
-        ctx.state.topics.tell::<ProjectsTopic>("", event);
+        state.topics.tell::<ProjectsTopic>("", event);
     }
     now
 }
@@ -79,14 +91,14 @@ pub(crate) fn changed(ctx: &AppContext) {
     let work = ctx.clone();
     ctx.spawn_blocking(move || {
         work.state.projects.is_due.store(false, Ordering::SeqCst);
-        sync(&work);
+        sync(&work.state);
     });
 }
 
 /// The list itself was changed. The followers are told before this returns,
 /// so before whoever asked for it gets the answer.
 pub(crate) fn list_changed(ctx: &AppContext) {
-    sync(ctx);
+    sync(&ctx.state);
     crate::remote::on_projects_changed(&ctx.state);
 }
 
@@ -110,7 +122,7 @@ impl Handle for ProjectsList {
     async fn handle(ctx: &AppContext, _: &Caller, _: Empty) -> Answer<ProjectList> {
         let ctx = ctx.clone();
         blocking(move || {
-            let projects = list(ctx.db());
+            let projects = list(&ctx.state);
             Ok(ProjectList { projects })
         })
         .await
@@ -128,7 +140,7 @@ impl Handle for ProjectsAdd {
             list_changed(&ctx);
             let row = find(ctx.db(), &db::ensure_project(ctx.db(), &root))?;
             Ok(ProjectResult {
-                project: project(row),
+                project: project(&ctx.state, row),
             })
         })
         .await
@@ -255,7 +267,7 @@ impl Follow for ProjectsTopic {
         // What a new follower starts from has to be what later changes are
         // compared with.
         blocking(move || {
-            let projects = sync(&ctx);
+            let projects = sync(&ctx.state);
             Ok(ProjectList { projects })
         })
         .await
@@ -305,7 +317,7 @@ mod tests {
     }
 
     fn names(t: &TestContext) -> Vec<String> {
-        list(t.ctx.db()).into_iter().map(|p| p.name).collect()
+        list(&t.ctx.state).into_iter().map(|p| p.name).collect()
     }
 
     fn follow(t: &TestContext) -> (Connection, UnboundedReceiver<String>) {
@@ -383,7 +395,7 @@ mod tests {
         let root = folder("shop");
         let shop = add(&t, &root).await;
         save_message(&t, "t1", &root);
-        assert_eq!(list(t.ctx.db())[0].thread_count, 1);
+        assert_eq!(list(&t.ctx.state)[0].thread_count, 1);
 
         let which = json!({ "projectId": shop });
         ask(&t, "projects.remove", which).await.unwrap();

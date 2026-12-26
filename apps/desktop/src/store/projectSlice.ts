@@ -1,9 +1,23 @@
-import type { StateCreator } from "zustand";
+import type { CheckoutRef } from "@ai-leash/core/types";
+import type { StateCreator, StoreApi } from "zustand";
+import {
+  checkoutOfDraft,
+  checkoutOfThread,
+  type ShownCheckout,
+} from "../data/checkouts";
+import { readText } from "../data/files";
 import { addProject } from "../data/projects";
-import { isBinaryFileError, mediaTypeFor } from "../lib/fileKinds";
+import { getThread } from "../data/threads";
+import { pathIn } from "../lib/checkoutPaths";
+import { mediaTypeFor } from "../lib/fileKinds";
+import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
-import { baseName, isSameOrUnder, rebasePath } from "../lib/rebasePath";
-import { api } from "../lib/tauriApi";
+import {
+  baseName,
+  isSameOrUnder,
+  parentDir,
+  rebasePath,
+} from "../lib/rebasePath";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import { panelTabIdFor, type WorkspaceTab } from "./panelSlice";
@@ -23,25 +37,157 @@ interface OpenFile {
   // Bumped when the file changes on disk, for a viewer that reads the file
   // itself to read it again.
   version: number;
-  // Deleted from disk while it had unsaved edits: the tab stays, marked.
+  // Of a text file, as the host last had it: its path in the checkout, and the
+  // version `content` was read from or saved as (`FileText`).
+  hostPath?: string;
+  hostVersion?: string;
+  // It was written while it was read (`ReadText`): it's read again once anything
+  // happens in the checkout.
+  isStale?: boolean;
+  // The version a save found there instead, so that it wasn't saved: the user
+  // is to say which of the two it is.
+  otherVersion?: string;
+  // Gone from disk while it had unsaved edits: the tab stays, marked.
   deleted?: boolean;
 }
 
 /** Reads a file for a tab: its text, or what kind of non-text file it is.
  * Throws when it can't be read at all (gone, outside the checkout). */
 export async function readOpenFile(
-  threadId: string | null,
+  checkout: CheckoutRef,
   path: string,
   name: string,
 ): Promise<OpenFile> {
   const file = { path, name, content: "", dirty: false, version: 0 };
   if (mediaTypeFor(path)) return { ...file, kind: "media" };
+  const read = await readText(checkout, path);
+  if (read === null) return { ...file, kind: "binary" };
+  return {
+    ...file,
+    kind: "text",
+    content: read.text,
+    hostPath: read.path,
+    hostVersion: read.version,
+    isStale: read.isStale,
+  };
+}
+
+/** The checkout on screen, as `useActiveCheckout` has it. */
+export function shownCheckout({
+  activeThreadId,
+  draft,
+}: Pick<AppStore, "activeThreadId" | "draft">): ShownCheckout | null {
+  const thread = activeThreadId ? getThread(activeThreadId) : undefined;
+  if (thread) return checkoutOfThread(thread);
+  return draft && checkoutOfDraft(draft);
+}
+
+type Store = Pick<StoreApi<AppStore>, "getState" | "setState">;
+
+function changeFile(
+  { setState }: Store,
+  path: string,
+  change: (file: OpenFile) => OpenFile,
+): void {
+  setState((s) => ({
+    openFiles: s.openFiles.map((f) => (f.path === path ? change(f) : f)),
+  }));
+}
+
+// The saves that go on, by path. One waits for the one before it, whose version
+// of the file it goes on from.
+const saving = new Map<string, Promise<void>>();
+
+async function save(
+  store: Store,
+  path: string,
+  isOverwriting: boolean,
+): Promise<void> {
+  const file = store.getState().openFiles.find((f) => f.path === path);
+  const checkout = shownCheckout(store.getState());
+  if (!file || !checkout) return;
+  const { content, hostVersion, otherVersion, deleted } = file;
+  const version = isOverwriting ? otherVersion : hostVersion;
+  const saved = await host.request("files.write", {
+    checkout: checkout.ref,
+    path,
+    text: content,
+    version: deleted ? undefined : version,
+  });
+  if (saved.type === "written") {
+    changeFile(store, path, (f) => ({
+      ...f,
+      // What was typed meanwhile isn't saved.
+      dirty: f.content !== content,
+      hostVersion: saved.version,
+      isStale: undefined,
+      otherVersion: undefined,
+      deleted: false,
+    }));
+  } else if (saved.type === "changed") {
+    changeFile(store, path, (f) => ({
+      ...f,
+      otherVersion: saved.version,
+      deleted: saved.version === undefined,
+    }));
+  }
+}
+
+async function readAgain(
+  store: Store,
+  checkoutPath: string,
+  path: string,
+): Promise<void> {
+  const { openFiles, activeThreadId } = store.getState();
+  const checkout = shownCheckout(store.getState());
+  const file = openFiles.find((f) => f.path === path);
+  if (checkout?.path !== checkoutPath || !file || file.dirty) return;
+  let fresh: OpenFile;
   try {
-    const content = await api.readFileText(threadId, path);
-    return { ...file, kind: "text", content };
-  } catch (e) {
-    if (isBinaryFileError(e)) return { ...file, kind: "binary" };
-    throw e;
+    fresh = await readOpenFile(checkout.ref, path, file.name);
+  } catch {
+    // Deleted or unreadable: keep what's open.
+    return;
+  }
+  // Still the same thread.
+  if (store.getState().activeThreadId !== activeThreadId) return;
+  changeFile(store, path, (f) => {
+    // Typed into or saved meanwhile.
+    if (f.dirty || f.hostVersion !== file.hostVersion) return f;
+    // A viewer re-reads the file itself; there's no telling from here whether
+    // its bytes changed.
+    const isSame =
+      fresh.kind !== "media" &&
+      f.kind === fresh.kind &&
+      f.content === fresh.content;
+    return { ...fresh, version: isSame ? f.version : f.version + 1 };
+  });
+}
+
+// The files that are read again, by path, and whether that's to be done once
+// more: something happened to it while it was read.
+const reloading = new Map<string, { isDue: boolean }>();
+
+// One read at a time, however often it's written.
+async function reload(
+  store: Store,
+  checkoutPath: string,
+  path: string,
+): Promise<void> {
+  const running = reloading.get(path);
+  if (running) {
+    running.isDue = true;
+    return;
+  }
+  const run = { isDue: false };
+  reloading.set(path, run);
+  try {
+    do {
+      run.isDue = false;
+      await readAgain(store, checkoutPath, path);
+    } while (run.isDue);
+  } finally {
+    reloading.delete(path);
   }
 }
 
@@ -93,12 +239,20 @@ export interface ProjectSlice {
   handleDeletedPath: (path: string) => void;
   setActive: (path: string) => void;
   updateContent: (path: string, content: string) => void;
-  saveFile: (path: string) => Promise<void>;
-  // Re-reads every open file with no unsaved edits that sits in one of
-  // `changedDirs` (an `fs://changed` payload — see `useFsChangeInvalidator`),
-  // so an agent's edit shows up in its open tab and the review comments on
-  // it re-anchor. A file with unsaved edits keeps them.
-  reloadChangedFiles: (changedDirs: string[]) => Promise<void>;
+  // Rejects if it can't be saved. One that's another on disk by now isn't
+  // (`OpenFile.otherVersion`), unless `isOverwriting`: the user agreed to write
+  // over that one.
+  saveFile: (path: string, isOverwriting?: boolean) => Promise<void>;
+  // Has what's on disk instead of the unsaved edits.
+  discardEdits: (path: string) => Promise<void>;
+  // Re-reads every open file with no unsaved edits that is stale or sits in one
+  // of `folders` (by their path from the checkout on; undefined for any), so an
+  // agent's edit shows up in its open tab and the review comments on it
+  // re-anchor. A file with unsaved edits keeps them.
+  reloadChangedFiles: (
+    checkoutPath: string,
+    folders: string[] | undefined,
+  ) => Promise<void>;
 }
 
 export type FileViewMode = "preview" | "source";
@@ -106,6 +260,7 @@ export type FileViewMode = "preview" | "source";
 export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   set,
   get,
+  store,
 ) => ({
   projectRoot: null,
   projectId: null,
@@ -135,12 +290,10 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   },
 
   openFile: async (path, name, lines) => {
-    // A new thread has no id yet — Rust then reads from the checkout it's
-    // showing (`window.show_checkout`).
-    const { activeThreadId: threadId, draft } = get();
-    if (!threadId && !draft) return;
+    const checkout = shownCheckout(get());
+    if (!checkout) return;
     if (!get().openFiles.some((f) => f.path === path)) {
-      const file = await readOpenFile(threadId, path, name);
+      const file = await readOpenFile(checkout.ref, path, name);
       set((s) => ({
         openFiles: s.openFiles.some((f) => f.path === path)
           ? s.openFiles
@@ -181,7 +334,8 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
           ]?.id ?? s.activeThreadTabId,
         openFiles: s.openFiles.map((f) => {
           const path = move(f.path);
-          return path ? { ...f, path, name: baseName(path) } : f;
+          if (!path) return f;
+          return { ...f, path, name: baseName(path), hostPath: undefined };
         }),
         activePath: s.activePath ? (move(s.activePath) ?? s.activePath) : null,
         fileViewModes: Object.fromEntries(
@@ -215,59 +369,33 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
       ),
     })),
 
-  saveFile: async (path) => {
-    const { openFiles, activeThreadId, draft } = get();
-    const file = openFiles.find((f) => f.path === path);
-    if (!file || (!activeThreadId && !draft)) return;
-    await api.writeFileText(activeThreadId, file.path, file.content);
-    set((s) => ({
-      openFiles: s.openFiles.map((f) =>
-        f.path === file.path ? { ...f, dirty: false, deleted: false } : f,
-      ),
-    }));
+  saveFile: async (path, isOverwriting = false) => {
+    const before = saving.get(path)?.catch(() => {});
+    const saved = Promise.resolve(before).then(() =>
+      save(store, path, isOverwriting),
+    );
+    saving.set(path, saved);
+    try {
+      await saved;
+    } finally {
+      if (saving.get(path) === saved) saving.delete(path);
+    }
   },
 
-  reloadChangedFiles: async (changedDirs) => {
-    const { openFiles, activeThreadId, draft } = get();
-    if (!activeThreadId && !draft) return;
-    const changed = new Set(changedDirs);
-    const stale = openFiles.filter(
-      (f) =>
-        !f.dirty &&
-        changed.has(
-          f.path.slice(
-            0,
-            Math.max(f.path.lastIndexOf("/"), f.path.lastIndexOf("\\")),
-          ),
-        ),
+  discardEdits: async (path) => {
+    const checkout = shownCheckout(get());
+    const file = get().openFiles.find((f) => f.path === path);
+    if (!checkout || !file) return;
+    const fresh = await readOpenFile(checkout.ref, path, file.name);
+    changeFile(store, path, (f) => ({ ...fresh, version: f.version + 1 }));
+  },
+
+  reloadChangedFiles: async (checkoutPath, folders) => {
+    const hasChanged = (path: string) =>
+      !folders || folders.includes(pathIn(checkoutPath, parentDir(path)));
+    const stale = get().openFiles.filter(
+      (f) => !f.dirty && (f.isStale || hasChanged(f.path)),
     );
-    await Promise.all(
-      stale.map(async (file) => {
-        let fresh: OpenFile;
-        try {
-          fresh = await readOpenFile(activeThreadId, file.path, file.name);
-        } catch {
-          // Deleted or unreadable: keep what's open.
-          return;
-        }
-        // Still the same thread, and not typed into meanwhile.
-        if (get().activeThreadId !== activeThreadId) return;
-        set((s) => ({
-          openFiles: s.openFiles.map((f) => {
-            if (f.path !== file.path || f.dirty) return f;
-            // A viewer re-reads the file itself; there's no telling from
-            // here whether its bytes changed.
-            if (fresh.kind === "media") return { ...f, version: f.version + 1 };
-            if (f.kind === fresh.kind && f.content === fresh.content) return f;
-            return {
-              ...f,
-              kind: fresh.kind,
-              content: fresh.content,
-              version: f.version + 1,
-            };
-          }),
-        }));
-      }),
-    );
+    await Promise.all(stale.map((f) => reload(store, checkoutPath, f.path)));
   },
 });

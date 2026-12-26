@@ -2,13 +2,13 @@ import { OpenInEditorButton } from "@ai-leash/ui/panels";
 import { useState } from "react";
 import { usePreference } from "@/data/preferences";
 import { api } from "../lib/tauriApi";
-import { useActiveCheckoutPath } from "../lib/useActiveCheckoutPath";
+import { useActiveCheckout } from "../lib/useActiveCheckout";
 
 // Top-bar shortcut that opens the active thread's checkout (primary
 // root or worktree) in the external editor configured under Settings >
 // External editor.
 export default function OpenInIdeButton() {
-  const checkoutPath = useActiveCheckoutPath();
+  const checkoutPath = useActiveCheckout()?.path ?? null;
   const ideCommand = usePreference("ideCommand");
   const [error, setError] = useState<string | null>(null);
 

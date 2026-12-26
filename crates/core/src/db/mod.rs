@@ -23,6 +23,7 @@ mod projects;
 mod queued_messages;
 mod quota;
 mod rate_limit;
+mod review_comments;
 mod side_threads;
 mod sub_agents;
 mod tasks;
@@ -52,7 +53,7 @@ pub use paired_phones::{
     delete_phone, list_phones, renew_phone, save_phone, saw_phone, touch_phone,
 };
 pub use projects::{
-    add_projects, ensure_project, get_project, last_opened_project, list_projects,
+    add_projects, ensure_project, get_project, last_opened_project, list_projects, project_at,
     project_icon_checked, project_icons, project_root_for_id, project_thread_ids, rename_project,
     reorder_projects, set_project_icon, touch_project, unlist_project, ProjectSummary,
 };
@@ -66,6 +67,10 @@ pub use rate_limit::{
     armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit, limited_threads,
     reset_rate_limit_early, set_pending_rate_limit, set_rate_limit_choice,
     waiting_rate_limit_threads,
+};
+pub use review_comments::{
+    add_review_comment, delete_review_comments, edit_review_comment, list_review_comments,
+    SavedComment,
 };
 pub use side_threads::{ensure_side_thread, side_thread_main, side_threads_of};
 pub use sub_agents::{
@@ -90,11 +95,12 @@ pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{
     attach_thread_to_project, clear_thread, count_done_threads, create_handoff_thread,
     create_thread, delete_thread, ensure_project_thread, finish_handoff_thread, get_listed_thread,
-    get_thread, is_deleted, last_picked_thread, list_active_threads, list_all_threads,
-    list_done_threads, list_mention_threads, list_project_threads, list_sub_agent_threads,
-    mark_deleted, note_turn_backend, pick_for_thread, set_thread_backend, set_thread_done,
-    set_thread_mode, set_thread_permission_mode, set_thread_title, set_thread_worktree,
-    thread_role, thread_worktree, threads_by_handle, Narrowed, ThreadSummary,
+    get_thread, has_thread_in, is_deleted, last_picked_thread, list_active_threads,
+    list_all_threads, list_done_threads, list_mention_threads, list_project_threads,
+    list_sub_agent_threads, mark_deleted, note_turn_backend, pick_for_thread, set_thread_backend,
+    set_thread_done, set_thread_mode, set_thread_permission_mode, set_thread_title,
+    set_thread_worktree, thread_role, thread_worktree, thread_worktrees, threads_by_handle,
+    threads_in_worktree, Narrowed, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
@@ -214,6 +220,8 @@ impl Db {
                 .expect("failed to initialize terminals table");
             conn.execute_batch(queued_messages::SCHEMA)
                 .expect("failed to initialize queued_messages table");
+            conn.execute_batch(review_comments::SCHEMA)
+                .expect("failed to initialize review_comments table");
             conn.execute_batch(usage_ledger::SCHEMA)
                 .expect("failed to initialize usage_ledger table");
             conn.execute_batch(quota::SCHEMA)

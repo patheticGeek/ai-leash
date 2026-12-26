@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { qk } from "../../data/keys";
 import { queryClient } from "../../lib/queryClient";
 import { api } from "../../lib/tauriApi";
-import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
+import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore } from "../../store";
 
@@ -21,7 +21,7 @@ import { useAppStore } from "../../store";
 // A thread with no project (`hasProject: false`) has no Actions: its checkout
 // is the home folder, which isn't a project.
 export function useActions() {
-  const activeCheckout = useActiveCheckoutPath();
+  const activeCheckout = useActiveCheckout()?.path ?? null;
   const hasProject = useAppStore((s) => s.projectRoot !== null);
   const checkoutPath = hasProject ? activeCheckout : null;
   const query = useQuery({

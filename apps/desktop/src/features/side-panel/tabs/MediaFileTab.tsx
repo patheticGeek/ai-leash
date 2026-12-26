@@ -6,11 +6,14 @@ import {
 import { useEffect, useState } from "react";
 import { mediaTypeFor } from "../../../lib/fileKinds";
 import { api } from "../../../lib/tauriApi";
+import { useActiveCheckout } from "../../../lib/useActiveCheckout";
 import { useAppStore } from "../../../store";
 
 function useOpenExternally(path: string) {
-  const threadId = useAppStore((s) => s.activeThreadId);
-  return () => void api.openFileExternally(threadId, path).catch(() => {});
+  const checkout = useActiveCheckout();
+  return () => {
+    if (checkout) api.openFileExternally(checkout.ref, path).catch(() => {});
+  };
 }
 
 /** An image or PDF file's tab: reads the file's bytes (confined to the
@@ -18,7 +21,7 @@ function useOpenExternally(path: string) {
  * `MediaFileView`, reading them again when the file changes on disk (the open
  * file's `version`, bumped by `reloadChangedFiles`). */
 export default function MediaFileTab({ path }: { path: string }) {
-  const threadId = useAppStore((s) => s.activeThreadId);
+  const checkout = JSON.stringify(useActiveCheckout()?.ref);
   const openExternally = useOpenExternally(path);
   const name = path.split(/[\\/]/).pop() ?? path;
   const version = useAppStore(
@@ -34,7 +37,8 @@ export default function MediaFileTab({ path }: { path: string }) {
   useEffect(() => {
     let isCurrent = true;
     let url: string | null = null;
-    api.readFileBytes(threadId, path).then(
+    if (!checkout) return;
+    api.readFileBytes(JSON.parse(checkout), path).then(
       (buffer) => {
         if (!isCurrent) return;
         const bytes = new Uint8Array(buffer);
@@ -49,7 +53,7 @@ export default function MediaFileTab({ path }: { path: string }) {
       isCurrent = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [threadId, path, mime, kind, version, attempt]);
+  }, [checkout, path, mime, kind, version, attempt]);
 
   return (
     <MediaFileView

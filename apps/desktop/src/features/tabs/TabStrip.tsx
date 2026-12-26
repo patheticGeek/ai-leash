@@ -19,7 +19,7 @@ import { useBgTerminals } from "@/data/bgTerminals";
 import { useThreadAttention } from "@/data/threadAttention";
 import { useThreadRow } from "@/data/threads";
 import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
-import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
+import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import {
   planRequestFor,
   tabTitle,
@@ -181,7 +181,7 @@ export default function TabStrip({
   // In a project's board view the primary tab is the Board, and the thread
   // that runs is its project thread tab.
   const isBoard = useIsBoardView();
-  const checkoutPath = useActiveCheckoutPath();
+  const checkoutPath = useActiveCheckout()?.path ?? null;
   const { actions } = useActions();
   const bgTerminals = useBgTerminals(activeThreadId);
   const { jobs: subAgentTasks } = useShownSubAgents();

@@ -3,6 +3,20 @@
 // Don't edit: change the Rust and run
 // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
 
+/**
+ * Fine to say again: there's one comment with an id, and none once it was sent
+ * or deleted.
+ */
+export type AddCommentParams = { threadId: string, 
+/**
+ * A new UUID.
+ */
+commentId: string, path: string, 
+/**
+ * As in `ReviewComment`, as are the next four.
+ */
+startLine: number, endLine: number, snippet: string, body: string, isRemoved?: boolean, };
+
 export type AddProjectParams = { 
 /**
  * The whole path of a folder on the host.
@@ -216,6 +230,61 @@ pick?: ThreadPick, };
 
 export type BoardsEvent = { "type": "changed", boards: Array<BoardSummary>, } | { "type": "unknown" };
 
+export type ChangedFile = { path: string, 
+/**
+ * A folder with all that's in it.
+ */
+isDir?: boolean, 
+/**
+ * Left out: nothing, as git ignores it.
+ */
+change?: FileChange, isIgnored?: boolean, 
+/**
+ * Some of the change at least.
+ */
+isStaged?: boolean, 
+/**
+ * Where a renamed one was.
+ */
+origPath?: string, };
+
+/**
+ * A checkout as it is. What's in it is asked for: `files.…`, `review.…`.
+ */
+export type Checkout = { 
+/**
+ * Its folder.
+ */
+path: string, 
+/**
+ * The branch that's checked out. Left out: none is.
+ */
+branch?: string, 
+/**
+ * Then there are no branches, worktrees or changes.
+ */
+isNotARepository?: boolean, };
+
+/**
+ * What was read of the checkout before may not be so any more, here or, for
+ * what git says, after either of the two. Nothing comes of the home folder,
+ * which is too large to watch.
+ */
+export type CheckoutEvent = { "type": "files", 
+/**
+ * The folders they're in, from the checkout on; an empty one is the
+ * checkout itself. Left out: it may be any.
+ */
+folders?: Array<string>, } | { "type": "git", checkout: Checkout, } | { "type": "unknown" };
+
+export type CheckoutPageParams = { checkout: CheckoutRef, 
+/**
+ * The `nextCursor` of the page before this one. Left out: from the start.
+ */
+cursor?: string, };
+
+export type CheckoutParams = { checkout: CheckoutRef, };
+
 /**
  * A thread's checkout, or that of a new thread, which has no id yet: a
  * project's main one or one of its worktrees. Nothing at all is the home
@@ -227,7 +296,8 @@ export type CheckoutRef = {
  */
 threadId?: string, projectId?: string, 
 /**
- * One of the project's worktrees. Left out: its main checkout.
+ * One of the project's worktrees, so not without `projectId`. Left out: its
+ * main checkout.
  */
 worktreePath?: string, };
 
@@ -344,6 +414,16 @@ title: string, description?: string,
  */
 color?: string, };
 
+export type CreateFileParams = { checkout: CheckoutRef, 
+/**
+ * What it goes in. Left out: the checkout itself.
+ */
+folder?: string, 
+/**
+ * One that's taken there is refused.
+ */
+name: string, };
+
 /**
  * It goes to the end of its column.
  */
@@ -361,6 +441,53 @@ status?: TaskStatus,
  */
 priority?: TaskPriority, size?: TaskSize, epicId?: string, pick?: ThreadPick, };
 
+export type CreateWorktreeParams = { 
+/**
+ * Any of the project's.
+ */
+checkout: CheckoutRef, branch: string, 
+/**
+ * As in `SwitchBranchParams`.
+ */
+base?: string, };
+
+export type CreatedFile = { path: string, };
+
+export type CreatedWorktree = { 
+/**
+ * As in `GitWorktree`.
+ */
+path: string, };
+
+export type DeleteBranchParams = { checkout: CheckoutRef, branch: string, 
+/**
+ * With commits that are nowhere else. Without this git refuses when there
+ * are any.
+ */
+isForced?: boolean, };
+
+/**
+ * Those that are gone already are fine.
+ */
+export type DeleteCommentsParams = { threadId: string, commentIds: Array<string>, };
+
+export type DeleteFilesParams = { checkout: CheckoutRef, paths: Array<string>, };
+
+export type DeleteWorktreeParams = { 
+/**
+ * Any of the project's but this one.
+ */
+checkout: CheckoutRef, 
+/**
+ * As in `GitWorktree`.
+ */
+path: string, 
+/**
+ * With the changes in it that aren't committed. Without this git refuses
+ * when there are any.
+ */
+isForced?: boolean, };
+
 export type DiscardUploadParams = { 
 /**
  * An upload's that's called off, or that of an attachment that won't be
@@ -373,6 +500,8 @@ export type DoneCount = { count: number,
  * Those of them that worked on a board task.
  */
 taskCount: number, };
+
+export type EditCommentParams = { threadId: string, commentId: string, body: string, };
 
 export type EditQueuedParams = { threadId: string, messageId: number, text: string, };
 
@@ -405,6 +534,82 @@ export type EpicParams = { epicId: string, };
 export type EpicResult = { epic: BoardEpic, };
 
 export type ErrorCode = "invalid_request" | "invalid_params" | "unknown_method" | "unknown_topic" | "not_allowed" | "not_found" | "failed" | "internal" | "unknown";
+
+export type FileBytes = { 
+/**
+ * In base64. Empty past the file's end.
+ */
+data: string, 
+/**
+ * The whole file's, in bytes.
+ */
+size: number, 
+/**
+ * As in `FileText`.
+ */
+version: string, };
+
+/**
+ * The most that happened to a file: one that was added and then written again
+ * is added.
+ */
+export type FileChange = "modified" | "added" | "untracked" | "deleted" | "renamed" | "conflicted" | "unknown";
+
+/**
+ * What git says of the files.
+ */
+export type FileChanges = { 
+/**
+ * By path. Any other is as it was committed.
+ */
+files: Array<ChangedFile>, 
+/**
+ * Left out: there are no more.
+ */
+nextCursor?: string, 
+/**
+ * Then git says nothing.
+ */
+isNotARepository?: boolean, };
+
+/**
+ * Whether a change is staged. Only of what's uncommitted.
+ */
+export type FileStaging = "staged" | "unstaged" | "partly" | "unknown";
+
+/**
+ * A page of a file's lines. All of them, one after the other, are the file.
+ * The host's own window gets it in one.
+ */
+export type FileText = { path: string, 
+/**
+ * The lines with their ends, as they are in the file.
+ */
+text: string, 
+/**
+ * Which page it is, from 0: the last one, if the file has become shorter.
+ */
+page: number, pageCount: number, 
+/**
+ * The number of the first line here, from 1.
+ */
+firstLine: number, 
+/**
+ * The whole file's.
+ */
+lineCount: number, 
+/**
+ * Another once the file is: then the pages read before are out of date.
+ */
+version: string, 
+/**
+ * A line here was too long for a message, and is cut.
+ */
+isCut?: boolean, 
+/**
+ * Then there are no lines. An image isn't text either.
+ */
+isNotText?: boolean, };
 
 export type FindThreadParams = { 
 /**
@@ -441,6 +646,40 @@ epicId?: string | null,
  */
 confirmedTaskId?: string, };
 
+export type Folder = { 
+/**
+ * Folders first, each by name. Git's own isn't there, nor those that hold
+ * what was installed or built.
+ */
+entries: Array<FolderEntry>, 
+/**
+ * Left out: there are no more.
+ */
+nextCursor?: string, };
+
+export type FolderEntry = { name: string, isDir?: boolean, 
+/**
+ * It's neither text nor an image or a PDF: there's nothing to show of it.
+ */
+cannotOpen?: boolean, };
+
+export type FoundFile = { path: string, 
+/**
+ * As in `FolderEntry`.
+ */
+cannotOpen?: boolean, };
+
+export type FoundFiles = { 
+/**
+ * By path.
+ */
+files: Array<FoundFile>, 
+/**
+ * There are more: only so many are looked for, as a query that finds that
+ * many is too short to be of use.
+ */
+isCut?: boolean, };
+
 /**
  * Neither when there's no such thread, or more than one.
  */
@@ -454,6 +693,60 @@ subAgent?: SubAgent, };
  * The host's message. The types are a topic's own where the host writes one.
  */
 export type FromHost = { "type": "response", id: string, result?: unknown, error?: HostError, } | { "type": "event", id: string, state?: unknown, events?: Array<unknown>, error?: HostError, } | { "type": "unknown" };
+
+export type GitBranch = { name: string, 
+/**
+ * It's checked out in this checkout.
+ */
+isCurrent?: boolean, };
+
+/**
+ * The branches on the computer, not those that are only on a remote.
+ */
+export type GitBranches = { 
+/**
+ * The one that's checked out, then those that were last.
+ */
+branches: Array<GitBranch>, 
+/**
+ * Left out: there are no more.
+ */
+nextCursor?: string, 
+/**
+ * Then there are none.
+ */
+isNotARepository?: boolean, };
+
+export type GitWorktree = { 
+/**
+ * Its folder, as `CheckoutRef.worktreePath` takes it.
+ */
+path: string, 
+/**
+ * Left out: no branch is checked out there.
+ */
+branch?: string, 
+/**
+ * The main checkout, which can't be deleted.
+ */
+isPrimary?: boolean, 
+/**
+ * The checkout that was asked about, which can't be either.
+ */
+isCurrent?: boolean, };
+
+/**
+ * Every checkout of the project's.
+ */
+export type GitWorktrees = { 
+/**
+ * The main checkout first.
+ */
+worktrees: Array<GitWorktree>, 
+/**
+ * Then there are none.
+ */
+isNotARepository?: boolean, };
 
 export type Handoff = "seeded" | "generating" | "handed_off" | "failed" | "unknown";
 
@@ -485,6 +778,16 @@ id: number, outcome: TurnOutcome,
  * In epoch seconds.
  */
 endedAt: number, };
+
+export type ListFolderParams = { checkout: CheckoutRef, 
+/**
+ * Left out: the checkout itself.
+ */
+path?: string, 
+/**
+ * The `nextCursor` of the page before this one. Left out: from the start.
+ */
+cursor?: string, };
 
 export type MentionableFile = { 
 /**
@@ -524,6 +827,22 @@ export type ModelParams = {
  * An agent's id.
  */
 agent: string, model: string, };
+
+export type MoveFileParams = { checkout: CheckoutRef, path: string, 
+/**
+ * Where it goes. Left out: into the checkout itself.
+ */
+folder?: string, 
+/**
+ * As in `RenameFileParams`.
+ */
+confirmedPath?: string, };
+
+export type MoveFileResult = { "type": "moved", 
+/**
+ * Where it is now.
+ */
+path: string, } | { "type": "taken", path: string, } | { "type": "unknown" };
 
 export type MoveQueuedParams = { threadId: string, messageId: number, 
 /**
@@ -617,6 +936,10 @@ rootPath: string, name: string, lastOpenedAt: number,
  */
 iconPath?: string, 
 /**
+ * The branch that's checked out there. Left out: none is.
+ */
+branch?: string, 
+/**
  * All of its threads, those too that are done, and its board's own: what
  * goes with it. Left out when none.
  */
@@ -700,6 +1023,33 @@ resetsAt: number,
  */
 isAutoResuming?: boolean, };
 
+export type ReadBytesParams = { checkout: CheckoutRef, path: string, 
+/**
+ * Where the piece begins. Left out: at the start.
+ */
+offset?: number, };
+
+export type ReadTextParams = { checkout: CheckoutRef, path: string, 
+/**
+ * From 0. Left out: the one with `line` on it, or else the first.
+ */
+page?: number, 
+/**
+ * From 1.
+ */
+line?: number, };
+
+export type RenameFileParams = { checkout: CheckoutRef, path: string, 
+/**
+ * Its new one. It stays in its folder.
+ */
+name: string, 
+/**
+ * The user agreed that this one, as `MoveFileResult::Taken` has it, makes
+ * way for it.
+ */
+confirmedPath?: string, };
+
 export type RenameProjectParams = { projectId: string, 
 /**
  * Not empty.
@@ -718,11 +1068,167 @@ export type ReorderProjectsParams = {
  */
 projectIds: Array<string>, };
 
+/**
+ * Where a comment's lines are in the file as it's saved now.
+ */
+export type ReviewAnchor = { startLine: number, endLine: number, 
+/**
+ * They're nowhere in it any more.
+ */
+isOutdated?: boolean, };
+
+export type ReviewComment = { 
+/**
+ * The client's that left it: a UUID.
+ */
+id: string, 
+/**
+ * A whole one if the file isn't in the checkout.
+ */
+path: string, 
+/**
+ * Where its lines were when it was left, from 1, the last one included.
+ */
+startLine: number, endLine: number, 
+/**
+ * Those lines then. Empty for a phone that may not see what's in the file.
+ */
+snippet: string, body: string, 
+/**
+ * It's on lines the change removed: the numbers are the old file's.
+ */
+isRemoved?: boolean, 
+/**
+ * `body` is only its beginning, as the rest is too long for this client:
+ * it can't be edited from this. All of it is sent to the agent.
+ */
+isCut?: boolean, 
+/**
+ * So is `snippet`, which goes first.
+ */
+isSnippetCut?: boolean, createdAtMs: number, anchor: ReviewAnchor, };
+
+/**
+ * The comments that wait to be sent to a thread's agent, on whatever is in the
+ * thread's checkout.
+ */
+export type ReviewComments = { 
+/**
+ * In the order they were left.
+ */
+comments: Array<ReviewComment>, };
+
+/**
+ * What happens to a thread's comments, or to the files they're on.
+ */
+export type ReviewCommentsEvent = { "type": "changed", comments: Array<ReviewComment>, } | { "type": "unknown" };
+
+/**
+ * A file that changed, without its lines: `review.file` has those.
+ */
+export type ReviewFile = { path: string, 
+/**
+ * Where a renamed one was.
+ */
+origPath?: string, change: FileChange, additions: number, deletions: number, 
+/**
+ * What git calls binary: it has no lines.
+ */
+isBinary?: boolean, 
+/**
+ * It has too many.
+ */
+isTooLarge?: boolean, staging?: FileStaging, 
+/**
+ * Another once what changed in it is.
+ */
+version: string, };
+
+export type ReviewFileParams = { checkout: CheckoutRef, source: ReviewSource, path: string, 
+/**
+ * `ReviewFile.origPath`, if it has one.
+ */
+origPath?: string, 
+/**
+ * `ReviewFile.version`. The host may still have the lines of that one,
+ * which saves it asking git.
+ */
+version?: string, 
+/**
+ * The `nextCursor` of the page before this one. Left out: from the first
+ * line.
+ */
+cursor?: string, };
+
+export type ReviewFiles = { 
+/**
+ * By path.
+ */
+files: Array<ReviewFile>, 
+/**
+ * Left out: there are no more.
+ */
+nextCursor?: string, 
+/**
+ * Of `ReviewSource::Branch`: what it's compared with, as `origin/main`.
+ */
+base?: string, 
+/**
+ * Then there's nothing to compare.
+ */
+isNotARepository?: boolean, };
+
+export type ReviewFilesParams = { checkout: CheckoutRef, source: ReviewSource, 
+/**
+ * The `nextCursor` of the page before this one. Left out: from the start.
+ */
+cursor?: string, };
+
+export type ReviewHunk = { 
+/**
+ * `@@ -a,b +c,d @@`, and what comes after it.
+ */
+header: string, 
+/**
+ * Its lines, each after a ` `, `+` or `-`.
+ */
+text: string, 
+/**
+ * The page before this one ended in the middle of it: these lines go on
+ * from there.
+ */
+isContinued?: boolean, };
+
+/**
+ * What changed in one file.
+ */
+export type ReviewLines = { 
+/**
+ * The file the lines are of. With another `version` than the page before
+ * this one, that one is out of date.
+ */
+file: ReviewFile, hunks: Array<ReviewHunk>, 
+/**
+ * Left out: that was all.
+ */
+nextCursor?: string, };
+
+/**
+ * What the checkout is compared with.
+ */
+export type ReviewSource = "uncommitted" | "branch" | "unknown";
+
 export type RunCommandParams = { threadId: string, 
 /**
  * A shell's. That the user wrote it is all the approval it needs.
  */
 command: string, };
+
+export type SearchFilesParams = { checkout: CheckoutRef, 
+/**
+ * Words, which all have to be in the path.
+ */
+query: string, };
 
 export type SeesImages = { 
 /**
@@ -736,13 +1242,21 @@ export type SendParams = { threadId: string,
  */
 clientId: string, 
 /**
- * `@path` and `@thread:<start of an id>` in it are mentions.
+ * `@path` and `@thread:<start of an id>` in it are mentions. With
+ * `commentIds` it's what is said besides, if anything.
  */
 text: string, 
 /**
  * The ids of files that were uploaded, or attached on the computer.
  */
-attachments?: Array<string>, };
+attachments?: Array<string>, 
+/**
+ * The review comments that go along: the host writes them into the
+ * message, before `text`. They're gone once it's sent or queued.
+ * `not_found`, and nothing is sent, when one is gone already: somebody else
+ * sent it.
+ */
+commentIds?: Array<string>, };
 
 export type SessionLost = { 
 /**
@@ -862,6 +1376,12 @@ subAgents: Array<SubAgent>, };
 
 export type SubAgentStatus = "running" | "finished" | "failed" | "unknown";
 
+export type SwitchBranchParams = { checkout: CheckoutRef, branch: string, 
+/**
+ * The branch is new, and made off this one. Left out: it's there already.
+ */
+base?: string, };
+
 export type TaskNotice = "started" | "taken_over" | "handed_back" | "unknown";
 
 /**
@@ -902,10 +1422,15 @@ isBoard?: boolean,
  */
 mainThreadId?: string, isDone?: boolean, 
 /**
- * The worktree it runs in. Left out: its project's main checkout. Never a
- * branch, as what's checked out there can change from outside the app.
+ * The worktree it runs in. Left out: its project's main checkout, as when
+ * the worktree is gone.
  */
 worktreePath?: string, 
+/**
+ * The branch that's checked out in its worktree. Left out: none is, or it
+ * runs in the main checkout, whose branch is `Project.branch`.
+ */
+branch?: string, 
 /**
  * The board task it works on.
  */
@@ -1304,6 +1829,27 @@ export type UploadedFile = { attachment: Attachment, };
  */
 export type WaitingFor = "permission" | "question" | "unknown";
 
+export type WriteFileParams = { checkout: CheckoutRef, path: string, 
+/**
+ * All that's in it from then on.
+ */
+text: string, 
+/**
+ * The one `text` was made from: `FileText.version`, or what the last save
+ * answered. Left out: whatever is there is written over.
+ */
+version?: string, };
+
+export type WriteFileResult = { "type": "written", 
+/**
+ * The file's from now on.
+ */
+version: string, } | { "type": "changed", 
+/**
+ * Left out: it's gone. Then ask again without.
+ */
+version?: string, } | { "type": "unknown" };
+
 export type HostMethods = {
   /**
    * The projects, in the user's order. The topic `projects` has the same,
@@ -1544,6 +2090,98 @@ export type HostMethods = {
    * asked for first.
    */
   "board.open_thread": { params: ProjectParams; result: ThreadResult };
+  /**
+   * What's in a folder.
+   */
+  "files.list": { params: ListFolderParams; result: Folder };
+  /**
+   * Files by their path. Those git ignores aren't looked at.
+   */
+  "files.search": { params: SearchFilesParams; result: FoundFiles };
+  /**
+   * What git says of the files: those that changed, and those it ignores.
+   */
+  "files.changes": { params: CheckoutPageParams; result: FileChanges };
+  /**
+   * A file's lines, a page of them at a time.
+   */
+  "files.text": { params: ReadTextParams; result: FileText };
+  /**
+   * A piece of a file as it is, for images and PDFs.
+   */
+  "files.bytes": { params: ReadBytesParams; result: FileBytes };
+  /**
+   * Saves a file, there or not, unless it's another by now than the one that
+   * was read.
+   */
+  "files.write": { params: WriteFileParams; result: WriteFileResult };
+  /**
+   * Makes an empty file.
+   */
+  "files.create": { params: CreateFileParams; result: CreatedFile };
+  /**
+   * Makes a folder.
+   */
+  "files.create_folder": { params: CreateFileParams; result: CreatedFile };
+  /**
+   * Names a file or folder.
+   */
+  "files.rename": { params: RenameFileParams; result: MoveFileResult };
+  /**
+   * Moves a file or folder into another folder.
+   */
+  "files.move": { params: MoveFileParams; result: MoveFileResult };
+  /**
+   * Moves files and folders to the trash of the computer.
+   */
+  "files.delete": { params: DeleteFilesParams; result: Empty };
+  /**
+   * The files that changed, without their lines.
+   */
+  "review.files": { params: ReviewFilesParams; result: ReviewFiles };
+  /**
+   * What changed in one of them. `not_found` once nothing has.
+   */
+  "review.file": { params: ReviewFileParams; result: ReviewLines };
+  /**
+   * Leaves a comment on lines of a file. It waits with the thread's others
+   * until a message takes it along (`SendParams.commentIds`).
+   */
+  "review.add_comment": { params: AddCommentParams; result: Empty };
+  /**
+   * Changes what one says. `not_found` once it was sent or deleted, and
+   * `invalid_params` from a client that only got its beginning (`isCut`).
+   */
+  "review.edit_comment": { params: EditCommentParams; result: Empty };
+  /**
+   * Deletes comments. Nobody is sent them.
+   */
+  "review.delete_comments": { params: DeleteCommentsParams; result: Empty };
+  /**
+   * The branches there are.
+   */
+  "git.branches": { params: CheckoutPageParams; result: GitBranches };
+  /**
+   * The project's checkouts.
+   */
+  "git.worktrees": { params: CheckoutParams; result: GitWorktrees };
+  /**
+   * Checks a branch out in the checkout, for every thread there.
+   */
+  "git.switch": { params: SwitchBranchParams; result: Empty };
+  /**
+   * Makes a worktree of the project's, on a branch.
+   */
+  "git.create_worktree": { params: CreateWorktreeParams; result: CreatedWorktree };
+  /**
+   * Deletes a worktree, not its branch. Its threads go on in the main
+   * checkout.
+   */
+  "git.delete_worktree": { params: DeleteWorktreeParams; result: Empty };
+  /**
+   * Deletes a branch that's checked out nowhere.
+   */
+  "git.delete_branch": { params: DeleteBranchParams; result: Empty };
 };
 
 export type HostTopics = {
@@ -1581,6 +2219,15 @@ export type HostTopics = {
    * How many tasks each project has, by column.
    */
   "boards": { params: Empty; state: BoardSummaries; event: BoardsEvent };
+  /**
+   * A checkout, and that something in it changed. It's watched for as long
+   * as somebody follows this.
+   */
+  "checkout": { params: CheckoutRef; state: Checkout; event: CheckoutEvent };
+  /**
+   * The comments that wait to be sent to a thread's agent.
+   */
+  "review_comments": { params: ThreadParams; state: ReviewComments; event: ReviewCommentsEvent };
 };
 
 /** What a caller has to be allowed for each method. */
@@ -1638,4 +2285,26 @@ export const METHOD_ACCESS = {
   "board.delete_epic": "read_write",
   "board.update": "read_write",
   "board.open_thread": "read_write",
+  "files.list": "read",
+  "files.search": "read",
+  "files.changes": "read",
+  "files.text": "read",
+  "files.bytes": "read",
+  "files.write": "read_write",
+  "files.create": "read_write",
+  "files.create_folder": "read_write",
+  "files.rename": "read_write",
+  "files.move": "read_write",
+  "files.delete": "read_write",
+  "review.files": "read",
+  "review.file": "read",
+  "review.add_comment": "read_write",
+  "review.edit_comment": "read_write",
+  "review.delete_comments": "read_write",
+  "git.branches": "read",
+  "git.worktrees": "read",
+  "git.switch": "read_write",
+  "git.create_worktree": "read_write",
+  "git.delete_worktree": "read_write",
+  "git.delete_branch": "read_write",
 } as const;

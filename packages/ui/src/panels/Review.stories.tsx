@@ -1,4 +1,4 @@
-import type { ReviewComment } from "@ai-leash/core/workspace";
+import type { ReviewComment } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -13,23 +13,30 @@ const styles = stylex.create({ panel: { width: "26rem" } });
 const COMMENTS: ReviewComment[] = [
   {
     id: "c1",
-    path: "/r/src/login.ts",
+    path: "src/login.ts",
     startLine: 12,
     endLine: 18,
     snippet: "",
     body: "Handle the expired token here.",
-    createdAt: 0,
+    createdAtMs: 0,
+    anchor: { startLine: 12, endLine: 18 },
   },
 ];
 
-function Demo({ view }: { view: "thread" | "new" | "drawer" }) {
+function Demo({
+  view,
+  failure,
+}: {
+  view: "thread" | "new" | "drawer";
+  // Why saving fails.
+  failure?: string;
+}) {
   const [last, setLast] = useState("none");
   return (
     <VStack gap={2} xstyle={styles.panel}>
       {view === "drawer" ? (
         <ReviewDrawer
           comments={COMMENTS}
-          checkoutPath="/r"
           onOpen={(c) => setLast(`open ${c.id}`)}
           onDelete={(c) => setLast(`delete ${c.id}`)}
         />
@@ -39,7 +46,10 @@ function Demo({ view }: { view: "thread" | "new" | "drawer" }) {
           startLine={12}
           endLine={18}
           body={view === "new" ? undefined : "Handle the expired token here."}
-          onSave={(body) => setLast(`save ${body}`)}
+          onSave={async (body) => {
+            if (failure) throw failure;
+            setLast(`save ${body}`);
+          }}
           onCancel={() => setLast("cancel")}
           onDelete={() => setLast("delete")}
         />
@@ -81,6 +91,19 @@ export const NewComment: Story = {
     await waitFor(() => expect(box).toHaveFocus());
     await userEvent.keyboard("Why?{Control>}{Enter}{/Control}");
     await expect(canvas.getByText("Last: save Why?")).toBeInTheDocument();
+  },
+};
+
+// What was written isn't lost.
+export const NotSaved: Story = {
+  args: { view: "new", failure: "The disk is full." },
+  play: async ({ canvas, userEvent }) => {
+    const box = await canvas.findByRole("textbox");
+    await userEvent.type(box, "Why?{Control>}{Enter}{/Control}");
+    await expect(
+      await canvas.findByText("The disk is full."),
+    ).toBeInTheDocument();
+    await expect(box).toHaveValue("Why?");
   },
 };
 

@@ -205,7 +205,7 @@ What turned out differently once in the code:
 - **Nothing tells the host of a reload but the next page's first call.** Until that, the host sends to nobody twice at most, as nobody acks it.
 - **The rule is checked against the generated TypeScript**, in Rust: the examples in `crates/protocol/fixtures/host-api/` are compared with the types ts-rs wrote, and read again without each optional key. There are no TypeScript readers to test: the client passes on what it gets, and `tsc` makes the views handle a missing field.
 - **Moved commands can't come back.** A test lists every command there still is, by the phase that moves it (`apps/desktop/src-tauri/src/command_list.rs`), and Biome lets only `tauriApi.ts` and `hostTransport.ts` call `invoke`. Each phase takes its commands off the list. CI now also runs the tests of `packages/core` and the desktop, which it didn't.
-- **`projects.icon` is its own method for now.** It folds into reading a file's bytes in `host-3`.
+- **`projects.icon` is its own method for now.** It was to fold into reading a file's bytes in `host-3`, and stayed (see there).
 
 Not before the merge: `cancel`, and a check that compares against the released schema.
 
@@ -235,7 +235,7 @@ Not before the merge: `cancel`, and a check that compares against the released s
 - **`Thread` and `ThreadStatus` are new types** beside protocol 1's `RemoteThread`, which stays as it was released, as with `Project`. What the phone has as `null` is absent.
 - **`mainThreadId`, not `isSide`:** it says whose side thread it is too, which is what opens one in its place. `SideThread` is a `Thread` with it.
 - **`ThreadPick`, not `Pick`,** which in TypeScript is a type of its own.
-- **Not on the row yet:** `branch` (`host-3`, with git). `waitingFor` came with `host-2`. No `projectName` at all: the client has the projects.
+- **Not on the row yet:** `branch`, which came with `host-3`, and `waitingFor`, which came with `host-2`. No `projectName` at all: the client has the projects.
 - **`threads.list` pages through the done threads, latest first, then by id.** The topic's state is the same shape: all that aren't done, and the first page. A page is 100, as a thread's page is. The phone's `limit`, `query` and `withoutTasks` can be added when it moves. The count of done threads comes apart from the pages (`DoneCount`), with how many are tasks', for a list that hides those.
 - **`threads.list` takes a `filter`** (`ThreadFilter`: `status`, `isDone`, `projectId`), each key narrowing it further. It's part of the query, so pages stay full and cursors stay right. A thread's state isn't saved, so the query is given the ids that are in one. The topic and the done count aren't filtered.
 - **An answer with threads can be older than the events before it,** as a page of a thread's items can. What the host told of a thread since a client asked wins, also that it's gone (`withAnswer` in `threadList.ts`). If the list was told in full in the meantime, the client asks again.
@@ -250,7 +250,7 @@ Not before the merge: `cancel`, and a check that compares against the released s
 - **Phones hear a title an agent picked at once.** Before, that waited for the next change. Their messages are the same.
 - **Dropped:** upgrading titles from before 0.2 that held the whole first message.
 
-**`state.project_root` is gone.** What's left of the single-client globals is `view_root` and its one file watcher: what the window shows, for files and terminals without a thread. `window.show_checkout` sets it. It goes in `host-3`, once files and terminals take a `CheckoutRef`, with a watcher per checkout that someone follows.
+**`state.project_root` is gone.** What's left of the single-client globals is `view_root` and its one file watcher: what the window shows, for files and terminals without a thread. `window.show_checkout` sets it. It went in `host-3`, where files and terminals take a `CheckoutRef`, with a watcher per checkout that someone follows.
 
 **Conventions (Task 210)** are applied to all of these groups in the two tasks above, not in a commit of their own: times in seconds, one `cursor` and `nextCursor`, one `Empty`, absent instead of `null`, `confirmedTaskId`, and `projectId` that's always an id.
 
@@ -316,3 +316,31 @@ Left for the next phases:
 - **`set_parallel_main_checkout_tasks` became `board.update`,** for the settings a board may get later. A colour that isn't `#rrggbb` is refused for everyone, not only for agents.
 - **Deleting a task tells of its thread,** which kept the number of a task that was gone until the next change.
 - **Starting a task still works out its agent by itself** (`board/lifecycle.rs`: the start's pick, the task's, then Settings), as a task's size sets the effort there. A phone can offer the same choices from `agents`; its own `board.options` isn't needed.
+
+**Review, files and git (Task 217).** The topics `checkout` and `review_comments`; the methods `files.list`, `search`, `changes`, `text`, `bytes`, `write`, `create`, `create_folder`, `rename`, `move` and `delete`, `review.files`, `file`, `add_comment`, `edit_comment`, `delete_comments` and `import_comments` (`Local`), `git.branches`, `worktrees`, `switch`, `create_worktree`, `delete_worktree` and `delete_branch`. All `host-3` commands and the events `fs://changed`, `git://status_changed` and `git://branch_changed` are gone, and so is `window.show_checkout`.
+
+- **`view_root` is gone, and with it the last single-client global.** Whoever shows a checkout follows its `checkout` topic, and its files are watched for as long as somebody does: one watcher per folder, however many follow (`watch.rs`). So two clients can show different checkouts. The home folder isn't watched, as before.
+- **A `worktreePath` has to be one git lists for that project, or one that a thread of the project runs in** (git forgets a pruned one). Anything else is refused, so a client can't name just any folder, and one without `projectId` is `invalid_params`. `CheckoutRef` with nothing in it is the home folder, where a thread without a project runs. Phones get nothing of that one (`not_allowed`), nor the comments of a thread there.
+- **Reading needs Read, whatever changes something Read & write.** With Read only, a phone sees the names of files that git ignores, but not what's in them: `not_allowed`, also through `review.file`, and a comment on one comes without its lines. Outside a repository nothing is ignored, so there it reads every file.
+- **Only a phone's answers have a size limit** (`host/paging.rs`: half a message). The window gets everything in one page, so it reads as fast as before.
+- **`files.text` goes by `page` or `line`, not by a cursor,** as a viewer opens a file at a line. Its pages are the exact text, line ends included, so an editor can put them together and save them. `version` says when a page read before is out of date. The host keeps where a followed checkout's pages begin, so a later page doesn't take reading the whole file.
+- **`files.write` can take the `version` the text was made from,** and answers `written` with the new one, or `changed` with the one that's there instead (without one: the file is gone), having written nothing. Without `version` it writes over whatever is there.
+- **`files.search` says when there are more** (`isCut`): it stops at 200, and at a message for a phone.
+- **`isBinary` became three names:** `cannotOpen` in lists (neither text, an image nor a PDF), `isNotText` in `files.text`, and `isBinary` for what git calls that in a diff.
+- **A name that's taken is an answer, not an error** (`taken`, with the path of what's there). `confirmedPath` then says what the user agreed to replace. It was a `replace` flag.
+- **`review.files` has no lines; `review.file` has one file's.** The window reads them when a file is opened in the Diff tab. The host keeps the last whole diff of a checkout that's followed, so asking with the `version` from the list doesn't run git again.
+- **A worktree that's removed ends its followers' `checkout`** (`not_found`), by whatever path they named it, and a thread's goes on in the main checkout. One that's made there again is another.
+- **The host keeps the review comments** (migration v29), and every client sees them. The topic has them all each time, with an `anchor`: where their lines are in the saved file now. The window kept them in `localStorage`; `review.import_comments` takes those over once.
+- **A long comment is cut for a phone,** the lines it's on first (`isSnippetCut`), then what it says (`isCut`). A phone that got it cut can't edit it (`invalid_params`), as that would lose the rest.
+- **There's no `review.send`.** `threads.send` takes `commentIds`, with what's said besides as its `text` (it may be empty), and the host writes the message from the whole comments it has. They're taken all together or not at all in the transaction that queues the message, so a review sent from two clients goes out once. A comment's id is kept after that, so `add_comment` asked again doesn't bring it back. There's no `review.comments` method either, as the topic has them.
+- **`Thread.branch` is only its worktree's.** A thread in the main checkout has the project's (`Project.branch`), so switching there tells of one row and not of every thread. This took the place of `get_current_git_branch` and `watch_git_branch`. One watcher follows all the `HEAD`s, which are read from git's own files, without running git (`git_heads.rs`).
+- **`Thread.worktreePath` is left out once the folder is gone,** so no client has to check. Its threads go on in the main checkout.
+- **There's one `GitWorktree`,** and `git.create_worktree` always puts it beside the project's folder. A client doesn't choose a path.
+- **`projects.icon` stays a method of its own.** The host decides which file is the icon, so there's no path for a client to ask `files.bytes` for.
+- **Raw bytes for the window's image and PDF viewers stay a Tauri command** (`read_file_bytes`), as with uploads. It takes a `CheckoutRef` too, as do `terminal_spawn` and opening a file in another app.
+- **The window names a checkout by project and worktree, not by thread,** as the host may still be starting the thread it's shown for.
+
+Left for the next phases:
+
+- **`host-4`:** terminals as a topic, and preferences, which have the watcher's exclude patterns.
+- **`phase-*`:** the phone's own files, review, git and board messages give way to these.

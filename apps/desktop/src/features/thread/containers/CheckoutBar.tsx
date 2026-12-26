@@ -1,16 +1,17 @@
-import type { GitWorktree } from "@ai-leash/core/types";
+import type { CheckoutRef, GitWorktree } from "@ai-leash/core/types";
 import { CheckoutBar as CheckoutBarView } from "@ai-leash/ui/composer";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/tauriApi";
-import { useCurrentGitBranch } from "@/lib/useCurrentGitBranch";
+import { useCheckout } from "@/data/checkouts";
+import { listBranches, listWorktrees } from "@/data/git";
+import { useProject } from "@/data/projects";
+import { host } from "@/lib/host";
 import { useGitBranches } from "../hooks/useGitBranches";
 import { randomBranchName } from "../randomBranchName";
 
 export interface CheckoutBarProps {
   projectRoot: string;
-  // The thread's currently-active checkout — the primary root, or a
-  // worktree path.
-  cwd: string;
+  // The thread's worktree; null: it's in the primary checkout.
+  worktreePath: string | null;
   // Only a thread that hasn't sent its first message yet can change
   // its worktree — once a real ACP/tool session is running against a cwd,
   // that cwd is fixed for the thread's lifetime. The branch picker has
@@ -21,7 +22,7 @@ export interface CheckoutBarProps {
   // one just shows it (`setDraftWorktree`), and the first message locks it in.
   editable: boolean;
   // `null` means the primary checkout.
-  onWorktreeSelected: (worktreePath: string | null) => Promise<void>;
+  onWorktreeSelected: (worktreePath: string | null) => void;
 }
 
 // The worktree and branch pickers under the message box: lists what git has
@@ -30,70 +31,69 @@ export interface CheckoutBarProps {
 // the app.
 export default function CheckoutBar({
   projectRoot,
-  cwd,
+  worktreePath,
   editable,
   onWorktreeSelected,
 }: CheckoutBarProps) {
   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
-  // Live — updates on its own once `checkoutGitBranch` below actually moves
-  // `HEAD`, via the same watcher this hook starts (see its doc comment), so
-  // `selectBranch`/`createBranch` don't need to set it themselves.
-  const branch = useCurrentGitBranch(cwd);
+  const projectId = useProject(projectRoot)?.id;
+  const cwd = worktreePath ?? projectRoot;
+  const project: CheckoutRef = { projectId };
+  const checkout: CheckoutRef = {
+    projectId,
+    worktreePath: worktreePath ?? undefined,
+  };
+  // The host tells of a switch, made here or outside the app.
+  const branch = useCheckout(cwd)?.branch ?? null;
   // The repo's branches for a new worktree, and the checkout's to switch to.
-  const repo = useGitBranches(projectRoot);
-  const checkout = useGitBranches(cwd);
+  const repo = useGitBranches(project);
+  const here = useGitBranches(checkout);
 
   const refreshWorktrees = useCallback(() => {
-    api
-      .listGitWorktrees(projectRoot)
+    if (projectId === undefined) return;
+    listWorktrees(projectId)
       .then(setWorktrees)
       .catch(() => setWorktrees([]));
-  }, [projectRoot]);
+  }, [projectId]);
 
   useEffect(refreshWorktrees, [refreshWorktrees]);
 
-  async function selectWorktree(path: string, isPrimary: boolean) {
-    await onWorktreeSelected(isPrimary ? null : path);
-  }
-
-  async function createWorktree(branchName: string, baseBranch: string | null) {
-    const worktreePath = await api.createGitWorktree(
-      projectRoot,
-      branchName,
-      baseBranch,
-    );
-    setWorktrees((prev) => [
-      ...prev,
-      { path: worktreePath, branch: branchName, isPrimary: false },
-    ]);
-    await onWorktreeSelected(worktreePath);
+  async function createWorktree(branch: string, base: string | null) {
+    const { path } = await host.request("git.create_worktree", {
+      checkout: project,
+      branch,
+      base: base ?? undefined,
+    });
+    setWorktrees((prev) => [...prev, { path, branch }]);
+    onWorktreeSelected(path);
   }
 
   // Branches are listed fresh, since the picker's list only loads when it
   // opens.
   async function quickCreateWorktree() {
-    const list = await api.listGitBranches(projectRoot);
+    const list = await listBranches(project);
     await createWorktree(
       randomBranchName(list.map((b) => b.name)),
       list.find((b) => b.isCurrent)?.name ?? list[0]?.name ?? null,
     );
   }
 
-  async function deleteWorktree(path: string, force: boolean) {
-    await api.deleteGitWorktree(projectRoot, path, force);
+  async function deleteWorktree(path: string, isForced: boolean) {
+    const params = { checkout: project, path, isForced };
+    await host.request("git.delete_worktree", params);
     setWorktrees((prev) => prev.filter((w) => w.path !== path));
   }
 
-  async function createBranch(name: string, base: string) {
-    await api.checkoutGitBranch(cwd, name, base);
+  async function createBranch(branch: string, base: string) {
+    await host.request("git.switch", { checkout, branch, base });
     // This worktree's own label/branch in the left list may now be stale —
     // cheap enough to just refetch rather than patch it in place.
     refreshWorktrees();
   }
 
-  async function deleteBranch(name: string, force: boolean) {
-    await api.deleteGitBranch(cwd, name, force);
-    checkout.removeBranch(name);
+  async function deleteBranch(branch: string, isForced: boolean) {
+    await host.request("git.delete_branch", { checkout, branch, isForced });
+    here.removeBranch(branch);
   }
 
   return (
@@ -108,7 +108,8 @@ export default function CheckoutBar({
           refreshWorktrees();
           repo.refresh();
         },
-        onSelect: (path, isPrimary) => void selectWorktree(path, isPrimary),
+        onSelect: (path, isPrimary) =>
+          onWorktreeSelected(isPrimary ? null : path),
         onCreate: createWorktree,
         onDelete: deleteWorktree,
         onQuickCreate: quickCreateWorktree,
@@ -117,10 +118,10 @@ export default function CheckoutBar({
       }}
       branch={{
         branch,
-        branches: checkout.branches,
-        onOpen: checkout.refresh,
-        onSelect: async (name) => {
-          await api.checkoutGitBranch(cwd, name, null);
+        branches: here.branches,
+        onOpen: here.refresh,
+        onSelect: async (branch) => {
+          await host.request("git.switch", { checkout, branch });
         },
         onCreate: createBranch,
         onDelete: deleteBranch,

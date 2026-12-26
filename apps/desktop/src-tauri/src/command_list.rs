@@ -16,20 +16,13 @@ const WINDOW_ONLY: &str = "
     check_for_update clear_crash_log get_crash_log list_system_fonts report_frontend_crash
     set_acp_debug_capture set_visible_threads
     find_project_page_file open_attachment open_checkout_folder open_file_externally open_in_ide
-    open_path_externally open_project_page reveal_checkout_entry save_text_file_as
+    open_path_externally open_project_page read_file_bytes reveal_checkout_entry save_text_file_as
     stage_attachment_bytes stage_attachment_path terminal_prune terminal_save_output
 ";
 
 /// What moves to the host API, or goes, by the phase that does it
 /// (`docs/plans/unified-host-api.md`, "Branches"). Never add to these.
 const TO_MOVE: &str = "
-    host-3:
-    create_dir create_file delete_paths list_dir move_path read_file_bytes read_file_text
-    rename_path search_files write_file_text
-    checkout_git_branch create_git_worktree delete_git_branch delete_git_worktree
-    get_current_git_branch git_diff git_status list_git_branches list_git_worktrees
-    watch_git_branch
-
     host-4:
     create_action delete_action list_actions run_action_cmd run_snapshot stop_action_cmd
     update_action

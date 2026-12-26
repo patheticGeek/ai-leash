@@ -3,7 +3,8 @@ use super::{
     DEFAULT_READ_LIMIT,
 };
 use crate::app_context::AppContext;
-use crate::commands::{self, IGNORED_NAMES};
+use crate::commands;
+use crate::files::IGNORED_NAMES;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 use ignore::WalkBuilder;
