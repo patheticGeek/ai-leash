@@ -23,14 +23,14 @@ use crate::db;
 use crate::host::paging::{cost, size};
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::pty;
-use crate::run::{self, Activity, Run, RunHandle, MAX_OUTPUT_BYTES};
+use crate::run::{self, Activity, Run, RunHandle, MAX_OUTPUT_BYTES, STOP_GRACE};
 use crate::state::AppState;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::registry::*;
 use ai_leash_protocol::terminals::*;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sysinfo::System;
@@ -46,6 +46,8 @@ struct Shell {
     /// The thread it goes away with. One that's started before its thread is
     /// made gets it later.
     thread_id: Mutex<Option<String>>,
+    /// Where it was started.
+    folder: PathBuf,
     /// Its id is the terminal's.
     run: RunHandle,
     earlier: Option<EarlierScreen>,
@@ -174,6 +176,7 @@ fn start_held(
     run::started(state, &run, pty_id.clone());
     let shell = Shell {
         thread_id: Mutex::new(p.thread_id.clone()),
+        folder: folder.into(),
         run,
         earlier,
         before: Mutex::default(),
@@ -252,6 +255,34 @@ pub(crate) fn close_of_thread(state: &AppState, thread_id: &str) {
             close_held(state, &id);
         }
     }
+}
+
+/// Ends the shells that were started in a folder that `is_there`. Their
+/// terminals stay, with what they show: the thread goes on elsewhere, and so can
+/// they. Those it ended.
+pub(crate) fn end_in(state: &AppState, is_there: impl Fn(&Path) -> bool) -> Vec<RunHandle> {
+    let _starting = state.terminals.starting.lock().unwrap();
+    let mut runs = Vec::new();
+    for shell in state.terminals.all() {
+        let pty_id = {
+            let run = shell.run.lock().unwrap();
+            run.is_running().then(|| run.pty_id.clone())
+        };
+        let Some(pty_id) = pty_id.filter(|_| is_there(&shell.folder)) else {
+            continue;
+        };
+        pty::kill(state, &pty_id);
+        runs.push(shell.run.clone());
+        // Something it started may hold on to the terminal.
+        let (state, run) = (state.clone(), shell.run.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(STOP_GRACE);
+            if run.lock().unwrap().is_running() {
+                ended(&state, &run, None);
+            }
+        });
+    }
+    runs
 }
 
 /// App exit: every shell ends with it.

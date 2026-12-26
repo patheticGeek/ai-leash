@@ -361,6 +361,7 @@ Left for the next phases:
 - **`actions.update` changes only what it's given,** and a blank name or command is refused for every client. An Action goes by its id alone; only agents may use its name.
 - **Changes to a checkout's Actions wait for each other,** as clients and agents make them side by side, and each writes the whole file. One that can't be read isn't saved over (`failed`, with the reason).
 - **Actions are told again when their file is edited,** by the watcher the `checkout` topic uses. They end with a worktree that's removed, as `checkout` does.
+- **What runs in a worktree is stopped before that's removed:** its Actions, shells and what agents left running, on `git.delete_worktree` and when a task is finished. A shell's terminal stays, as exited. Where git refuses to remove it because of uncommitted changes, all goes on.
 - **`BackgroundTerminal` has no `origin`.** Nothing showed whether AI Leash's tool or the agent's own protocol started it.
 - **The phones' server hears of sub-agents and background terminals by a call,** as of everything else, so `PhoneSink` and `FanOut` are gone. What a released phone is sent is the same.
 - **Phones get no Actions of the home folder** (`not_allowed`), as with files. A shell there is allowed with Read & write: that's where a thread without a project runs, and a shell reaches any folder anyway.

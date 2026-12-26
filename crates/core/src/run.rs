@@ -14,12 +14,16 @@ use ai_leash_protocol::terminals::{self, TerminalEvent, TerminalInfo, TerminalOu
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// Output kept per run. Raw bytes, trimmed from the front once over the cap,
 /// with the number of trimmed bytes remembered so offsets stay stable (see
 /// `RunOutput`).
 pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+
+/// How long a stopped process gets to end before its pty is dropped anyway.
+pub const STOP_GRACE: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RunStatus {
@@ -356,6 +360,16 @@ pub fn change<R>(state: &AppState, run: &RunHandle, change: impl FnOnce(&mut Run
     result
 }
 
+/// Waits until the processes of `runs`, which were stopped, are gone, but no
+/// longer than `STOP_GRACE`.
+pub fn await_ends(runs: &[RunHandle]) {
+    let until = Instant::now() + STOP_GRACE;
+    let has_ended = |run: &RunHandle| run.lock().unwrap().process_ended;
+    while !runs.iter().all(has_ended) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[derive(Default)]
 pub struct RunRegistry {
     by_key: Mutex<HashMap<(String, String), RunHandle>>,
@@ -404,6 +418,20 @@ impl RunRegistry {
 
     pub fn all(&self) -> Vec<RunHandle> {
         self.by_key.lock().unwrap().values().cloned().collect()
+    }
+
+    /// Each with the folder of its checkout.
+    pub fn with_folders(&self) -> Vec<(PathBuf, RunHandle)> {
+        let by_key = self.by_key.lock().unwrap();
+        let all = by_key.iter();
+        all.map(|((folder, _), run)| (folder.into(), run.clone()))
+            .collect()
+    }
+
+    /// The checkout in `folder` is gone.
+    pub fn forget(&self, folder: &Path) {
+        let mut by_key = self.by_key.lock().unwrap();
+        by_key.retain(|(of, _), _| Path::new(of) != folder);
     }
 }
 

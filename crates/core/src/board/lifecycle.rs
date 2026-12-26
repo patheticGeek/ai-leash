@@ -378,7 +378,10 @@ pub(crate) async fn finish(
         crate::backend::disconnect(state, id);
     }
     if let Some(worktree) = &worktree {
-        git::remove_worktree(state, &PathBuf::from(&project_root), worktree, true)?;
+        let (state, worktree) = (state.clone(), worktree.clone());
+        let root = PathBuf::from(&project_root);
+        crate::state::blocking(move || git::remove_worktree(&state, &root, &worktree, true))
+            .await?;
     }
     if let Some(id) = &thread {
         if worktree.is_some() {
@@ -477,6 +480,38 @@ mod tests {
         let long = task_branch(&task(1, &"word ".repeat(30)));
         assert!(long.len() <= "task/1-".len() + 40, "{long}");
         assert!(!long.ends_with('-'));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_finished_task_leaves_no_shell_in_its_worktree() {
+        use crate::app_context::tests::test_context;
+        use crate::test_support::{ask, temp_repo};
+        use serde_json::json;
+
+        let t = test_context();
+        let (db, by) = (t.ctx.db(), &Caller::Window);
+        let root = temp_repo();
+        let path = root.to_str().unwrap();
+        let worktree = git::create_task_worktree(&root, "task/1").unwrap();
+        assert!(db::create_thread(db, "t1", path, worktree.to_str()));
+        let new = db::NewTask {
+            title: "Fix it".into(),
+            ..Default::default()
+        };
+        let task = db::create_task(db, path, new).unwrap();
+        db::set_task_thread(db, &task.id, Some("t1"), true);
+        let shell = json!({
+            "terminalId": "s", "checkout": { "threadId": "t1" }, "cols": 90, "rows": 20,
+        });
+        ask(&t.ctx, by, "terminals.start", shell).await.unwrap();
+        assert_eq!(t.ctx.state.ptys.lock().unwrap().len(), 1);
+
+        let finish = json!({ "taskId": task.id });
+        ask(&t.ctx, by, "board.finish_task", finish).await.unwrap();
+        assert!(!worktree.exists());
+        assert!(t.ctx.state.ptys.lock().unwrap().is_empty());
+        assert_eq!(db::get_task(db, &task.id).unwrap().status, "done");
     }
 
     fn agent(

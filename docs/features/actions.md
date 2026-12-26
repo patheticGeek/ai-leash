@@ -101,7 +101,8 @@ Open the Action's **⋯** menu:
   the tab, then select **Save**.
 - Select **Delete** to remove it from the project.
 
-Deleting an Action also stops it if it is currently running.
+Deleting an Action also stops it if it is currently running. So does removing
+the worktree it runs in, by deleting that or by finishing its task.
 
 ## Empty, loading and error states
 

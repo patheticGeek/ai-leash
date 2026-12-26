@@ -19,7 +19,7 @@
 use crate::app_context::AppContext;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::pty::{self, PtyCommand};
-use crate::run::{self, Run, RunHandle};
+use crate::run::{self, Run, RunHandle, STOP_GRACE};
 use crate::state::AppState;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
@@ -27,7 +27,7 @@ use ai_leash_protocol::registry::{BackgroundTerminalsTopic, TerminalsStop};
 use ai_leash_protocol::terminals::*;
 use ai_leash_protocol::transcript::ThreadParams;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -37,8 +37,6 @@ use uuid::Uuid;
 /// Finished terminals kept per owner; older ones are dropped as new ones
 /// start. Running ones are never dropped.
 pub const MAX_FINISHED_PER_OWNER: usize = 20;
-/// How long a stopped process gets to end before its pty is dropped anyway.
-const STOP_GRACE: Duration = Duration::from_secs(3);
 
 /// How a terminal was started — an ACP terminal is only the agent's to
 /// drive through `terminal/*` (and ends with its connection); a tool one
@@ -357,29 +355,28 @@ pub fn stop(ctx: &AppContext, term: &Arc<BgTerminal>) -> bool {
     let Some(pty_id) = mark_stopped(&ctx.state, term, false) else {
         return false;
     };
-    finish_stop(ctx, term, pty_id);
+    finish_stop(&ctx.state, term, pty_id);
     true
 }
 
 /// `stop`, asked for by the user: the agent is told it was them.
 fn stop_by_user(ctx: &AppContext, term: &Arc<BgTerminal>) {
     if let Some(pty_id) = mark_stopped(&ctx.state, term, true) {
-        finish_stop(ctx, term, pty_id);
+        finish_stop(&ctx.state, term, pty_id);
     }
 }
 
 /// Ends a just-stopped terminal whose process hasn't gone by `STOP_GRACE`.
-fn finish_stop(ctx: &AppContext, term: &Arc<BgTerminal>, pty_id: String) {
-    changed(&ctx.state, &term.owner_id);
-    let ctx = ctx.clone();
-    let term = term.clone();
+fn finish_stop(state: &AppState, term: &Arc<BgTerminal>, pty_id: String) {
+    changed(state, &term.owner_id);
+    let (state, term) = (state.clone(), term.clone());
     std::thread::spawn(move || {
         std::thread::sleep(STOP_GRACE);
-        let finished = run::change(&ctx.state, &term.run, |run| run.finish_stopped(None));
+        let finished = run::change(&state, &term.run, |run| run.finish_stopped(None));
         if finished {
             term.exited.send_replace(true);
-            pty::kill(&ctx.state, &pty_id);
-            changed(&ctx.state, &term.owner_id);
+            pty::kill(&state, &pty_id);
+            changed(&state, &term.owner_id);
         }
     });
 }
@@ -414,6 +411,24 @@ pub fn kill_for_session(state: &AppState, thread_id: &str, forget: bool) {
             state.bg_terminals.by_id.lock().unwrap().remove(&term.id);
         }
     }
+}
+
+/// Stops what agents run in a folder that `is_there`. As when a thread is
+/// deleted, none of them hears of it: that would have them go on. Those it
+/// stopped.
+pub(crate) fn stop_in(state: &AppState, is_there: impl Fn(&Path) -> bool) -> Vec<RunHandle> {
+    let mut stopped = Vec::new();
+    for term in state.bg_terminals.all() {
+        if term.has_exited() || !is_there(Path::new(&term.cwd)) {
+            continue;
+        }
+        term.silence();
+        if let Some(pty_id) = mark_stopped(state, &term, false) {
+            finish_stop(state, &term, pty_id);
+            stopped.push(term.run.clone());
+        }
+    }
+    stopped
 }
 
 /// An ACP connection ended: the terminals it created (`ids`) are released

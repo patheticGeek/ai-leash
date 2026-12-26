@@ -2,13 +2,17 @@
 //! project and maybe one of its worktrees, never just any folder. And the topic
 //! `checkout`, which says what happens in it.
 
+use crate::actions;
 use crate::app_context::AppContext;
+use crate::bg_terminals;
 use crate::db;
 use crate::git;
 use crate::git_heads;
 use crate::host::paging::{size, MAX_BYTES};
 use crate::host::{blocking, Answer, Caller, Follow, Held, Join};
+use crate::run;
 use crate::state::{AppState, ThreadRoot};
+use crate::terminals;
 use crate::watch::{self, Change};
 use ai_leash_protocol::checkouts::*;
 use ai_leash_protocol::envelope::{ErrorCode, HostError};
@@ -125,8 +129,26 @@ pub(crate) fn paths_of(state: &AppState, folder: &Path) -> BTreeSet<PathBuf> {
     paths
 }
 
+/// Stops what runs in the worktree in `folder`, which is about to be removed:
+/// Actions, shells and what agents run in the background. It would go on in a
+/// folder that isn't there, and on Windows that couldn't be removed.
+pub(crate) fn stop_all_in(state: &AppState, folder: &Path) {
+    let Ok(real) = folder.canonicalize() else {
+        return;
+    };
+    let is_there = |path: &Path| {
+        path.canonicalize()
+            .is_ok_and(|path| path.starts_with(&real))
+    };
+    let mut stopped = actions::stop_in(state, is_there);
+    stopped.extend(terminals::end_in(state, is_there));
+    stopped.extend(bg_terminals::stop_in(state, is_there));
+    run::await_ends(&stopped);
+}
+
 /// The worktree in `folder` was removed, and nothing runs there any more.
 pub(crate) fn worktree_removed(state: &AppState, folder: &Path) {
+    state.runs.forget(folder);
     git_heads::worktree_removed(state, folder);
     watch::forget(state, folder);
     for thread_id in db::threads_in_worktree(&state.db, folder) {
@@ -341,6 +363,80 @@ mod tests {
         let files = json!({ "type": "files", "folders": [""] });
         after.until(|event| *event == files).await;
         drop((before, actions));
+    }
+
+    /// What an Action, two shells and an agent run, one of the shells in the main
+    /// checkout.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn what_runs_in_a_worktree_ends_before_it_is_removed() {
+        let t = test_context();
+        let (state, by) = (&t.ctx.state, &Caller::Window);
+        let root = temp_repo();
+        let path = root.to_str().unwrap();
+        let id = db::ensure_project(t.ctx.db(), path);
+        let main = json!({ "projectId": id });
+        let make = json!({ "checkout": main, "branch": "task", "base": "main" });
+        let made = ask(&t.ctx, by, "git.create_worktree", make).await.unwrap();
+        let made = made["path"].as_str().unwrap().to_string();
+        assert!(db::create_thread(t.ctx.db(), "t1", path, Some(&made)));
+        let thread = json!({ "threadId": "t1" });
+
+        let action = json!({ "checkout": thread, "name": "dev", "command": "cat" });
+        let action = ask(&t.ctx, by, "actions.create", action).await.unwrap();
+        let action = json!({ "checkout": thread, "actionId": action["action"]["id"] });
+        let run = ask(&t.ctx, by, "actions.run", action).await.unwrap();
+        let run = run["action"]["run"]["terminalId"].as_str().unwrap().into();
+        for (terminal, at) in [("there", &thread), ("here", &main)] {
+            let shell = json!({ "terminalId": terminal, "checkout": at, "cols": 90, "rows": 20 });
+            ask(&t.ctx, by, "terminals.start", shell).await.unwrap();
+        }
+        let spec = bg_terminals::Spec {
+            thread_id: "t1".into(),
+            command: crate::pty::PtyCommand::Shell("cat".into()),
+            title: None,
+            cwd: Path::new(&made).join(".ai-leash"),
+            env: Vec::new(),
+            origin: bg_terminals::Origin::Tool,
+            output_byte_limit: None,
+        };
+        let agents = bg_terminals::start(&t.ctx, spec).unwrap();
+        let all: [String; 4] = [run, "there".into(), agents.id.clone(), "here".into()];
+        let running = async || {
+            let mut running = Vec::new();
+            for id in &all {
+                let terminal = json!({ "terminalId": id });
+                let mut following = follow(&t.ctx, Caller::Window, "terminal", terminal);
+                let (state, _) = following.next().await;
+                running.push(state["info"]["status"] == "running");
+            }
+            running
+        };
+        assert_eq!(running().await, [true; 4]);
+
+        // The Action's file isn't committed, so git refuses.
+        let delete = json!({ "checkout": main, "path": made });
+        let refused = ask(&t.ctx, by, "git.delete_worktree", delete).await;
+        assert_eq!(refused.unwrap_err().code, ErrorCode::Failed);
+        assert_eq!(running().await, [true; 4]);
+
+        let runs = state.runs.all();
+        let forced = json!({ "checkout": main, "path": made, "isForced": true });
+        ask(&t.ctx, by, "git.delete_worktree", forced)
+            .await
+            .unwrap();
+        assert!(!Path::new(&made).exists());
+        assert!(runs.iter().all(|run| run.lock().unwrap().process_ended));
+        assert!(agents.has_exited() && agents.is_quiet());
+        // Only the main checkout's is still in a pty.
+        assert_eq!(state.ptys.lock().unwrap().len(), 1);
+        assert!(state.runs.all().is_empty());
+        for (terminal, status) in [("there", "exited"), ("here", "running")] {
+            let terminal = json!({ "terminalId": terminal });
+            let mut following = follow(&t.ctx, Caller::Window, "terminal", terminal);
+            let (state, _) = following.next().await;
+            assert_eq!(state["info"]["status"], status);
+        }
     }
 
     fn resolve_thread(state: &AppState, thread_id: &str) -> PathBuf {

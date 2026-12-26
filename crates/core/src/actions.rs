@@ -13,7 +13,7 @@ use crate::checkouts;
 use crate::db;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Held, Join};
 use crate::pty;
-use crate::run::{self, Run, RunHandle};
+use crate::run::{self, Run, RunHandle, STOP_GRACE};
 use crate::state::AppState;
 use crate::tools::MAX_TOOL_OUTPUT;
 use crate::watch::{self, Change};
@@ -181,8 +181,6 @@ pub fn run_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, St
     Ok(format!("Started action `{}` (run {run_id}).", def.name))
 }
 
-const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
-
 /// Kills the running process but keeps the run (now `stopped`), so its
 /// output stays readable with `read_action`. The pty handle stays until the
 /// process has actually ended, so `run_action`'s exit callback can record
@@ -199,7 +197,15 @@ pub fn stop_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, S
     let Some(run) = state.runs.get(&key) else {
         return Ok(format!("Action `{}` is not running.", def.name));
     };
-    let pty_id = run::change(state, &run, |run| {
+    Ok(match stop(state, root, &run) {
+        true => format!("Stopped action `{}`.", def.name),
+        false => format!("Action `{}` is not running.", def.name),
+    })
+}
+
+/// Stops `run`, of an Action of the checkout in `root`. False if it had ended.
+fn stop(state: &AppState, root: &Path, run: &RunHandle) -> bool {
+    let pty_id = run::change(state, run, |run| {
         let is_running = run.is_running();
         if is_running {
             run.mark_stopped(now());
@@ -207,18 +213,26 @@ pub fn stop_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, S
         is_running.then(|| run.pty_id.clone())
     });
     let Some(pty_id) = pty_id else {
-        return Ok(format!("Action `{}` is not running.", def.name));
+        return false;
     };
     changed(state, root);
     pty::kill_child(state, &pty_id);
-    let state = state.clone();
+    let (state, run) = (state.clone(), run.clone());
     std::thread::spawn(move || {
         std::thread::sleep(STOP_GRACE);
         if run::change(&state, &run, |run| run.finish_stopped(None)) {
             pty::kill(&state, &pty_id);
         }
     });
-    Ok(format!("Stopped action `{}`.", def.name))
+    true
+}
+
+/// Stops the Actions of every checkout that `is_there`. Those it stopped.
+pub(crate) fn stop_in(state: &AppState, is_there: impl Fn(&Path) -> bool) -> Vec<RunHandle> {
+    let _starting = state.runs.starting.lock().unwrap();
+    let all = state.runs.with_folders().into_iter();
+    let stopped = all.filter(|(folder, run)| is_there(folder) && stop(state, folder, run));
+    stopped.map(|(_, run)| run).collect()
 }
 
 /// Text summary for the agent-facing `list_actions` tool.

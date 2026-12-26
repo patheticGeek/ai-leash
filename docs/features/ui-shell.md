@@ -484,9 +484,11 @@ list and **Enter** to choose an entry. The current entry is checked.
 To delete a worktree or branch, hover its row (or move the highlight to it)
 to reveal the trash icon, click it, and confirm in the card that replaces
 the row. The active worktree and the currently checked-out branch cannot be
-deleted. If git refuses because a worktree has uncommitted changes or a
+deleted. Actions, terminals and background commands that run in a worktree are
+stopped before it's deleted. If git refuses because a worktree has uncommitted changes or a
 branch is not fully merged, the card shows git's message and offers **Force
-delete**, which throws those changes away.
+delete**, which throws those changes away. What runs in a worktree with
+uncommitted changes goes on until then.
 
 ## The right-hand tool panel
 

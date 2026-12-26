@@ -198,7 +198,8 @@ What's kept, and when commands end:
   dropped.
 - Clearing or deleting the thread ends its background terminals and forgets
   them. An external agent's own terminals end when its connection does.
-  Quitting AI Leash ends them all. Nothing is kept across restarts.
+  Removing a worktree ends those that run in it, also without a word to the
+  agent. Quitting AI Leash ends them all. Nothing is kept across restarts.
 
 ## Everyday use with an agent
 
@@ -259,7 +260,10 @@ another one.
   leaves it following its shell. `endTerminal` ends both; the store calls it
   (through `endTabs`) when a tab is closed, its thread
   deleted, or an unsent new thread is left. The host ends a deleted thread's
-  shells by itself, too, whoever deleted it. An Action tab's xterm is kept
+  shells by itself, too, whoever deleted it. When a worktree is removed, it
+  ends the shells that were started there and waits for them to be gone
+  (`checkouts::stop_all_in`); their tabs stay, with what they show, as the
+  thread goes on in the main checkout. An Action tab's xterm is kept
   the same way, in `actionTerminals.ts` keyed by checkout and Action, so
   switching back to a thread with one open doesn't build a new xterm (`open`
   plus the first `fit` take 400-600 ms in WebKitGTK). It follows its run's
