@@ -175,5 +175,19 @@ export function useThreadActions({
             }
           : {}),
       };
-  return { ...shared, ...actions, ...writing };
+  const canForget = !whyNot(
+    current,
+    "usage.forget_limit",
+    "dismiss usage limits",
+  );
+  const limits: Partial<ThreadActionsProps> = canForget
+    ? {
+        onForgetLimit: () =>
+          run(async () => {
+            await host.request("usage.forget_limit", { threadId });
+            closeThreadActions(threadId);
+          }),
+      }
+    : {};
+  return { ...shared, ...actions, ...writing, ...limits };
 }

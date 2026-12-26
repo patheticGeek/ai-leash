@@ -4,7 +4,14 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { attachment } from "../thread/storyFixtures";
 import type { CheckoutPick, ProjectCheckouts } from "./checkoutPick";
 import { NewThreadScreen, type NewThreadWriting } from "./NewThreadScreen";
-import { connection, models, options, phone, projects } from "./storyFixtures";
+import {
+  connection,
+  models,
+  options,
+  phone,
+  projects,
+  quotas,
+} from "./storyFixtures";
 
 const checkouts: ProjectCheckouts = {
   branch: "main",
@@ -69,6 +76,7 @@ const meta = {
       link: { label: "Try a mockup", onFollow: fn() },
     },
     writing,
+    quotas,
     sheet: null,
     onSheetChange: fn(),
     onBack: fn(),
@@ -246,6 +254,7 @@ export const PickingAModel: Story = {
       canvas.getByRole("button", { name: "Opus · High · Auto-review" }),
     );
     const sheet = await sheetOf("Message options");
+    await expect(sheet.getByText("7 days")).toBeVisible();
     await userEvent.click(sheet.getByText("Full access"));
     await expect(writing.onPick).toHaveBeenCalledWith({
       permission: "full_access",

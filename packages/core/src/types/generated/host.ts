@@ -2792,7 +2792,7 @@ export type HostMethods = {
   "usage.report": { params: UsageReportParams; result: UsageReport };
   /**
    * Has a thread that waits for its usage limit go on by itself once that
-   * resets.
+   * resets. Its agent is started for that, if it doesn't run.
    */
   "usage.resume_at_reset": { params: ThreadParams; result: Empty };
   /**

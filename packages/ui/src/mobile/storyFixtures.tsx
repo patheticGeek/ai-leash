@@ -1,6 +1,7 @@
 import type { AnswerablePrompt, ListedProject } from "@ai-leash/core/remote";
 import type {
   Agent,
+  AgentQuota,
   ComposerOptions,
   QueuedMessage,
   Thread,
@@ -213,6 +214,55 @@ export const models: Agent[] = [
   { id: "cursor", name: "Cursor", models: [], unavailable: "Install it." },
 ];
 
+const inHours = (hours: number) => NOW / 1000 + hours * 3600;
+
+export const quotas: AgentQuota[] = [
+  {
+    agent: { id: "claude", name: "Claude Code" },
+    asOf: NOW / 1000 - 60,
+    pools: [
+      {
+        id: "plan",
+        label: "Plan",
+        meters: [
+          {
+            id: "session",
+            window: "PT5H",
+            usedPercent: 100,
+            status: "exceeded",
+            resetsAt: inHours(1),
+          },
+          {
+            id: "week",
+            window: "P7D",
+            usedPercent: 42,
+            resetsAt: inHours(72),
+          },
+        ],
+      },
+    ],
+  },
+  {
+    agent: { id: "codex", name: "Codex" },
+    asOf: NOW / 1000 - 3600,
+    pools: [
+      {
+        id: "credits",
+        label: "Credits",
+        meters: [
+          {
+            id: "credits",
+            label: "Credits",
+            used: 12.4,
+            limit: 50,
+            unit: "USD",
+          },
+        ],
+      },
+    ],
+  },
+];
+
 export const queue: QueuedMessage[] = [
   { id: 7, text: "Then run the tests" },
   { id: 8, text: "And open a PR" },
@@ -229,6 +279,7 @@ export const actions: ThreadActionsProps = {
   onClear: fn(),
   onCompact: fn(),
   onDoneChange: fn(),
+  onForgetLimit: fn(),
   onConfirmFinish: fn(),
   onDelete: fn(),
 };

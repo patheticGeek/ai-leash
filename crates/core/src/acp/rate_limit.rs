@@ -19,7 +19,7 @@ use crate::app_context::AppContext;
 use crate::db;
 use crate::host::{blocking, Answer, Caller, Handle};
 use crate::state::AppState;
-use crate::thread::{self, ChatMessage};
+use crate::thread::{self, composer, ChatMessage};
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::registry::*;
@@ -492,15 +492,36 @@ fn if_pending(is_pending: bool) -> Answer<Empty> {
     }
 }
 
+/// `resume`, with the thread's agent running: it goes out on that connection
+/// (`try_fire`). A client that opened the thread has one already
+/// (`threads.connect`), but a phone resumes from what it was only reading.
+fn go_on(
+    ctx: &AppContext,
+    thread_id: &str,
+    resume: impl FnOnce(&AppContext, &str) -> bool,
+) -> Answer<Empty> {
+    let is_pending = || db::get_pending_rate_limit(ctx.db(), thread_id).is_some();
+    let was_pending = is_pending();
+    // A sub-agent runs when its thread has it to.
+    if was_pending && !db::is_sub_agent(ctx.db(), thread_id) {
+        composer::connect(ctx, thread_id)?;
+    }
+    // Connecting sends one that's due, and then there's nothing left to do.
+    let is_sent = was_pending && !is_pending();
+    if_pending(is_sent || resume(ctx, thread_id))
+}
+
 impl Handle for UsageResumeAtReset {
     async fn handle(ctx: &AppContext, _: &Caller, p: ThreadParams) -> Answer<Empty> {
         let ctx = ctx.clone();
         blocking(move || {
-            let is_armed = arm(&ctx, &p.thread_id);
-            if is_armed {
-                publish(&ctx, &p.thread_id);
-            }
-            if_pending(is_armed)
+            go_on(&ctx, &p.thread_id, |ctx, thread_id| {
+                let is_armed = arm(ctx, thread_id);
+                if is_armed {
+                    publish(ctx, thread_id);
+                }
+                is_armed
+            })
         })
         .await
     }
@@ -509,7 +530,12 @@ impl Handle for UsageResumeAtReset {
 impl Handle for UsageResumeNow {
     async fn handle(ctx: &AppContext, _: &Caller, p: ThreadParams) -> Answer<Empty> {
         let ctx = ctx.clone();
-        blocking(move || if_pending(resume_now(&ctx, p.thread_id))).await
+        blocking(move || {
+            go_on(&ctx, &p.thread_id, |ctx, thread_id| {
+                resume_now(ctx, thread_id.into())
+            })
+        })
+        .await
     }
 }
 
@@ -848,6 +874,58 @@ pub(super) mod tests {
         assert_eq!(reset_at("other-agent"), Some(far));
 
         assert!(!resume_now(&t.ctx, "pressed".into()));
+    }
+
+    /// As from a phone, which opens nothing here.
+    #[tokio::test]
+    async fn resuming_has_the_agent_running_first() {
+        let t = test_context();
+        let state = &t.ctx.state;
+        // Never run: the agent that has it is there already.
+        let agent = json!({
+            "id": "vendor", "label": "Vendor", "kind": "acp",
+            "launchCommand": "no-such-agent",
+        });
+        let agent = serde_json::from_value(agent).unwrap();
+        state.backends.lock().unwrap().backends.push(agent);
+        db::set_thread_backend(&state.db, "a", "/proj", "vendor", Some("big"), None, None);
+        let agent = || {
+            let sent = connected(state, "a");
+            let mut sessions = state.acp_sessions.lock().unwrap();
+            sessions.get_mut("a").unwrap().launch_command = "no-such-agent".into();
+            sent
+        };
+        // What it's sent, in order.
+        let said = |sent: &mut tokio::sync::mpsc::UnboundedReceiver<AcpCommand>| {
+            std::iter::from_fn(|| sent.try_recv().ok())
+                .map(|command| match command {
+                    AcpCommand::ApplyPicks(..) => "picks",
+                    AcpCommand::Prompt(..) => "resume",
+                    _ => "other",
+                })
+                .collect::<Vec<_>>()
+        };
+        let resume = |method| {
+            let params = json!({ "threadId": "a" });
+            ask(&t.ctx, &Caller::Window, method, params)
+        };
+        let later = db::now_ms() + 3_600_000;
+
+        let mut sent = agent();
+        db::set_pending_rate_limit(&state.db, "a", later, "limit");
+        resume("usage.resume_at_reset").await.unwrap();
+        assert_eq!(said(&mut sent), ["picks"]);
+        assert!(detect(&state.db, "a").unwrap().armed);
+        resume("usage.resume_now").await.unwrap();
+        assert_eq!(said(&mut sent), ["picks", "resume"]);
+
+        // One that's due goes out by connecting alone, and only once.
+        db::set_pending_rate_limit(&state.db, "a", 1000, "limit");
+        db::set_rate_limit_choice(&state.db, "a", true);
+        resume("usage.resume_now").await.unwrap();
+        assert_eq!(said(&mut sent), ["picks", "resume"]);
+        let error = resume("usage.resume_now").await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotFound);
     }
 
     #[test]

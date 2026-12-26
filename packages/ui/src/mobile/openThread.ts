@@ -1,6 +1,7 @@
 import type { Lists } from "@ai-leash/core/remote";
 import { taskLabel, threadLabel, threadTitle } from "@ai-leash/core/text";
 import type { SubAgent, Thread } from "@ai-leash/core/types";
+import { type RunningCounts, rateLimitText } from "@ai-leash/core/workspace";
 import type { StaticThread } from "../thread/threadSurface";
 import { projectNameOf } from "./threadRows";
 
@@ -10,7 +11,7 @@ export type OpenThread =
   | { kind: "thread"; thread: Thread }
   | { kind: "sub-agent"; subAgent: SubAgent };
 
-export const SUB_AGENT_STATE = {
+const SUB_AGENT_STATE = {
   running: { variant: "accent", label: "Running" },
   finished: { variant: "success", label: "Finished" },
   failed: { variant: "error", label: "Failed" },
@@ -24,20 +25,50 @@ export const sideThreadTitle = ({ title }: Thread): string =>
 export const isRunning = (open: OpenThread): boolean =>
   (open.kind === "thread" ? open.thread : open.subAgent).state === "running";
 
-/** The bar's two lines. */
+/** How a sub-agent is doing, in words and as a dot. `now`: epoch ms. */
+export function subAgentState(
+  { state, limitResetsAt }: SubAgent,
+  now: number,
+): {
+  variant: (typeof SUB_AGENT_STATE)[SubAgent["state"]]["variant"] | "warning";
+  label: string;
+} {
+  return state !== "running" && limitResetsAt
+    ? { variant: "warning", label: rateLimitText(limitResetsAt * 1000, now) }
+    : SUB_AGENT_STATE[state];
+}
+
+/** What there is to say of a thread's sub-agents (`runningSummary`). */
+export function subAgentCounts(
+  subAgents: readonly SubAgent[],
+  now: number,
+): RunningCounts {
+  const ended = subAgents.filter((s) => s.state !== "running");
+  const limits = ended.flatMap((s) => s.limitResetsAt ?? []);
+  const limitReset = limits.filter((at) => at * 1000 <= now).length;
+  return {
+    subAgents: subAgents.length - ended.length,
+    limited: limits.length - limitReset,
+    limitReset,
+    commands: 0,
+  };
+}
+
+/** The bar's two lines. `now`: epoch ms. */
 export function openThreadTitle(
   open: OpenThread | null,
   projects: Lists["projects"],
+  now: number,
 ): {
   title: string;
   subtitle?: string;
 } {
   if (!open) return { title: "Thread" };
   if (open.kind === "sub-agent") {
-    const { description, state, model, effort } = open.subAgent;
+    const { description, model, effort } = open.subAgent;
     const about = [
       "Sub-agent",
-      SUB_AGENT_STATE[state].label,
+      subAgentState(open.subAgent, now).label,
       model && (effort ? `${model} (${effort})` : model),
     ];
     return {

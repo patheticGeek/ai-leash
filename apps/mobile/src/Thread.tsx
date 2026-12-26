@@ -19,6 +19,7 @@ import type { ComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
 import type { ComputerLists } from "./useLists";
+import { useQuotas } from "./useQuotas";
 import {
   goBack,
   openScreen,
@@ -27,6 +28,7 @@ import {
   useSheet,
 } from "./useScreen";
 import { useThreadActions } from "./useThreadActions";
+import { useUsageLimit } from "./useUsageLimit";
 import { useWriting } from "./useWriting";
 
 const isAbout = (prompt: RemotePrompt, threadId: string) =>
@@ -51,7 +53,7 @@ export function Thread({
   const computer = hosts(current.id);
   const { streams, topics, loader } = computer;
   const stream = useThreadStream(streams, threadId);
-  const { runningSince, rateLimit } = stream.info;
+  const { runningSince, rateLimit, usage } = stream.info;
   const answers = useAnswers(link, hosts, current);
 
   const canFollow = supports(current, "sub_agents");
@@ -127,6 +129,12 @@ export function Thread({
     sheet,
     canCompact: writing?.options?.canCompact === true,
   });
+  const { limitActions, cannotResume } = useUsageLimit(
+    computer,
+    current,
+    threadId,
+  );
+  const quotas = useQuotas(computer, current);
 
   return (
     <ThreadScreen
@@ -143,6 +151,19 @@ export function Thread({
       errors={stream.errors}
       onDismissError={(id) => streams.dismissErrors(threadId, id)}
       rateLimit={rateLimit ?? null}
+      limitActions={limitActions}
+      // Once is enough.
+      cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
+      usage={
+        usage
+          ? {
+              usedTokens: usage.promptTokens + usage.completionTokens,
+              contextLength:
+                usage.contextLength ?? writing?.options?.contextLength ?? null,
+            }
+          : null
+      }
+      quotas={quotas}
       lists={all}
       subAgents={own ?? NONE}
       sideThreads={all.threads

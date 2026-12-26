@@ -13,6 +13,7 @@ import { createDemoDesk, type DemoDesk } from "./demoDesk";
 import { starting } from "./demoNewThread";
 import { type DemoPart, notFound } from "./demoPart";
 import { threadActions } from "./demoThreadActions";
+import { usageLimits } from "./demoUsage";
 import { writing } from "./demoWriting";
 import type { HostLink } from "./hostLink";
 
@@ -147,6 +148,7 @@ export function createDemoTransport(
     written,
     starting(desk, written.methods),
     threadActions(desk, written.methods, withdraw),
+    usageLimits(desk, written.methods),
   ];
   const methods = Object.assign({}, ...parts.map((part) => part.methods));
   const topics = Object.assign({}, ...parts.map((part) => part.topics));

@@ -3,7 +3,6 @@ import {
   type Lists,
   type RemotePrompt,
 } from "@ai-leash/core/remote";
-import { formatClockTime } from "@ai-leash/core/text";
 import type {
   ElicitationAnswer,
   RateLimit,
@@ -31,6 +30,9 @@ import { UiSendContext } from "../primitives";
 import ElicitationPrompt from "../thread/ElicitationPrompt";
 import PermissionPrompt from "../thread/PermissionPrompt";
 import { TouchPromptsContext } from "../thread/promptContext";
+import RateLimitBanner, {
+  type RateLimitActions,
+} from "../thread/RateLimitBanner";
 import ThreadTranscript, {
   type ThreadTranscriptProps,
 } from "../thread/ThreadTranscript";
@@ -41,6 +43,7 @@ import {
   type StaticThread,
   type ThreadSurface,
 } from "../thread/threadSurface";
+import { useHostClock } from "../thread/useHostClock";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import { ErrorBanner } from "./ErrorBanner";
@@ -56,7 +59,12 @@ import {
 } from "./MessageSheets";
 import { MobileScreen } from "./MobileScreen";
 import { commandsOf } from "./messageOptions";
-import { namedThreads, type OpenThread, openThreadTitle } from "./openThread";
+import {
+  namedThreads,
+  type OpenThread,
+  openThreadTitle,
+  subAgentCounts,
+} from "./openThread";
 import {
   QueuedMessageSheet,
   type QueuedMessageSheetProps,
@@ -64,6 +72,7 @@ import {
 import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
 import { ThreadToolsSheet } from "./ThreadToolsSheet";
 import type { ThreadActionSheet } from "./threadActionSheets";
+import type { UsagePartsProps } from "./UsageParts";
 
 const styles = stylex.create({
   fill: { height: "100%" },
@@ -89,7 +98,7 @@ export interface ThreadWriting
     Pick<QueuedMessageSheetProps, "onEdit" | "onMove">,
     Omit<
       MessageSheetsProps,
-      "sheet" | "onSheetChange" | "options" | "onMention"
+      "sheet" | "onSheetChange" | "options" | "onMention" | "usage" | "quotas"
     > {
   // One of the answers an agent offers as buttons.
   onSendChoice: (message: string) => void;
@@ -99,11 +108,16 @@ export interface ThreadWriting
 
 export interface ThreadScreenProps
   extends Required<
-    Pick<
-      ThreadTranscriptProps,
-      "entries" | "historyLoaded" | "historyError" | "onReloadHistory" | "older"
-    >
-  > {
+      Pick<
+        ThreadTranscriptProps,
+        | "entries"
+        | "historyLoaded"
+        | "historyError"
+        | "onReloadHistory"
+        | "older"
+      >
+    >,
+    Pick<UsagePartsProps, "usage" | "quotas"> {
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
@@ -114,7 +128,12 @@ export interface ThreadScreenProps
   // What went wrong and isn't over.
   errors: readonly ErrorNotice[];
   onDismissError: (id: string) => void;
+  // A sub-agent's isn't the user's to deal with here: its thread has it go on.
   rateLimit: RateLimit | null;
+  // Null when nothing can be done about it from here, with why, unless
+  // `cannotWrite` says it.
+  limitActions: RateLimitActions | null;
+  cannotResume?: string;
   // All of the computer's, for the ones it names.
   lists: Lists;
   // Those that belong to this one.
@@ -168,6 +187,10 @@ export function ThreadScreen({
   errors,
   onDismissError,
   rateLimit,
+  limitActions,
+  cannotResume,
+  usage,
+  quotas,
   lists,
   subAgents,
   sideThreads,
@@ -201,7 +224,13 @@ export function ThreadScreen({
     }),
     [subAgents, onOpenThread, onOpenRelated],
   );
-  const running = subAgents.filter((s) => s.state === "running").length;
+  const hasLimit = [
+    ...subAgents,
+    ...(open?.kind === "sub-agent" ? [open.subAgent] : []),
+  ].some((s) => s.limitResetsAt);
+  // For when a limit resets.
+  const now = useHostClock(hasLimit ? 60_000 : null);
+  const subAgentsSummary = runningSummary(subAgentCounts(subAgents, now));
   const messageBox = useRef<MessageBoxHandle>(null);
   const options = writing?.options ?? null;
   const canStart = options !== null && !options.blocked && !isSending;
@@ -216,7 +245,7 @@ export function ThreadScreen({
   });
   return (
     <MobileScreen
-      {...openThreadTitle(open, lists.projects)}
+      {...openThreadTitle(open, lists.projects, now)}
       onBack={onBack}
       padding={0}
       isScrollable={false}
@@ -252,16 +281,20 @@ export function ThreadScreen({
               onDismiss={() => onDismissError(id)}
             />
           ))}
-          {rateLimit && <RateLimitNotice rateLimit={rateLimit} />}
-          {running > 0 && (
+          {rateLimit && open?.kind !== "sub-agent" && (
+            <TouchPromptsContext value={true}>
+              <RateLimitBanner
+                rateLimit={rateLimit}
+                actions={limitActions}
+                cannotResume={cannotResume}
+              />
+            </TouchPromptsContext>
+          )}
+          {subAgentsSummary && (
             <Button
               variant="ghost"
               icon={<Icon icon={Bot} size="sm" />}
-              label={runningSummary({
-                subAgents: running,
-                commands: 0,
-                limited: 0,
-              })}
+              label={subAgentsSummary}
               aria-haspopup="dialog"
               onClick={openTools}
             />
@@ -346,6 +379,9 @@ export function ThreadScreen({
         subAgents={subAgents}
         sideThreads={sideThreads}
         onOpenThread={onOpenRelated}
+        // With a message box, its options have it.
+        usage={writing ? null : usage}
+        quotas={writing ? [] : quotas}
       />
       <ThreadActionsSheets
         {...actions}
@@ -362,7 +398,8 @@ export function ThreadScreen({
           models={writing.models}
           modelsError={writing.modelsError}
           onReloadModels={writing.onReloadModels}
-          usage={writing.usage}
+          usage={usage}
+          quotas={quotas}
           onPickPhotos={writing.onPickPhotos}
           onPickFiles={writing.onPickFiles}
           onMention={() => messageBox.current?.startMention()}
@@ -393,22 +430,6 @@ export function ThreadScreen({
         />
       )}
     </MobileScreen>
-  );
-}
-
-function RateLimitNotice({ rateLimit }: { rateLimit: RateLimit }) {
-  const at = formatClockTime(rateLimit.resetsAt * 1000);
-  return (
-    <Banner
-      status="warning"
-      collapsible={false}
-      title="Usage limit reached"
-      description={
-        rateLimit.isAutoResuming
-          ? `Resets at ${at}. This turn picks up automatically then.`
-          : `Resets at ${at}. Resume this turn on your computer.`
-      }
-    />
   );
 }
 

@@ -75,7 +75,6 @@ export function useWriting({
 
   if (!isOn) return { writing: null, isSending };
 
-  const { usage } = stream.info;
   const agent = options.options;
 
   async function send(message: DraftContent) {
@@ -207,12 +206,6 @@ export function useWriting({
     mentions,
     isHelpOpen,
     onCloseHelp: () => setIsHelpOpen(false),
-    usage: usage
-      ? {
-          usedTokens: usage.promptTokens + usage.completionTokens,
-          contextLength: usage.contextLength ?? agent?.contextLength ?? null,
-        }
-      : null,
     onSendChoice: (text) => void send({ text, attachments: [] }),
     onRetry: () => void work(() => host.request("threads.retry", of)),
   };

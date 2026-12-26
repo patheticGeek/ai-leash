@@ -7,6 +7,7 @@ import type { ComputerLink, HostLink } from "./link/hostLink";
 import { pickNewThreadHint } from "./newThreadHints";
 import type { ComputerLists } from "./useLists";
 import { useNewThread } from "./useNewThread";
+import { useQuotas } from "./useQuotas";
 import {
   goBack,
   type NewThreadScreenRef,
@@ -47,6 +48,7 @@ export function NewThread({
     onStarted: (threadId) =>
       replaceScreen({ threadId, parentId: null, sheet: null }),
   });
+  const quotas = useQuotas(computer, current);
   // One each time the screen opens.
   const [hint] = useState(() =>
     pickNewThreadHint({
@@ -69,6 +71,7 @@ export function NewThread({
         },
       }}
       cannotWrite={cannotWrite ?? undefined}
+      quotas={quotas}
       sheet={sheet}
       onSheetChange={onSheetChange}
       onBack={goBack}

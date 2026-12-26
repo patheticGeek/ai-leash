@@ -1,8 +1,8 @@
 import type { Agent, ComposerOptions, ThreadPick } from "@ai-leash/core/types";
-import type { ContextUsageProps } from "../composer/ContextUsage";
 import { AttachSheet } from "./AttachSheet";
 import { MessageOptionsSheet } from "./MessageOptionsSheet";
 import { ModelsSheet } from "./ModelsSheet";
+import type { UsagePartsProps } from "./UsageParts";
 
 /** What a message box opens, over whichever screen it's on. */
 export type MessageSheet =
@@ -11,7 +11,8 @@ export type MessageSheet =
   // Opened from the options.
   | "models";
 
-export interface MessageSheetsProps {
+export interface MessageSheetsProps
+  extends Pick<UsagePartsProps, "usage" | "quotas"> {
   sheet: string | null;
   // Null closes the one that's open.
   onSheetChange: (sheet: MessageSheet | null) => void;
@@ -22,7 +23,6 @@ export interface MessageSheetsProps {
   models: readonly Agent[] | null;
   modelsError: string | null;
   onReloadModels: () => void;
-  usage: ContextUsageProps | null;
   onPickPhotos: () => void;
   onPickFiles: () => void;
   onMention: () => void;
@@ -38,6 +38,7 @@ export function MessageSheets({
   modelsError,
   onReloadModels,
   usage,
+  quotas,
   onPickPhotos,
   onPickFiles,
   onMention,
@@ -72,6 +73,7 @@ export function MessageSheets({
             onPick={onPick}
             onOpenModels={() => onSheetChange("models")}
             usage={usage}
+            quotas={quotas}
           />
           <ModelsSheet
             {...sheetProps("models")}

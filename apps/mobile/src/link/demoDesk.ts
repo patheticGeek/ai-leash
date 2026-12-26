@@ -16,7 +16,9 @@ import {
   type ThreadState,
 } from "@ai-leash/core/transcript";
 import type {
+  ContextUsage,
   Project,
+  RateLimit,
   SubAgent,
   Thread,
   ThreadEvent,
@@ -28,9 +30,20 @@ import type { ComputerLink } from "./hostLink";
 /** Between two things an agent does. */
 export const STEP_MS = 700;
 /** As in the script's `usage_limit`. */
-const LIMIT_SECONDS = 7200;
+export const LIMIT_SECONDS = 7200;
 const LIMIT = "You've hit your 5-hour limit";
 const TITLE_LENGTH = 60;
+const TOKENS_PER_ITEM = 2600;
+
+/** How much of its model's context a thread takes up. */
+const usageOf = (items: readonly unknown[]): ContextUsage | undefined =>
+  items.length === 0
+    ? undefined
+    : {
+        promptTokens: items.length * TOKENS_PER_ITEM,
+        completionTokens: 0,
+        contextLength: 200_000,
+      };
 
 export type DemoDesk = ReturnType<typeof createDemoDesk>;
 
@@ -55,6 +68,8 @@ export function createDemoDesk(
   let started: Thread[] = [];
   /** What the user deleted, sub-agents too. */
   const removed = new Set<string>();
+  /** What the user said about a thread's usage limit, the one of that time. */
+  const answered = new Map<string, { at: number; resumes: boolean }>();
   /** What stops the agents of the threads that are looked at. */
   const working = new Map<string, () => void>();
 
@@ -142,7 +157,7 @@ export function createDemoDesk(
       subAgent?.state === "running" ? subAgent.startedAt : row?.runningSince;
     const events: ThreadEvent[] = [
       ...items.map((item) => ({ type: "item" as const, item })),
-      { type: "info", info: { runningSince } },
+      { type: "info", info: { runningSince, usage: usageOf(items) } },
     ];
     return applyThreadEvents(EMPTY_THREAD_STATE, events) ?? undefined;
   }
@@ -167,12 +182,26 @@ export function createDemoDesk(
   function play(id: string, ...script: ScriptEvent[]) {
     for (const event of script) {
       add(id, (state) => scriptEvents(state, event, Date.now()));
+      const usage = usageOf(transcripts.get(id)?.items ?? []);
+      if (event.type === "done" && usage) {
+        play(id, { type: "usage", payload: usage });
+      }
     }
   }
 
   /** What's left of its turn. */
   const leftOf = (id: string) =>
     (DEMO_THREADS[id]?.live ?? []).slice(played.get(id) ?? 0);
+
+  /** The usage limit it waits on. */
+  function limitOf({ id, state, updatedAt }: Thread): RateLimit | undefined {
+    if (state !== "rate_limited") return undefined;
+    const answer = answered.get(id);
+    const isAnswered = answer?.at === updatedAt;
+    if (isAnswered && !answer.resumes) return undefined;
+    const limit = { message: LIMIT, resetsAt: updatedAt + LIMIT_SECONDS };
+    return isAnswered ? { ...limit, isAutoResuming: true } : limit;
+  }
 
   /** Has a thread be as its row says by now. */
   function follow(id: string) {
@@ -188,14 +217,9 @@ export function createDemoDesk(
       tell(id);
       return;
     }
-    const limit = {
-      type: "rate_limit",
-      payload: { message: LIMIT, resetsAt: row.updatedAt + LIMIT_SECONDS },
-    } as const;
-    if (row.state === "rate_limited") {
-      if (!state.info.rateLimit) play(id, limit);
-    } else if (state.info.rateLimit) {
-      play(id, { type: "rate_limit", payload: null });
+    const limit = limitOf(row);
+    if (JSON.stringify(limit) !== JSON.stringify(state.info.rateLimit)) {
+      play(id, { type: "rate_limit", payload: limit ?? null });
     }
     if (!isRunning || row.state === "running") return;
     if (row.state === "failed") {
@@ -254,6 +278,12 @@ export function createDemoDesk(
       started = [thread, ...started];
     },
     change,
+    limitOf,
+    /** The user has it go on when its usage limit resets, or not. */
+    answerLimit({ id, updatedAt }: Thread, resumes: boolean) {
+      answered.set(id, { at: updatedAt, resumes });
+      follow(id);
+    },
     /** A thread, with its side threads, or a sub-agent. */
     remove(id: string) {
       removed.add(id);
@@ -282,6 +312,7 @@ export function createDemoDesk(
       changed.clear();
       taken.clear();
       removed.clear();
+      answered.clear();
       started = [];
     },
   };

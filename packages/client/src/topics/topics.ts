@@ -1,5 +1,6 @@
 import type {
   AgentList,
+  AgentQuota,
   ComposerEvent,
   ComposerState,
   HostTopics,
@@ -10,6 +11,7 @@ import type {
 import {
   type KnownThreads,
   knownThreads,
+  withQuota,
   withThreadsEvents,
 } from "@ai-leash/core/workspace";
 
@@ -51,6 +53,16 @@ export const AGENTS = kept<"agents", AgentList>("agents", {
   begin: (state) => state,
   next: (list, events) =>
     events.findLast((e) => e.type === "changed")?.list ?? list,
+});
+
+/** How much of its limits each agent's account has used, by the agent's name. */
+export const QUOTAS = kept<"usage", AgentQuota[]>("usage", {
+  begin: (state) => state.quotas,
+  next: (quotas, events) =>
+    events.reduce(
+      (all, e) => (e.type === "quota" ? withQuota(all, e.quota) : all),
+      quotas,
+    ),
 });
 
 function composerWith(state: ComposerState, event: ComposerEvent) {

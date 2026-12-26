@@ -1419,3 +1419,51 @@ it("says when a search couldn't reach every done thread", async () => {
   await typeName("old");
   await asked("Not all done threads could be searched.");
 });
+
+it("has a thread go on after a usage limit", async () => {
+  await act(() => link.runDemoEvent("usage_limit", 0));
+  await tap("Add search to the gallery");
+  await sees("You've hit your 5-hour limit. Resume this turn automatically");
+  await press("Yes, resume automatically");
+  await sees("Usage limit reached · resuming in");
+  await press("Already reset");
+  await sees("The rate limit has reset.");
+  expect(text()).not.toContain("Usage limit reached");
+});
+
+it("leaves a turn that stopped at a usage limit as it is", async () => {
+  await act(() => link.runDemoEvent("usage_limit", 0));
+  await tap("Add search to the gallery");
+  await sees("Usage limit reached");
+  await press("No");
+  await eventually(() => expect(text()).not.toContain("Usage limit reached"));
+  expect(box()).toBeTruthy();
+});
+
+it("shows how much is used of the context and the limits", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("Opus · Medium · Always ask");
+  await openPicker("Opus · Medium · Always ask");
+  await asked("of 200k");
+  await asked("7 days");
+  expect(dialog()?.textContent).toContain("64%");
+});
+
+it("shows a usage limit it can do nothing about", async () => {
+  await act(() => link.runDemoEvent("usage_limit", 0));
+  const on = (changes: Partial<ComputerLink>) =>
+    show({
+      computers: [computer({ id: "demo", ...changes })],
+      currentId: "demo",
+    });
+  await on({ name: "laptop", access: { level: "read" } });
+  await tap("Add search to the gallery");
+  await sees("You've hit your 5-hour limit. Resets at");
+  expect(text()).not.toContain("Already reset");
+  // Said under it already.
+  expect(text()).not.toMatch(/Resets at [^.]*\. This phone/);
+  await press("Tools");
+  await asked("Claude Code limits");
+  await on({ name: "laptop", methods: ["threads.send"] });
+  await sees("Update AI Leash on laptop to resume threads from here.");
+});

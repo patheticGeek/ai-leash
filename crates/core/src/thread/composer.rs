@@ -553,7 +553,7 @@ async fn clear(ctx: &AppContext, thread_id: String) -> Answer<()> {
 }
 
 /// Has the thread's agent running, if it's one that can be.
-fn connect(ctx: &AppContext, thread_id: &str) -> Answer<()> {
+pub(crate) fn connect(ctx: &AppContext, thread_id: &str) -> Answer<()> {
     let state = &ctx.state;
     let row = writable(state, thread_id)?;
     let picked = Picked::of(ctx, &row);

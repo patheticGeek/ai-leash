@@ -280,7 +280,7 @@ methods! { $
     /// What every turn in some time spent (Settings > Usage).
     "usage.report" UsageGetReport(UsageReportParams) -> UsageReport, Read;
     /// Has a thread that waits for its usage limit go on by itself once that
-    /// resets.
+    /// resets. Its agent is started for that, if it doesn't run.
     "usage.resume_at_reset" UsageResumeAtReset(ThreadParams) -> Empty, ReadWrite;
     /// The limit is over already, as the user knows: goes on now. So do the
     /// other threads that wait for the same agent's.

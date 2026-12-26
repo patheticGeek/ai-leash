@@ -185,14 +185,34 @@ You can scroll through the thread meanwhile.
 
 **Tools** in the top bar has the thread's **sub-agents** and **side threads**. Tap one
 to read it the same way. A sub-agent's name in the transcript opens it too, and
-so does the name of another thread in the list. While sub-agents run, a line at the bottom says how
-many.
+so does the name of another thread in the list. While sub-agents run, or have stopped at a
+usage limit, a line at the bottom says how many.
 
 Images and files in a thread are only named: they stay on the computer.
 
 Every phone that's allowed to connect can read threads, also one on
 **Read**. It takes a recent AI Leash on the
 computer; without one, the thread says what to update.
+
+### Usage limits
+
+When a turn stops at its agent's [usage limit](./threads.md#usage-limits), the thread
+says so above the message box, with when it resets. Usually the computer already has it
+resume by itself then, also without the phone: it counts down, and with **Read & write**
+**Don't resume** calls that off. If the computer asks each time instead, you can answer here:
+
+- **Yes, resume automatically** has the turn go on once the limit resets.
+- **No** leaves the turn as it is.
+
+**Already reset** resumes it now, for a limit that was lifted early. Other threads that wait on
+the same agent and were to resume go on too.
+
+A sub-agent that stopped at one says when it resets, under **Tools** and in its own thread. Its
+thread has it go on. If it doesn't have to, **Dismiss its usage limit** is under its **⋮**.
+
+**How much is used** of the context, and of the agent's own limits as it last said, is
+under the button that sums up who answers. On **Read** it's under **Tools**, for each of the
+computer's agents. Not every agent reports its limits.
 
 ## Writing in a thread
 
@@ -209,7 +229,8 @@ should update it. A sub-agent has no message box: only its thread writes to it.
   Tap one to edit it, or to send it **Earlier** or **Later**. It's the same queue
   as on the computer, and it goes on without the phone.
 - **One button** sums up who answers: the model, effort, and mode or permission.
-  It opens all of them, and how full the context is. What you pick also counts on
+  It opens all of them, how full the context is and how much is used of the agent's
+  [limits](#usage-limits). What you pick also counts on
   the computer, for that thread. **Model** lists those of every agent that's set
   up there.
 - **The paperclip** attaches **Photos** or **Files on this phone**, or puts in an `@`
@@ -274,7 +295,8 @@ can:
   changes or unmerged commits would be left behind, the phone asks first, as the computer does.
 - **Delete** it, for good, after you confirm. What runs in it is stopped.
 
-A sub-agent can only be deleted, once it has finished: open it from **Tools** and tap
+A sub-agent can only be deleted, once it has finished, or have its
+[usage limit](#usage-limits) dismissed: open it from **Tools** and tap
 its **⋮**. A side thread has all but **New side thread** and **Mark as done**. A project's own
 thread can't be renamed, finished or deleted, as on the computer.
 
@@ -318,7 +340,8 @@ finish or fail a turn, reach the usage limit or lose the connection. They act af
 lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
-rename, finish and delete its threads as well; that lasts until you leave the demo.
+rename, finish and delete its threads as well, and have one that reached the usage limit
+resume; that lasts until you leave the demo.
 
 ## Releases
 

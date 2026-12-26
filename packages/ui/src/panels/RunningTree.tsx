@@ -1,5 +1,9 @@
-import { formatClockTime, formatDuration } from "@ai-leash/core/text";
-import type { PresentNode, RunningNode } from "@ai-leash/core/workspace";
+import { formatDuration } from "@ai-leash/core/text";
+import {
+  type PresentNode,
+  type RunningNode,
+  rateLimitText,
+} from "@ai-leash/core/workspace";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { StyleXStyles } from "@stylexjs/stylex";
@@ -123,11 +127,7 @@ function RowEnd({ node, now }: { node: PresentNode; now: number }) {
     <HStack as="span" gap={1} vAlign="center">
       {node.status === "limited" && (
         <Text type="supporting" color="secondary" maxLines={1}>
-          {!node.resetsAt
-            ? "Rate limited"
-            : node.resetsAt > now
-              ? `Rate limited · resets ${formatClockTime(node.resetsAt)}`
-              : `Was rate limited · reset ${formatClockTime(node.resetsAt)}`}
+          {rateLimitText(node.resetsAt, now)}
         </Text>
       )}
       {node.status === "waiting" && (
