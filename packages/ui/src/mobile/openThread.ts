@@ -21,6 +21,9 @@ export const SUB_AGENT_STATE = {
 export const sideThreadTitle = ({ title }: Thread): string =>
   title || "Side thread";
 
+export const isRunning = (open: OpenThread): boolean =>
+  (open.kind === "thread" ? open.thread : open.subAgent).state === "running";
+
 /** The bar's two lines. */
 export function openThreadTitle(
   open: OpenThread | null,

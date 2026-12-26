@@ -12,11 +12,14 @@ import type {
 import { createDemoDesk, type DemoDesk } from "./demoDesk";
 import { starting } from "./demoNewThread";
 import { type DemoPart, notFound } from "./demoPart";
+import { threadActions } from "./demoThreadActions";
 import { writing } from "./demoWriting";
 import type { HostLink } from "./hostLink";
 
 /** Fewer than a computer sends, so that the demo has a second page too. */
 const PAGE = 8;
+
+const NO_ANSWER = { action: "cancel" } as const;
 
 type Method = keyof HostMethods;
 type Topic = keyof HostTopics;
@@ -33,6 +36,15 @@ function pageOf(desk: DemoDesk, threadId: string, cursor?: string) {
   const page = { items: items.slice(first) };
   if (first === 0) return page;
   return { ...page, nextCursor: String(items[first].id.messageId) };
+}
+
+/** All of them are in the list: there are too few for a second page. */
+function doneOf(desk: DemoDesk) {
+  const done = desk.threads().filter((t) => t.isDone && !t.mainThreadId);
+  return {
+    count: done.length,
+    taskCount: done.filter((t) => t.taskNumber !== undefined).length,
+  };
 }
 
 function reading(desk: DemoDesk): DemoPart {
@@ -52,7 +64,7 @@ function reading(desk: DemoDesk): DemoPart {
       threads: {
         state: () => ({
           threads: desk.threads(),
-          done: { count: 0, taskCount: 0 },
+          done: doneOf(desk),
           homePath: "/home/demo",
         }),
         changes: (now, before) => {
@@ -63,6 +75,7 @@ function reading(desk: DemoDesk): DemoPart {
             (t) => known.get(t.id) !== JSON.stringify(t),
           );
           const there = new Set(now.threads.map((t) => t.id));
+          const { done } = now;
           return [
             ...changed.map(
               (thread): ThreadsEvent => ({ type: "changed", thread }),
@@ -70,6 +83,9 @@ function reading(desk: DemoDesk): DemoPart {
             ...before.threads
               .filter((t) => !there.has(t.id))
               .map((t): ThreadsEvent => ({ type: "removed", threadId: t.id })),
+            ...(JSON.stringify(done) === JSON.stringify(before.done)
+              ? []
+              : [{ type: "done" as const, done }]),
           ];
         },
       },
@@ -114,7 +130,24 @@ export function createDemoTransport(
     }
   });
   const written = writing(desk, () => refresh());
-  const parts = [reading(desk), written, starting(desk, written.methods)];
+  const withdraw = (threadId: string) => {
+    for (const { kind, request } of computer()?.prompts ?? []) {
+      if (request.threadId !== threadId) continue;
+      const requestId = request.id;
+      link.send(
+        computerId,
+        kind === "permission"
+          ? { type: "answer_permission", requestId, approved: false }
+          : { type: "answer_elicitation", requestId, answer: NO_ANSWER },
+      );
+    }
+  };
+  const parts = [
+    reading(desk),
+    written,
+    starting(desk, written.methods),
+    threadActions(desk, written.methods, withdraw),
+  ];
   const methods = Object.assign({}, ...parts.map((part) => part.methods));
   const topics = Object.assign({}, ...parts.map((part) => part.topics));
   let isConnected = false;

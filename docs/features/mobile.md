@@ -128,6 +128,8 @@ the phone in its **Settings > Connectivity**.
   [write in it](#writing-in-a-thread) with **Read & write**.
 - **Starts threads** with **Read & write**, in any project the computer has
   ([below](#starting-a-thread)).
+- **Renames, finishes and deletes threads** with **Read & write**, and opens side
+  threads ([below](#what-you-can-do-to-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
@@ -157,9 +159,15 @@ The projects have the nav panel's names and order: the five you opened last are
 listed, the rest under **More projects**. What you choose and fold is kept on
 the phone, for all your computers, and doesn't change the computer's nav panel.
 
+Threads you marked as done are at the bottom, folded into **Done** with how many
+there are. Tap it for the latest five, and **Show all** for the rest, which load as you
+scroll. Open one to read it or write in it, or hold it and tap **Mark as not done** to
+have it back among the others.
+
 At the bottom, **Search** finds a thread by its title, task number or project, also
-one that the filter leaves out, and **New thread** starts one. The **+** beside a
-project starts one there.
+one that's done or that the filter leaves out, and **New thread** starts one. The **+** beside a
+project starts one there. Hold a thread for what
+you can [do to it](#what-you-can-do-to-a-thread).
 
 ## Reading a thread
 
@@ -250,6 +258,29 @@ What you've written is the draft of the project's next thread, as on the compute
 is there too. What you've picked stays on the phone until you send it. On **Read**, or
 with an AI Leash on the computer that's too old for it, the screen says what to change.
 
+## What you can do to a thread
+
+Hold a thread in the list, or tap **⋮** in its own top bar. With **Read & write** you
+can:
+
+- **Rename** it. A name you give stays: the agent no longer changes it.
+- Open a **New side thread**, to ask something that doesn't get into the thread. It's
+  under the thread's **Tools** from then on.
+- **Change agent or model**, **Compact** it or **Clear history**. The last two wait
+  for the turn that runs.
+- **Mark as done**, which moves it to [**Done**](#the-list) at the bottom of the list. **Undo**
+  takes that back for a few seconds, and **Mark as not done** at any time. A thread with a task
+  finishes the task too, and removes its worktree, so there's no **Undo**. If uncommitted
+  changes or unmerged commits would be left behind, the phone asks first, as the computer does.
+- **Delete** it, for good, after you confirm. What runs in it is stopped.
+
+A sub-agent can only be deleted, once it has finished: open it from **Tools** and tap
+its **⋮**. A side thread has all but **New side thread** and **Mark as done**. A project's own
+thread can't be renamed, finished or deleted, as on the computer.
+
+It all counts on the computer at once. On **Read**, or with an AI Leash on the computer
+that's too old for it, the menu says what to change.
+
 ## Distraction killer
 
 The distraction killer has permission requests and questions take over the whole
@@ -286,7 +317,8 @@ buttons under **Demo** in the settings have it ask for permission, ask a questio
 finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
 lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
-comes, and files you attach stay on the phone. So does a thread you start.
+comes, and files you attach stay on the phone. So does a thread you start. You can
+rename, finish and delete its threads as well; that lasts until you leave the demo.
 
 ## Releases
 

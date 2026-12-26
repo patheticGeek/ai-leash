@@ -1,0 +1,179 @@
+import { threadTitle } from "@ai-leash/core/text";
+import type { FinishConfirmation } from "@ai-leash/core/types";
+import {
+  type OpenThread,
+  type ThreadActionsProps,
+  useThreadDoneToast,
+} from "@ai-leash/ui/mobile";
+import { useToast } from "@ai-leash/ui/primitives";
+import { useEffect, useRef, useState } from "react";
+import { whyNot } from "./access";
+import { explain } from "./errors";
+import type { ComputerHost } from "./link/computerHosts";
+import type { ComputerLink } from "./link/hostLink";
+import { newId } from "./newId";
+import {
+  closeThreadActions,
+  openFromThreadActions,
+  showThreadAction,
+} from "./useScreen";
+
+const idOf = (open: OpenThread) =>
+  open.kind === "thread" ? open.thread.id : open.subAgent.id;
+
+/** What the user can do to a thread itself, from its row or its own screen
+ * alike: which of it this phone may, and doing it. The sheet that's open is in
+ * the page's address (`useScreen`), which each of these moves on from. */
+export function useThreadActions({
+  computer: { host, loader, drafts },
+  current,
+  thread,
+  sheet,
+  canCompact,
+}: {
+  computer: ComputerHost;
+  current: ComputerLink;
+  thread: OpenThread | null;
+  /** Whichever is open. */
+  sheet: string | null;
+  canCompact: boolean;
+}): ThreadActionsProps {
+  const showToast = useToast();
+  const showDone = useThreadDoneToast();
+  const [isWorking, setIsWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [losesWork, setLosesWork] = useState<FinishConfirmation | null>(null);
+  // Asked for again after an answer that got lost, it's the same one.
+  const sideThread = useRef<{ of: string; id: string } | null>(null);
+
+  // What came of the last one is of no use to the next.
+  const isClosed = sheet === null;
+  useEffect(() => {
+    if (!isClosed) return;
+    setError(null);
+    setLosesWork(null);
+  }, [isClosed]);
+
+  const isKnown = current.methods !== null;
+  const whyNoActions = whyNot(
+    current,
+    "threads.rename",
+    "rename, finish or delete threads",
+  );
+  const whyNoWriting = whyNot(current, "threads.send", "write");
+  const shared = {
+    reason:
+      whyNoActions ??
+      whyNoWriting ??
+      (isKnown ? undefined : `There's no connection to ${current.name} yet.`),
+    isWorking,
+    losesWork,
+    error,
+    onConfirmFinish: () => {},
+  };
+  if (!thread || !isKnown) return shared;
+  const threadId = idOf(thread);
+
+  const showError = (e: unknown) =>
+    showToast({ type: "error", body: explain(e) });
+
+  /** `fail`: what to do about it, if not only say so. */
+  async function run(work: () => Promise<void>, fail?: (why: string) => void) {
+    setIsWorking(true);
+    setError(null);
+    try {
+      await work();
+    } catch (e) {
+      if (fail) fail(explain(e));
+      else {
+        closeThreadActions(threadId);
+        showError(e);
+      }
+    }
+    setIsWorking(false);
+  }
+
+  const setDone = (isDone: boolean, confirmedTaskId?: string) =>
+    run(
+      async () => {
+        const params = { threadId, isDone, confirmedTaskId };
+        const result = await host.request("threads.set_done", params);
+        if (result.outcome === "needs_confirmation") {
+          setLosesWork(result.confirmation);
+          showThreadAction(threadId, "finish");
+          return;
+        }
+        // Done with it, the user is back at the list, whose Done group has it.
+        closeThreadActions(threadId, { isGone: isDone });
+        if (!isDone || thread.kind !== "thread") return;
+        const { taskNumber } = thread.thread;
+        const undone = { threadId, isDone: false };
+        showDone(
+          threadTitle(thread.thread),
+          // Its task, and its worktree, wouldn't come back with it.
+          taskNumber === undefined
+            ? () => {
+                host.request("threads.set_done", undone).catch(showError);
+              }
+            : undefined,
+        );
+      },
+      (why) => {
+        setError(why);
+        showThreadAction(threadId, "finish");
+      },
+    );
+
+  const actions: Partial<ThreadActionsProps> = whyNoActions
+    ? {}
+    : {
+        onRename: (title) =>
+          run(async () => {
+            await host.request("threads.rename", { threadId, title });
+            closeThreadActions(threadId);
+          }, setError),
+        onOpenSideThread: () =>
+          run(async () => {
+            if (sideThread.current?.of !== threadId) {
+              sideThread.current = { of: threadId, id: newId() };
+            }
+            const sideThreadId = sideThread.current.id;
+            await loader.answered(() =>
+              host.request("threads.open_side", { threadId, sideThreadId }),
+            );
+            sideThread.current = null;
+            openFromThreadActions(threadId, {
+              threadId: sideThreadId,
+              parentId: null,
+              sheet: null,
+            });
+          }),
+        onDoneChange: (isDone) => setDone(isDone),
+        onConfirmFinish: () => setDone(true, losesWork?.taskId),
+        onDelete: () =>
+          run(async () => {
+            await host.request("threads.delete", { threadId });
+            drafts.forget({ threadId });
+            closeThreadActions(threadId, { isGone: true });
+          }),
+      };
+  const writing: Partial<ThreadActionsProps> = whyNoWriting
+    ? {}
+    : {
+        onChangeAgent: () => showThreadAction(threadId, "models"),
+        onClear: () =>
+          run(async () => {
+            await host.request("threads.clear", { threadId });
+            closeThreadActions(threadId);
+          }),
+        ...(canCompact
+          ? {
+              onCompact: () => {
+                closeThreadActions(threadId);
+                host.request("threads.compact", { threadId }).catch(showError);
+              },
+            }
+          : {}),
+      };
+  return { ...shared, ...actions, ...writing };
+}

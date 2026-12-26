@@ -21,6 +21,16 @@ export interface DemoThread {
   sideThreads?: { id: string; title: string; at: number }[];
 }
 
+/** Those that are done, which the script doesn't tell of. */
+export const DONE_THREADS = [
+  {
+    id: "demo-dark",
+    title: "Add a dark theme",
+    projectId: "demo-studio",
+    at: -259_600,
+  },
+];
+
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 
@@ -350,6 +360,21 @@ export const DEMO_THREADS: Record<string, DemoThread> = {
 \`\`\`
 
 WebP opens in more places, and is quicker to make.`,
+      ),
+    ],
+  },
+  "demo-dark": {
+    items: [
+      user(-260_400, "Add a dark theme that follows the phone's setting.", 400),
+      tool(
+        -260_300,
+        "edit_file",
+        { path: "src/theme.css" },
+        "+@media (prefers-color-scheme: dark) {",
+      ),
+      reply(
+        -260_000,
+        "The site now goes dark when the phone does. Photos keep their colors.",
       ),
     ],
   },

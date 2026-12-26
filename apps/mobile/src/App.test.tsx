@@ -1,6 +1,5 @@
 import { createFakeHost } from "@ai-leash/client/testing";
-import { createThreadStreams } from "@ai-leash/client/threads";
-import { createTopicStore, THREADS } from "@ai-leash/client/topics";
+import { THREADS } from "@ai-leash/client/topics";
 import { HostCallError } from "@ai-leash/core/host";
 import type { RemotePrompt } from "@ai-leash/core/remote";
 import type { StartThreadParams, Thread } from "@ai-leash/core/types";
@@ -10,9 +9,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { createComputerDrafts, createMessageIds } from "./drafts";
 import { createBrowserLink } from "./link/browserLink";
-import { type ComputerHosts, createComputerHosts } from "./link/computerHosts";
+import {
+  type ComputerHosts,
+  createComputerHost,
+  createComputerHosts,
+} from "./link/computerHosts";
 import type { ComputerLink, HostLink, LinkState } from "./link/hostLink";
 
 // The whole app against the demo's script, without a phone.
@@ -718,11 +720,8 @@ const prompt = (id: string, title: string): RemotePrompt => ({
 /** A computer that tells and answers only what the test has it. */
 function fakeComputer(answers: Parameters<typeof createFakeHost>[0] = {}) {
   const host = createFakeHost(answers);
-  const streams = createThreadStreams(host);
-  const topics = createTopicStore(host);
-  const drafts = createComputerDrafts(host, "a");
-  const messageIds = createMessageIds("a");
-  return { host, hosts: () => ({ host, streams, topics, drafts, messageIds }) };
+  const laptop = createComputerHost(host, "a");
+  return { host, hosts: () => laptop };
 }
 
 it("lists what the computer tells, and until then what it was sent", async () => {
@@ -1081,4 +1080,342 @@ it("never looks in a build from source", async () => {
   expect(fetch).not.toHaveBeenCalled();
   expect(text()).toContain("Dev");
   expect(text()).not.toContain("Update available");
+});
+
+const hold = async (label: string) => {
+  const row = page.querySelector<HTMLElement>(`[data-row-label="${label}"]`);
+  if (!row) throw new Error(`No row "${label}" in: ${text()}`);
+  const event = { bubbles: true, cancelable: true, button: 2 };
+  await act(async () => {
+    row.dispatchEvent(new MouseEvent("contextmenu", event));
+  });
+  await eventually(() => expect(dialog()?.textContent).toContain(label));
+};
+const toastButtons = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-toast-id] button")].map(
+    (b) => b.getAttribute("aria-label") ?? b.textContent,
+  );
+const isListed = (label: string) =>
+  page.querySelector(`[data-row-label="${label}"]`) !== null;
+const typeName = (name: string) =>
+  act(async () => {
+    const field = dialog()?.querySelector("input");
+    if (!field) throw new Error("No name to type");
+    const { set } = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ) as PropertyDescriptor;
+    set?.call(field, name);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const asked = (words: string) =>
+  eventually(() => expect(dialog()?.textContent).toContain(words));
+const isHome = () =>
+  eventually(() => {
+    expect(window.location.hash).toBe("");
+    expect(text()).toContain("Projects");
+  });
+
+it("renames a thread from the list, and from its own screen", async () => {
+  await hold("Fix the flaky upload test");
+  await tap("Rename", dialog() as HTMLElement);
+  await asked("Rename thread");
+  await typeName("Steady uploads");
+  await press("Rename", dialog() as HTMLElement);
+  await isHome();
+  await eventually(() => expect(isListed("Steady uploads")).toBe(true));
+  expect(isListed("Fix the flaky upload test")).toBe(false);
+
+  await tap("Steady uploads");
+  await sees("It waited 50 ms for three uploads");
+  await openPicker("Thread options");
+  await tap("Rename", dialog() as HTMLElement);
+  await asked("Rename thread");
+  vi.spyOn(hosts("demo").host, "request").mockRejectedValueOnce(
+    new Error("No room"),
+  );
+  await typeName("Uploads");
+  await press("Rename", dialog() as HTMLElement);
+  await asked("No room");
+  await press("Rename", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await sees("Uploads");
+  expect(text()).not.toContain("Steady uploads");
+});
+
+it("marks a thread as done, and takes that back", async () => {
+  await tap("Update the image library");
+  // The list has a sheet of that name too.
+  const options = 'button[aria-label="Thread options"]';
+  await eventually(() => expect(page.querySelector(options)).toBeTruthy());
+  await openPicker("Thread options");
+  await tap("Mark as done", dialog() as HTMLElement);
+  await isHome();
+  await eventually(() =>
+    expect(isListed("Update the image library")).toBe(false),
+  );
+  await eventually(() => expect(toastButtons()).toContain("Undo"));
+  await press("Undo", document.body);
+  await eventually(() =>
+    expect(isListed("Update the image library")).toBe(true),
+  );
+});
+
+it("opens a done thread from the Done group, and marks it as not done", async () => {
+  expect(isListed("Add a dark theme")).toBe(false);
+  await tap("Done");
+  await tap("Add a dark theme");
+  await sees("The site now goes dark when the phone does.");
+  await openPicker("Thread options");
+  await tap("Mark as not done", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await press("Back");
+  await isHome();
+  // It was the only one.
+  await eventually(() => expect(isListed("Done")).toBe(false));
+  expect(isListed("Add a dark theme")).toBe(true);
+});
+
+it("moves a thread that's done under Done", async () => {
+  await tap("Done");
+  await eventually(() => expect(isListed("Add a dark theme")).toBe(true));
+  await hold("Update the image library");
+  await tap("Mark as done", dialog() as HTMLElement);
+  await isHome();
+  const names = () =>
+    [
+      ...page.querySelectorAll<HTMLElement>(
+        '[aria-label="Done"] [data-row-label]',
+      ),
+    ].map((row) => row.dataset.rowLabel);
+  await eventually(() =>
+    expect(names()).toEqual([
+      "Done",
+      "Update the image library",
+      "Add a dark theme",
+    ]),
+  );
+  await hold("Update the image library");
+  await tap("Mark as not done", dialog() as HTMLElement);
+  await eventually(() => expect(names()).toEqual(["Done", "Add a dark theme"]));
+});
+
+it("finds a done thread", async () => {
+  await press("Search");
+  await eventually(() => expect(dialog()).not.toBeNull());
+  expect(dialog()?.textContent).not.toContain("Add a dark theme");
+  await typeName("dark");
+  await asked("Add a dark theme");
+  await tap("Add a dark theme", dialog() as HTMLElement);
+  await sees("The site now goes dark when the phone does.");
+});
+
+it("asks before finishing a task loses work", async () => {
+  await hold("Speed up the checkout page");
+  await tap("Mark as done", dialog() as HTMLElement);
+  await asked("Finish Task 12 with uncommitted changes?");
+  expect(isListed("Speed up the checkout page")).toBe(true);
+  await press("Remove worktree", dialog() as HTMLElement);
+  await isHome();
+  await eventually(() =>
+    expect(isListed("Speed up the checkout page")).toBe(false),
+  );
+  // Its worktree wouldn't come back.
+  await eventually(() => expect(toastButtons()).toHaveLength(1));
+  expect(document.body.textContent).toContain("is done.");
+  expect(toastButtons()).not.toContain("Undo");
+});
+
+it("deletes a thread once that's confirmed", async () => {
+  await hold("Fix the flaky upload test");
+  await tap("Delete thread", dialog() as HTMLElement);
+  await asked("Delete thread?");
+  await press("Cancel", dialog() as HTMLElement);
+  await isHome();
+  await eventually(() => expect(dialog()).toBeNull());
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  await openPicker("Thread options");
+  await tap("Delete thread", dialog() as HTMLElement);
+  await asked("Delete thread?");
+  await press("Delete", dialog() as HTMLElement);
+  await isHome();
+  await eventually(() =>
+    expect(isListed("Fix the flaky upload test")).toBe(false),
+  );
+});
+
+it("opens a side thread, and Back is to its main thread", async () => {
+  await hold("Fix the flaky upload test");
+  await tap("New side thread", dialog() as HTMLElement);
+  await sees("Ask a quick side question");
+  await say("Why 50 ms?");
+  await wait(8000);
+  expect(text()).toContain(
+    "This is the demo, so there's no agent to read that.",
+  );
+  await press("Back");
+  await sees("It waited 50 ms for three uploads");
+  await openPicker("Tools");
+  await eventually(() => expect(dialog()?.textContent).toContain("Why 50 ms?"));
+});
+
+it("deletes a sub-agent that has finished", async () => {
+  await tap("Speed up the checkout page");
+  await sees("2 sub-agents running");
+  await openPicker("Tools");
+  await tap("Check the cart's photos, Running");
+  await sees("Sub-agent · Running · opus");
+  await openPicker("Thread options");
+  await asked("Once it has finished");
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+  await press("Back");
+  await sees("studio · Task 12");
+  await openPicker("Tools");
+  await tap("Look for a way to measure pages, Finished");
+  await sees("Sub-agent · Finished");
+  await openPicker("Thread options");
+  await tap("Delete sub-agent", dialog() as HTMLElement);
+  await asked("Delete sub-agent?");
+  await press("Delete", dialog() as HTMLElement);
+  await sees("studio · Task 12");
+  await openPicker("Tools");
+  expect(dialog()?.textContent).not.toContain("Look for a way");
+});
+
+it("changes a thread's agent and clears it from the list's menu", async () => {
+  await hold("Which image format is smallest?");
+  await tap("Change agent or model", dialog() as HTMLElement);
+  await asked("gemma3:12b");
+  await tap("Opus", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await sees("WebP opens in more places");
+  await press("Back");
+  await isHome();
+  await hold("Which image format is smallest?");
+  await tap("Clear history", dialog() as HTMLElement);
+  await asked("Clear this thread's history?");
+  await press("Clear", dialog() as HTMLElement);
+  await isHome();
+  await tap("Which image format is smallest?");
+  await sees("No messages yet");
+});
+
+it("says why nothing can be done to a thread", async () => {
+  const on = (changes: Partial<ComputerLink>) =>
+    show({ computers: [computer({ id: "a", ...changes })], currentId: "a" });
+  await on({ name: "laptop", access: { level: "read" } });
+  await hold("Fix the flaky upload test");
+  await asked("This phone can only read. Give it Read & write on laptop");
+  expect(dialog()?.querySelector("[role=option]")).toBeNull();
+  // Clearing and picking came before the rest.
+  await on({ name: "laptop", methods: ["threads.send"], topics: [] });
+  await asked("Update AI Leash on laptop to rename, finish or delete threads");
+  expect(dialog()?.textContent).toContain("Clear history");
+  expect(dialog()?.textContent).not.toContain("Mark as done");
+});
+
+/** A computer with 9 done threads, which tells of the first one by itself. */
+async function withDoneThreads(
+  answers: Parameters<typeof createFakeHost>[0] = {},
+) {
+  const done = (n: number): Thread => ({
+    id: `done-${n}`,
+    title: `Old ${n}`,
+    state: "finished",
+    isDone: true,
+    updatedAt: 100 - n,
+  });
+  // Two to a page.
+  const pageFrom = (first: number) => ({
+    threads: [first, first + 1].filter((n) => n <= 9).map(done),
+    done: { count: 9, taskCount: 0 },
+    homePath: "/home/demo",
+    nextCursor: first + 2 > 9 ? undefined : `${first + 2}`,
+  });
+  const { host, hosts } = fakeComputer({
+    "threads.list": ({ cursor }) => pageFrom(Number(cursor)),
+    ...answers,
+  });
+  const laptop = computer({
+    id: "a",
+    methods: ["threads.list", "threads.search", "threads.find"],
+    topics: ["threads", "projects"],
+  });
+  const state = { computers: [laptop], currentId: "a" };
+  await show(state, {}, "main", hosts);
+  const begin = () =>
+    act(async () => {
+      host.followers("projects", {}).start({ projects: [] });
+      const first = { ...pageFrom(1), nextCursor: "2" };
+      host
+        .followers("threads", {})
+        .start({ ...first, threads: first.threads.slice(0, 1) });
+    });
+  await begin();
+  const listed = () =>
+    [
+      ...page.querySelectorAll<HTMLElement>(
+        '[aria-label="Done"] [data-row-label^=Old]',
+      ),
+    ].map((r) => Number(r.dataset.rowLabel?.slice(4)));
+  return { host, begin, listed, done };
+}
+
+it("loads done threads as they're looked at, and as many once it's connected again", async () => {
+  const { host, begin, listed } = await withDoneThreads();
+  expect(host.askedFor("threads.list")).toEqual([]);
+  await tap("Done");
+  await eventually(() => expect(listed()).toEqual([1, 2, 3, 4, 5]));
+  expect(host.askedFor("threads.list")).toEqual([
+    { cursor: "2" },
+    { cursor: "4" },
+  ]);
+  await tap("Show all (9)");
+  await eventually(() => expect(listed()).toEqual([1, 2, 3, 4, 5, 6, 7]));
+  await begin();
+  await eventually(() => expect(listed()).toEqual([1, 2, 3, 4, 5, 6, 7]));
+});
+
+it("says when done threads can't be loaded, and tries again", async () => {
+  const { host, listed } = await withDoneThreads();
+  const list = host.answers["threads.list"];
+  delete host.answers["threads.list"];
+  await tap("Done");
+  await tap("Show all (9)");
+  await sees("Couldn't load them. Try again");
+  host.answers["threads.list"] = list;
+  await tap("Couldn't load them. Try again");
+  await eventually(() => expect(listed().length).toBeGreaterThan(1));
+});
+
+it("finds a done thread that isn't loaded, and shows it after a new connection", async () => {
+  const { host, begin, done, listed } = await withDoneThreads({
+    "threads.search": () => ({ threads: [done(8)] }),
+    "threads.find": () => ({ thread: done(8) }),
+  });
+  await press("Search");
+  await eventually(() => expect(dialog()).not.toBeNull());
+  await typeName("old 8");
+  await asked("Old 8");
+  expect(host.askedFor("threads.search")).toEqual([{ query: "old 8" }]);
+  // It would leave a gap there.
+  expect(listed()).not.toContain(8);
+  await tap("Old 8", dialog() as HTMLElement);
+  await sees("Old 8");
+  expect(host.askedFor("threads.find")).toEqual([]);
+  await begin();
+  await eventually(() =>
+    expect(host.askedFor("threads.find")).toEqual([{ handle: "done-8" }]),
+  );
+  await sees("Old 8");
+});
+
+it("says when a search couldn't reach every done thread", async () => {
+  await withDoneThreads();
+  await press("Search");
+  await eventually(() => expect(dialog()).not.toBeNull());
+  await typeName("old");
+  await asked("Not all done threads could be searched.");
 });

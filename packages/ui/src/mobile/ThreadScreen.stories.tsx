@@ -10,6 +10,7 @@ import {
   thread as threadEntries,
 } from "../thread/storyFixtures";
 import {
+  actions,
   board,
   connection,
   loose,
@@ -117,6 +118,7 @@ const meta = {
     onAnswerQuestion: fn(),
     writing: null,
     cannotWrite: READ_ONLY,
+    actions,
     sheet: null,
     onSheetChange: fn(),
     onOpenThread: fn(),
@@ -135,7 +137,9 @@ type Story = StoryObj<typeof meta>;
 // as on the desktop, and there's no message box.
 export const Reading: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.getByText("Fix the flaky upload test")).toBeVisible();
+    await expect(
+      canvas.getAllByText("Fix the flaky upload test")[0],
+    ).toBeVisible();
     await expect(canvas.getByText("studio")).toBeVisible();
     await expect(canvas.getByText("Do that, and add a test.")).toBeVisible();
     const work = canvas.getAllByText(/^Worked for/)[0];
@@ -197,6 +201,41 @@ export const NoTools: Story = {
   args: { sheet: "tools" },
   play: async () => {
     await expect(await screen.findByText("Nothing here yet")).toBeVisible();
+  },
+};
+
+// What a long press on its row in the list opens, too.
+export const ThreadOptions: Story = {
+  render: (args) => <Held {...args} />,
+  play: async ({ args, canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Thread options" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const sheet = within(
+      await screen.findByRole("dialog", { name: "Thread options" }),
+    );
+    await expect(sheet.getByText("Fix the flaky upload test")).toBeVisible();
+    await userEvent.click(sheet.getByRole("option", { name: "Mark as done" }));
+    await expect(args.actions.onDoneChange).toHaveBeenCalledWith(true);
+  },
+};
+
+// Just opened from its main thread's options.
+export const EmptySideThread: Story = {
+  args: {
+    open: {
+      kind: "thread",
+      thread: {
+        id: "aside",
+        mainThreadId: "tests",
+        state: "idle",
+        updatedAt: NOW_SECONDS,
+      },
+    },
+    entries: [],
+    writing,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Ask a quick side question/)).toBeVisible();
   },
 };
 
@@ -575,7 +614,9 @@ export const SubAgent: Story = {
     runningSince: auditor.startedAt * 1000,
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Audit the sign-up flow")).toBeVisible();
+    await expect(
+      canvas.getAllByText("Audit the sign-up flow")[0],
+    ).toBeVisible();
     await expect(
       canvas.getByText("Sub-agent · Running · opus (high)"),
     ).toBeVisible();
@@ -586,7 +627,9 @@ export const SubAgent: Story = {
 export const SideThread: Story = {
   args: { open: { kind: "thread", thread: aside } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("What does the guard do?")).toBeVisible();
+    await expect(
+      canvas.getAllByText("What does the guard do?")[0],
+    ).toBeVisible();
     await expect(canvas.getByText("Side thread")).toBeVisible();
   },
 };

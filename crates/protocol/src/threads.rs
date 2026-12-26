@@ -158,6 +158,30 @@ pub struct ThreadListParams {
     pub filter: Option<ThreadFilter>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+pub struct SearchThreadsParams {
+    /// Words, which all have to be in a thread's title, the name of its project
+    /// or its task's ("Task 12"), letters left out or not. None: every thread.
+    pub query: String,
+    /// The `nextCursor` of the page before this one. Left out: from the start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// Which of the threads with those words. Left out: all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<ThreadFilter>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundThreads {
+    pub threads: Vec<Thread>,
+    /// Left out: there are no more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]

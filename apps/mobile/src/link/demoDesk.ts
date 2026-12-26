@@ -22,7 +22,7 @@ import type {
   ThreadEvent,
   ThreadItem,
 } from "@ai-leash/core/types";
-import { DEMO_THREADS, replyStep } from "./demoThreads";
+import { DEMO_THREADS, DONE_THREADS, replyStep } from "./demoThreads";
 import type { ComputerLink } from "./hostLink";
 
 /** Between two things an agent does. */
@@ -30,6 +30,7 @@ export const STEP_MS = 700;
 /** As in the script's `usage_limit`. */
 const LIMIT_SECONDS = 7200;
 const LIMIT = "You've hit your 5-hour limit";
+const TITLE_LENGTH = 60;
 
 export type DemoDesk = ReturnType<typeof createDemoDesk>;
 
@@ -52,6 +53,8 @@ export function createDemoDesk(
   const taken = new Set<string>();
   /** The threads the user started. */
   let started: Thread[] = [];
+  /** What the user deleted, sub-agents too. */
+  const removed = new Set<string>();
   /** What stops the agents of the threads that are looked at. */
   const working = new Map<string, () => void>();
 
@@ -78,7 +81,17 @@ export function createDemoDesk(
         }),
       ),
     );
-    return [...started, ...listed, ...sideThreads]
+    const done = DONE_THREADS.map(
+      ({ at, ...thread }): Thread => ({
+        ...thread,
+        isDone: true,
+        state: "finished",
+        updatedAt: startedAt + at,
+        lastReplyAt: startedAt + at,
+      }),
+    );
+    return [...started, ...listed, ...sideThreads, ...done]
+      .filter((t) => !removed.has(t.id) && !removed.has(t.mainThreadId ?? ""))
       .map((thread) => ({ ...thread, ...changed.get(thread.id) }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
@@ -94,16 +107,18 @@ export function createDemoDesk(
   function subAgentsOf(ownerThreadId: string): SubAgent[] {
     const running = threadOf(ownerThreadId)?.runningSubAgents ?? 0;
     const all = DEMO_THREADS[ownerThreadId]?.subAgents ?? [];
-    return all.map(({ id, description, at }, i) => ({
-      id,
-      ownerThreadId,
-      description,
-      model: "opus",
-      startedAt: startedAt + at,
-      ...(i < running
-        ? { state: "running" as const }
-        : { state: "finished" as const, finishedAt: startedAt + at + 9 }),
-    }));
+    return all
+      .map(({ id, description, at }, i) => ({
+        id,
+        ownerThreadId,
+        description,
+        model: "opus",
+        startedAt: startedAt + at,
+        ...(i < running
+          ? { state: "running" as const }
+          : { state: "finished" as const, finishedAt: startedAt + at + 9 }),
+      }))
+      .filter((s) => !removed.has(s.id));
   }
 
   const subAgentOf = (id: string) =>
@@ -212,6 +227,10 @@ export function createDemoDesk(
     return stop;
   }
 
+  function change(id: string, changes: Partial<Thread>) {
+    changed.set(id, { ...changed.get(id), ...changes });
+  }
+
   return {
     projects,
     threads,
@@ -224,12 +243,21 @@ export function createDemoDesk(
     /** The user's, which starts a turn. */
     addMessage(id: string, message: SentItem) {
       add(id, (state) => messageEvents(state, message, Date.now()));
+      // A side thread is named by what's asked in it first.
+      const row = threadOf(id);
+      const [line] = message.text.trim().split("\n");
+      if (row && !row.title && line) {
+        change(id, { title: line.slice(0, TITLE_LENGTH) });
+      }
     },
     addThread(thread: Thread) {
       started = [thread, ...started];
     },
-    change(id: string, changes: Partial<Thread>) {
-      changed.set(id, { ...changed.get(id), ...changes });
+    change,
+    /** A thread, with its side threads, or a sub-agent. */
+    remove(id: string) {
+      removed.add(id);
+      transcripts.delete(id);
     },
     /** What's in it by now. Undefined: there's no such thread. */
     takeOver(id: string): ThreadState | undefined {
@@ -253,6 +281,7 @@ export function createDemoDesk(
       played.clear();
       changed.clear();
       taken.clear();
+      removed.clear();
       started = [];
     },
   };

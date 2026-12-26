@@ -93,6 +93,22 @@ pub fn list_all_threads(db: &Db) -> Vec<ThreadSummary> {
     query_threads(&db.reader(), TOP_LEVEL, params![], None)
 }
 
+/// `list_all_threads`, narrowed down.
+pub fn list_narrowed_threads(
+    db: &Db,
+    narrowed: &Narrowed,
+    is_done: Option<bool>,
+) -> Vec<ThreadSummary> {
+    let filter = format!("{TOP_LEVEL} AND {NARROWED} AND (?4 IS NULL OR c.done = ?4)");
+    let Narrowed {
+        only,
+        except,
+        project_id,
+    } = narrowed;
+    let params = params![only, except, project_id, is_done];
+    query_threads(&db.reader(), &filter, params, None)
+}
+
 /// The top-level threads that aren't done, and the side threads.
 pub fn list_active_threads(db: &Db, narrowed: &Narrowed) -> Vec<ThreadSummary> {
     let filter = format!("c.done = 0 AND (c.role = 'side' OR {TOP_LEVEL}) AND {NARROWED}");
@@ -657,6 +673,26 @@ pub fn set_thread_title(db: &Db, thread_id: &str, title: Option<&str>) {
     );
 }
 
+/// Gives a thread the title the user wrote, which its agent then leaves alone
+/// (`set_agent_title`).
+pub fn rename_thread(db: &Db, thread_id: &str, title: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET title = ?1, is_renamed = 1 WHERE id = ?2",
+        params![title, thread_id],
+    );
+}
+
+/// Sets the title an agent gives its thread. False if the user named it.
+pub fn set_agent_title(db: &Db, thread_id: &str, title: Option<&str>) -> bool {
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "UPDATE threads SET title = ?1 WHERE id = ?2 AND is_renamed = 0",
+        params![title, thread_id],
+    )
+    .is_ok_and(|changed| changed > 0)
+}
+
 /// Marks an unlinked thread done, or reopens any thread.
 /// Linked completion must go through the task lifecycle instead.
 pub fn set_thread_done(db: &Db, thread_id: &str, done: bool) -> Result<(), String> {
@@ -694,7 +730,7 @@ pub fn clear_thread(db: &Db, thread_id: &str) {
         wipe_rows(&conn, &id, id != thread_id);
     }
     let _ = conn.execute(
-        "UPDATE threads SET title = NULL WHERE id = ?1",
+        "UPDATE threads SET title = NULL, is_renamed = 0 WHERE id = ?1",
         params![thread_id],
     );
 }
@@ -1488,6 +1524,20 @@ mod tests {
             .unwrap();
         assert_eq!(row.role.as_deref(), Some("project"));
         assert_eq!(row.task_number, None);
+    }
+
+    #[test]
+    fn an_agent_leaves_the_users_title_alone() {
+        let db = temp_db();
+        save_message(&db, "c1", "/proj", &user_message("hello"));
+        let title = || get_thread(&db, "c1").and_then(|t| t.title);
+        assert!(set_agent_title(&db, "c1", Some("Greeting")));
+        rename_thread(&db, "c1", "Mine");
+        assert!(!set_agent_title(&db, "c1", Some("Greeting again")));
+        assert_eq!(title().as_deref(), Some("Mine"));
+        clear_thread(&db, "c1");
+        assert!(set_agent_title(&db, "c1", Some("Next")));
+        assert_eq!(title().as_deref(), Some("Next"));
     }
 
     #[test]

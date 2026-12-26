@@ -1,5 +1,6 @@
 import type { UpdateNotice } from "@ai-leash/core/releases";
 import type { Lists, RemotePrompt } from "@ai-leash/core/remote";
+import type { Thread } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -25,7 +26,9 @@ import { ConnectionBanner } from "./ConnectionBanner";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import { SearchSheet } from "./SearchSheet";
+import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
 import { ThreadLists, type ThreadListsProps } from "./ThreadLists";
+import type { ThreadActionSheet } from "./threadActionSheets";
 import { threadLists } from "./threadRows";
 
 const styles = stylex.create({
@@ -34,6 +37,18 @@ const styles = stylex.create({
   state: { flexShrink: 0 },
   fill: { width: "100%" },
 });
+
+export interface ThreadSearch {
+  query: string;
+  onQueryChange: (query: string) => void;
+  // Those the computer found for it, done ones that weren't loaded too, and
+  // maybe others: they're ranked with the rest here.
+  found: readonly Thread[];
+  // More of those are on their way.
+  isLoading: boolean;
+  // Why some that match may not be there.
+  note?: string;
+}
 
 export interface ThreadsScreenProps
   extends Omit<ThreadListsProps, "lists" | "onNewThread">,
@@ -51,8 +66,14 @@ export interface ThreadsScreenProps
   onNewThread: (projectId?: string) => void;
   isSearchOpen: boolean;
   onSearchOpenChange: (isOpen: boolean) => void;
+  // The thread whose menu is open, and which of its steps.
+  menuThread: Thread | null;
+  menuSheet: ThreadActionSheet | null;
+  onMenuSheetChange: (sheet: ThreadActionSheet | null) => void;
+  actions: ThreadActionsProps;
   // One that was searched for.
   onOpenFound: (id: string) => void;
+  search: ThreadSearch;
   onOpenSettings: () => void;
   onRetry: () => void;
   // Why the computer doesn't tell of its projects and threads, if it doesn't.
@@ -84,7 +105,12 @@ export function ThreadsScreen({
   onNewThread,
   isSearchOpen,
   onSearchOpenChange,
+  menuThread,
+  menuSheet,
+  onMenuSheetChange,
+  actions,
   onOpenFound,
+  search,
   onOpenSettings,
   onRetry,
   listError,
@@ -96,11 +122,20 @@ export function ThreadsScreen({
   ...listProps
 }: ThreadsScreenProps) {
   const { connection } = current;
-  const hasAny = projects.length + threads.length > 0;
+  const hasAny = projects.length + threads.length + listProps.done.count > 0;
   // Whatever the filter leaves out.
   const everyThread = { layout: "flat", taskThreads: "all" } as const;
-  const searchable = isSearchOpen
-    ? threadLists({ projects, threads, prompts }, everyThread).threads
+  const listed = new Set(threads.map((t) => t.id));
+  const others = search.found.filter((t) => !listed.has(t.id));
+  const every =
+    isSearchOpen &&
+    threadLists(
+      { projects, threads: [...threads, ...others], prompts },
+      everyThread,
+    );
+  // Without any words, those that aren't done are enough to go through.
+  const searchable = every
+    ? [...every.threads, ...(search.query.trim() ? every.done : [])]
     : [];
   return (
     <MobileScreen
@@ -212,8 +247,15 @@ export function ThreadsScreen({
       <SearchSheet
         isOpen={isSearchOpen}
         onOpenChange={onSearchOpenChange}
+        {...search}
         threads={searchable}
         onOpenThread={onOpenFound}
+      />
+      <ThreadActionsSheets
+        {...actions}
+        thread={menuThread && { kind: "thread", thread: menuThread }}
+        sheet={menuSheet}
+        onSheetChange={onMenuSheetChange}
       />
       <ComputersSheet
         isOpen={isComputersOpen}

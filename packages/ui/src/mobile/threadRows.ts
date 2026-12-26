@@ -87,6 +87,7 @@ export interface ThreadRow {
   /** What `status` says of its work, for the nav panel's own timer. */
   activity: ThreadActivity;
   lastReplyAt: number | null;
+  isDone: boolean;
   /** How many run under it. */
   subAgents: number;
   terminals: number;
@@ -119,6 +120,7 @@ function threadRow(
     taskNumber: thread.taskNumber ?? null,
     activity,
     lastReplyAt: thread.lastReplyAt ?? null,
+    isDone: thread.isDone === true,
     subAgents: runningSubAgents,
     terminals: runningTerminals,
   };
@@ -145,6 +147,8 @@ export interface ThreadLists {
   projects: ProjectRow[];
   /** Behind "More projects". */
   moreProjects: ProjectRow[];
+  /** The Done group's, of every project: as many as were loaded. */
+  done: ThreadRow[];
 }
 
 /** Those with every word of `query` in their title, task or project, the best
@@ -189,5 +193,6 @@ export function threadLists(
     ),
     projects: split.visible.map(projectRow),
     moreProjects: split.more.map(projectRow),
+    done: lists.doneThreads.map((t) => t.row),
   };
 }

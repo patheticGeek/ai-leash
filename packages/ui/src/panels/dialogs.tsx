@@ -17,6 +17,8 @@ import { type FormEvent, useState } from "react";
 export interface DeleteThreadDialogProps {
   // The thread to delete; null closes it.
   thread: Pick<Thread, "title"> | null;
+  // What kind of thread it is, where that isn't plain.
+  noun?: string;
   // Something is running in it, which is stopped first.
   isRunning: boolean;
   isDeleting: boolean;
@@ -28,6 +30,7 @@ export interface DeleteThreadDialogProps {
 // and every sub-agent it spawned, with no undo.
 export function DeleteThreadDialog({
   thread,
+  noun = "thread",
   isRunning,
   isDeleting,
   onCancel,
@@ -47,7 +50,7 @@ export function DeleteThreadDialog({
       <Layout
         header={
           <DialogHeader
-            title="Delete thread?"
+            title={`Delete ${noun}?`}
             subtitle={
               <>
                 “{thread?.title ?? "Untitled"}” and any sub-agents it spawned

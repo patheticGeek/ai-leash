@@ -85,7 +85,9 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   sheets (ThreadToolsSheet, MessageOptionsSheet, ModelsSheet,
                   AttachSheet, QueuedMessageSheet), NewThreadScreen (the
                   message first) and its ProjectSheet and CheckoutSheet,
-                  SearchSheet; MessageSheets are those both message boxes open;
+                  SearchSheet; ThreadActionsSheets (the menu of what can be
+                  done to a thread, for the list and ThreadScreen) and
+                  useThreadDoneToast; MessageSheets are those both message boxes open;
                   TakeoverScreen, MobileSettingsScreen, on
                   MobileScreen's frame; ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the

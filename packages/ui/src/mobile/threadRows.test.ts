@@ -4,6 +4,7 @@ import {
   pushedLists,
   type RemoteThread,
 } from "@ai-leash/core/remote";
+import type { Thread } from "@ai-leash/core/types";
 import { navLists, navProjectSplit } from "@ai-leash/core/workspace";
 import { expect, it } from "vitest";
 import { threadLists } from "./threadRows";
@@ -79,4 +80,31 @@ it("lists projects in the nav panel's order, by its names", () => {
   expect(names(moreProjects)).toEqual(names(split.more));
   expect(names(projects)).toEqual(["My blog", "docs", "shop", "empty", "site"]);
   expect(names(moreProjects)).toEqual(["app", "try", "studio"]);
+});
+
+it("lists done threads apart, of every project", () => {
+  const done = (id: string, updatedAt: number): Thread => ({
+    id,
+    title: id,
+    state: "idle",
+    updatedAt,
+    isDone: true,
+  });
+  const lists = threadLists(
+    {
+      projects: [],
+      threads: [
+        done("b", 20),
+        { ...done("a", 30), state: "running" },
+        { ...done("c", 5), isDone: undefined },
+      ],
+      prompts: [],
+    },
+    { layout: "flat", taskThreads: "all" },
+  );
+  expect(lists.threads.map((t) => t.id)).toEqual(["c"]);
+  expect(lists.done.map((t) => [t.id, t.status])).toEqual([
+    ["a", "running"],
+    ["b", "idle"],
+  ]);
 });

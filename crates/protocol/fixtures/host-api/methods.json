@@ -331,6 +331,39 @@
       {}
     ]
   },
+  "threads.search": {
+    "params": [
+      {
+        "query": "dark task 12"
+      },
+      {
+        "query": "",
+        "cursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+      },
+      {
+        "query": "cart",
+        "filter": { "status": ["finished"], "isDone": true, "projectId": "p-shop" }
+      }
+    ],
+    "results": [
+      {
+        "threads": [
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000
+          }
+        ],
+        "nextCursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+      },
+      {
+        "threads": []
+      }
+    ]
+  },
   "threads.start": {
     "params": [
       {

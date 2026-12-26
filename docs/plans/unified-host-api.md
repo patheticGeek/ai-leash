@@ -454,3 +454,10 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **What's written is the project's draft,** which the window shows too. The old phone had one new thread per computer: now each project has its own, and picking another project takes the text along unless there's a draft there, as in the window.
 - **What's picked stays on the phone** (`newThreadSettings.ts`), with the id the thread was sent as until the answer is there.
 - **The hints and branch names are in `@ai-leash/core/new-thread`,** for both apps, and `everyPage` in core/host.
+
+**What's done to a thread (Task 185).** `threads.rename`, `set_done`, `open_side`, `delete`, `clear` and `compact`, in place of the phone's own `thread_actions.*`, and the topic `threads` with `threads.list` and `find` in place of its `threads.done` and `done_threads`.
+
+- **New: `threads.search`** (`Read`, `crates/core/src/thread/search.rs`): every thread, done or not, whose title, project or task has the words, by the matching the rest of the app has. The phone asks it for the done threads that aren't loaded and ranks what comes with the ones it has. The window can use it too. It takes the same `filter` as `threads.list`.
+- **A name the user gives stays** (`threads.is_renamed`, migration 33), from the window as from a phone. Clearing the thread gives the name back to the agent.
+- **`createThreadLoader` in `packages/client/topics`** is for both apps: the pages of done threads, one that's looked up, and what a search finds.
+- **A side thread is listed as soon as it's opened,** so the phone's screen for one that isn't there yet is gone.

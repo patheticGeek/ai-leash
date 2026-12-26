@@ -26,6 +26,7 @@ import {
   type ThreadScreenRef,
   useSheet,
 } from "./useScreen";
+import { useThreadActions } from "./useThreadActions";
 import { useWriting } from "./useWriting";
 
 const isAbout = (prompt: RemotePrompt, threadId: string) =>
@@ -38,7 +39,7 @@ export function Thread({
   link,
   hosts,
   current,
-  lists: { all },
+  lists: { all, toldAt },
   screen: { threadId, parentId, sheet },
 }: {
   link: HostLink;
@@ -48,7 +49,7 @@ export function Thread({
   screen: ThreadScreenRef;
 }) {
   const computer = hosts(current.id);
-  const { streams, topics } = computer;
+  const { streams, topics, loader } = computer;
   const stream = useThreadStream(streams, threadId);
   const { runningSince, rateLimit } = stream.info;
   const answers = useAnswers(link, hosts, current);
@@ -62,6 +63,18 @@ export function Thread({
   const thread = all.threads.find((t) => t.id === threadId);
   const subAgent = siblings?.find((s) => s.id === threadId);
 
+  // A done one from further on, which the computer only tells of when asked.
+  const isMissing =
+    !thread &&
+    !parentId &&
+    current.phase === "connected" &&
+    supports(current, "threads.find");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once more after a new connection (`toldAt`)
+  useEffect(() => {
+    // What's in it says why, if it isn't there.
+    if (isMissing) loader.find(threadId).catch(() => {});
+  }, [loader, isMissing, threadId, toldAt]);
+
   const goTo = (id: string) => {
     const next = {
       threadId: id,
@@ -73,8 +86,13 @@ export function Thread({
   };
 
   const openSheet = useCallback(
-    (next: ThreadSheet) => openScreen({ threadId, parentId, sheet: next }),
-    [threadId, parentId],
+    (next: ThreadSheet) => {
+      const screen = { threadId, parentId, sheet: next };
+      // What the menu leads to takes its place.
+      if (sheet === "menu" || sheet === "finish") replaceScreen(screen);
+      else openScreen(screen);
+    },
+    [threadId, parentId, sheet],
   );
   const onSheetChange = useSheet(sheet, openSheet);
 
@@ -101,6 +119,13 @@ export function Thread({
     isOn: open !== null && current.methods !== null && !cannotWrite,
     sheet,
     onSheetChange,
+  });
+  const actions = useThreadActions({
+    computer,
+    current,
+    thread: open,
+    sheet,
+    canCompact: writing?.options?.canCompact === true,
   });
 
   return (
@@ -129,6 +154,7 @@ export function Thread({
       {...answers}
       writing={writing}
       cannotWrite={cannotWrite ?? undefined}
+      actions={actions}
       sheet={sheet}
       onSheetChange={onSheetChange}
       onOpenThread={goTo}

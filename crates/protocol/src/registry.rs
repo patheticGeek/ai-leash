@@ -58,6 +58,9 @@ methods! { $
     /// One thread by its id or how that starts, also one no list has: a
     /// sub-agent's.
     "threads.find" ThreadsFind(FindThreadParams) -> FoundThread, Read;
+    /// Those of a list, done ones too, that have the words that are searched
+    /// for, the latest first.
+    "threads.search" ThreadsSearch(SearchThreadsParams) -> FoundThreads, Read;
     /// The items before the ones a client has. Those it has don't change by
     /// it: the topic `thread` tells of these, too, once they do.
     "threads.page" ThreadsPage(ThreadPageParams) -> ThreadPage, Read;
