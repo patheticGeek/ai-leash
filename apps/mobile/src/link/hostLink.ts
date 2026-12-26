@@ -1,4 +1,9 @@
-import type { ClientMessage, RemoteState } from "@ai-leash/core/remote";
+import type {
+  ClientMessage,
+  ProtocolSide,
+  ProtocolVersions,
+  RemoteState,
+} from "@ai-leash/core/remote";
 import type { FromHost, ToHost } from "@ai-leash/core/types";
 import type { FoundComputer, MobileAccess } from "@ai-leash/ui/mobile";
 
@@ -27,9 +32,12 @@ export interface ComputerLink extends RemoteState {
   detail: string | null;
   /** `refused` because this one's app is too old for the other's. Tried again
    * when the user opens the app: one of the two may be updated by then. */
-  outdated: "phone" | "computer" | null;
+  outdated: ProtocolSide | null;
   /** Epoch ms, while `retrying`. */
   retryAt: number | null;
+  /** The newest version of the messages each of the two knows; null until the
+   * computer has said. */
+  protocols: ProtocolVersions | null;
   /** Its prompts take over the whole screen, unless that's paused. */
   isTakeoverOn: boolean;
 }

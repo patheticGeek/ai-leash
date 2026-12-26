@@ -1,5 +1,5 @@
 import { HostCallError } from "@ai-leash/core/host";
-import { supports } from "@ai-leash/core/remote";
+import { olderApp, supports } from "@ai-leash/core/remote";
 import type { ElicitationAnswer } from "@ai-leash/core/types";
 import type { MobileConnection } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
@@ -21,6 +21,12 @@ export function connectionOf(computer: ComputerLink): MobileConnection {
     hostName: computer.name,
     detail: computer.detail ?? undefined,
     outdated: computer.outdated ?? undefined,
+    // The demo is as new as the app it's in.
+    behind:
+      (computer.phase === "connected" &&
+        !computer.isDemo &&
+        olderApp(computer.protocols)) ||
+      undefined,
   };
 }
 

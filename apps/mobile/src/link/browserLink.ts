@@ -27,6 +27,7 @@ const DEMO: ComputerLink = {
   detail: null,
   outdated: null,
   retryAt: null,
+  protocols: null,
   isTakeoverOn: false,
 };
 
@@ -77,6 +78,7 @@ export function createBrowserLink(): HostLink {
         phase: "connected",
         name: message.host.name,
         detail: null,
+        protocols: { phone: message.protocol, computer: message.protocol },
       });
       return;
     }

@@ -7,6 +7,7 @@ import {
   waitingCount,
 } from "@ai-leash/core/remote";
 import {
+  ComputerUpdateScreen,
   ConnectScreen,
   type MobileComputer,
   MobileSettingsScreen,
@@ -85,7 +86,7 @@ export function App({
   // What it was built from, for the settings.
   commit: string;
   appId: string;
-  // Built from source: never asked to update.
+  // Built from source: only asked to update for a computer that needs it.
   isDevBuild: boolean;
 }) {
   const state = useSyncExternalStore(link.subscribe, link.getState);
@@ -164,6 +165,7 @@ function Main(props: ScreenProps & { hosts: ComputerHosts } & UpdateProps) {
         link={link}
         state={state}
         isAnother={current !== undefined}
+        onUpdate={props.update.download}
       />
     );
   }
@@ -204,6 +206,25 @@ function Computer({
       />
     );
   }
+  const threadsScreen = (menu: ThreadMenuRef | null) => (
+    <Threads
+      link={link}
+      state={state}
+      current={current}
+      lists={lists}
+      host={host}
+      menu={menu}
+      isComputersOpen={screen === "computers"}
+      isSearchOpen={screen === "search"}
+      isFilterOpen={screen === "filter"}
+      isLimitsOpen={screen === "limits"}
+      update={updateProps.update}
+      isDevBuild={updateProps.isDevBuild}
+    />
+  );
+  // Whatever was open is of a computer this app can't talk to any more: that
+  // screen says so, and leads to the others.
+  if (current.outdated) return threadsScreen(null);
   if (screen !== null && typeof screen === "object" && "newThread" in screen) {
     return (
       <NewThread
@@ -292,21 +313,8 @@ function Computer({
       />
     );
   }
-  return (
-    <Threads
-      link={link}
-      state={state}
-      current={current}
-      lists={lists}
-      host={host}
-      menu={screen !== null && typeof screen === "object" ? screen : null}
-      isComputersOpen={screen === "computers"}
-      isSearchOpen={screen === "search"}
-      isFilterOpen={screen === "filter"}
-      isLimitsOpen={screen === "limits"}
-      update={updateProps.update}
-      isDevBuild={updateProps.isDevBuild}
-    />
+  return threadsScreen(
+    screen !== null && typeof screen === "object" ? screen : null,
   );
 }
 
@@ -327,7 +335,8 @@ function AddComputer({
   link,
   state,
   isAnother,
-}: ScreenProps & { isAnother: boolean }) {
+  onUpdate,
+}: ScreenProps & { isAnother: boolean; onUpdate: () => void }) {
   const { adding, computers } = state;
   const [isAdded, setIsAdded] = useState<(c: ComputerLink) => boolean>();
   const isDone = isAdded !== undefined && computers.some(isAdded);
@@ -340,6 +349,22 @@ function AddComputer({
   // Leaving gives up.
   useEffect(() => () => void link.cancelAdding(), [link]);
 
+  const connect = async (address: string) => {
+    await link.requestAccess();
+    await link.connect(address);
+    setIsAdded(() => (c: ComputerLink) => c.address === address);
+  };
+
+  if (adding?.outdated) {
+    return (
+      <ComputerUpdateScreen
+        connection={connectionOf(adding)}
+        onUpdate={onUpdate}
+        onRetry={() => connect(adding.address)}
+        onBack={link.cancelAdding}
+      />
+    );
+  }
   if (adding && adding.phase !== "refused") {
     return (
       <PairingScreen
@@ -356,11 +381,7 @@ function AddComputer({
     <Connect
       link={link}
       state={state}
-      onConnect={async (address) => {
-        await link.requestAccess();
-        await link.connect(address);
-        setIsAdded(() => (c: ComputerLink) => c.address === address);
-      }}
+      onConnect={connect}
       onTryDemo={
         computers.some((c) => c.isDemo)
           ? undefined

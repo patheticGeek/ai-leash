@@ -55,6 +55,10 @@ internal class Link(private val app: Context, var computer: Computer) {
   /** Whose update a refused connection waits for. */
   private var outdated: Protocol.Outdated? = null
 
+  /** The newest version of the messages it knows: it can be above this app's,
+   * and the two still have one in common. */
+  private var protocol: Int? = null
+
   /** When it's tried again, while `RETRYING`: in epoch ms, */
   var retryAt: Long? = null
     private set
@@ -243,6 +247,7 @@ internal class Link(private val app: Context, var computer: Computer) {
         Protocol.outdatedIn(message)?.let { return refuse(it) }
         isPairing = false
         retries = 0
+        protocol = message.getInt("protocol")
         hostState.apply(message)
         val host = message.getJSONObject("host")
         computer = computer.copy(
@@ -317,7 +322,13 @@ internal class Link(private val app: Context, var computer: Computer) {
     .put("detail", detail ?: JSONObject.NULL)
     .put("outdated", outdated?.id ?: JSONObject.NULL)
     .put("retryAt", retryAt ?: JSONObject.NULL)
+    .put("protocols", protocols() ?: JSONObject.NULL)
     .put("isTakeoverOn", computer.isTakeoverOn)
+
+  /** `ProtocolVersions` in `packages/core/src/remote/protocol.ts`. */
+  private fun protocols() = protocol?.let {
+    JSONObject().put("phone", Protocol.NEWEST).put("computer", it)
+  }
 
   fun playDemo(event: String, delayMs: Long) {
     Awake.hold(app, delayMs + MESSAGE_AWAKE_MS)
