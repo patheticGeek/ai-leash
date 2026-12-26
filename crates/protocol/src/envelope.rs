@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "HostRequest"))]
 pub struct Request {
     /// The caller's own, for telling the answers apart. They come in any order.
     /// A phone that says the same one again, as after it lost its connection,
@@ -28,16 +29,19 @@ pub struct Request {
     pub method: String,
     /// An object.
     #[serde(default = "empty")]
+    #[cfg_attr(test, ts(type = "object"))]
     pub params: Value,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "HostSubscribe"))]
 pub struct Subscribe {
     /// The caller's own: what comes of it has it, and `Unsubscribe` ends it.
     pub id: String,
     pub topic: String,
     /// An object.
     #[serde(default = "empty")]
+    #[cfg_attr(test, ts(type = "object"))]
     pub params: Value,
 }
 
@@ -47,6 +51,7 @@ fn empty() -> Value {
 
 /// A caller's message.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToHost {
     Request(Request),

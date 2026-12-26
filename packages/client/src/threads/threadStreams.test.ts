@@ -1,4 +1,3 @@
-import type { TopicHandlers } from "@ai-leash/core/host";
 import type {
   ThreadError,
   ThreadEvent,
@@ -7,40 +6,18 @@ import type {
   ThreadSnapshot,
 } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakeHost, type FakeHost } from "../testing";
+import { createThreadStreams, type ThreadStreams } from "./threadStreams";
 
-// The host, faked: what it says goes to whoever follows the thread.
-type Handlers = TopicHandlers<ThreadSnapshot, ThreadEvent>;
-const followers = new Map<string, Handlers>();
-const subscribed = vi.fn();
-const request = vi.fn<() => Promise<ThreadPage>>();
-vi.mock("../lib/host", () => ({
-  host: {
-    request: (...args: []) => request(...args),
-    subscribe: (_: string, p: { threadId: string }, handlers: Handlers) => {
-      subscribed(p.threadId);
-      followers.set(p.threadId, handlers);
-      return () => {
-        if (followers.get(p.threadId) === handlers) {
-          followers.delete(p.threadId);
-        }
-      };
-    },
-  },
-}));
+let host: FakeHost;
+let streams: ThreadStreams;
+const page = vi.fn<() => Promise<ThreadPage>>();
 
-const {
-  dismissThreadErrors,
-  setPendingMessage,
-  loadOlderItems,
-  loadThreadStream,
-  peekThreadStream,
-  reloadThread,
-  retainThreadStream,
-  setThreadStreamError,
-  startNewThreadStream,
-  threadStreamState,
-  wholeThread,
-} = await import("./threadStreams");
+beforeEach(() => {
+  page.mockReset();
+  host = createFakeHost({ "threads.page": page });
+  streams = createThreadStreams(host);
+});
 
 const said = (messageId: number, text: string): ThreadItem => ({
   type: "reply",
@@ -48,22 +25,17 @@ const said = (messageId: number, text: string): ThreadItem => ({
   at: messageId,
   text,
 });
+const followers = (threadId: string) => host.followers("thread", { threadId });
 const tellState = (id: string, state: Partial<ThreadSnapshot> = {}) =>
-  followers.get(id)?.onState({ items: [], info: {}, ...state });
+  followers(id).start({ items: [], info: {}, ...state });
 const tell = (id: string, ...events: ThreadEvent[]) =>
-  followers.get(id)?.onEvents(events);
+  followers(id).tell(...events);
 const texts = (id: string) =>
-  threadStreamState(id).entries.map((e) => ("content" in e ? e.content : ""));
+  streams.getState(id).entries.map((e) => ("content" in e ? e.content : ""));
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  request.mockReset();
-});
-
-// Each test has a thread of its own, held until it's over.
 function open(id: string, state: Partial<ThreadSnapshot> = {}) {
-  const release = retainThreadStream(id, { start: true });
+  const release = streams.retain(id, { start: true });
   tellState(id, state);
   return release;
 }
@@ -82,42 +54,42 @@ describe("threadStreams", () => {
   });
 
   it("stays open while a keeper holds it, and goes with the last hold", async () => {
-    const letGo = retainThreadStream("b", { start: false });
-    expect(followers.has("b")).toBe(false);
+    const letGo = streams.retain("b", { start: false });
+    expect(followers("b").count()).toBe(0);
     const release = open("b", { items: [said(1, "Hello")] });
     release();
     await tick();
     expect(texts("b")).toEqual(["Hello"]);
     // Shown again: it goes on from there.
-    const again = retainThreadStream("b", { start: true });
-    expect(subscribed).toHaveBeenCalledTimes(1);
+    const again = streams.retain("b", { start: true });
+    expect(host.timesFollowed("thread")).toBe(1);
     again();
     letGo();
     await tick();
-    expect(peekThreadStream("b")).toBeNull();
-    expect(followers.has("b")).toBe(false);
+    expect(streams.peek("b")).toBeNull();
+    expect(followers("b").count()).toBe(0);
   });
 
   it("isn't loaded until the host has told of it", () => {
-    const release = retainThreadStream("c", { start: true });
-    expect(threadStreamState("c").isLoaded).toBe(false);
+    const release = streams.retain("c", { start: true });
+    expect(streams.getState("c").isLoaded).toBe(false);
     tellState("c");
-    expect(threadStreamState("c").isLoaded).toBe(true);
+    expect(streams.getState("c").isLoaded).toBe(true);
     release();
   });
 
   it("shows a new thread's first message until the host has it", () => {
-    startNewThreadStream("d");
-    setPendingMessage("d", {
+    streams.startNew("d");
+    streams.setPending("d", {
       clientId: "x",
       text: "Hi",
       attachments: [],
       time: 0,
     });
-    expect(threadStreamState("d").isLoaded).toBe(true);
+    expect(streams.getState("d").isLoaded).toBe(true);
     const release = open("d");
     expect(texts("d")).toEqual(["Hi"]);
-    const [{ id }] = threadStreamState("d").entries;
+    const [{ id }] = streams.getState("d").entries;
     tell("d", {
       type: "item",
       item: {
@@ -128,7 +100,7 @@ describe("threadStreams", () => {
         clientId: "x",
       },
     });
-    expect(threadStreamState("d").entries.map((e) => e.id)).toEqual([id]);
+    expect(streams.getState("d").entries.map((e) => e.id)).toEqual([id]);
     release();
   });
 
@@ -140,7 +112,7 @@ describe("threadStreams", () => {
       at: 9,
       text: "!",
     });
-    expect(subscribed).toHaveBeenCalledTimes(2);
+    expect(host.timesFollowed("thread")).toBe(2);
     expect(texts("e")).toEqual(["Hello"]);
     tellState("e", { items: [said(1, "Hello all!")] });
     expect(texts("e")).toEqual(["Hello all!"]);
@@ -148,37 +120,34 @@ describe("threadStreams", () => {
   });
 
   it("says why the host doesn't tell, and asks again", () => {
-    const release = retainThreadStream("f", { start: true });
-    followers.get("f")?.onError?.("No disk" as never);
-    expect(threadStreamState("f")).toMatchObject({
+    const release = streams.retain("f", { start: true });
+    followers("f").end({ code: "failed", message: "No disk" });
+    expect(streams.getState("f")).toMatchObject({
       isLoaded: true,
       loadError: "No disk",
     });
-    reloadThread("f");
-    expect(threadStreamState("f").isLoaded).toBe(false);
+    streams.reload("f");
+    expect(streams.getState("f").isLoaded).toBe(false);
     tellState("f", { items: [said(1, "Hello")] });
-    expect(threadStreamState("f").loadError).toBeNull();
+    expect(streams.getState("f").loadError).toBeNull();
     release();
   });
 
   it("loads a page at a time", async () => {
     const release = open("g", { items: [said(3, "c")], nextCursor: "3" });
-    request.mockRejectedValueOnce("Offline");
-    await loadOlderItems("g");
-    expect(threadStreamState("g")).toMatchObject({
+    page.mockRejectedValueOnce(new Error("Offline"));
+    await streams.loadOlder("g");
+    expect(streams.getState("g")).toMatchObject({
       isLoadingOlder: false,
       olderError: "Offline",
     });
-    request.mockResolvedValueOnce({ items: [said(2, "b")], nextCursor: "2" });
-    const loading = loadOlderItems("g");
+    page.mockResolvedValueOnce({ items: [said(2, "b")], nextCursor: "2" });
+    const loading = streams.loadOlder("g");
     // Already on its way.
-    void loadOlderItems("g");
+    void streams.loadOlder("g");
     await loading;
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(request).toHaveBeenLastCalledWith("threads.page", {
-      threadId: "g",
-      cursor: "3",
-    });
+    const asked = { threadId: "g", cursor: "3" };
+    expect(host.askedFor("threads.page")).toEqual([asked, asked]);
     expect(texts("g")).toEqual(["b", "c"]);
     release();
   });
@@ -187,21 +156,21 @@ describe("threadStreams", () => {
     const release = open("p", { items: [said(3, "c")], nextCursor: "3" });
     let answer = (_: ThreadPage) => {};
     const onItsWay = () =>
-      request.mockReturnValueOnce(new Promise((r) => (answer = r)));
+      page.mockReturnValueOnce(new Promise((r) => (answer = r)));
     onItsWay();
-    const loading = loadOlderItems("p");
+    const loading = streams.loadOlder("p");
     tell("p", { type: "item", item: said(2, "Newer") });
     answer({ items: [said(1, "a"), said(2, "b")], nextCursor: "1" });
     await loading;
     expect(texts("p")).toEqual(["a", "Newer", "c"]);
     // Message 1 is gone, which only the whole thread says.
     onItsWay();
-    const next = loadOlderItems("p");
+    const next = streams.loadOlder("p");
     tellState("p", { items: [said(3, "c")], nextCursor: "1" });
     answer({ items: [said(0, "gone")] });
     await next;
     expect(texts("p")).not.toContain("gone");
-    expect(threadStreamState("p")).toMatchObject({
+    expect(streams.getState("p")).toMatchObject({
       isLoadingOlder: false,
       nextCursor: "1",
     });
@@ -209,32 +178,32 @@ describe("threadStreams", () => {
   });
 
   it("gets all of a thread", async () => {
-    const all = wholeThread("h");
+    const all = streams.loadWhole("h");
     tellState("h", { items: [said(3, "c")], nextCursor: "3" });
-    request.mockResolvedValueOnce({ items: [said(2, "b")], nextCursor: "2" });
-    request.mockResolvedValueOnce({ items: [said(1, "a")] });
+    page.mockResolvedValueOnce({ items: [said(2, "b")], nextCursor: "2" });
+    page.mockResolvedValueOnce({ items: [said(1, "a")] });
     expect((await all).map((item) => item.id.messageId)).toEqual([1, 2, 3]);
   });
 
   it("is held for whoever shows what was loaded ahead", async () => {
     vi.useFakeTimers();
-    const loading = loadThreadStream("i");
+    const loading = streams.load("i");
     tellState("i", { items: [said(1, "Hello")] });
     await loading;
-    const release = retainThreadStream("i", { start: true });
+    const release = streams.retain("i", { start: true });
     await vi.advanceTimersByTimeAsync(5000);
     expect(texts("i")).toEqual(["Hello"]);
-    expect(subscribed).toHaveBeenCalledTimes(1);
+    expect(host.timesFollowed("thread")).toBe(1);
     release();
     await vi.advanceTimersByTimeAsync(0);
-    expect(peekThreadStream("i")).toBeNull();
+    expect(streams.peek("i")).toBeNull();
     vi.useRealTimers();
   });
 });
 
 describe("the error banners", () => {
   const errors = (id: string) =>
-    threadStreamState(id).errors.map((e) => e.message);
+    streams.getState(id).errors.map((e) => e.message);
   const info = (id: string, ...errors: ThreadError[]) =>
     tell(id, { type: "info", info: errors.length > 0 ? { errors } : {} });
   const lost = (id: number) => ({ id, message: "Model not found" });
@@ -243,7 +212,7 @@ describe("the error banners", () => {
     const release = open("j");
     info("j", lost(1));
     expect(errors("j")).toEqual(["Model not found"]);
-    dismissThreadErrors("j");
+    streams.dismissErrors("j");
     info("j", lost(1));
     expect(errors("j")).toEqual([]);
     info("j");
@@ -254,12 +223,12 @@ describe("the error banners", () => {
   it("show the same error again each time it happens", () => {
     const release = open("m");
     info("m", lost(1));
-    const [first] = threadStreamState("m").errors;
-    dismissThreadErrors("m", first.id);
+    const [first] = streams.getState("m").errors;
+    streams.dismissErrors("m", first.id);
     expect(errors("m")).toEqual([]);
     // Nothing was told in between: it never went away.
     info("m", lost(2));
-    const [second] = threadStreamState("m").errors;
+    const [second] = streams.getState("m").errors;
     expect(second.message).toBe(first.message);
     expect(second.id).not.toBe(first.id);
     release();
@@ -269,33 +238,33 @@ describe("the error banners", () => {
     const release = open("n");
     const effort = { id: 1, message: "Failed to set effort", isNotice: true };
     info("n", effort, lost(2));
-    setThreadStreamError("n", "Couldn't attach x.png");
+    streams.setError("n", "Couldn't attach x.png");
     const all = [effort.message, "Model not found", "Couldn't attach x.png"];
     expect(errors("n")).toEqual(all);
-    dismissThreadErrors("n", "2");
+    streams.dismissErrors("n", "2");
     expect(errors("n")).toEqual([all[0], all[2]]);
-    dismissThreadErrors("n");
+    streams.dismissErrors("n");
     info("n", effort, lost(2), lost(3));
     expect(errors("n")).toEqual(["Model not found"]);
     release();
   });
 
-  it("keep the window's own when the host's is over", () => {
+  it("keep the app's own when the host's is over", () => {
     const release = open("k", { info: { errors: [lost(1)] } });
-    setThreadStreamError("k", "Couldn't attach x.png");
+    streams.setError("k", "Couldn't attach x.png");
     info("k");
     expect(errors("k")).toEqual(["Couldn't attach x.png"]);
-    setThreadStreamError("k", null);
+    streams.setError("k", null);
     expect(errors("k")).toEqual([]);
     release();
   });
 
-  it("say once why a turn failed that the window waited for", () => {
+  it("say once why a turn failed that the app waited for", () => {
     const release = open("o");
-    setThreadStreamError("o", "Model not found");
+    streams.setError("o", "Model not found");
     info("o", lost(1));
     expect(errors("o")).toEqual(["Model not found"]);
-    dismissThreadErrors("o");
+    streams.dismissErrors("o");
     expect(errors("o")).toEqual([]);
     release();
   });

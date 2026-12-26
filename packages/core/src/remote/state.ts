@@ -1,3 +1,4 @@
+import type { HostMethods, HostTopics } from "../types/index.ts";
 import type {
   HostMessage,
   RemoteAccess,
@@ -37,6 +38,15 @@ export const EMPTY_REMOTE_STATE: RemoteState = {
   topics: null,
   access: { level: "read" },
 };
+
+/** Whether the desktop has a method or topic of the host API. Not whether this
+ * phone may use it: `access` says that. */
+export function supports(
+  { methods, topics }: Pick<RemoteState, "methods" | "topics">,
+  name: keyof HostMethods | keyof HostTopics,
+): boolean {
+  return [methods, topics].some((names) => names?.includes(name));
+}
 
 /** One this app can show, and so answer. */
 export type AnswerablePrompt = Exclude<RemotePrompt, { kind: "unknown" }>;

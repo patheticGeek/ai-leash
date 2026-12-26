@@ -11,7 +11,7 @@ import { useCallback } from "react";
 import { useAgentConfigs } from "../../data/agentSettings";
 import { usePreference } from "../../data/preferences";
 import { projectRootOf } from "../../data/projects";
-import { wholeThread } from "../../data/threadStreams";
+import { threadStreams } from "../../data/threadStreams";
 import { api } from "../../lib/tauriApi";
 
 export type ExportDemoScenario = (
@@ -63,7 +63,7 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
           ...(config ? { agent: config.name } : {}),
           ...(model ? { model } : {}),
         };
-        const items = await wholeThread(thread.id);
+        const items = await threadStreams.loadWhole(thread.id);
         let scenario = scenarioFromThread(items, meta);
         if (scrub) {
           scenario = scrubScenario(scenario, {

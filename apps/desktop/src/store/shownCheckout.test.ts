@@ -19,7 +19,7 @@ vi.stubGlobal("localStorage", {
 });
 vi.mock("../lib/host", () => import("../lib/fakeHost"));
 vi.mock("../data/threadStreams", () => ({
-  loadThreadStream: () => Promise.resolve(),
+  threadStreams: { load: () => Promise.resolve() },
 }));
 
 const { useAppStore } = await import("./index");

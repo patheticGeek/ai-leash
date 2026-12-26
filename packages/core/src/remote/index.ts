@@ -20,5 +20,6 @@ export {
   EMPTY_REMOTE_STATE,
   isAnswerable,
   promptThreadId,
+  supports,
   waitingCount,
 } from "./state.ts";

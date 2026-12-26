@@ -15,7 +15,7 @@ import { memo } from "react";
 import { useBoard, useBoardSummaries } from "../data/board";
 import { useBranchOf, useProject, useProjectIcon } from "../data/projects";
 import { useThreadAttention } from "../data/threadAttention";
-import { loadThreadStream } from "../data/threadStreams";
+import { threadStreams } from "../data/threadStreams";
 import { runningSinceMs, useThreadRow, useThreads } from "../data/threads";
 import { useOwnerUsage } from "../data/usage";
 import { threadDragSource } from "../lib/threadDrop";
@@ -59,7 +59,7 @@ export const LiveThreadRow = memo(function LiveThreadRow(
         />
       }
       // Not the open thread's: it's already on screen.
-      onPress={isSelected ? undefined : loadThreadStream}
+      onPress={isSelected ? undefined : threadStreams.load}
       dragProps={threadDragSource(thread.id)}
     />
   );

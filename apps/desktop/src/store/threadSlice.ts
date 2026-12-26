@@ -11,11 +11,7 @@ import {
   projectAt,
   projectRootOf,
 } from "../data/projects";
-import {
-  loadThreadStream,
-  setPendingMessage,
-  startNewThreadStream,
-} from "../data/threadStreams";
+import { threadStreams } from "../data/threadStreams";
 import {
   findThread,
   getThread,
@@ -195,12 +191,12 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     if (!thread || token !== latestSwitchToken) return;
     // The round trips run together. The thread is followed from here
     // rather than from after the switch, so its transcript and message box are
-    // there the moment `ThreadView` mounts (`loadThreadStream`).
+    // there the moment `ThreadView` mounts (`threadStreams.load`).
     try {
       await Promise.all([
         // A projectless thread has no project to open.
         thread.projectId === undefined ? null : openProject(thread.projectId),
-        loadThreadStream(id),
+        threadStreams.load(id),
         loadComposer({ threadId: id }),
       ]);
     } catch (e) {
@@ -476,8 +472,8 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     });
     // The thread has it now.
     if (newWorktree && projectId !== undefined) setNewWorktree(projectId);
-    startNewThreadStream(id);
-    if (message) setPendingMessage(id, message);
+    threadStreams.startNew(id);
+    if (message) threadStreams.setPending(id, message);
     set({ activeThreadId: id, draft: null, rememberedDraftWorktree: null });
     // Something else can be opened meanwhile.
     const isShown = () => get().activeThreadId === id;

@@ -16,6 +16,7 @@ import {
   promptThreadId,
   type RemotePrompt,
   type RemoteThread,
+  supports,
   waitingCount,
 } from "./index.ts";
 
@@ -136,8 +137,13 @@ describe("other versions", () => {
       methods: ["projects.list", "threads.send"],
       topics: ["projects", "thread"],
     });
+    expect(supports(played([welcome]), "threads.send")).toBe(true);
+    expect(supports(played([welcome]), "thread")).toBe(true);
+    expect(supports(played([welcome]), "threads.stop")).toBe(false);
     // It's another build now.
-    expect(played([welcome, olderMessages[0]]).methods).toBeNull();
+    const older = played([welcome, olderMessages[0]]);
+    expect(older.methods).toBeNull();
+    expect(supports(older, "threads.send")).toBe(false);
   });
 
   it("knows what this phone may do, and the least if it isn't clear", () => {

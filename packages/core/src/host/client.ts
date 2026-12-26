@@ -1,6 +1,7 @@
 // The host API's client: what an app asks of the AI Leash that runs the
 // threads, by the names in `types/generated/host.ts`. How a message gets there
-// is a `Transport`: Tauri's IPC in the desktop's window.
+// is a `Transport`: Tauri's IPC in the desktop's window, the phone's link to a
+// computer in its app.
 
 import type {
   ErrorCode,
@@ -28,12 +29,21 @@ export interface TopicHandlers<State, Event> {
   // What happened since, in order. One of a type this app doesn't know is a
   // newer host's: ignore it.
   onEvents: (events: Event[]) => void;
-  // The host stopped telling. Nothing comes after this.
+  // The host stopped telling. Nothing comes after this, unless the transport
+  // follows it again by itself, as the phone's does on its next connection:
+  // then `onState` says how it is.
   onError?: (error: HostCallError) => void;
 }
 
-// Carries messages to a host and back. Its answers and errors are the host's
-// as they came: `createHostClient` gives them their types.
+// The host's word for why not, or the transport's own. `not_connected`: it wasn't
+// sent. `no_answer`: it was, and may have been done all the same.
+export type CallErrorCode = ErrorCode | "not_connected" | "no_answer";
+
+export type CallError = Omit<HostError, "code"> & { code: CallErrorCode };
+
+// Carries messages to a host and back. Its answers are the host's as they came,
+// and so are its errors, but for its own `CallError`s: `createHostClient` gives
+// them their types.
 export interface Transport {
   request(
     method: string,
@@ -76,14 +86,14 @@ export interface HostClient<M extends Methods, T extends Topics> {
   ): () => void;
 }
 
-// Why the host didn't do something. `String(error)` is the message alone,
+// Why something wasn't done. `String(error)` is the message alone,
 // which is how the apps show one.
 export class HostCallError extends Error {
-  readonly code: ErrorCode;
+  readonly code: CallErrorCode;
   // What the method says about it, if it does.
   readonly data?: unknown;
 
-  constructor({ code, message, data }: HostError) {
+  constructor({ code, message, data }: CallError) {
     super(message);
     this.name = "HostCallError";
     this.code = code;
@@ -95,15 +105,15 @@ export class HostCallError extends Error {
   }
 }
 
-function isHostError(error: unknown): error is HostError {
-  const { code, message } = (error ?? {}) as Partial<HostError>;
+function isCallError(error: unknown): error is CallError {
+  const { code, message } = (error ?? {}) as Partial<CallError>;
   return typeof code === "string" && typeof message === "string";
 }
 
 function callError(error: unknown): HostCallError {
   if (error instanceof HostCallError) return error;
-  if (isHostError(error)) return new HostCallError(error);
-  // The transport's own.
+  if (isCallError(error)) return new HostCallError(error);
+  // The transport broke.
   const message = error instanceof Error ? error.message : String(error);
   return new HostCallError({ code: "internal", message });
 }

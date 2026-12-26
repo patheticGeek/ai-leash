@@ -255,6 +255,10 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   got through. It sends the same `id` again, and hears what came of the first one. The
   computer remembers what changed something for 5 minutes after it's done. What was
   asked for is always done to its end, whether or not the phone is still there.
+  The page waits a minute for the connection to come back, and doesn't ask again
+  more than 4 minutes after it first did. Then it says that there's no answer.
+- **The page follows only what's looked at** (`hostTransport.ts`): nothing while it's
+  hidden. When it's shown again, and on each new connection, a topic starts over.
 - **A slow phone only slows itself.** Each topic has a queue of its own on the
   computer, and nothing more is sent before the last of it is written. What waits
   is joined, and a topic that falls far behind starts over with its state.

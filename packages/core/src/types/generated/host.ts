@@ -931,6 +931,28 @@ onboardingDone?: boolean,
  */
 sends?: SendsToPhones, };
 
+export type HostRequest = { 
+/**
+ * The caller's own, for telling the answers apart. They come in any order.
+ * A phone that says the same one again, as after it lost its connection,
+ * means the same request: it's not done twice.
+ */
+id: string, method: string, 
+/**
+ * An object.
+ */
+params: object, };
+
+export type HostSubscribe = { 
+/**
+ * The caller's own: what comes of it has it, and `Unsubscribe` ends it.
+ */
+id: string, topic: string, 
+/**
+ * An object.
+ */
+params: object, };
+
 /**
  * Names an item in its thread. Items are in the order of their ids: by
  * `message_id`, then by `part`.
@@ -2130,6 +2152,11 @@ plans?: Array<ThreadItem>, info: ThreadInfo, };
 export type ThreadStatus = "idle" | "running" | "finished" | "failed" | "rate_limited" | "unknown";
 
 export type ThreadsEvent = { "type": "changed", thread: Thread, } | { "type": "removed", threadId: string, } | { "type": "done", done: DoneCount, } | { "type": "unknown" };
+
+/**
+ * A caller's message.
+ */
+export type ToHost = { "type": "request" } & HostRequest | { "type": "subscribe" } & HostSubscribe | { "type": "unsubscribe", id: string, } | { "type": "unknown" };
 
 /**
  * Token counts by dimension, as ACP counts them: `input` includes the

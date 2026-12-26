@@ -1,18 +1,19 @@
+import { useThreadStream } from "@ai-leash/client/threads";
 import type { BoardEpic } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
 import { useEffect } from "react";
 import { startTask, updateTask, useTask } from "../../data/board";
 import { useBranchOf } from "../../data/projects";
+import { threadStreams } from "../../data/threadStreams";
 import { runningSinceMs, stopThread, useFoundThread } from "../../data/threads";
 import { host } from "../../lib/host";
 import { useAppStore } from "../../store";
-import { useThreadStream } from "../thread/hooks/useThreadStream";
 import { TaskAgentFields } from "./AgentFields";
 import { useThreadAgent } from "./useThreadAgent";
 
 // The last thing its thread's agent said.
 function useLastReply(threadId: string | null) {
-  const { entries, older } = useThreadStream(threadId);
+  const { entries, older } = useThreadStream(threadStreams, threadId);
   const reply = entries.findLast(
     (e) => e.kind === "text" && e.role === "assistant" && e.content.trim(),
   );

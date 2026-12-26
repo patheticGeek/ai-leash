@@ -18,7 +18,7 @@ apps/desktop, apps/demo, apps/mobile   data, Tauri, stores; no markup
 **ui decides how things look and how the keyboard moves through them; the
 app decides where the data comes from.** A view's props are plain data
 (`@ai-leash/core` types) and callbacks. It reads nothing itself: no Tauri,
-no store, no React Query, no backend calls. Hooks in ui hold only UI state
+no store, no React Query, no backend calls, no `@ai-leash/client`. Hooks in ui hold only UI state
 (open/closed, focus, hover, drafts). A view you can't render from a fixture
 in a story isn't pure yet.
 

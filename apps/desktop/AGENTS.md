@@ -50,6 +50,8 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   programs, fonts, the crash log, updates, raw bytes
   (`src-tauri/src/command_list.rs` has the list). `src/lib/useTauriEvent.ts` is
   for the shell's own events.
+- **Live state the phone needs too is in `@ai-leash/client`** (its `AGENTS.md`):
+  today the open threads. `src/data/threadStreams.ts` has this window's.
 - **A `#[tauri::command]` is a thin wrapper** in `src-tauri/src/commands/`:
   it calls the function of the same name in `ai-leash-core` and is listed in
   `lib.rs`'s `generate_handler!`. Only what the desktop does itself (opening

@@ -1,9 +1,9 @@
 // An open thread as the host tells of it: the topic `thread`
 // (`crates/core/src/thread/live.rs`) kept as its items, which are the same
 // whether they're read back or still being written, and what the views show of
-// them. The desktop's window follows it (`threadStreams.ts`), and the web demo
-// plays scripts through the same functions (`@ai-leash/core/demo`), so the two
-// can't drift.
+// them. The apps follow it with `@ai-leash/client`'s `threadStreams.ts`, and the
+// web demo plays scripts through the same functions (`@ai-leash/core/demo`), so
+// they can't drift.
 
 import type {
   ItemId,

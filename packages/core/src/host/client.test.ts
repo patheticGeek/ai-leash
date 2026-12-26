@@ -73,6 +73,13 @@ describe("createHostClient", () => {
       code: "internal",
       message: "no such command",
     });
+    const lost = { code: "no_answer", message: "The connection was lost." };
+    const phone = createHostClient(
+      fakeTransport(() => Promise.reject(lost)).transport,
+    );
+    await expect(phone.request("projects.list", {})).rejects.toMatchObject(
+      lost,
+    );
   });
 
   it("stops waiting when told to", async () => {

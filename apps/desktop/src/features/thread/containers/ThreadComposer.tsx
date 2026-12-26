@@ -1,3 +1,4 @@
+import { useThreadStreamField } from "@ai-leash/client/threads";
 import {
   availableCommands,
   insertQuote,
@@ -23,6 +24,7 @@ import {
 import { addPrefill } from "@/lib/newThreadHints";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
 import { useDraftCheckout } from "@/lib/useDraftCheckout";
+import { threadStreams } from "../../../data/threadStreams";
 import { host } from "../../../lib/host";
 import { api } from "../../../lib/tauriApi";
 import {
@@ -39,7 +41,6 @@ import type { ThreadControls } from "../hooks/useThread";
 import { useThreadDraft } from "../hooks/useThreadDraft";
 import { useThreadDropTarget } from "../hooks/useThreadDropTarget";
 import { useThreadPrompts } from "../hooks/useThreadPrompts";
-import { useThreadStreamField } from "../hooks/useThreadStream";
 import CheckoutBar, { type CheckoutBarProps } from "./CheckoutBar";
 import ElicitationPrompt from "./ElicitationPrompt";
 import PermissionPrompt from "./PermissionPrompt";
@@ -345,7 +346,8 @@ export default function ThreadComposer({
   const isAsked = hasImages && !agent?.isExternal;
   const seesImages = useSeesImages(agent?.id ?? "", model, isAsked);
   const { permission, question } = prompts;
-  const todo = useThreadStreamField(threadId, "plans")?.todo ?? null;
+  const todo =
+    useThreadStreamField(threadStreams, threadId, "plans")?.todo ?? null;
   const { effort, mode } = options ?? {};
   const level = levelOf(options?.permission);
 

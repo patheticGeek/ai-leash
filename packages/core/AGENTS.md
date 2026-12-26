@@ -11,6 +11,7 @@ Core is the bottom layer:
 ```
 apps/desktop, apps/demo, apps/mobile   data, Tauri, stores
         ↓
+@ai-leash/client live state over the host API; no Tauri, no markup
 @ai-leash/ui     how things look; no data access
         ↓
 @ai-leash/core   types + pure logic; no React, no DOM, no Node, no Tauri
@@ -19,7 +20,9 @@ apps/desktop, apps/demo, apps/mobile   data, Tauri, stores
 Code belongs here when it is plain data in, plain data out: the shape of a
 thread, task or event, and functions that parse, reduce, group or format
 them. Anything that renders goes in `@ai-leash/ui` (`packages/ui`);
-anything that listens, stores or calls the backend stays in the app.
+anything that listens, stores or calls the backend goes in `@ai-leash/client`
+(`packages/client`) when the desktop and the phone share it, and stays in the
+app otherwise.
 
 ## Layout
 
@@ -62,7 +65,8 @@ src/host/         the host API's client (createHostClient): typed requests and
                   boxes' drafts, this device's first and the host's after
                   (createDrafts)
 src/remote/       how the phone app talks to a desktop: the messages, the state
-                  they add up to (applyHostMessage), the address the user types
+                  they add up to (applyHostMessage), what of the host API it has
+                  (supports), the address the user types
 src/releases/     the newest desktop or phone release in GitHub's list, its files,
                   and the visitor's platform: the website's download page and
                   the phone app's About
@@ -179,7 +183,7 @@ Check it with Node directly: `node -e 'import("./src/text/index.ts").then((m) =>
 | Rule | Enforced by |
 |---|---|
 | No DOM and no Node APIs (`window`, `document`, `localStorage`, `console`, `process`, `fs`…) | `tsconfig.json`: `lib: ["ES2024"]`, `types: []`. They don't type-check here at all. |
-| No React, Astryx, StyleX, Tauri, zustand, React Query, `node:*`, and no `@ai-leash/desktop` or `@ai-leash/ui` | Biome `noRestrictedImports` (the `packages/core/**` override in the root `biome.jsonc`), and pnpm's strict `node_modules`: a package not in this `package.json` doesn't resolve |
+| No React, Astryx, StyleX, Tauri, zustand, React Query, `node:*`, and no `@ai-leash/desktop`, `@ai-leash/ui` or `@ai-leash/client` | Biome `noRestrictedImports` (the `packages/core/**` override in the root `biome.jsonc`), and pnpm's strict `node_modules`: a package not in this `package.json` doesn't resolve |
 | Only declared runtime dependencies | `package.json` `dependencies` is just `fzf` (for `fuzzyMatch`) and `emojibase-data` (the emoji list, for `emoji`); add one only if it is itself pure |
 | Consumers use the public entries | the `exports` map |
 | Runs under Node type stripping | `erasableSyntaxOnly`, `verbatimModuleSyntax`, `.ts` relative imports (Biome `useImportExtensions`) |
