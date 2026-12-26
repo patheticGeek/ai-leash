@@ -20,6 +20,10 @@
       "types": "./src/topics/index.ts",
       "default": "./src/topics/index.ts"
     },
+    "./board": {
+      "types": "./src/board/index.ts",
+      "default": "./src/board/index.ts"
+    },
     "./testing": {
       "types": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"

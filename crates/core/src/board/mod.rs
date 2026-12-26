@@ -18,8 +18,10 @@ use crate::host::paging::size;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::state::AppState;
 use crate::thread::list;
+use crate::thread::selection::Selection;
 use crate::tools::PermissionLevel;
 use ai_leash_protocol::board::*;
+use ai_leash_protocol::composer::TaskTarget;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::projects::ProjectParams;
@@ -241,6 +243,23 @@ fn saved_pick(pick: ThreadPick) -> Answer<AgentDefaults> {
     })
 }
 
+/// Who would work on `task`, were it started with `pick`: what the topic
+/// `composer` tells in the place of a message box.
+pub(crate) fn selection(state: &AppState, pick: ThreadPick, task: TaskTarget) -> Answer<Selection> {
+    let set = saved_pick(task.pick.unwrap_or_default())?;
+    let size = task.size.map(named).transpose()?;
+    // As `board.start_task` takes it.
+    let picked = AgentDefaults {
+        permission_mode: permission_mode(&pick)?,
+        backend_id: pick.agent,
+        model_backend_id: None,
+        model: pick.model,
+        effort: pick.effort,
+        agent_mode: pick.mode,
+    };
+    Ok(lifecycle::select(state, &picked, &set, size.as_deref()))
+}
+
 /// The views put it into their styles as it is.
 fn check_color(color: &str) -> Answer<()> {
     let digits = color.strip_prefix('#').unwrap_or_default();
@@ -345,7 +364,12 @@ impl Handle for BoardCreateTask {
         let ctx = ctx.clone();
         blocking(move || {
             let root = project_root(&ctx.state, &p.project_id)?;
+            let task_id = p.task_id.as_deref();
+            if task_id.is_some_and(|id| uuid::Uuid::try_parse(id).is_err()) {
+                return Err(HostError::invalid_params("A task's id is a UUID."));
+            }
             let new = NewTask {
+                id: p.task_id,
                 title: p.title,
                 description: p.description.unwrap_or_default(),
                 status: p.status.map(named).transpose()?,

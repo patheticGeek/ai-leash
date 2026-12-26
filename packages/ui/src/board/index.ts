@@ -4,6 +4,7 @@
 // the board's settings and its epics. The smaller pieces are for the other
 // places that show a task (the nav panel).
 
+export type { TaskMove } from "@ai-leash/core/board";
 export type {
   AgentChoice,
   AgentModelText,
@@ -18,7 +19,6 @@ export type {
   BoardThreadDrag,
   BoardViewPrefs,
   BoardViewProps,
-  TaskMove,
 } from "./BoardView";
 export { default as BoardView } from "./BoardView";
 export type { EpicsDialogProps } from "./EpicsDialog";

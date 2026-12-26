@@ -1,4 +1,4 @@
-import type { ThreadPick } from "@ai-leash/core/types";
+import type { ComposerParams, ThreadPick } from "@ai-leash/core/types";
 import { isUsable } from "@ai-leash/core/workspace";
 import {
   type AgentChoice,
@@ -10,8 +10,9 @@ import {
   PERMISSION_LEVEL_OPTIONS,
   type PickerDefault,
 } from "@ai-leash/ui/composer";
-import { useAgentConfigs, useDefaultAgent } from "../../data/agentSettings";
+import { useAgentConfigs } from "../../data/agentSettings";
 import { useAgents } from "../../data/agents";
+import { useComposer } from "../../data/composer";
 import { usePreference } from "../../data/preferences";
 import { modelRows, optionKey, parseOptionKey } from "../../lib/agentOptions";
 import { isPermissionMode, levelOf, permissionOf } from "../../store";
@@ -21,19 +22,22 @@ const SETTINGS_DEFAULT = "__settings_default__";
 const permissionNamed = (level: string | null) =>
   isPermissionMode(level) ? permissionOf(level) : undefined;
 
-// The agents a task can run on, the one Settings > Threads > Task thread falls
-// back to, and what each offers.
-function useTaskAgents() {
+// The agents a task can run on, who would work on `task` were no other picked
+// for it, and what each offers.
+function useTaskAgents(task: NonNullable<ComposerParams["task"]>) {
   const configs = useAgentConfigs();
   const agents = useAgents();
   const { agent } = usePreference("taskThreads");
-  const defaultId = useDefaultAgent();
-  const configured = configs.find((c) => c.id === agent && isUsable(c));
+  // The host's to say: Settings > Threads > Task thread, or what it falls back
+  // to. Undefined until it has.
+  const fallback = useComposer({ task })?.options;
+  const fallbackId = fallback?.agent.id ?? "";
   return {
     configs,
     // Settings names an agent of its own for task threads.
-    isConfigured: configured !== undefined,
-    fallbackId: configured?.id ?? defaultId,
+    isConfigured: agent === fallbackId,
+    fallbackId,
+    fallbackModel: fallback?.modelName ?? fallback?.model,
     rows: modelRows(agents, configs, true),
     // What one of them offers. No `mode`: it takes AI Leash's permission levels.
     offeredBy: (id: string | null | undefined) =>
@@ -44,13 +48,16 @@ function useTaskAgents() {
 // What to start a task with: the agent, and its model, effort level and
 // permission. Unset ones use the task's saved values, then Settings.
 export function StartAgentFields({
+  task,
   value,
   onChange,
 }: {
+  // The task's size and saved pick, which what's left unset here falls back to.
+  task: NonNullable<ComposerParams["task"]>;
   value: ThreadPick;
   onChange: (value: ThreadPick) => void;
 }) {
-  const { configs, fallbackId, offeredBy } = useTaskAgents();
+  const { configs, fallbackId, offeredBy } = useTaskAgents(task);
   const config = configs.find((c) => c.id === (value.agent ?? fallbackId));
   const offered = offeredBy(config?.id);
   const modes = offered?.mode?.options;
@@ -129,9 +136,8 @@ export function TaskAgentFields({
   value: ThreadPick;
   onChange: (value: ThreadPick) => void;
 }) {
-  const { configs, isConfigured, fallbackId, rows, offeredBy } =
-    useTaskAgents();
-  const { model: taskThreadModel } = usePreference("taskThreads");
+  const { configs, isConfigured, fallbackId, fallbackModel, rows, offeredBy } =
+    useTaskAgents({});
   const backendId = value.agent ?? fallbackId;
   const offered = offeredBy(backendId);
   const modes = offered?.mode?.options;
@@ -143,20 +149,15 @@ export function TaskAgentFields({
     : value.model
       ? optionKey(fallbackId, value.model)
       : SETTINGS_DEFAULT;
-  // What Settings > Threads > Task thread resolves to, for the picker's
-  // Settings default row.
-  const settingsModel = taskThreadModel
-    ? (rows.find((o) => o.key === optionKey(fallbackId, taskThreadModel))
-        ?.label ?? taskThreadModel)
-    : null;
+  // For the picker's Settings default row.
   const settingsAgent =
     configs.find((c) => c.id === fallbackId)?.name ?? "the agent";
   const settingsDefault: PickerDefault = {
     key: SETTINGS_DEFAULT,
     label: "Settings default",
     description: isConfigured
-      ? `Uses Settings > Threads > Task thread: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`
-      : `Settings > Threads > Task thread sets no agent, so tasks use the default agent: ${settingsAgent}, ${settingsModel ?? "on its default model"}.`,
+      ? `Uses Settings > Threads > Task thread: ${settingsAgent}, ${fallbackModel ?? "on its default model"}.`
+      : `Settings > Threads > Task thread sets no agent, so tasks use the default agent: ${settingsAgent}, ${fallbackModel ?? "on its default model"}.`,
   };
   const modelLabel =
     modelKey === SETTINGS_DEFAULT

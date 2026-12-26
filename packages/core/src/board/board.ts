@@ -11,6 +11,15 @@ import type {
 // The statuses that have a column.
 export type BoardColumn = Exclude<TaskStatus, "unknown">;
 
+// Where a card was moved to.
+export interface TaskMove {
+  status: BoardColumn;
+  // The card it lands before; null for the column's end.
+  beforeId: string | null;
+  // Its new epic (null: none), only when it's in another from then on.
+  epicId?: string | null;
+}
+
 // Column order on the board, left to right.
 export const TASK_STATUSES: BoardColumn[] = [
   "backlog",

@@ -15,7 +15,7 @@ use crate::app_context::AppContext;
 use crate::attachments;
 use crate::backend::registry::{self, BackendConfig, BackendKind};
 use crate::backend::{offers, Backend};
-use crate::board::messaging;
+use crate::board::{self, messaging};
 use crate::checkouts;
 use crate::db::{self, NewQueuedMessage, SavedComment, ThreadSummary};
 use crate::host::paging::{cut_written, MAX_BYTES};
@@ -357,7 +357,10 @@ impl Follow for ComposerTopic {
             let state = &ctx.state;
             let Some(id) = p.thread_id else {
                 let pick = p.pick.unwrap_or_default();
-                let selection = selection::for_new(state, p.project_id.as_deref(), pick);
+                let selection = match p.task {
+                    Some(task) => board::selection(state, pick, task)?,
+                    None => selection::for_new(state, p.project_id.as_deref(), pick),
+                };
                 return Ok(ComposerState {
                     options: Picked::new(&ctx, selection, None).options(state),
                     queue: Vec::new(),
@@ -1045,6 +1048,40 @@ pub(crate) mod tests {
         let options = state_of(&t, pick).await.options;
         assert_eq!(options.agent.id, "local");
         assert_eq!(options.permission, Some(Permission::FullAccess));
+    }
+
+    #[tokio::test]
+    async fn a_task_is_told_who_would_work_on_it() {
+        let t = test_context();
+        agents(&t.ctx.state);
+        let settings = json!({ "taskThreads": { "permission": "auto_review" } });
+        crate::preferences::tests::set(&t.ctx, settings);
+        let of = |params: Value| state_of(&t, params);
+        let effort = |options: &ComposerOptions| options.effort.clone()?.value;
+
+        // Its size sets how much effort the app's own agent puts in.
+        let options = of(json!({ "task": { "size": "l" } })).await.options;
+        assert_eq!(options.agent.id, "local");
+        assert_eq!(options.model.as_deref(), Some("qwen3"));
+        assert_eq!(effort(&options).as_deref(), Some("high"));
+        assert_eq!(options.permission, Some(Permission::AutoReview));
+
+        // What's picked as it starts goes over what's set for it.
+        let task = json!({ "size": "l", "pick": { "effort": "low", "permission": "ask_first" } });
+        let options = of(json!({ "task": task })).await.options;
+        assert_eq!(effort(&options).as_deref(), Some("low"));
+        assert_eq!(options.permission, Some(Permission::AskFirst));
+        let pick = json!({ "permission": "full_access" });
+        let options = of(json!({ "task": task, "pick": pick })).await.options;
+        assert_eq!(options.permission, Some(Permission::FullAccess));
+
+        // Another agent has its own, and nothing of what's set for this one.
+        let task = json!({ "pick": { "agent": "local", "model": "tiny" } });
+        let options = of(json!({ "task": task })).await.options;
+        assert_eq!(options.model.as_deref(), Some("tiny"));
+        let options = of(json!({ "task": task, "pick": { "agent": "other" } })).await;
+        assert_eq!(options.options.agent.id, "other");
+        assert_eq!(options.options.model.as_deref(), Some("big"));
     }
 
     #[tokio::test]

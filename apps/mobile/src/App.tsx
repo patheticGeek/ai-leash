@@ -18,9 +18,9 @@ import {
   UpdateReminderDialog,
   UpdateRequiredScreen,
 } from "@ai-leash/ui/mobile";
-import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { whyNot } from "./access";
+import { Board } from "./Board";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import { forgetDrafts } from "./drafts";
 import type { ComputerHost, ComputerHosts } from "./link/computerHosts";
@@ -30,8 +30,11 @@ import type {
   HostLink,
   LinkState,
 } from "./link/hostLink";
+import { NewTask } from "./NewTask";
 import { NewThread } from "./NewThread";
+import { forgetNewTasks } from "./newTaskDraft";
 import { forgetNewThread, prepareNewThread } from "./newThreadSettings";
+import { Task } from "./Task";
 import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
@@ -203,7 +206,35 @@ function Computer({
       />
     );
   }
-  if (screen !== null && typeof screen === "object" && "threadId" in screen) {
+  if (screen !== null && typeof screen === "object" && !("menuOf" in screen)) {
+    const shared = { link, computer: host, current, lists };
+    if ("boardOf" in screen) {
+      return (
+        <Board
+          key={`${current.id} ${screen.boardOf}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("newTaskIn" in screen) {
+      return (
+        <NewTask
+          key={`${current.id} ${screen.newTaskIn}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("taskId" in screen) {
+      return (
+        <Task
+          key={`${current.id} ${screen.taskId}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
     return (
       <Thread
         key={screen.threadId}
@@ -375,7 +406,6 @@ function Threads({
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
-  const showToast = useToast();
   const listView = useThreadsView();
   const { listed } = lists;
   const done = useDoneThreads(host, current, lists, {
@@ -434,9 +464,7 @@ function Threads({
       prompts={current.prompts}
       done={done}
       search={search}
-      onOpenBoard={() =>
-        showToast({ body: "Boards can't be opened on the phone yet." })
-      }
+      onOpenBoard={(boardOf) => openScreen({ boardOf, sheet: null })}
       onOpenThread={(threadId) =>
         openScreen({ threadId, parentId: null, sheet: null })
       }
@@ -502,6 +530,7 @@ function Settings({
         link.removeComputer(id);
         forgetDrafts(hosts(id).drafts, id);
         forgetNewThread(id);
+        forgetNewTasks(id);
       }}
       access={state.access}
       onAllow={link.openSystemSetting}

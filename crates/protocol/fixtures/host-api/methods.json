@@ -960,6 +960,11 @@
       {
         "projectId": "p-shop",
         "title": "Fix the build"
+      },
+      {
+        "taskId": "6f2a6f0e-2f4b-4c53-9a1d-0f9d0b7c2a11",
+        "projectId": "p-shop",
+        "title": "Fix the build"
       }
     ],
     "results": [

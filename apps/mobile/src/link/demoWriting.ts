@@ -292,8 +292,13 @@ export function writing(desk: DemoDesk, onChange: () => void): DemoPart {
         changes: () => [],
       },
       composer: {
-        state: ({ threadId, pick = {} }) => ({
-          options: demoOptions(threadId ? pickOf(find(threadId)) : pick),
+        state: ({ threadId, task, pick = {} }) => ({
+          // Of a task, what's set for it and then what's picked here.
+          options: demoOptions(
+            threadId
+              ? pickOf(find(threadId))
+              : withPick(task?.pick ?? {}, pick),
+          ),
           queue: threadId ? queueOf(threadId) : [],
         }),
         changes: ({ options, queue }, before) => [

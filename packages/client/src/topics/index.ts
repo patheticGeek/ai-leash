@@ -10,6 +10,8 @@ export { createTopicStore } from "./topicStore";
 export type { KeptTopic } from "./topics";
 export {
   AGENTS,
+  BOARD,
+  BOARDS,
   COMPOSER,
   PROJECTS,
   QUOTAS,

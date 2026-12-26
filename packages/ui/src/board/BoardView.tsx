@@ -3,6 +3,7 @@ import {
   columnTasks,
   STATUS_LABELS,
   TASK_STATUSES,
+  type TaskMove,
 } from "@ai-leash/core/board";
 import type {
   Board,
@@ -21,7 +22,6 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { InfoTip } from "@astryxdesign/core/InfoTip";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Heading, Text } from "@astryxdesign/core/Text";
@@ -53,18 +53,12 @@ import {
 } from "@dnd-kit/sortable";
 import * as stylex from "@stylexjs/stylex";
 import {
-  Archive,
   Check,
   ChevronDown,
   ChevronRight,
-  CircleCheck,
-  ClipboardCheck,
   FoldHorizontal,
-  Inbox,
   Layers,
-  type LucideIcon,
   Plus,
-  RefreshCw,
   Rows3,
   Settings2,
 } from "lucide-react";
@@ -90,7 +84,17 @@ import {
   dropBefore,
   dropData,
 } from "./boardDrag";
+import {
+  ALL_EPICS,
+  type EpicLane,
+  epicLanes,
+  filterByEpic,
+  filteredEpicId,
+  useEpicFilter,
+} from "./boardEpics";
 import { scrollForColumn, useBoardFit } from "./boardFit";
+import { COLUMN_META } from "./columnMeta";
+import { EpicFilter } from "./EpicFilter";
 import TaskCard, { FloatingTaskCard, type TaskCardHandlers } from "./TaskCard";
 import { EpicToken } from "./TaskMeta";
 import { STATUS_DOT } from "./taskColors";
@@ -215,41 +219,6 @@ const styles = stylex.create({
   },
 });
 
-const COLUMN_META: Record<
-  BoardColumn,
-  { tooltip: string; emptyTitle: string; emptyIcon: LucideIcon }
-> = {
-  backlog: {
-    tooltip: "Ideas and tasks not planned yet.",
-    emptyTitle: "Backlog is empty",
-    emptyIcon: Archive,
-  },
-  todo: {
-    tooltip: "Planned tasks, ready to start.",
-    emptyTitle: "Nothing to do",
-    emptyIcon: Inbox,
-  },
-  in_progress: {
-    tooltip: "Tasks whose thread is working or waiting on you.",
-    emptyTitle: "Nothing in progress",
-    emptyIcon: RefreshCw,
-  },
-  review: {
-    tooltip: "Finished by the agent, waiting for your review.",
-    emptyTitle: "Nothing in review",
-    emptyIcon: ClipboardCheck,
-  },
-  done: {
-    tooltip: "Finished tasks. Ones older than 30 days load on demand.",
-    emptyTitle: "Nothing done yet",
-    emptyIcon: CircleCheck,
-  },
-};
-
-// Epic filter values besides an epic's own id.
-const ALL_EPICS = "all";
-const NO_EPIC = "none";
-
 // How a board is filtered and laid out: what the app remembers per project.
 export interface BoardViewPrefs {
   // "all", "none" (tasks with no epic) or an epic id.
@@ -259,15 +228,6 @@ export interface BoardViewPrefs {
   showDone: boolean;
   // Whether done tasks older than 30 days are loaded.
   includeOlderDone: boolean;
-}
-
-// Where a card was moved to.
-export interface TaskMove {
-  status: BoardColumn;
-  // The card it lands before; null for the column's end.
-  beforeId: string | null;
-  // Its new epic (null: none), only when it was dropped in another swimlane.
-  epicId?: string | null;
 }
 
 // A dragged card's thread, offered to a drop target outside the board (a
@@ -312,11 +272,8 @@ export interface BoardViewProps {
 
 // A swimlane: every task (`epicId` undefined, the ungrouped board), one
 // epic's, or the tasks with no epic (`epicId` null).
-interface Lane {
-  key: string;
+interface Lane extends Omit<EpicLane, "epicId"> {
   epicId: string | null | undefined;
-  epic?: BoardEpic;
-  label: string;
 }
 
 // The ungrouped board's one lane.
@@ -583,7 +540,7 @@ export default function BoardView({
 }: BoardViewProps) {
   // `showDone` is whether the Done column is expanded.
   const { showDone: isDoneExpanded, groupByEpic, includeOlderDone } = prefs;
-  const [pickedEpic, setPickedEpic] = useState<string | null>(null);
+  const [epicFilter, pickEpic] = useEpicFilter(board, prefs.epicFilter);
   const [dragging, setDragging] = useState<BoardTask | null>(null);
   const [keyboardDrag] = useState(createKeyboardDrag);
   const sensors = useSensors(
@@ -606,17 +563,6 @@ export default function BoardView({
     () => new Map(epics.map((e) => [e.id, e])),
     [epics],
   );
-  // A remembered epic that's since been deleted or archived falls back to
-  // All epics (only once the board has loaded, so it isn't judged early).
-  // An archived epic picked in the menu this session still applies.
-  const filterEpic = epicsById.get(prefs.epicFilter);
-  const epicFilter =
-    !board ||
-    prefs.epicFilter === ALL_EPICS ||
-    prefs.epicFilter === NO_EPIC ||
-    (filterEpic && (!filterEpic.isArchived || pickedEpic === filterEpic.id))
-      ? prefs.epicFilter
-      : ALL_EPICS;
   // Every column renders (Done collapsed or not); these are the ones whose
   // cards show.
   const statuses = TASK_STATUSES;
@@ -624,29 +570,11 @@ export default function BoardView({
     ? TASK_STATUSES
     : TASK_STATUSES.filter((s) => s !== "done");
 
-  const filtered = tasks.filter((t) =>
-    epicFilter === ALL_EPICS
-      ? true
-      : epicFilter === NO_EPIC
-        ? !t.epicId
-        : t.epicId === epicFilter,
-  );
-  const filterEpicId =
-    epicFilter === ALL_EPICS || epicFilter === NO_EPIC ? null : epicFilter;
+  const filtered = filterByEpic(tasks, epicFilter);
+  const filterEpicId = filteredEpicId(epicFilter);
 
   const allLanes: Lane[] = groupByEpic
-    ? [
-        ...epics
-          .filter(
-            (e) =>
-              (!e.isArchived || filtered.some((t) => t.epicId === e.id)) &&
-              (epicFilter === ALL_EPICS || epicFilter === e.id),
-          )
-          .map((e) => ({ key: e.id, epicId: e.id, epic: e, label: e.title })),
-        ...(epicFilter === ALL_EPICS || epicFilter === NO_EPIC
-          ? [{ key: NO_EPIC, epicId: null, label: "No epic" }]
-          : []),
-      ]
+    ? epicLanes(epics, filtered, epicFilter)
     : [WHOLE_BOARD];
 
   const laneTasks = (lane: Lane) =>
@@ -876,27 +804,16 @@ export default function BoardView({
         orientation="vertical"
         xstyle={styles.toolbarDivider}
       />
-      <Selector
-        label="Filter by epic"
-        isLabelHidden
+      <EpicFilter
         size="sm"
         variant="secondary"
         width={fit === "tight" ? 144 : 200}
         value={epicFilter}
         onChange={(epicFilter) => {
-          setPickedEpic(epicFilter);
+          pickEpic(epicFilter);
           onPrefsChange({ epicFilter });
         }}
-        options={[
-          { value: ALL_EPICS, label: "All epics" },
-          { value: NO_EPIC, label: "No epic" },
-          ...(epics.length > 0 ? [{ type: "divider" as const }] : []),
-          ...epics.map((e) => ({ value: e.id, label: e.title })),
-        ]}
-        renderOption={(o) => {
-          const epic = epicsById.get(o.value);
-          return epic ? <EpicToken epic={epic} /> : o.label;
-        }}
+        epics={epics}
       />
     </>
   );

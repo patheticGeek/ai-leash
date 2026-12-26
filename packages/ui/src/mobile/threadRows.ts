@@ -95,7 +95,7 @@ export interface ThreadRow {
 
 function threadRow(
   thread: Thread,
-  projects: Lists["projects"],
+  projectName: string | undefined,
   waitingFor: RemotePrompt["kind"] | undefined,
 ): ThreadRow {
   const { runningSince, runningSubAgents = 0, runningTerminals = 0 } = thread;
@@ -116,7 +116,7 @@ function threadRow(
     id: thread.id,
     title: thread.isBoard ? "Board" : threadTitle(thread),
     status: waitingFor ?? (threadWork(activity) ? "running" : state),
-    projectName: projectNameOf(thread, projects) ?? "No project",
+    projectName: projectName ?? "No project",
     taskNumber: thread.taskNumber ?? null,
     activity,
     lastReplyAt: thread.lastReplyAt ?? null,
@@ -125,6 +125,19 @@ function threadRow(
     terminals: runningTerminals,
   };
 }
+
+/** One thread's, for a screen that has no list. */
+export const threadRowOf = (
+  thread: Thread,
+  projectName: string,
+  prompts: readonly RemotePrompt[],
+): ThreadRow =>
+  threadRow(
+    thread,
+    projectName,
+    prompts.find((p) => promptThreadId(p) === thread.id)?.kind ??
+      thread.waitingFor,
+  );
 
 /** How the user has the list, on this phone. */
 export interface ThreadsView {
@@ -171,7 +184,7 @@ export function threadLists(
       ...thread,
       row: threadRow(
         thread,
-        projects,
+        projectNameOf(thread, projects),
         asked.get(thread.id) ?? thread.waitingFor,
       ),
     })),

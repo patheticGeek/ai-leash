@@ -1,6 +1,8 @@
 import type {
   AgentList,
   AgentQuota,
+  Board,
+  BoardSummary,
   ComposerEvent,
   ComposerState,
   HostTopics,
@@ -46,6 +48,20 @@ export const SUB_AGENTS = kept<"sub_agents", SubAgent[]>("sub_agents", {
   begin: (state) => state.subAgents,
   next: (subAgents, events) =>
     events.findLast((e) => e.type === "changed")?.subAgents ?? subAgents,
+});
+
+/** A project's board. */
+export const BOARD = kept<"board", Board>("board", {
+  begin: (state) => state,
+  next: (board, events) =>
+    events.findLast((e) => e.type === "changed")?.board ?? board,
+});
+
+/** How many tasks each project that has any has, by column. */
+export const BOARDS = kept<"boards", BoardSummary[]>("boards", {
+  begin: (state) => state.boards,
+  next: (boards, events) =>
+    events.findLast((e) => e.type === "changed")?.boards ?? boards,
 });
 
 /** The agents a thread can be given. */

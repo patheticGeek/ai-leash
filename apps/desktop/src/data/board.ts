@@ -1,4 +1,6 @@
-import { placeTask } from "@ai-leash/core/board";
+import { moveTask as moveCard } from "@ai-leash/client/board";
+import { BOARD, BOARDS } from "@ai-leash/client/topics";
+import type { TaskMove } from "@ai-leash/core/board";
 import type {
   Board,
   BoardSummary,
@@ -7,7 +9,6 @@ import type {
   Thread,
   ThreadPick,
 } from "@ai-leash/core/types";
-import type { TaskMove } from "@ai-leash/ui/board";
 import {
   keepPreviousData,
   queryOptions,
@@ -24,8 +25,9 @@ export function followBoard(
   projectId: string,
   includeOlderDone: boolean,
 ): () => void {
+  const key = qk.board(projectId, includeOlderDone);
   const set = (board: Board) => {
-    queryClient.setQueryData(qk.board(projectId, includeOlderDone), board);
+    queryClient.setQueryData(key, board);
     // What a board leaves out of its tasks may have changed as well.
     void queryClient.invalidateQueries({ queryKey: qk.tasks });
   };
@@ -33,11 +35,12 @@ export function followBoard(
     "board",
     { projectId, includeOlderDone },
     {
-      onState: set,
+      onState: (state) => set(BOARD.begin(state)),
       onEvents: (events) => {
-        for (const event of events) {
-          if (event.type === "changed") set(event.board);
-        }
+        const before = queryClient.getQueryData<Board>(key);
+        if (!before) return;
+        const board = BOARD.next(before, events);
+        if (board !== before) set(board);
       },
       onError: console.error,
     },
@@ -83,18 +86,17 @@ export function useBoardSummaries(): BoardSummary[] {
 
 /** Follows those until it's told to stop. */
 export function followBoardSummaries(): () => void {
-  const set = (boards: BoardSummary[]) =>
-    queryClient.setQueryData(qk.boardSummaries, boards);
+  const key = qk.boardSummaries;
   return host.subscribe(
     "boards",
     {},
     {
-      onState: ({ boards }) => set(boards),
-      onEvents: (events) => {
-        for (const event of events) {
-          if (event.type === "changed") set(event.boards);
-        }
-      },
+      onState: (state) => queryClient.setQueryData(key, BOARDS.begin(state)),
+      onEvents: (events) =>
+        queryClient.setQueryData<BoardSummary[]>(
+          key,
+          (boards) => boards && BOARDS.next(boards, events),
+        ),
       onError: console.error,
     },
   );
@@ -129,34 +131,18 @@ export async function updateTask(
 
 /** Moves a card, which is in its new place at once. Not into Done, which is to
  * finish the task (`useFinishTask`). */
-export async function moveTask(
+export function moveTask(
   projectId: string,
   taskId: string,
-  { status, beforeId, epicId }: TaskMove,
+  move: TaskMove,
 ): Promise<void> {
-  const told = queryClient.getQueriesData<Board>({
-    queryKey: qk.boardOf(projectId),
-  });
-  const placed = told.map(([key, board]) => {
-    if (!board) return undefined;
-    const tasks = placeTask(board.tasks, taskId, status, beforeId).map((t) =>
-      t.id === taskId && epicId !== undefined
-        ? { ...t, epicId: epicId ?? undefined }
-        : t,
-    );
-    return queryClient.setQueryData<Board>(key, { ...board, tasks });
-  });
-  try {
-    await updateTask(taskId, { status, beforeTaskId: beforeId, epicId });
-  } catch (e) {
-    told.forEach(([key, board], i) => {
-      // Unless the host has told of the board since.
-      if (board && queryClient.getQueryData(key) === placed[i]) {
-        queryClient.setQueryData(key, board);
-      }
-    });
-    throw e;
-  }
+  const held = queryClient
+    .getQueriesData<Board>({ queryKey: qk.boardOf(projectId) })
+    .map(([key]) => ({
+      read: () => queryClient.getQueryData<Board>(key),
+      write: (board: Board) => queryClient.setQueryData<Board>(key, board),
+    }));
+  return moveCard(host, held, taskId, move);
 }
 
 /** Starts a task on its own pick, or what's picked here before that. */
