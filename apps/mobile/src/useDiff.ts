@@ -1,14 +1,15 @@
 import { readReviewFiles, readReviewLines } from "@ai-leash/client/review";
 import { supports } from "@ai-leash/core/remote";
 import type { CheckoutRef, ReviewFile, ReviewHunk } from "@ai-leash/core/types";
-import {
-  type DiffSourceKind,
-  isDiffSourceKind,
-} from "@ai-leash/core/workspace";
+import type { DiffSourceKind } from "@ai-leash/core/workspace";
 import type { DiffTool } from "@ai-leash/ui/mobile";
 import type { DiffHunks } from "@ai-leash/ui/panels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { whyTooOld } from "./access";
+import {
+  changeDevicePreferences,
+  useDevicePreferences,
+} from "./devicePreferences";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink } from "./link/hostLink";
@@ -18,22 +19,12 @@ import { type CheckoutOf, replaceScreen } from "./useScreen";
 
 export type DiffOf = CheckoutOf;
 
-const SOURCE_KEY = "diff-source";
-
 /** What a checkout is compared with: as last picked, for all of them. */
-function storedSource(): DiffSourceKind {
-  const stored = localStorage.getItem(SOURCE_KEY);
-  return isDiffSourceKind(stored) ? stored : "uncommitted";
-}
-
 export function useDiffSource() {
-  const [source, setSource] = useState(storedSource);
+  const { diffSource } = useDevicePreferences();
   return [
-    source,
-    (next: DiffSourceKind) => {
-      localStorage.setItem(SOURCE_KEY, next);
-      setSource(next);
-    },
+    diffSource,
+    (next: DiffSourceKind) => changeDevicePreferences({ diffSource: next }),
   ] as const;
 }
 
@@ -76,9 +67,10 @@ export function useDiffTool(
   of: DiffOf,
   isOn: boolean,
 ): DiffTool {
+  const [source] = useDiffSource();
   const { diff } = useDiff(computer, current, {
     of,
-    source: storedSource(),
+    source,
     isOn,
   });
   return {

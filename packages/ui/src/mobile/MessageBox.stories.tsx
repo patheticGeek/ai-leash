@@ -196,3 +196,17 @@ export const WithFiles: Story = {
     await expect(args.onCancelUpload).toHaveBeenCalledWith("a");
   },
 };
+
+// It grows as far as it's told to, and scrolls from there.
+export const ThreeLines: Story = {
+  args: { maxRows: 3, value: Array(8).fill("One more line").join("\n") },
+  play: async ({ canvas, userEvent }) => {
+    const box = canvas.getByRole("textbox");
+    // The tests' page lays nothing out.
+    Object.assign(box.style, { lineHeight: "24px", padding: "0px" });
+    Object.defineProperty(box, "scrollHeight", { value: 8 * 24 });
+    await userEvent.type(box, "!");
+    await expect(Number.parseFloat(box.style.height)).toBeLessThan(5 * 24);
+    await expect(box.style.overflowY).toBe("auto");
+  },
+};

@@ -23,6 +23,10 @@ import { whyNot } from "./access";
 import { Board } from "./Board";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import { Diff } from "./Diff";
+import {
+  changeDevicePreferences,
+  useDevicePreferences,
+} from "./devicePreferences";
 import { forgetDrafts } from "./drafts";
 import { File } from "./File";
 import { Files } from "./Files";
@@ -187,13 +191,14 @@ function Computer({
   useEffect(() => {
     if (canSave) void host.drafts.sync();
   }, [host, canSave]);
-  if (screen === "settings") {
+  if (screen === "settings" || screen === "message-lines") {
     return (
       <Settings
         link={link}
         hosts={hosts}
         state={state}
         current={current}
+        areLinesOpen={screen === "message-lines"}
         {...updateProps}
       />
     );
@@ -556,6 +561,7 @@ function Settings({
   hosts,
   state,
   current,
+  areLinesOpen,
   version,
   commit,
   appId,
@@ -564,9 +570,18 @@ function Settings({
 }: ScreenProps & {
   hosts: ComputerHosts;
   current: ComputerLink;
+  areLinesOpen: boolean;
 } & Omit<UpdateProps, "screen">) {
+  const { showNewThreadHints, composerMaxRows } = useDevicePreferences();
   return (
     <MobileSettingsScreen
+      preferences={{ showNewThreadHints, composerMaxRows }}
+      onPreferencesChange={changeDevicePreferences}
+      areLinesOpen={areLinesOpen}
+      onLinesOpenChange={(isOpen) => {
+        if (isOpen) openScreen("message-lines");
+        else if (areLinesOpen) goBack();
+      }}
       computers={state.computers.map(computerOf)}
       currentId={current.id}
       isTakeoverPaused={state.isTakeoverPaused}

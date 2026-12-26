@@ -9,6 +9,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import {
+  changeDevicePreferences,
+  importOldPreferences,
+  readDevicePreferences,
+} from "./devicePreferences";
 import { createBrowserLink } from "./link/browserLink";
 import {
   type ComputerHosts,
@@ -869,6 +874,33 @@ it("starts a thread, and opens it live", async () => {
   await press("New thread");
   await sees("What should the agent work on?");
   expect(box()?.value).toBe("");
+});
+
+it("keeps the phone's own preferences in one place", async () => {
+  const change = (preferences: object) =>
+    act(async () => changeDevicePreferences(preferences));
+  localStorage.setItem("diff-source", "all");
+  localStorage.setItem("threads-view", JSON.stringify({ layout: "flat" }));
+  localStorage.setItem("boards-view", "{}");
+  importOldPreferences();
+  const { threadsView, showNewThreadHints } = readDevicePreferences();
+  expect(threadsView).toEqual({ layout: "flat" });
+  expect(showNewThreadHints).toBe(true);
+  expect(localStorage.getItem("threads-view")).toBeNull();
+  await change({ showNewThreadHints: false });
+
+  await press("Settings");
+  await sees("Threads on this phone");
+  await tap("Max message box height");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("8 lines");
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(text()).toContain("8 lines");
+  expect(readDevicePreferences()).toMatchObject({
+    threadsView: { layout: "flat" },
+    showNewThreadHints: false,
+    composerMaxRows: 8,
+  });
 });
 
 it("begins with the project of the thread last looked at", async () => {

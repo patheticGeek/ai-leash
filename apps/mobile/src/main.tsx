@@ -7,6 +7,7 @@ import { getIdentifier, getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
+import { importOldPreferences } from "./devicePreferences";
 import { createComputerHosts } from "./link/computerHosts";
 import {
   createNativeLink,
@@ -32,6 +33,7 @@ const [link, role, version, appId, isDev] = isTauri()
       true,
     ];
 
+importOldPreferences();
 const hosts = createComputerHosts(link);
 
 const host = createStaticUiHost({

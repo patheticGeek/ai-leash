@@ -37,6 +37,7 @@ const SCREENS = [
   "filter",
   "connect",
   "takeover",
+  "message-lines",
 ] as const;
 
 /** A thread's. `parentId`: the one it belongs to, for a sub-agent's or a side
@@ -313,7 +314,7 @@ export function useScreen(): Screen {
 function hasSheet(screen: Screen): boolean {
   if (screen === null) return false;
   if (typeof screen === "string") {
-    return screen === "computers" || screen === "search" || screen === "filter";
+    return ["computers", "search", "filter", "message-lines"].includes(screen);
   }
   if ("newThread" in screen) return screen.newThread.sheet !== null;
   if ("filesOf" in screen) return screen.isMenuOpen === true;
@@ -333,6 +334,7 @@ export function openScreen(
     | "computers"
     | "search"
     | "filter"
+    | "message-lines"
     | ThreadScreenRef
     | ThreadMenuRef
     | NewThreadScreenRef

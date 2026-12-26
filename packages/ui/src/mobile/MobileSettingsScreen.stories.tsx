@@ -13,6 +13,10 @@ const meta = {
     onTakeoverPausedChange: fn(),
     onTakeoverChange: fn(),
     onRemove: fn(),
+    preferences: { showNewThreadHints: true, composerMaxRows: 6 },
+    onPreferencesChange: fn(),
+    areLinesOpen: false,
+    onLinesOpenChange: fn(),
     access: {
       notifications: true,
       localNetwork: true,
@@ -82,6 +86,36 @@ export const Paused: Story = {
     all.focus();
     await userEvent.keyboard(" ");
     await expect(args.onTakeoverPausedChange).toHaveBeenCalledWith(false);
+  },
+};
+
+// The phone's own, whichever computer it shows.
+export const Preferences: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("switch", { name: /^New-thread hints/ }),
+    );
+    await expect(args.onPreferencesChange).toHaveBeenCalledWith({
+      showNewThreadHints: false,
+    });
+    await userEvent.click(
+      canvas.getByRole("option", { name: "Max message box height 6 lines" }),
+    );
+    await expect(args.onLinesOpenChange).toHaveBeenCalledWith(true);
+  },
+};
+
+export const MessageBoxHeight: Story = {
+  args: { areLinesOpen: true },
+  play: async ({ args, userEvent }) => {
+    await expect(
+      await screen.findByRole("option", { name: "6 lines (default)" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("option", { name: "8 lines" }));
+    await expect(args.onPreferencesChange).toHaveBeenCalledWith({
+      composerMaxRows: 8,
+    });
+    await expect(args.onLinesOpenChange).toHaveBeenCalledWith(false);
   },
 };
 

@@ -13,6 +13,7 @@ import type {
   ThreadWriting,
 } from "@ai-leash/ui/mobile";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDevicePreferences } from "./devicePreferences";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { HostLink } from "./link/hostLink";
@@ -54,6 +55,7 @@ export function useWriting({
   const { host, streams, drafts, messageIds } = computer;
   const of = useMemo(() => ({ threadId }), [threadId]);
   const draft = useDraft(drafts, of, { isFollowed: isOn });
+  const { composerMaxRows } = useDevicePreferences();
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const mentions = useMentionSearch(host, of, mentionQuery);
   const setError = (message: string) => streams.setError(threadId, message);
@@ -203,6 +205,7 @@ export function useWriting({
   const writing: ThreadWriting = {
     ...options,
     value: draft.text,
+    maxRows: composerMaxRows,
     onChange: setText,
     // Only an agent that runs says which commands it has. Not as soon as the
     // thread is opened, as on the desktop: on a phone it's often only read.

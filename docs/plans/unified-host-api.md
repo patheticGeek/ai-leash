@@ -506,3 +506,5 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **What the redesign added to the phone's protocol was already here:** a new agent session is `threads.connect`, whether a model takes images is `agents.sees_images`, and a lost session or hidden history are on the thread's topic (`sessionLost`, `isHistoryHidden`).
 - **A thread's errors show one at a time** in the line above the message box.
 - **A review being sent stays listed until the computer answers,** as it may tell of the comments as gone first.
+
+**Preferences (Task 199).** The computer's half and the drafts were here already (`preferences`, `drafts.save`), so only the phone's own came over: `devicePreferences.ts`, and its section in the settings. Nothing new in the host API.

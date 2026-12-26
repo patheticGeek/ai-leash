@@ -22,6 +22,7 @@ import type {
   ProjectCheckouts,
 } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDevicePreferences } from "./devicePreferences";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { newId } from "./newId";
@@ -104,6 +105,7 @@ export function useNewThread({
   );
   const of = useMemo(() => newThreadDraft(projectId), [projectId]);
   const draft = useDraft(drafts, of, { isFollowed: isOn });
+  const { composerMaxRows } = useDevicePreferences();
   const [error, setError] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -246,6 +248,7 @@ export function useNewThread({
   const writing: NewThreadWriting | null = isOn
     ? {
         value: draft.text,
+        maxRows: composerMaxRows,
         onChange: setText,
         onSend,
         attachments: draft.attachments,

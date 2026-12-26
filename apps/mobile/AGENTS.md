@@ -23,8 +23,10 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   Git (branches and worktrees) with useGit (the lists, and the
                   row in Tools),
                   with useBoard (the board topic, moving its
-                  cards), useBoardView (how each board was left, in
-                  localStorage), boardAccess (what may be done on it), useTask
+                  cards), useBoardView (how each board was left),
+                  devicePreferences (the phone's own, under one key: how
+                  things are listed, the hints, the message box's height),
+                  boardAccess (what may be done on it), useTask
                   (an open task), useTaskAgent (who is to work on one),
                   useFinishTask and newTaskDraft,
                   connection (what the screens say of it, sending an answer),

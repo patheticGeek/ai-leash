@@ -251,7 +251,8 @@ should update it. A sub-agent has no message box: only its thread writes to it.
 
 - **Send** sends. **Enter** starts a new line, except while the list of `/` or `@`
   is open: there it picks the first one.
-- The box starts with one line and grows as you write, up to six or 40% of what the
+- The box starts with one line and grows as you write, up to six lines
+  ([or as many as you pick](#settings-of-the-phone)) or 40% of what the
   keyboard leaves of the screen. After that its text scrolls.
 - **While a turn runs**, **Stop** is where **Send** was, and **Queue** comes beside it once
   you've written something. What you queue goes once
@@ -480,6 +481,15 @@ thread can't be renamed, finished or deleted, as on the computer.
 
 It all counts on the computer at once. On **Read**, or with an AI Leash on the computer
 that's too old for it, the menu says what to change.
+
+## Settings of the phone
+
+**Threads on this phone** in the settings has what's the phone's own, whichever computer it shows:
+**New-thread hints**, and **Max message box height**, 3 to 12 lines. How the threads and each board are
+listed, and what a checkout is compared with, stay on the phone as you left them too.
+
+What a computer's new threads start with, and the rest of
+[its preferences](./ui-shell.md#preferences), you change on the computer.
 
 ## Distraction killer
 
