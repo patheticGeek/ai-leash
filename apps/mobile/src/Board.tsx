@@ -68,7 +68,10 @@ export function Board({
     includeOlderDone: view.includeOlderDone,
     isOn,
   });
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const sheetTask = board?.tasks.find((t) => t.id === taskId) ?? null;
 
@@ -106,15 +109,21 @@ export function Board({
     onAsk: (task) => openOnTask("finish", task),
   });
 
-  const move = (task: BoardTask, status: TaskStatus, beforeId: string | null) =>
+  const move = (
+    task: BoardTask,
+    status: TaskStatus,
+    beforeId: string | null,
+  ) => {
+    setProblem(null);
     moveTask(task.id, { status: status as BoardColumn, beforeId }).catch((e) =>
-      setProblem(explain(e)),
+      setProblem({ title: "Couldn't move the task", message: explain(e) }),
     );
+  };
 
   function onMove(task: BoardTask, status: BoardColumn) {
     if (status === "done") return finishTask(task);
     onSheetChange(null, true);
-    void move(task, status, null);
+    move(task, status, null);
   }
 
   const starting = useStarting({
@@ -138,7 +147,10 @@ export function Board({
       if (isStillAt(place)) use(thread.id);
     } catch (e) {
       goBackFrom(place, sheetDepth());
-      setProblem(explain(e));
+      setProblem({
+        title: "Couldn't open the project thread",
+        message: explain(e),
+      });
     }
     setIsWorking(false);
   }
@@ -177,7 +189,7 @@ export function Board({
         prepareNewTask(current.id, projectId, at);
         openScreen({ newTaskIn: projectId, sheet: null });
       }}
-      onReorder={(task, beforeId) => void move(task, task.status, beforeId)}
+      onReorder={(task, beforeId) => move(task, task.status, beforeId)}
       problem={problem}
       onDismissProblem={() => setProblem(null)}
       sheet={sheet}
@@ -190,7 +202,11 @@ export function Board({
         canWrite && (projectThread || !cannotChange)
           ? (threadId) =>
               withProjectThread((id) => {
-                mentionInDraft(drafts, id, threadMentionText(threadId));
+                mentionInDraft(
+                  drafts,
+                  { threadId: id },
+                  threadMentionText(threadId),
+                );
                 openThread(id);
               })
           : undefined
@@ -238,7 +254,7 @@ function useStarting({
 }) {
   const isOpen = task !== null && (sheet === "start" || isOptionPage(sheet));
   const [picked, setPicked] = useState<ThreadPick>({});
-  const [opensThread, setOpensThread] = useState(true);
+  const [opensThread, setOpensThread] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Fresh choices every time it opens.

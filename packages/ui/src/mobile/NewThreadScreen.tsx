@@ -6,7 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
-import { Folder } from "lucide-react";
+import { Folder, MessageSquare } from "lucide-react";
 import { useRef } from "react";
 import type { HeroHint } from "../composer/NewThreadHero";
 import StartsWithRow from "../composer/StartsWithRow";
@@ -15,6 +15,7 @@ import { CheckoutSheet } from "./CheckoutSheet";
 import { ConnectionBanner } from "./ConnectionBanner";
 import {
   type CheckoutPick,
+  newBranchOf,
   type ProjectCheckouts,
   pickName,
 } from "./checkoutPick";
@@ -91,6 +92,10 @@ export interface NewThreadScreenProps extends Pick<Usage, "quotas"> {
   // Opens the project's branches and worktrees. Left out where there are none to
   // see.
   onManageCheckouts?: () => void;
+  // Checks a branch out where the thread is to work, and rejects with why it
+  // can't be. `base`: it's a new one, made off that. Left out where that isn't
+  // possible.
+  onSwitchBranch?: (branch: string, base: string | null) => Promise<void>;
   suggestBranch: () => string;
   // Null until the computer has said.
   startsWith: StartingContext | null;
@@ -119,6 +124,7 @@ export function NewThreadScreen({
   checkout,
   onCheckoutChange,
   onManageCheckouts,
+  onSwitchBranch,
   suggestBranch,
   startsWith,
   hint,
@@ -179,7 +185,15 @@ export function NewThreadScreen({
                   ...pickName(checkout, checkouts),
                   isNew: checkout.kind === "new",
                   onOpen: () => onSheetChange("checkout"),
-                  onOpenBranch: () => onSheetChange("checkout"),
+                  onOpenBranch:
+                    checkout.kind !== "new" && onSwitchBranch
+                      ? () => onSheetChange("branches")
+                      : undefined,
+                  onQuickNew: () =>
+                    onCheckoutChange({
+                      kind: "new",
+                      ...newBranchOf(checkouts, suggestBranch),
+                    }),
                 }
               }
               isDisabled={isStarting}
@@ -212,7 +226,7 @@ export function NewThreadScreen({
               label: `Project: ${projectName ?? "Unknown"}`,
               caption: "Project",
               title: projectName ?? "…",
-              icon: Folder,
+              icon: projectId === null ? MessageSquare : Folder,
               hasChevron: true,
               isDisabled: !writing || isStarting,
             },
@@ -276,6 +290,7 @@ export function NewThreadScreen({
           value={checkout}
           onChange={onCheckoutChange}
           suggestBranch={suggestBranch}
+          onSwitchBranch={onSwitchBranch}
           onManage={onManageCheckouts}
         />
       )}

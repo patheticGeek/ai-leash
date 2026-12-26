@@ -65,12 +65,17 @@ export function useAnswers(
   }
 
   return {
-    onAnswerPermission: (promptId: string, isApproved: boolean) =>
+    onAnswerPermission: (
+      promptId: string,
+      isApproved: boolean,
+      feedback?: string,
+    ) =>
       send((to) =>
         supports(to, "prompts.answer_permission")
           ? hosts(to.id).host.request("prompts.answer_permission", {
               promptId,
               isApproved,
+              feedback,
             })
           : link.send(to.id, {
               type: "answer_permission",

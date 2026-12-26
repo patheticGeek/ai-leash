@@ -82,6 +82,37 @@ export const Rows: Story = {
   },
 };
 
+// What belongs to a row is under it, and ← goes back to it.
+export const Tree: Story = {
+  args: {
+    isTree: true,
+    rows: [
+      { id: "a", label: "Audit the sign-up flow" },
+      { id: "b", label: "Dev server", parentId: "a" },
+      { id: "c", label: "Storybook" },
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const rows = canvas.getAllByRole("treeitem");
+    await expect(
+      rows.map((row) =>
+        ["aria-level", "aria-posinset", "aria-setsize"].map((name) =>
+          row.getAttribute(name),
+        ),
+      ),
+    ).toEqual([
+      ["1", "1", "2"],
+      ["2", "1", "1"],
+      ["1", "2", "2"],
+    ]);
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(rows[1]).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(rows[0]).toHaveFocus();
+  },
+};
+
 function Picking() {
   const [effort, setEffort] = useState("high");
   const [isOn, setIsOn] = useState(false);

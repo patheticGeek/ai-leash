@@ -3,14 +3,24 @@ import {
   type Lists,
   type RemotePrompt,
 } from "@ai-leash/core/remote";
+import { insertQuote } from "@ai-leash/core/text";
+import {
+  isPlanTabRequest,
+  shownProposal,
+  showsTodoList,
+  type ThreadPlans,
+  todoProgress,
+  todoSummary,
+} from "@ai-leash/core/transcript";
 import type {
+  BackgroundTerminal,
   ElicitationAnswer,
   QueuedMessage,
   RateLimit,
   SubAgent,
   Thread,
 } from "@ai-leash/core/types";
-import { subAgentJob } from "@ai-leash/core/workspace";
+import { runningSummary, subAgentJob } from "@ai-leash/core/workspace";
 import { Banner } from "@astryxdesign/core/Banner";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -22,10 +32,13 @@ import {
   CircleAlert,
   EllipsisVertical,
   History,
+  Hourglass,
   ImageOff,
-  ListPlus,
+  ListChecks,
+  ListOrdered,
   MessageSquareText,
   MessagesSquare,
+  SquareTerminal,
   Timer,
   Wrench,
 } from "lucide-react";
@@ -73,31 +86,35 @@ import { MessageStrip, type StripPart } from "./MessageStrip";
 import { MobileScreen } from "./MobileScreen";
 import { commandsOf } from "./messageOptions";
 import { NoticeSheet } from "./NoticeSheet";
-import { noticeParts, type Problem } from "./notices";
+import { noticeParts, PROBLEM_TITLE, type Problem } from "./notices";
 import {
-  limitedSummary,
   namedThreads,
   type OpenThread,
   openThreadTitle,
-  subAgentCounts,
+  runningUnder,
 } from "./openThread";
 import type { OnSheetChange } from "./PhoneSheet";
+import { PlanSheet } from "./PlanSheet";
 import { QueueSheet } from "./QueueSheet";
+import { QuoteBar } from "./QuoteBar";
 import { queuedText } from "./queuedText";
 import { ReplySheet } from "./ReplySheet";
 import { type MessageReview, ReviewSheet } from "./ReviewSheet";
+import { RunningSheet } from "./RunningSheet";
 import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
 import { ThreadSubtitle } from "./ThreadSubtitle";
 import {
   ThreadToolsSheet,
   type ThreadToolsSheetProps,
 } from "./ThreadToolsSheet";
+import { TodoSheet } from "./TodoSheet";
 import type { ThreadSheet } from "./threadSheets";
 import { UnderMessageBox } from "./UnderMessageBox";
 
 const styles = stylex.create({
   fill: { height: "100%" },
-  transcript: { flexGrow: 1, minHeight: 0 },
+  // `QuoteBar` is placed in it.
+  transcript: { flexGrow: 1, minHeight: 0, position: "relative" },
   // A long request scrolls in its own place, and leaves some of the
   // transcript it's about in view.
   dock: { maxHeight: "65dvh", overflowY: "auto" },
@@ -162,6 +179,8 @@ export interface ThreadScreenProps
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
+  // Its to-do list, and the plan it proposed.
+  plans: ThreadPlans;
   // The user waits for what they sent: it's on its way, or its turn runs.
   isSending: boolean;
   // When its turn began, in epoch ms; null while none runs.
@@ -189,11 +208,26 @@ export interface ThreadScreenProps
   // Those that belong to this one.
   subAgents: readonly SubAgent[];
   sideThreads: readonly Thread[];
+  // The background terminals that run under it, its sub-agents' too.
+  terminals: readonly BackgroundTerminal[];
+  // Left out when this phone may not, all three.
+  onStopSubAgent?: (id: string) => void;
+  onForgetSubAgentLimit?: (id: string) => void;
+  onStopTerminal?: (id: string) => void;
+  // Quotes some of the transcript into a side thread. Left out where there can't
+  // be one.
+  onQuoteInSideThread?: (text: string) => void;
   // What it waits on the user for, its sub-agents too.
   prompts: readonly RemotePrompt[];
   // What it waits for while the computer keeps its prompts from phones.
   keptPrompt?: Thread["waitingFor"];
-  onAnswerPermission: (requestId: string, isApproved: boolean) => void;
+  onAnswerPermission: (
+    requestId: string,
+    isApproved: boolean,
+    feedback?: string,
+  ) => void;
+  // The computer takes feedback on a plan.
+  canRejectWithFeedback?: boolean;
   onAnswerQuestion: (requestId: string, answer: ElicitationAnswer) => void;
   // Null for one that can't be written in, with why, once it's known.
   writing: ThreadWriting | null;
@@ -220,6 +254,10 @@ function ResolveNamedThread({ target, children }: ResolveThreadProps) {
   return children(resolveFrom(useContext(NamedThreads), target));
 }
 
+// What the app's own agent stops with after as many steps as it may take.
+const STOPPED_SHORT =
+  /^Stopped after \d+ agent iterations without finishing\. Send Continue to keep going\.$/;
+
 // One thread on the phone: the desktop's transcript in one column, and under
 // it the message box, or whatever the thread waits on the user for. A side
 // thread's is the same; a sub-agent's has no message box.
@@ -231,6 +269,7 @@ export function ThreadScreen({
   historyError,
   onReloadHistory,
   older,
+  plans,
   isSending,
   runningSince,
   errors,
@@ -250,9 +289,15 @@ export function ThreadScreen({
   lists,
   subAgents,
   sideThreads,
+  terminals,
+  onStopSubAgent,
+  onForgetSubAgentLimit,
+  onStopTerminal,
+  onQuoteInSideThread,
   prompts,
   keptPrompt,
   onAnswerPermission,
+  canRejectWithFeedback,
   onAnswerQuestion,
   writing,
   cannotWrite,
@@ -270,6 +315,7 @@ export function ThreadScreen({
   useEffect(() => {
     changeSheet.current = onSheetChange;
   });
+  const currentPlanText = plans.proposal?.text ?? null;
   const surface = useMemo<ThreadSurface>(
     () => ({
       ResolveThread: ResolveNamedThread,
@@ -282,17 +328,19 @@ export function ThreadScreen({
       })),
       onOpenSubAgent: onOpenRelated,
       checkoutPath: canOpenFiles ? "" : null,
-      currentPlanText: null,
+      currentPlanText,
+      onOpenPlan: () => changeSheet.current("plan"),
       onOpenReply: (opened) => {
         setReply(opened);
         changeSheet.current("reply");
       },
     }),
-    [subAgents, onOpenThread, onOpenRelated, canOpenFiles],
+    [subAgents, onOpenThread, onOpenRelated, canOpenFiles, currentPlanText],
   );
   const worksIn = git?.checkout
     ? { ...worktreeName(git.checkout), onOpenBranch: git.onSwitch }
     : null;
+  const transcript = useRef<HTMLDivElement>(null);
   const messageBox = useRef<MessageBoxHandle>(null);
   const options = writing?.options ?? null;
   const canStart = options !== null && !options.blocked && !isSending;
@@ -303,7 +351,18 @@ export function ThreadScreen({
   // The thread's errors, one at a time.
   const [failed] = errors;
   const problem: Problem | null = failed
-    ? { text: failed.message, onDismiss: () => onDismissError(failed.id) }
+    ? {
+        text: failed.message,
+        onDismiss: () => onDismissError(failed.id),
+        action:
+          // Only the app's own agent can also retry.
+          writing && canRetry && STOPPED_SHORT.test(failed.message)
+            ? {
+                label: "Continue",
+                onClick: () => writing.onSendChoice("Continue."),
+              }
+            : undefined,
+      }
     : null;
   const limit = open?.kind === "sub-agent" ? null : rateLimit;
   const limitText = useRateLimitText(limit, limitActions !== null);
@@ -311,11 +370,21 @@ export function ThreadScreen({
   const queue = writing?.queue ?? [];
   const hasLimited = subAgents.some((s) => s.limitResetsAt);
   const now = useHostClock(hasLimited ? 60_000 : null);
-  const limited = limitedSummary(subAgentCounts(subAgents, now));
+  const running = runningUnder(subAgents, terminals, now);
+  const runningText = runningSummary(running.counts);
+  // A sub-agent's thread has none on the desktop either.
+  const todo =
+    open?.kind !== "sub-agent" && showsTodoList(plans.todo, isSending)
+      ? plans.todo
+      : null;
+  const progress = todo && todoProgress(todo.items);
+  const proposal = shownProposal(plans, planRequestIn(prompts, open));
   const agentName = options?.agent.name ?? "This agent";
   const noVisionModel = writing?.noVisionModel ?? null;
-  // As the desktop's banners have them: errors, then warnings.
+  // As the desktop has them: its banners (errors, warnings, what runs), then the
+  // drawers of its message box.
   const strip: StripPart<ThreadSheet>[] = [
+    ...noticeParts(problem, undefined),
     ...(sessionLost
       ? [
           {
@@ -326,7 +395,7 @@ export function ThreadScreen({
           },
         ]
       : []),
-    ...noticeParts(problem, options?.isLoading ? undefined : options?.blocked),
+    ...noticeParts(null, options?.isLoading ? undefined : options?.blocked),
     ...(isHistoryHidden
       ? [
           {
@@ -358,23 +427,28 @@ export function ThreadScreen({
           },
         ]
       : []),
-    ...(limited
+    ...(runningText
       ? [
           {
-            id: "tools" as const,
-            icon: Bot,
-            iconColor: "warning" as const,
-            label: limited,
+            id: "running" as const,
+            // With nothing at work, only limits are waited out.
+            icon:
+              running.counts.subAgents > 0
+                ? Bot
+                : running.counts.commands > 0
+                  ? SquareTerminal
+                  : Hourglass,
+            label: runningText,
           },
         ]
       : []),
-    ...(queue.length > 0
+    ...(progress
       ? [
           {
-            id: "queue" as const,
-            icon: ListPlus,
-            label: `${queue.length} queued`,
-            detail: queuedText(queue[0]),
+            id: "todos" as const,
+            icon: ListChecks,
+            label: todoSummary(progress),
+            detail: progress.current?.text,
           },
         ]
       : []),
@@ -388,6 +462,16 @@ export function ThreadScreen({
           },
         ]
       : []),
+    ...(queue.length > 0
+      ? [
+          {
+            id: "queue" as const,
+            icon: ListOrdered,
+            label: `${queue.length} queued`,
+            detail: queuedText(queue[0]),
+          },
+        ]
+      : []),
   ];
 
   // What a sheet was about can go while it's open: it's done then.
@@ -397,6 +481,9 @@ export function ThreadScreen({
     (sheet === "history" && !isHistoryHidden) ||
     (sheet === "vision" && writing !== null && !noVisionModel) ||
     (sheet === "limit" && !limit) ||
+    (sheet === "running" && !runningText) ||
+    (sheet === "todos" && historyLoaded && !todo) ||
+    (sheet === "plan" && historyLoaded && !proposal) ||
     (sheet === "blocked" && options !== null && !options.blocked) ||
     (sheet === "review" && writing !== null && !review) ||
     (sheet === "queue" && writing !== null && queue.length === 0) ||
@@ -405,6 +492,17 @@ export function ThreadScreen({
     if (isPointless) changeSheet.current(null, true);
   }, [isPointless]);
 
+  function quote(text: string) {
+    if (!writing) return;
+    if (messageBox.current) {
+      messageBox.current.quote(text);
+      return;
+    }
+    // A request has its place.
+    const { value, onChange } = writing;
+    onChange(insertQuote(value, value.length, value.length, text).value);
+  }
+
   return (
     <MobileScreen
       title={openThreadTitle(open)}
@@ -412,7 +510,7 @@ export function ThreadScreen({
         <ThreadSubtitle
           open={open}
           projects={lists.projects}
-          subAgents={subAgents}
+          running={running.counts}
           prompts={prompts}
         />
       }
@@ -448,6 +546,7 @@ export function ThreadScreen({
           prompts={prompts}
           keptPrompt={keptPrompt}
           onAnswerPermission={onAnswerPermission}
+          canRejectWithFeedback={canRejectWithFeedback}
           onAnswerQuestion={onAnswerQuestion}
           strip={<MessageStrip parts={strip} onOpen={onSheetChange} />}
         >
@@ -491,7 +590,7 @@ export function ThreadScreen({
           onRetry={onRetry}
           onConnect={onConnect}
         />
-        <VStack xstyle={styles.transcript}>
+        <VStack ref={transcript} xstyle={styles.transcript}>
           <NamedThreads
             value={namedThreads(
               lists,
@@ -530,7 +629,7 @@ export function ThreadScreen({
                         open?.kind === "thread" &&
                         open.thread.mainThreadId !== undefined
                           ? "Ask a quick side question. It reads its main thread only when it needs to, and nothing here reaches it."
-                          : "What's said in this thread shows up here."
+                          : "Ask about your code, plan a change, or let the agent explore the project with you."
                       }
                     />
                   }
@@ -538,6 +637,13 @@ export function ThreadScreen({
               </TouchPromptsContext>
             </UiSendContext.Provider>
           </NamedThreads>
+          {writing && (
+            <QuoteBar
+              root={transcript}
+              onQuote={quote}
+              onSideThread={onQuoteInSideThread}
+            />
+          )}
         </VStack>
       </VStack>
       <ThreadToolsSheet
@@ -547,6 +653,7 @@ export function ThreadScreen({
         diff={diff}
         files={files}
         subAgents={subAgents}
+        onOpenPlan={proposal ? () => onSheetChange("plan") : undefined}
         sideThreads={sideThreads}
         onOpenThread={onOpenRelated}
         // With a message box, its options have it.
@@ -565,6 +672,28 @@ export function ThreadScreen({
           onClose={close}
           reply={reply}
           onRetry={reply.canRetry && canRetry ? writing?.onRetry : undefined}
+        />
+      )}
+      {runningText && (
+        <RunningSheet
+          isOpen={sheet === "running"}
+          onClose={close}
+          title={runningText}
+          running={running}
+          onOpenThread={onOpenRelated}
+          onStopSubAgent={onStopSubAgent}
+          onForgetLimit={onForgetSubAgentLimit}
+          onStopTerminal={onStopTerminal}
+        />
+      )}
+      {todo && (
+        <TodoSheet isOpen={sheet === "todos"} onClose={close} todo={todo} />
+      )}
+      {proposal && (
+        <PlanSheet
+          isOpen={sheet === "plan"}
+          onClose={close}
+          proposal={proposal}
         />
       )}
       {limit && (
@@ -627,7 +756,7 @@ export function ThreadScreen({
           <NoticeSheet
             isOpen={sheet === "error"}
             onClose={close}
-            title="That didn't work"
+            title={PROBLEM_TITLE}
             text={problem.text}
             onDismiss={problem.onDismiss}
           />
@@ -670,18 +799,41 @@ export function ThreadScreen({
   );
 }
 
+/** The request to approve the thread's own plan, if that's waiting. */
+function planRequestIn(
+  prompts: readonly RemotePrompt[],
+  open: OpenThread | null,
+) {
+  const isSideThread =
+    open?.kind === "thread" && open.thread.mainThreadId !== undefined;
+  for (const prompt of prompts) {
+    if (
+      prompt.kind === "permission" &&
+      isPlanTabRequest(prompt.request, isSideThread)
+    ) {
+      return prompt.request;
+    }
+  }
+  return null;
+}
+
 // In the message box's place (`children`): what the agent waits for, a
 // permission first, as on the desktop.
 function Waiting({
   prompts,
   keptPrompt,
   onAnswerPermission,
+  canRejectWithFeedback,
   onAnswerQuestion,
   strip,
   children,
 }: Pick<
   ThreadScreenProps,
-  "prompts" | "keptPrompt" | "onAnswerPermission" | "onAnswerQuestion"
+  | "prompts"
+  | "keptPrompt"
+  | "onAnswerPermission"
+  | "canRejectWithFeedback"
+  | "onAnswerQuestion"
 > & {
   // What else waits, over a request.
   strip: ReactNode;
@@ -702,7 +854,10 @@ function Waiting({
           {permissions.length > 0 ? (
             <PermissionPrompt
               requests={permissions}
-              onRespond={(isApproved, id) => onAnswerPermission(id, isApproved)}
+              canRejectWithFeedback={canRejectWithFeedback}
+              onRespond={(isApproved, id, ...feedback) =>
+                onAnswerPermission(id, isApproved, ...feedback)
+              }
             />
           ) : (
             <ElicitationPrompt

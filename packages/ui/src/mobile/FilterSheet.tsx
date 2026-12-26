@@ -10,7 +10,7 @@ const LAYOUTS: { value: NavLayout; name: string }[] = [
 
 const TASK_THREADS: { value: NavTaskThreads; name: string }[] = [
   { value: "all", name: "Mixed in" },
-  { value: "top", name: "At the top" },
+  { value: "top", name: "Grouped at the top" },
   { value: "hide", name: "Hidden" },
 ];
 
@@ -28,10 +28,10 @@ export function FilterSheet({
   onChange: (view: ThreadsView) => void;
 }) {
   return (
-    <PhoneSheet isOpen={isOpen} onClose={onClose} title="Show threads">
-      <PhoneSection title="Layout">
+    <PhoneSheet isOpen={isOpen} onClose={onClose} title="Filter the nav panel">
+      <PhoneSection title="Threads">
         <RadioRows
-          label="Layout"
+          label="Threads"
           rows={LAYOUTS}
           value={view.layout}
           onChange={(layout) =>

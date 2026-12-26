@@ -445,7 +445,7 @@ function Worktrees({
           return {
             value: path,
             name,
-            description: branch ?? "No branch",
+            description: branch ?? undefined,
             endContent: !cannotChange && !isPrimary && !isCurrent && (
               <DeleteButton name={name} onClick={() => onDelete(path)} />
             ),

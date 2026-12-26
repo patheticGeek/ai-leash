@@ -58,6 +58,7 @@ const meta = {
   component: ThreadActionsSheets,
   args: {
     ...actions,
+    onMention: fn(),
     thread: { kind: "thread", thread: tests },
     sheet: "menu",
     onSheetChange: fn(),
@@ -81,16 +82,19 @@ export const Menu: Story = {
   play: async ({ args, userEvent }) => {
     const sheet = await openSheet(TITLE);
     await expect(rowLabels(sheet)).toEqual([
+      "Mark as done",
+      "Mention in thread",
       "Rename",
       "New side thread",
       "Change agent or model",
       "Compact",
       "Clear history",
-      "Mark as done",
       "Delete thread",
     ]);
     const press = (name: string) =>
       userEvent.click(sheet.getByRole("option", { name }));
+    await press("Mention in thread");
+    await expect(args.onMention).toHaveBeenCalled();
     await press("New side thread");
     await expect(args.onOpenSideThread).toHaveBeenCalled();
     await press("Change agent or model");
@@ -150,6 +154,7 @@ export const ProjectThreadMenu: Story = {
   play: async () => {
     const sheet = await openSheet("Project thread");
     await expect(rowLabels(sheet)).toEqual([
+      "Mention in thread",
       "New side thread",
       "Change agent or model",
       "Compact",

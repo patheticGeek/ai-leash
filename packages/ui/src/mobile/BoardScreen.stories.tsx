@@ -56,7 +56,7 @@ const meta = {
     files: { onOpen: fn() },
     starting: {
       picks,
-      opensThread: true,
+      opensThread: false,
       onOpensThreadChange: fn(),
       isStarting: false,
       error: null,
@@ -139,7 +139,20 @@ export const InProgress: Story = {
       "Move the board views",
       "One tab stop per list",
     ]);
-    await expect(canvas.getByText(/Working for 3m 12s/)).toBeVisible();
+    // As the desktop's card: its size and priority on top, and at the bottom its
+    // epic, how long it's been at it, and its thread.
+    const [card] = within(
+      canvas.getByRole("listbox", { name: "In progress" }),
+    ).getAllByRole("option");
+    const inCard = within(card);
+    await expect(inCard.getByText(/^Task 5/)).toBeVisible();
+    await expect(inCard.getByText("3m 12s")).toBeVisible();
+    await expect(inCard.getByLabelText("Its thread is working")).toBeVisible();
+    await userEvent.click(
+      inCard.getByRole("button", { name: "Open its thread", hidden: true }),
+    );
+    await expect(args.onOpenThread).toHaveBeenCalledWith(WORKING_THREAD);
+    await expect(args.onOpenTask).not.toHaveBeenCalled();
     await expect(
       canvas.getByRole("button", { name: /^In progress/ }),
     ).toBeVisible();
@@ -151,7 +164,7 @@ export const InProgress: Story = {
     await expect(args.onStatusChange).toHaveBeenCalledWith("todo");
     await expect(cardsIn(canvas, "Todo")).toEqual(["Extract the composer"]);
     await userEvent.click(
-      canvas.getByRole("button", { name: "New task in Todo" }),
+      canvas.getByRole("button", { name: "Add a task to Todo" }),
     );
     await expect(args.onNewTask).toHaveBeenCalledWith({
       status: "todo",
@@ -254,9 +267,13 @@ export const Starting: Story = {
       canvas.getByRole("button", { name: "Start", hidden: true }),
     );
     const sheet = await sheetOf("Start Task 4");
+    await expect(sheet.getByText(/on a new task\/4-… branch\.$/)).toBeVisible();
     await expect(
-      sheet.getByText("Creates a worktree on a new task/4-… branch"),
+      sheet.getByText(/^Default choices use saved task values/),
     ).toBeVisible();
+    await expect(
+      sheet.getByRole("switch", { name: "Open its thread after starting" }),
+    ).not.toBeChecked();
     // Each on a page of its own, which picking goes back from.
     await userEvent.click(rowOf(sheet, "Effort: High"));
     const effort = await sheetOf("Effort");
@@ -293,6 +310,12 @@ export const Epics: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(rowOf(canvas, "Epic: All epics"));
     const filter = await sheetOf("Show tasks");
+    await expect(
+      within(filter.getByRole("listbox", { name: "Epic" }))
+        .getAllByRole("option")
+        .slice(0, 3)
+        .map((row) => row.dataset.rowLabel),
+    ).toEqual(["All epics", "No epic", "Shared UI package"]);
     await userEvent.click(
       filter.getByRole("switch", { name: "Group by epic" }),
     );
@@ -306,8 +329,11 @@ export const Epics: Story = {
       "Write the release notes",
     ]);
 
-    await userEvent.click(filter.getByRole("option", { name: "Edit epics" }));
+    await userEvent.click(filter.getByRole("option", { name: "Epics" }));
     const sheet = await sheetOf("Epics");
+    await expect(
+      sheet.getByText("Group related tasks. Deleting an epic keeps its tasks."),
+    ).toBeVisible();
     await userEvent.type(
       sheet.getByRole("textbox", { name: "New epic" }),
       "Sign-in{Enter}",
@@ -378,7 +404,7 @@ export const WaitingCard: Story = {
 export const Done: Story = {
   args: { status: "done" },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.queryByRole("button", { name: /^New task in/ })).toBe(
+    await expect(canvas.queryByRole("button", { name: /^Add a task/ })).toBe(
       null,
     );
     await userEvent.click(
@@ -387,6 +413,16 @@ export const Done: Story = {
     await expect(args.onViewChange).toHaveBeenCalledWith({
       includeOlderDone: true,
     });
+  },
+};
+
+export const CouldNotMove: Story = {
+  args: { problem: { title: "Couldn't move the task", message: "No room" } },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Couldn't move the task")).toBeVisible();
+    await expect(canvas.getByText("No room")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /dismiss/i }));
+    await expect(args.onDismissProblem).toHaveBeenCalled();
   },
 };
 
@@ -416,7 +452,7 @@ export const ReadOnly: Story = {
     ).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    for (const name of [/^New task/, "Start"]) {
+    for (const name of ["New task", /^Add a task/, "Start"]) {
       await expect(
         canvas.queryByRole("button", { name, hidden: true }),
       ).toBeNull();

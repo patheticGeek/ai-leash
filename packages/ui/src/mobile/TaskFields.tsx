@@ -158,6 +158,7 @@ export function TaskFieldSheets({
           ...TASK_PRIORITIES.map((priority) => ({
             value: priority as string,
             name: PRIORITY_LABELS[priority],
+            title: <PriorityBadge priority={priority} />,
           })),
           ...(canClearPriority ? [none] : []),
         ]}
@@ -197,9 +198,7 @@ export function TaskFieldSheets({
           onChange={(picked) => onChange({ epicId: orNull(picked) })}
         />
         {selectable.length === 0 && (
-          <PhoneNote>
-            No epics yet. Add them from the board, under “All epics”.
-          </PhoneNote>
+          <PhoneNote>No epics yet — add them from the board's Epics</PhoneNote>
         )}
       </>
     ),

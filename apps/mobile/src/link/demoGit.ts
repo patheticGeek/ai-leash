@@ -67,6 +67,14 @@ export function createDemoGit(desk: DemoDesk) {
     return now.worktrees.find((w) => w.path === path) ?? now.worktrees[0];
   }
 
+  desk.nameBranches(({ id, projectId, worktreePath }) => {
+    if (!projectId || !usesGit(projectId)) return;
+    const path = worktreePath ?? worktreeOf.get(id);
+    // A task's own worktree isn't listed: its thread says what's in it.
+    if (!path) return now.worktrees[0].branch;
+    return now.worktrees.find((w) => w.path === path)?.branch;
+  });
+
   function addBranch(branch: string, base: string | undefined) {
     if (base === undefined) return;
     if (now.branches.includes(branch)) {

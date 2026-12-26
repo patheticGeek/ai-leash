@@ -19,7 +19,6 @@ import type { ComputerLists } from "./useLists";
 import {
   goBack,
   goBackFrom,
-  isStillAt,
   openScreen,
   replaceScreen,
   sheetDepth,
@@ -103,13 +102,13 @@ export function Task({
     else openScreen(next);
   };
 
+  // As on the desktop, it stays here: its thread shows on this screen once it
+  // has one.
   async function start() {
-    const place = whereIsIt();
     setIsStarting(true);
     setProblem(null);
     try {
-      const started = await host.request("board.start_task", { taskId });
-      if (isStillAt(place)) openThread(started.thread.id);
+      await host.request("board.start_task", { taskId });
     } catch (e) {
       setProblem(explain(e));
     }
@@ -204,6 +203,7 @@ function useRunsWith(
     mode: named(mode, offered?.mode?.options),
     permission: mode ? undefined : (permission ?? "ask_first"),
     worktree: thread.worktreePath && folderOf(thread.worktreePath),
+    checkoutPath: thread.worktreePath ?? project?.rootPath,
     branch: thread.worktreePath ? thread.branch : project?.branch,
   };
 }
@@ -212,7 +212,7 @@ function useRunsWith(
 function useLastReply(
   streams: ComputerHost["streams"],
   threadId: string | null,
-): string | null {
+): { content: string; createdAt: number } | null {
   const { entries, older } = useThreadStream(streams, threadId);
   const reply = entries.findLast(
     (e) => e.kind === "text" && e.role === "assistant" && e.content.trim(),
@@ -222,5 +222,7 @@ function useLastReply(
   useEffect(() => {
     if (isFurtherUp) onLoad();
   });
-  return reply?.kind === "text" ? reply.content : null;
+  return reply?.kind === "text"
+    ? { content: reply.content, createdAt: reply.time / 1000 }
+    : null;
 }

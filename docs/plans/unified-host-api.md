@@ -512,3 +512,9 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 **Usage limits on Home (Task 201).** The row, its setting and `mainMeter`. Nothing new in the host API: the limits are the `usage` topic, which tells of a change, so the phone doesn't read them again itself. A meter's `isPrimary` was here already.
 
 **Newer protocol (Task 202).** `ComputerLink.protocols` from the plugin and `olderApp` in core. No host method involved.
+
+**The phone like the desktop (Task 204).** Its additions to the phone's protocol were dropped, as the host had all of them; nothing new in the host API, only `background_terminals` read by `packages/client` (`BACKGROUND_TERMINALS`).
+
+- **A thread's branch is `Thread.branch`,** a project's picture `projects.icon`, removing one `projects.remove`, switching a picked worktree's branch `git.switch` with `CheckoutRef.worktreePath`, and stopping a terminal `terminals.stop`.
+- **Feedback on a plan goes with `prompts.answer_permission`.** The notification service's message has no room for it, so it's only offered where the host method is.
+- **A task's checkout path is its thread's `worktreePath`,** else the project's root.

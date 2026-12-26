@@ -44,8 +44,8 @@ export function BranchForm({
     ? [
         {
           id: "base",
-          label: `Starts from: ${base}`,
-          title: "Starts from",
+          label: `Base branch: ${base}`,
+          title: "Base branch",
           description: base,
           icon: GitCommitVertical,
           hasChevron: true,
@@ -81,7 +81,7 @@ export function BranchForm({
           }}
         >
           <TextInput
-            label="Branch"
+            label="New branch name"
             width="100%"
             placeholder="my-feature"
             value={branch}
@@ -139,7 +139,7 @@ export function BranchRows({
     base === null || branches.includes(base) ? branches : [base, ...branches];
   return (
     <RadioRows
-      label={isBase ? "Starts from" : "Existing branch"}
+      label={isBase ? "Base branch" : "Existing branch"}
       rows={(isBase ? bases : free).map((name) => ({ value: name, name }))}
       value={isBase ? (base ?? undefined) : base === null ? branch : undefined}
       onChange={(name) =>

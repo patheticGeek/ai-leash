@@ -1,5 +1,5 @@
 import type { UpdateNotice } from "@ai-leash/core/releases";
-import type { Lists, RemotePrompt } from "@ai-leash/core/remote";
+import type { ListedProject, Lists, RemotePrompt } from "@ai-leash/core/remote";
 import type { AgentQuota, Thread } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -35,11 +35,16 @@ import { FilterSheet } from "./FilterSheet";
 import { LimitsRow, LimitsSheet } from "./LimitsRow";
 import { MobileScreen } from "./MobileScreen";
 import type { OnSheetChange } from "./PhoneSheet";
+import {
+  type ProjectActionsProps,
+  ProjectActionsSheets,
+} from "./ProjectActions";
+import type { ProjectActionSheet } from "./projectActionSheets";
 import { SearchSheet } from "./SearchSheet";
 import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
 import { ThreadLists, type ThreadListsProps } from "./ThreadLists";
 import type { ThreadActionSheet } from "./threadActionSheets";
-import { type ThreadsView, threadLists } from "./threadRows";
+import { projectsInUse, type ThreadsView, threadLists } from "./threadRows";
 
 const styles = stylex.create({
   // A long name is cut short, never what's next to it.
@@ -59,6 +64,8 @@ export interface ThreadSearch {
   // Those the computer found for it, done ones that weren't loaded too, and
   // maybe others: they're ranked with the rest here.
   found: readonly Thread[];
+  // The projects with tasks on their board, as far as it's known.
+  withTasks: readonly string[];
   // More of those are on their way.
   isLoading: boolean;
   // Why some that match may not be there.
@@ -87,8 +94,14 @@ export interface ThreadsScreenProps
   menuSheet: ThreadActionSheet | null;
   onMenuSheetChange: OnSheetChange<ThreadActionSheet>;
   actions: ThreadActionsProps;
+  // The same for a project's.
+  menuProject: ListedProject | null;
+  projectMenuSheet: ProjectActionSheet | null;
+  onProjectMenuSheetChange: OnSheetChange<ProjectActionSheet>;
+  projectActions: ProjectActionsProps;
   // One that was searched for.
   onOpenFound: (id: string) => void;
+  onOpenFoundBoard: (projectId: string) => void;
   search: ThreadSearch;
   onOpenSettings: () => void;
   onRetry: () => void;
@@ -132,7 +145,12 @@ export function ThreadsScreen({
   menuSheet,
   onMenuSheetChange,
   actions,
+  menuProject,
+  projectMenuSheet,
+  onProjectMenuSheetChange,
+  projectActions,
   onOpenFound,
+  onOpenFoundBoard,
   search,
   onOpenSettings,
   onRetry,
@@ -314,8 +332,15 @@ export function ThreadsScreen({
       <SearchSheet
         isOpen={isSearchOpen}
         onOpenChange={onSearchOpenChange}
-        {...search}
+        query={search.query}
+        onQueryChange={search.onQueryChange}
+        isLoading={search.isLoading}
+        note={search.note}
+        projects={
+          isSearchOpen ? projectsInUse(projects, threads, search.withTasks) : []
+        }
         threads={searchable}
+        onOpenBoard={onOpenFoundBoard}
         onOpenThread={onOpenFound}
       />
       <ThreadActionsSheets
@@ -323,6 +348,12 @@ export function ThreadsScreen({
         thread={menuThread && { kind: "thread", thread: menuThread }}
         sheet={menuSheet}
         onSheetChange={onMenuSheetChange}
+      />
+      <ProjectActionsSheets
+        {...projectActions}
+        project={menuProject}
+        sheet={projectMenuSheet}
+        onSheetChange={onProjectMenuSheetChange}
       />
       <ComputersSheet
         isOpen={isComputersOpen}

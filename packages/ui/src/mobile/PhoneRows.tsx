@@ -20,6 +20,10 @@ const styles = stylex.create({
   // Its radio says so. `Item` would also fill it.
   picked: { backgroundColor: "transparent" },
   destructive: { color: colorVars["--color-text-red"] },
+  // In line with its parent's name, almost.
+  nested: {
+    paddingInlineStart: `calc(${spacingVars["--spacing-4"]} + ${phoneSizes.icon})`,
+  },
   section: {
     minHeight: phoneSizes.quietRow,
     paddingInlineStart: spacingVars["--spacing-4"],
@@ -43,6 +47,8 @@ const styles = stylex.create({
 
 export interface PhoneRow {
   id: string;
+  // In a tree: the row above that it's under.
+  parentId?: string;
   // Its name, for a screen reader and typeahead, and what it shows unless
   // there's a `title`.
   label: string;
@@ -78,6 +84,8 @@ export interface PhoneRowsProps {
   rows: readonly PhoneRow[];
   onActivate: (id: string) => void;
   selectedId?: string | null;
+  // Some rows can be under others (`parentId`), one level deep.
+  isTree?: boolean;
 }
 
 // A list of rows for a thumb: 56px high with one line and 64px with a second,
@@ -87,22 +95,27 @@ export function PhoneRows({
   rows,
   onActivate,
   selectedId,
+  isTree = false,
 }: PhoneRowsProps) {
   const list = useRowList({
     ids: rows.map((row) => row.id),
     selectedId,
     selection: selectedId === undefined ? "none" : "selected",
     onActivate,
+    role: isTree ? "tree" : "listbox",
   });
+  const siblingsOf = ({ parentId }: PhoneRow) =>
+    isTree ? rows.filter((row) => row.parentId === parentId) : rows;
   return (
     <VStack {...list.listProps} aria-label={label}>
-      {rows.map((row, index) => (
+      {rows.map((row) => (
         <Item
           key={row.id}
           {...list.getRowProps(row.id, {
             label: row.label,
-            posInSet: index + 1,
-            setSize: rows.length,
+            posInSet: siblingsOf(row).indexOf(row) + 1,
+            setSize: siblingsOf(row).length,
+            level: row.parentId ? 2 : 1,
             isDisabled: row.isDisabled,
           })}
           xstyle={[
@@ -110,6 +123,7 @@ export function PhoneRows({
             phoneRow.base,
             !!(row.description || row.caption) && phoneRow.tall,
             !!row.buttons && phoneRow.hasEndButton,
+            !!row.parentId && styles.nested,
             row.id === selectedId && styles.picked,
           ]}
           isSelected={row.id === selectedId}

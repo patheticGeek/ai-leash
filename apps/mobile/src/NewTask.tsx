@@ -21,10 +21,8 @@ import type { ComputerLists } from "./useLists";
 import {
   goBack,
   goBackFrom,
-  isStillAt,
   type NewTaskScreenRef,
   openScreen,
-  replaceScreen,
   useSheet,
   whereIsIt,
 } from "./useScreen";
@@ -107,11 +105,11 @@ export function NewTask({
   /** It's there by now, so it isn't made again if this fails. */
   async function startNow(taskId: string, name: string, place: string) {
     try {
-      const { thread } = await host.request("board.start_task", { taskId });
+      await host.request("board.start_task", { taskId });
+      // Back on the board, where it now runs: as on the desktop, starting
+      // doesn't open its thread.
       showColumn(projectId, "in_progress");
-      if (isStillAt(place)) {
-        replaceScreen({ threadId: thread.id, parentId: null, sheet: null });
-      }
+      goBackFrom(place);
     } catch (e) {
       showToast({
         type: "error",
@@ -128,6 +126,7 @@ export function NewTask({
       draft={draft}
       onChange={change}
       epics={board?.epics ?? []}
+      isSharedCheckout={board?.isSharedCheckout ?? false}
       picks={picks}
       cannotCreate={cannotChange}
       isCreating={isCreating}

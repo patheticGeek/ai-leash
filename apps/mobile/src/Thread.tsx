@@ -1,20 +1,30 @@
 import { useThreadStream } from "@ai-leash/client/threads";
-import { SUB_AGENTS, useTopic } from "@ai-leash/client/topics";
+import {
+  BACKGROUND_TERMINALS,
+  SUB_AGENTS,
+  useTopic,
+} from "@ai-leash/client/topics";
 import {
   promptThreadId,
   type RemotePrompt,
   supports,
 } from "@ai-leash/core/remote";
 import { isTurnRunning } from "@ai-leash/core/transcript";
-import type { SubAgent } from "@ai-leash/core/types";
+import type {
+  BackgroundTerminal,
+  HostMethods,
+  SubAgent,
+} from "@ai-leash/core/types";
 import {
   type OpenThread,
   ThreadScreen,
   type ThreadSheet,
 } from "@ai-leash/ui/mobile";
+import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
+import { explain } from "./errors";
 import { FileLinks } from "./FileLinks";
 import type { ComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -31,7 +41,7 @@ import {
   type ThreadScreenRef,
   useSheet,
 } from "./useScreen";
-import { useThreadActions } from "./useThreadActions";
+import { useQuoteInSideThread, useThreadActions } from "./useThreadActions";
 import { useUsageLimit } from "./useUsageLimit";
 import { useWriting } from "./useWriting";
 
@@ -39,6 +49,7 @@ const isAbout = (prompt: RemotePrompt, threadId: string) =>
   prompt.request.threadId === threadId || promptThreadId(prompt) === threadId;
 
 const NONE: SubAgent[] = [];
+const NO_TERMINALS: BackgroundTerminal[] = [];
 
 /** One thread of the computer the app is on. Key it by its id. */
 export function Thread({
@@ -65,6 +76,11 @@ export function Thread({
     canFollow && id ? { threadId: id } : null;
   const own = useTopic(topics, SUB_AGENTS, subAgentsOf(threadId)).value;
   const siblings = useTopic(topics, SUB_AGENTS, subAgentsOf(parentId)).value;
+  const terminals = useTopic(
+    topics,
+    BACKGROUND_TERMINALS,
+    supports(current, "background_terminals") ? { threadId } : null,
+  ).value;
 
   // The thread whose "Earlier history not shared" was dismissed: as on the
   // desktop, until it's opened again.
@@ -141,6 +157,26 @@ export function Thread({
     sheet,
     canCompact: writing?.options?.canCompact === true,
   });
+  const sideThreads = all.threads
+    .filter((t) => t.mainThreadId === threadId)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const quoteInSideThread = useQuoteInSideThread(
+    computer,
+    current,
+    threadId,
+    sideThreads,
+  );
+  const showToast = useToast();
+  /** Something done to what runs under it, unless this phone may not. */
+  const onRunning = (
+    method: keyof HostMethods,
+    work: (id: string) => Promise<unknown>,
+  ) =>
+    current.methods && !whyNot(current, method, "")
+      ? (id: string) => {
+          work(id).catch((e) => showToast({ type: "error", body: explain(e) }));
+        }
+      : undefined;
   const { limitActions, cannotResume } = useUsageLimit(
     computer,
     current,
@@ -176,6 +212,7 @@ export function Thread({
           open?.kind === "sub-agent" ? isTurnRunning(stream) : isSending
         }
         runningSince={runningSince === undefined ? null : runningSince * 1000}
+        plans={stream.plans}
         errors={stream.errors}
         onDismissError={(id) => streams.dismissErrors(threadId, id)}
         sessionLost={stream.info.sessionLost?.message ?? null}
@@ -207,13 +244,29 @@ export function Thread({
         canOpenFiles={canOpenFiles}
         lists={all}
         subAgents={own ?? NONE}
-        sideThreads={all.threads
-          .filter((t) => t.mainThreadId === threadId)
-          .sort((a, b) => b.updatedAt - a.updatedAt)}
+        sideThreads={sideThreads}
+        terminals={terminals ?? NO_TERMINALS}
+        onStopSubAgent={onRunning("threads.stop", (id) =>
+          computer.host.request("threads.stop", { threadId: id }),
+        )}
+        onForgetSubAgentLimit={onRunning("usage.forget_limit", (id) =>
+          computer.host.request("usage.forget_limit", { threadId: id }),
+        )}
+        onStopTerminal={onRunning("terminals.stop", (terminalId) =>
+          computer.host.request("terminals.stop", { terminalId }),
+        )}
+        // A side thread can't have any of its own.
+        onQuoteInSideThread={
+          thread && thread.mainThreadId === undefined
+            ? quoteInSideThread
+            : undefined
+        }
         prompts={current.prompts.filter((p) => isAbout(p, threadId))}
         // Set in here only while they're kept from phones.
         keptPrompt={current.threads.find((t) => t.id === threadId)?.waitingFor}
         {...answers}
+        // What goes by the notification service instead has no room for it.
+        canRejectWithFeedback={supports(current, "prompts.answer_permission")}
         writing={writing}
         cannotWrite={cannotWrite ?? undefined}
         actions={actions}

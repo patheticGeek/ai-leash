@@ -274,13 +274,20 @@ export function writing(desk: DemoDesk, onChange: () => void): DemoPart {
       "agents.refresh_models": () => ({}),
       // The demo's models all see images.
       "agents.sees_images": () => ({ seesImages: true }),
-      "drafts.save": ({ text, attachments, updatedAtMs, ...of }) => {
+      "drafts.save": ({
+        text,
+        attachments,
+        newWorktree,
+        updatedAtMs,
+        ...of
+      }) => {
         const key = draftKeyOf(of);
         const before = drafts.get(key);
         if (before && before.updatedAtMs > updatedAtMs) {
           return { draft: before };
         }
-        const draft = { text, attachments: attached(attachments), updatedAtMs };
+        const files = attached(attachments);
+        const draft = { text, attachments: files, newWorktree, updatedAtMs };
         drafts.set(key, draft);
         return { draft };
       },

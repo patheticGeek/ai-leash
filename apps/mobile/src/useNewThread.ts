@@ -31,6 +31,7 @@ import {
   finishNewThread,
   type NewThreadSettings,
   newThreadDraft,
+  pickCheckout,
   useNewThreadSettings,
 } from "./newThreadSettings";
 import { useAnswer } from "./useAnswer";
@@ -62,11 +63,11 @@ function checkoutIn(
   picked: CheckoutPick,
   checkouts: ProjectCheckouts | null,
 ): CheckoutPick {
-  const isGone =
+  const isThere =
     picked.kind === "worktree" &&
-    checkouts !== null &&
-    !checkouts.worktrees.some((w) => w.path === picked.path);
-  return isGone ? { kind: "main" } : picked;
+    (checkouts === null ||
+      checkouts.worktrees.some((w) => w.path === picked.path));
+  return isThere ? picked : { kind: "main" };
 }
 
 /** Writing a computer's next thread: its draft, what's picked for it, what the
@@ -112,8 +113,18 @@ export function useNewThread({
 
   // Asked again after each lost connection.
   const canAsk = isOn && isConnected;
-  const checkouts = useCheckouts(computer, projectId, canAsk);
-  const checkout = checkoutIn(settings.checkout, checkouts);
+  // Asked again once a branch was switched from here.
+  const [switches, setSwitches] = useState(0);
+  const checkouts = useCheckouts(computer, projectId, canAsk, switches);
+  const { newWorktree } = draft;
+  const checkout: CheckoutPick =
+    newWorktree && projectId !== null
+      ? {
+          kind: "new",
+          branch: newWorktree.branch,
+          base: newWorktree.base ?? null,
+        }
+      : checkoutIn(settings.checkout, checkouts);
   const place: CheckoutRef = {
     projectId: projectId ?? undefined,
     worktreePath: checkout.kind === "worktree" ? checkout.path : undefined,
@@ -279,7 +290,19 @@ export function useNewThread({
     },
     checkouts,
     checkout,
-    onCheckoutChange: (next: CheckoutPick) => change({ checkout: next }),
+    onCheckoutChange: (next: CheckoutPick) =>
+      pickCheckout(computerId, drafts, projectId, next),
+    /** Where the thread is to work. */
+    switchBranch: (branch: string, base: string | null) =>
+      host
+        .request("git.switch", {
+          checkout: place,
+          branch,
+          base: base ?? undefined,
+        })
+        .then(() => {})
+        // Whatever came of it, what's there now is what the computer says.
+        .finally(() => setSwitches((n) => n + 1)),
     suggestBranch: () => randomBranchName(checkouts?.branches ?? []),
     startsWith,
     addToMessage: (text: string) => setText(addPrefill(draft.text, text)),

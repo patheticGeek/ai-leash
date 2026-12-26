@@ -25,6 +25,9 @@ export interface DemoThread {
     effort?: string;
   }[];
   sideThreads?: { id: string; title: string; at: number }[];
+  /** Background terminals that run, as many as the thread's row counts.
+   * `startedBy`: one of its sub-agents, or else the thread itself. */
+  terminals?: { id: string; name: string; at: number; startedBy?: string }[];
 }
 
 /** Those that are done, which the script doesn't tell of. */
@@ -265,6 +268,14 @@ I'd make **192 px** copies when the site is built.`,
       id: "demo-aside",
       title: "What does decoding=async do?",
       at: -80 * MINUTE,
+    },
+  ],
+  terminals: [
+    {
+      id: "demo-server",
+      name: "Dev server",
+      at: -80,
+      startedBy: "demo-cart",
     },
   ],
 };

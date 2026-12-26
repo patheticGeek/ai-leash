@@ -1,6 +1,6 @@
 import { formatRelativeAge } from "@ai-leash/core/text";
 import type { SubAgent, Thread } from "@ai-leash/core/types";
-import { MessagesSquare, Wrench } from "lucide-react";
+import { ClipboardList, MessagesSquare, Wrench } from "lucide-react";
 import { PanelEmptyState } from "../panels/PanelStates";
 import { useHostClock } from "../thread/useHostClock";
 import type { Usage } from "./contextUsage";
@@ -22,6 +22,8 @@ export interface ThreadToolsSheetProps extends Pick<Usage, "usage" | "quotas"> {
   diff: DiffTool | null;
   files: FilesTool | null;
   subAgents: readonly SubAgent[];
+  // Left out while the thread has no plan.
+  onOpenPlan?: () => void;
   sideThreads: readonly Thread[];
   onOpenThread: (id: string) => void;
 }
@@ -35,6 +37,7 @@ export function ThreadToolsSheet({
   diff,
   files,
   subAgents,
+  onOpenPlan,
   sideThreads,
   onOpenThread,
   usage,
@@ -50,6 +53,7 @@ export function ThreadToolsSheet({
     !git &&
     !diff &&
     !files &&
+    !onOpenPlan &&
     subAgents.length + sideThreads.length === 0 &&
     !usage &&
     quotas.every((q) => q.pools.length === 0);
@@ -105,6 +109,20 @@ export function ThreadToolsSheet({
             })}
           />
         </PhoneSection>
+      )}
+      {onOpenPlan && (
+        <PhoneRows
+          label="Plan"
+          onActivate={onOpenPlan}
+          rows={[
+            {
+              id: "plan",
+              label: "Plan",
+              icon: ClipboardList,
+              hasChevron: true,
+            },
+          ]}
+        />
       )}
       {sideThreads.length > 0 && (
         <PhoneSection title="Side threads">

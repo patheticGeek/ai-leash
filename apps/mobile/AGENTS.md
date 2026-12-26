@@ -36,6 +36,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   a thread that isn't there yet) with useCheckouts,
                   newThreadSettings (what's picked for it), newThreadHints,
                   useThreadActions (what's done to a thread itself),
+                  useMentionThread (a thread in the message written last),
+                  useProjectActions (removing one), useProjectIcons,
                   useUsageLimit (resuming after one, or not), useQuotas (how
                   much of their limits the agents have used),
                   useDoneThreads, useThreadSearch (the list's Done group and

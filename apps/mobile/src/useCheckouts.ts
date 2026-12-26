@@ -10,9 +10,12 @@ export function useCheckouts(
   { host }: ComputerHost,
   projectId: string | null,
   canAsk: boolean,
+  /** Another one, and it's all asked for again. */
+  version = 0,
 ): ProjectCheckouts | null {
   const ask = useCallback(async (): Promise<ProjectCheckouts | null> => {
-    if (projectId === null) return null;
+    // `version` is read so that the compiler keeps it: another one asks again.
+    if (projectId === null || version < 0) return null;
     const checkout = { projectId };
     const { worktrees, isNotARepository } = await host.request(
       "git.worktrees",
@@ -32,6 +35,6 @@ export function useCheckouts(
       worktrees: worktrees.filter((w) => !w.isPrimary),
       branches: branches.flatMap((page) => page.branches.map((b) => b.name)),
     };
-  }, [host, projectId]);
+  }, [host, projectId, version]);
   return useAnswer(projectId ?? "", canAsk ? ask : null);
 }

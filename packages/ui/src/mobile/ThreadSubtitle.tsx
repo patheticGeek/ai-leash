@@ -1,5 +1,5 @@
 import type { Lists, RemotePrompt } from "@ai-leash/core/remote";
-import type { SubAgent } from "@ai-leash/core/types";
+import { type RunningCounts, runningNames } from "@ai-leash/core/workspace";
 import { useElapsed } from "../board/useElapsed";
 import { useHostClock } from "../thread/useHostClock";
 import {
@@ -21,12 +21,13 @@ import {
 export function ThreadSubtitle({
   open,
   projects,
-  subAgents,
+  running,
   prompts,
 }: {
   open: OpenThread | null;
   projects: Lists["projects"];
-  subAgents: readonly SubAgent[];
+  // How many run under it.
+  running: RunningCounts;
   // Those it waits on the user for.
   prompts: readonly RemotePrompt[];
 }) {
@@ -50,17 +51,11 @@ export function ThreadSubtitle({
     const { label } = subAgentState(open.subAgent, now);
     return [model ?? "Sub-agent", label].join(" · ");
   }
-  const running = subAgents.filter((s) => s.state === "running").length;
-  const count =
-    running > 0
-      ? running === 1
-        ? "1 sub-agent"
-        : `${running} sub-agents`
-      : undefined;
-  if (since !== null) return <Running since={since} after={count} />;
+  const names = runningNames(running);
+  if (since !== null) return <Running since={since} after={names} />;
   const state =
     status && status !== "idle" ? THREAD_STATUS[status].label : undefined;
-  return [...openThreadPlace(open, projects), state, count]
+  return [...openThreadPlace(open, projects), state, names]
     .filter(Boolean)
     .join(" · ");
 }

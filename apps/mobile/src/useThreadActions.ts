@@ -1,5 +1,5 @@
-import { threadTitle } from "@ai-leash/core/text";
-import type { FinishConfirmation } from "@ai-leash/core/types";
+import { insertQuote, threadTitle } from "@ai-leash/core/text";
+import type { FinishConfirmation, Thread } from "@ai-leash/core/types";
 import {
   type OpenThread,
   type ThreadActionsProps,
@@ -14,8 +14,11 @@ import type { ComputerLink } from "./link/hostLink";
 import { newId } from "./newId";
 import {
   closeThreadActions,
+  isStillAt,
   openFromThreadActions,
+  openScreen,
   showThreadAction,
+  whereIsIt,
 } from "./useScreen";
 
 const idOf = (open: OpenThread) =>
@@ -190,4 +193,43 @@ export function useThreadActions({
       }
     : {};
   return { ...shared, ...actions, ...writing, ...limits };
+}
+
+/** Quotes a text into the thread's newest side thread, or one opened for it, and
+ * goes there. Undefined when this phone can't open one. */
+export function useQuoteInSideThread(
+  { host, loader, drafts }: ComputerHost,
+  current: ComputerLink,
+  threadId: string,
+  sideThreads: readonly Thread[],
+): ((text: string) => void) | undefined {
+  const showToast = useToast();
+  if (
+    current.methods === null ||
+    whyNot(current, "threads.open_side", "open side threads") ||
+    whyNot(current, "threads.send", "write")
+  ) {
+    return undefined;
+  }
+
+  async function quote(text: string) {
+    const place = whereIsIt();
+    // The latest is the first.
+    const [newest] = sideThreads;
+    const sideThreadId = newest?.id ?? newId();
+    if (!newest) {
+      await loader.answered(() =>
+        host.request("threads.open_side", { threadId, sideThreadId }),
+      );
+    }
+    drafts.change({ threadId: sideThreadId }, (draft) => {
+      const end = draft.text.length;
+      return { ...draft, text: insertQuote(draft.text, end, end, text).value };
+    });
+    if (!isStillAt(place)) return;
+    openScreen({ threadId: sideThreadId, parentId: null, sheet: null });
+  }
+  return (text) => {
+    quote(text).catch((e) => showToast({ type: "error", body: explain(e) }));
+  };
 }

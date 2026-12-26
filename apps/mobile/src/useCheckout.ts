@@ -85,7 +85,7 @@ export function useMentionFile(
     to.then(
       (id) => {
         if (!id) return;
-        mentionInDraft(drafts, id, mentionToken(path));
+        mentionInDraft(drafts, { threadId: id }, mentionToken(path));
         showToast({ body: "Added to your message." });
       },
       (e) => showToast({ type: "error", body: explain(e) }),

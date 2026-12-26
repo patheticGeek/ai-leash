@@ -4,7 +4,7 @@ import type { RemoteState } from "./state.ts";
 
 /** A project, as far as a list of threads needs it. */
 export type ListedProject = Pick<Project, "id" | "name" | "lastOpenedAt"> &
-  Partial<Pick<Project, "rootPath">>;
+  Partial<Pick<Project, "rootPath" | "iconPath" | "threadCount" | "branch">>;
 
 /** Projects in the nav panel's order, and the threads for a list. */
 export interface Lists {

@@ -67,6 +67,8 @@ export function createDemoDesk(
   /** The threads the user started. */
   let started: Thread[] = [];
   /** What the user deleted, sub-agents too. */
+  const removedProjects = new Set<string>();
+  let branchOfThread = (_thread: Thread): string | undefined => undefined;
   const removed = new Set<string>();
   /** What the user said about a thread's usage limit, the one of that time. */
   const answered = new Map<string, { at: number; resumes: boolean }>();
@@ -108,14 +110,31 @@ export function createDemoDesk(
     return [...started, ...listed, ...sideThreads, ...done]
       .filter((t) => !removed.has(t.id) && !removed.has(t.mainThreadId ?? ""))
       .map((thread) => ({ ...thread, ...changed.get(thread.id) }))
+      .map((thread) => {
+        const branch = thread.isDone
+          ? undefined
+          : (branchOfThread(thread) ?? thread.branch);
+        return branch ? { ...thread, branch } : thread;
+      })
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  const projects = (): Project[] =>
-    (computer()?.projects ?? []).map((project) => ({
-      ...project,
-      rootPath: `/home/demo/code/${project.name}`,
-    }));
+  function projects(): Project[] {
+    const all = threads();
+    return (computer()?.projects ?? [])
+      .filter(({ id }) => !removedProjects.has(id))
+      .map((project) => ({
+        ...project,
+        rootPath: `/home/demo/code/${project.name}`,
+        // The script has no room for one.
+        ...(project.id === "demo-studio"
+          ? { iconPath: "public/favicon.svg" }
+          : {}),
+        threadCount: all.filter(
+          (t) => t.projectId === project.id && !t.mainThreadId,
+        ).length,
+      }));
+  }
 
   const threadOf = (id: string) => threads().find((t) => t.id === id);
 
@@ -258,6 +277,15 @@ export function createDemoDesk(
 
   return {
     projects,
+    removeProject(id: string) {
+      removedProjects.add(id);
+    },
+    /** What each thread's checkout is on, as git says. */
+    nameBranches(of: (thread: Thread) => string | undefined) {
+      branchOfThread = of;
+    },
+    /** When the script says something was: `at` seconds from the start. */
+    timeAt: (at: number) => startedAt + at,
     threads,
     threadOf,
     subAgentsOf,
@@ -313,6 +341,7 @@ export function createDemoDesk(
       changed.clear();
       taken.clear();
       removed.clear();
+      removedProjects.clear();
       answered.clear();
       started = [];
     },

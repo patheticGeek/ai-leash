@@ -109,8 +109,8 @@ export interface BoardScreenProps
   onNewTask: (at: { status: BoardColumn; epicId: string | null }) => void;
   // To another place in its column.
   onReorder: (task: BoardTask, beforeId: string | null) => void;
-  // A move that failed, or whatever else did.
-  problem: string | null;
+  // A move that failed, or whatever else did, as the desktop's `error`.
+  problem: { title: string; message: string } | null;
   onDismissProblem: () => void;
   sheet: BoardSheet | null;
   onSheetChange: OnSheetChange<BoardSheet>;
@@ -265,8 +265,8 @@ export function BoardScreen({
             status="error"
             container="section"
             collapsible={false}
-            title="Couldn't change the board"
-            description={problem}
+            title={problem.title}
+            description={problem.message}
             isDismissable
             onDismiss={onDismissProblem}
           />
@@ -367,7 +367,6 @@ export function BoardScreen({
             sheet={shown}
             onSheetChange={onSheetChange}
             task={sheetTask}
-            isSharedCheckout={board?.isSharedCheckout ?? false}
           />
         </>
       )}
@@ -566,7 +565,7 @@ function Column({
         <Button
           variant="secondary"
           size="lg"
-          label={`New task in ${label}`}
+          label={`Add a task to ${label}`}
           icon={<Icon icon={Plus} size="md" />}
           onClick={onAdd}
         />

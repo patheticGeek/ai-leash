@@ -108,3 +108,29 @@ it("lists done threads apart, of every project", () => {
     ["b", "idle"],
   ]);
 });
+
+it("shows the project's branch for a thread in its main checkout", () => {
+  const thread = (id: string, more: Partial<Thread> = {}): Thread => ({
+    id,
+    title: id,
+    projectId: "p",
+    state: "idle",
+    updatedAt: 1,
+    ...more,
+  });
+  const lists = threadLists(
+    {
+      projects: [{ id: "p", name: "app", lastOpenedAt: 1, branch: "main" }],
+      threads: [
+        thread("main-checkout"),
+        thread("worktree", { worktreePath: "/w/fix", branch: "fix" }),
+      ],
+      prompts: [],
+    },
+    { layout: "flat", taskThreads: "all" },
+  );
+  const branchOf = (id: string) =>
+    lists.threads.find((row) => row.id === id)?.branch;
+  expect(branchOf("main-checkout")).toBe("main");
+  expect(branchOf("worktree")).toBe("fix");
+});

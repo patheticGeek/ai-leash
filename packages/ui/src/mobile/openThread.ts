@@ -1,10 +1,15 @@
 import type { Lists } from "@ai-leash/core/remote";
 import { taskLabel, threadLabel, threadTitle } from "@ai-leash/core/text";
-import type { SubAgent, Thread } from "@ai-leash/core/types";
+import type {
+  BackgroundTerminal,
+  SubAgent,
+  Thread,
+} from "@ai-leash/core/types";
 import {
-  type RunningCounts,
+  groupRunning,
+  type RunningItems,
   rateLimitText,
-  runningSummary,
+  subAgentJob,
 } from "@ai-leash/core/workspace";
 import type { StaticThread } from "../thread/threadSurface";
 import { projectNameOf, type ThreadStatus } from "./threadRows";
@@ -46,25 +51,22 @@ export const subAgentModel = ({
 }: SubAgent): string | undefined =>
   model && effort ? `${model} (${effort})` : model || undefined;
 
-/** What there is to say of a thread's sub-agents (`runningSummary`). */
-export function subAgentCounts(
-  subAgents: readonly SubAgent[],
-  now: number,
-): RunningCounts {
-  const ended = subAgents.filter((s) => s.state !== "running");
-  const limits = ended.flatMap((s) => s.limitResetsAt ?? []);
-  const limitReset = limits.filter((at) => at * 1000 <= now).length;
-  return {
-    subAgents: subAgents.length - ended.length,
-    limited: limits.length - limitReset,
-    limitReset,
-    commands: 0,
-  };
-}
+export type RunningUnder = RunningItems;
 
-/** Those that stopped at a usage limit: they wait for the user. */
-export const limitedSummary = (counts: RunningCounts) =>
-  runningSummary({ ...counts, subAgents: 0, commands: 0 });
+/** What runs under a thread, grouped as over the desktop's message box. `now`:
+ * epoch ms. */
+export const runningUnder = (
+  subAgents: readonly SubAgent[],
+  terminals: readonly BackgroundTerminal[],
+  now: number,
+): RunningUnder =>
+  groupRunning(
+    // What isn't one of its sub-agents' is its own.
+    null,
+    subAgents.map(subAgentJob),
+    [...terminals],
+    now,
+  );
 
 /** What it's called. */
 export function openThreadTitle(open: OpenThread | null): string {

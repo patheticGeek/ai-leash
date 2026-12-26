@@ -98,9 +98,7 @@ export const Paused: Story = {
 // The phone's own, whichever computer it shows.
 export const Preferences: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole("switch", { name: /^New-thread hints/ }),
-    );
+    await userEvent.click(canvas.getByRole("switch", { name: /^Show hints/ }));
     await expect(args.onPreferencesChange).toHaveBeenCalledWith({
       showNewThreadHints: false,
     });

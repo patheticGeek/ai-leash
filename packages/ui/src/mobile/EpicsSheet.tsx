@@ -158,6 +158,13 @@ export function EpicsSheet({
       title={title}
       onBack={back}
       isForm={page === "epics" || page === "epic"}
+      top={
+        page === "epics" && (
+          <Text type="supporting" color="secondary">
+            Group related tasks. Deleting an epic keeps its tasks.
+          </Text>
+        )
+      }
     >
       {error && (
         <SheetForm>
@@ -192,7 +199,7 @@ function List({
         <PanelEmptyState
           icon={Layers}
           title="No epics yet"
-          description="They group related tasks. Add one, then pick it on a task."
+          description="Add one below, then pick it on a task."
         />
       ) : (
         <PhoneRows

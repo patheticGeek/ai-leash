@@ -39,7 +39,7 @@ export function NewThread({
 }) {
   const onSheetChange = useSheet(sheet, openSheet);
   const cannotWrite = whyNot(current, "threads.start", "start threads");
-  const { addToMessage, ...thread } = useNewThread({
+  const { addToMessage, switchBranch, ...thread } = useNewThread({
     link,
     computer,
     current,
@@ -91,6 +91,11 @@ export function NewThread({
                 isPicking: true,
               })
           : undefined
+      }
+      onSwitchBranch={
+        whyNot(current, "git.switch", "change its branches")
+          ? undefined
+          : switchBranch
       }
       sheet={sheet}
       onSheetChange={onSheetChange}

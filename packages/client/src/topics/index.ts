@@ -10,6 +10,7 @@ export { createTopicStore } from "./topicStore";
 export type { KeptTopic } from "./topics";
 export {
   AGENTS,
+  BACKGROUND_TERMINALS,
   BOARD,
   BOARDS,
   CHECKOUT,

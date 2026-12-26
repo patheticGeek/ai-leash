@@ -12,6 +12,7 @@ import {
   type MobileComputer,
   MobileSettingsScreen,
   PairingScreen,
+  type ProjectActionSheet,
   TakeoverAccessDialog,
   TakeoverScreen,
   type ThreadActionSheet,
@@ -48,11 +49,15 @@ import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
 import { type ComputerLists, useLists } from "./useLists";
+import { rememberMessageBox, useMentionThread } from "./useMentionThread";
+import { useProjectActions } from "./useProjectActions";
+import { useProjectIcons } from "./useProjectIcons";
 import { useHomeLimits, useQuotas } from "./useQuotas";
 import {
   closeThreadActions,
   goBack,
   openScreen,
+  type ProjectMenuRef,
   replaceScreen,
   type ThreadMenuRef,
   useScreen,
@@ -186,6 +191,9 @@ function Computer({
 } & UpdateProps) {
   const host = hosts(current.id);
   const lists = useLists(host, current);
+  useEffect(() => {
+    rememberMessageBox(current.id, screen, lists.all);
+  }, [current.id, screen, lists]);
   // What's written while there was no connection.
   const canSave =
     current.phase === "connected" &&
@@ -206,14 +214,15 @@ function Computer({
       />
     );
   }
-  const threadsScreen = (menu: ThreadMenuRef | null) => (
+  const threadsScreen = (menu: ThreadMenuRef | ProjectMenuRef | null) => (
     <Threads
       link={link}
       state={state}
       current={current}
       lists={lists}
       host={host}
-      menu={menu}
+      menu={menu && "menuOf" in menu ? menu : null}
+      projectMenu={menu && "menuOfProject" in menu ? menu : null}
       isComputersOpen={screen === "computers"}
       isSearchOpen={screen === "search"}
       isFilterOpen={screen === "filter"}
@@ -237,7 +246,10 @@ function Computer({
       />
     );
   }
-  if (screen !== null && typeof screen === "object" && !("menuOf" in screen)) {
+  if (screen !== null && typeof screen === "object") {
+    if ("menuOf" in screen || "menuOfProject" in screen) {
+      return threadsScreen(screen);
+    }
     const shared = { link, computer: host, current, lists };
     if ("boardOf" in screen) {
       return (
@@ -313,9 +325,7 @@ function Computer({
       />
     );
   }
-  return threadsScreen(
-    screen !== null && typeof screen === "object" ? screen : null,
-  );
+  return threadsScreen(null);
 }
 
 interface ScreenProps {
@@ -461,6 +471,7 @@ function Threads({
   lists,
   host,
   menu,
+  projectMenu,
   isComputersOpen,
   isSearchOpen,
   isFilterOpen,
@@ -472,6 +483,7 @@ function Threads({
   lists: ComputerLists;
   host: ComputerHost;
   menu: ThreadMenuRef | null;
+  projectMenu: ProjectMenuRef | null;
   isComputersOpen: boolean;
   isSearchOpen: boolean;
   isFilterOpen: boolean;
@@ -506,6 +518,27 @@ function Threads({
     sheet: menu?.sheet ?? null,
     canCompact: composer?.options.canCompact === true,
   });
+  const mention = useMentionThread(host, current, lists);
+  const [menuOfProject, setMenuOfProject] = useState(
+    projectMenu?.menuOfProject ?? null,
+  );
+  if (projectMenu && projectMenu.menuOfProject !== menuOfProject) {
+    setMenuOfProject(projectMenu.menuOfProject);
+  }
+  const projectActions = useProjectActions({
+    computer: host,
+    current,
+    lists,
+    projectId: menuOfProject,
+    onMention: mention,
+  });
+  const onProjectMenuSheetChange = useSheet(
+    projectMenu?.sheet ?? null,
+    (sheet: ProjectActionSheet) => {
+      if (projectMenu) replaceScreen({ ...projectMenu, sheet });
+    },
+  );
+  const projectIcons = useProjectIcons(host, current, listed.projects);
   const onMenuSheetChange = useSheet(
     menu?.sheet ?? null,
     (sheet: ThreadActionSheet) => {
@@ -557,7 +590,19 @@ function Threads({
       menuThread={menuThread}
       menuSheet={menu?.sheet ?? null}
       onMenuSheetChange={onMenuSheetChange}
-      actions={actions}
+      actions={{
+        ...actions,
+        onMention:
+          menuThread && mention ? () => mention(menuThread.id) : undefined,
+      }}
+      projectIcons={projectIcons}
+      onOpenProjectMenu={(id) =>
+        openScreen({ menuOfProject: id, sheet: "menu" })
+      }
+      menuProject={listed.projects.find((p) => p.id === menuOfProject) ?? null}
+      projectMenuSheet={projectMenu?.sheet ?? null}
+      onProjectMenuSheetChange={onProjectMenuSheetChange}
+      projectActions={projectActions}
       onNewThread={(projectId) => {
         prepareNewThread(current.id, host.drafts, projectId);
         openScreen({ newThread: { sheet: null } });
@@ -572,6 +617,7 @@ function Threads({
       onOpenFound={(threadId) =>
         replaceScreen({ threadId, parentId: null, sheet: null })
       }
+      onOpenFoundBoard={(boardOf) => replaceScreen({ boardOf, sheet: null })}
       onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}
       listError={lists.error ?? undefined}
@@ -709,6 +755,8 @@ function Takeover({
         ({ prompt }) => prompt,
       )}
       {...answers}
+      // What goes by the notification service instead has no room for it.
+      canRejectWithFeedback={supports(computer, "prompts.answer_permission")}
       onDismiss={link.closeTakeover}
     />
   );
