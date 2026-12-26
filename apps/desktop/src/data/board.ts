@@ -35,9 +35,8 @@ export function useBoardSummaries(): BoardSummary[] {
   return data ?? NO_SUMMARIES;
 }
 
-// One always-mounted `board://changed` listener (see
-// `useThreadsListener` for why one global listener). The payload only
-// names the project, so this refetches rather than patches.
+// One always-mounted `board://changed` listener for every board. The payload
+// only names the project, so this refetches rather than patches.
 export function useBoardListener() {
   useTauriEvent<{ projectRoot: string; taskId: string | null; reason: string }>(
     "board://changed",

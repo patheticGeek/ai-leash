@@ -1,9 +1,8 @@
-import type { NavListProject } from "@ai-leash/core/workspace";
+import type { Project } from "@ai-leash/core/types";
 import { RemoveProjectDialog as RemoveProjectDialogView } from "@ai-leash/ui/panels";
 import { useState } from "react";
-import { useProject } from "../data/projects";
+import { removeProject } from "../data/projects";
 import { withCleanup } from "../lib/withCleanup";
-import { useAppStore } from "../store";
 
 // Confirms the nav panel's "Remove project" (a project group's ⋯ / right-click
 // menu) — `removeProject` deletes the project's board and every
@@ -12,19 +11,17 @@ export default function RemoveProjectDialog({
   project,
   onClose,
 }: {
-  project: NavListProject | null;
+  project: Project | null;
   onClose: () => void;
 }) {
-  const removeProject = useAppStore((s) => s.removeProject);
-  const threadCount = useProject(project?.path)?.threadCount ?? 0;
   const [isRemoving, setIsRemoving] = useState(false);
 
   async function remove() {
     if (!project) return;
     setIsRemoving(true);
-    const path = project.path;
+    const { id } = project;
     await withCleanup(
-      () => removeProject(path),
+      () => removeProject(id),
       () => {
         setIsRemoving(false);
         onClose();
@@ -37,7 +34,7 @@ export default function RemoveProjectDialog({
       project={
         project && {
           name: project.name,
-          threadCount,
+          threadCount: project.threadCount ?? 0,
         }
       }
       isRemoving={isRemoving}

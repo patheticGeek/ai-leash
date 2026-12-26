@@ -1,6 +1,6 @@
 // The nav panel: the menu line, the projects and their threads, the Done
 // group and Settings. Everything it shows is a prop; it keeps only what's
-// unfolded behind "More projects" and "Show all".
+// unfolded behind "More projects" and in Done.
 //
 // Keyboard (docs/design-guide.md, "Lists and keyboard"): each section is one
 // tab stop with the arrows inside. Grouped by project, Projects is a tree
@@ -14,7 +14,7 @@
 // an app's containers that add the live props (a running timer, the branch, a
 // project's icon, the hover card) to them.
 
-import type { ThreadSummary } from "@ai-leash/core/types";
+import type { Thread } from "@ai-leash/core/types";
 import type { NavLayout, NavTaskThreads } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -45,6 +45,7 @@ import { NavPanelFrame } from "./NavPanelFrame";
 import {
   boardRowId,
   DONE_ROW,
+  FOLD_DONE_ROW,
   MORE_DONE_ROW,
   MORE_PROJECTS_ROW,
   projectRowId,
@@ -66,7 +67,7 @@ const styles = stylex.create({
   },
   // The open Done list lives in the side nav's footer, which doesn't scroll
   // or shrink, so it scrolls on its own past a third of the window rather
-  // than squeezing the projects out ("Show all" can be long). Containing the
+  // than squeezing the projects out (all of it can be long). Containing the
   // inline size keeps long titles from pushing the end slots out.
   doneList: {
     maxHeight: "33vh",
@@ -124,23 +125,24 @@ function projectsMinHeight(rowCount: number) {
 }
 
 export interface NavProject {
+  id: string;
   path: string;
   name: string;
   // Its project thread (the one its board shows), once it exists.
   threadId?: string;
   // Its open threads, in order (the grouped layout).
-  threads: readonly ThreadSummary[];
+  threads: readonly Thread[];
 }
 
 // The rows' actions on a thread, shared by every thread row.
 export interface NavThreadActions {
   onOpenThread: (id: string) => void;
-  onDeleteThread: (thread: ThreadSummary) => void;
+  onDeleteThread: (thread: Thread) => void;
   onThreadDoneChange: (id: string, isDone: boolean) => void;
   // Puts a mention of the thread into the composer in use.
   onMentionThread: (id: string) => void;
   // The app's own additions to a thread's menu.
-  moreThreadActions?: (thread: ThreadSummary) => readonly RowAction[];
+  moreThreadActions?: (thread: Thread) => readonly RowAction[];
 }
 
 export interface NavPanelProps extends NavThreadActions {
@@ -161,8 +163,12 @@ export interface NavPanelProps extends NavThreadActions {
 
   // The Threads section: every open thread in the flat layout; those with no
   // project in the grouped one, where it shows only while there are some.
-  threads: readonly ThreadSummary[];
-  doneThreads: readonly ThreadSummary[];
+  threads: readonly Thread[];
+  // Those that are loaded, and how many there are in all.
+  doneThreads: readonly Thread[];
+  doneCount: number;
+  // Loads more of them. Left out: they're all there.
+  onLoadMoreDone?: () => void;
   isDoneOpen: boolean;
   onDoneOpenChange: (isOpen: boolean) => void;
 
@@ -189,9 +195,6 @@ export interface NavPanelProps extends NavThreadActions {
 
 const NO_PROJECTS: readonly NavProject[] = [];
 
-const basename = (path: string) =>
-  path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-
 // An icon rail item's row props: a button of the rail's toolbar.
 function railProps(id: string, label: string) {
   return rowPropsFor(
@@ -215,6 +218,8 @@ export function NavPanel({
   onRemoveProject,
   threads,
   doneThreads,
+  doneCount,
+  onLoadMoreDone,
   isDoneOpen,
   onDoneOpenChange,
   onOpenThread,
@@ -248,7 +253,10 @@ export function NavPanel({
   const shownDone = isAllDoneShown
     ? doneThreads
     : doneThreads.slice(0, VISIBLE_DONE);
-  const hasMoreDone = doneThreads.length > VISIBLE_DONE;
+  const canFoldDone = isAllDoneShown && shownDone.length > VISIBLE_DONE;
+  const hasMoreDone = isAllDoneShown
+    ? onLoadMoreDone !== undefined
+    : doneThreads.length > VISIBLE_DONE || onLoadMoreDone !== undefined;
   const hasThreadsSection = isFlat || threads.length > 0;
 
   const activeProject = allProjects.find(
@@ -291,20 +299,19 @@ export function NavPanel({
     role: "toolbar",
     selection: "none",
     ids: [
-      ...(doneThreads.length > 0 ? [DONE_ROW] : []),
+      ...(doneCount > 0 ? [DONE_ROW] : []),
       ...(onOpenUpdate ? ["update"] : []),
       "settings",
     ],
   });
 
-  const projectName = (thread: ThreadSummary) => {
-    const root = thread.projectRoot;
-    if (root === null) return "No project";
-    return allProjects.find((p) => p.path === root)?.name ?? basename(root);
-  };
+  const projectName = ({ projectId }: Thread) =>
+    projectId === undefined
+      ? "No project"
+      : (allProjects.find((p) => p.id === projectId)?.name ?? "");
 
   const threadRow = (
-    thread: ThreadSummary,
+    thread: Thread,
     position: NavRowPosition,
     isDone = false,
   ) => (
@@ -506,7 +513,34 @@ export function NavPanel({
     </SideNavSection>
   );
 
-  const doneSize = shownDone.length + (hasMoreDone ? 1 : 0);
+  const doneMoreRows = [
+    ...(hasMoreDone
+      ? [
+          {
+            id: MORE_DONE_ROW,
+            // Only what's loaded can be shown at once.
+            label: onLoadMoreDone ? "Show more" : `Show all (${doneCount})`,
+            onClick: () => {
+              if (isAllDoneShown || doneThreads.length <= VISIBLE_DONE) {
+                onLoadMoreDone?.();
+              }
+              setIsAllDoneShown(true);
+            },
+          },
+        ]
+      : []),
+    ...(canFoldDone
+      ? [
+          {
+            // One button turning into the other keeps the focus.
+            id: hasMoreDone ? FOLD_DONE_ROW : MORE_DONE_ROW,
+            label: "Show less",
+            onClick: () => setIsAllDoneShown(false),
+          },
+        ]
+      : []),
+  ];
+  const doneSize = shownDone.length + doneMoreRows.length;
   const doneLevel = isRail ? undefined : 2;
   const doneRows = [
     ...shownDone.map((t, i) =>
@@ -516,23 +550,19 @@ export function NavPanel({
         true,
       ),
     ),
-    hasMoreDone && (
+    ...doneMoreRows.map((row, i) => (
       <MoreRow
-        key={MORE_DONE_ROW}
-        id={MORE_DONE_ROW}
-        label={
-          isAllDoneShown ? "Show less" : `Show all (${doneThreads.length})`
-        }
-        posInSet={doneSize}
+        key={row.id}
+        {...row}
+        posInSet={shownDone.length + i + 1}
         setSize={doneSize}
         level={doneLevel}
-        onClick={() => setIsAllDoneShown(!isAllDoneShown)}
       />
-    ),
+    )),
   ];
   const doneIds = [
     ...shownDone.map((t) => t.id),
-    ...(hasMoreDone ? [MORE_DONE_ROW] : []),
+    ...doneMoreRows.map((row) => row.id),
   ];
   const doneItem = (
     <SideNavItem
@@ -555,7 +585,7 @@ export function NavPanel({
       onClick={() => onDoneOpenChange(!isDoneOpen)}
       endContent={
         <Text type="supporting" hasTabularNumbers xstyle={toneStyles.muted}>
-          {doneThreads.length}
+          {doneCount}
         </Text>
       }
     >
@@ -597,7 +627,7 @@ export function NavPanel({
           {/* Done is pinned here, just above Settings, so it stays put
               however long the projects/threads above it get (#69); only the
               lists above scroll. */}
-          {doneThreads.length > 0 && (
+          {doneCount > 0 && (
             <>
               <SideNavSection title="Done" isHeaderHidden>
                 {isRail ? (

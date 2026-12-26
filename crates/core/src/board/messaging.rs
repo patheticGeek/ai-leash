@@ -41,7 +41,7 @@ use crate::backend::{registry, Backend};
 use crate::commands;
 use crate::db::{self, Beside, ThreadSummary};
 use crate::state::{AppState, ThreadRoot};
-use crate::thread::history::emit_thread_changed;
+use crate::thread::list;
 use crate::thread::{self, ChatMessage};
 use crate::tools::PermissionLevel;
 use std::collections::HashMap;
@@ -264,7 +264,7 @@ pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result
             .or_default()
             .push(text.to_string());
     }
-    emit_thread_changed(ctx, to, "message");
+    list::changed(ctx, to);
     Ok(())
 }
 
@@ -366,7 +366,7 @@ pub(crate) fn wake(
         attachments: Vec::new(),
     };
     thread::push_message_with(state, to, message, sent_by(from));
-    emit_thread_changed(ctx, to, "message");
+    list::changed(ctx, to);
     let task_ctx = ctx.clone();
     let to = to.to_string();
     ctx.spawn(async move {
@@ -857,7 +857,6 @@ pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
 mod tests {
     use super::*;
     use db::{Db, NewTask};
-    use serde_json::json;
 
     fn temp_db() -> Db {
         Db::open(
@@ -908,15 +907,7 @@ mod tests {
         note(&t.ctx, "to", "from", "fyi").unwrap();
 
         assert!(!thread::is_generating(&t.ctx.state, "to"));
-        assert_eq!(
-            t.events.take(),
-            [(
-                "thread://changed".into(),
-                json!({ "threadId": "to", "reason": "message" })
-            )]
-        );
         assert!(note(&t.ctx, "missing", "from", "fyi").is_err());
-        assert!(t.events.take().is_empty());
     }
 
     #[test]

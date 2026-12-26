@@ -6,8 +6,8 @@ import {
 } from "@ai-leash/ui/board";
 import { useState } from "react";
 import { moveTask, useBoard } from "../../data/board";
+import { useWorkingThreads } from "../../data/threads";
 import { useHasOpened } from "../../hooks/useHasOpened";
-import { useWorkingThreads } from "../../lib/generatingQuery";
 import { api } from "../../lib/tauriApi";
 import {
   endThreadDrag,

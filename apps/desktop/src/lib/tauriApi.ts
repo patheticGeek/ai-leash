@@ -35,38 +35,18 @@ import type {
   QueuedMessage,
   QuotaSnapshot,
   RemoteStatus,
-  RunningUnder,
   RunSnapshot,
   SendToPhones,
   SpendRow,
-  StartingContext,
   StartTaskOptions,
-  SubAgentSummary,
   Task,
   TaskPatch,
   TaskStatus,
-  ThreadDoneOutcome,
-  ThreadSummary,
   UpdateInfo,
 } from "@ai-leash/core/types";
 import { invoke } from "@tauri-apps/api/core";
 
 export const api = {
-  // Locks in a thread's own checkout — `cwd` is what its tools/shell/
-  // ACP subprocess actually run in, `projectRoot` stays the primary repo
-  // root either way (project identity). See `BranchBar`. `null` for a
-  // projectless thread, which Rust always runs in the threads folder.
-  setThreadRoot: (threadId: string, projectRoot: string | null, cwd: string) =>
-    invoke<void>("set_thread_root", {
-      threadId,
-      projectRoot: projectRoot ?? "",
-      cwd,
-    }),
-  // Where threads without a project run: the home directory.
-  getThreadsRoot: () => invoke<string>("get_threads_root"),
-  // Shows `cwd` (file tree, thread-less file/terminal commands) with no
-  // thread behind it — a still-unsent new thread's checkout.
-  setViewRoot: (cwd: string) => invoke<void>("set_view_root", { cwd }),
   listGitBranches: (rootPath: string) =>
     invoke<GitBranch[]>("list_git_branches", { rootPath }),
   listGitWorktrees: (rootPath: string) =>
@@ -132,11 +112,6 @@ export const api = {
   // To the OS trash.
   deletePaths: (checkoutPath: string, paths: string[]) =>
     invoke<void>("delete_paths", { checkoutPath, paths }),
-  // The new-thread screen's "starts with" row — see `context.rs`'s
-  // `starting_context`.
-  // `null` for a projectless new thread: only the global sources.
-  getStartingContext: (checkoutPath: string | null) =>
-    invoke<StartingContext>("get_starting_context", { checkoutPath }),
   // Files whose checkout-relative path holds every word of `query` —
   // gitignore-aware, capped (see `commands.rs`'s `search_files`).
   searchFiles: (checkoutPath: string, query: string) =>
@@ -231,33 +206,6 @@ export const api = {
     invoke<boolean | null>("model_supports_vision", { backendId, model }),
   checkBackendConnection: (backendId: string) =>
     invoke<boolean>("check_backend_connection", { backendId }),
-  getThreadTitle: (threadId: string) =>
-    invoke<string | null>("get_thread_title", { threadId }),
-  setThreadTitle: (threadId: string, title: string | null) =>
-    invoke<void>("set_thread_title", { threadId, title }),
-  setThreadDone: (
-    threadId: string,
-    done: boolean,
-    confirmedTaskId: string | null = null,
-  ) =>
-    invoke<ThreadDoneOutcome>("set_thread_done", {
-      threadId,
-      done,
-      confirmedTaskId,
-    }),
-  setThreadBackend: (
-    threadId: string,
-    projectRoot: string | null,
-    backend: string,
-    model: string | null,
-    effort: string | null,
-    agentMode: string | null,
-  ) =>
-    invoke<void>("set_thread_backend", {
-      threadId,
-      projectRoot: projectRoot ?? "",
-      selection: { backend, model, effort, agentMode },
-    }),
   getBoard: (projectRoot: string, includeOlderDone: boolean) =>
     invoke<Board>("get_board", { projectRoot, includeOlderDone }),
   listBoardSummaries: () => invoke<BoardSummary[]>("list_board_summaries"),
@@ -424,34 +372,6 @@ export const api = {
     invoke<void>("set_thread_mode", { threadId, value }),
   getAcpAgentCatalog: () =>
     invoke<AcpAgentCatalogEntry[]>("get_acp_agent_catalog"),
-  listSubAgents: (threadId: string) =>
-    invoke<SubAgentSummary[]>("list_sub_agents", { threadId }),
-  // One sub-agent by its own id, whoever spawned it; null once it's gone.
-  getSubAgent: (subThreadId: string) =>
-    invoke<SubAgentSummary | null>("get_sub_agent", { subThreadId }),
-  // The one sub-agent whose id starts with `handle` (an agent reply's
-  // `@thread:<handle>`); null for none, or more than one.
-  findSubAgent: (handle: string) =>
-    invoke<SubAgentSummary | null>("find_sub_agent", { handle }),
-  deleteSubAgent: (subThreadId: string) =>
-    invoke<void>("delete_sub_agent", { subThreadId }),
-  listThreads: () => invoke<ThreadSummary[]>("list_threads"),
-  // The `@` picker's threads in `threadId`: its project's threads and its own
-  // side threads (`list_mention_threads`).
-  // One thread's row, hidden or not, or null once it's gone (`get_thread`).
-  getThread: (threadId: string) =>
-    invoke<ThreadSummary | null>("get_thread", { threadId }),
-  listMentionThreads: (threadId: string) =>
-    invoke<ThreadSummary[]>("list_mention_threads", { threadId }),
-  deleteThread: (threadId: string) =>
-    invoke<void>("delete_thread", { threadId }),
-  // Makes `sideThreadId` a side thread of `mainThreadId` (or re-opens it)
-  // and returns its row — see `open_side_thread` in `thread/history.rs`.
-  openSideThread: (mainThreadId: string, sideThreadId: string) =>
-    invoke<ThreadSummary>("open_side_thread", {
-      mainThreadId,
-      sideThreadId,
-    }),
   // `feedback`: what to change, with a rejected plan.
   respondPermission: (id: string, approved: boolean, feedback?: string) =>
     invoke<void>("respond_permission", {
@@ -459,21 +379,10 @@ export const api = {
       approved,
       feedback: feedback?.trim() || null,
     }),
-  // `persist: false` only forces the flag off without touching the saved
-  // choice — see `set_permission_mode`'s doc comment in permissions.rs. The
-  // bypass flag itself always flips in memory either way.
-  setPermissionMode: (
-    threadId: string,
-    projectRoot: string | null,
-    level: PermissionLevel,
-    persist: boolean,
-  ) =>
-    invoke<void>("set_permission_mode", {
-      threadId,
-      projectRoot: projectRoot ?? "",
-      level,
-      persist,
-    }),
+  // Enforces a level without saving it: what's saved is one of the thread's
+  // picks (`threads.pick`).
+  setPermissionMode: (threadId: string, level: PermissionLevel) =>
+    invoke<void>("set_permission_mode", { threadId, level }),
   respondElicitation: (id: string, answer: ElicitationAnswer) =>
     invoke<void>("respond_elicitation", { id, answer }),
   reportFrontendCrash: (kind: string, message: string, stack?: string) =>
@@ -512,9 +421,6 @@ export const api = {
   listBgTerminals: (ownerId: string) =>
     invoke<BgTerminalSummary[]>("list_bg_terminals", { ownerId }),
   stopBgTerminal: (id: string) => invoke<void>("stop_bg_terminal", { id }),
-  // Keyed by thread id; only threads with something running.
-  listRunningUnderThreads: () =>
-    invoke<Record<string, RunningUnder>>("list_running_under_threads"),
   // Settings > Connectivity (`remote/mod.rs`).
   getRemoteStatus: () => invoke<RemoteStatus>("get_remote_status"),
   // What's left out of the patch stays as it is.

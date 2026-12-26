@@ -27,10 +27,6 @@ vi.mock("../lib/host", () => ({
     },
   },
 }));
-vi.mock("../lib/useTauriEvent", () => ({
-  subscribeTauriEvent: () => () => {},
-}));
-vi.mock("./threads", () => ({ patchThread: vi.fn() }));
 
 const {
   addPendingMessage,

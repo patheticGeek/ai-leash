@@ -1,18 +1,39 @@
-import type { SubAgentSummary } from "../types/index.ts";
+import type { SubAgent } from "../types/index.ts";
 
-// One sub-agent as the UI uses it: the backend's `SubAgentSummary` with
-// millisecond timestamps (the elapsed times compare against a clock in
-// milliseconds) and the field names the Sub-agents tab has always used.
+// One sub-agent as the UI uses it: the host's `SubAgent` with millisecond
+// timestamps (the elapsed times compare against a clock in milliseconds) and
+// the names the Sub-agents tab has always used.
 export interface SubAgentJob {
   subThreadId: string;
   ownerThreadId: string;
   description: string;
-  status: SubAgentSummary["status"];
+  status: "running" | "done" | "error";
   startedAt: number;
   endedAt?: number;
   model: string;
   effort?: string;
-  // Stopped on a usage limit that resets then (epoch ms); see
-  // `SubAgentSummary.rateLimitResetAt`.
+  // Stopped on a usage limit that resets then, while it waits for that.
   rateLimitResetAt?: number;
+}
+
+const ms = (seconds: number | undefined) =>
+  seconds === undefined ? undefined : seconds * 1000;
+
+export function subAgentJob(agent: SubAgent): SubAgentJob {
+  return {
+    subThreadId: agent.id,
+    ownerThreadId: agent.ownerThreadId,
+    description: agent.description,
+    status:
+      agent.state === "running"
+        ? "running"
+        : agent.state === "failed"
+          ? "error"
+          : "done",
+    startedAt: agent.startedAt * 1000,
+    endedAt: ms(agent.finishedAt),
+    model: agent.model,
+    effort: agent.effort,
+    rateLimitResetAt: ms(agent.limitResetsAt),
+  };
 }

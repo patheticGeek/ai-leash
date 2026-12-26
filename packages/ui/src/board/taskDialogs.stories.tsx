@@ -114,7 +114,9 @@ function Demo({
       {(kind === "finish" || kind === "failed") && (
         <FinishTaskDialog
           pending={
-            isOpen && kind === "finish" ? { task, changes: CHANGES } : null
+            isOpen && kind === "finish"
+              ? { taskNumber: task.number, ...CHANGES }
+              : null
           }
           error={isOpen && kind === "failed" ? "the disk is full" : null}
           isWorking={false}

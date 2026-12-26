@@ -99,9 +99,8 @@ pub struct AcpAgentCatalogEntry {
     pub discovering: bool,
 }
 
-/// A thread's own effective checkout — set via
-/// `commands::set_thread_root` when its first message is sent (with
-/// whichever checkout the new thread had picked) and whenever it's reopened. `cwd` is
+/// A thread's own effective checkout, which it keeps from when it's made
+/// (`threads.create`). `cwd` is
 /// what the agent's tools/shell/ACP subprocess actually run in; `project_root`
 /// stays the primary repo root regardless, so a worktree thread is
 /// still grouped under the same project rather than fragmenting into its own
@@ -160,13 +159,9 @@ impl std::ops::Deref for AppState {
 pub struct AppStateInner {
     /// The HTML files opened as pages — see `project_pages.rs`.
     pub project_pages: crate::project_pages::ProjectPages,
-    pub project_root: Mutex<Option<PathBuf>>,
     /// Per-thread working directory, keyed by top-level thread_id —
-    /// see `commands::get_thread_root`/`set_thread_root`. Absent
-    /// for a thread that never called `set_thread_root` (any
-    /// thread from before this feature existed, until it's reopened),
-    /// in which case callers fall back to the single global `project_root`
-    /// above, same as before this map existed.
+    /// see `commands::get_thread_root`. Set when one is made or attached to a
+    /// project; for any other its saved row says it.
     pub thread_roots: Mutex<HashMap<String, ThreadRoot>>,
     /// Running sub-agent id → the top-level thread that spawned it.
     /// Registered when `spawn_sub_agent` starts one and dropped when it
@@ -199,7 +194,7 @@ pub struct AppStateInner {
     pub pending_elicitations: Mutex<HashMap<String, PendingElicitation>>,
     pub cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Threads with a turn in flight right now, either backend — kept by
-    /// `thread::turn_started`, the one place `thread://generating` is sent.
+    /// `thread::turn_started`.
     pub generating: Mutex<HashSet<String>>,
     /// Threads whose live connection is dropped when their turn in flight
     /// ends, so the next turn reconnects — see `thread::reconnect_after_turn`.
@@ -233,11 +228,10 @@ pub struct AppStateInner {
     /// checkout is a no-op and a slow build for an abandoned switch can tell
     /// it lost and discard itself.
     pub fs_watch_target: Mutex<Option<PathBuf>>,
-    /// The checkout currently shown — the open thread's cwd, or the
+    /// The checkout the window shows — the open thread's cwd, or the
     /// one a still-unsent new thread is set to (which has no thread id
-    /// yet). Set by `commands::set_view_root`/`set_thread_root`; what
-    /// thread-less file and terminal commands resolve against (see
-    /// `commands::get_view_root`).
+    /// yet). Set by `window.show_checkout`; what thread-less file and
+    /// terminal commands resolve against (see `commands::get_view_root`).
     pub view_root: Mutex<Option<PathBuf>>,
     /// One `HEAD`-file watcher per worktree path currently being observed by
     /// a `BranchBar` — see `git::watch_git_branch`. Unlike `fs_watcher`,
@@ -279,7 +273,7 @@ pub struct AppStateInner {
     pub key_storage_error: Mutex<Option<String>>,
     /// Each thread's permission level (`tools::permissions::PermissionLevel`;
     /// missing is Ask first), which `request_permission` checks before
-    /// prompting. Set by the `set_permission_mode` command from the level
+    /// prompting. Set by `threads.pick` and `set_permission_mode` from the level
     /// picker next to the model picker (`ComposerToolbar.tsx`), by a task thread's
     /// start, and for a sub-agent by `spawn_sub_agent`, mapped from its
     /// parent's level.
@@ -297,6 +291,8 @@ pub struct AppStateInner {
     pub topics: crate::host::Topics,
     /// The project list as its followers know it — see `projects.rs`.
     pub projects: crate::projects::Told,
+    /// What the thread list's followers know — see `thread/list.rs`.
+    pub threads_told: crate::thread::list::Told,
 }
 
 impl AppState {
@@ -305,7 +301,6 @@ impl AppState {
     pub fn new(db: Db) -> Self {
         AppState(Arc::new(AppStateInner {
             db,
-            project_root: Default::default(),
             project_pages: Default::default(),
             thread_roots: Default::default(),
             sub_agent_parents: Default::default(),
@@ -344,6 +339,7 @@ impl AppState {
             bg_terminals: Default::default(),
             topics: Default::default(),
             projects: Default::default(),
+            threads_told: Default::default(),
         }))
     }
 }

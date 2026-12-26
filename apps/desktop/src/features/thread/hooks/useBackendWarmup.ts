@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { threadReady } from "../../../store";
 import type { ThreadBackend } from "../threadBackend";
 
 // Connects a backend that supports it (`caps.warmup` — an ACP agent's
@@ -42,7 +43,9 @@ export function useBackendWarmup(
       return;
     }
     warmed.current = { backend, threadId, nonce };
-    backend.warm(threadId).catch(() => {});
+    threadReady(threadId)
+      .then(() => backend.warm(threadId))
+      .catch(() => {});
   }, [backend, threadId, nonce]);
 
   return { reconnect: () => setNonce((n) => n + 1) };

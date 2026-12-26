@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { createElement } from "react";
-import { useThreadSummary } from "../../data/threads";
+import { useThreadRow } from "../../data/threads";
 import type { ShortcutId } from "../../lib/shortcuts";
 import {
   type PanelTabKind,
@@ -49,7 +49,7 @@ import { fileIcon } from "./fileIcon";
 function PrimaryThreadTab() {
   const threadId = useAppStore((s) => s.activeThreadId);
   const projectRoot = useAppStore((s) => s.projectRoot);
-  const isBoard = useThreadSummary(threadId)?.role === "project";
+  const isBoard = useThreadRow(threadId)?.isBoard;
   // `projectRoot` is null for a thread with no project; a board always has one.
   if (isBoard) return projectRoot && createElement(BoardTab, { projectRoot });
   return createElement(ThreadView, { threadId, projectRoot });

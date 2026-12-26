@@ -12,11 +12,9 @@ export const LS_KEYS = {
   agentBackend: "ai-leash:agentBackend",
   providerConfig: "ai-leash:providerConfig",
   lastModel: "ai-leash:lastModel",
-  // Legacy, pre-DB-column keys (per-thread backend/model and
-  // Ask/Bypass choice moved into `threads` — see
-  // `selectionSlice.hydrateThreadBackendFromRows`/
-  // `permissionSlice.hydratePermissionModeFromRows`) — only ever read once,
-  // for migration, never written.
+  // Legacy, pre-DB-column keys (each thread's backend/model and Ask/Bypass
+  // choice, now its row's `pick`) — only ever read once, by
+  // `selectionSlice.importOldPicks`, never written.
   backendByThread: "ai-leash:conversationBackend",
   permissionMode: "ai-leash:permissionMode",
   // The project list up to 0.2: only read once, by `bootProjects`

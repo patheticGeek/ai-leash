@@ -13,10 +13,10 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 // memory is only there if it calls `read_memory`.
 function tokens(ctx: StartingContext, isAcp: boolean): string[] {
   const out = isAcp ? [] : [...ctx.agentsMd];
-  if (!isAcp && ctx.globalMemory) out.push("Global memory");
-  if (!isAcp && ctx.projectMemory) out.push("Project memory");
-  if (ctx.skills > 0) out.push(plural(ctx.skills, "skill"));
-  if (ctx.actions > 0) out.push(plural(ctx.actions, "action"));
+  if (!isAcp && ctx.hasGlobalMemory) out.push("Global memory");
+  if (!isAcp && ctx.hasProjectMemory) out.push("Project memory");
+  if (ctx.skillCount > 0) out.push(plural(ctx.skillCount, "skill"));
+  if (ctx.actionCount > 0) out.push(plural(ctx.actionCount, "action"));
   return out;
 }
 

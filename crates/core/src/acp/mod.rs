@@ -20,6 +20,7 @@ mod terminals;
 use crate::app_context::AppContext;
 use crate::backend::registry::BackendKind;
 use crate::commands;
+use crate::db;
 use crate::paths::AppPaths;
 use crate::state::{AcpAgentCatalogEntry, AppState};
 use agent_client_protocol::schema::ProtocolVersion;
@@ -367,14 +368,7 @@ pub fn sync_catalog_with_registry(ctx: &AppContext) {
     save_acp_catalog_to_disk(&ctx.paths, &catalog);
     let _ = ctx.emit("acp://catalog-updated", &catalog);
 
-    // First-run setup has no project yet; the home directory is a fine
-    // place to ask an agent what it offers.
-    let Some(root) = commands::get_root_path(state).ok().or_else(dirs::home_dir) else {
-        for (id, launch_command) in undiscovered {
-            finish_discovery(ctx, &id, &launch_command, None);
-        }
-        return;
-    };
+    let root = discovery_root(state);
     for (id, launch_command) in undiscovered {
         let task_ctx = ctx.clone();
         let root = root.clone();
@@ -383,6 +377,14 @@ pub fn sync_catalog_with_registry(ctx: &AppContext) {
             finish_discovery(&task_ctx, &id, &launch_command, options);
         });
     }
+}
+
+/// Where an agent is asked what it offers: the project opened last. First-run
+/// setup has none yet; the home directory is a fine place for it too.
+fn discovery_root(state: &AppState) -> PathBuf {
+    let last = db::last_opened_project(&state.db).map(PathBuf::from);
+    last.filter(|root| root.is_dir())
+        .unwrap_or_else(commands::threads_root)
 }
 
 /// Stores one agent's freshly discovered options — only if the catalog
@@ -483,10 +485,7 @@ pub(crate) async fn refresh_acp_catalog_in_background(ctx: AppContext) {
         return;
     }
 
-    let Ok(root) = commands::get_root_path(&ctx.state) else {
-        return;
-    };
-
+    let root = discovery_root(&ctx.state);
     for entry in snapshot {
         if let Ok(options) = discover_acp_options(root.clone(), &entry.launch_command).await {
             record_discovered(&ctx, &entry.id, &entry.launch_command, options);

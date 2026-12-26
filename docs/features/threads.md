@@ -1525,8 +1525,7 @@ the project thread. Each opens a new one, as a **Side thread** tab in the
 right-hand panel. Once the side thread has a title (from your first message,
 or the one its agent sets), the tab shows that title instead, as do the tab
 while you drag it and the chips that name the side thread (`useTabTitle`,
-which reads the hidden row through `get_thread`; it refreshes with the thread
-list and when a turn ends). Like any tab it can be dragged into the thread area. A
+from its row, which the nav panel's list leaves out). Like any tab it can be dragged into the thread area. A
 line at the top of its transcript says which thread it belongs to (its
 "main thread"): #83, the project thread, or the thread's title.
 
@@ -1574,12 +1573,12 @@ How it's built: a side thread is a `threads` row with `role =
 copying its project and worktree (`db/side_threads.rs`). The frontend mints
 its id when the tab opens (`openPanelTab("sidethread")` in `panelSlice.ts`,
 a `sidethread` tab with `threadId` = the main thread and `sideThreadId`);
-`SideThreadTab.tsx` calls `open_side_thread` on every mount, which writes the
+`SideThreadTab.tsx` calls `threads.open_side` on every mount, which writes the
 row the first time (at Ask first) and registers its checkout for this run, then
-seeds its agent pick (its own saved one, else the main thread's without its
-agent mode) and renders an ordinary compact `ThreadView` for it, without a
-checkout bar. Its agent and permission picks are saved like a listed
-thread's (`isOpenSideThread`). `closeTab` deletes it (`delete_thread`,
+gives it an agent if it has none (the main thread's, without its
+agent mode, unless Settings > Threads has one for side threads) and renders an ordinary compact `ThreadView` for it, without a
+checkout bar. Its picks are saved like any
+thread's. `closeTab` deletes it (`threads.delete`,
 which stops its turn and connection, and those of its sub-agents; what a
 stopped turn still writes after that is dropped, except its usage:
 `db::mark_deleted`). `ThreadContext` gives it the
@@ -1722,7 +1721,7 @@ side thread: the store's `quoteInSideThread` (`panelSlice.ts`) picks the side
 thread tab (or opens one), activates it, and parks the text by its side
 thread id in `sideThreadQuotes` (in memory only). That side thread's
 `ThreadView` takes it as its `quote` as soon as it's mounted (a new tab once
-`open_side_thread` is done) and clears it (`clearSideThreadQuote`), so it goes
+`threads.open_side` is done) and clears it (`clearSideThreadQuote`), so it goes
 in once.
 
 While the agent is working, **Stop** cancels the current user-initiated turn.
@@ -1904,9 +1903,8 @@ thread; for a thread without a project, the other threads without one; a new
 thread gets the same list for the project it's for) and
 the side threads of the thread you're typing in, never that thread itself.
 A side thread's box lists its project's threads the same way. The list
-comes from `list_mention_threads` (`db::list_mention_threads`; for a new
-thread, which has no id yet, from the nav panel's list) and refreshes
-on `thread://changed` with the nav panel's. Type `@thread:` to list only threads,
+comes from `composer.mentionable_threads` (`db::list_mention_threads`; for a new
+thread, which has no id yet, by its project), asked each time the menu opens. Type `@thread:` to list only threads,
 filtered by what follows. The threads are matched with the command palette's
 fuzzy matcher (`packages/core/src/text/fuzzyMatch.ts`) on their name, most recent first among
 equals, and capped at 50 like the files (`MAX_SEARCH_RESULTS` in
@@ -2021,21 +2019,19 @@ those into `threadmention` elements, drawn through `ThreadMentionBadgeContext`
 (`packages/ui/src/primitives/markdownContexts.ts`) by `ThreadMentionChip`
 (`packages/ui/src/thread/`). The desktop app looks up the name for it
 (`containers/ResolveThread.tsx`) with `useThreadSource` (`features/thread/hooks/useThreadSource.ts`, over the
-pure `threadSourceLabel`/`projectName` in `packages/core/src/text/threadSource.ts`), the same hook
-the **Message from** line's sender (`FromThread`) uses. It looks the thread up
-in the thread list, or among the open side thread tabs, whose rows are hidden.
-Sub-agents are hidden too, so an id that's in neither, once the list has
-loaded, is looked up as a sub-agent with `get_sub_agent` (`useSubAgent` in
-`data/subAgents.ts`, `db::get_sub_agent`), which gives its description and
+pure `threadSourceLabel` in `packages/core/src/text/threadSource.ts`), the same hook
+the **Message from** line's sender (`FromThread`) uses. It takes the thread's row
+if the window has it, a side thread's too, and otherwise asks the host
+(`useFoundThread` in `data/threads.ts`, `threads.find`): it may be a thread that
+was done long ago, or a sub-agent, which comes with its description and
 its owner; the owner's project is the sub-agent's. It calls the thread
-deleted only once the list has loaded (`useThreadsLoaded`) and that
-lookup found nothing. The lookup is refreshed when a sub-agent starts or
-finishes, is deleted, or its owner is cleared or deleted. "This thread's project" is the transcript's
+deleted only once the host has found nothing. The lookup is refreshed when a
+sub-agent starts or finishes, or it or its owner is deleted. "This thread's project" is the transcript's
 (`TranscriptProjectContext`, provided by `ThreadView`), else the open thread's.
-Opening goes through `openThread` (`features/thread/openThread.ts`), which for a
-sub-agent waits for `openThread` on its owner and then calls
-`openThreadTab`, the Sub-agents tab's own call. The chip and
-`openThread` are meant to be reused by Markdown thread links (Task 147). A
+Opening goes through `showThread` (`features/thread/showThread.ts`), which for a
+side thread or a sub-agent waits for `openThread` on the thread it belongs to and
+then opens its tab there. The chip and
+`showThread` are meant to be reused by Markdown thread links (Task 147). A
 just-sent message shows its chips at once for the threads you dropped or
 picked (`pickedThreadsIn`), before the stored copy with the backend's own list
 is read back.
@@ -2053,10 +2049,9 @@ backticks, so an inline code span that holds exactly the token
 with anything else in it, and link text are never touched.
 
 Nothing lists the threads a reply names, so the app resolves each handle itself
-(`useThreadHandle`), the way the backend does: a thread in the thread list
-(any project's) or a side thread open in a tab whose id starts with the handle,
-or else a sub-agent, looked up by its id's start (`find_sub_agent`,
-`db::find_sub_agent_by_handle`). That lookup is cached per handle with React
+(`useThreadHandle`), the way the backend does: a thread the window has
+(any project's, or a side thread) whose id starts with the handle,
+or else what the host finds by its id's start (`threads.find`). That lookup is cached per handle with React
 Query, so a streamed reply re-rendering its chips asks once. A handle that
 matches no thread, or more than one, stays exactly as written, as text or as
 code. Only agent-written text gets this: your own message's chips are still

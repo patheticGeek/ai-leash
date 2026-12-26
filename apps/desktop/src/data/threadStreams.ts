@@ -11,8 +11,6 @@ import {
 import type { ThreadItem } from "@ai-leash/core/types";
 import type { ErrorNotice } from "@ai-leash/ui/thread";
 import { host } from "../lib/host";
-import { subscribeTauriEvent } from "../lib/useTauriEvent";
-import { patchThread } from "./threads";
 
 // Each open thread as the host tells of it (the topic `thread`, see
 // `docs/features/threads.md`), kept here, outside React, rather than in
@@ -49,9 +47,6 @@ export interface ThreadStreamState extends ThreadState {
   // The host's that were dismissed, by id.
   dismissed: readonly number[];
   ownError: ErrorNotice | null;
-  // The mode the agent last changed to by itself, which `useThread` adopts as
-  // this thread's pick (a new object each time).
-  agentMode: { mode: string } | null;
 }
 
 const EMPTY_STATE: ThreadStreamState = {
@@ -63,7 +58,6 @@ const EMPTY_STATE: ThreadStreamState = {
   errors: [],
   dismissed: [],
   ownError: null,
-  agentMode: null,
 };
 
 // What a thread with no id yet (a still-unsent new thread) reads.
@@ -76,9 +70,8 @@ interface ThreadStream {
   id: string;
   state: ThreadStreamState;
   refs: number;
-  // Ends each thing it follows, once it does (`retainThreadStream` with
+  // Stops following the thread, once it does (`retainThreadStream` with
   // `start`).
-  stops: (() => void)[] | null;
   unfollow: (() => void) | null;
 }
 
@@ -122,7 +115,7 @@ function shownErrors(state: ThreadStreamState): ErrorNotice[] {
 }
 
 function create(id: string, state: ThreadStreamState): ThreadStream {
-  const stream = { id, state, refs: 0, stops: null, unfollow: null };
+  const stream = { id, state, refs: 0, unfollow: null };
   streams.set(id, stream);
   return stream;
 }
@@ -170,7 +163,7 @@ export function retainThreadStream(
 ): () => void {
   const stream = streamFor(id);
   stream.refs++;
-  if (start && !stream.stops) startStream(stream);
+  if (start && !stream.unfollow) follow(stream);
   let released = false;
   return () => {
     if (released) return;
@@ -182,25 +175,10 @@ export function retainThreadStream(
     queueMicrotask(() => {
       if (stream.refs > 0 || streams.get(id) !== stream) return;
       stream.unfollow?.();
-      for (const stop of stream.stops ?? []) stop();
       streams.delete(id);
       notify(id);
     });
   };
-}
-
-function startStream(stream: ThreadStream) {
-  const { id } = stream;
-  follow(stream);
-  stream.stops = [
-    // A title the agent itself picked.
-    subscribeTauriEvent<string | null>(`thread://${id}/title`, (title) => {
-      if (title !== null) patchThread(id, (row) => ({ ...row, title }));
-    }),
-    subscribeTauriEvent<string>(`thread://${id}/agent_mode`, (mode) =>
-      patch(stream, { agentMode: { mode } }),
-    ),
-  ];
 }
 
 function follow(stream: ThreadStream) {
@@ -289,7 +267,7 @@ export async function wholeThread(id: string): Promise<readonly ThreadItem[]> {
 /** The transcript's Try again, after the host didn't tell it. */
 export function reloadThread(id: string) {
   const stream = streams.get(id);
-  if (!stream?.stops) return;
+  if (!stream?.unfollow) return;
   patch(stream, { isLoaded: false, loadError: null });
   follow(stream);
 }

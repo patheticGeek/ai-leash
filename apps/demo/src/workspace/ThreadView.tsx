@@ -62,10 +62,9 @@ const nothing = () => {};
 
 const STARTS_WITH = {
   agentsMd: ["AGENTS.md"],
-  globalMemory: false,
-  projectMemory: true,
-  skills: 1,
-  actions: ACTIONS.length,
+  hasProjectMemory: true,
+  skillCount: 1,
+  actionCount: ACTIONS.length,
 };
 
 export function ThreadView({

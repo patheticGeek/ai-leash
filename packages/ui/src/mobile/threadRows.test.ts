@@ -11,53 +11,49 @@ import { threadLists } from "./threadRows";
 // (`hub.rs`), on the phone.
 const projects = [
   // In the user's order: neither by name, nor when it was opened or created.
-  { path: "/code/studio", name: "studio", lastOpened: 10 },
-  { path: "/code/blog", name: "My blog", lastOpened: 70 },
-  { path: "/code/app", name: "app", lastOpened: 30 },
-  { path: "/tmp/try", name: "try", lastOpened: 20 },
-  { path: "/code/docs", name: "docs", lastOpened: 60 },
-  { path: "/code/shop", name: "shop", lastOpened: 50 },
-  { path: "/code/empty", name: "empty", lastOpened: 40 },
+  { id: "/code/studio", name: "studio", lastOpened: 10 },
+  { id: "/code/blog", name: "My blog", lastOpened: 70 },
+  { id: "/code/app", name: "app", lastOpened: 30 },
+  { id: "/tmp/try", name: "try", lastOpened: 20 },
+  { id: "/code/docs", name: "docs", lastOpened: 60 },
+  { id: "/code/shop", name: "shop", lastOpened: 50 },
+  { id: "/code/empty", name: "empty", lastOpened: 40 },
 ];
 // Only its thread knows of it: the user's list doesn't have it.
-const forgotten = { path: "/old/site", name: "site", lastOpened: 65 };
+const forgotten = { id: "/old/site", name: "site", lastOpened: 65 };
 const everywhere = [...projects, forgotten];
 
 const threads = everywhere
   .filter((p) => p.name !== "empty")
-  .map(({ path }, i) => ({
+  .map((project, i) => ({
     id: `t${i}`,
-    projectRoot: path,
-    role: null,
-    taskId: null,
-    done: false,
+    projectId: project.id,
     updatedAt: 100 - i,
   }));
 
 function desktop() {
-  const lists = navLists(threads, projects, "all", (path) =>
-    path.replace(/.*\//, ""),
+  const lists = navLists(threads, projects, "all", (id) =>
+    id.replace(/.*\//, ""),
   );
-  const lastOpened = new Map(everywhere.map((p) => [p.path, p.lastOpened]));
+  const lastOpened = new Map(everywhere.map((p) => [p.id, p.lastOpened]));
   return { lists, split: navProjectSplit(lists, lastOpened, "/code/blog") };
 }
 
 function phone() {
-  const idOf = (path: string) => `id of ${path}`;
   const listed = desktop().lists.projects;
   const state = applyHostMessage(EMPTY_REMOTE_STATE, {
     type: "snapshot",
-    projects: listed.map(({ path, name }) => ({
-      id: idOf(path),
+    projects: listed.map(({ id, name }) => ({
+      id,
       name,
-      lastOpenedAt: everywhere.find((p) => p.path === path)?.lastOpened ?? 0,
+      lastOpenedAt: everywhere.find((p) => p.id === id)?.lastOpened ?? 0,
     })),
     threads: threads.map(
-      ({ id, projectRoot, updatedAt }): RemoteThread => ({
+      ({ id, projectId, updatedAt }): RemoteThread => ({
         id,
         title: id,
-        projectId: idOf(projectRoot),
-        projectName: listed.find((p) => p.path === projectRoot)?.name ?? null,
+        projectId,
+        projectName: listed.find((p) => p.id === projectId)?.name ?? null,
         taskNumber: null,
         state: "idle",
         runningSince: null,

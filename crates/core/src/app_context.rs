@@ -146,13 +146,13 @@ pub(crate) mod tests {
     fn emits_payloads_as_json_in_order() {
         let t = test_context();
         t.ctx
-            .emit("thread://changed", json!({ "threadId": "t1" }))
+            .emit("board://changed", json!({ "projectRoot": "/p" }))
             .unwrap();
         t.ctx.emit("backends://changed", ()).unwrap();
         assert_eq!(
             t.events.take(),
             [
-                ("thread://changed".into(), json!({ "threadId": "t1" })),
+                ("board://changed".into(), json!({ "projectRoot": "/p" })),
                 ("backends://changed".into(), json!(null)),
             ]
         );

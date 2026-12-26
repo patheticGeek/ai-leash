@@ -1,7 +1,9 @@
+pub(crate) mod actions;
 mod agent_loop;
 pub(crate) mod agent_switch;
 pub(crate) mod events;
-pub mod history;
+pub(crate) mod history;
+pub(crate) mod list;
 pub mod live;
 pub mod queue;
 mod sub_agents;
@@ -12,11 +14,10 @@ use crate::app_context::AppContext;
 use crate::backend::{self, NativeBackend};
 use crate::db;
 use crate::state::{blocking, AppState};
+use crate::tools::sub_agent_tools::emit_agent_lifecycle;
 use crate::tools::ToolCall;
 use ai_leash_protocol::transcript::TurnOutcome;
-use history::emit_thread_changed;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 pub use agent_loop::Reply;
 pub(crate) use agent_loop::{
@@ -50,8 +51,8 @@ pub struct TurnResult {
 
 /// A turn starts on `thread_id`. Every turn, native or ACP, goes through here
 /// and `turn_ended`, so `AppState::generating` always says what's running, and
-/// everyone hears of it: the thread's followers (`live.rs`), and with
-/// `thread://generating` the lists of threads. `autonomous`: nobody typed this
+/// everyone hears of it: the thread's followers (`live.rs`), and those who
+/// have the list of threads (`list.rs`). `autonomous`: nobody typed this
 /// turn (see `agent_loop::run_with_cancellation`).
 pub(crate) fn turn_started(ctx: &AppContext, thread_id: &str, autonomous: bool) {
     start_turn(ctx, thread_id, autonomous, !autonomous);
@@ -76,7 +77,7 @@ fn start_turn(ctx: &AppContext, thread_id: &str, autonomous: bool, is_queued_mes
         }
     }
     live::turn_started(state, thread_id, autonomous);
-    emit_generating(ctx, thread_id, true, autonomous);
+    list::turn_changed(ctx, thread_id, true);
 }
 
 /// The turn is over, once its messages are saved. `error`: why it failed, for
@@ -84,7 +85,6 @@ fn start_turn(ctx: &AppContext, thread_id: &str, autonomous: bool, is_queued_mes
 pub(crate) fn turn_ended(
     ctx: &AppContext,
     thread_id: &str,
-    autonomous: bool,
     outcome: TurnOutcome,
     error: Option<String>,
 ) {
@@ -94,16 +94,7 @@ pub(crate) fn turn_ended(
         crate::backend::disconnect(state, thread_id);
     }
     live::turn_ended(state, thread_id, outcome, error);
-    emit_generating(ctx, thread_id, false, autonomous);
-}
-
-fn emit_generating(ctx: &AppContext, thread_id: &str, active: bool, autonomous: bool) {
-    let _ = ctx.emit(
-        "thread://generating",
-        json!({ "threadId": thread_id, "active": active, "autonomous": autonomous }),
-    );
-    // A turn can be a thread's first.
-    crate::projects::changed(ctx);
+    list::turn_changed(ctx, thread_id, false);
 }
 
 /// Drops `thread_id`'s live connection (`backend::disconnect`) so its next
@@ -150,7 +141,7 @@ pub fn cancel_prompt(ctx: &AppContext, thread_id: String) -> Result<(), String> 
 /// nothing is running for this thread (the lock is either absent or
 /// uncontended).
 ///
-/// Used by `history::delete_thread` so a still-running turn's
+/// Used by `actions::delete` so a still-running turn's
 /// `push_message`/`save_message` calls can never land *after* the
 /// thread's rows are gone — without this, `upsert_thread`'s
 /// `INSERT ... ON CONFLICT DO UPDATE` would silently resurrect the row a
@@ -208,15 +199,23 @@ fn clear_thread_blocking(ctx: &AppContext, thread_id: &str) {
             .into_iter()
             .map(|s| s.id)
             .collect();
-    for id in std::iter::once(thread_id.to_string()).chain(sub_agent_ids) {
-        backend::close(state, &id, false);
-        usage::forget(ctx, &id);
+    let terminals = state.bg_terminals.for_owner(thread_id);
+    let owned = sub_agent_ids.iter().map(String::as_str);
+    for id in std::iter::once(thread_id).chain(owned) {
+        backend::close(state, id, false);
+        usage::forget(ctx, id);
     }
     db::clear_thread(&state.db, thread_id);
     live::forget(state, thread_id);
-    // The row itself stays (see `db::clear_thread`), but its sub-agents
-    // and activity don't — let the nav panel refresh.
-    emit_thread_changed(ctx, thread_id, "cleared");
+    for id in &sub_agent_ids {
+        emit_agent_lifecycle(ctx, id, thread_id, "deleted");
+    }
+    for terminal in &terminals {
+        crate::bg_terminals::emit_changed(ctx, terminal);
+    }
+    // The row itself stays (see `db::clear_thread`), but its title, its
+    // sub-agents and its activity don't.
+    list::changed(ctx, thread_id);
 }
 
 /// The native backend's "/compact" (`Backend::compact`). An ACP agent's
@@ -338,20 +337,11 @@ pub(crate) mod tests {
     #[test]
     fn a_turn_is_tracked_from_start_to_end() {
         let t = crate::app_context::tests::test_context();
-        let event = |active| {
-            (
-                "thread://generating".to_string(),
-                json!({ "threadId": "t1", "active": active, "autonomous": false }),
-            )
-        };
-
         turn_started(&t.ctx, "t1", false);
         assert!(t.ctx.state.generating.lock().unwrap().contains("t1"));
-        assert_eq!(t.events.take(), [event(true)]);
 
-        turn_ended(&t.ctx, "t1", false, TurnOutcome::Done, None);
+        turn_ended(&t.ctx, "t1", TurnOutcome::Done, None);
         assert!(t.ctx.state.generating.lock().unwrap().is_empty());
-        assert_eq!(t.events.take(), [event(false)]);
     }
 
     #[test]

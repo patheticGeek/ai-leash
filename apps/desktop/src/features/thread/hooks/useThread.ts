@@ -3,10 +3,11 @@ import type {
   AcpEffortOptions,
   AcpModeOptions,
   BackendConfig,
+  Thread,
 } from "@ai-leash/core/types";
 import { isUsable } from "@ai-leash/core/workspace";
 import type { PickerOption } from "@ai-leash/ui/composer";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   patchAcpSessionOptions,
   useAcpSessionOptions,
@@ -21,13 +22,17 @@ import {
   useBackends,
 } from "../../../data/backends";
 import { getPreferences } from "../../../data/preferences";
-import { getThreads } from "../../../data/threads";
+import { getThread, useThreadRow } from "../../../data/threads";
 import { useAcpAgentCatalog } from "../../../lib/acpCatalogQuery";
 import { api } from "../../../lib/tauriApi";
-import { type ThreadBackendSelection, useAppStore } from "../../../store";
-import { isOpenSideThread } from "../../../store/panelSlice";
+import {
+  currentPick,
+  selectionOf,
+  type ThreadBackendSelection,
+  useAppStore,
+  withChange,
+} from "../../../store";
 import { createThreadBackend, type ThreadBackend } from "../threadBackend";
-import { useThreadStreamField } from "./useThreadStream";
 
 const NO_COMMANDS: AcpCommandInfo[] = [];
 
@@ -46,24 +51,19 @@ function rememberedModel(config: BackendConfig | undefined): string {
   return config && config.kind !== "acp" ? config.model : "";
 }
 
+/** Which of Settings > Threads's defaults a thread starts with. */
+export const threadRole = (row: Thread | undefined) =>
+  row?.isBoard ? "project" : row?.mainThreadId ? "side" : "task";
+
 // A new thread starts on the registry's default backend. A still-unsent
 // new thread (`threadId` null) reads its draft's pick, if it has one.
 function initialSelection(threadId: string | null): ThreadBackendSelection {
   const state = useAppStore.getState();
   const saved = threadId
-    ? state.backendByThread[threadId]
+    ? selectionOf(currentPick(state, threadId))
     : state.draft?.selection;
-  const row = threadId
-    ? getThreads().find((thread) => thread.id === threadId)
-    : undefined;
   const preferences = getPreferences();
-  const role =
-    row?.role === "project"
-      ? "project"
-      : // A side thread's row is hidden, so it isn't in the list.
-        row?.role === "side" || (threadId && isOpenSideThread(state, threadId))
-        ? "side"
-        : "task";
+  const role = threadRole(threadId ? getThread(threadId) : undefined);
   const defaults = {
     project: {
       backendId: preferences.projectThreadDefaultBackend,
@@ -130,20 +130,39 @@ export function useThread(
   const setThreadBackend = useAppStore((s) => s.setThreadBackend);
   const setDraftSelection = useAppStore((s) => s.setDraftSelection);
 
-  // Read once at mount (this component remounts per thread, via
-  // `TabContentHost`'s per-switch portal key), then this thread's own
-  // source of truth — picking something here never changes another one.
-  const [selection, setSelection] = useState(() => initialSelection(threadId));
+  // What it starts with, worked out once at mount (this component remounts per
+  // thread, via `TabContentHost`'s per-switch portal key) and saved; what's
+  // picked from then on, by whoever, is in the thread's row and in the changes
+  // on their way there. A new thread's pick stays in its draft until its first
+  // message, see `threadSlice.promoteDraft`.
+  const [first] = useState(() => initialSelection(threadId));
+  const [isFirstSaved, setFirstSaved] = useState(false);
+  const row = useThreadRow(threadId);
+  const change = useAppStore((s) =>
+    threadId ? s.pickChanges[threadId] : undefined,
+  );
+  const draftSelection = useAppStore((s) => s.draft?.selection ?? null);
+  const picked = threadId
+    ? selectionOf(withChange(row?.pick, change))
+    : draftSelection;
+  const selection = (isFirstSaved && picked) || first;
   const { backendId, model, effort, agentMode } = selection;
   const config = backends.find((b) => b.id === backendId);
   const caps = BACKEND_CAPABILITIES[config?.kind ?? "ollama"];
 
-  // A new thread's pick stays in its draft until its first message — see
-  // `threadSlice.promoteDraft`.
+  const select = useCallback(
+    (next: ThreadBackendSelection) => {
+      if (threadId) setThreadBackend(threadId, next);
+      else setDraftSelection(next);
+    },
+    [threadId, setThreadBackend, setDraftSelection],
+  );
   useEffect(() => {
-    if (threadId) setThreadBackend(threadId, selection);
-    else setDraftSelection(selection);
-  }, [threadId, selection, setThreadBackend, setDraftSelection]);
+    // Not again each time a hidden thread is shown (`pauseWhenHidden`).
+    if (isFirstSaved) return;
+    select(first);
+    setFirstSaved(true);
+  }, [isFirstSaved, select, first]);
 
   // Its backend was deleted or switched off in Settings > Agents after it
   // was picked, or (a built-in agent) isn't installed — it stays selected
@@ -163,13 +182,13 @@ export function useThread(
   // first.
   const listedModels = modelsByBackend[backendId];
   useEffect(() => {
-    if (model || !listedModels?.length) return;
+    if (!isFirstSaved || selection.model || !listedModels?.length) return;
     const last = rememberedModel(config);
     const pick = listedModels.some((m) => m.name === last)
       ? last
       : listedModels[0].name;
-    setSelection((s) => ({ ...s, model: pick }));
-  }, [listedModels, model, config]);
+    select({ ...selection, model: pick });
+  }, [isFirstSaved, listedModels, selection, config, select]);
 
   const contextLength =
     (config?.kind !== "acp" ? config?.nativeSettings?.contextSize : null) ??
@@ -253,7 +272,8 @@ export function useThread(
   // app restart starts on the agent's defaults), and again whenever the
   // choice changes. Tracked per connection rather than re-checked against
   // `currentValue` every time, so a change the agent makes itself (its own
-  // `/model` command) isn't overridden.
+  // `/model` command) isn't overridden. A mode it changes to by itself is
+  // saved as the thread's by the host.
   const appliedRef = useRef<{
     connection: number | null;
     model: string | null;
@@ -318,26 +338,6 @@ export function useThread(
       }
     }
   }, [live, model, modelMissing, effort, agentMode, threadId, setError]);
-
-  // The agent changed its own mode (e.g. left plan mode once a plan was
-  // approved) — that becomes this thread's remembered mode, so a
-  // reconnect restores where the agent actually is rather than re-applying
-  // the old one. Rust only sends this for the agent's own changes, never as
-  // an echo of a pick made here.
-  // The stream (`threadStreams.ts`) keeps the latest such change, so one made
-  // while this thread was hidden is picked up when it's shown; one from before
-  // this mounted is already in the saved pick it started from.
-  const agentModeChange = useThreadStreamField(threadId, "agentMode");
-  const seenAgentModeChange = useRef(agentModeChange);
-  useEffect(() => {
-    if (!agentModeChange || agentModeChange === seenAgentModeChange.current) {
-      return;
-    }
-    seenAgentModeChange.current = agentModeChange;
-    const { mode } = agentModeChange;
-    appliedRef.current.agentMode = mode;
-    setSelection((s) => (s.agentMode === mode ? s : { ...s, agentMode: mode }));
-  }, [agentModeChange]);
 
   // Every enabled backend in one picker, grouped by backend (`section`):
   // one row per model where its models are known — an Ollama connection's
@@ -412,14 +412,14 @@ export function useThread(
     if (id !== backendId) {
       // Another backend starts from its own remembered model (or the one
       // picked) and default effort — the previous one's don't carry over.
-      setSelection({
+      select({
         backendId: id,
         model: pickedModel ?? rememberedModel(target),
         effort: null,
         agentMode: null,
       });
     } else if (pickedModel !== null) {
-      setSelection((s) => ({ ...s, model: pickedModel }));
+      select({ ...selection, model: pickedModel });
     }
   }
 
@@ -454,16 +454,14 @@ export function useThread(
     sendBlockedReason,
     effortOptions,
     effortChoice: effort,
-    selectEffort: (value: string) =>
-      setSelection((s) => ({ ...s, effort: value })),
+    selectEffort: (effort: string) => select({ ...selection, effort }),
     modeOptions,
     modeChoice: agentMode ?? modeOptions?.currentValue ?? null,
-    selectMode: (value: string) =>
-      setSelection((s) => ({ ...s, agentMode: value })),
+    selectMode: (agentMode: string) => select({ ...selection, agentMode }),
     agentCommands,
     model,
     // The free-text model box (`caps.freeTextModel`).
-    setModel: (value: string) => setSelection((s) => ({ ...s, model: value })),
+    setModel: (model: string) => select({ ...selection, model }),
     contextLength,
     backendOptions,
     activeBackendKey,

@@ -202,6 +202,18 @@ pub(crate) fn is_git_repo(root: &Path) -> bool {
     run_git(root, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|out| out == "true")
 }
 
+/// Whether git lists `path` as a worktree of `root`'s repository, its primary
+/// checkout included. Git may write the same folder another way: on Windows
+/// never as `canonicalize`, which our own worktrees' paths come from.
+pub(crate) fn is_worktree_of(root: &Path, path: &str) -> bool {
+    let Ok(folder) = Path::new(path).canonicalize() else {
+        return false;
+    };
+    let is_it = |listed: &str| Path::new(listed).canonicalize().is_ok_and(|p| p == folder);
+    list_git_worktrees_blocking(root.display().to_string())
+        .is_ok_and(|all| all.iter().any(|w| is_it(&w.path)))
+}
+
 /// A worktree for a board task on `branch`: attached to the branch if it
 /// already exists (a task started again after its worktree was removed),
 /// else a new branch off whatever the primary checkout has checked out.
@@ -438,7 +450,7 @@ pub async fn create_git_worktree(
 /// Switches what's checked out in `worktree_path` — a plain checkout of an
 /// existing `branch` (`base_branch: None`), or creating `branch` fresh off
 /// `base_branch` first. Independent of which worktree a thread is
-/// pinned to (see `commands::set_thread_root`): this changes what's
+/// pinned to (`AppState::thread_roots`): this changes what's
 /// on disk at that path, not the path itself, so it's safe to call at any
 /// point in a thread's lifetime, not just before its first message.
 pub async fn checkout_git_branch(
@@ -667,6 +679,17 @@ mod tests {
         std::fs::create_dir_all(&outside).unwrap();
         assert_eq!(main_checkout(&outside), None);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn a_worktree_is_one_however_its_path_is_written() {
+        let root = temp_repo();
+        let worktree = create_task_worktree(&root, "task/3-path").unwrap();
+        let is_one = |path: &Path| is_worktree_of(&root, path.to_str().unwrap());
+        assert!(is_one(&worktree) && is_one(&root));
+        assert!(is_one(&worktree.join("../task-3-path")));
+        assert!(!is_one(root.parent().unwrap()));
+        assert!(!is_one(&root.join("gone")));
     }
 
     #[test]

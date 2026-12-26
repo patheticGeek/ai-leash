@@ -2,8 +2,7 @@ import { resolveAgent } from "@ai-leash/core/board";
 import type { Epic, Task } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
 import { useEffect } from "react";
-import { useThreadSummary } from "../../data/threads";
-import { useGenerating } from "../../lib/generatingQuery";
+import { runningSinceMs, useFoundThread } from "../../data/threads";
 import { api } from "../../lib/tauriApi";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
@@ -49,8 +48,9 @@ export default function TaskDetailsDialog({
 }) {
   const openThread = useAppStore((s) => s.openThread);
   const threadId = task?.threadId ?? null;
-  const thread = useThreadSummary(threadId);
-  const { active, startedAtMs } = useGenerating(threadId ?? "");
+  // The thread of a task that was done long ago may not be loaded.
+  const thread = useFoundThread(threadId)?.thread;
+  const startedAtMs = runningSinceMs(thread);
   const lastReply = useLastReply(threadId);
   const agent = useThreadAgent(thread);
   const branch = useCurrentGitBranch(
@@ -70,7 +70,7 @@ export default function TaskDetailsDialog({
         threadId
           ? {
               summary: thread,
-              isWorking: active,
+              isWorking: startedAtMs !== null,
               startedAtMs,
               lastReply,
               agent,

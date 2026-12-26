@@ -151,26 +151,26 @@ export function threadLists(
   const asked = new Map(prompts.map((p) => [promptThreadId(p), p.kind]));
   const lists = navLists(
     threads.map((thread) => ({
-      projectRoot: thread.projectId,
-      role: thread.isBoard ? "project" : null,
-      taskId: thread.taskNumber === null ? null : `${thread.taskNumber}`,
+      projectId: thread.projectId ?? undefined,
+      isBoard: thread.isBoard,
+      taskId: thread.taskNumber === null ? undefined : `${thread.taskNumber}`,
       // Of those, the phone hears only while they run or wait.
-      done: false,
+      isDone: false,
       updatedAt: thread.updatedAt,
       row: threadRow(thread, asked.get(thread.id) ?? thread.waitingFor),
     })),
-    projects.map(({ id, name }) => ({ path: id, name })),
+    projects,
     taskThreads,
     (_, { row }) => row.projectName,
   );
   const lastOpened = new Map(projects.map((p) => [p.id, p.lastOpenedAt]));
   // The computer's open project needs no telling: it was opened last.
   const split = navProjectSplit(lists, lastOpened, null);
-  const projectRow = ({ path, name }: (typeof lists.projects)[number]) => ({
-    id: path,
+  const projectRow = ({ id, name }: (typeof lists.projects)[number]) => ({
+    id,
     name,
-    board: lists.boardThreads.get(path)?.row,
-    threads: (lists.openByProject.get(path) ?? []).map((t) => t.row),
+    board: lists.boardThreads.get(id)?.row,
+    threads: (lists.openByProject.get(id) ?? []).map((t) => t.row),
   });
   return {
     threads: (layout === "flat" ? lists.flatThreads : lists.looseThreads).map(

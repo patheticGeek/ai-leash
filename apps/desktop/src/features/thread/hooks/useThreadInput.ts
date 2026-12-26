@@ -60,6 +60,12 @@ export function useThreadInput(threadId: string | null) {
       // Its draft, saved or still waiting, goes.
       if (pending.current?.key === newThreadDraftKey) pending.current = null;
       saveThreadDraft({ key: newThreadDraftKey, value: "" });
+    } else if (
+      threadDraftKey === newThreadDraftKey &&
+      fromKey !== threadDraftKey
+    ) {
+      // A new thread again: the thread couldn't be made, and has no draft.
+      pending.current = null;
     } else if (pending.current && pending.current.key !== threadDraftKey) {
       // Another thread's draft still waiting: write it first.
       flush();
@@ -92,5 +98,16 @@ export function useThreadInput(threadId: string | null) {
     if (textareaRef.current) textareaRef.current.value = value;
   }
 
-  return { input, setInput, setInputValue, textareaRef };
+  // Puts back what couldn't be sent, before what was typed since. If the box is
+  // gone by now, it's what the next new thread starts with.
+  function restoreInput(text: string) {
+    const before = (typed: string) => (typed ? `${text}\n\n${typed}` : text);
+    if (textareaRef.current) setInputValue(before(textareaRef.current.value));
+    else {
+      const key = newThreadDraftKey;
+      saveThreadDraft({ key, value: before(loadThreadDraft(key)) });
+    }
+  }
+
+  return { input, setInput, setInputValue, restoreInput, textareaRef };
 }

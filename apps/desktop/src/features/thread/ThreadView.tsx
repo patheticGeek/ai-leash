@@ -20,10 +20,9 @@ import {
   setThreadStreamError,
   startNewThreadStream,
 } from "../../data/threadStreams";
-import { useThreads } from "../../data/threads";
+import { getHomePath, useThreadRow } from "../../data/threads";
 import { api } from "../../lib/tauriApi";
-import { getThreadsRoot } from "../../lib/threadsRoot";
-import { useAppStore } from "../../store";
+import { threadReady, useAppStore } from "../../store";
 import NewThreadHero from "./containers/NewThreadHero";
 import QuoteSelection from "./containers/QuoteSelection";
 import StartsWithRow from "./containers/StartsWithRow";
@@ -65,27 +64,22 @@ export default function ThreadView({
   // An empty transcript's state, in place of the default one.
   emptyState?: ReactNode;
 }) {
-  const threads = useThreads();
+  const thread = useThreadRow(threadId);
   const transcriptWidth = usePreference("transcriptWidth");
   const promoteDraft = useAppStore((s) => s.promoteDraft);
+  const returnToDraft = useAppStore((s) => s.returnToDraft);
   const setDraftWorktree = useAppStore((s) => s.setDraftWorktree);
   const draftWorktree = useAppStore((s) => s.draft?.worktreePath ?? null);
-  const setThreadTitle = useAppStore((s) => s.setThreadTitle);
-  const clearSubAgentJobsForOwner = useAppStore(
-    (s) => s.clearSubAgentJobsForOwner,
-  );
   // No id yet: a new thread that has never had a message sent — the
   // centered layout below, rather than the normal bottom-pinned one. Flips
   // (without a remount — `TabContentHost` keys it on `viewEpoch`, not the id)
   // the instant `submitPrompt` calls `promoteDraft`.
   const isNewThread = threadId === null;
-  const thread = threads.find((c) => c.id === threadId);
   // The worktree a new thread has picked via `CheckoutBar` (`null` is the
   // primary checkout), else the thread's own — fixed for the rest of
   // its life once it has started.
-  const worktreeCwd = isNewThread
-    ? (draftWorktree ?? projectRoot ?? getThreadsRoot())
-    : (thread?.worktreePath ?? projectRoot ?? getThreadsRoot());
+  const worktreePath = isNewThread ? draftWorktree : thread?.worktreePath;
+  const worktreeCwd = worktreePath ?? projectRoot ?? getHomePath();
 
   const stream = useThreadStream(threadId);
   const { entries, info } = stream;
@@ -173,15 +167,6 @@ export default function ThreadView({
       clearErrors();
       try {
         await api.clearThread(threadId);
-        // The backend also deletes any sub-agent this thread spawned
-        // (see `db::clear_thread`) — drop them from local state too,
-        // so the Sub-agents nav panel and any open sub-agent tab don't keep
-        // pointing at now-deleted rows.
-        clearSubAgentJobsForOwner(threadId);
-        // The thread stays listed, but the backend reset its title
-        // (`db::clear_thread`) so the next message derives a new one —
-        // clear the cached copy now rather than waiting for the refetch.
-        setThreadTitle(threadId, null);
         if (backend.caps.warmup) {
           // The backend just dropped its connection (see
           // `thread::clear_thread`); reconnect now rather than on the
@@ -213,12 +198,12 @@ export default function ThreadView({
   // transcript as a tool call, just with its own backend round trip instead
   // of being purely client-side (see `run_shell_command` in `tools.rs` for
   // why: it still needs to persist a real tool-call/result pair so this
-  // survives a reload).
-  async function runShellEscape(command: string) {
+  // survives a reload). Whether it went out, as for `submitPrompt`.
+  async function runShellEscape(command: string): Promise<boolean> {
     clearErrors();
     // In a new thread this is its first message too.
     const id = threadId ?? (await startThread());
-    if (!id) return;
+    if (!id) return false;
     setSending(true);
     try {
       await api.runShellCommand(id, command);
@@ -226,16 +211,21 @@ export default function ThreadView({
       setThreadStreamError(id, String(e));
     }
     setSending(false);
+    return true;
   }
 
   // The actual "push a user turn and hand it to whichever backend is
   // active" round trip — shared by the composer's send path and message
   // queue. The guards about whether the *user* is allowed to
-  // send right now live in the composer, not here.
-  async function submitPrompt(text: string, attachments: Attachment[] = []) {
+  // send right now live in the composer, not here. Resolves to whether it's in
+  // the thread: if not, it's still the user's to send.
+  async function submitPrompt(
+    text: string,
+    attachments: Attachment[] = [],
+  ): Promise<boolean> {
     // Also covers a queued message delivered after its backend was turned
     // off — the composer's own `backend.ready` check only gates typed sends.
-    if (!backend.ready) return;
+    if (!backend.ready) return false;
     clearErrors();
     const message: PendingMessage = {
       clientId: crypto.randomUUID(),
@@ -244,30 +234,30 @@ export default function ThreadView({
       time: Date.now(),
     };
     const id = threadId ?? (await startThread(message));
-    if (!id) return;
+    if (!id) return false;
     if (threadId) {
       addPendingMessage(id, message);
       setSending(true);
     }
     try {
       await backend.send(id, message);
-      const title = await api.getThreadTitle(id);
-      setThreadTitle(id, title);
     } catch (e) {
       setThreadStreamError(id, String(e));
       setSending(false);
     }
+    return true;
   }
 
   // A new thread's first message: this is where it gets an id and becomes a
-  // real thread (`promoteDraft`), with the checkout it picked locked
-  // in on the backend before anything can run in it. `message` (a prompt, not
-  // a shell escape) shows straight away while that happens. Resolves to the
-  // new id, or null if that failed.
+  // real thread (`promoteDraft`), which the host has, with its checkout and
+  // what was picked for it, before anything can run in it. `message` (a
+  // prompt, not a shell escape) shows straight away while that happens.
+  // Resolves to the new id, or null if that failed: it's a new thread again
+  // then, and says why.
   async function startThread(message?: PendingMessage): Promise<string | null> {
-    const cwd = worktreeCwd;
+    const { draft } = useAppStore.getState();
     const id = promoteDraft();
-    if (!id) return null;
+    if (!id || !draft) return null;
     // From here on its errors go to its stream (`setThreadStreamError(id, …)`):
     // this closure's `threadId` is still null.
     startNewThreadStream(id);
@@ -276,10 +266,12 @@ export default function ThreadView({
       setSending(true);
     }
     try {
-      await api.setThreadRoot(id, projectRoot, cwd);
+      await threadReady(id);
       return id;
     } catch (e) {
-      setThreadStreamError(id, String(e));
+      // This closure's: the new thread's.
+      if (returnToDraft(id, draft)) setThreadError(String(e));
+      else console.error(e);
       setSending(false);
       return null;
     }
@@ -298,7 +290,7 @@ export default function ThreadView({
   const uiSend =
     sending || !backend.ready
       ? null
-      : (message: string) => submitPrompt(message);
+      : (message: string) => void submitPrompt(message);
 
   async function retry() {
     if (!threadId || sending || !backend.caps.retry || !backend.ready) return;
@@ -413,7 +405,8 @@ export default function ThreadView({
       }
       footer={
         <StartsWithRow
-          checkoutPath={projectRoot === null ? null : worktreeCwd}
+          projectRoot={projectRoot}
+          worktreePath={draftWorktree}
           acpAgentLabel={
             backendConfig?.kind === "acp" ? backendConfig.label : null
           }

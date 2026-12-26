@@ -21,7 +21,7 @@ use std::collections::{HashMap, VecDeque};
 
 /// Messages in a page: as many as Slack's `conversations.history` gives by
 /// default.
-const PAGE: usize = 100;
+pub(super) const PAGE: usize = 100;
 
 /// The most a phone gets in one go. Half a message, so there's always room for
 /// what goes around it.

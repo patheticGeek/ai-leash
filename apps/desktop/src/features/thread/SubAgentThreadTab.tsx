@@ -21,7 +21,7 @@ export default function SubAgentThreadTab({
   const stream = useThreadStream(subThreadId);
   const { runningSince } = stream.info;
   // By its own id: it may be a side thread's, not the open thread's.
-  const task = useSubAgent(subThreadId, true);
+  const task = useSubAgent(subThreadId);
   const model = task?.model
     ? `${task.model}${task.effort ? ` (${task.effort})` : ""}`
     : null;

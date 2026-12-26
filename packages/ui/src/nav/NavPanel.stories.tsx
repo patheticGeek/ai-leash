@@ -1,4 +1,4 @@
-import type { ThreadSummary } from "@ai-leash/core/types";
+import type { Thread } from "@ai-leash/core/types";
 import type { NavLayout, NavTaskThreads } from "@ai-leash/core/workspace";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -61,7 +61,7 @@ function projectLive(name: string, path: string) {
         path={path}
         branchName="main"
         openThreadCount={isShop ? 3 : 0}
-        thread={isShop ? { lastReplyAt: null } : null}
+        thread={isShop ? {} : null}
         activity={activity}
       />
     ),
@@ -88,9 +88,12 @@ function LiveBoardRow(props: BoardRowProps) {
 function Demo({
   layout: firstLayout = "project",
   isRail = false,
+  pageSize,
 }: {
   layout?: NavLayout;
   isRail?: boolean;
+  // Done threads come so many at a time, not all at once.
+  pageSize?: number;
 }) {
   const [layout, setLayout] = useState<NavLayout>(firstLayout);
   const [taskThreads, setTaskThreads] = useState<NavTaskThreads>("all");
@@ -98,15 +101,17 @@ function Demo({
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [isDoneOpen, setDoneOpen] = useState(false);
   const [removed, setRemoved] = useState<string[]>([]);
-  const [done, setDone] = useState<ThreadSummary[]>(fixtureDone);
+  const [done, setDone] = useState<Thread[]>(fixtureDone);
   const [said, setSaid] = useState("nothing");
 
-  const isOpen = (t: ThreadSummary) =>
+  const isOpen = (t: Thread) =>
     !removed.includes(t.id) && !done.some((d) => d.id === t.id);
   const projects = fixtureProjects.map((p) => ({
     ...p,
     threads: p.threads.filter(isOpen),
   }));
+  const [loaded, setLoaded] = useState(pageSize ?? Number.POSITIVE_INFINITY);
+  const doneThreads = done.filter((t) => !removed.includes(t.id));
   const loose = [fixtureThreads.loose].filter(isOpen);
   const all = Object.values(fixtureThreads);
   return (
@@ -135,7 +140,13 @@ function Demo({
           }}
           onRemoveProject={(path) => setSaid(`remove ${path}`)}
           threads={layout === "flat" ? all.filter(isOpen) : loose}
-          doneThreads={done.filter((t) => !removed.includes(t.id))}
+          doneThreads={doneThreads.slice(0, loaded)}
+          doneCount={doneThreads.length}
+          onLoadMoreDone={
+            loaded < doneThreads.length
+              ? () => setLoaded((n) => n + (pageSize ?? 0))
+              : undefined
+          }
           isDoneOpen={isDoneOpen}
           onDoneOpenChange={setDoneOpen}
           onOpenThread={(id) => {
@@ -334,7 +345,7 @@ export const ProjectIcon: Story = {
   },
 };
 
-// "More projects" and the Done group's "Show all" are rows like the rest.
+// "More projects" and the ones under Done are rows like the rest.
 export const MoreAndDone: Story = {
   play: async ({ canvas, userEvent }) => {
     await tabTo(userEvent, () => treeRow(canvas, /Fix the login redirect/));
@@ -353,6 +364,42 @@ export const MoreAndDone: Story = {
     await expect(treeRow(canvas, /Show all \(7\)/)).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     await expect(treeRow(canvas, /Finished thread 7/)).toBeInTheDocument();
+    // The first one is More projects'.
+    const [, less] = canvas.getAllByRole("treeitem", { name: /Show less/ });
+    await expect(less).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      canvas.queryByRole("treeitem", { name: /Finished thread 7/ }),
+    ).not.toBeInTheDocument();
+    await expect(treeRow(canvas, /Show all \(7\)/)).toHaveFocus();
+  },
+};
+
+// Done threads that aren't all loaded: the group still says how many there
+// are, and loads the rest as they're asked for.
+export const DoneByPage: Story = {
+  args: { pageSize: 3 },
+  play: async ({ canvas, userEvent }) => {
+    const done = () => treeRow(canvas, /^Done/);
+    const titles = () =>
+      canvas.queryAllByRole("treeitem", { name: /Finished thread/ }).length;
+    await expect(done()).toHaveTextContent("7");
+    await tabTo(userEvent, done);
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(titles()).toBe(3);
+
+    const more = () => treeRow(canvas, /Show more/);
+    await userEvent.click(more());
+    await expect(titles()).toBe(6);
+    await userEvent.click(more());
+    await expect(titles()).toBe(7);
+    await expect(
+      canvas.queryByRole("treeitem", { name: /Show more/ }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(treeRow(canvas, /Show less/));
+    await expect(titles()).toBe(5);
+    await userEvent.click(treeRow(canvas, /Show all \(7\)/));
+    await expect(titles()).toBe(7);
   },
 };
 

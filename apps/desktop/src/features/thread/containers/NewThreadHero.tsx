@@ -4,7 +4,7 @@ import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
 import { useBackends } from "@/data/backends";
 import { usePreference } from "@/data/preferences";
-import { useProjectFolders } from "@/data/projects";
+import { useProjects } from "@/data/projects";
 import { getThreads } from "@/data/threads";
 import AgentSetupCard from "@/features/settings/AgentSetupCard";
 import { type HintAction, offeredHints, pickHint } from "@/lib/newThreadHints";
@@ -25,7 +25,8 @@ export default function NewThreadHero({
 }) {
   const showHints = usePreference("showNewThreadHints");
   const noAgent = !useBackends().some(isUsable);
-  const projects = useProjectFolders();
+  const projects = useProjects();
+  const projectId = projects.find((p) => p.rootPath === projectRoot)?.id;
   const startNewThread = useAppStore((s) => s.startNewThread);
   const openSettings = useAppStore((s) => s.openSettings);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
@@ -35,7 +36,7 @@ export default function NewThreadHero({
       offeredHints({
         project: projectRoot !== null,
         // What `@thread:` can list here (`useMentionThreads`).
-        threads: getThreads().some((t) => t.projectRoot === projectRoot),
+        threads: getThreads().some((t) => t.projectId === projectId),
       }),
     ),
   );
@@ -56,7 +57,10 @@ export default function NewThreadHero({
   return (
     <NewThreadHeroView
       projectRoot={projectRoot}
-      recentProjects={projects}
+      recentProjects={projects.map(({ rootPath, name }) => ({
+        path: rootPath,
+        name,
+      }))}
       onSelectProject={(path) => void startNewThread(path)}
       onAddProject={() => void pickAndAddProject()}
       setup={noAgent && <AgentSetupCard onAdd={() => openSettings("agents")} />}

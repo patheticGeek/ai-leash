@@ -1,7 +1,7 @@
 // The nav panel: the sample project's threads, with what each is doing.
 
 import type { DemoCard } from "@ai-leash/core/demo";
-import type { ThreadSummary } from "@ai-leash/core/types";
+import type { Thread } from "@ai-leash/core/types";
 import type { NavLayout, NavTaskThreads } from "@ai-leash/core/workspace";
 import {
   BoardRow,
@@ -38,19 +38,19 @@ interface Live {
   board: readonly DemoCard[];
   openThreadCount: number;
   // When the project thread last replied, in seconds.
-  projectRepliedAt: number | null;
+  projectRepliedAt: number | undefined;
 }
 const LiveContext = createContext<Live>({
   activities: {},
   board: [],
   openThreadCount: 0,
-  projectRepliedAt: null,
+  projectRepliedAt: undefined,
 });
 
 function LiveThreadRow(props: ThreadRowProps) {
   const { thread, projectName } = props;
   const activity = use(LiveContext).activities[thread.id];
-  const branchName = thread.projectRoot ? checkoutOf(thread.id).branch : null;
+  const branchName = thread.projectId ? checkoutOf(thread.id).branch : null;
   return (
     <ThreadRow
       {...props}
@@ -126,9 +126,9 @@ export function NavPane({ demo }: { demo: Demo }) {
   const [isDoneOpen, setDoneOpen] = useState(false);
 
   // A thread with nothing sent yet isn't listed.
-  const isListed = ({ id }: ThreadSummary) =>
+  const isListed = ({ id }: Thread) =>
     id !== scene.thread.id || thread.state.entries.length > 0;
-  const isStarted = ({ id }: ThreadSummary) =>
+  const isStarted = ({ id }: Thread) =>
     (demo.shown.threads[id]?.state.entries.length ?? 0) > 0;
   // A reply in the scene is its thread's latest.
   const threads = [
@@ -145,7 +145,7 @@ export function NavPane({ demo }: { demo: Demo }) {
     board: demo.shown.board,
     openThreadCount: threads.length,
     projectRepliedAt:
-      demo.shown.threads[PROJECT_THREAD]?.state.info.lastTurn?.endedAt ?? null,
+      demo.shown.threads[PROJECT_THREAD]?.state.info.lastTurn?.endedAt,
   };
   return (
     <LiveContext value={live}>
@@ -156,7 +156,13 @@ export function NavPane({ demo }: { demo: Demo }) {
         taskThreads={taskThreads}
         onTaskThreadsChange={setTaskThreads}
         projects={[
-          { path: ROOT, name: PROJECT, threadId: PROJECT_THREAD, threads },
+          {
+            id: PROJECT,
+            path: ROOT,
+            name: PROJECT,
+            threadId: PROJECT_THREAD,
+            threads,
+          },
         ]}
         collapsedProjects={isProjectFolded ? [ROOT] : []}
         onProjectCollapsedChange={(_, isFolded) => setProjectFolded(isFolded)}
@@ -166,6 +172,7 @@ export function NavPane({ demo }: { demo: Demo }) {
           layout === "flat" ? [...threads, ...LOOSE_THREADS] : LOOSE_THREADS
         }
         doneThreads={DONE_THREADS}
+        doneCount={DONE_THREADS.length}
         isDoneOpen={isDoneOpen}
         onDoneOpenChange={setDoneOpen}
         onOpenThread={openThread}

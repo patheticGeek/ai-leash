@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { qk } from "../data/keys";
-import { useProjectFolders } from "../data/projects";
+import { useProjects } from "../data/projects";
 import { useThreads } from "../data/threads";
 import { api } from "./tauriApi";
 import { useTauriEvent } from "./useTauriEvent";
@@ -38,29 +38,28 @@ export function useCurrentGitBranch(path: string | null): string | null {
 }
 
 // Starts the backend `HEAD` watcher for every checkout the app knows about —
-// each project, and each thread's project root and worktree —
+// each project, and each thread's worktree —
 // not just the ones with a branch label currently mounted. Otherwise a
 // project only starts being watched once its row/`CheckoutBar` renders, and
 // any switch made before then is missed until the next 30s-stale refetch.
 // `watchGitBranch` is a no-op for a path already watched, so re-running this
 // as the set grows is cheap. Mount once, near the app root.
 export function useGitBranchWatchers() {
-  const projects = useProjectFolders();
+  const projects = useProjects();
   const threads = useThreads();
 
-  const paths = useMemo(() => {
-    const all = new Set<string>(projects.map((p) => p.path));
-    for (const c of threads) {
-      if (c.projectRoot) all.add(c.projectRoot);
-      if (c.worktreePath) all.add(c.worktreePath);
-    }
-    return [...all];
-  }, [projects, threads]);
+  // As text, since the threads change far more often than their folders do.
+  const paths = [
+    ...new Set([
+      ...projects.map((p) => p.rootPath),
+      ...threads.flatMap((t) => t.worktreePath ?? []),
+    ]),
+  ].join("\n");
 
   useEffect(() => {
-    for (const path of paths) {
+    for (const path of paths.split("\n")) {
       // Not a git repo (yet), or gone: nothing to watch.
-      api.watchGitBranch(path).catch(() => {});
+      if (path) api.watchGitBranch(path).catch(() => {});
     }
   }, [paths]);
 }

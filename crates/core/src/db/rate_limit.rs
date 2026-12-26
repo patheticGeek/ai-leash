@@ -65,6 +65,15 @@ pub fn reset_rate_limit_early(db: &Db, thread_id: &str, reset_at_ms: i64) -> boo
     .is_ok_and(|rows| rows > 0)
 }
 
+/// The threads with a pending limit, but for those the user declined to
+/// resume.
+pub fn limited_threads(db: &Db) -> Vec<String> {
+    let conn = db.reader();
+    conn.prepare("SELECT thread_id FROM rate_limits WHERE armed IS NOT 0")
+        .and_then(|mut stmt| stmt.query_map([], |row| row.get(0))?.collect())
+        .unwrap_or_default()
+}
+
 /// The threads whose limit resets after `now_ms`, but for those the user
 /// declined to resume.
 pub fn waiting_rate_limit_threads(db: &Db, now_ms: i64) -> Vec<String> {

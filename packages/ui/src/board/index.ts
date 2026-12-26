@@ -23,7 +23,10 @@ export type {
 export { default as BoardView } from "./BoardView";
 export type { EpicsDialogProps } from "./EpicsDialog";
 export { default as EpicsDialog } from "./EpicsDialog";
-export type { FinishTaskDialogProps } from "./FinishTaskDialog";
+export type {
+  FinishTaskDialogProps,
+  UnfinishedWork,
+} from "./FinishTaskDialog";
 export { default as FinishTaskDialog } from "./FinishTaskDialog";
 export type { NewTaskDialogProps } from "./NewTaskDialog";
 export { default as NewTaskDialog } from "./NewTaskDialog";

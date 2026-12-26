@@ -18,10 +18,10 @@ export interface CheckoutBarProps {
   // change at any time without moving the thread to a different
   // directory. Mirrors `ThreadView.tsx`'s `isNewThread` — so a worktree is
   // only ever picked for a new thread, which has no id yet: picking
-  // one just shows it (`set_view_root`), and the first message locks it in.
+  // one just shows it (`setDraftWorktree`), and the first message locks it in.
   editable: boolean;
   // `null` means the primary checkout.
-  onWorktreeSelected: (worktreePath: string | null) => void;
+  onWorktreeSelected: (worktreePath: string | null) => Promise<void>;
 }
 
 // The worktree and branch pickers under the message box: lists what git has
@@ -53,9 +53,7 @@ export default function CheckoutBar({
   useEffect(refreshWorktrees, [refreshWorktrees]);
 
   async function selectWorktree(path: string, isPrimary: boolean) {
-    const worktreePath = isPrimary ? projectRoot : path;
-    await api.setViewRoot(worktreePath);
-    onWorktreeSelected(isPrimary ? null : worktreePath);
+    await onWorktreeSelected(isPrimary ? null : path);
   }
 
   async function createWorktree(branchName: string, baseBranch: string | null) {
@@ -64,12 +62,11 @@ export default function CheckoutBar({
       branchName,
       baseBranch,
     );
-    await api.setViewRoot(worktreePath);
     setWorktrees((prev) => [
       ...prev,
       { path: worktreePath, branch: branchName, isPrimary: false },
     ]);
-    onWorktreeSelected(worktreePath);
+    await onWorktreeSelected(worktreePath);
   }
 
   // Branches are listed fresh, since the picker's list only loads when it

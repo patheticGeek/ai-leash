@@ -3,18 +3,19 @@ import {
   scenarioFromThread,
   scrubScenario,
 } from "@ai-leash/core/demo";
-import type { ThreadSummary } from "@ai-leash/core/types";
+import type { Thread } from "@ai-leash/core/types";
 import { useToast } from "@ai-leash/ui/primitives";
 import { homeDir } from "@tauri-apps/api/path";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback } from "react";
 import { useBackends } from "../../data/backends";
 import { usePreference } from "../../data/preferences";
+import { projectRootOf } from "../../data/projects";
 import { wholeThread } from "../../data/threadStreams";
 import { api } from "../../lib/tauriApi";
 
 export type ExportDemoScenario = (
-  thread: ThreadSummary,
+  thread: Thread,
   options: { scrub: boolean },
 ) => void;
 
@@ -52,22 +53,22 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
           filters: [{ name: "Demo scenario", extensions: ["json"] }],
         });
         if (!path) return;
-        const backend = backends.find((b) => b.id === thread.backend);
+        const { agent, model } = thread.pick ?? {};
+        const backend = backends.find((b) => b.id === agent);
+        const projectRoot = projectRootOf(thread);
         const meta: DemoThreadMeta = {
           id: thread.id,
           title,
-          ...(thread.projectRoot
-            ? { project: lastPart(thread.projectRoot) }
-            : {}),
+          ...(projectRoot ? { project: lastPart(projectRoot) } : {}),
           ...(backend ? { agent: backend.label } : {}),
-          ...(thread.model ? { model: thread.model } : {}),
+          ...(model ? { model } : {}),
         };
         const items = await wholeThread(thread.id);
         let scenario = scenarioFromThread(items, meta);
         if (scrub) {
           scenario = scrubScenario(scenario, {
             home: await homeDir(),
-            projectRoot: thread.worktreePath ?? thread.projectRoot,
+            projectRoot: thread.worktreePath ?? projectRoot,
           });
         }
         await api.saveTextFileAs(

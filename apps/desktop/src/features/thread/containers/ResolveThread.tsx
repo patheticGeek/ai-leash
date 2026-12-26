@@ -1,6 +1,8 @@
 import type { ResolvedThread, ResolveThreadProps } from "@ai-leash/ui/thread";
 import type { ReactNode } from "react";
-import { useThreadSummary, useThreads } from "@/data/threads";
+import { useBoard } from "@/data/board";
+import { useProjectRootOf } from "@/data/projects";
+import { useThreadRow, useThreads } from "@/data/threads";
 import { useAppStore } from "@/store";
 import { useThreadHandle } from "../hooks/useThreadHandle";
 import { useThreadSource } from "../hooks/useThreadSource";
@@ -50,16 +52,29 @@ function ThreadByRecipient({ to, children }: { to: string; children: Draw }) {
 // for; "12" and "#12" too) task 12's thread.
 function useRecipient(to: string): string | undefined {
   const activeThreadId = useAppStore((s) => s.activeThreadId);
-  const self = useThreadSummary(activeThreadId);
+  const self = useThreadRow(activeThreadId);
+  const projectRoot = useProjectRootOf(self);
   const threads = useThreads();
-  if (!to || !self) return undefined;
   const target = to.trim().toLowerCase();
-  const inProject = threads.filter((c) => c.projectRoot === self.projectRoot);
-  if (["project", "project thread", "project chat"].includes(target)) {
-    return inProject.find((c) => c.role === "project")?.id;
-  }
   const digits = /^(?:task\s*)?#?(\d+)$/.exec(target)?.[1];
-  if (!digits) return undefined;
+  const inProject = self
+    ? threads.filter((c) => c.projectId === self.projectId)
+    : [];
   const number = Number(digits);
-  return inProject.find((c) => c.taskNumber === number)?.id;
+  const known = digits && inProject.find((c) => c.taskNumber === number)?.id;
+  // A task that was done long ago: its thread may not be loaded.
+  const board = useBoard(
+    projectRoot ?? "",
+    true,
+    projectRoot !== null && digits !== undefined && !known,
+  );
+  if (["project", "project thread", "project chat"].includes(target)) {
+    return inProject.find((c) => c.isBoard)?.id;
+  }
+  if (!digits) return undefined;
+  return (
+    known ||
+    board?.tasks.find((t) => t.number === number)?.threadId ||
+    undefined
+  );
 }

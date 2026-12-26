@@ -20,7 +20,7 @@ use serde_json::json;
 const RECENT_DONE_WINDOW_SECS: i64 = 30 * 24 * 60 * 60;
 
 /// Tells the frontend one project's board changed. Global with the project
-/// in the payload, like `thread://changed`; the payload only names
+/// in the payload, which only names
 /// what changed, so listeners refetch rather than patch.
 pub fn emit_board_changed(
     ctx: &AppContext,
@@ -100,7 +100,7 @@ pub async fn list_board_summaries(ctx: &AppContext) -> Result<Vec<BoardSummary>,
 /// project's board is opening this thread.
 pub(crate) fn open_thread(ctx: &AppContext, project_root: &str) -> String {
     let id = db::ensure_project_thread(ctx.db(), project_root);
-    crate::thread::history::emit_thread_changed(ctx, &id, "created");
+    crate::thread::list::changed(ctx, &id);
     id
 }
 

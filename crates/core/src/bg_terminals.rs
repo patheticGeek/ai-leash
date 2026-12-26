@@ -233,7 +233,9 @@ struct ChangedEvent<'a> {
     terminal_id: &'a str,
 }
 
-fn emit_changed(ctx: &AppContext, term: &BgTerminal) {
+pub(crate) fn emit_changed(ctx: &AppContext, term: &BgTerminal) {
+    // Its owner's row has how many run.
+    crate::thread::list::tell(&ctx.state, &term.owner_id);
     let _ = ctx.emit(
         "bg-terminal://changed",
         ChangedEvent {

@@ -715,7 +715,7 @@ mod tests {
             &message("user", "Message from x"),
             from("x"),
         );
-        assert_eq!(crate::db::get_thread_title(&db, "c"), None);
+        assert_eq!(crate::db::get_thread(&db, "c").unwrap().title, None);
     }
 
     #[test]
@@ -766,7 +766,7 @@ mod tests {
         let loaded = load_messages(&db, "c");
         assert_eq!(loaded[0].attachments, vec![attachment.clone()]);
         assert_eq!(
-            crate::db::get_thread_title(&db, "c").as_deref(),
+            crate::db::get_thread(&db, "c").unwrap().title.as_deref(),
             Some("notes.md")
         );
         assert!(referenced_attachment_ids(&db).contains(&attachment.id));

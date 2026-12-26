@@ -1,6 +1,6 @@
 import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
-import { getThreads } from "../data/threads";
+import { deleteThread, getThread } from "../data/threads";
 import { closeBrowserPage } from "../lib/browserPages";
 import { isSvgFile } from "../lib/fileKinds";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
@@ -13,7 +13,6 @@ import {
 } from "../lib/resizableStorage";
 import { api } from "../lib/tauriApi";
 import { disposeTerminalSession } from "../lib/terminalSessions";
-import { threadDraftKey } from "../lib/threadDraft";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 
@@ -189,8 +188,9 @@ export const PROJECT_THREAD_TAB: WorkspaceTab = {
 // which may only on a project's board (where it's the Board, not a thread).
 function canLeaveCentre(s: Pick<AppStore, "activeThreadId">, id: string) {
   if (id !== PRIMARY_TAB_ID) return true;
-  const active = getThreads().find((c) => c.id === s.activeThreadId);
-  return active?.role === "project";
+  const active = s.activeThreadId && getThread(s.activeThreadId);
+  if (!active) return false;
+  return active.isBoard === true;
 }
 
 // Tabs that never close: the primary tab, and a project's thread tab.
@@ -266,15 +266,14 @@ export function sideThreadIdsOf(s: {
   );
 }
 
-// Drops every tab matching `remove` from both areas (never the primary tab),
-// re-picking each area's active tab and the open-file buffers to match.
-export function withoutTabs(
-  s: TabState & Pick<AppStore, "openFiles" | "activePath">,
+// `s` without the tabs matching `remove` (never the primary tab), each area's
+// active tab re-picked to match.
+function tabsLeft(
+  s: TabState,
   remove: (t: WorkspaceTab) => boolean,
-): Partial<AppStore> {
+): { left: TabState; removed: WorkspaceTab[] } {
   const drop = (t: WorkspaceTab) => !isPinnedTab(t) && remove(t);
   const removed = [...s.threadTabs, ...s.panelTabs].filter(drop);
-  if (removed.length === 0) return {};
   const threadTabs = s.threadTabs.filter((t) => !drop(t));
   const panelTabs = s.panelTabs.filter((t) => !drop(t));
   const pick = (
@@ -290,7 +289,7 @@ export function withoutTabs(
           tabs.findIndex((t) => t.id === active),
           area,
         );
-  const next: TabState = {
+  const left = {
     threadTabs,
     panelTabs,
     activeThreadTabId:
@@ -298,14 +297,25 @@ export function withoutTabs(
       PRIMARY_TAB_ID,
     activePanelTabId: pick(s.panelTabs, panelTabs, s.activePanelTabId, "side"),
   };
+  return { left, removed };
+}
+
+// Drops every tab matching `remove` from both areas, and the open-file buffers
+// with them.
+export function withoutTabs(
+  s: TabState & Pick<AppStore, "openFiles" | "activePath">,
+  remove: (t: WorkspaceTab) => boolean,
+): Partial<AppStore> {
+  const { left, removed } = tabsLeft(s, remove);
+  if (removed.length === 0) return {};
   const closedPaths = new Set(
     removed.filter((t) => t.kind === "file").map((t) => t.path),
   );
   return {
-    ...next,
+    ...left,
     openFiles: s.openFiles.filter((f) => !closedPaths.has(f.path)),
     activePath: activePathFor(
-      next,
+      left,
       tabAreaOf(s, removed[0].id) === "center" ? "center" : "side",
     ),
   };
@@ -333,10 +343,7 @@ export function panelTabIdFor(kind: PanelTabKind, path?: string): string {
   return kind;
 }
 
-// Whether `threadId` is a side thread open in a tab on screen. Its row is
-// hidden, so it isn't in `getThreads()`; this is how its agent and
-// permission picks know they may be saved (`setThreadBackend`,
-// `setPermissionMode`).
+// Whether `threadId` is a side thread open in a tab on screen.
 export function isOpenSideThread(s: TabState, threadId: string): boolean {
   return [...s.threadTabs, ...s.panelTabs].some(
     (t) => t.kind === "sidethread" && t.sideThreadId === threadId,
@@ -534,18 +541,6 @@ export interface PanelSlice {
   // first time that thread is switched into, not just after this one
   // mutates its tabs again.
   threadTabsByThread: Record<string, ThreadTabsState>;
-  // Which threads (by thread id — a project's own path, for a top-level
-  // thread) currently have a turn in flight, driven entirely by the
-  // backend's `thread://{threadId}/generating` event rather than any
-  // frontend action — see `NavPanel.tsx`, the always-mounted subscriber.
-  generatingThreads: Record<string, boolean>;
-  // Which of those active threads are running an *autonomous* turn right
-  // now — the model reacting to a finished background sub-agent, not
-  // anything the user just sent. `ThreadView.tsx` uses this to avoid
-  // showing the Stop button / blocking new sends for a turn the user isn't
-  // actually waiting on; `NavPanel.tsx`'s busy dot ignores it (any activity
-  // still lights it up).
-  autonomousGeneratingThreads: Record<string, boolean>;
   // Opens a tab in the side area — or, if it's already open in either area,
   // activates it where it is.
   openPanelTab: (
@@ -556,6 +551,8 @@ export interface PanelSlice {
       command?: string;
       /** Browser tabs: the address to open. */
       url?: string;
+      /** Side threads: the one to open, which exists. Left out: a new one. */
+      sideThreadId?: string;
     },
   ) => void;
   // Transcript text quoted into a side thread, by its side thread id, until
@@ -610,23 +607,15 @@ export interface PanelSlice {
   // Moves a tab to `index` in `area` (same area: a reorder) and activates it
   // there. A no-op for a thread's Agent tab outside the centre.
   moveTab: (id: string, area: TabArea, index: number) => void;
-  setThreadGenerating: (
-    threadId: string,
-    generating: boolean,
-    autonomous: boolean,
-  ) => void;
-  // Drops a deleted thread's saved panel-/thread-tab snapshots (both the
-  // in-memory maps and their disk-persisted entry) and any leftover
-  // generating/autonomous flags — called by
-  // `threadSlice.deleteThread`, mirroring
-  // `selectionSlice.forgetThreadBackend`/`permissionSlice.forgetPermissionMode`.
-  // The `["generating", threadId]` query cache entry (see
-  // `generatingQuery.ts`) needs no equivalent cleanup — React Query garbage
-  // collects it on its own once nothing's observing that key anymore.
+  // Closes the tab of a side thread or a sub-agent that's gone, whichever
+  // thread's tabs it's in.
+  closeThreadTabs: (threadId: string) => void;
+  // Drops a deleted thread's saved panel-/thread-tab snapshots, both the
+  // in-memory maps and their disk-persisted entry (`threadSlice.forgetThread`).
   forgetThreadPanelState: (threadId: string) => void;
   // Writes the active thread's panel preferences and tabs to disk,
   // keyed by its id. Unsent threads are not listed and cannot be restored.
-  // Called after panel/tab changes and from `markThreadStarted` to
+  // Called after panel/tab changes and from `promoteDraft` to
   // catch state set before the first message.
   persistActiveThreadTabState: () => void;
 }
@@ -717,8 +706,6 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       { threadTabs: v.threadTabs, activeThreadTabId: v.activeThreadTabId },
     ]),
   ),
-  generatingThreads: {},
-  autonomousGeneratingThreads: {},
   sideThreadQuotes: {},
 
   quoteInSideThread: (text) => {
@@ -758,7 +745,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     if (kind === "sidethread") {
       const main = get().activeThreadId;
       if (!main) return;
-      const id = panelTabIdFor("sidethread");
+      const id = opts?.sideThreadId
+        ? `sidethread:${opts.sideThreadId}`
+        : panelTabIdFor("sidethread");
       const tab: WorkspaceTab = {
         id,
         kind,
@@ -876,7 +865,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             } satisfies ThreadPanelState,
             thread,
           };
-      if (getThreads().some((c) => c.id === threadId)) {
+      if (getThread(threadId)) {
         queueTabStateWrite(threadId, { ...next.panel, ...next.thread });
       }
       return {
@@ -920,7 +909,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
             } satisfies ThreadPanelState,
             thread,
           };
-      if (getThreads().some((c) => c.id === threadId)) {
+      if (getThread(threadId)) {
         queueTabStateWrite(threadId, { ...next.panel, ...next.thread });
       }
       return {
@@ -1016,21 +1005,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     );
     set((s) => withoutTabs(s, (t) => t.id === id));
     get().persistActiveThreadTabState();
-    // A side thread is thrown away with its tab: its turn stopped, its
-    // connection closed and its rows gone (`delete_thread`).
+    // A side thread is thrown away with its tab.
     const side = tab?.kind === "sidethread" ? tab.sideThreadId : undefined;
-    if (side) {
-      void api.deleteThread(side).catch(() => {});
-      // Its sub-agents went with it, and so do their transcript tabs.
-      get().clearSubAgentJobsForOwner(side);
-      get().forgetThreadBackend(side);
-      get().forgetPermissionMode(side);
-      try {
-        localStorage.removeItem(threadDraftKey(side));
-      } catch {
-        // Best-effort, as in `deleteThread`.
-      }
-    }
+    if (side) void deleteThread(side).catch(() => {});
   },
 
   setTabTitle: (id, title) => {
@@ -1110,7 +1087,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       panel: { ...panel, panelTabs: update(panel.panelTabs) },
       thread: { ...thread, threadTabs: update(thread.threadTabs) },
     };
-    if (getThreads().some((c) => c.id === owner)) {
+    if (getThread(owner)) {
       queueTabStateWrite(owner, { ...next.panel, ...next.thread });
     }
     set({
@@ -1166,30 +1143,39 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     get().persistActiveThreadTabState();
   },
 
-  setThreadGenerating: (threadId, generating, autonomous) =>
-    set((s) => {
-      const already = !!s.generatingThreads[threadId];
-      const alreadyAutonomous = !!s.autonomousGeneratingThreads[threadId];
-      if (generating === already && autonomous === alreadyAutonomous) return s;
-
-      const next = { ...s.generatingThreads };
-      const nextAutonomous = { ...s.autonomousGeneratingThreads };
-      if (generating) {
-        next[threadId] = true;
-        if (autonomous) {
-          nextAutonomous[threadId] = true;
-        } else {
-          delete nextAutonomous[threadId];
-        }
-      } else {
-        delete next[threadId];
-        delete nextAutonomous[threadId];
-      }
-      return {
-        generatingThreads: next,
-        autonomousGeneratingThreads: nextAutonomous,
+  closeThreadTabs: (threadId) => {
+    const isOf = (t: WorkspaceTab) =>
+      t.sideThreadId === threadId || t.subThreadId === threadId;
+    set((s) => withoutTabs(s, isOf));
+    get().persistActiveThreadTabState();
+    // And in the tabs of threads that aren't on screen.
+    const { panelStateByThread, threadTabsByThread } = get();
+    const ids = Object.keys({ ...panelStateByThread, ...threadTabsByThread });
+    for (const id of ids) {
+      const saved = {
+        ...(panelStateByThread[id] ?? {
+          panelTabs: [],
+          activePanelTabId: null,
+        }),
+        ...(threadTabsByThread[id] ?? {
+          threadTabs: [PRIMARY_THREAD_TAB],
+          activeThreadTabId: PRIMARY_TAB_ID,
+        }),
       };
-    }),
+      const { left, removed } = tabsLeft(saved, isOf);
+      if (removed.length === 0) continue;
+      const next = { ...saved, ...left };
+      queueTabStateWrite(id, next);
+      const { threadTabs, activeThreadTabId, ...panel } = next;
+      set((s) => ({
+        panelStateByThread: { ...s.panelStateByThread, [id]: panel },
+        threadTabsByThread: {
+          ...s.threadTabsByThread,
+          [id]: { threadTabs, activeThreadTabId },
+        },
+      }));
+    }
+  },
 
   forgetThreadPanelState: (threadId) => {
     // Its terminals (the backend drops their saved output) and browser pages
@@ -1208,19 +1194,11 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     set((s) => {
       const panelStateByThread = { ...s.panelStateByThread };
       const threadTabsByThread = { ...s.threadTabsByThread };
-      const generatingThreads = { ...s.generatingThreads };
-      const autonomousGeneratingThreads = {
-        ...s.autonomousGeneratingThreads,
-      };
       delete panelStateByThread[threadId];
       delete threadTabsByThread[threadId];
-      delete generatingThreads[threadId];
-      delete autonomousGeneratingThreads[threadId];
       return {
         panelStateByThread,
         threadTabsByThread,
-        generatingThreads,
-        autonomousGeneratingThreads,
       };
     });
     queueTabStateWrite(threadId, null);
@@ -1230,7 +1208,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   persistActiveThreadTabState: () => {
     const s = get();
     const id = s.activeThreadId;
-    if (!id || !getThreads().some((c) => c.id === id)) return;
+    if (!id || !getThread(id)) return;
     queueTabStateWrite(id, {
       panelTabs: s.panelTabs,
       activePanelTabId: s.activePanelTabId,

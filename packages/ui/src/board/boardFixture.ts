@@ -6,7 +6,7 @@ import type {
   Epic,
   Task,
   TaskStatus,
-  ThreadSummary,
+  Thread,
 } from "@ai-leash/core/types";
 import type { TaskThread } from "./TaskDetailsDialog";
 
@@ -121,7 +121,7 @@ export function threadOf(task: Task): TaskThread {
       title: task.title,
       worktreePath: `/home/me/.worktrees/task-${task.number}`,
       updatedAt: NOW,
-    } as ThreadSummary,
+    } as Thread,
     isWorking: true,
     startedAtMs: Date.now() - 192_000,
     branch: `task/${task.number}-board`,

@@ -1,3 +1,4 @@
+import type { Thread } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -15,7 +16,7 @@ import { type FormEvent, useState } from "react";
 
 export interface DeleteThreadDialogProps {
   // The thread to delete; null closes it.
-  thread: { title: string | null } | null;
+  thread: Pick<Thread, "title"> | null;
   // Something is running in it, which is stopped first.
   isRunning: boolean;
   isDeleting: boolean;

@@ -1,5 +1,5 @@
 use super::live::{self, Writing};
-use super::{history, ChatMessage};
+use super::{history, list, ChatMessage};
 use crate::app_context::AppContext;
 use crate::backend::{Backend, NativeBackend};
 use crate::commands;
@@ -31,27 +31,16 @@ fn thread_lock(state: &AppState, thread_id: &str) -> Arc<tokio::sync::Mutex<()>>
 /// autonomously resuming the thread (see `Backend::deliver_background_result`)
 /// — so the two can never interleave writes to the same thread's history.
 ///
-/// Also the single choke point for the `thread://generating` events the
-/// frontend uses to know a thread is busy — emitted here rather than at
-/// each call site (`send_prompt`, `retry_last`,
-/// `Backend::deliver_background_result`) specifically so a background sub-agent job
-/// autonomously resuming the thread (no frontend action kicks that
-/// off) still reports it's working, not just user-initiated turns. This is
-/// what lets the nav panel show a project as generating even while
-/// you're looking at a different one — see `useGeneratingListener` (`src/
-/// lib/generatingQuery.ts`), a single always-mounted top-level listener for
-/// every known project rather than one per thread, since the event's own
-/// payload now carries `threadId`.
+/// So it's also where a turn is told of (`turn_started`), whoever asked for it:
+/// a background sub-agent job that resumes the thread by itself shows in the
+/// nav panel just as a typed message does.
 ///
 /// `autonomous` distinguishes *why* this turn is running: `false` for
 /// `send_prompt`/`retry_last` (the user is actually waiting on this one),
 /// `true` for `Backend::deliver_background_result` (the model reacting to a
 /// finished sub-agent on its own — nothing the user did or is necessarily
-/// watching for). The event payload carries both fields so `NavPanel.tsx`'s
-/// nav panel busy-dot (which should light up for *any* activity) and
-/// `ThreadView.tsx`'s own Stop-button/input-disabling (which should only
-/// reflect a turn the user is actually waiting on) can each use the field
-/// that matters to them, off the one event.
+/// watching for). The thread's row says it runs either way; the message box
+/// only waits for the first (`ThreadInfo::is_autonomous`).
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn run_with_cancellation(
     ctx: &AppContext,
@@ -78,7 +67,7 @@ pub(super) async fn run_with_cancellation(
     let was_stopped = cancel_flag.load(Ordering::SeqCst);
     let error = result.as_ref().err().cloned();
     let outcome = outcome(&result, was_stopped);
-    super::turn_ended(ctx, thread_id, autonomous, outcome, error);
+    super::turn_ended(ctx, thread_id, outcome, error);
     // After the reply is saved, which the board's turn-ended update quotes.
     let continues = crate::board::messaging::on_turn_end(ctx, thread_id);
     let outcome = match &result {
@@ -357,6 +346,10 @@ fn save(state: &AppState, thread_id: &str, message: &ChatMessage, beside: Beside
     match beside.answers {
         Some(call) => live::result_saved(state, thread_id, call),
         None => live::message_saved(state, thread_id, id),
+    }
+    // It can be the one that names the thread.
+    if message.role == "user" {
+        list::tell(state, thread_id);
     }
     Some(id)
 }

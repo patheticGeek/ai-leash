@@ -2,6 +2,7 @@ use crate::actions::{self, ActionDef};
 use crate::paths::AppPaths;
 use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
+use ai_leash_protocol::composer::StartingContext;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -327,41 +328,32 @@ pub fn skills_section(skills: &[SkillInfo]) -> Option<String> {
 /// row. Mirrors `build_system_prompt`'s sources (minus the built-in
 /// guidance): AGENTS.md labels (global first, then the root's), which memory
 /// files exist, and how many skills and Actions there are.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StartingContext {
-    pub agents_md: Vec<String>,
-    pub global_memory: bool,
-    pub project_memory: bool,
-    pub skills: usize,
-    pub actions: usize,
-}
-
+///
 /// `root` is `None` for a projectless new thread: only the global sources.
 pub fn starting_context(paths: &AppPaths, root: Option<&Path>) -> StartingContext {
     let mut agents_md = vec![];
     if global_agents_md(paths).is_some() {
         agents_md.push("Global AGENTS.md".to_string());
     }
-    let global_memory =
+    let has_global_memory =
         memory_path(paths, Path::new(""), true).is_some_and(|p| std::fs::read_to_string(p).is_ok());
     let Some(root) = root else {
         return StartingContext {
             agents_md,
-            global_memory,
-            project_memory: false,
-            skills: list_skills(paths, None, &[]).len(),
-            actions: 0,
+            has_global_memory,
+            has_project_memory: false,
+            skill_count: list_skills(paths, None, &[]).len(),
+            action_count: 0,
         };
     };
     agents_md.extend(collect_agents_md(root, &[]).into_iter().map(|(l, _)| l));
     let (_, project_mem) = read_memory(paths, root, true);
     StartingContext {
         agents_md,
-        global_memory,
-        project_memory: project_mem.is_some(),
-        skills: list_skills(paths, Some(root), &[]).len(),
-        actions: actions::load_actions(root).len(),
+        has_global_memory,
+        has_project_memory: project_mem.is_some(),
+        skill_count: list_skills(paths, Some(root), &[]).len(),
+        action_count: actions::load_actions(root).len(),
     }
 }
 

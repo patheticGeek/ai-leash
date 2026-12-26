@@ -351,6 +351,23 @@ pub(crate) fn system_prompt(state: &AppState, thread_id: &str, prompt: Option<St
     }
 }
 
+/// The threads this run of the app knows anything of.
+pub(crate) fn known(state: &AppState) -> Vec<String> {
+    let all = state.live_threads.0.lock().unwrap();
+    all.keys().cloned().collect()
+}
+
+/// Since when a turn runs, and how the last one ended, as far as this run of
+/// the app knows.
+pub(crate) fn activity(state: &AppState, thread_id: &str) -> (Option<i64>, Option<TurnOutcome>) {
+    let all = state.live_threads.0.lock().unwrap();
+    let live = all.get(thread_id);
+    (
+        live.and_then(|live| Some(live.running?.since)),
+        live.and_then(|live| Some(live.last_turn?.outcome)),
+    )
+}
+
 fn info(state: &AppState, thread_id: &str) -> ThreadInfo {
     let usage = state.context_usage.lock().unwrap().get(thread_id).cloned();
     let rate_limit = crate::acp::pending_rate_limit(&state.db, thread_id);

@@ -13,8 +13,7 @@
 //! in the project folder with fresh project context — a plain
 //! `session/load`/`session/resume` with the new `cwd`, nothing agent-specific. The native
 //! loop rebuilds its system prompt every turn, so it needs nothing more. The
-//! frontend hears `thread://attached` and moves the thread in the
-//! nav panel.
+//! clients are told the thread's row anew, which puts it under its project.
 
 use crate::app_context::AppContext;
 use crate::commands;
@@ -172,17 +171,17 @@ pub fn attach_to_project(
     args: &Value,
 ) -> Result<String, String> {
     let state = &ctx.state;
-    let (root, project_id) = match attach(state, thread_id, args, &commands::threads_root())? {
+    let root = match attach(state, thread_id, args, &commands::threads_root())? {
         Outcome::Listed(text) => return Ok(text),
-        Outcome::Attached { root, project_id } => (root, project_id),
+        Outcome::Attached { root, .. } => root,
     };
-    // First, so that the window has the project when it hears of the thread.
+    // First, so that a client has the project when it hears of the thread.
     crate::projects::list_changed(ctx);
-    let _ = ctx.emit(
-        "thread://attached",
-        json!({ "threadId": thread_id, "projectRoot": root, "projectId": project_id }),
-    );
-    crate::thread::history::emit_thread_changed(ctx, thread_id, "project");
+    crate::thread::list::changed(ctx, thread_id);
+    // They went along.
+    for side in db::side_threads_of(&state.db, thread_id) {
+        crate::thread::list::changed(ctx, &side);
+    }
 
     let name = Path::new(&root)
         .file_name()

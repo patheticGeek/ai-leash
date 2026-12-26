@@ -626,7 +626,7 @@ pub(super) fn end_turn(
     // turn has ended — close it out so its bookkeeping (see `close_segment`)
     // isn't lost.
     close_segment(ctx, thread_id, current_segment);
-    let ended = |outcome, error| crate::thread::turn_ended(ctx, thread_id, false, outcome, error);
+    let ended = |outcome, error| crate::thread::turn_ended(ctx, thread_id, outcome, error);
     let outcome = match end {
         TurnEnd::Completed | TurnEnd::Cancelled => {
             super::rate_limit::on_turn_completed(ctx, thread_id);

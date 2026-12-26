@@ -760,8 +760,14 @@ pub(super) fn message_sub_agent(
 
 /// Tells the frontend a sub-agent's `lifecycle` changed — one global event
 /// with ids in the payload (see `src/data/subAgents.ts`'s listener, which
-/// refetches `ownerId`'s sub-agent list).
-fn emit_agent_lifecycle(ctx: &AppContext, thread_id: &str, owner_id: &str, lifecycle: &str) {
+/// refetches `ownerId`'s sub-agent list). Its owner's row has how many run.
+pub(crate) fn emit_agent_lifecycle(
+    ctx: &AppContext,
+    thread_id: &str,
+    owner_id: &str,
+    lifecycle: &str,
+) {
+    crate::thread::list::tell(&ctx.state, owner_id);
     let _ = ctx.emit(
         "sub_agent://lifecycle",
         json!({

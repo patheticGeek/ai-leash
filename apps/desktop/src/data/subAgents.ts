@@ -1,31 +1,19 @@
-import type { SubAgentSummary } from "@ai-leash/core/types";
-import type { SubAgentJob } from "@ai-leash/core/workspace";
+import { type SubAgentJob, subAgentJob } from "@ai-leash/core/workspace";
 import {
   type UseQueryResult,
   useQueries,
   useQuery,
 } from "@tanstack/react-query";
+import { host } from "../lib/host";
 import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
 import { useTauriEvent } from "../lib/useTauriEvent";
+import { useAppStore } from "../store";
 import { qk } from "./keys";
+import { useFoundThread } from "./threads";
 
-function toJob(r: SubAgentSummary): SubAgentJob {
-  return {
-    subThreadId: r.id,
-    ownerThreadId: r.ownerThreadId,
-    description: r.description,
-    status: r.status,
-    startedAt: r.startedAt * 1000,
-    endedAt: r.finishedAt ? r.finishedAt * 1000 : undefined,
-    model: r.model,
-    effort: r.effort ?? undefined,
-    rateLimitResetAt: r.rateLimitResetAt ?? undefined,
-  };
-}
-
-async function listSubAgents(ownerId: string): Promise<SubAgentJob[]> {
-  return (await api.listSubAgents(ownerId)).map(toJob);
+async function listSubAgents(threadId: string): Promise<SubAgentJob[]> {
+  const { subAgents } = await host.request("threads.sub_agents", { threadId });
+  return subAgents.map(subAgentJob);
 }
 
 const NONE: SubAgentJob[] = [];
@@ -62,101 +50,27 @@ export function useSubAgentsOf(ownerIds: readonly string[]) {
   });
 }
 
-async function getSubAgent(subThreadId: string): Promise<SubAgentJob | null> {
-  const row = await api.getSubAgent(subThreadId);
-  return row ? toJob(row) : null;
+// One sub-agent by its own id, whoever spawned it. Undefined until it has
+// loaded, and when no sub-agent has that id.
+export function useSubAgent(subThreadId: string): SubAgentJob | undefined {
+  const agent = useFoundThread(subThreadId)?.subAgent;
+  return agent && subAgentJob(agent);
 }
 
-// One sub-agent by its own id, whoever spawned it: `undefined` until it has
-// loaded, `null` when no sub-agent has that id. Only fetched when `enabled`
-// (a thread mention's chip asks for an id that isn't a listed thread; a
-// sub-agent's own tab always does).
-export function useSubAgent(
-  subThreadId: string | null | undefined,
-  enabled: boolean,
-): SubAgentJob | null | undefined {
-  const { data } = useQuery({
-    queryKey: qk.subAgent(subThreadId ?? ""),
-    queryFn: () => getSubAgent(subThreadId ?? ""),
-    enabled: enabled && !!subThreadId,
-  });
-  return data;
-}
-
-// The one sub-agent whose id starts with `handle` (an agent reply's
-// `@thread:<handle>` that names no listed thread), whoever spawned it:
-// `undefined` until it has loaded, `null` for none or more than one. Cached
-// per handle, so a streamed reply re-rendering its chips asks once; the
-// match also fills `useSubAgent`'s cache for the chip it becomes.
-export function useSubAgentByHandle(
-  handle: string,
-  enabled: boolean,
-): SubAgentJob | null | undefined {
-  const { data } = useQuery({
-    queryKey: qk.subAgentByHandle(handle),
-    queryFn: async () => {
-      const row = await api.findSubAgent(handle);
-      if (!row) return null;
-      const task = toJob(row);
-      queryClient.setQueryData(qk.subAgent(task.subThreadId), task);
-      return task;
-    },
-    enabled,
-  });
-  return data;
-}
-
-// The same, outside React (`showThread`), from the cache when it's there.
-export function fetchSubAgent(
-  subThreadId: string,
-): Promise<SubAgentJob | null> {
-  return queryClient.fetchQuery({
-    queryKey: qk.subAgent(subThreadId),
-    queryFn: () => getSubAgent(subThreadId),
-  });
-}
-
-export function getSubAgents(ownerId: string): SubAgentJob[] {
-  return queryClient.getQueryData<SubAgentJob[]>(qk.subAgents(ownerId)) ?? [];
-}
-
-export function setSubAgents(
-  ownerId: string,
-  updater: (prev: SubAgentJob[]) => SubAgentJob[],
-): void {
-  queryClient.setQueryData<SubAgentJob[]>(qk.subAgents(ownerId), (old) =>
-    updater(old ?? []),
-  );
-}
-
-// Both events carry ids in their payload, so one always-mounted listener
-// each covers every thread — see `useGeneratingListener`'s doc comment
-// (`generatingQuery.ts`) for why that beats listening per sub-agent (the
-// cause of the two sub-agent status races fixed before this query existed).
-// `sub_agent://lifecycle` fires when a sub-agent starts and when it finishes;
-// clearing or deleting a thread also drops everything it spawned.
+// Carries ids in its payload, so one always-mounted listener covers every
+// thread. It fires when a sub-agent starts, when it finishes and when it's
+// deleted, also with its thread or as that is cleared.
 export function useSubAgentsListener() {
   useTauriEvent<{ threadId: string; ownerId: string; lifecycle: string }>(
     "sub_agent://lifecycle",
-    (payload) => {
+    ({ threadId, ownerId, lifecycle }) => {
+      void queryClient.invalidateQueries({ queryKey: qk.subAgents(ownerId) });
       void queryClient.invalidateQueries({
-        queryKey: qk.subAgents(payload.ownerId),
+        queryKey: qk.foundThread(threadId),
       });
-      void queryClient.invalidateQueries({
-        queryKey: qk.subAgent(payload.threadId),
-      });
-      void queryClient.invalidateQueries({ queryKey: qk.runningUnderThreads });
-    },
-  );
-  useTauriEvent<{ threadId: string; reason: string }>(
-    "thread://changed",
-    (payload) => {
-      if (payload.reason !== "cleared" && payload.reason !== "deleted") return;
-      void queryClient.invalidateQueries({
-        queryKey: qk.subAgents(payload.threadId),
-      });
-      // Its sub-agents went with it; a chip naming one says so.
-      void queryClient.invalidateQueries({ queryKey: qk.subAgentAll });
+      if (lifecycle === "deleted") {
+        useAppStore.getState().closeThreadTabs(threadId);
+      }
     },
   );
 }

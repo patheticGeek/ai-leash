@@ -214,5 +214,368 @@
         "items": []
       }
     ]
+  },
+  "threads.list": {
+    "params": [
+      {},
+      {
+        "cursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+      },
+      {
+        "filter": {
+          "status": ["running", "rate_limited"],
+          "isDone": false,
+          "projectId": "p-shop"
+        }
+      }
+    ],
+    "results": [
+      {
+        "threads": [
+          {
+            "id": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "title": "Fix the cart total",
+            "projectId": "p-shop",
+            "worktreePath": "/home/me/code/shop-worktrees/task-12-cart",
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "pick": {
+              "agent": "claude",
+              "model": "claude-opus-5-6",
+              "effort": "high",
+              "mode": "plan",
+              "permission": "auto_review"
+            },
+            "state": "running",
+            "runningSince": 1766700100,
+            "lastReplyAt": 1766700050,
+            "updatedAt": 1766700100,
+            "runningSubAgents": 2,
+            "runningTerminals": 1
+          },
+          {
+            "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "mainThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "projectId": "p-shop",
+            "pick": {
+              "agent": "claude"
+            },
+            "state": "rate_limited",
+            "updatedAt": 1766700000
+          },
+          {
+            "id": "0d9f6d1e-6a43-4c5b-8d0f-0a4d5c1b2e3f",
+            "title": "Board",
+            "projectId": "p-shop",
+            "isBoard": true,
+            "state": "idle",
+            "updatedAt": 1766600000
+          },
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000
+          }
+        ],
+        "nextCursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+        "done": {
+          "count": 140,
+          "taskCount": 31
+        },
+        "homePath": "/home/me"
+      },
+      {
+        "threads": [],
+        "done": {
+          "count": 0,
+          "taskCount": 0
+        },
+        "homePath": "/home/me"
+      }
+    ]
+  },
+  "threads.find": {
+    "params": [
+      {
+        "handle": "1f0c2d3e"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+          "title": "What's in my home folder?",
+          "isDone": true,
+          "state": "finished",
+          "lastReplyAt": 1766500000,
+          "updatedAt": 1766500000
+        }
+      },
+      {
+        "subAgent": {
+          "id": "77aa10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+          "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+          "description": "Look at the tests",
+          "state": "failed",
+          "model": "claude-haiku-5-5",
+          "effort": "low",
+          "startedAt": 1766700010,
+          "finishedAt": 1766700040,
+          "limitResetsAt": 1766710000
+        }
+      },
+      {}
+    ]
+  },
+  "threads.sub_agents": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {
+        "subAgents": [
+          {
+            "id": "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "",
+            "state": "running",
+            "model": "claude-haiku-5-5",
+            "startedAt": 1766700020
+          },
+          {
+            "id": "77aa10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "Look at the tests",
+            "state": "failed",
+            "model": "claude-haiku-5-5",
+            "effort": "low",
+            "startedAt": 1766700010,
+            "finishedAt": 1766700040,
+            "limitResetsAt": 1766710000
+          }
+        ]
+      },
+      {
+        "subAgents": []
+      }
+    ]
+  },
+  "threads.create": {
+    "params": [
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+        "projectId": "p-shop",
+        "worktreePath": "/home/me/code/shop-worktrees/try",
+        "pick": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "auto_review"
+        }
+      },
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+          "projectId": "p-shop",
+          "state": "idle",
+          "updatedAt": 1766700200
+        }
+      }
+    ]
+  },
+  "threads.open_side": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "sideThreadId": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+          "mainThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+          "projectId": "p-shop",
+          "pick": {
+            "agent": "claude"
+          },
+          "state": "rate_limited",
+          "updatedAt": 1766700000
+        }
+      }
+    ]
+  },
+  "threads.pick": {
+    "params": [
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+        "agent": "claude",
+        "model": "claude-opus-5-6",
+        "effort": "high",
+        "mode": null,
+        "permission": "ask_first"
+      },
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+        "model": null,
+        "effort": null,
+        "mode": "plan"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.last_pick": {
+    "params": [
+      {
+        "projectId": "p-shop"
+      },
+      {}
+    ],
+    "results": [
+      {
+        "pick": {
+          "agent": "claude-code",
+          "model": "opus",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "ask_first"
+        }
+      },
+      {}
+    ]
+  },
+  "threads.rename": {
+    "params": [
+      {
+        "threadId": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+        "title": "My home folder"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.set_done": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "isDone": true
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "isDone": true,
+        "confirmedTaskId": "task-12"
+      }
+    ],
+    "results": [
+      {
+        "outcome": "changed"
+      },
+      {
+        "outcome": "needs_confirmation",
+        "confirmation": {
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "taskTitle": "Fix the cart total",
+          "uncommitted": [
+            " M src/cart.ts",
+            "?? notes.md"
+          ],
+          "unmergedCommits": [
+            "a1b2c3d Round the total"
+          ]
+        }
+      }
+    ]
+  },
+  "threads.delete": {
+    "params": [
+      {
+        "threadId": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "composer.mentionable_threads": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop"
+      },
+      {}
+    ],
+    "results": [
+      {
+        "threads": [
+          {
+            "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "mainThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "projectId": "p-shop",
+            "pick": {
+              "agent": "claude"
+            },
+            "state": "rate_limited",
+            "updatedAt": 1766700000
+          },
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000
+          }
+        ]
+      },
+      {
+        "threads": []
+      }
+    ]
+  },
+  "composer.starting_context": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "worktreePath": "/home/me/code/shop-worktrees/try"
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {}
+    ],
+    "results": [
+      {
+        "agentsMd": [
+          "Global AGENTS.md",
+          "AGENTS.md"
+        ],
+        "hasGlobalMemory": true,
+        "hasProjectMemory": true,
+        "skillCount": 4,
+        "actionCount": 3
+      },
+      {
+        "agentsMd": [],
+        "skillCount": 0,
+        "actionCount": 0
+      }
+    ]
   }
 }

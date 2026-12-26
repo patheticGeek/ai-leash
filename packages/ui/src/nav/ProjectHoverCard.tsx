@@ -5,11 +5,7 @@
 // It's mounted only while open, so its container reads its data then.
 
 import { formatDateTime } from "@ai-leash/core/text";
-import type {
-  BoardSummary,
-  OwnerUsage,
-  ThreadSummary,
-} from "@ai-leash/core/types";
+import type { BoardSummary, OwnerUsage, Thread } from "@ai-leash/core/types";
 import type { ThreadActivity } from "@ai-leash/core/workspace";
 import {
   MetadataList,
@@ -32,7 +28,7 @@ export interface ProjectHoverCardProps {
     "backlog" | "todo" | "inProgress" | "review"
   > | null;
   // The project thread, once it exists, what it's doing and what it spent.
-  thread?: Pick<ThreadSummary, "lastReplyAt"> | null;
+  thread?: Pick<Thread, "lastReplyAt"> | null;
   activity?: ThreadActivity;
   usage?: OwnerUsage | null;
 }
@@ -90,7 +86,7 @@ export function ProjectHoverCard({
             </Text>
           </MetadataListItem>
         )}
-        {thread?.lastReplyAt != null && (
+        {thread?.lastReplyAt !== undefined && (
           <MetadataListItem label="Last reply">
             <Text>{formatDateTime(thread.lastReplyAt * 1000)}</Text>
           </MetadataListItem>

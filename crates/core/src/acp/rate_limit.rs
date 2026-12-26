@@ -261,22 +261,16 @@ pub(crate) fn pending_rate_limit(db: &db::Db, thread_id: &str) -> Option<RateLim
 /// The thread's pending limit isn't what it was: its followers hear.
 pub(crate) fn publish(ctx: &AppContext, thread_id: &str) {
     thread::live::info_changed(&ctx.state, thread_id);
+    thread::list::tell(&ctx.state, thread_id);
     refresh_sub_agent_list(ctx, thread_id);
 }
 
 /// A sub-agent's pending limit shows in its parent's running banner
-/// (`list_sub_agents`' `rateLimitResetAt`), so its parent's list is
+/// (`SubAgent::limit_resets_at`), so its parent's list is
 /// refetched whenever the limit is recorded or cleared.
 fn refresh_sub_agent_list(ctx: &AppContext, thread_id: &str) {
     if let Some(owner) = db::sub_agent_parent(ctx.db(), thread_id) {
-        let _ = ctx.emit(
-            "sub_agent://lifecycle",
-            serde_json::json!({
-                "threadId": thread_id,
-                "ownerId": owner,
-                "lifecycle": "rate_limit",
-            }),
-        );
+        crate::tools::sub_agent_tools::emit_agent_lifecycle(ctx, thread_id, &owner, "rate_limit");
     }
 }
 

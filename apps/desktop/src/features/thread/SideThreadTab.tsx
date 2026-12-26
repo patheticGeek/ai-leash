@@ -1,5 +1,5 @@
 import { taskLabel } from "@ai-leash/core/text";
-import type { ThreadSummary } from "@ai-leash/core/types";
+import type { Thread } from "@ai-leash/core/types";
 import {
   SideThreadEmpty,
   SideThreadError,
@@ -8,54 +8,36 @@ import {
 } from "@ai-leash/ui/thread";
 import { useEffect, useState } from "react";
 import { getPreferences } from "../../data/preferences";
-import { useThreadSummary } from "../../data/threads";
-import { api } from "../../lib/tauriApi";
-import { isPermissionMode, useAppStore, type WorkspaceTab } from "../../store";
+import { openSideThread, useThreadRow } from "../../data/threads";
+import {
+  currentPick,
+  selectionOf,
+  useAppStore,
+  type WorkspaceTab,
+} from "../../store";
 import ThreadView from "./ThreadView";
 
-// Before the side thread's `ThreadView` mounts (it reads its agent pick once,
-// at mount), hydrate only an explicit saved pick. Otherwise the global side
-// thread model default applies in `useThread`. Its permission level is its
-// own (Ask when new).
-function seedSelection(row: ThreadSummary, main: string) {
+// A new side thread takes its main thread's agent, unless Settings > Threads
+// has one for side threads. Before its `ThreadView` mounts, which settles on
+// one.
+function inheritAgent(side: Thread, main: string) {
   const s = useAppStore.getState();
-  const side = row.id;
-  if (!s.backendByThread[side]) {
-    if (row.backend) {
-      s.setThreadBackend(side, {
-        backendId: row.backend,
-        model: row.model ?? "",
-        effort: row.effort,
-        agentMode: row.agentMode,
-      });
-    } else {
-      const mainPick = s.backendByThread[main];
-      // A side thread default with its own agent beats inheriting the main thread's.
-      if (mainPick && !getPreferences().sideThreadDefaultBackend) {
-        const p = getPreferences();
-        s.setThreadBackend(side, {
-          ...mainPick,
-          model: p.sideThreadDefaultModel,
-          effort: p.sideThreadDefaultEffort || mainPick.effort,
-          agentMode: p.sideThreadDefaultAgentMode || null,
-        });
-      }
-    }
-  }
-  if (
-    !s.permissionMode[side] &&
-    isPermissionMode(row.permissionMode) &&
-    row.permissionMode !== "ask-first"
-  ) {
-    s.setPermissionMode(side, row.permissionMode);
-  }
+  const p = getPreferences();
+  const mainPick = selectionOf(currentPick(s, main));
+  if (side.pick?.agent || !mainPick || p.sideThreadDefaultBackend) return;
+  s.setThreadBackend(side.id, {
+    ...mainPick,
+    model: p.sideThreadDefaultModel,
+    effort: p.sideThreadDefaultEffort || mainPick.effort,
+    agentMode: p.sideThreadDefaultAgentMode || null,
+  });
 }
 
 // How the transcript names the main thread: "the project thread", "Task 83", or
 // the thread's title.
-function mainThreadName(main: ThreadSummary | undefined): string {
-  if (main?.role === "project") return "the project thread";
-  if (main?.taskNumber != null) return taskLabel(main.taskNumber);
+function mainThreadName(main: Thread | undefined): string {
+  if (main?.isBoard) return "the project thread";
+  if (main?.taskNumber !== undefined) return taskLabel(main.taskNumber);
   return main?.title ? `“${main.title}”` : "this thread";
 }
 
@@ -82,11 +64,10 @@ export default function SideThreadTab({ tab }: { tab: WorkspaceTab }) {
     if (!main || !side) return;
     let cancelled = false;
     setError(null);
-    api
-      .openSideThread(main, side)
+    openSideThread(main, side)
       .then((row) => {
         if (cancelled) return;
-        seedSelection(row, main);
+        inheritAgent(row, main);
         setReady(true);
       })
       .catch((e: unknown) => {
@@ -98,7 +79,7 @@ export default function SideThreadTab({ tab }: { tab: WorkspaceTab }) {
   }, [main, side, attempt]);
 
   // The tab is just "Side thread"; which thread it's for is said in it.
-  const which = mainThreadName(useThreadSummary(main ?? null));
+  const which = mainThreadName(useThreadRow(main));
 
   if (error || !main || !side) {
     return (

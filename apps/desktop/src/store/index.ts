@@ -7,14 +7,12 @@ import { type PermissionSlice, permissionSlice } from "./permissionSlice";
 import { type ProjectSlice, projectSlice } from "./projectSlice";
 import { type ReviewSlice, reviewSlice } from "./reviewSlice";
 import { type SelectionSlice, selectionSlice } from "./selectionSlice";
-import { type SubAgentSlice, subAgentSlice } from "./subAgentSlice";
 import { type ThreadSlice, threadSlice } from "./threadSlice";
 
 export type AppStore = ProjectSlice &
   SelectionSlice &
   PermissionSlice &
   ElicitationSlice &
-  SubAgentSlice &
   PanelSlice &
   ThreadSlice &
   DebugSlice &
@@ -26,7 +24,6 @@ export const useAppStore = create<AppStore>()((...a) => ({
   ...selectionSlice(...a),
   ...permissionSlice(...a),
   ...elicitationSlice(...a),
-  ...subAgentSlice(...a),
   ...panelSlice(...a),
   ...threadSlice(...a),
   ...debugSlice(...a),
@@ -51,6 +48,7 @@ export { sideThreadIdsOf, tabTitle } from "./panelSlice";
 export type { PermissionMode } from "./permissionSlice";
 export {
   isPermissionMode,
+  levelOf,
   permissionForThread,
   permissionsForThread,
   planRequestFor,
@@ -61,4 +59,9 @@ export {
 // `src/store.ts` used to export directly, just backed by slices now.
 export { reviewCommentsFor } from "./reviewSlice";
 export type { ThreadBackendSelection } from "./selectionSlice";
-export type { ThreadSummary } from "./threadSlice";
+export {
+  currentPick,
+  selectionOf,
+  threadReady,
+  withChange,
+} from "./selectionSlice";

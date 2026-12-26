@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { useBoardSummaries } from "../data/board";
-import { useProjectFolders } from "../data/projects";
+import { useProjects } from "../data/projects";
 import { useThreads } from "../data/threads";
 import { PANEL_TOOL_SHORTCUTS, TAB_KINDS } from "../features/tabs/tabKinds";
 import { kbdKeys, SHORTCUTS, type ShortcutId } from "../lib/shortcuts";
@@ -24,9 +24,6 @@ export interface PaletteCommands {
   focusComposer: () => void;
 }
 
-const basename = (path: string) =>
-  path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-
 // The Ctrl+K palette's list: a project board or any open thread to jump to, or
 // a command to run, shown in `ThreadPalette`, which filters it.
 export default function AppCommandPalette({
@@ -39,7 +36,7 @@ export default function AppCommandPalette({
 }) {
   const isOpen = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
-  const projects = useProjectFolders();
+  const projects = useProjects();
   const openThread = useAppStore((s) => s.openThread);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
   const allThreads = useThreads();
@@ -48,22 +45,21 @@ export default function AppCommandPalette({
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
 
   const items = useMemo(() => {
-    const projectName = (root: string) =>
-      projects.find((p) => p.path === root)?.name ?? basename(root);
+    const names = new Map(projects.map((p) => [p.id, p.name]));
 
     // Open threads, most recent first — the nav panel's list without its
     // board rows and Done group.
     const threads: CommandPaletteItem[] = allThreads
-      .filter((c) => c.role !== "project" && !c.done)
+      .filter((c) => !c.isBoard && !c.isDone)
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map((c) => ({
         id: `thread:${c.id}`,
         label: threadLabel(c),
         group: "Threads",
         icon: MessagesSquare,
-        hint: c.projectRoot ? projectName(c.projectRoot) : "No project",
+        hint: names.get(c.projectId ?? "") ?? "No project",
         searchText:
-          c.taskNumber != null ? taskSearchText(c.taskNumber) : undefined,
+          c.taskNumber !== undefined ? taskSearchText(c.taskNumber) : undefined,
         onSelect: () => void openThread(c.id),
       }));
 
@@ -71,31 +67,28 @@ export default function AppCommandPalette({
     // it) or its board thread. Most recent activity (any thread in it)
     // first.
     const lastActivity = new Map<string, number>();
-    const inUse = new Set<string>(boardSummaries.map((b) => b.projectRoot));
+    const boardRoots = new Set(boardSummaries.map((b) => b.projectRoot));
+    const inUse = new Set<string>();
     for (const c of allThreads) {
-      if (c.projectRoot === null) continue;
+      if (c.projectId === undefined) continue;
       lastActivity.set(
-        c.projectRoot,
-        Math.max(lastActivity.get(c.projectRoot) ?? 0, c.updatedAt),
+        c.projectId,
+        Math.max(lastActivity.get(c.projectId) ?? 0, c.updatedAt),
       );
-      if (c.role === "project" || !c.done) inUse.add(c.projectRoot);
+      if (c.isBoard || !c.isDone) inUse.add(c.projectId);
     }
-    // Known projects, then any a thread still points at that was
-    // forgotten from the list (as the nav panel does).
-    const roots = [
-      ...projects.map((p) => p.path),
-      ...[...inUse].filter((root) => !projects.some((p) => p.path === root)),
-    ];
-    const boards: CommandPaletteItem[] = roots
-      .filter((root) => inUse.has(root))
-      .sort((a, b) => (lastActivity.get(b) ?? 0) - (lastActivity.get(a) ?? 0))
-      .map((root) => ({
-        id: `board:${root}`,
-        label: `${projectName(root)} Board`,
+    const boards: CommandPaletteItem[] = projects
+      .filter((p) => inUse.has(p.id) || boardRoots.has(p.rootPath))
+      .sort(
+        (a, b) => (lastActivity.get(b.id) ?? 0) - (lastActivity.get(a.id) ?? 0),
+      )
+      .map(({ rootPath, name }) => ({
+        id: `board:${rootPath}`,
+        label: `${name} Board`,
         group: "Projects",
         icon: SquareKanban,
-        hint: projectName(root),
-        onSelect: () => void openProjectBoard(root),
+        hint: name,
+        onSelect: () => void openProjectBoard(rootPath),
       }));
 
     const command = (

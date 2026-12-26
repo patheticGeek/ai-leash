@@ -15,12 +15,10 @@ use super::threads::wipe_thread_and_sub_agents;
 use super::{now, Db};
 use ai_leash_protocol::transcript::{ItemId, StartedSubAgent};
 use rusqlite::{params, Connection};
-use serde::Serialize;
 
 /// One row of `list_sub_agents_for_parent` — as shown in the Sub-agents
 /// tab.
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone)]
 pub struct SubAgentSummary {
     pub id: String,
     pub owner_thread_id: String,
@@ -343,16 +341,20 @@ pub fn get_sub_agent(db: &Db, id: &str) -> Option<SubAgentSummary> {
     .next()
 }
 
+/// `given` as the start of a thread's id: hex digits and dashes, at least six
+/// of them. `None`: it isn't one.
+pub(super) fn handle(given: &str) -> Option<String> {
+    let is_handle = given.len() >= 6 && given.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    is_handle.then(|| given.to_ascii_lowercase())
+}
+
 /// The one sub-agent whose id starts with `handle` (hex digits and dashes,
 /// at least six, as `@thread:` tokens and `list_threads` handles are), whoever
 /// spawned it: an agent reply's `@thread:<handle>` chip names it
 /// (`find_sub_agent`). `None` for anything else, no match, or a handle more
 /// than one sub-agent's id starts with.
-pub fn find_sub_agent_by_handle(db: &Db, handle: &str) -> Option<SubAgentSummary> {
-    let handle = handle.to_ascii_lowercase();
-    if handle.len() < 6 || !handle.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
-        return None;
-    }
+pub fn find_sub_agent_by_handle(db: &Db, given: &str) -> Option<SubAgentSummary> {
+    let handle = handle(given)?;
     let conn = db.reader();
     let mut found = query_sub_agents(
         &conn,

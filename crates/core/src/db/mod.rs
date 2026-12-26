@@ -52,9 +52,9 @@ pub use paired_phones::{
     delete_phone, list_phones, renew_phone, save_phone, saw_phone, touch_phone,
 };
 pub use projects::{
-    add_projects, ensure_project, get_project, list_projects, project_icon_checked, project_icons,
-    project_root_for_id, project_thread_ids, rename_project, reorder_projects, set_project_icon,
-    touch_project, unlist_project, ProjectSummary,
+    add_projects, ensure_project, get_project, last_opened_project, list_projects,
+    project_icon_checked, project_icons, project_root_for_id, project_thread_ids, rename_project,
+    reorder_projects, set_project_icon, touch_project, unlist_project, ProjectSummary,
 };
 pub use queued_messages::{
     edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
@@ -62,7 +62,7 @@ pub use queued_messages::{
 };
 pub use quota::{quota_snapshots, save_quota_snapshot};
 pub use rate_limit::{
-    armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit,
+    armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit, limited_threads,
     reset_rate_limit_early, set_pending_rate_limit, set_rate_limit_choice,
     waiting_rate_limit_threads,
 };
@@ -87,11 +87,13 @@ pub use terminals::{
 };
 pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{
-    attach_thread_to_project, clear_thread, create_handoff_thread, delete_thread,
-    ensure_project_thread, finish_handoff_thread, get_thread, get_thread_title, is_deleted,
-    list_all_threads, list_mention_threads, list_sub_agent_threads, mark_deleted,
-    note_turn_backend, set_thread_backend, set_thread_done, set_thread_permission_mode,
-    set_thread_title, set_thread_worktree, thread_worktree, ThreadSummary,
+    attach_thread_to_project, clear_thread, count_done_threads, create_handoff_thread,
+    create_thread, delete_thread, ensure_project_thread, finish_handoff_thread, get_listed_thread,
+    get_thread, is_deleted, last_picked_thread, list_active_threads, list_all_threads,
+    list_done_threads, list_mention_threads, list_project_threads, list_sub_agent_threads,
+    mark_deleted, note_turn_backend, pick_for_thread, set_thread_backend, set_thread_done,
+    set_thread_mode, set_thread_permission_mode, set_thread_title, set_thread_worktree,
+    thread_role, thread_worktree, threads_by_handle, Narrowed, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,

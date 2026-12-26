@@ -1,18 +1,12 @@
 import type { StateCreator } from "zustand";
-import { addProject, removeProject } from "../data/projects";
-import { getThreads } from "../data/threads";
+import { addProject } from "../data/projects";
 import { isBinaryFileError, mediaTypeFor } from "../lib/fileKinds";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { baseName, isSameOrUnder, rebasePath } from "../lib/rebasePath";
 import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
-import {
-  endTabs,
-  PRIMARY_THREAD_TAB,
-  panelTabIdFor,
-  type WorkspaceTab,
-} from "./panelSlice";
+import { panelTabIdFor, type WorkspaceTab } from "./panelSlice";
 
 // What a file tab holds: text for the editor, or a file it shows another
 // way — an image or PDF in a viewer (`MediaFileTab`, which reads the bytes
@@ -53,9 +47,8 @@ export async function readOpenFile(
 
 export interface ProjectSlice {
   projectRoot: string | null;
-  // Stable project UUID for `projectRoot` (`Project.id`, from `openProject`,
-  // `data/projects.ts`) — set alongside `projectRoot` by
-  // `threadSlice.ts`'s `openThread`/`startNewThread`.
+  // Stable project UUID for `projectRoot` (`Project.id`) — set alongside it
+  // by `threadSlice.ts`'s `openThread`/`startNewThread`.
   // Distinct from the path itself so debug tooling (the top bar's id display)
   // can show a real identity that survives the project folder being moved
   // or renamed on disk.
@@ -67,12 +60,6 @@ export interface ProjectSlice {
   // `NoProjectState`'s CTA) and starts a
   // fresh thread for it — see `threadSlice.startNewThread`.
   addProject: (dir: string) => Promise<void>;
-  // Takes a project out of AI Leash for good, with its board and every thread
-  // it has (`projects.remove`), and drops what this window kept of those
-  // (`forgetThread`). Reachable from the nav panel project group's ⋯ /
-  // right-click menu (@ai-leash/ui's `ProjectRow`), behind
-  // `RemoveProjectDialog`.
-  removeProject: (root: string) => Promise<void>;
   // `lines`: also scroll to and select those lines (1-based, inclusive) —
   // an inline `@path:12-18` badge's click. `FileEditorTab` picks it up from
   // `revealLines` and clears it.
@@ -126,39 +113,8 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   activePath: null,
 
   addProject: async (dir) => {
-    await addProject(dir);
-    await get().startNewThread(dir);
-  },
-
-  removeProject: async (root) => {
-    const threads = getThreads().filter((c) => c.projectRoot === root);
-    await removeProject(root);
-    for (const { id } of threads) get().forgetThread(id);
-    // An unsent new thread of the project goes too, with its tabs.
-    if (get().projectRoot === root) {
-      endTabs([...get().panelTabs, ...get().threadTabs]);
-    }
-    set((s) => {
-      const rememberedDraftWorktree =
-        s.rememberedDraftWorktree?.projectRoot === root
-          ? null
-          : s.rememberedDraftWorktree;
-      if (s.projectRoot !== root) return { rememberedDraftWorktree };
-      return {
-        rememberedDraftWorktree,
-        projectRoot: null,
-        projectId: null,
-        activeThreadId: null,
-        draft: null,
-        viewEpoch: s.viewEpoch + 1,
-        openFiles: [],
-        activePath: null,
-        panelTabs: [],
-        activePanelTabId: null,
-        threadTabs: [PRIMARY_THREAD_TAB],
-        activeThreadTabId: "primary",
-      };
-    });
+    const { rootPath } = await addProject(dir);
+    await get().startNewThread(rootPath);
   },
 
   revealLines: null,
@@ -180,7 +136,7 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
 
   openFile: async (path, name, lines) => {
     // A new thread has no id yet — Rust then reads from the checkout it's
-    // showing (`set_view_root`).
+    // showing (`window.show_checkout`).
     const { activeThreadId: threadId, draft } = get();
     if (!threadId && !draft) return;
     if (!get().openFiles.some((f) => f.path === path)) {

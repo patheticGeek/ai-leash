@@ -17,9 +17,7 @@ const project = (name: string): Project => ({
 });
 
 let follower: TopicHandlers<ProjectList, ProjectsEvent>;
-const request = vi.fn(async (method: string, _params: object) =>
-  method === "projects.add" ? { project: project("new") } : {},
-);
+const request = vi.fn(async (_method: string, _params: object) => ({}));
 const subscribe = vi.fn((_topic, _params, handlers: typeof follower) => {
   follower = handlers;
   handlers.onState({ projects: [project("shop")] });
@@ -27,8 +25,13 @@ const subscribe = vi.fn((_topic, _params, handlers: typeof follower) => {
 });
 vi.mock("../lib/host", () => ({ host: { request, subscribe } }));
 
-const { addProject, bootProjects, getProjects, openProject, removeProject } =
-  await import("./projects");
+const {
+  bootProjects,
+  getProjects,
+  listenToProjects,
+  projectAt,
+  projectRootOf,
+} = await import("./projects");
 
 const names = () => getProjects().map((p) => p.name);
 
@@ -50,26 +53,20 @@ describe("the project list", () => {
     expect(names()).toEqual(["blog", "shop"]);
   });
 
-  it("opens one it has by its id, and adds one it hasn't", async () => {
-    expect(await openProject("/code/shop")).toBe("id-shop");
-    expect(request.mock.calls).toEqual([
-      ["projects.open", { projectId: "id-shop" }],
-    ]);
-    request.mockClear();
-    expect(await openProject("/code/new")).toBe("id-new");
-    expect(request.mock.calls).toEqual([
-      ["projects.add", { rootPath: "/code/new" }],
-      ["projects.open", { projectId: "id-new" }],
-    ]);
+  it("tells who listens, once it's there to read", () => {
+    const heard: string[][] = [];
+    const stop = listenToProjects(() => heard.push(names()));
+    follower.onEvents([{ type: "changed", projects: [project("blog")] }]);
+    stop();
+    follower.onEvents([{ type: "changed", projects: [] }]);
+    expect(heard).toEqual([["blog"]]);
   });
 
-  it("adds and removes by folder", async () => {
-    expect(await addProject("/code/new")).toBe("id-new");
-    await removeProject("/code/shop");
-    await removeProject("/code/elsewhere");
-    expect(request.mock.calls.slice(1)).toEqual([
-      ["projects.remove", { projectId: "id-shop" }],
-    ]);
+  it("knows a project by its folder, and a thread's folder", () => {
+    expect(projectAt("/code/shop")?.id).toBe("id-shop");
+    expect(projectAt("/code/else")).toBeUndefined();
+    expect(projectRootOf({ projectId: "id-shop" })).toBe("/code/shop");
+    expect(projectRootOf({})).toBeNull();
   });
 });
 

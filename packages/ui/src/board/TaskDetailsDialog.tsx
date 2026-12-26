@@ -5,7 +5,7 @@ import type {
   Task,
   TaskAgentSettings,
   TaskPatch,
-  ThreadSummary,
+  Thread,
 } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -44,7 +44,7 @@ import { useElapsed } from "./useElapsed";
 // A started task's thread, as the window shows it.
 export interface TaskThread {
   // Undefined when it isn't among the project's threads (deleted).
-  summary: ThreadSummary | undefined;
+  summary: Thread | undefined;
   // A turn is running, and since when.
   isWorking: boolean;
   startedAtMs: number | null;
