@@ -5,6 +5,7 @@
 //! with an older or a newer other. `fixtures/` has the messages, and
 //! `tests/remote.rs` reads them.
 
+use crate::registry;
 use serde::{Deserialize, Serialize};
 
 /// The newest version of the protocol this build speaks, and the oldest it
@@ -239,6 +240,25 @@ pub enum Outcome {
     Unknown,
 }
 
+/// What of the host API (`registry.rs`) this computer has for a phone, by
+/// name: its app may be older or newer than the phone's. The messages that use
+/// it are in `envelope.rs`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HostApi {
+    pub methods: Vec<String>,
+    pub topics: Vec<String>,
+}
+
+impl HostApi {
+    pub fn ours() -> Self {
+        let names = |names: Vec<&str>| names.into_iter().map(Into::into).collect();
+        Self {
+            methods: names(registry::shared_methods()),
+            topics: names(registry::shared_topics()),
+        }
+    }
+}
+
 /// The computer to a phone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -253,6 +273,10 @@ pub enum HostMessage {
         host: RemoteHost,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        /// Left out by a computer from before the host API: all there is are
+        /// the messages here then.
+        #[serde(flatten)]
+        api: Option<HostApi>,
     },
     /// The user is being asked; `Welcome` or `Refused` follows.
     PairPending {
@@ -376,8 +400,7 @@ pub enum ClientMessage {
         /// `ElicitationAnswer` in core.
         answer: serde_json::Value,
     },
-    /// A newer phone's, or one for something not here yet
-    /// (`subscribe_thread`): ignored.
+    /// A newer phone's: ignored.
     #[serde(other)]
     Unknown,
 }

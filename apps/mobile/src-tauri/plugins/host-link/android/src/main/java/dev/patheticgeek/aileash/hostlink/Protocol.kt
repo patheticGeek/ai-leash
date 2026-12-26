@@ -13,8 +13,28 @@ internal object Protocol {
   private const val NEWEST = 1
   private const val OLDEST = 1
 
-  /** The optional parts it can use: a computer sends no others. */
+  /**
+   * The optional parts it can use: a computer sends no others. Only of the
+   * messages this plugin reads itself. What the page can use it finds in the
+   * computer's `methods` and `topics`.
+   */
   private val FEATURES = listOf("projects", "thread_counts", "send_to_phones")
+
+  /** The host API's (`crates/protocol/src/envelope.rs`), which only the page asked for. */
+  private val FOR_PAGE = setOf("response", "event")
+
+  /** How a message begins that has its type first, as a computer writes them. */
+  private val TYPE = Regex("^\\s*\\{\\s*\"type\"\\s*:\\s*\"([a-z_]+)\"")
+
+  fun isForPage(type: String) = type in FOR_PAGE
+
+  /**
+   * Whether a message is only passed on to the page, told without reading it:
+   * it can be long, and there can be many. False if its type isn't at the
+   * start; once read, `isForPage` tells.
+   */
+  fun isForPageUnread(text: String): Boolean =
+    TYPE.matchAt(text, 0)?.let { isForPage(it.groupValues[1]) } == true
 
   /** Whose app has to be updated before the two can talk. */
   enum class Outdated(val id: String, val text: Int) {

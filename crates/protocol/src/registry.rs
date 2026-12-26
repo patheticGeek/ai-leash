@@ -17,7 +17,7 @@ use crate::connectivity::*;
 use crate::drafts::*;
 use crate::files::*;
 use crate::git::*;
-use crate::host::Empty;
+use crate::host::{Access, Empty, Method, Topic};
 use crate::preferences::*;
 use crate::projects::*;
 use crate::prompts::*;
@@ -359,4 +359,33 @@ topics! { $
     /// What the agent programs are told and say, from now on (Settings >
     /// Debug).
     "agent_messages" AgentMessagesTopic(Empty) -> Empty, AgentMessagesEvent, Local;
+}
+
+macro_rules! shared_methods {
+    ($($method:ident)*) => {
+        /// The names of what phones may use, as far as each is allowed to: of
+        /// everything that isn't `Local`. They hear them when they connect
+        /// (`remote::HostApi`).
+        pub fn shared_methods() -> Vec<&'static str> {
+            let all = [$(($method::NAME, $method::ACCESS)),*];
+            shared(&all)
+        }
+    };
+}
+for_each_method!(shared_methods);
+
+macro_rules! shared_topics {
+    ($($topic:ident)*) => {
+        /// `shared_methods`, of the topics.
+        pub fn shared_topics() -> Vec<&'static str> {
+            let all = [$(($topic::NAME, $topic::ACCESS)),*];
+            shared(&all)
+        }
+    };
+}
+for_each_topic!(shared_topics);
+
+fn shared(all: &[(&'static str, Access)]) -> Vec<&'static str> {
+    let shared = all.iter().filter(|(_, access)| *access < Access::Local);
+    shared.map(|(name, _)| *name).collect()
 }

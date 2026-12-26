@@ -260,6 +260,8 @@ pub struct AppStateInner {
     pub bg_terminals: crate::bg_terminals::BgTerminals,
     /// Who follows which topic of the host API — see `host/topics.rs`.
     pub topics: crate::host::Topics,
+    /// What phones asked for lately.
+    pub asked: crate::host::Asked,
     /// The project list as its followers know it — see `projects.rs`.
     pub projects: crate::projects::Told,
     /// What the thread list's followers know — see `thread/list.rs`.
@@ -327,6 +329,7 @@ impl AppState {
             runs: Default::default(),
             bg_terminals: Default::default(),
             topics: Default::default(),
+            asked: Default::default(),
             projects: Default::default(),
             threads_told: Default::default(),
             boards_told: Default::default(),

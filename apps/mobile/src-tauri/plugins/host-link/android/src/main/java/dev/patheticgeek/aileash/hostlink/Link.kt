@@ -14,7 +14,8 @@ import org.json.JSONObject
  * all.
  *
  * The messages are `@ai-leash/core/remote`'s (`HostMessage`,
- * `ClientMessage`). `HostState` has what they add up to. Main thread only.
+ * `ClientMessage`). `HostState` has what they add up to. Those of the host API
+ * are the page's own business, and go through unread. Main thread only.
  */
 internal class Link(private val app: Context, var computer: Computer) {
   enum class Phase(val id: String) {
@@ -140,9 +141,12 @@ internal class Link(private val app: Context, var computer: Computer) {
       }
 
       override fun onMessage(text: String) = onMain {
+        if (Protocol.isForPageUnread(text)) return@onMain Links.passOn(this@Link, text)
         Awake.hold(app, MESSAGE_AWAKE_MS)
         try {
-          receive(JSONObject(text))
+          val message = JSONObject(text)
+          if (Protocol.isForPage(message.getString("type"))) Links.passOn(this@Link, text)
+          else receive(message)
         } catch (e: JSONException) {
           Log.w(TAG, "Not a message this app reads", e)
         }
@@ -239,6 +243,7 @@ internal class Link(private val app: Context, var computer: Computer) {
         Protocol.outdatedIn(message)?.let { return refuse(it) }
         isPairing = false
         retries = 0
+        hostState.apply(message)
         val host = message.getJSONObject("host")
         computer = computer.copy(
           name = host.getString("name"),

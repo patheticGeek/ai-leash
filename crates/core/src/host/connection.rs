@@ -122,13 +122,7 @@ impl Out {
     /// It ended, and why.
     fn end(&mut self, id: String, error: HostError) {
         self.following.remove(&id);
-        let ended: FromHost = FromHost::Event {
-            id,
-            state: None,
-            events: None,
-            error: Some(error),
-        };
-        if let Some(ended) = json(&ended) {
+        if let Some(ended) = json(&FromHost::ended(id, error)) {
             self.send(ended);
         }
     }

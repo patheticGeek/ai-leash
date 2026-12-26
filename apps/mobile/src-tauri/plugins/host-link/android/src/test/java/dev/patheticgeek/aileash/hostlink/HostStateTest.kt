@@ -13,7 +13,7 @@ class HostStateTest {
   private val state = HostState({ asked += it }, { settled += it })
 
   /** What `Link` handles itself. */
-  private val links = setOf("pair_pending", "welcome", "refused", "turn_finished")
+  private val links = setOf("pair_pending", "refused", "turn_finished")
 
   /** @return the types it didn't know */
   private fun play(file: String): List<String> =
@@ -33,6 +33,19 @@ class HostStateTest {
     assertEquals(listOf("t1", "t2"), asked.map { it.threadId })
     assertTrue(asked.all { it.isAnswerable })
     assertEquals(listOf("t1"), settled)
+  }
+
+  @Test
+  fun keepsWhatThereIsToAskFor() {
+    fun names(key: String) = plain(state.putInto(JSONObject()).get(key))
+    play("host")
+    assertEquals(listOf("projects.list", "threads.send"), names("methods"))
+    assertEquals(listOf("projects", "thread"), names("topics"))
+    play("older/host")
+    assertEquals(JSONObject.NULL, names("methods"))
+    play("host")
+    state.clear()
+    assertEquals(JSONObject.NULL, names("topics"))
   }
 
   @Test

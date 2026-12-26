@@ -83,7 +83,7 @@ pub(crate) async fn ask(
     params: Value,
 ) -> Answer<Value> {
     let request = Request {
-        id: "1".into(),
+        id: uuid::Uuid::new_v4().to_string(),
         method: method.into(),
         params,
     };

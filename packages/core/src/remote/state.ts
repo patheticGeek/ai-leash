@@ -18,12 +18,18 @@ export interface RemoteState {
   threads: RemoteThread[];
   /** Oldest first. */
   prompts: RemotePrompt[];
+  /** What of the host API (`../host`) it has, by name. Null: none of it, as
+   * with a computer from before the host API. */
+  methods: string[] | null;
+  topics: string[] | null;
 }
 
 export const EMPTY_REMOTE_STATE: RemoteState = {
   projects: [],
   threads: [],
   prompts: [],
+  methods: null,
+  topics: null,
 };
 
 /** One this app can show, and so answer. */
@@ -57,8 +63,13 @@ export function applyHostMessage(
   message: HostMessage,
 ): RemoteState {
   switch (message.type) {
+    case "welcome": {
+      const { methods = null, topics = null } = message;
+      return { ...state, methods, topics };
+    }
     case "snapshot":
       return readRemoteState({
+        ...state,
         projects: message.projects,
         threads: message.threads,
         prompts: message.prompts,

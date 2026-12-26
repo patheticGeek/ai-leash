@@ -90,7 +90,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 |---|---|
 | `mod.rs` | the settings (`remote.json` in the config folder), starting and stopping, and what Settings shows and does (the topic `connectivity`, `connectivity.update`, `answer_request` and `revoke_phone`) |
 | `hub.rs` | what phones are told; the only hook into the rest of the app |
-| `server.rs` | the WebSocket at `wss://<address>/remote` |
+| `server.rs` | the WebSocket at `wss://<address>/remote`, and a line to the host API (`crates/core/src/host/`) for each phone |
 | `tls.rs` | the certificate |
 | `pairing.rs` | requests and tokens |
 | `discovery.rs` | the mDNS announcement, and this computer's addresses |

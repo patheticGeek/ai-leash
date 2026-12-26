@@ -96,6 +96,10 @@ releases it; "Releases" in `docs/features/mobile.md` has the versions and the ke
 - `HostState.apply` (Kotlin) and `applyHostMessage` (core) do the same to a
   state: change both. A new message goes into core's `messages.ts` first,
   then into `crates/protocol/src/remote.rs`.
+- **What a screen asks for or follows doesn't touch Kotlin.** It's a method or
+  topic of the host API (`crates/AGENTS.md`), and the plugin passes the answers and
+  events on unread (`Protocol.isForPage`). Only what has to work with no screen
+  open is a message `HostState` reads.
 - **The computer's app can be older or newer than this one.** Read
   `crates/protocol/AGENTS.md` before changing a message. Kotlin passes on what a
   computer said as it came; core's `read.ts` makes it safe for the screens.

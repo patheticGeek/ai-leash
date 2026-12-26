@@ -219,5 +219,28 @@
     "type": "refused",
     "reason": "protocol",
     "message": "studio-laptop declined"
+  },
+  {
+    "type": "welcome",
+    "protocol": 1,
+    "minProtocol": 1,
+    "features": [
+      "projects",
+      "thread_counts",
+      "send_to_phones"
+    ],
+    "host": {
+      "id": "h1",
+      "name": "studio-laptop",
+      "version": "0.2.0"
+    },
+    "methods": [
+      "projects.list",
+      "threads.send"
+    ],
+    "topics": [
+      "projects",
+      "thread"
+    ]
   }
 ]

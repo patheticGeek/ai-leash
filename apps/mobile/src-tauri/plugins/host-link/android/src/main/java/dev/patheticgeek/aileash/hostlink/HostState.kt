@@ -17,6 +17,11 @@ internal class HostState(
 ) {
   var projects = JSONArray()
     private set
+
+  /** What of the host API it has, by name: null without any, as when it can't
+   * be reached encrypted. */
+  private var methods: JSONArray? = null
+  private var topics: JSONArray? = null
   private val threads = LinkedHashMap<String, JSONObject>()
 
   /** What waits on the user, oldest first, by request id. */
@@ -25,6 +30,11 @@ internal class HostState(
   /** @return false for a type this app doesn't know, which changes nothing */
   fun apply(message: JSONObject): Boolean {
     when (message.getString("type")) {
+      // The rest of a welcome is `Link`'s.
+      "welcome" -> {
+        methods = message.optJSONArray("methods")
+        topics = message.optJSONArray("topics")
+      }
       "snapshot" -> {
         // Older ones don't send them.
         projects = message.optJSONArray("projects") ?: JSONArray()
@@ -55,6 +65,8 @@ internal class HostState(
   fun clear() {
     resolveAll()
     projects = JSONArray()
+    methods = null
+    topics = null
     threads.clear()
   }
 
@@ -65,6 +77,8 @@ internal class HostState(
     .put("projects", projects)
     .put("threads", JSONArray(threads.values))
     .put("prompts", JSONArray(prompts.values))
+    .put("methods", methods ?: JSONObject.NULL)
+    .put("topics", topics ?: JSONObject.NULL)
 
   private fun putThread(thread: JSONObject) {
     threads[thread.getString("id")] = thread

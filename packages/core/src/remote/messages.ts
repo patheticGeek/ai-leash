@@ -1,8 +1,12 @@
 // What a phone (`apps/mobile`) and the desktop app say to each other, as JSON
-// text over one WebSocket, always encrypted. The desktop's side is `crates/core/src/remote/`, and
-// `crates/protocol/src/remote.rs` mirrors these; the phone's demo plays them
-// from a script. The shapes inside are the desktop's
-// own (`PermissionRequest`, `ElicitationRequest`).
+// text over one WebSocket, always encrypted. The desktop's side is
+// `crates/core/src/remote/`, and `crates/protocol/src/remote.rs` mirrors these;
+// the phone's demo plays them from a script. The shapes inside are the desktop's own
+// (`PermissionRequest`, `ElicitationRequest`).
+//
+// These are what the phone's notifications are made of. For all it shows and
+// does, it uses the host API (`../host`), whose messages go over the same
+// WebSocket.
 //
 // The handshake's answer has the desktop's `RemoteHost.id` in the header
 // `X-AI-Leash-Id`. The phone opens with `hello`; the desktop answers `welcome` and a
@@ -108,7 +112,16 @@ export type HostMessage =
   // `token` comes when the user allowed a new phone, or one that's still
   // paired asked again: the phone keeps it and says it in every later `hello`.
   // One it had before stops working.
-  | ({ type: "welcome"; host: RemoteHost; token?: string } & Offer)
+  // `methods` and `topics`: what of the host API this desktop has for phones,
+  // by name, whether or not this one may use it. Left out by a computer
+  // from before the host API.
+  | ({
+      type: "welcome";
+      host: RemoteHost;
+      token?: string;
+      methods?: string[];
+      topics?: string[];
+    } & Offer)
   // The user is being asked whether this phone may connect: `welcome` or
   // `refused` follows. A phone that closes the connection takes its request
   // back.
@@ -165,9 +178,7 @@ export type HostMessage =
       outcome: "rate_limited";
       /** Epoch seconds. */
       resetsAt?: number;
-    }
-  // For a thread the phone subscribed to. Never sent.
-  | { type: "thread_event"; threadId: string; event: unknown };
+    };
 
 /** The phone to the desktop. */
 export type ClientMessage =
@@ -195,7 +206,4 @@ export type ClientMessage =
       type: "answer_elicitation";
       requestId: string;
       answer: ElicitationAnswer;
-    }
-  // Not used yet.
-  | { type: "subscribe_thread"; threadId: string }
-  | { type: "unsubscribe_thread"; threadId: string };
+    };

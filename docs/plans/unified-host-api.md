@@ -407,3 +407,13 @@ Every method and topic that isn't `Local`: 93 methods and 18 topics. **Read** se
 | Preferences | `preferences` | | `preferences.update` |
 
 Only the computer's own window has: agent settings (they can hold secrets and run programs), who may connect and what phones are sent, the window's preferences, the threads on its screen, what agent programs say (debug mode), the screens of its terminals, and the imports of what older windows kept.
+
+### phase-0 as built
+
+**The WebSocket (Task 207).** A phone has a `Connection` of its own (`host/connection.rs`), like the window's page, so it's the same router, the same pump and the same queue per topic. What differs:
+
+- **`welcome.methods` and `welcome.topics` come from the registry,** whatever the phone may do. Every connection is encrypted. The released phones can't encrypt: they hear `refused` with `phone_too_old`, which they show as an update to install, and nothing else.
+- **"Taken" means written to the socket.** The phone sends no acks: one that can't keep up stops reading, and then the write waits. After 20 seconds it counts as gone.
+- **A repeated id is remembered per phone** (`host/asked.rs`), for `ReadWrite` methods, until 5 minutes after the answer: as long as Amazon SQS takes a message with the same id for the same one. A refusal isn't remembered. What only needs Read is done again, and `prompts.answer_*` then says `not_found`, as for any prompt that's settled.
+- **No message to it is longer than one may be.** Events that don't fit go in several, and a running call's output is cut as the texts of a long item are.
+- **No limits of its own:** none on the time a request takes, nor on how many run or are followed. The phone channel before it had 60 seconds and 100.

@@ -129,6 +129,17 @@ describe("other versions", () => {
     expect(prompts.map(promptThreadId)).toEqual(["t2"]);
   });
 
+  it("knows what there is to ask for, through a snapshot", () => {
+    const welcome = hostMessages.find((m) => m.methods);
+    const snapshot = hostMessages.find((m) => m.type === "snapshot");
+    expect(played([welcome, snapshot])).toMatchObject({
+      methods: ["projects.list", "threads.send"],
+      topics: ["projects", "thread"],
+    });
+    // It's another build now.
+    expect(played([welcome, olderMessages[0]]).methods).toBeNull();
+  });
+
   it("fills in what an older one leaves out", () => {
     const { projects, threads, prompts } = played(olderMessages);
     expect(projects).toEqual([]);

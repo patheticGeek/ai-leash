@@ -9,6 +9,10 @@ internal object Fixtures {
   fun messages(name: String): List<JSONObject> =
     JSONArray(folder.resolve("$name.json").readText()).objects()
 
+  /** The host API's, one way (`fromHost`, `toHost`). */
+  fun envelope(way: String): List<JSONObject> =
+    JSONObject(folder.resolve("host-api/envelope.json").readText()).getJSONArray(way).objects()
+
   // Gradle runs the tests in the plugin's `android` folder.
   private val folder: File =
     generateSequence(File("").absoluteFile) { it.parentFile }

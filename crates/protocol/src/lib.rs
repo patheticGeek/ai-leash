@@ -1,15 +1,15 @@
 //! What AI Leash's backend and its frontends say to each other, typed once.
 //!
-//! `registry` is the host API: every method and topic the desktop window calls
-//! and follows (and phones will), declared once with the macros in `host`.
+//! `registry` is the host API: every method and topic the desktop window and
+//! phones call and follow, declared once with the macros in `host`.
 //! What goes over the wire is `envelope`. The frontend's types are generated
 //! from it into `packages/core/src/types/generated/` (in `@ai-leash/core`),
 //! which the `generated_types_are_current` test keeps in step (run it with
 //! `UPDATE_TS_TYPES=1` to rewrite the files after changing a shape here).
 //!
-//! `remote` is what the desktop and a paired phone say to each other. Its
-//! frontend types are written by hand, in
-//! `packages/core/src/remote/messages.ts`.
+//! `remote` is what the desktop and a paired phone say to each other besides:
+//! who they are, and what the phone's notifications are made of. Its frontend
+//! types are written by hand, in `packages/core/src/remote/messages.ts`.
 //!
 //! Data only, with no tokio and no database, so any client can link it. What
 //! fills the shapes in is `ai-leash-core`.

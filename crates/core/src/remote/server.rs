@@ -1,7 +1,12 @@
 //! One WebSocket per phone at `/remote`. Its handshake says which computer this
-//! is (`HOST_ID_HEADER`), for the phone's `hello`; then the snapshot and what
-//! changes, and the user's answers back. Answers go to the very prompts the window
-//! answers (`prompts.rs`), so both resolve the same one and hear that.
+//! is (`HOST_ID_HEADER`), for the phone's `hello`. Then two things share it:
+//!
+//! - **protocol 1**: the snapshot and what changes, which the phone's
+//!   notifications are made of, and the user's answers back. Answers go to the
+//!   very prompts the window answers (`prompts.rs`), so both resolve the same
+//!   one and hear that.
+//! - **the host API** (`host/`), for all the rest: the phone asks and follows
+//!   like the window, by a `Connection` of its own.
 //!
 //! It's encrypted (`tls`). A phone from before that connects to the same port,
 //! told apart by the first byte: it hears that it's to be updated, in the words
@@ -14,14 +19,17 @@ use super::hub::Event;
 use super::pairing::{self, Admission, Refusal};
 use super::{changed, tls, Connected};
 use crate::app_context::AppContext;
+use crate::host::{Caller, Connection};
 use crate::prompts::{answer_permission, answer_question};
 use crate::state::blocking;
-use ai_leash_protocol::envelope::{ErrorCode, HostError};
+use ai_leash_protocol::envelope::{ErrorCode, FromHost, HostError, ToHost};
+use ai_leash_protocol::host::Access;
 use ai_leash_protocol::remote::{
-    Agreed, ClientMessage, Device, HostMessage, Offer, RemoteHost, TooOld, HOST_ID_HEADER,
+    Agreed, ClientMessage, Device, HostApi, HostMessage, Offer, RemoteHost, TooOld, HOST_ID_HEADER,
     TLS_HEADER,
 };
 use futures_util::{SinkExt, StreamExt};
+use serde::Serialize;
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::Mutex;
@@ -29,6 +37,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinSet;
 use tokio::time::{interval_at, timeout, Instant};
 use tokio_rustls::TlsAcceptor;
@@ -48,7 +57,8 @@ const PONG_WITHIN: Duration = Duration::from_secs(20);
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
 /// How long a phone waits for the user to allow or deny it.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
-/// Far more than an answer's text; a stranger can't make us hold more.
+/// Far more than a message's text (`uploads.piece` has a file's bytes in
+/// pieces); a stranger can't make us hold more.
 pub(crate) const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
 /// The connection, encrypted or not.
@@ -113,6 +123,9 @@ fn check_request(
 
 /// Opens the WebSocket, and says whether it's encrypted.
 async fn accept(stream: TcpStream, tls: TlsAcceptor, host_id: &str) -> Option<(Socket, bool)> {
+    // What a phone follows comes as many small messages. None waits for the
+    // phone to confirm the one before it.
+    stream.set_nodelay(true).ok()?;
     let mut first = [0];
     stream.peek(&mut first).await.ok()?;
     let is_encrypted = first[0] == tls::FIRST_BYTE;
@@ -187,12 +200,25 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
         offer: Offer::ours(),
         host,
         token,
+        api: Some(HostApi::ours()),
     };
     if send(&mut socket, &welcome).await.is_err()
         || send_snapshot(&ctx, &mut socket, &agreed).await.is_err()
     {
         return;
     }
+
+    // What the host API has to say waits here only until it's written: no more
+    // comes before that's `ack`ed.
+    let (tell, mut told) = unbounded_channel();
+    let mut taken = 0;
+    let caller = Caller::Phone {
+        id: phone_id.clone(),
+        access: Access::Read,
+    };
+    let api = Connection::new(&ctx, caller, move |message| {
+        let _ = tell.send(message);
+    });
 
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     let mut heard = Instant::now();
@@ -203,8 +229,8 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
                 Some(Err(_)) | None => return,
                 Some(Ok(Message::Text(text))) => {
                     heard = Instant::now();
-                    match answer(&ctx, &text) {
-                        Some(late) => send(&mut socket, &late).await,
+                    match hear(&ctx, &api, &text) {
+                        Some(reply) => write(&mut socket, Message::text(reply)).await,
                         None => Ok(()),
                     }
                 }
@@ -227,6 +253,12 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
                 Err(RecvError::Lagged(_)) => send_snapshot(&ctx, &mut socket, &agreed).await,
                 Err(RecvError::Closed) => return,
             },
+            Some(message) = told.recv() => {
+                let written = write(&mut socket, Message::text(message)).await;
+                taken += 1;
+                api.ack(taken);
+                written
+            }
             _ = ping.tick() => {
                 if heard.elapsed() > PING_EVERY + PONG_WITHIN {
                     return;
@@ -318,6 +350,28 @@ async fn say_goodbye(socket: &mut Socket) {
     let _ = timeout(PONG_WITHIN, socket.flush()).await;
 }
 
+/// Does what a phone's message says. What it hears right away, if anything:
+/// the host API's answers come later.
+fn hear(ctx: &AppContext, api: &Connection, text: &str) -> Option<String> {
+    let refusal = match ToHost::read(text) {
+        Ok(ToHost::Unknown) | Err(None) => return written(&answer(ctx, text)?),
+        Err(refusal) => refusal.map(|refusal| *refusal),
+        Ok(ToHost::Request(request)) => {
+            api.request(request);
+            None
+        }
+        Ok(ToHost::Subscribe(subscribe)) => {
+            api.subscribe(subscribe);
+            None
+        }
+        Ok(ToHost::Unsubscribe { id }) => {
+            api.unsubscribe(&id);
+            None
+        }
+    };
+    written::<FromHost>(&refusal?)
+}
+
 /// Answers a waiting request as the window would. One that's no longer
 /// waiting was answered elsewhere: the phone is told it's resolved, in case
 /// it missed that.
@@ -391,8 +445,12 @@ async fn refuse(socket: &mut Socket, refusal: Refusal) {
 }
 
 async fn send(socket: &mut Socket, message: &HostMessage) -> Result<(), ()> {
-    let text = serde_json::to_string(message).map_err(drop)?;
+    let text = written(message).ok_or(())?;
     write(socket, Message::text(text)).await
+}
+
+fn written<T: Serialize>(message: &T) -> Option<String> {
+    serde_json::to_string(message).ok()
 }
 
 /// A phone out of range stops reading; that mustn't hold its task for the

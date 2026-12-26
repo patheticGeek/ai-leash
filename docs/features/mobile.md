@@ -220,7 +220,30 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
 | computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
-| both | `subscribe_thread`, `thread_event` | a thread's transcript, live (not used yet) |
+
+These are what the notifications are made of, so the service reads them itself.
+What a screen shows and does goes over the same WebSocket by the **host API**, the
+one the computer's own window uses (`crates/protocol/src/registry.rs`):
+
+| From | Message | What it's for |
+|---|---|---|
+| phone | `request` | asks for something (`method`, `params`), under an `id` of its own |
+| computer | `response` | the `result` for that `id`, or an `error` with a `code` and a `message` |
+| phone | `subscribe`, `unsubscribe` | follows a `topic` under an `id`, until it ends that |
+| computer | `event` | how it is now (`state`), what happened since (`events`), or why nothing more comes (`error`) |
+
+- **`welcome` has `methods` and `topics`**: the names of all this computer has for
+  phones. An older one lacks some and a newer one has more, so a screen asks by name
+  whether it's there.
+- **The service passes `response` and `event` on to the page unread.** With no screen
+  open there's nobody to follow anything.
+- **A phone can ask again.** After a lost connection it can't tell whether its request
+  got through. It sends the same `id` again, and hears what came of the first one. The
+  computer remembers what changed something for 5 minutes after it's done. What was
+  asked for is always done to its end, whether or not the phone is still there.
+- **A slow phone only slows itself.** Each topic has a queue of its own on the
+  computer, and nothing more is sent before the last of it is written. What waits
+  is joined, and a topic that falls far behind starts over with its state.
 
 **Encryption.** The WebSocket is `wss://`, with a certificate the computer made
 itself. Its SHA-256 is all the phone looks at (`CertificatePin.kt`), and keeps from
@@ -261,7 +284,7 @@ version, and the optional parts they know (`features`):
 | `send_to_phones` | `waitingFor`, for a thread whose prompts are kept from phones |
 
 They use the highest version both speak, and the computer sends only the parts
-the phone listed. The distraction killer isn't one of them: it's all on the phone.
+the phone listed. The host API needs none of this: it goes by name. The distraction killer isn't one of them: it's all on the phone.
 Each side ignores fields and messages it doesn't know. The rules for changing
 a message:
 
@@ -297,4 +320,4 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **Reading a thread** on the phone (`subscribe_thread`).
+- **Reading a thread** on the phone.

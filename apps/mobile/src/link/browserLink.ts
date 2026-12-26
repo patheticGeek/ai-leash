@@ -72,7 +72,12 @@ export function createBrowserLink(): HostLink {
 
   function receive(message: HostMessage) {
     if (message.type === "welcome") {
-      setDemo({ phase: "connected", name: message.host.name, detail: null });
+      setDemo({
+        ...applyHostMessage(demo(), message),
+        phase: "connected",
+        name: message.host.name,
+        detail: null,
+      });
       return;
     }
     setDemo(applyHostMessage(demo(), message));

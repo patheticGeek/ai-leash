@@ -1,5 +1,5 @@
-//! How the host API is declared: what the desktop window asks of the backend,
-//! and what phones will. `registry.rs` lists every method and topic once, with
+//! How the host API is declared: what the desktop window and phones ask of the
+//! backend. `registry.rs` lists every method and topic once, with
 //! the macros here. From that list come the router (`ai-leash-core`'s `host`),
 //! the TypeScript types (`generated.rs`) and the tests' walk over all of them.
 //!

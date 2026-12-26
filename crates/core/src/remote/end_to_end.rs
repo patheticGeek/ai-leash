@@ -416,6 +416,81 @@ async fn a_phone_with_no_version_in_common_is_told_which_app_to_update() {
     stop(&t.ctx.state);
 }
 
+/// Pairs an encrypted phone, up to its `welcome`.
+async fn pair_encrypted(t: &TestContext) -> (TestPhone, Value) {
+    let (mut phone, _) = TestPhone::open_encrypted(t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    allow(t);
+    let welcome = phone.hear("welcome").await;
+    (phone, welcome)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_asks_and_follows_like_the_window() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let (mut phone, welcome) = pair_encrypted(&t).await;
+
+    // It hears what there is for it, also what it isn't allowed yet.
+    let has = |list: &str, name: &str| welcome[list].as_array().unwrap().contains(&json!(name));
+    assert!(has("methods", "projects.list") && has("methods", "threads.send"));
+    assert!(has("topics", "threads"));
+    assert!(!has("methods", "projects.import") && !has("topics", "connectivity"));
+
+    phone
+        .say(json!({ "type": "subscribe", "id": "s1", "topic": "projects" }))
+        .await;
+    let first = phone.hear("event").await;
+    assert_eq!(first["id"], "s1");
+    assert_eq!(first["state"], json!({ "projects": [] }));
+    db::add_projects(t.ctx.db(), &["/code/shop".into()]);
+    crate::projects::list_changed(&t.ctx);
+    let changed = phone.hear("event").await;
+    assert_eq!(changed["events"][0]["projects"][0]["name"], "shop");
+    phone
+        .say(json!({ "type": "request", "id": "r1", "method": "projects.list" }))
+        .await;
+    let answer = phone.hear("response").await;
+    assert_eq!(answer["id"], "r1");
+    assert_eq!(answer["result"]["projects"][0]["name"], "shop");
+
+    // It ends one, and another ends by itself.
+    phone
+        .say(json!({ "type": "unsubscribe", "id": "s1" }))
+        .await;
+    let gone = json!({ "projectId": "gone" });
+    phone
+        .say(json!({ "type": "subscribe", "id": "s2", "topic": "board", "params": gone }))
+        .await;
+    let ended = phone.hear("event").await;
+    assert_eq!(
+        (&ended["id"], &ended["error"]["code"]),
+        (&json!("s2"), &json!("not_found"))
+    );
+
+    let request = |method: &str| json!({ "type": "request", "id": "r2", "method": method });
+    let subscribe = json!({ "type": "subscribe", "id": "s3", "topic": "connectivity" });
+    for (message, kind, code) in [
+        (request("projects.fly"), "response", "unknown_method"),
+        // The window's own aren't there for a phone.
+        (request("projects.import"), "response", "unknown_method"),
+        (subscribe, "event", "unknown_topic"),
+        (request("projects.open"), "response", "not_allowed"),
+        (
+            json!({ "type": "request", "id": "r2" }),
+            "response",
+            "invalid_request",
+        ),
+    ] {
+        phone.say(message.clone()).await;
+        let refused = phone.hear(kind).await;
+        assert_eq!(refused["error"]["code"], code, "{message}");
+        assert_eq!(refused["id"], message["id"]);
+    }
+    stop(&t.ctx.state);
+}
+
 /// The certificate a phone pins stays the same, whatever else happens to the
 /// server, and is all it needs to tell this computer from another.
 #[tokio::test(flavor = "multi_thread")]
