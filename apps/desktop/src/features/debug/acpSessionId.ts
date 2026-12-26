@@ -10,7 +10,7 @@ const SESSION_ID_EVENTS = new Set([
  * Best-effort lookup of the ACP protocol's own session id (assigned by the
  * external agent) for a given thread, derived from already-captured
  * debug events rather than any extra plumbing — the id shows up verbatim as
- * `payload.threadId` on the `session/new` response (a fresh session) and on
+ * `payload.sessionId` on the `session/new` response (a fresh session) and on
  * the `session/load` (ACP v1) or `session/resume` (v2) request itself
  * (resuming one), and all use the same
  * field name (`SessionId` is `#[serde(transparent)]` over a plain string in
@@ -33,10 +33,10 @@ export function latestAcpSessionId(
     if (
       payload &&
       typeof payload === "object" &&
-      "threadId" in payload &&
-      typeof (payload as { threadId?: unknown }).threadId === "string"
+      "sessionId" in payload &&
+      typeof (payload as { sessionId?: unknown }).sessionId === "string"
     ) {
-      return (payload as { threadId: string }).threadId;
+      return (payload as { sessionId: string }).sessionId;
     }
   }
   return undefined;
