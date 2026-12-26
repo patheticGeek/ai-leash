@@ -12,6 +12,7 @@ import type {
 import { boards } from "./demoBoard";
 import { createDemoDesk, type DemoDesk } from "./demoDesk";
 import { files } from "./demoFiles";
+import { createDemoGit } from "./demoGit";
 import { starting } from "./demoNewThread";
 import { type DemoPart, notFound } from "./demoPart";
 import { review } from "./demoReview";
@@ -147,16 +148,18 @@ export function createDemoTransport(
     }
   };
   const actions = threadActions(desk, written.methods, withdraw);
-  const started = starting(desk, written.methods);
+  const git = createDemoGit(desk);
+  const started = starting(desk, written.methods, git);
   const parts = [
     reading(desk),
     written,
+    git.part,
     started,
     actions,
     boards(desk, { ...written.methods, ...actions.methods }),
     usageLimits(desk, written.methods),
     // In place of `written`'s `threads.send`: comments can go along.
-    review(desk, written.methods),
+    review(desk, written.methods, git),
     files(desk, computer, started.methods),
   ];
   const methods = Object.assign({}, ...parts.map((part) => part.methods));

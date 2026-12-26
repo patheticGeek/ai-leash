@@ -21,6 +21,7 @@ import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
 import { useDiffTool } from "./useDiff";
 import { filesTool, whyNoFiles } from "./useFiles";
+import { useGitTool } from "./useGit";
 import type { ComputerLists } from "./useLists";
 import { useQuotas } from "./useQuotas";
 import {
@@ -142,6 +143,7 @@ export function Thread({
   const checkout = { threadId };
   // A side thread has none of its checkout's tools, as on the desktop.
   const hasTools = !!thread?.projectId && thread.mainThreadId === undefined;
+  const gitTool = useGitTool(computer, current, checkout, sheet === "tools");
   const diffTool = useDiffTool(computer, current, checkout, sheet === "tools");
   const quotas = useQuotas(computer, current);
 
@@ -186,6 +188,7 @@ export function Thread({
         }
         quotas={quotas}
         // One that belongs to another has that one's.
+        git={hasTools ? gitTool : null}
         diff={hasTools ? diffTool : null}
         files={hasTools ? filesTool(current, checkout) : null}
         canOpenFiles={canOpenFiles}

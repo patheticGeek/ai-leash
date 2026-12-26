@@ -5,6 +5,7 @@ import { connectAgain, connectionOf } from "./connection";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { pickNewThreadHint } from "./newThreadHints";
+import { whyNoGit } from "./useGit";
 import type { ComputerLists } from "./useLists";
 import { useNewThread } from "./useNewThread";
 import { useQuotas } from "./useQuotas";
@@ -60,6 +61,7 @@ export function NewThread({
     }),
   );
   const { link: prefill } = hint;
+  const { projectId } = thread;
   return (
     <NewThreadScreen
       {...thread}
@@ -73,6 +75,17 @@ export function NewThread({
       }}
       cannotWrite={cannotWrite ?? undefined}
       quotas={quotas}
+      onManageCheckouts={
+        projectId !== null && !whyNoGit(current)
+          ? // In the sheet's place: Back is to the message.
+            () =>
+              replaceScreen({
+                gitOf: { projectId },
+                sheet: null,
+                isPicking: true,
+              })
+          : undefined
+      }
       sheet={sheet}
       onSheetChange={onSheetChange}
       onBack={goBack}

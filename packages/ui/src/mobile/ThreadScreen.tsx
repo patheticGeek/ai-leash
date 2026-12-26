@@ -121,7 +121,7 @@ export interface ThreadScreenProps
       >
     >,
     Pick<UsagePartsProps, "usage" | "quotas">,
-    Pick<ThreadToolsSheetProps, "diff" | "files"> {
+    Pick<ThreadToolsSheetProps, "git" | "diff" | "files"> {
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
@@ -197,6 +197,7 @@ export function ThreadScreen({
   cannotResume,
   usage,
   quotas,
+  git,
   diff,
   files,
   canOpenFiles,
@@ -385,6 +386,7 @@ export function ThreadScreen({
       </VStack>
       <ThreadToolsSheet
         {...sheetProps("tools")}
+        git={git}
         diff={diff}
         files={files}
         subAgents={subAgents}

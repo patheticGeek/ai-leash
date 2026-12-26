@@ -11,7 +11,7 @@ import type {
 } from "@ai-leash/core/types";
 import { formatReview } from "@ai-leash/core/workspace";
 import type { DemoDesk } from "./demoDesk";
-import { usesGit } from "./demoNewThread";
+import { type DemoGit, usesGit } from "./demoGit";
 import { type DemoMethods, type DemoPart, notFound } from "./demoPart";
 
 export type DemoFile = Pick<ReviewFile, "path" | "change" | "isBinary"> & {
@@ -141,7 +141,11 @@ export function placeOf(desk: DemoDesk, { threadId, projectId }: CheckoutRef) {
 
 /** Its changes are `send`'s `threads.send` too, for the comments that go along
  * with a message. */
-export function review(desk: DemoDesk, send: DemoMethods): DemoPart {
+export function review(
+  desk: DemoDesk,
+  send: DemoMethods,
+  git: DemoGit,
+): DemoPart {
   const comments = new Map<string, ReviewComment[]>();
   const commentsOf = (threadId: string) => comments.get(threadId) ?? [];
 
@@ -229,11 +233,13 @@ export function review(desk: DemoDesk, send: DemoMethods): DemoPart {
       },
       checkout: {
         state: (checkout) => {
-          const { path, isGit } = placeOf(desk, checkout);
-          return isGit
-            ? { path, branch: "main" }
+          const { path } = placeOf(desk, checkout);
+          const place = git.placeOf(checkout);
+          return place
+            ? { path: place.path, branch: place.branch }
             : { path, isNotARepository: true };
         },
+        changes: (now) => [{ type: "git", checkout: now }],
       },
     },
     forget: () => comments.clear(),

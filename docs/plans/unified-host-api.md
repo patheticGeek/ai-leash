@@ -492,3 +492,9 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **A file git ignores is refused with `not_allowed`** to a read-only phone, which the file's screen says as such.
 - **What kind a file is and where a link leads** are in `@ai-leash/core/workspace` (`fileKinds`, `fileLinks`), for both apps.
 
+**Git (Task 190).** `git.branches`, `git.worktrees`, `git.switch`, `git.create_worktree`, `git.delete_worktree` and `git.delete_branch` in place of the phone's own git messages and its `HostApi` group. Nothing new in the host API.
+
+- **The lists are read again as the `checkout` topic tells of changes,** so a branch switched on the computer shows.
+- **What git refuses is `failed` with its words,** which is what offers **Force delete**; anything else is an error like any other.
+- **The window keeps its own `git.*` calls** (`data/git.ts`); the pickers share `reasonOf` (`primitives/useAsyncAction`).
+
