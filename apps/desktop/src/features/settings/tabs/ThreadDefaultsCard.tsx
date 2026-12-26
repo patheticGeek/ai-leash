@@ -11,8 +11,8 @@ import {
   ThreadDefaultsRow,
 } from "@ai-leash/ui/settings";
 import { useState } from "react";
+import { useAgentConfigs, useDefaultAgent } from "../../../data/agentSettings";
 import { useAgents } from "../../../data/agents";
-import { useBackends, useDefaultBackendId } from "../../../data/backends";
 import { usePreference, useSetPreferences } from "../../../data/preferences";
 import {
   modelRows,
@@ -63,7 +63,7 @@ export default function ThreadDefaultsCard({
   const agentMode = usePreference(`${kind}DefaultAgentMode`);
   const permission = usePreference(`${kind}DefaultPermission`);
   const setPreferences = useSetPreferences();
-  const backends = useBackends();
+  const configs = useAgentConfigs();
   const agents = useAgents();
   const loading = agents.some((agent) => agent.isLoading);
   const [modelOpen, setModelOpen] = useState(false);
@@ -71,10 +71,10 @@ export default function ThreadDefaultsCard({
 
   // With the default picked, the agent that answers is the default
   // agent, so its levels and modes are what the pickers offer.
-  const defaultBackendId = useDefaultBackendId();
-  const effectiveId = backendId || defaultBackendId;
+  const defaultId = useDefaultAgent();
+  const effectiveId = backendId || defaultId;
   const defaultLabel = `${
-    backends.find((b) => b.id === defaultBackendId)?.label ?? "Agent"
+    configs.find((c) => c.id === defaultId)?.name ?? "Agent"
   }'s default`;
   // The picker's first row: no agent of its own, so the thread starts with
   // the default agent on its default model.
@@ -82,12 +82,12 @@ export default function ThreadDefaultsCard({
     key: DEFAULT_VALUE,
     label: "Default agent",
     description: `Starts with the default agent, ${
-      backends.find((b) => b.id === defaultBackendId)?.label ?? "none set"
+      configs.find((c) => c.id === defaultId)?.name ?? "none set"
     }, on its default model.`,
   };
   // An agent alone, without a model, too: its permission, mode and effort
   // pickers follow it, and the model stays its own default.
-  const modelOptions = modelRows(agents, backends, true);
+  const modelOptions = modelRows(agents, configs, true);
   const activeKey = backendId
     ? modelOptions.some((o) => o.key === optionKey(backendId, model || null))
       ? optionKey(backendId, model || null)

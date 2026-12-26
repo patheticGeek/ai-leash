@@ -10,8 +10,8 @@ import {
   PERMISSION_LEVEL_OPTIONS,
   type PickerDefault,
 } from "@ai-leash/ui/composer";
+import { useAgentConfigs, useDefaultAgent } from "../../data/agentSettings";
 import { useAgents } from "../../data/agents";
-import { useBackends, useDefaultBackendId } from "../../data/backends";
 import { usePreference } from "../../data/preferences";
 import { modelRows, optionKey, parseOptionKey } from "../../lib/agentOptions";
 import { isPermissionMode } from "../../store";
@@ -21,19 +21,19 @@ const SETTINGS_DEFAULT = "__settings_default__";
 // The agents a task can run on, the one Settings > Threads > Task thread falls
 // back to, and what each offers.
 function useTaskAgents() {
-  const backends = useBackends();
+  const configs = useAgentConfigs();
   const agents = useAgents();
   const taskThreadBackendId = usePreference("taskThreadDefaultBackend");
-  const defaultBackendId = useDefaultBackendId();
-  const configured = backends.find(
-    (b) => b.id === taskThreadBackendId && isUsable(b),
+  const defaultId = useDefaultAgent();
+  const configured = configs.find(
+    (c) => c.id === taskThreadBackendId && isUsable(c),
   );
   return {
-    backends,
+    configs,
     // Settings names an agent of its own for task threads.
     isConfigured: configured !== undefined,
-    fallbackId: configured?.id ?? defaultBackendId,
-    rows: modelRows(agents, backends, true),
+    fallbackId: configured?.id ?? defaultId,
+    rows: modelRows(agents, configs, true),
     // What one of them offers. No `mode`: it takes AI Leash's permission levels.
     offeredBy: (id: string | null | undefined) =>
       agents.find((agent) => agent.id === id),
@@ -49,36 +49,34 @@ export function StartAgentFields({
   value: AgentDefaults;
   onChange: (value: AgentDefaults) => void;
 }) {
-  const { backends, fallbackId, offeredBy } = useTaskAgents();
-  const backend = backends.find(
-    (b) => b.id === (value.backendId ?? fallbackId),
-  );
-  const offered = offeredBy(backend?.id);
+  const { configs, fallbackId, offeredBy } = useTaskAgents();
+  const config = configs.find((c) => c.id === (value.backendId ?? fallbackId));
+  const offered = offeredBy(config?.id);
   const modes = offered?.mode?.options;
   const effortOptions = offered?.effort?.options ?? [];
   const inherited = "Default";
   const unsetLabel = !value.backendId
     ? inherited
-    : backend?.kind === "acp"
+    : config?.kind === "acp"
       ? "Agent default"
       : "Default";
   const set = (patch: Partial<AgentDefaults>) =>
     onChange({ ...value, ...patch });
 
   const model: AgentChoice | AgentModelText =
-    backend?.kind === "openAiCompatible"
+    config?.kind === "openai_compatible"
       ? {
           text: value.model ?? "",
           placeholder: !value.backendId
             ? inherited
-            : backend.model || "Model id",
+            : config.model || "Model id",
           onTextChange: (text) => set({ model: text || null }),
         }
       : {
           value: value.model,
           unsetLabel,
           options: offered?.models ?? [],
-          isDisabled: !backend,
+          isDisabled: !config,
           onChange: (picked) => set({ model: picked }),
         };
 
@@ -87,9 +85,9 @@ export function StartAgentFields({
       agent={{
         value: value.backendId,
         unsetLabel: inherited,
-        options: backends
-          .filter((b) => isUsable(b) || b.id === value.backendId)
-          .map((b) => ({ value: b.id, name: b.label })),
+        options: configs
+          .filter((c) => isUsable(c) || c.id === value.backendId)
+          .map((c) => ({ value: c.id, name: c.name })),
         // Another agent's model, effort level and mode don't carry over.
         onChange: (backendId) =>
           set({ backendId, model: null, effort: null, agentMode: null }),
@@ -99,7 +97,7 @@ export function StartAgentFields({
         value: value.effort,
         unsetLabel,
         options: effortOptions,
-        isDisabled: !backend || effortOptions.length === 0,
+        isDisabled: !config || effortOptions.length === 0,
         onChange: (effort) => set({ effort }),
       }}
       permission={
@@ -134,7 +132,7 @@ export function TaskAgentFields({
   value: TaskAgentSettings;
   onChange: (value: TaskAgentSettings) => void;
 }) {
-  const { backends, isConfigured, fallbackId, rows, offeredBy } =
+  const { configs, isConfigured, fallbackId, rows, offeredBy } =
     useTaskAgents();
   const taskThreadModel = usePreference("taskThreadDefaultModel");
   const backendId = value.modelBackendId ?? fallbackId;
@@ -163,7 +161,7 @@ export function TaskAgentFields({
         ?.label ?? taskThreadModel)
     : null;
   const settingsAgent =
-    backends.find((b) => b.id === fallbackId)?.label ?? "the agent";
+    configs.find((c) => c.id === fallbackId)?.name ?? "the agent";
   const settingsDefault: PickerDefault = {
     key: SETTINGS_DEFAULT,
     label: "Settings default",
@@ -176,7 +174,7 @@ export function TaskAgentFields({
       ? "Settings default"
       : (rows.find((o) => o.key === modelKey)?.label ??
         value.model ??
-        backends.find((b) => b.id === value.modelBackendId)?.label ??
+        configs.find((c) => c.id === value.modelBackendId)?.name ??
         value.modelBackendId ??
         "Settings default");
 

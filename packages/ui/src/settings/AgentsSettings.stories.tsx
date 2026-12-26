@@ -1,4 +1,4 @@
-import type { BackendConfig } from "@ai-leash/core/types";
+import type { AgentConfig } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor } from "storybook/test";
@@ -6,39 +6,48 @@ import { AgentSetup } from "./AgentSetup";
 import { AgentsSettings } from "./AgentsSettings";
 import { NewThreadsCards, ThreadDefaultsRow } from "./NewThreadsCards";
 
-const BACKENDS: BackendConfig[] = [
+const AGENTS: AgentConfig[] = [
   {
     id: "claude",
-    label: "Claude Code",
-    enabled: true,
-    builtin: true,
+    name: "Claude Code",
+    isEnabled: true,
+    builtin: {
+      adapterCommand: "adapter:claude",
+      adapterName: "AI Leash's Claude adapter",
+      vendorCommand: "npx claude-agent-acp",
+      vendorName: "the community adapter",
+    },
     kind: "acp",
     launchCommand: "adapter:claude",
   },
   {
     id: "copilot",
-    label: "GitHub Copilot",
-    enabled: true,
-    builtin: true,
+    name: "GitHub Copilot",
+    isEnabled: true,
+    builtin: {
+      adapterCommand: "adapter:copilot",
+      adapterName: "AI Leash's Copilot adapter",
+      vendorCommand: "copilot --acp",
+      vendorName: "Copilot's own server",
+    },
     unavailable: "Install the Copilot CLI to use it",
     kind: "acp",
     launchCommand: "adapter:copilot",
   },
   {
     id: "ollama",
-    label: "Local Ollama",
-    enabled: true,
+    name: "Local Ollama",
+    isEnabled: true,
     kind: "ollama",
     host: "localhost:11434",
-    model: "",
   },
 ];
 
 const CLIS = [
   {
     id: "gemini",
-    label: "Gemini CLI",
-    command: "gemini --experimental-acp",
+    name: "Gemini CLI",
+    launchCommand: "gemini --experimental-acp",
     isAdded: false,
   },
 ];
@@ -47,27 +56,17 @@ const meta = {
   title: "Settings/AgentsSettings",
   component: AgentsSettings,
   args: {
-    backends: BACKENDS,
+    agents: AGENTS,
     defaultId: "claude",
     onMakeDefault: fn(),
     onSave: fn(async () => {}),
     onDelete: fn(),
-    builtins: [
-      {
-        id: "claude",
-        adapter: "adapter:claude",
-        adapterName: "AI Leash's Claude adapter",
-        optOut: "npx claude-agent-acp",
-        optOutName: "the community adapter",
-      },
-    ],
-    keyStorageError: null,
     clis: CLIS,
     onAddCli: fn(async () => {}),
     onDirtyChange: fn(),
     threadDefaults: (
       <NewThreadsCards
-        agents={BACKENDS}
+        agents={AGENTS}
         defaultId="claude"
         onMakeDefault={() => {}}
         renderRole={({ kind, title, description }) => (
@@ -101,8 +100,8 @@ export const List: Story = {
     canvas.getByRole("switch", { name: "Turn Local Ollama on" }).focus();
     await userEvent.keyboard(" ");
     await expect(args.onSave).toHaveBeenCalledWith({
-      ...BACKENDS[2],
-      enabled: false,
+      ...AGENTS[2],
+      isEnabled: false,
     });
     canvas.getByRole("button", { name: "Local Ollama options" }).focus();
     await userEvent.keyboard("{Enter}");
@@ -119,7 +118,9 @@ export const AddProvider: Story = {
     canvas.getByRole("button", { name: "Add OpenAI" }).focus();
     await userEvent.keyboard("{Enter}");
     (await canvas.findByLabelText("Name")).focus();
-    await userEvent.keyboard("OpenRouter{Tab}https://openrouter.ai/api/v1");
+    await userEvent.keyboard(
+      "OpenRouter{Tab}https://openrouter.ai/api/v1{Tab}sk-1",
+    );
     await waitFor(() =>
       expect(args.onDirtyChange).toHaveBeenLastCalledWith(true),
     );
@@ -127,10 +128,11 @@ export const AddProvider: Story = {
     await userEvent.keyboard("{Enter}");
     await expect(args.onSave).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "openAiCompatible",
-        label: "OpenRouter",
+        kind: "openai_compatible",
+        name: "OpenRouter",
         baseUrl: "https://openrouter.ai/api/v1",
       }),
+      "sk-1",
     );
     await expect(
       await canvas.findByRole("button", { name: "Add OpenAI" }),

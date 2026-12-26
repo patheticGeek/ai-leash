@@ -2,7 +2,7 @@ import { isUsable } from "@ai-leash/core/workspace";
 import { NewThreadHero as NewThreadHeroView } from "@ai-leash/ui/composer";
 import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
-import { useBackends } from "@/data/backends";
+import { useAgentConfigs } from "@/data/agentSettings";
 import { usePreference } from "@/data/preferences";
 import { useProjects } from "@/data/projects";
 import { getThreads } from "@/data/threads";
@@ -24,7 +24,7 @@ export default function NewThreadHero({
   onPrefill: (text: string) => void;
 }) {
   const showHints = usePreference("showNewThreadHints");
-  const noAgent = !useBackends().some(isUsable);
+  const noAgent = !useAgentConfigs().some(isUsable);
   const projects = useProjects();
   const projectId = projects.find((p) => p.rootPath === projectRoot)?.id;
   const startNewThread = useAppStore((s) => s.startNewThread);

@@ -1,5 +1,5 @@
 //! The agents a thread can be given, and what each offers. How they're set up
-//! is Settings > Agents', on the computer.
+//! is in `agent_settings.rs`.
 
 use serde::{Deserialize, Serialize};
 use std::ops::Not;
@@ -102,4 +102,20 @@ pub struct SeesImages {
     /// Left out: there's no telling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sees_images: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AgentParams {
+    /// Its id.
+    pub agent: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionCheck {
+    /// Left out: it's a program, which isn't asked before it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_reachable: Option<bool>,
 }

@@ -4,8 +4,8 @@ import {
   WelcomeDialog,
 } from "@ai-leash/ui/settings";
 import { useEffect, useState } from "react";
+import { useAgentConfigs } from "@/data/agentSettings";
 import { useAgents } from "@/data/agents";
-import { useBackends } from "@/data/backends";
 import { usePreference, useSetPreferences } from "@/data/preferences";
 import { type FirstRun, firstRunAtLaunch } from "@/lib/firstRun";
 import { useAppStore } from "@/store";
@@ -42,7 +42,7 @@ export default function OnboardingDialog() {
 function Setup({ isOpen }: { isOpen: boolean }) {
   const setPreferences = useSetPreferences();
   const isLoadingModels = useAgents().some((agent) => agent.isLoading);
-  const hasAgent = useBackends().some(isUsable);
+  const hasAgent = useAgentConfigs().some(isUsable);
   const startNewProjectlessThread = useAppStore(
     (s) => s.startNewProjectlessThread,
   );

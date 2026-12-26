@@ -241,8 +241,6 @@ mod tests {
             kind: BackendKind::Acp {
                 launch_command: id.into(),
             },
-            builtin: false,
-            unavailable: None,
         });
         t.ctx.state.backends.lock().unwrap().backends = agents.into();
         crate::db::set_thread_backend(db, "t1", "/code/studio", "a", None, None, None);

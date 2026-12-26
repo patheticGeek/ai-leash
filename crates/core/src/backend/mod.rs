@@ -16,6 +16,7 @@ pub(crate) mod offers;
 pub mod presets;
 pub mod registry;
 mod secrets;
+mod settings;
 
 pub use native::NativeBackend;
 

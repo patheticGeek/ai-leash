@@ -61,6 +61,12 @@ agents: Array<Agent>,
  */
 defaultAgent?: string, };
 
+export type AgentParams = { 
+/**
+ * Its id.
+ */
+agent: string, };
+
 export type AgentRef = { id: string, 
 /**
  * As the user named it. Its id, for one that was deleted.
@@ -235,6 +241,12 @@ export type ComposerState = { options: ComposerOptions,
  * What waits for the turn to end, the next to go first.
  */
 queue: Array<QueuedMessage>, };
+
+export type ConnectionCheck = { 
+/**
+ * Left out: it's a program, which isn't asked before it runs.
+ */
+isReachable?: boolean, };
 
 export type ContextUsage = { promptTokens: number, completionTokens: number, 
 /**
@@ -1274,6 +1286,21 @@ export type HostMethods = {
    * Whether a model takes images.
    */
   "agents.sees_images": { params: ModelParams; result: SeesImages };
+  /**
+   * Whether the server that has an agent's models answers. It says nothing
+   * of the API key.
+   */
+  "agents.check_connection": { params: AgentParams; result: ConnectionCheck };
+  /**
+   * Looks again whether the agents that come with AI Leash can be used on
+   * this computer. The topic `agents` tells what's new.
+   */
+  "agents.check_installed": { params: Empty; result: Empty };
+  /**
+   * Has an agent answer when none is picked. What Settings > Threads has
+   * for that case, like an effort, was for the one before, and is cleared.
+   */
+  "agents.set_default": { params: AgentParams; result: Empty };
 };
 
 export type HostTopics = {
@@ -1346,4 +1373,7 @@ export const METHOD_ACCESS = {
   "prompts.answer_question": "read",
   "agents.refresh_models": "read",
   "agents.sees_images": "read",
+  "agents.check_connection": "read",
+  "agents.check_installed": "read",
+  "agents.set_default": "read_write",
 } as const;

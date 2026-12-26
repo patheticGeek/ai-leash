@@ -7,6 +7,7 @@
 //! `"<name>" Marker(Params) -> State, Event, Access;`. All but the `Local` ones
 //! are under the rules in this crate's `AGENTS.md`.
 
+use crate::agent_settings::*;
 use crate::agents::*;
 use crate::checkouts::*;
 use crate::composer::*;
@@ -130,6 +131,25 @@ methods! { $
     "agents.refresh_models" AgentsRefreshModels(Empty) -> Empty, Read;
     /// Whether a model takes images.
     "agents.sees_images" AgentsSeesImages(ModelParams) -> SeesImages, Read;
+    /// Whether the server that has an agent's models answers. It says nothing
+    /// of the API key.
+    "agents.check_connection" AgentsCheckConnection(AgentParams) -> ConnectionCheck, Read;
+    /// Looks again whether the agents that come with AI Leash can be used on
+    /// this computer. The topic `agents` tells what's new.
+    "agents.check_installed" AgentsCheckInstalled(Empty) -> Empty, Read;
+    /// Has an agent answer when none is picked. What Settings > Threads has
+    /// for that case, like an effort, was for the one before, and is cleared.
+    "agents.set_default" AgentsSetDefault(AgentParams) -> Empty, ReadWrite;
+    /// Adds an agent, or changes one.
+    "agents.save" AgentsSave(SaveAgentParams) -> Empty, Local;
+    /// Threads that have it keep it, but it won't answer any more.
+    "agents.delete" AgentsDelete(AgentParams) -> Empty, Local;
+    /// The agent programs on this computer that aren't built in, and that AI
+    /// Leash knows how to run.
+    "agents.find_programs" AgentsFindPrograms(Empty) -> AgentPrograms, Local;
+    /// Takes over the agents a window of an older version kept itself. Refused
+    /// once any were saved here (`AgentSettings.canImport`).
+    "agents.import" AgentsImport(ImportAgentsParams) -> Empty, Local;
 
     /// What the window shows the files of: its watcher goes there, and what
     /// it asks for without a thread is looked up there.
@@ -151,4 +171,6 @@ topics! { $
     "prompts" PromptsTopic(Empty) -> PromptList, PromptsEvent, Read;
     /// The agents a thread can be given.
     "agents" AgentsTopic(Empty) -> AgentList, AgentsEvent, Read;
+    /// How the agents are set up (Settings > Agents).
+    "agent_settings" AgentSettingsTopic(Empty) -> AgentSettings, AgentSettingsEvent, Local;
 }

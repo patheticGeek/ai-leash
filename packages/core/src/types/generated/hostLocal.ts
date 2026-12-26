@@ -3,7 +3,97 @@
 // Don't edit: change the Rust and run
 // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
 
-import type { CheckoutRef, Empty, PickParams } from "./host.ts";
+import type { AgentParams, CheckoutRef, Empty, PickParams } from "./host.ts";
+
+export type AgentConfig = { 
+/**
+ * Stays the same when the user names it anew.
+ */
+id: string, name: string, 
+/**
+ * Whether the user has it turned on. It may still be `unavailable`.
+ */
+isEnabled: boolean, 
+/**
+ * It comes with AI Leash: it can be turned off, but not deleted. Only the
+ * host says so, and what's `unavailable`; saving ignores both.
+ */
+builtin?: BuiltinAgent, 
+/**
+ * Why it can't be used on this computer, and what to install, for the
+ * user.
+ */
+unavailable?: string, 
+/**
+ * Left out with `acp`: a program has settings of its own.
+ */
+nativeSettings?: NativeSettings, } & ({ "kind": "acp", launchCommand: string, } | { "kind": "ollama", 
+/**
+ * Like `localhost:11434`. Empty: that.
+ */
+host: string, 
+/**
+ * The one that was last used. Threads start with it.
+ */
+model?: string, } | { "kind": "openai_compatible", baseUrl: string, 
+/**
+ * The key itself never gets out.
+ */
+hasApiKey?: boolean, model?: string, });
+
+/**
+ * One that's installed, to add as an agent as it is.
+ */
+export type AgentProgram = { 
+/**
+ * For the agent it becomes, so it can be told whether it's added.
+ */
+id: string, name: string, launchCommand: string, };
+
+export type AgentPrograms = { programs: Array<AgentProgram>, };
+
+export type AgentSettings = { 
+/**
+ * Those that are turned off, too. The ones that come with AI Leash go
+ * first.
+ */
+agents: Array<AgentConfig>, 
+/**
+ * The id of the one that answers when none is picked. Left out: none can.
+ */
+defaultAgent?: string, 
+/**
+ * Why API keys are in a settings file as they are, and not in the
+ * system's keychain. Left out: none is.
+ */
+keyStorageError?: string, 
+/**
+ * Nothing was ever saved here, so there's nothing `agents.import` would
+ * replace.
+ */
+canImport?: boolean, };
+
+export type AgentSettingsEvent = { "type": "changed", settings: AgentSettings, };
+
+/**
+ * An agent that comes with AI Leash runs through an adapter AI Leash has for
+ * it, or with what its vendor has.
+ */
+export type BuiltinAgent = { 
+/**
+ * Its launch command with AI Leash's adapter.
+ */
+adapterCommand: string, 
+/**
+ * What that is, for the user.
+ */
+adapterName: string, 
+/**
+ * Its launch command without it.
+ */
+vendorCommand: string, vendorName: string, };
+
+export type ImportAgentsParams = { agents: Array<SaveAgentParams>, defaultAgent?: string, };
 
 export type ImportPicksParams = { picks: Array<PickParams>, };
 
@@ -12,6 +102,33 @@ export type ImportProjectsParams = {
  * In their order.
  */
 rootPaths: Array<string>, };
+
+/**
+ * For AI Leash's own agent.
+ */
+export type NativeSettings = { 
+/**
+ * How many times the model may answer in one turn, from 1 to 10000.
+ */
+iterationLimit: number, 
+/**
+ * In tokens. Left out, as the next two: up to the server.
+ */
+contextSize?: number, maxOutputTokens?: number, 
+/**
+ * From 0 to 2.
+ */
+temperature?: number, };
+
+export type SaveAgentParams = { 
+/**
+ * With an id that isn't there yet, it's a new one.
+ */
+agent: AgentConfig, 
+/**
+ * Left out: the one it has stays.
+ */
+apiKey?: string, };
 
 export type HostLocalMethods = {
   /**
@@ -25,6 +142,24 @@ export type HostLocalMethods = {
    */
   "threads.import_picks": { params: ImportPicksParams; result: Empty };
   /**
+   * Adds an agent, or changes one.
+   */
+  "agents.save": { params: SaveAgentParams; result: Empty };
+  /**
+   * Threads that have it keep it, but it won't answer any more.
+   */
+  "agents.delete": { params: AgentParams; result: Empty };
+  /**
+   * The agent programs on this computer that aren't built in, and that AI
+   * Leash knows how to run.
+   */
+  "agents.find_programs": { params: Empty; result: AgentPrograms };
+  /**
+   * Takes over the agents a window of an older version kept itself. Refused
+   * once any were saved here (`AgentSettings.canImport`).
+   */
+  "agents.import": { params: ImportAgentsParams; result: Empty };
+  /**
    * What the window shows the files of: its watcher goes there, and what
    * it asks for without a thread is looked up there.
    */
@@ -32,4 +167,8 @@ export type HostLocalMethods = {
 };
 
 export type HostLocalTopics = {
+  /**
+   * How the agents are set up (Settings > Agents).
+   */
+  "agent_settings": { params: Empty; state: AgentSettings; event: AgentSettingsEvent };
 };

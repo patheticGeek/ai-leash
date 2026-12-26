@@ -5,6 +5,7 @@
 //   vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 import type { TopicHandlers } from "@ai-leash/core/host";
+import type { HostLocalTopics } from "@ai-leash/core/host-local";
 import type {
   ComposerState,
   HostTopics,
@@ -18,7 +19,7 @@ import { vi } from "vitest";
 type Handlers = TopicHandlers<unknown, unknown>;
 const followers = new Map<string, Handlers>();
 
-type Topics = Omit<HostTopics, "thread">;
+type Topics = Omit<HostTopics, "thread"> & HostLocalTopics;
 type States = { [Topic in keyof Topics]: Topics[Topic]["state"] };
 
 export const messageBox = (more: Partial<ComposerState> = {}) => ({
@@ -37,6 +38,7 @@ const states: States = {
   composer: messageBox(),
   prompts: { prompts: [] },
   agents: { agents: [] },
+  agent_settings: { agents: [] },
 };
 
 /** Answers `{}` unless a test has it do otherwise. */

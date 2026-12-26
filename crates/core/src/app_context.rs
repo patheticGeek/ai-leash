@@ -148,12 +148,12 @@ pub(crate) mod tests {
         t.ctx
             .emit("board://changed", json!({ "projectRoot": "/p" }))
             .unwrap();
-        t.ctx.emit("backends://changed", ()).unwrap();
+        t.ctx.emit("board://changed", ()).unwrap();
         assert_eq!(
             t.events.take(),
             [
                 ("board://changed".into(), json!({ "projectRoot": "/p" })),
-                ("backends://changed".into(), json!(null)),
+                ("board://changed".into(), json!(null)),
             ]
         );
         assert!(t.events.take().is_empty());

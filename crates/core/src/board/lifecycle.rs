@@ -501,8 +501,6 @@ mod tests {
                 host: String::new(),
                 model: "remembered".into(),
             },
-            builtin: false,
-            unavailable: None,
         };
         let inherited = AgentDefaults::default();
         assert_eq!(

@@ -861,5 +861,36 @@
       },
       {}
     ]
+  },
+  "agents.check_connection": {
+    "params": [
+      {
+        "agent": "ollama"
+      }
+    ],
+    "results": [
+      {},
+      {
+        "isReachable": true
+      }
+    ]
+  },
+  "agents.check_installed": {
+    "params": [
+      {}
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "agents.set_default": {
+    "params": [
+      {
+        "agent": "acp-preset-claude-code"
+      }
+    ],
+    "results": [
+      {}
+    ]
   }
 }

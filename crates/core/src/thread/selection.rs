@@ -173,8 +173,6 @@ mod tests {
             enabled: true,
             native_settings: Default::default(),
             kind,
-            builtin: false,
-            unavailable: None,
         };
         let acp = |command: &str| BackendKind::Acp {
             launch_command: command.into(),

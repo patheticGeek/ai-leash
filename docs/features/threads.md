@@ -73,8 +73,7 @@ stepper above its content shows three steps, with Back / Next buttons:
    through their ACP mode (so they keep their own login and settings), and
    shows the Settings → Agents page in two columns — what to add on the left
    (an add form replaces it), what is already added on the right, where each
-   built-in agent that can't run says what to install. The backend
-   command `detect_agent_clis`
+   built-in agent that can't run says what to install. `agents.find_programs`
    looks on `PATH` for the other agent CLIs AI Leash has presets for
    (`gemini`), and each one found has an **Add** button that saves the
    matching ACP preset (`acp-preset-gemini`) with its default command. A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
@@ -95,19 +94,19 @@ stepper above its content shows three steps, with Back / Next buttons:
 
 Which of the two opens is decided once per launch (`lib/firstRun.ts`), so
 adding the first agent doesn't swap one for the other. It first waits for a
-fresh check of the built-in agents (`refresh_builtin_agents`: what's on
+fresh check of the built-in agents (`agents.check_installed`: what's on
 `PATH`, and `node --version`), so the wrong one never flashes. It starts no
 agent.
 
 A **Default agent** setting tops the Thread step and the defaults under the
 agent list in Settings → Agents: a
 thread with nothing configured starts on it, on that agent's own
-default model. It is stored in the backend registry (`set_default_backend`);
+default model. It is stored with the agents (`agents.set_default`);
 until one is chosen, or if it is turned off or deleted, it is the first
 enabled ACP agent, else the first enabled agent. Thread types set to
 "<Agent>'s default" follow it, so their effort and mode pickers show that
-agent's own levels and modes; changing it clears those types' saved model,
-effort and mode. Each thread type can also pick just an agent, via its "<Agent>'s default"
+agent's own levels and modes; when another agent becomes the default, the backend
+clears those types' saved model, effort and mode. Each thread type can also pick just an agent, via its "<Agent>'s default"
 entry above that agent's models (ACP, Ollama or OpenAI-compatible alike), so
 the effort and permission pickers follow it without choosing a model.
 While Rust is still discovering an added ACP agent's models (it runs from the
@@ -520,6 +519,16 @@ The native agent can use either:
   Settings says so and the key is stored unencrypted in the app's settings
   file instead.
 
+How the agents are set up is the topic `agent_settings`, and the methods
+`agents.save`, `agents.delete` and `agents.import` change it
+(`crates/core/src/backend/settings.rs`; `data/agentSettings.ts` in the window). Only
+the app's own window has these. A launch command or an address can hold a password,
+and whoever can write a launch command can run any program, so a paired phone
+doesn't even hear that they exist. It gets the agents' names and what they offer,
+and can check whether an agent answers or make another one the default. An API key
+goes to the backend and never comes back, not even to the window, which only knows
+that there is one.
+
 Open Settings from the gear button and select **Agents**. The built-in
 agents, other external ACP agents and the model providers (Ollama,
 OpenAI-compatible APIs) are listed in three groups, one row each, with the
@@ -681,8 +690,7 @@ thread](./context-and-memory.md#what-the-agent-is-told-about-its-thread).
 
 Claude Code and GitHub Copilot are always listed in Settings → Agents, in
 their own **Built-in agents** group, under their old preset ids
-(`acp-preset-claude-code`, `acp-preset-github-copilot`; `backend/presets.rs`,
-mirrored in `data/backends.ts`). They can be turned off but not deleted. Each
+(`acp-preset-claude-code`, `acp-preset-github-copilot`; `backend/presets.rs`). They can be turned off but not deleted. Each
 runs AI Leash's adapter for it (below), which ships inside the app: nothing
 is downloaded from npm.
 

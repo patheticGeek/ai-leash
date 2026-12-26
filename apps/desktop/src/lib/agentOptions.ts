@@ -1,4 +1,4 @@
-import type { Agent, BackendConfig } from "@ai-leash/core/types";
+import type { Agent, AgentConfig } from "@ai-leash/core/types";
 import type { PickerOption } from "@ai-leash/ui/composer";
 
 /** A picker row's key: the agent and (optionally) one of its models. JSON so
@@ -12,11 +12,11 @@ export function parseOptionKey(key: string): [string, string | null] {
 }
 
 // What kind of agent it is, or for one whose models aren't known where it is.
-function about(config: BackendConfig | undefined, hasModels: boolean): string {
+function about(config: AgentConfig | undefined, hasModels: boolean): string {
   switch (config?.kind) {
     case "ollama":
       return hasModels ? "Ollama" : config.host || "localhost:11434";
-    case "openAiCompatible":
+    case "openai_compatible":
       return hasModels ? "API" : config.baseUrl || "OpenAI-compatible";
     default:
       return hasModels ? "ACP" : "ACP agent";
@@ -28,14 +28,14 @@ function about(config: BackendConfig | undefined, hasModels: boolean): string {
  * agent's, one for whichever model it starts with. */
 export function modelRows(
   agents: readonly Agent[],
-  backends: readonly BackendConfig[],
+  configs: readonly AgentConfig[],
   hasDefaults = false,
 ): PickerOption[] {
   return agents
     .filter((agent) => !agent.unavailable)
     .flatMap(({ id, name, models }) => {
       const subtitle = about(
-        backends.find((b) => b.id === id),
+        configs.find((config) => config.id === id),
         models.length > 0,
       );
       const rows = models.map((model) => ({

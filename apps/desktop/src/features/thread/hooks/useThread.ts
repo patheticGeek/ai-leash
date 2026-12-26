@@ -4,12 +4,12 @@ import type {
   QueuedMessage,
 } from "@ai-leash/core/types";
 import { useEffect, useRef, useState } from "react";
-import { useAgents } from "../../../data/agents";
 import {
   unreachableMessage,
-  useBackendHealth,
-  useBackends,
-} from "../../../data/backends";
+  useAgentConfigs,
+  useIsReachable,
+} from "../../../data/agentSettings";
+import { useAgents } from "../../../data/agents";
 import { useComposer, withPicked } from "../../../data/composer";
 import { useThreadRow } from "../../../data/threads";
 import {
@@ -45,7 +45,7 @@ export function useThread(
   setError: (message: string | null) => void,
 ) {
   const agents = useAgents();
-  const backends = useBackends();
+  const configs = useAgentConfigs();
   const row = useThreadRow(threadId);
   const projectId = useAppStore((s) => s.projectId) ?? undefined;
   const draftPick = useAppStore((s) => s.draft?.pick);
@@ -62,7 +62,7 @@ export function useThread(
   const agentId = options?.agent.id ?? "";
   const name = options?.agent.name ?? "";
   const model = options?.model;
-  const config = backends.find((b) => b.id === agentId);
+  const config = configs.find((c) => c.id === agentId);
 
   const pick = (change: PickChange) =>
     threadId ? changePick(threadId, change) : pickForDraft(change);
@@ -73,7 +73,7 @@ export function useThread(
     pick(hasAgent ? change : { agent: agentId, ...change });
 
   // Whether the server it talks to answers, for the app's own agent.
-  const isReachable = useBackendHealth(config);
+  const isReachable = useIsReachable(config);
   const unreachable =
     config && isReachable === false ? unreachableMessage(config) : null;
   // Only on a change: this effect runs again when a hidden thread is shown
@@ -104,7 +104,7 @@ export function useThread(
   }, [blocked, setError]);
 
   // Every agent in one picker, under its name.
-  const modelOptions = modelRows(agents, backends);
+  const modelOptions = modelRows(agents, configs);
   const modelKey = optionKey(agentId, model ?? null);
   const takesAnyModel = agents.some((a) => a.id === agentId && a.takesAnyModel);
   // An empty box means the agent's own model, which isn't put in it: the user is

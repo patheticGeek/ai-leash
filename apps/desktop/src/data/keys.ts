@@ -91,17 +91,17 @@ export const qk = {
   // Every project row in the database with its `lastOpenedAt` — the
   // nav panel's recency (`data/projects.ts`).
   projects: ["projects"] as const,
-  // Agent CLIs found on PATH (`detect_agent_clis`).
-  agentClis: ["agent-clis"] as const,
-  // Everything cached about one backend (its registry id) sits under this
-  // prefix, so editing or deleting it is one invalidate/remove.
-  // The backend registry (`data/backends.ts`) — every configured backend.
-  backends: ["backends"] as const,
-  backend: (id: string) => ["backend", id] as const,
-  backendHealth: (id: string) => ["backend", id, "health"] as const,
+  // Agent programs found on this computer (`agents.find_programs`).
+  agentPrograms: ["agent-programs"] as const,
+  // How the agents are set up (`data/agentSettings.ts`).
+  agentSettings: ["agent-settings"] as const,
+  // Everything asked about one agent sits under this prefix, so editing or
+  // deleting it is one invalidate/remove.
+  agent: (id: string) => ["agent", id] as const,
+  agentReachable: (id: string) => ["agent", id, "reachable"] as const,
   // Whether one of its models takes images (`useSeesImages`).
   seesImages: (id: string, model: string) =>
-    ["backend", id, "sees-images", model] as const,
+    ["agent", id, "sees-images", model] as const,
   // Settings > Connectivity (`data/remote.ts`).
   remoteStatus: ["remote-status"] as const,
   systemFonts: ["system-fonts"] as const,

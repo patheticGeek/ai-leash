@@ -23,10 +23,6 @@ const WINDOW_ONLY: &str = "
 /// What moves to the host API, or goes, by the phase that does it
 /// (`docs/plans/unified-host-api.md`, "Branches"). Never add to these.
 const TO_MOVE: &str = "
-    host-2:
-    check_backend_connection delete_backend detect_agent_clis get_backends import_backends
-    refresh_builtin_agents save_backend set_default_backend
-
     host-3:
     create_epic create_task delete_epic delete_task finish_task get_board list_board_summaries
     move_task open_project_thread set_parallel_main_checkout_tasks start_task update_epic

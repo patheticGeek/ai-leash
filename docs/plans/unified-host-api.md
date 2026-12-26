@@ -283,3 +283,18 @@ Left for the next phases:
 - **What the user wrote is never lost.** If a thread can't start or a message is refused, the text and attachments are back in the message box, before what was typed since. `threads.start` does it as a whole, so the window has one way back (`startDraft`), where it had `promoteDraft` and `returnToDraft`.
 - **An agent that ends before it took the message** leaves the message in the thread with the error, and the thread free for the next one. What's queued behind it waits for the user, as after any send that failed: on an agent that can't start it would only fail message by message. `Backend::send` now resolves when the turn is over for external agents too, or when none can come any more.
 - **Messages sent during a turn nobody asked for** show in the queue until it ends. Before, they waited out of sight.
+
+**Agents and ACP settings (Task 216).** The topic `agent_settings`, and the methods `agents.save`, `delete`, `set_default`, `import`, `find_programs`, `check_installed` and `check_connection`. The last eight `host-2` commands and `backends://changed` are gone.
+
+- **How an agent is set up stays with the computer's own window.** The topic, `save`, `delete`, `import` and `find_programs` are `Local`, so a phone hears `unknown_method`. The key itself was never the only secret: a launch command or an address can hold one too, and whoever writes a launch command can run any program. Hiding parts from a phone would have left it a form it can't save. A phone has the topic `agents` instead.
+- **What names no secret is open:** `check_connection` and `check_installed` need Read, `set_default` Read & write.
+- **A key only goes in.** `AgentConfig` says `hasApiKey`; the key is a parameter of `agents.save` beside it, and leaving it out keeps the saved one. So no shape that's told can carry a key, for the window either.
+- **`AgentConfig` is apart from what's saved** (`BackendConfig` in `backends.json`, which stays as it is). It's flat and told apart by `kind`: `acp`, `ollama` or `openai_compatible`.
+- **The host says how a built-in agent can run** (`builtin`: AI Leash's adapter, or the vendor's own server), and which agent is the default when the chosen one isn't installed. The window had copies of both.
+- **The host clears what was picked for the default agent before,** for the kinds of thread that follow it. The window did that when it set another default. Now it also happens when the default is turned off or deleted. As preferences aren't a topic before `host-4`, the window reads them again after such a change.
+- **The views' types come through `@ai-leash/core/types`** (`types/agents.ts`), as `packages/ui` draws the settings but may not import `/host-local`.
+
+Left for the next phases:
+
+- **`host-4`:** preferences as a topic, which ends `readPreferencesAgain` in `data/agentSettings.ts`. Quota and usage limits (`get_quota_snapshots`, `clear_rate_limit` and the rest) are still commands, in `commands/acp.rs`.
+- **`phase-*`:** dropping a phone's unfinished uploads when its connection ends.

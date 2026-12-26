@@ -1,15 +1,12 @@
 import type {
   ActionSummary,
   Attachment,
-  BackendConfig,
-  BackendRegistry,
   BgTerminalSummary,
   Board,
   BoardSummary,
   BrowserBounds,
   BrowserHistoryAction,
   BrowserState,
-  DetectedAgentCli,
   DirEntryInfo,
   Epic,
   EpicPatch,
@@ -152,9 +149,6 @@ export const api = {
   // The threads on screen, so the backend doesn't notify about them.
   setVisibleThreads: (ids: string[]) =>
     invoke<void>("set_visible_threads", { ids }),
-  detectAgentClis: () => invoke<DetectedAgentCli[]>("detect_agent_clis"),
-  // Checks again whether each built-in agent's CLI and Node.js are installed.
-  refreshBuiltinAgents: () => invoke<BackendRegistry>("refresh_builtin_agents"),
   // Opens in whichever checkout `threadId`'s thread is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.
@@ -180,18 +174,6 @@ export const api = {
   terminalResize: (id: string, cols: number, rows: number) =>
     invoke<void>("terminal_resize", { id, cols, rows }),
   terminalKill: (id: string) => invoke<void>("terminal_kill", { id }),
-  getBackends: () =>
-    invoke<BackendRegistry & { persisted: boolean }>("get_backends"),
-  importBackends: (registry: BackendRegistry) =>
-    invoke<BackendRegistry>("import_backends", { registry }),
-  saveBackend: (config: BackendConfig) =>
-    invoke<BackendRegistry>("save_backend", { config }),
-  deleteBackend: (id: string) =>
-    invoke<BackendRegistry>("delete_backend", { id }),
-  setDefaultBackend: (id: string) =>
-    invoke<BackendRegistry>("set_default_backend", { id }),
-  checkBackendConnection: (backendId: string) =>
-    invoke<boolean>("check_backend_connection", { backendId }),
   getBoard: (projectRoot: string, includeOlderDone: boolean) =>
     invoke<Board>("get_board", { projectRoot, includeOlderDone }),
   listBoardSummaries: () => invoke<BoardSummary[]>("list_board_summaries"),

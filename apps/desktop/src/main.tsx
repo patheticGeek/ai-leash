@@ -8,8 +8,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./app/App";
 import { desktopUiHost } from "./app/uiHost";
+import { bootAgentSettings } from "./data/agentSettings";
 import { bootAgents } from "./data/agents";
-import { bootBackends } from "./data/backends";
 import { bootPreferences } from "./data/preferences";
 import { bootProjects } from "./data/projects";
 import { bootThreads } from "./data/threads";
@@ -27,7 +27,7 @@ window.addEventListener("pagehide", saveReturnedDrafts);
 // nav panel never render without them.
 await Promise.all([
   bootPreferences(),
-  bootBackends(),
+  bootAgentSettings(),
   bootAgents(),
   bootProjects(),
   bootThreads(),

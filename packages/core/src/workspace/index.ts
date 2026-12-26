@@ -4,7 +4,7 @@
 // panel's lists and what each thread in them is doing, git markers, the Diff tab's sources, review
 // comments, usage (quota and spend), and the bounds Settings offers.
 
-export * from "./backends.ts";
+export * from "./agents.ts";
 export * from "./bgTerminalState.ts";
 export * from "./diffModel.ts";
 export * from "./diffRows.ts";

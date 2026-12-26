@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useModelsRefresh } from "../data/agents";
-import { useBackendsListener } from "../data/backends";
 import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
 import { useSubAgentsListener } from "../data/subAgents";
@@ -40,8 +39,6 @@ export default function GlobalSubscriptions() {
   // Settings > Usage live off `usage://changed`, open or not.
   useUsageListener();
   useBgTerminalsListener();
-  // Always on — keeps the backend registry live off `backends://changed`.
-  useBackendsListener();
   // Always on — keeps every checkout's Actions list live off `run://status`
   // and `action://defs-changed` (see `useActions.ts`); nothing polls it.
   useActionEvents();

@@ -4,17 +4,12 @@
 use super::{open, reveal};
 use ai_leash_core::{
     app_context::AppContext,
-    commands::{self, DetectedAgentCli, DirEntryInfo},
+    commands::{self, DirEntryInfo},
     fs_ops,
     project_pages::{self, ProjectPage},
 };
 use std::path::PathBuf;
 use tauri::{ipc::Response, AppHandle, State};
-
-#[tauri::command]
-pub fn detect_agent_clis() -> Vec<DetectedAgentCli> {
-    commands::detect_agent_clis()
-}
 
 #[tauri::command]
 pub async fn list_dir(

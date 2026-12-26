@@ -1196,8 +1196,6 @@ mod tests {
             enabled: true,
             native_settings: NativeSettings::default(),
             kind,
-            builtin: false,
-            unavailable: None,
         }
     }
 

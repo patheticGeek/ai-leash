@@ -7,7 +7,7 @@ import { qk } from "./keys";
 
 // The agents a thread can be given, with what each offers, which the host tells
 // this window of whenever it changes (`bootAgents`): nothing here fetches them.
-// How they're set up is in `backends.ts`.
+// How they're set up is in `agentSettings.ts`.
 const LIST = queryOptions<AgentList>({
   queryKey: qk.agents,
   queryFn: skipToken,

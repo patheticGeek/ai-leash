@@ -7,7 +7,7 @@
 // working; only the constants were renamed.
 export const LS_KEYS = {
   // Legacy backend settings, moved to Rust's `backends.json` — only read
-  // once, by `bootBackends` (`data/backends.ts`), never written.
+  // once, by `bootAgentSettings` (`data/agentSettings.ts`), never written.
   defaultBackend: "ai-leash:defaultBackend",
   agentBackend: "ai-leash:agentBackend",
   providerConfig: "ai-leash:providerConfig",
