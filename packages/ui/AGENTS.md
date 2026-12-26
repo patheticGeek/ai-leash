@@ -103,7 +103,8 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   done to a thread, for the list and ThreadScreen),
                   ProjectActionsSheets (the same for a project's row) and
                   useThreadDoneToast; MessageSheets are those both message boxes open;
-                  TakeoverScreen, MobileSettingsScreen, on
+                  TakeoverScreen, MobileSettingsScreen (SettingsComputer: whose
+                  settings it shows; AndroidAccess, HomeLimits), on
                   MobileScreen's frame ("Phone" below has what they're made
                   of); UsageParts (context and limits, for a
                   sheet); LimitsRow (the limits at the foot of Home) and its LimitsSheet; ThreadLists (the nav panel for a

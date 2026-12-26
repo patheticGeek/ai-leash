@@ -45,7 +45,7 @@ a request you were expecting.
 - **Send to phones** has a switch for each thing a phone is told, all on until
   you turn one off. They're there while connections are allowed, and count for
   every phone. This computer doesn't send what's off, so it never reaches a
-  phone:
+  phone. The phone's [settings](./mobile.md#settings-of-the-phone) say what's on, and can't change it:
   - **Thread finished**: an agent finished its turn.
   - **Thread failed**: a turn ended in an error, with a line of what went wrong.
   - **Usage limit reached**: a thread ran into its agent's usage limit, and

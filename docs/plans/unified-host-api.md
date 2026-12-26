@@ -518,3 +518,9 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **A thread's branch is `Thread.branch`,** a project's picture `projects.icon`, removing one `projects.remove`, switching a picked worktree's branch `git.switch` with `CheckoutRef.worktreePath`, and stopping a terminal `terminals.stop`.
 - **Feedback on a plan goes with `prompts.answer_permission`.** The notification service's message has no room for it, so it's only offered where the host method is.
 - **A task's checkout path is its thread's `worktreePath`,** else the project's root.
+
+**Settings by computer (Task 205).** Screens only; nothing new in the host API.
+
+- **What a computer sends its phones is `sends` of the `preferences` topic,** which `packages/client` now reads (`PREFERENCES`).
+- **Whose limits Home shows is kept per computer** (`limitAgents` in the phone's preferences). The one list kept before is dropped, so Home shows the first two until they're picked again.
+

@@ -49,6 +49,13 @@ const press = (label: string, within: HTMLElement = page) =>
     if (!button) throw new Error(`No button "${label}" in: ${text()}`);
     button.click();
   });
+const switchNamed = (label: string) => {
+  const found = [
+    ...page.querySelectorAll<HTMLInputElement>('input[role="switch"]'),
+  ].find((input) => input.labels?.[0]?.textContent === label);
+  if (!found) throw new Error(`No switch "${label}" in: ${text()}`);
+  return found;
+};
 const dialog = () => document.querySelector<HTMLElement>("dialog[open]");
 const status = (label: string) => page.querySelector(`[aria-label="${label}"]`);
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -906,7 +913,7 @@ it("keeps the phone's own preferences in one place", async () => {
   await change({ showNewThreadHints: false });
 
   await press("Settings");
-  await sees("Threads on this phone");
+  await sees("On this phone");
   await tap("Max message box height");
   await eventually(() => expect(dialog()).toBeTruthy());
   await tap("8 lines");
@@ -917,6 +924,106 @@ it("keeps the phone's own preferences in one place", async () => {
     showNewThreadHints: false,
     composerMaxRows: 8,
   });
+});
+
+it("shows another computer's settings without Home showing it", async () => {
+  const reaches = {
+    methods: ["threads.send"],
+    topics: ["preferences", "usage"],
+  };
+  const laptop = computer({
+    id: "laptop",
+    name: "laptop",
+    isEncrypted: true,
+    ...reaches,
+  });
+  const attic = computer({
+    id: "attic",
+    name: "attic",
+    access: { level: "read" },
+    ...reaches,
+  });
+  const fakes = {
+    laptop: createFakeHost(),
+    attic: createFakeHost(),
+  };
+  const computers = {
+    laptop: createComputerHost(fakes.laptop, "laptop"),
+    attic: createComputerHost(fakes.attic, "attic"),
+  };
+  const sends = { finished: false, failed: true, usageLimit: true };
+  const prompts = true;
+  const picks = { sideThreads: {}, projectThreads: {}, taskThreads: {} };
+  /** What the computer tells the settings once they follow it. */
+  const tell = async (
+    of: keyof typeof fakes,
+    finished: boolean,
+    agent: { id: string; name: string },
+  ) => {
+    const meter = { id: "5h", window: "5h", usedPercent: 10, isPrimary: true };
+    await act(async () => {
+      fakes[of]
+        .followers("preferences", {})
+        .start({ ...picks, sends: { ...sends, prompts, finished } });
+      fakes[of].followers("usage", {}).start({
+        quotas: [{ agent, asOf: 0, pools: [{ id: "all", meters: [meter] }] }],
+      });
+    });
+  };
+  const showComputer = vi.fn(async () => {});
+  const removeComputer = vi.fn(async () => {});
+  const calls = { showComputer, removeComputer };
+  const both = { computers: [laptop, attic], currentId: "laptop" };
+  await show(both, calls, "main", (id) => computers[id as keyof typeof fakes]);
+  await press("Settings");
+  await sees("On laptop");
+  await tell("laptop", true, { id: "claude", name: "Claude Code" });
+  await sees("Connected · encrypted · Home shows it");
+  await sees("Needs you, finished, failed, usage limit. Chosen on laptop");
+  await sees("Claude Code");
+
+  await openPicker(
+    "Computer: laptop, Read & write, Connected · encrypted · Home shows it",
+  );
+  await tap("attic", dialog() as HTMLElement);
+  await sees("On attic");
+  expect(window.location.hash).toBe("#settings?computer=attic");
+  await tell("attic", false, { id: "codex", name: "Codex" });
+  await sees("Needs you, failed, usage limit. Chosen on attic");
+  await sees("Codex");
+  expect(text()).not.toContain("Claude Code");
+  expect(text()).toContain("This phone can only read.");
+  expect(showComputer).not.toHaveBeenCalled();
+
+  // Removed, Home's shows again.
+  await openPicker("Computer: attic, Read, Connected");
+  await press("Remove attic", dialog() as HTMLElement);
+  await press("Remove", document.body);
+  expect(removeComputer).toHaveBeenCalledWith("attic");
+  await show(
+    { ...both, computers: [laptop] },
+    calls,
+    "main",
+    (id) => computers[id as keyof typeof fakes],
+  );
+  await sees("On laptop");
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+  // One step, whatever was looked at.
+  await press("Back");
+  await eventually(() => expect(window.location.hash).toBe(""));
+});
+
+it("leaves the settings with the last computer", async () => {
+  await press("Settings");
+  await sees("On this phone");
+  await openPicker(
+    "Computer: studio-laptop (demo), Read & write, Connected · Home shows it",
+  );
+  await press("Remove studio-laptop (demo)", dialog() as HTMLElement);
+  await press("Remove", document.body);
+  await eventually(() => expect(window.location.hash).toBe(""));
+  expect(text()).toContain("Try the demo");
 });
 
 it("begins with the project of the thread last looked at", async () => {
@@ -1077,7 +1184,8 @@ it("mentions a thread in the message that was written last", async () => {
     await eventually(() => expect(box()).toBeTruthy());
   };
   await tap("Add an RSS feed");
-  await isThread();
+  // The hash is there before the screen is.
+  await eventually(() => expect(box()).toBeTruthy());
   await press("Back");
   await isHome();
   await mention("Fix the flaky upload test");
@@ -1189,10 +1297,11 @@ it("has the limits at the foot of Home, as the computer has them", async () => {
   await act(async () => window.history.back());
   await eventually(() => expect(dialog()).toBeNull());
 
-  await act(async () =>
-    changeDevicePreferences({ sidebarUsageAgents: ["copilot"] }),
-  );
-  expect(row()).toBe("Limits: GitHub Copilot 1mo 86%");
+  // Picked in the settings, for this computer.
+  await press("Settings");
+  await eventually(() => switchNamed("Claude Code").click());
+  await press("Back");
+  await eventually(() => expect(row()).toBe("Limits: GitHub Copilot 1mo 86%"));
   await act(async () => changeDevicePreferences({ showUsageInSidebar: false }));
   expect(row()).toBeUndefined();
 });

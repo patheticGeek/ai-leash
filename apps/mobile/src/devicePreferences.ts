@@ -33,8 +33,9 @@ interface PhonePreferences {
   composerMaxRows: number;
   /** The agents' limits on Home, as at the foot of the desktop's nav panel. */
   showUsageInSidebar: boolean;
-  /** Whose, by id; null until picked (`navPanelAgentIds`). */
-  sidebarUsageAgents: string[] | null;
+  /** Whose, by id, for each computer's id, as two can have the same agent. One
+   * that has none shows the first (`navPanelAgentIds`). */
+  limitAgents: Record<string, string[]>;
 }
 
 const KEY = "preferences";
@@ -46,7 +47,7 @@ const DEFAULT: PhonePreferences = {
   showNewThreadHints: true,
   composerMaxRows: DEFAULT_COMPOSER_MAX_ROWS,
   showUsageInSidebar: true,
-  sidebarUsageAgents: null,
+  limitAgents: {},
 };
 
 /** What's missing in it is as in `otherwise`. */
@@ -81,6 +82,13 @@ export function useDevicePreferences(): PhonePreferences {
     localStorage.getItem(KEY),
   );
   return useMemo(() => parse(stored, DEFAULT), [stored]);
+}
+
+/** Of a computer that's removed. */
+export function forgetLimitAgents(computerId: string) {
+  const { [computerId]: _, ...limitAgents } =
+    readDevicePreferences().limitAgents;
+  changeDevicePreferences({ limitAgents });
 }
 
 /** Up to 0.2 each had a key of its own. */

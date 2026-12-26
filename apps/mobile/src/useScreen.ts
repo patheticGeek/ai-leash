@@ -14,6 +14,8 @@ import {
   type OnSheetChange,
   PROJECT_ACTION_SHEETS,
   type ProjectActionSheet,
+  SETTINGS_SHEETS,
+  type SettingsSheet,
   TASK_SHEETS,
   type TaskSheet,
   THREAD_ACTION_SHEETS,
@@ -33,7 +35,6 @@ import {
 // and gesture work as they do in any webview.
 
 const SCREENS = [
-  "settings",
   "computers",
   "search",
   "filter",
@@ -42,6 +43,14 @@ const SCREENS = [
   "takeover",
   "message-lines",
 ] as const;
+
+/** The settings. */
+export interface SettingsScreenRef {
+  /** The computer whose settings show, by its id; null for the one Home
+   * shows, which this has no say in. */
+  settingsOf: string | null;
+  sheet: SettingsSheet | null;
+}
 
 /** A thread's. `parentId`: the one it belongs to, for a sub-agent's or a side
  * thread, which isn't in the list itself. */
@@ -131,6 +140,7 @@ const named = <S extends string>(sheets: readonly S[], name: string | null) =>
 
 type Screen =
   | (typeof SCREENS)[number]
+  | SettingsScreenRef
   | ThreadScreenRef
   | ThreadMenuRef
   | ProjectMenuRef
@@ -159,6 +169,11 @@ function subscribe(listener: () => void) {
 
 function parse(hash: string): Screen {
   const [name, query] = hash.slice(1).split("?");
+  if (name === "settings") {
+    const params = new URLSearchParams(query);
+    const sheet = named(SETTINGS_SHEETS, params.get("sheet"));
+    return { settingsOf: params.get("computer"), sheet };
+  }
   if (name === "thread") {
     const params = new URLSearchParams(query);
     const threadId = params.get("id");
@@ -270,6 +285,14 @@ function writeBoardScreen(
 
 function write(screen: NonNullable<Screen>): string {
   if (typeof screen === "string") return `#${screen}`;
+  if ("settingsOf" in screen) {
+    const { settingsOf: computer, sheet } = screen;
+    const params = new URLSearchParams({
+      ...(computer ? { computer } : {}),
+      ...(sheet ? { sheet } : {}),
+    });
+    return params.size > 0 ? `#settings?${params}` : "#settings";
+  }
   if ("newThread" in screen) {
     const { sheet } = screen.newThread;
     return sheet ? `#new-thread?sheet=${sheet}` : "#new-thread";
@@ -334,13 +357,7 @@ export function useScreen(): Screen {
 function hasSheet(screen: Screen): boolean {
   if (screen === null) return false;
   if (typeof screen === "string") {
-    return [
-      "computers",
-      "search",
-      "filter",
-      "limits",
-      "message-lines",
-    ].includes(screen);
+    return ["computers", "search", "filter", "limits"].includes(screen);
   }
   if ("newThread" in screen) return screen.newThread.sheet !== null;
   if ("filesOf" in screen) return screen.isMenuOpen === true;
@@ -356,7 +373,7 @@ export function sheetDepth(): number {
 
 export function openScreen(
   screen:
-    | "settings"
+    | SettingsScreenRef
     | "computers"
     | "search"
     | "filter"
@@ -384,6 +401,7 @@ export function openScreen(
 export function replaceScreen(
   screen:
     | "connect"
+    | SettingsScreenRef
     | ThreadScreenRef
     | ThreadMenuRef
     | ProjectMenuRef
@@ -436,6 +454,19 @@ export function goBackFrom(place: string, steps = 1) {
   if (steps < 1 || !isStillAt(place)) return;
   isLeaving = place;
   window.history.go(-steps);
+}
+
+/** Closes the sheet that's open, and has another take the place of the screen
+ * under it, which Back then doesn't return to. */
+export function replaceUnderSheet(screen: SettingsScreenRef) {
+  const place = whereIsIt();
+  if (!isStillAt(place)) return;
+  const onClosed = () => {
+    for (const event of EVENTS) window.removeEventListener(event, onClosed);
+    replaceScreen(screen);
+  };
+  for (const event of EVENTS) window.addEventListener(event, onClosed);
+  goBackFrom(place, sheetDepth());
 }
 
 /** Closes the thread's menu, or what it led to. `isGone`: leaves its screen

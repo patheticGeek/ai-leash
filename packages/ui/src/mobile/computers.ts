@@ -9,6 +9,8 @@ export interface MobileConnection {
   hostName: string;
   /** Why it's retrying or offline. */
   detail?: string;
+  /** While connected: nobody on the way can read along. */
+  isEncrypted?: boolean;
   /** Offline because this one's app is too old for the other's: the one to
    * update. */
   outdated?: ProtocolSide;
@@ -25,6 +27,8 @@ export interface MobileComputer {
   waiting: number;
   /** Its prompts may take over the whole screen (the distraction killer). */
   isTakeoverOn: boolean;
+  /** What its user lets this phone do there. Undefined until it has said. */
+  access?: "read" | "read_write";
 }
 
 export function connectionLabel({ phase, outdated }: MobileConnection): string {

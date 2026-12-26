@@ -7,6 +7,7 @@ import type {
   Checkout,
   ComposerEvent,
   ComposerState,
+  HostPreferences,
   HostTopics,
   Project,
   ReviewComment,
@@ -62,6 +63,13 @@ export const BACKGROUND_TERMINALS = kept<
   begin: (state) => state.terminals,
   next: (terminals, events) =>
     events.findLast((e) => e.type === "changed")?.terminals ?? terminals,
+});
+
+/** The computer's preferences. */
+export const PREFERENCES = kept<"preferences", HostPreferences>("preferences", {
+  begin: (state) => state,
+  next: (preferences, events) =>
+    events.findLast((e) => e.type === "changed")?.preferences ?? preferences,
 });
 
 /** A project's board. */

@@ -11,7 +11,7 @@ your browser. It needs a 64-bit ARM phone, as nearly all are, with Android 8.1 o
 later.
 
 At the end of its settings, as on the desktop, **Build** has the version, the
-commit it was built from and the app id, and **Links** opens the source code and
+commit it was built from and the app id, and opens the source code and
 the website. The version says **Update available** when there's
 a newer one, with **Download latest** to download its `.apk` in your browser,
 and **Latest** when it's the newest. Until the app has checked, it says neither.
@@ -89,7 +89,7 @@ Once a computer has let the phone in, the phone knows it by its certificate, and
 the connection is encrypted. If something else answers at its address, the phone
 says **This isn't the … your phone knows**, sends it nothing and stops trying.
 That's also what you see after AI Leash was set up anew on the computer. Then
-remove the computer in the phone's settings and add it again.
+[remove the computer](#settings-of-the-phone) in the phone's settings and add it again.
 
 The first time, the phone can't tell your computer from another device that
 pretends to be it. So add a computer on a network you trust, or over
@@ -120,9 +120,7 @@ on the same computer count as two.
 Notifications come from all of them and say which computer they're from.
 Tapping one opens the app on that computer.
 
-**Settings > Computers** has each computer's switch for the
-[distraction killer](#distraction-killer), and **Remove**. That's only on the phone: to have the computer ask again, also remove
-the phone in its **Settings > Connectivity**.
+[The settings](#settings-of-the-phone) have what's set for each computer, and remove one.
 
 ## What it does
 
@@ -538,10 +536,30 @@ that's too old for it, the menu says what to change.
 
 ## Settings of the phone
 
-**Threads on this phone** in the settings has what's the phone's own, whichever computer it shows:
-**Show hints**, **Max message box height**, 3 to 12 lines, and **Limits on Home**: on or off, and
-which agents, two at most (the first two until you pick). They're the computer's two
-[settings for its nav panel](./ui-shell.md#usage), but the phone's own. How the threads and each board are
+From the top:
+
+- **Computer**: whose settings the page shows, how it's connected, and whether this phone has
+  **Read** or **Read & write** there. It starts with the one Home shows. Tap it to pick another,
+  which doesn't change Home, or to **Add a computer**. The bin on a computer's row removes it, once
+  you confirm. That's only on the phone: to have the computer ask again, also remove the phone in its
+  **Settings > Connectivity**. On **Read**, a line under it says where to change that.
+- **What Android allows**: what's still missing, each with **Allow**, and nothing when it's all
+  allowed. **Show all** lists the rest too:
+  notifications, drawing over other apps (for the
+  [distraction killer](#distraction-killer)), the local network and running while the phone sleeps.
+- **On** that computer:
+  - its own **Distraction killer** switch;
+  - **What it sends here**: which events it tells phones about. That's chosen on the computer, under
+    [**Send to phones**](./connectivity.md#settings), and it's only there while the computer has said;
+  - **Limits on Home**: which of its agents have their limits on Home, two at most (the first two until
+    you pick). It's kept for each computer. An agent is listed once it reports its limits, and only
+    while the computer is connected.
+- **On this phone**, whichever computer it shows: **Distraction killer** pauses it for all of them,
+  **Limits on Home** has them there at all, **Show hints**, and **Max message box height**, 3 to
+  12 lines.
+- **Build**: the version, and a newer one if there is, then the links.
+
+How the threads and each board are
 listed, and what a checkout is compared with, stay on the phone as you left them too.
 
 What a computer's new threads start with, and the rest of
@@ -552,14 +570,14 @@ What a computer's new threads start with, and the rest of
 The distraction killer has permission requests and questions take over the whole
 screen until you answer them or press **Not now**, which leaves them waiting. If
 several wait, you go through them one by one, and each says which computer it's
-from. Each computer under **Settings > Computers** has its own **Distraction
-killer** switch, at first off; the others only notify you.
+from. Each computer has its own **Distraction killer** switch in
+[the settings](#settings-of-the-phone), at first off; the others only notify you.
 
 **Pause distraction killer** in the ongoing notification stops it for all of them
 at once, and **Resume distraction killer** brings it back. You're still notified
 meanwhile, and what waits by then doesn't take over any more. The button is there
-once a computer uses the distraction killer. The **Distraction killer** switch at
-the top of the settings is the same thing. Neither changes the computers' own
+once a computer uses the distraction killer. The **Distraction killer** switch under
+**On this phone** in the settings is the same thing. Neither changes the computers' own
 switches, but turning one of those on also ends the pause.
 
 Android has to allow it first. When you turn it on and something is missing,
@@ -574,7 +592,9 @@ notification opens the app for this. The two permissions are:
 - **Display over other apps** opens it over the app you're using.
 
 If you take one back later, the distraction killer stays on and does what Android
-still allows: elsewhere you get a notification. The settings then say so.
+still allows: elsewhere you get a notification. **Draw over other apps** is then missing under
+**What Android allows** in the settings, whichever of the two it is, and **Allow** there asks as above.
+While the distraction killer is paused it opens Android's page itself, and the pause stays.
 
 ## The demo
 
@@ -666,6 +686,8 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
 - **A project's icon is `projects.icon`** (`useProjectIcons.ts`), and `projects.remove` takes
   it out, with every thread in it (`useProjectActions.ts`). Search finds a board by the topic
   `boards`.
+- **The settings' "What it sends here" is `sends` of the topic `preferences`,** which a phone can
+  only read.
 - **A board is the topic `board`**, followed while it or one of its tasks is looked at,
   and everything done on it is a `board.*` method. A card leaves out the description and
   what's set for the task: `board.task` has those, read again as the board changes.

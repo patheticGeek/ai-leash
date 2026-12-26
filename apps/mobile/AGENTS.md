@@ -39,7 +39,7 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   useMentionThread (a thread in the message written last),
                   useProjectActions (removing one), useProjectIcons,
                   useUsageLimit (resuming after one, or not), useQuotas (how
-                  much of their limits the agents have used),
+                  much of their limits the agents have used, and which are on Home),
                   useDoneThreads, useThreadSearch (the list's Done group and
                   search), useAttaching (files for either), pickFiles (Android's
                   picker), useAnswer (asked once per connection), access (why
