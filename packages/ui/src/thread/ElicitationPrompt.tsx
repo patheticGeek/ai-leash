@@ -567,6 +567,47 @@ function ElicitationForm({
     .filter(Boolean)
     .join(" · ");
 
+  // With nothing to fill in the agent just wants a yes/no.
+  const isYesNo = fields.length === 0;
+  const answerButton = isYesNo ? (
+    <PromptButton
+      variant="primary"
+      label="Accept"
+      tooltip="Accept (Enter or 1)"
+      keys="enter"
+      onClick={() => onRespond({ action: "accept", content: {} })}
+    />
+  ) : (
+    <PromptButton
+      variant="primary"
+      label={isLast ? "Submit" : "Next"}
+      tooltip={isLast ? "Submit (Enter)" : "Next question (Enter)"}
+      keys="enter"
+      onClick={advance}
+    />
+  );
+  const skipButton = step && !step.field.required && (
+    <PromptButton variant="secondary" label="Skip" onClick={skip} />
+  );
+  const declineButton = (
+    <PromptButton
+      variant={isTouch && skipButton ? "ghost" : "secondary"}
+      label="Decline"
+      tooltip={
+        isYesNo ? "Decline to answer (Esc or 2)" : "Decline to answer (Esc)"
+      }
+      keys="escape"
+      onClick={() => onRespond({ action: "decline" })}
+    />
+  );
+  const previousButton = stepIndex > 0 && (
+    <PromptButton
+      variant="ghost"
+      label="Previous"
+      onClick={() => setStepIndex(stepIndex - 1)}
+    />
+  );
+
   return (
     <PromptCard
       promptId={request.id}
@@ -600,47 +641,22 @@ function ElicitationForm({
         )
       }
       actions={
-        <>
-          {fields.length === 0 ? (
-            // Nothing to fill in — the agent just wants a yes/no.
-            <PromptButton
-              variant="primary"
-              label="Accept"
-              tooltip="Accept (Enter or 1)"
-              keys="enter"
-              onClick={() => onRespond({ action: "accept", content: {} })}
-            />
-          ) : (
-            <PromptButton
-              variant="primary"
-              label={isLast ? "Submit" : "Next"}
-              tooltip={isLast ? "Submit (Enter)" : "Next question (Enter)"}
-              keys="enter"
-              onClick={advance}
-            />
-          )}
-          {step && !step.field.required && (
-            <PromptButton variant="secondary" label="Skip" onClick={skip} />
-          )}
-          <PromptButton
-            variant="secondary"
-            label="Decline"
-            tooltip={
-              fields.length === 0
-                ? "Decline to answer (Esc or 2)"
-                : "Decline to answer (Esc)"
-            }
-            keys="escape"
-            onClick={() => onRespond({ action: "decline" })}
-          />
-          {stepIndex > 0 && (
-            <PromptButton
-              variant="ghost"
-              label="Previous"
-              onClick={() => setStepIndex(stepIndex - 1)}
-            />
-          )}
-        </>
+        isTouch ? (
+          // The answer is by the thumb, and what gives none is beside it.
+          <>
+            {skipButton || declineButton}
+            {answerButton}
+            {previousButton}
+            {skipButton && declineButton}
+          </>
+        ) : (
+          <>
+            {answerButton}
+            {skipButton}
+            {declineButton}
+            {previousButton}
+          </>
+        )
       }
     >
       <VStack ref={bodyRef} gap={2}>

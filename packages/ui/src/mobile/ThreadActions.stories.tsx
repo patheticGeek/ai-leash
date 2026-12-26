@@ -69,6 +69,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// The menu is called after its thread.
+const TITLE = "Fix the flaky upload test";
 const openSheet = async (name: string) =>
   within(await screen.findByRole("dialog", { name }));
 const rowLabels = (sheet: {
@@ -77,7 +79,7 @@ const rowLabels = (sheet: {
 
 export const Menu: Story = {
   play: async ({ args, userEvent }) => {
-    const sheet = await openSheet("Thread options");
+    const sheet = await openSheet(TITLE);
     await expect(rowLabels(sheet)).toEqual([
       "Rename",
       "New side thread",
@@ -104,7 +106,7 @@ export const Menu: Story = {
 export const MenuWhileRunning: Story = {
   args: { thread: { kind: "thread", thread: { ...search, isDone: true } } },
   play: async ({ args, userEvent }) => {
-    const sheet = await openSheet("Thread options");
+    const sheet = await openSheet("Add search to the gallery");
     const compact = sheet.getByRole("option", { name: /^Compact/ });
     await expect(compact).toHaveAttribute("aria-disabled", "true");
     await expect(
@@ -132,7 +134,7 @@ export const LimitedSubAgentMenu: Story = {
     },
   },
   play: async ({ args, userEvent }) => {
-    const sheet = await openSheet("Thread options");
+    const sheet = await openSheet("Audit the sign-up flow");
     await expect(rowLabels(sheet)).toEqual([
       "Dismiss its usage limit",
       "Delete sub-agent",
@@ -146,7 +148,7 @@ export const LimitedSubAgentMenu: Story = {
 export const ProjectThreadMenu: Story = {
   args: { thread: { kind: "thread", thread: board } },
   play: async () => {
-    const sheet = await openSheet("Thread options");
+    const sheet = await openSheet("Project thread");
     await expect(rowLabels(sheet)).toEqual([
       "New side thread",
       "Change agent or model",
@@ -159,7 +161,7 @@ export const ProjectThreadMenu: Story = {
 export const SideThreadMenu: Story = {
   args: { thread: { kind: "thread", thread: aside } },
   play: async () => {
-    const sheet = await openSheet("Thread options");
+    const sheet = await openSheet("What does the guard do?");
     await expect(rowLabels(sheet)).toEqual([
       "Rename",
       "Change agent or model",
@@ -173,7 +175,7 @@ export const SideThreadMenu: Story = {
 export const SubAgent: Story = {
   args: { thread: { kind: "sub-agent", subAgent: auditor } },
   play: async ({ args, userEvent }) => {
-    const sheet = await openSheet("Thread options");
+    const sheet = await openSheet("Audit the sign-up flow");
     await expect(rowLabels(sheet)).toEqual(["Delete sub-agent"]);
     await userEvent.click(
       sheet.getByRole("option", { name: "Delete sub-agent" }),
@@ -191,7 +193,7 @@ export const RunningSubAgent: Story = {
     thread: { kind: "sub-agent", subAgent: { ...auditor, state: "running" } },
   },
   play: async () => {
-    const sheet = await openSheet("Thread options");
+    const sheet = await openSheet("Audit the sign-up flow");
     await expect(
       sheet.getByRole("option", { name: /^Delete sub-agent/ }),
     ).toHaveAttribute("aria-disabled", "true");
@@ -210,7 +212,7 @@ export const ReadOnly: Story = {
     />
   ),
   play: async () => {
-    const sheet = await openSheet("Thread options");
+    const sheet = await openSheet(TITLE);
     await expect(rowLabels(sheet)).toEqual([]);
     await expect(sheet.getByText(/This phone can only read/)).toBeVisible();
   },
@@ -218,7 +220,7 @@ export const ReadOnly: Story = {
 
 export const Rename: Story = {
   play: async ({ args, userEvent }) => {
-    const menu = await openSheet("Thread options");
+    const menu = await openSheet(TITLE);
     await userEvent.click(menu.getByRole("option", { name: "Rename" }));
     await expect(args.onSheetChange).toHaveBeenLastCalledWith("rename");
     const sheet = await openSheet("Rename thread");
@@ -293,7 +295,7 @@ export const FinishFailed: Story = {
 export const NothingToFinish: Story = {
   args: { sheet: "finish" },
   play: async () => {
-    await openSheet("Thread options");
+    await openSheet(TITLE);
   },
 };
 

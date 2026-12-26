@@ -1,49 +1,46 @@
 import type { ListedProject } from "@ai-leash/core/remote";
 import type { StartingContext } from "@ai-leash/core/types";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, FolderGit2, GitBranchPlus } from "lucide-react";
+import { Folder } from "lucide-react";
 import { useRef } from "react";
 import type { HeroHint } from "../composer/NewThreadHero";
 import StartsWithRow from "../composer/StartsWithRow";
+import { AccessLine } from "./AccessLine";
 import { CheckoutSheet } from "./CheckoutSheet";
 import { ConnectionBanner } from "./ConnectionBanner";
 import {
   type CheckoutPick,
-  checkoutLabel,
   type ProjectCheckouts,
+  pickName,
 } from "./checkoutPick";
 import type { MobileConnection } from "./computers";
-import { ErrorBanner } from "./ErrorBanner";
+import type { Usage } from "./contextUsage";
 import {
   MessageBox,
   type MessageBoxHandle,
   type MessageBoxProps,
 } from "./MessageBox";
-import {
-  type MessageSheet,
-  MessageSheets,
-  type MessageSheetsProps,
-} from "./MessageSheets";
+import { MessageSheets, type MessageSheetsProps } from "./MessageSheets";
 import { MobileScreen } from "./MobileScreen";
+import { NEW_THREAD_PLACEHOLDER } from "./messageOptions";
+import type { NewThreadSheet } from "./newThreadSheets";
+import { noticeParts } from "./notices";
+import { PhoneRows } from "./PhoneRows";
+import type { OnSheetChange } from "./PhoneSheet";
 import { ProjectSheet } from "./ProjectSheet";
-import type { UsagePartsProps } from "./UsageParts";
+import { UnderMessageBox } from "./UnderMessageBox";
 
 const styles = stylex.create({
   // What there is sits right over the message box, near the thumb. It scrolls
   // when the keyboard leaves it too little room.
   column: { minHeight: "100%" },
   rest: { flexGrow: 1 },
-  // Truncates rather than pushing its chevron off the screen.
-  picker: { maxWidth: "100%", minWidth: 0 },
 });
-
-/** What's open over it. One at a time, each its own step back. */
-export type NewThreadSheet = "project" | "checkout" | MessageSheet;
 
 /** Writing its first message: the message box, less what only a thread that's
  * there has. */
@@ -59,8 +56,6 @@ export interface NewThreadWriting
       | "onRemoveAttachment"
       | "onMentionQuery"
       | "mentions"
-      | "isHelpOpen"
-      | "onCloseHelp"
     >,
     Pick<
       MessageSheetsProps,
@@ -73,14 +68,14 @@ export interface NewThreadWriting
       | "onPickPhotos"
       | "onPickFiles"
     > {
-  // It was sent, and the computer hasn't said yet that the thread is there.
-  isStarting: boolean;
-  // Why it couldn't start, or something else that didn't work.
+  // Why the last thing asked for didn't work.
   error: string | null;
   onDismissError: () => void;
+  // It was sent, and the computer hasn't said yet that the thread is there.
+  isStarting: boolean;
 }
 
-export interface NewThreadScreenProps extends Pick<UsagePartsProps, "quotas"> {
+export interface NewThreadScreenProps extends Pick<Usage, "quotas"> {
   connection: MobileConnection;
   // The computer's.
   projects: readonly ListedProject[];
@@ -103,8 +98,7 @@ export interface NewThreadScreenProps extends Pick<UsagePartsProps, "quotas"> {
   writing: NewThreadWriting | null;
   cannotWrite?: string;
   sheet: NewThreadSheet | null;
-  // Null closes the one that's open.
-  onSheetChange: (sheet: NewThreadSheet | null) => void;
+  onSheetChange: OnSheetChange<NewThreadSheet>;
   onBack: () => void;
   onRetry: () => void;
   // Once it's offline.
@@ -141,76 +135,64 @@ export function NewThreadScreen({
   const project = projects.find((p) => p.id === projectId);
   const projectName = projectId === null ? "No project" : project?.name;
   const isStarting = writing?.isStarting ?? false;
-  const sheetProps = (name: NewThreadSheet) => ({
-    isOpen: sheet === name,
-    onOpenChange: (isOpen: boolean) => {
-      if (!isOpen && sheet === name) onSheetChange(null);
-    },
-  });
+  const problem = writing?.error
+    ? { text: writing.error, onDismiss: writing.onDismissError }
+    : null;
+  const close = () => onSheetChange(null, true);
   return (
     <MobileScreen
       title="New thread"
       onBack={onBack}
       padding={0}
+      hasFooterDivider={false}
       footer={
         writing ? (
           <VStack gap={1}>
-            {writing.error && (
-              <ErrorBanner
-                message={writing.error}
-                onDismiss={writing.onDismissError}
-              />
-            )}
-            <MessageBox
-              ref={messageBox}
-              {...writing}
-              placeholder="Describe the work"
-              hasAutoFocus
-              isSending={isStarting}
-              isRunning={false}
-              onStop={nothing}
-              queue={[]}
-              onOpenQueued={nothing}
-              onSendQueuedNow={nothing}
-              onRemoveQueued={nothing}
-              onOpenOptions={() => onSheetChange("options")}
-              onAttach={() => onSheetChange("attach")}
-            />
-            {isStarting ? (
+            {isStarting && (
               <Text type="supporting" color="secondary" role="status">
                 {checkout.kind === "new" && checkouts
                   ? "Making the worktree and starting the thread…"
                   : "Starting the thread…"}
               </Text>
-            ) : (
-              checkouts && (
-                <HStack>
-                  <Button
-                    variant="ghost"
-                    label={checkoutLabel(checkout, checkouts)}
-                    aria-haspopup="dialog"
-                    aria-expanded={sheet === "checkout"}
-                    icon={
-                      <Icon
-                        icon={
-                          checkout.kind === "new" ? GitBranchPlus : FolderGit2
-                        }
-                        size="sm"
-                      />
-                    }
-                    endContent={<Icon icon={ChevronDown} size="sm" />}
-                    xstyle={styles.picker}
-                    onClick={() => onSheetChange("checkout")}
-                  />
-                </HStack>
-              )
             )}
+            <MessageBox
+              ref={messageBox}
+              {...writing}
+              placeholder={NEW_THREAD_PLACEHOLDER}
+              hasAutoFocus
+              isSending={isStarting}
+              isRunning={false}
+              onStop={nothing}
+              onOpenOptions={() => onSheetChange("options")}
+              onOpenPermission={() => onSheetChange("permission")}
+              onAttach={() => onSheetChange("attach")}
+              strip={noticeParts(
+                problem,
+                options?.isLoading ? undefined : options?.blocked,
+              )}
+              onOpenStrip={(id) => onSheetChange(id as NewThreadSheet)}
+            />
+            <UnderMessageBox
+              worksIn={
+                checkouts && {
+                  ...pickName(checkout, checkouts),
+                  isNew: checkout.kind === "new",
+                  onOpen: () => onSheetChange("checkout"),
+                  onOpenBranch: () => onSheetChange("checkout"),
+                }
+              }
+              isDisabled={isStarting}
+            />
           </VStack>
         ) : (
           cannotWrite && (
-            <Text type="supporting" color="secondary" justify="center">
-              {cannotWrite}
-            </Text>
+            <AccessLine
+              reason={cannotWrite}
+              isOpen={sheet === "access"}
+              onOpenChange={(isOpen) =>
+                isOpen ? onSheetChange("access") : close()
+              }
+            />
           )
         )
       }
@@ -221,31 +203,27 @@ export function NewThreadScreen({
           onRetry={onRetry}
           onConnect={onConnect}
         />
+        <PhoneRows
+          label="Where it goes"
+          rows={[
+            {
+              id: "project",
+              label: `Project: ${projectName ?? "Unknown"}`,
+              caption: "Project",
+              title: projectName ?? "…",
+              icon: Folder,
+              hasChevron: true,
+              isDisabled: !writing || isStarting,
+            },
+          ]}
+          onActivate={() => onSheetChange("project")}
+        />
+        <Divider />
         <VStack gap={4} padding={4} vAlign="end" xstyle={styles.rest}>
-          <VStack gap={1}>
-            <HStack align="center" wrap="wrap">
-              <Text type="large" as="h2" textWrap="nowrap">
-                New thread in
-              </Text>
-              <Button
-                variant="ghost"
-                size="lg"
-                label={`Project: ${projectName ?? "Unknown"}`}
-                aria-haspopup="dialog"
-                aria-expanded={sheet === "project"}
-                isDisabled={!writing || isStarting}
-                endContent={<Icon icon={ChevronDown} size="sm" />}
-                xstyle={styles.picker}
-                onClick={() => onSheetChange("project")}
-              >
-                <Text type="large" maxLines={1}>
-                  {projectName ?? "…"}
-                </Text>
-              </Button>
-            </HStack>
-            <Text type="display-3" as="h1">
+          <VStack gap={2}>
+            <Heading level={1} accessibilityLevel={2} textWrap="balance">
               What should the agent work on?
-            </Text>
+            </Heading>
             {writing && hint && (
               <Text type="supporting" color="secondary">
                 {hint.text}
@@ -271,6 +249,7 @@ export function NewThreadScreen({
           </VStack>
           {startsWith && options && (
             <StartsWithRow
+              isFlush
               context={startsWith}
               acpAgentLabel={
                 options.agent.isExternal ? options.agent.name : null
@@ -280,14 +259,18 @@ export function NewThreadScreen({
         </VStack>
       </VStack>
       <ProjectSheet
-        {...sheetProps("project")}
+        isOpen={sheet === "project"}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) close();
+        }}
         projects={projects}
         projectId={projectId}
         onChange={onProjectChange}
       />
       {checkouts && (
         <CheckoutSheet
-          {...sheetProps("checkout")}
+          sheet={sheet}
+          onSheetChange={onSheetChange}
           checkouts={checkouts}
           value={checkout}
           onChange={onCheckoutChange}
@@ -299,6 +282,7 @@ export function NewThreadScreen({
         <MessageSheets
           sheet={sheet}
           onSheetChange={onSheetChange}
+          problem={problem}
           options={options}
           onPick={writing.onPick}
           models={writing.models}
@@ -310,6 +294,11 @@ export function NewThreadScreen({
           onPickPhotos={writing.onPickPhotos}
           onPickFiles={writing.onPickFiles}
           onMention={() => messageBox.current?.startMention()}
+          onCommand={(text) => {
+            writing.onChange(text);
+            // Once it's there.
+            requestAnimationFrame(() => messageBox.current?.focusEnd());
+          }}
         />
       )}
     </MobileScreen>

@@ -123,11 +123,12 @@ export function createDemoDesk(
     const running = threadOf(ownerThreadId)?.runningSubAgents ?? 0;
     const all = DEMO_THREADS[ownerThreadId]?.subAgents ?? [];
     return all
-      .map(({ id, description, at }, i) => ({
+      .map(({ id, description, at, model, effort }, i) => ({
         id,
         ownerThreadId,
         description,
-        model: "opus",
+        model,
+        ...(effort ? { effort } : {}),
         startedAt: startedAt + at,
         ...(i < running
           ? { state: "running" as const }

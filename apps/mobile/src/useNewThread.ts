@@ -18,6 +18,7 @@ import type {
   CheckoutPick,
   NewThreadSheet,
   NewThreadWriting,
+  OnSheetChange,
   ProjectCheckouts,
 } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -86,7 +87,7 @@ export function useNewThread({
   // The phone may start one.
   isOn: boolean;
   sheet: NewThreadSheet | null;
-  onSheetChange: (sheet: NewThreadSheet | null) => void;
+  onSheetChange: OnSheetChange<NewThreadSheet>;
   // It's there. Not called once the screen is gone.
   onStarted: (threadId: string) => void;
 }) {
@@ -104,7 +105,6 @@ export function useNewThread({
   const of = useMemo(() => newThreadDraft(projectId), [projectId]);
   const draft = useDraft(drafts, of, { isFollowed: isOn });
   const [error, setError] = useState<string | null>(null);
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
 
@@ -127,7 +127,7 @@ export function useNewThread({
     of,
     options,
     onError: setError,
-    closeSheet: () => onSheetChange(null),
+    closeSheet: () => onSheetChange(null, true),
   });
 
   // Whatever leaves the screen in the meantime, a start that's done is.
@@ -214,7 +214,6 @@ export function useNewThread({
 
   function onSend() {
     if (isStarting) return;
-    setIsHelpOpen(false);
     setError(null);
     const { text } = draft;
     const own = localCommandIn(
@@ -223,7 +222,7 @@ export function useNewThread({
     );
     if (own) {
       setText("");
-      if (own === "help") setIsHelpOpen(true);
+      if (own === "help") onSheetChange("help");
       else if (own === "model") onSheetChange("models");
       // There's nothing to clear or compact yet.
       return;
@@ -255,8 +254,6 @@ export function useNewThread({
         mentions,
         error,
         onDismissError: () => setError(null),
-        isHelpOpen,
-        onCloseHelp: () => setIsHelpOpen(false),
         options,
         onPick,
         ...models,

@@ -1,13 +1,9 @@
-import {
-  type NavLayout,
-  type NavTaskThreads,
-  threadWork,
-} from "@ai-leash/core/workspace";
+import { threadWork } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon, type IconType } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Item } from "@astryxdesign/core/Item";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
@@ -15,13 +11,13 @@ import {
   Archive,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Folder,
   LayoutDashboard,
+  ListFilter,
   Plus,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { MoreRow } from "../nav/MoreRow";
-import { NavFilterMenu } from "../nav/NavFilterMenu";
+import { useEffect, useState } from "react";
 import { NavList } from "../nav/NavList";
 import {
   boardRowId,
@@ -33,10 +29,11 @@ import {
 } from "../nav/navRows";
 import type { NavRowPosition } from "../nav/ThreadRow";
 import { ThreadStatus } from "../nav/ThreadStatus";
-import { toneStyles } from "../nav/tones";
 import { PanelSkeletonRows } from "../panels/PanelStates";
 import { rowFocusStyles } from "../primitives/rowActions";
 import { isEchoOfKeyboardMenu, rowPropsFor } from "../primitives/useRowList";
+import { PhoneDivider, PhoneSection } from "./PhoneRows";
+import { phoneRow } from "./phoneRowStyles";
 import { ThreadRowDetail } from "./ThreadRowDetail";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import {
@@ -49,13 +46,14 @@ import {
 } from "./threadRows";
 import { useIsEndNear } from "./useIsEndNear";
 
+const WAITING = "Waiting for you";
+
 const styles = stylex.create({
-  section: { padding: spacingVars["--spacing-2"] },
-  // In line with the rows' own inset.
-  title: { paddingInlineStart: spacingVars["--spacing-3"] },
-  note: { padding: spacingVars["--spacing-3"] },
-  // Its icons then sit under the project's name.
-  nested: { paddingInlineStart: spacingVars["--spacing-6"] },
+  // Out to where the rows' own inset puts their icons.
+  note: { padding: spacingVars["--spacing-4"] },
+  // A thread whose project no row above names: its title goes on longest.
+  project: { maxWidth: "7rem", flexShrink: 0 },
+  title: { minWidth: 0 },
 });
 
 // The done threads, which come a page at a time. Those that did are in `lists`.
@@ -73,7 +71,9 @@ export interface DonePages {
 export interface ThreadListsProps {
   lists: ThreadListsData;
   view: ThreadsView;
-  onViewChange: (view: ThreadsView) => void;
+  // How they're listed (`FilterSheet`).
+  isFilterOpen: boolean;
+  onFilterOpenChange: (isOpen: boolean) => void;
   collapsedProjects: readonly string[];
   onProjectCollapsedChange: (id: string, isCollapsed: boolean) => void;
   // The Done group, which only shows once a thread is done.
@@ -89,13 +89,15 @@ export interface ThreadListsProps {
   onNewThread: (projectId: string) => void;
 }
 
-// The desktop's nav panel for a finger: the same sections, words, order and
-// filter menu. Grouped, a project's row folds its threads, and its board is a row
-// of its own under it, as in the icon rail's flyouts.
+// The desktop's nav panel for a finger: the same lists, words and order, under
+// what waits for the user. Grouped, a thread is one line, a project's row folds its
+// threads, and its board is a row of its own under it. In the flat layout a thread
+// has a second line, as there.
 export function ThreadLists({
-  lists: { threads, projects, moreProjects, done: doneRows },
+  lists: { waiting, threads, projects, moreProjects, done: doneRows },
   view,
-  onViewChange,
+  isFilterOpen,
+  onFilterOpenChange,
   collapsedProjects,
   onProjectCollapsedChange,
   done,
@@ -114,47 +116,65 @@ export function ThreadLists({
   const isExpanded = (project: ProjectRow) =>
     !collapsedProjects.includes(project.id);
 
+  const threadList = (label: string, rows: readonly ThreadRow[]) => (
+    <NavList
+      label={label}
+      gap={0}
+      ids={rows.map((t) => t.id)}
+      selectedId={null}
+    >
+      {rows.map((row, i) => (
+        <ThreadItem
+          key={row.id}
+          row={row}
+          hasDetail={isFlat}
+          hasProject={label === WAITING}
+          posInSet={i + 1}
+          setSize={rows.length}
+          onOpen={onOpenThread}
+          onOpenMenu={onOpenThreadMenu}
+        />
+      ))}
+    </NavList>
+  );
+
+  const waitingSection = waiting.length > 0 && (
+    <>
+      <PhoneSection title={WAITING}>
+        {threadList(WAITING, waiting)}
+      </PhoneSection>
+      <Divider />
+    </>
+  );
+
   const threadsSection = (
-    <Section title="Threads">
+    <PhoneSection title="Threads">
       {threads.length === 0 ? (
         <Note>No threads yet</Note>
       ) : (
-        <NavList
-          label="Threads"
-          ids={threads.map((t) => t.id)}
-          selectedId={null}
-        >
-          {threads.map((row, i) => (
-            <ThreadItem
-              key={row.id}
-              row={row}
-              hasDetail={isFlat}
-              posInSet={i + 1}
-              setSize={threads.length}
-              onOpen={onOpenThread}
-              onOpenMenu={onOpenThreadMenu}
-            />
-          ))}
-        </NavList>
+        threadList("Threads", threads)
       )}
-    </Section>
+    </PhoneSection>
   );
 
   const projectsSection = (
-    <Section
+    <PhoneSection
       title="Projects"
       end={
-        <NavFilterMenu
-          label="Filter threads"
+        <IconButton
+          variant="ghost"
           size="lg"
-          layout={view.layout}
-          onLayoutChange={(layout: NavLayout) =>
-            onViewChange({ ...view, layout })
+          label="Filter threads"
+          aria-haspopup="dialog"
+          aria-expanded={isFilterOpen}
+          icon={
+            <Icon
+              icon={ListFilter}
+              size="lg"
+              color={view.taskThreads === "all" ? "secondary" : "accent"}
+            />
           }
-          taskThreads={view.taskThreads}
-          onTaskThreadsChange={(taskThreads: NavTaskThreads) =>
-            onViewChange({ ...view, taskThreads })
-          }
+          onClick={() => onFilterOpenChange(true)}
         />
       }
     >
@@ -163,6 +183,7 @@ export function ThreadLists({
       ) : (
         <NavList
           label="Projects"
+          gap={0}
           isTree={!isFlat}
           ids={[
             ...shown.flatMap((p) =>
@@ -194,40 +215,42 @@ export function ThreadLists({
                 onNewThread={() => onNewThread(project.id)}
               />
             ) : (
-              <ProjectGroup
-                key={project.id}
-                project={project}
-                isExpanded={isExpanded(project)}
-                posInSet={i + 1}
-                setSize={rowCount}
-                onExpandedChange={(isOpen) =>
-                  onProjectCollapsedChange(project.id, !isOpen)
-                }
-                onOpenBoard={() => onOpenBoard(project.id)}
-                onOpenThread={onOpenThread}
-                onOpenThreadMenu={onOpenThreadMenu}
-                onNewThread={() => onNewThread(project.id)}
-              />
+              <VStack key={project.id}>
+                {i > 0 && <PhoneDivider />}
+                <ProjectGroup
+                  project={project}
+                  isExpanded={isExpanded(project)}
+                  posInSet={i + 1}
+                  setSize={rowCount}
+                  onExpandedChange={(isOpen) =>
+                    onProjectCollapsedChange(project.id, !isOpen)
+                  }
+                  onOpenBoard={() => onOpenBoard(project.id)}
+                  onOpenThread={onOpenThread}
+                  onOpenThreadMenu={onOpenThreadMenu}
+                  onNewThread={() => onNewThread(project.id)}
+                />
+              </VStack>
             ),
           )}
           {hasMoreRow && (
-            <MoreRow
-              id={MORE_PROJECTS_ROW}
-              size="lg"
-              label={
-                isMoreOpen
-                  ? "Show less"
-                  : `More projects (${moreProjects.length})`
-              }
-              posInSet={rowCount}
-              setSize={rowCount}
-              level={isFlat ? undefined : 1}
-              onClick={() => setIsMoreOpen(!isMoreOpen)}
-            />
+            <>
+              {!isFlat && <PhoneDivider />}
+              <MoreItem
+                id={MORE_PROJECTS_ROW}
+                label={isMoreOpen ? "Show less" : "More projects"}
+                count={isMoreOpen ? undefined : moreProjects.length}
+                isOpen={isMoreOpen}
+                posInSet={rowCount}
+                setSize={rowCount}
+                level={isFlat ? undefined : 1}
+                onClick={() => setIsMoreOpen(!isMoreOpen)}
+              />
+            </>
           )}
         </NavList>
       )}
-    </Section>
+    </PhoneSection>
   );
 
   const doneSection = done.count > 0 && (
@@ -248,6 +271,7 @@ export function ThreadLists({
   if (isFlat) {
     return (
       <>
+        {waitingSection}
         {projectsSection}
         <Divider />
         {threadsSection}
@@ -257,6 +281,7 @@ export function ThreadLists({
   }
   return (
     <>
+      {waitingSection}
       {threads.length > 0 && (
         <>
           {threadsSection}
@@ -266,28 +291,6 @@ export function ThreadLists({
       {projectsSection}
       {doneSection}
     </>
-  );
-}
-
-function Section({
-  title,
-  end,
-  children,
-}: {
-  title: string;
-  end?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <VStack gap={1} xstyle={styles.section}>
-      <HStack hAlign="between" align="center" xstyle={styles.title}>
-        <Text type="supporting" weight="semibold" color="secondary">
-          {title}
-        </Text>
-        {end}
-      </HStack>
-      {children}
-    </VStack>
   );
 }
 
@@ -316,51 +319,81 @@ const rowProps = (
     },
   );
 
+// What it's called, with how it is as an icon, which says so to a screen reader
+// too, and how long it's been at the line's end. One line, or with `hasDetail` a
+// second one (`ThreadRowDetail`), which has its project.
 function ThreadItem({
   row,
   hasDetail = false,
+  hasProject = false,
   onOpen,
   onOpenMenu,
   ...position
 }: {
   row: ThreadRow;
-  // The second line, where no project's row above says which it's from.
   hasDetail?: boolean;
+  // On the one line, where no project's row above says which it's from.
+  hasProject?: boolean;
   onOpen: (id: string) => void;
   onOpenMenu: (id: string) => void;
 } & NavRowPosition) {
   const { status, activity } = row;
   // The icon is the spinner the nav panel has at the row's end.
   const isUnder = threadWork(activity) === "under";
-  const label =
-    status === "running" && isUnder
-      ? activity.runningUnder
-      : THREAD_STATUS[status].label;
+  const time = !isUnder && (
+    <ThreadStatus activity={activity} lastReplyAt={row.lastReplyAt} />
+  );
   return (
     <Item
       {...rowProps(row.id, row.title, { ...position, hasMenu: true })}
-      density="spacious"
-      xstyle={rowFocusStyles.ring}
+      xstyle={[rowFocusStyles.ring, phoneRow.base, hasDetail && phoneRow.tall]}
       startContent={
         <ThreadStatusIcon
           status={status}
-          label={hasDetail ? undefined : label}
+          label={
+            status === "running" && isUnder
+              ? activity.runningUnder
+              : THREAD_STATUS[status].label
+          }
         />
       }
       label={
-        row.isDone ? (
-          <Text maxLines={1} xstyle={toneStyles.muted}>
+        hasDetail ? (
+          // The time is on the title's line, so the second has the whole width.
+          <HStack gap={2} align="center">
+            <StackItem size="fill" xstyle={styles.title}>
+              <Text maxLines={1} hasTruncateTooltip={false}>
+                {row.title}
+              </Text>
+            </StackItem>
+            {time}
+          </HStack>
+        ) : row.isDone ? (
+          <Text maxLines={1} color="secondary">
             {row.title}
           </Text>
         ) : (
           row.title
         )
       }
-      labelLines={1}
-      description={hasDetail ? <ThreadRowDetail row={row} /> : undefined}
+      labelLines={hasDetail ? undefined : 1}
+      description={hasDetail && <ThreadRowDetail row={row} />}
       endContent={
-        isUnder ? undefined : (
-          <ThreadStatus activity={activity} lastReplyAt={row.lastReplyAt} />
+        !hasDetail && (
+          <HStack gap={2} align="center">
+            {hasProject && (
+              <Text
+                type="supporting"
+                color="secondary"
+                maxLines={1}
+                hasTruncateTooltip={false}
+                xstyle={styles.project}
+              >
+                {row.projectName}
+              </Text>
+            )}
+            {time}
+          </HStack>
         )
       }
       onClick={() => onOpen(row.id)}
@@ -370,6 +403,52 @@ function ThreadItem({
         if (!isEchoOfKeyboardMenu(e)) onOpenMenu(row.id);
       }}
     />
+  );
+}
+
+// The row that shows the rest of a list, or folds it again.
+function MoreItem({
+  id,
+  label,
+  count,
+  isOpen = false,
+  onClick,
+  ...position
+}: {
+  id: string;
+  label: string;
+  count?: number;
+  isOpen?: boolean;
+  onClick: () => void;
+} & NavRowPosition) {
+  return (
+    <Item
+      {...rowProps(
+        id,
+        count === undefined ? label : `${label} (${count})`,
+        position,
+      )}
+      xstyle={[rowFocusStyles.ring, phoneRow.base]}
+      startContent={
+        <Icon
+          icon={isOpen ? ChevronUp : ChevronDown}
+          size="lg"
+          color="secondary"
+        />
+      }
+      label={label}
+      labelLines={1}
+      endContent={count !== undefined && <Count>{count}</Count>}
+      onClick={onClick}
+    />
+  );
+}
+
+function Count({ children }: { children: number }) {
+  return (
+    <Text type="supporting" color="secondary" hasTabularNumbers>
+      {children}
+    </Text>
   );
 }
 
@@ -388,7 +467,7 @@ function NewThreadButton({
       size="lg"
       tabIndex={-1}
       label={`New thread in ${project.name}`}
-      icon={<Icon icon={Plus} color="secondary" />}
+      icon={<Icon icon={Plus} size="lg" color="secondary" />}
       onClick={(e) => {
         // Not also the row's own.
         e.stopPropagation();
@@ -413,7 +492,7 @@ function BoardIcon({
       label={THREAD_STATUS[board.status].label}
     />
   ) : (
-    <Icon icon={icon} size="md" color="secondary" />
+    <Icon icon={icon} size="lg" color="secondary" />
   );
 }
 
@@ -437,8 +516,7 @@ function ProjectItem({
   return (
     <Item
       {...rowProps(boardRowId(project.id), project.name, position)}
-      density="spacious"
-      xstyle={rowFocusStyles.ring}
+      xstyle={[rowFocusStyles.ring, phoneRow.base, phoneRow.hasEndButton]}
       startContent={<BoardIcon board={board} icon={Folder} />}
       label={project.name}
       labelLines={1}
@@ -478,22 +556,24 @@ function ProjectGroup({
     <VStack>
       <Item
         {...rowProps(projectRowId(project.id), project.name, place, isExpanded)}
-        density="spacious"
-        xstyle={rowFocusStyles.ring}
+        xstyle={[rowFocusStyles.ring, phoneRow.base, phoneRow.hasEndButton]}
         startContent={
           <Icon
             icon={isExpanded ? ChevronDown : ChevronRight}
-            size="md"
+            size="lg"
             color="secondary"
           />
         }
-        label={project.name}
-        labelLines={1}
+        label={
+          <Text weight="medium" maxLines={1}>
+            {project.name}
+          </Text>
+        }
         endContent={<NewThreadButton project={project} onClick={onNewThread} />}
         onClick={() => onExpandedChange(!isExpanded)}
       />
       {isExpanded && (
-        <VStack gap={1} xstyle={styles.nested}>
+        <VStack>
           <Item
             {...rowProps(boardRowId(project.id), "Board", {
               posInSet: 1,
@@ -501,8 +581,7 @@ function ProjectGroup({
               level: 2,
               hasMenu: board !== undefined,
             })}
-            density="spacious"
-            xstyle={rowFocusStyles.ring}
+            xstyle={[rowFocusStyles.ring, phoneRow.base]}
             startContent={<BoardIcon board={board} icon={LayoutDashboard} />}
             label="Board"
             labelLines={1}
@@ -555,7 +634,7 @@ function DoneGroup({
     ? { label: "Couldn't load them. Try again", onClick: onLoadMore }
     : !isAllShown
       ? {
-          label: `Show all (${count})`,
+          label: "Show all",
           onClick: () => {
             setIsAllShown(true);
             if (hasMore) onLoadMore();
@@ -563,7 +642,11 @@ function DoneGroup({
         }
       : hasMore
         ? { label: isLoading ? "Loading…" : "Show more", onClick: onLoadMore }
-        : { label: "Show less", onClick: () => setIsAllShown(false) };
+        : {
+            label: "Show less",
+            isOpen: true,
+            onClick: () => setIsAllShown(false),
+          };
   const hasMoreRow = isFailed || (rows.length > 0 && count > VISIBLE_DONE);
   const rowCount = shown.length + (hasMoreRow ? 1 : 0);
 
@@ -576,9 +659,10 @@ function DoneGroup({
   }, [loadsNext]);
 
   return (
-    <VStack xstyle={styles.section}>
+    <VStack>
       <NavList
         label="Done"
+        gap={0}
         isTree
         ids={[
           DONE_ROW,
@@ -595,21 +679,16 @@ function DoneGroup({
             { posInSet: 1, setSize: 1, level: 1 },
             isOpen,
           )}
-          density="spacious"
-          xstyle={rowFocusStyles.ring}
-          startContent={<Icon icon={Archive} size="md" color="secondary" />}
+          xstyle={[rowFocusStyles.ring, phoneRow.base]}
+          startContent={<Icon icon={Archive} size="lg" color="secondary" />}
           label="Done"
           labelLines={1}
-          endContent={
-            <Text type="supporting" hasTabularNumbers xstyle={toneStyles.muted}>
-              {count}
-            </Text>
-          }
+          endContent={<Count>{count}</Count>}
           onClick={() => onOpenChange(!isOpen)}
         />
         {isOpen && rows.length === 0 && !isFailed && <PanelSkeletonRows />}
         {isOpen && (
-          <VStack gap={1} xstyle={styles.nested}>
+          <VStack>
             {shown.map((row, i) => (
               <ThreadItem
                 key={row.id}
@@ -623,14 +702,12 @@ function DoneGroup({
             ))}
             {hasMoreRow && (
               <VStack ref={setEnd}>
-                <MoreRow
+                <MoreItem
                   id={MORE_DONE_ROW}
-                  size="lg"
-                  label={more.label}
+                  {...more}
                   posInSet={rowCount}
                   setSize={rowCount}
                   level={2}
-                  onClick={more.onClick}
                 />
               </VStack>
             )}

@@ -2,32 +2,39 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import type { IconType } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Switch } from "@astryxdesign/core/Switch";
+import { Icon, type IconType } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import {
   BatteryCharging,
   Bell,
   CircleAlert,
   CircleCheck,
-  Fingerprint,
   Gauge,
-  GitCommitHorizontal,
   Laptop,
-  Maximize,
   MessageCircleQuestionMark,
   Router,
   ShieldAlert,
-  Tag,
+  Trash2,
   Unplug,
 } from "lucide-react";
 import { useState } from "react";
-import { AboutLinks } from "../settings/AboutSettings";
-import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
+import { useUiHost } from "../host";
+import { ABOUT_LINKS } from "../settings/links";
 import { DevBadge } from "./AppUpdate";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
+import { PhoneFacts } from "./PhoneFacts";
+import {
+  PhoneDivider,
+  PhoneNote,
+  PhoneRows,
+  PhoneSection,
+  SwitchRow,
+} from "./PhoneRows";
+import { SheetForm } from "./PhoneSheet";
+import { SettingRow } from "./SettingRow";
 import { missingForTakeover } from "./takeoverAccess";
 
 // What the phone's system has to allow, each on or off.
@@ -50,6 +57,19 @@ type DemoEvent =
   | "failed"
   | "usage_limit"
   | "drop";
+
+const DEMO_EVENTS: { event: DemoEvent; title: string; icon: IconType }[] = [
+  { event: "permission", title: "Ask for permission", icon: ShieldAlert },
+  {
+    event: "question",
+    title: "Ask a question",
+    icon: MessageCircleQuestionMark,
+  },
+  { event: "finished", title: "Finish a turn", icon: CircleCheck },
+  { event: "failed", title: "Fail a turn", icon: CircleAlert },
+  { event: "usage_limit", title: "Reach the usage limit", icon: Gauge },
+  { event: "drop", title: "Lose the connection", icon: Unplug },
+];
 
 export interface MobileSettingsScreenProps {
   computers: readonly MobileComputer[];
@@ -104,6 +124,7 @@ export function MobileSettingsScreen({
   isDevBuild = false,
   isLatest = false,
 }: MobileSettingsScreenProps) {
+  const { openExternal } = useUiHost();
   const [removing, setRemoving] = useState<MobileComputer | null>(null);
   // It was on before Android allowed all of it, or Android no longer does.
   const isTakeoverLimited =
@@ -117,46 +138,22 @@ export function MobileSettingsScreen({
     icon: IconType,
     description: string,
   ) => (
-    <SettingsRow
-      key={key}
-      title={title}
-      icon={icon}
-      description={description}
-      control={
-        access[key] ? (
-          <Text type="supporting" color="secondary">
-            Allowed
-          </Text>
-        ) : (
-          <Button
-            variant="secondary"
-            size="lg"
-            label={`Allow ${title.toLowerCase()}`}
-            onClick={() => onAllow(key)}
-          >
-            Allow
-          </Button>
-        )
-      }
-    />
-  );
-  const demoRow = (event: DemoEvent, title: string, icon: IconType) => (
-    <SettingsRow
-      key={event}
-      title={title}
-      icon={icon}
-      description={`${demoDelaySeconds} seconds after you press Play.`}
-      control={
+    <SettingRow title={title} icon={icon} description={description}>
+      {access[key] ? (
+        <Text type="supporting" color="secondary">
+          Allowed
+        </Text>
+      ) : (
         <Button
           variant="secondary"
           size="lg"
-          label={`Play: ${title}`}
-          onClick={() => onDemoEvent?.(event)}
+          label={`Allow ${title.toLowerCase()}`}
+          onClick={() => onAllow(key)}
         >
-          Play
+          Allow
         </Button>
-      }
-    />
+      )}
+    </SettingRow>
   );
 
   return (
@@ -164,11 +161,13 @@ export function MobileSettingsScreen({
       title="Settings"
       titleEnd={isDevBuild && <DevBadge />}
       onBack={onBack}
+      padding={0}
     >
-      <VStack gap={5}>
+      <VStack gap={2} paddingBlock={2}>
         {isTakeoverLimited && (
           <Banner
             status="warning"
+            container="section"
             title="Android limits the distraction killer"
             description="It can't take over the screen everywhere."
             endContent={
@@ -181,63 +180,50 @@ export function MobileSettingsScreen({
             }
           />
         )}
-        <SettingsCard>
-          <SettingsRow
-            title="Distraction killer"
-            icon={Maximize}
-            description="Off pauses it for every computer, as the button in the notification does."
-            control={
-              <Switch
-                label="Distraction killer"
-                isLabelHidden
-                value={!isTakeoverPaused}
-                onChange={(isOn) => onTakeoverPausedChange(!isOn)}
-              />
-            }
-          />
-        </SettingsCard>
-        <SettingsCard title="Computers">
+        <SwitchRow
+          label="Distraction killer"
+          description="Off pauses it for every computer, as the button in the notification does."
+          value={!isTakeoverPaused}
+          onChange={(isOn) => onTakeoverPausedChange(!isOn)}
+        />
+        <PhoneDivider />
+        <PhoneSection title="Computers">
           {computers.map((computer) => {
             const { id, connection, isTakeoverOn } = computer;
             const state = connectionLabel(connection);
             return (
-              <SettingsRow
-                key={id}
-                title={connection.hostName}
-                icon={Laptop}
-                description={
-                  id === currentId ? `${state} · Showing its threads` : state
-                }
-                control={
-                  <Button
-                    variant="secondary"
+              <VStack key={id} role="group" aria-label={connection.hostName}>
+                <SettingRow
+                  title={connection.hostName}
+                  icon={Laptop}
+                  description={
+                    id === currentId ? `${state} · Showing its threads` : state
+                  }
+                >
+                  <IconButton
+                    variant="ghost"
                     size="lg"
                     label={`Remove ${connection.hostName}`}
+                    icon={<Icon icon={Trash2} size="lg" color="secondary" />}
                     onClick={() => setRemoving(computer)}
-                  >
-                    Remove
-                  </Button>
-                }
-                detail={
-                  <Switch
-                    label="Distraction killer"
-                    description={
-                      isTakeoverOn && isTakeoverPaused
-                        ? "Paused, with every other computer's."
-                        : "Its permission requests and questions take over the whole screen until you answer or put them off."
-                    }
-                    labelPosition="start"
-                    labelSpacing="spread"
-                    width="100%"
-                    value={isTakeoverOn}
-                    onChange={(isOn) => onTakeoverChange(id, isOn)}
                   />
-                }
-              />
+                </SettingRow>
+                <SwitchRow
+                  label="Distraction killer"
+                  description={
+                    isTakeoverOn && isTakeoverPaused
+                      ? "Paused, with every other computer's."
+                      : "Its permission requests and questions take over the whole screen until you answer or put them off."
+                  }
+                  value={isTakeoverOn}
+                  onChange={(isOn) => onTakeoverChange(id, isOn)}
+                />
+              </VStack>
             );
           })}
-        </SettingsCard>
-        <SettingsCard title="What Android allows">
+        </PhoneSection>
+        <PhoneDivider />
+        <PhoneSection title="What Android allows">
           {accessRow(
             "notifications",
             "Notifications",
@@ -256,50 +242,71 @@ export function MobileSettingsScreen({
             BatteryCharging,
             "Without it, Android may pause the connection to save battery.",
           )}
-        </SettingsCard>
+        </PhoneSection>
+        <PhoneDivider />
         {onDemoEvent && (
-          <SettingsCard title="Demo">
-            {demoRow("permission", "Ask for permission", ShieldAlert)}
-            {demoRow("question", "Ask a question", MessageCircleQuestionMark)}
-            {demoRow("finished", "Finish a turn", CircleCheck)}
-            {demoRow("failed", "Fail a turn", CircleAlert)}
-            {demoRow("usage_limit", "Reach the usage limit", Gauge)}
-            {demoRow("drop", "Lose the connection", Unplug)}
-          </SettingsCard>
+          <>
+            <PhoneSection title="Demo">
+              <PhoneNote>
+                {`Each happens ${demoDelaySeconds} seconds after you tap it.`}
+              </PhoneNote>
+              <PhoneRows
+                label="Demo"
+                rows={DEMO_EVENTS.map(({ event, title, icon }) => ({
+                  id: event,
+                  label: title,
+                  icon,
+                }))}
+                onActivate={(id) => onDemoEvent(id as DemoEvent)}
+              />
+            </PhoneSection>
+            <PhoneDivider />
+          </>
         )}
-        <SettingsCard title="Build">
-          <SettingsRow
-            title="Version"
-            titleAccessory={
-              isLatest &&
-              !newerVersion && <Badge variant="success" label="Latest" />
-            }
-            icon={Tag}
-            description={newerVersion && `Update available: ${newerVersion}`}
-            control={<Text color="secondary">{version}</Text>}
-            detail={
-              newerVersion && (
-                <Button
-                  variant="primary"
-                  size="lg"
-                  label="Download latest"
-                  onClick={onDownloadLatest}
-                />
-              )
-            }
+        <PhoneSection title="Build">
+          <PhoneFacts
+            label="Build"
+            facts={[
+              {
+                name: "Version",
+                value: (
+                  <HStack gap={2} align="center">
+                    <Text>{version}</Text>
+                    {isLatest && !newerVersion && (
+                      <Badge variant="success" label="Latest" />
+                    )}
+                  </HStack>
+                ),
+              },
+              { name: "Update available", value: newerVersion },
+              { name: "Commit", value: commit },
+              { name: "App id", value: appId },
+            ]}
           />
-          <SettingsRow
-            title="Commit"
-            icon={GitCommitHorizontal}
-            control={<Text color="secondary">{commit}</Text>}
-          />
-          <SettingsRow
-            title="App id"
-            icon={Fingerprint}
-            control={<Text color="secondary">{appId}</Text>}
-          />
-        </SettingsCard>
-        <AboutLinks buttonSize="lg" />
+          {newerVersion && (
+            <SheetForm>
+              <Button
+                variant="primary"
+                size="lg"
+                width="100%"
+                label="Download latest"
+                onClick={onDownloadLatest}
+              />
+            </SheetForm>
+          )}
+        </PhoneSection>
+        <PhoneDivider />
+        <PhoneRows
+          label="Links"
+          rows={ABOUT_LINKS.map(({ title, icon, description, url }) => ({
+            id: url,
+            label: title,
+            description,
+            icon,
+            hasChevron: true,
+          }))}
+          onActivate={openExternal}
+        />
       </VStack>
       <AlertDialog
         isOpen={removing !== null}

@@ -63,8 +63,10 @@ export function TakeoverScreen({
     >
       <Center xstyle={styles.centre}>
         <VStack gap={4} maxWidth={560} xstyle={styles.prompt}>
-          <VStack gap={0.5}>
-            <Text size="lg">{threadName(thread, projects)}</Text>
+          <VStack>
+            <Text type="large" maxLines={2}>
+              {threadName(thread, projects)}
+            </Text>
             {projectName && (
               <Text type="supporting" color="secondary">
                 {projectName}

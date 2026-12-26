@@ -3,10 +3,10 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Item } from "@astryxdesign/core/Item";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { Text } from "@astryxdesign/core/Text";
-import { focusVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { focusVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { Square, SquareCheck } from "lucide-react";
+import { Circle, CircleDot, Square, SquareCheck } from "lucide-react";
 import { type Ref, useContext, useImperativeHandle, useRef } from "react";
 import { rowFocusStyles, useRowList } from "../primitives";
 import type { ElicitationChoice } from "./elicitationForm";
@@ -16,6 +16,14 @@ import { optionKey, stepPromptIndex } from "./promptKeys";
 const styles = stylex.create({
   // The body scrolls and clips, so the ring sits inside the row.
   row: { outlineOffset: `calc(-1 * ${focusVars["--focus-outline-width"]})` },
+  // A phone's row, with one line and with a second.
+  touchRow: {
+    minHeight: `calc(${spacingVars["--spacing-12"]} + ${spacingVars["--spacing-2"]})`,
+    gap: spacingVars["--spacing-3"],
+  },
+  touchTallRow: {
+    minHeight: `calc(${spacingVars["--spacing-12"]} + ${spacingVars["--spacing-6"]})`,
+  },
   text: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 });
 
@@ -110,17 +118,33 @@ export default function QuestionOptions({
               density={isTouch ? "spacious" : "compact"}
               align="first-line"
               startContent={
-                (key || isMultiple) && (
-                  <HStack gap={2} align="center">
-                    {key && <Kbd keys={key} />}
-                    {isMultiple && (
-                      <Icon
-                        icon={isPicked ? SquareCheck : Square}
-                        size="sm"
-                        color={isPicked ? "primary" : "secondary"}
-                      />
-                    )}
-                  </HStack>
+                isTouch ? (
+                  <Icon
+                    icon={
+                      isMultiple
+                        ? isPicked
+                          ? SquareCheck
+                          : Square
+                        : isPicked
+                          ? CircleDot
+                          : Circle
+                    }
+                    size="lg"
+                    color={isPicked ? "primary" : "secondary"}
+                  />
+                ) : (
+                  (key || isMultiple) && (
+                    <HStack gap={2} align="center">
+                      {key && <Kbd keys={key} />}
+                      {isMultiple && (
+                        <Icon
+                          icon={isPicked ? SquareCheck : Square}
+                          size="sm"
+                          color={isPicked ? "primary" : "secondary"}
+                        />
+                      )}
+                    </HStack>
+                  )
                 )
               }
               label={<RowText>{choice.title}</RowText>}
@@ -129,7 +153,12 @@ export default function QuestionOptions({
               }
               onClick={() => onPick(i)}
               onFocus={() => onFocusOption?.(i)}
-              xstyle={[rowFocusStyles.ring, styles.row]}
+              xstyle={[
+                rowFocusStyles.ring,
+                styles.row,
+                isTouch && styles.touchRow,
+                isTouch && !!choice.description && styles.touchTallRow,
+              ]}
             />
           );
         })}

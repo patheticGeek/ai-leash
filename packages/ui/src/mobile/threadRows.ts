@@ -154,6 +154,9 @@ export interface ProjectRow {
 }
 
 export interface ThreadLists {
+  /** Those that stand still until the user answers, a project's own thread and
+   * what the filter leaves out too. They're in the other lists as well. */
+  waiting: ThreadRow[];
   /** The Threads section: every one in the flat layout, else those with no
    * project. */
   threads: ThreadRow[];
@@ -201,6 +204,16 @@ export function threadLists(
     threads: (lists.openByProject.get(id) ?? []).map((t) => t.row),
   });
   return {
+    waiting: threads
+      .filter((t) => t.mainThreadId === undefined)
+      .map((t) =>
+        threadRow(
+          t,
+          projectNameOf(t, projects),
+          asked.get(t.id) ?? t.waitingFor,
+        ),
+      )
+      .filter((row) => isWaiting(row.status)),
     threads: (layout === "flat" ? lists.flatThreads : lists.looseThreads).map(
       (t) => t.row,
     ),

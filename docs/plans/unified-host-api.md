@@ -498,3 +498,11 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **What git refuses is `failed` with its words,** which is what offers **Force delete**; anything else is an error like any other.
 - **The window keeps its own `git.*` calls** (`data/git.ts`); the pickers share `reasonOf` (`primitives/useAsyncAction`).
 
+
+### phase-4 as built
+
+**The redesign (Task 200).** Screens only, over the shared views; nothing new in the host API.
+
+- **What the redesign added to the phone's protocol was already here:** a new agent session is `threads.connect`, whether a model takes images is `agents.sees_images`, and a lost session or hidden history are on the thread's topic (`sessionLost`, `isHistoryHidden`).
+- **A thread's errors show one at a time** in the line above the message box.
+- **A review being sent stays listed until the computer answers,** as it may tell of the comments as gone first.

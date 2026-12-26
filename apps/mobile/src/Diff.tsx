@@ -1,7 +1,7 @@
 import { useDraft } from "@ai-leash/client/compose";
 import { supports } from "@ai-leash/core/remote";
-import { DiffScreen } from "@ai-leash/ui/mobile";
-import { useState } from "react";
+import { DiffScreen, type DiffSheet } from "@ai-leash/ui/mobile";
+import { useCallback, useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf } from "./connection";
 import type { ComputerHost } from "./link/computerHosts";
@@ -15,7 +15,10 @@ import {
   goBack,
   goBackFrom,
   isStillAt,
+  openScreen,
   replaceScreen,
+  sheetDepth,
+  useSheet,
   whereIsIt,
 } from "./useScreen";
 
@@ -26,7 +29,7 @@ export function Diff({
   computer,
   current,
   lists,
-  screen: { diffOf, path: startPath },
+  screen: { diffOf, path: startPath, sheet = null },
 }: {
   link: HostLink;
   computer: ComputerHost;
@@ -77,13 +80,19 @@ export function Diff({
     isFollowed: threadId !== null && !cannotComment,
   });
 
+  const openSheet = useCallback(
+    (next: DiffSheet) => openScreen({ diffOf, path: startPath, sheet: next }),
+    [diffOf, startPath],
+  );
+  const onSheetChange = useSheet(sheet, openSheet);
+
   function send() {
     const place = whereIsIt();
     setProblem(null);
     void review.send().then((isSent) => {
       if (!isSent || !isStillAt(place)) return;
       // To the thread, which it's in now.
-      if (own) goBackFrom(place);
+      if (own) goBackFrom(place, sheetDepth() + 1);
       else if (threadId) {
         replaceScreen({ threadId, parentId: null, sheet: null });
       }
@@ -135,6 +144,8 @@ export function Diff({
       }
       problem={problem}
       onDismissProblem={() => setProblem(null)}
+      sheet={sheet}
+      onSheetChange={onSheetChange}
       onBack={goBack}
       onRetry={link.retryNow}
       onConnect={() => connectAgain(link, current)}

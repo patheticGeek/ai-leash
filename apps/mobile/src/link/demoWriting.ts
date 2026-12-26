@@ -272,6 +272,8 @@ export function writing(desk: DemoDesk, onChange: () => void): DemoPart {
       },
 
       "agents.refresh_models": () => ({}),
+      // The demo's models all see images.
+      "agents.sees_images": () => ({ seesImages: true }),
       "drafts.save": ({ text, attachments, updatedAtMs, ...of }) => {
         const key = draftKeyOf(of);
         const before = drafts.get(key);

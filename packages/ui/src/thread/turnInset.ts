@@ -7,6 +7,8 @@ import * as stylex from "@stylexjs/stylex";
 // Everything else in the turn — its `ThreadToolCalls` rows (activity groups,
 // the Worked-for row) and its metadata lines (time/copy, Working for) — is
 // inset by the same step so its icon and label start at the reply text.
+// The phone's theme, which takes that padding off the bubble, takes this one off
+// too (`--turn-inset`).
 // `fullWidth`: a `ThreadToolCalls` row sizes to its content in the message
 // column (which aligns its children to the start); stretched, every tool
 // row and Worked-for row spans the column, so its hover fill and expanded
@@ -15,7 +17,9 @@ import * as stylex from "@stylexjs/stylex";
 // below, so a row would sit closer to the text under it than to the text over
 // it; the turn's gap (`ThreadTranscript`) is the only space between its parts.
 export const turnInset = stylex.create({
-  inset: { paddingInline: spacingVars["--spacing-4"] },
+  inset: {
+    paddingInline: `var(--turn-inset, ${spacingVars["--spacing-4"]})`,
+  },
   fullWidth: { alignSelf: "stretch", minWidth: 0 },
   row: { marginBlockStart: 0 },
   // `line`: the height of every one-line row that isn't a `ChatToolCalls` one

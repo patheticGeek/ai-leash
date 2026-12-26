@@ -2,35 +2,35 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
 import {
   AtSign,
   CircleArrowUp,
-  FileText,
   Folder,
-  FolderOpen,
   RotateCw,
   Search,
+  SquareArrowOutUpRight,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
-import {
-  type FileEntry,
-  type FileMatch,
-  FileName,
-  MarkerLetter,
-} from "../panels/fileRows";
-import { PanelRows } from "../panels/PanelRows";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { FileEntry, FileMatch } from "../panels/fileRows";
 import {
   PanelEmptyState,
   PanelErrorState,
   PanelSkeletonRows,
 } from "../panels/PanelStates";
-import type { RowAction } from "../primitives/rowActions";
-import { type TreeRowNode, TreeRows } from "../primitives/TreeRows";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
+import { FileMatchRows, FileTreeRows } from "./FileRows";
 import { MobileScreen } from "./MobileScreen";
+import { PhoneNote, PhoneRows } from "./PhoneRows";
+import { PhoneSheet } from "./PhoneSheet";
+import { useCloseWhen } from "./useCloseWhen";
+
+const styles = stylex.create({
+  search: { padding: spacingVars["--spacing-4"] },
+});
 
 export interface FilesScreenProps {
   connection: MobileConnection;
@@ -62,14 +62,14 @@ export interface FilesScreenProps {
   onOpen: (path: string) => void;
   // Left out where no message can be written.
   onMention?: (entry: FileEntry) => void;
+  // The menu of one of them, from a long press.
+  isMenuOpen: boolean;
+  onMenuOpenChange: (isOpen: boolean) => void;
   onBack: () => void;
   onRetry: () => void;
   // Once it's offline.
   onConnect: () => void;
 }
-
-// Rows that aren't entries: what's said of a folder that has none (yet).
-const NOTE = "\0";
 
 const flat = (entries: readonly FileEntry[]): FileEntry[] =>
   entries.flatMap((entry) => [entry, ...flat(entry.children ?? [])]);
@@ -86,11 +86,22 @@ export function FilesScreen({
   isReloading,
   query,
   onQueryChange,
+  onMention,
+  isMenuOpen,
+  onMenuOpenChange,
   onBack,
   onRetry,
   onConnect,
   ...list
 }: FilesScreenProps) {
+  const [menuOf, setMenuOf] = useState<string | null>(null);
+  const { matches, onOpen } = list;
+  const found = matches && typeof matches === "object" && "files" in matches;
+  const menuEntry = [
+    ...(found ? matches.files : []),
+    ...flat(entries ?? []),
+  ].find((entry) => entry.path === menuOf);
+  useCloseWhen(isMenuOpen && !menuEntry, () => onMenuOpenChange(false));
   let body: ReactNode;
   if (cannotOpen) {
     body = (
@@ -101,7 +112,19 @@ export function FilesScreen({
       />
     );
   } else if (entries) {
-    body = <Entries {...list} entries={entries} />;
+    body = (
+      <Entries
+        {...list}
+        entries={entries}
+        onOpenMenu={
+          onMention &&
+          ((path) => {
+            setMenuOf(path);
+            onMenuOpenChange(true);
+          })
+        }
+      />
+    );
   } else if (error) {
     body = (
       <PanelErrorState
@@ -125,7 +148,7 @@ export function FilesScreen({
             variant="ghost"
             size="lg"
             label="Refresh"
-            icon={<RotateCw size={20} />}
+            icon={<RotateCw size={24} />}
             isLoading={isReloading}
             onClick={onReload}
           />
@@ -146,21 +169,44 @@ export function FilesScreen({
           description={error}
         />
       )}
-      <VStack gap={2} padding={2}>
-        {!cannotOpen && (
+      {!cannotOpen && (
+        <VStack xstyle={styles.search}>
           <TextInput
             label="Search files"
             isLabelHidden
-            size="lg"
+            width="100%"
             placeholder="Search files"
-            startIcon={<Icon icon={Search} size="sm" />}
+            startIcon={<Icon icon={Search} size="md" />}
             hasClear
             value={query}
             onChange={onQueryChange}
           />
-        )}
-        {body}
-      </VStack>
+        </VStack>
+      )}
+      {body}
+      <PhoneSheet
+        isOpen={isMenuOpen && menuEntry !== undefined}
+        onClose={() => onMenuOpenChange(false)}
+        title={menuEntry?.name ?? "File"}
+      >
+        <PhoneRows
+          label="File actions"
+          rows={[
+            ...(menuEntry && !menuEntry.isDir
+              ? [{ id: "open", label: "Open", icon: SquareArrowOutUpRight }]
+              : []),
+            { id: "mention", label: "Mention in thread", icon: AtSign },
+          ]}
+          onActivate={(id) => {
+            if (!menuEntry) return;
+            if (id === "open") onOpen(menuEntry.path);
+            else {
+              onMenuOpenChange(false);
+              onMention?.(menuEntry);
+            }
+          }}
+        />
+      </PhoneSheet>
     </MobileScreen>
   );
 }
@@ -173,7 +219,7 @@ function Entries({
   matches,
   lastPath,
   onOpen,
-  onMention,
+  onOpenMenu,
 }: Pick<
   FilesScreenProps,
   | "folderErrors"
@@ -182,8 +228,10 @@ function Entries({
   | "matches"
   | "lastPath"
   | "onOpen"
-  | "onMention"
-> & { entries: readonly FileEntry[] }) {
+> & {
+  entries: readonly FileEntry[];
+  onOpenMenu?: (path: string) => void;
+}) {
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
     top.current
@@ -191,23 +239,9 @@ function Entries({
       ?.scrollIntoView({ block: "center" });
   }, []);
 
-  const actionsOf = (entry: FileEntry): RowAction[] | undefined =>
-    onMention && [
-      {
-        id: "mention",
-        label: "Mention in thread",
-        icon: AtSign,
-        onSelect: () => onMention(entry),
-      },
-    ];
-
   if (matches === "pending") return <PanelSkeletonRows />;
   if (matches && "error" in matches) {
-    return (
-      <Text type="supporting" color="secondary">
-        {matches.error}
-      </Text>
-    );
+    return <PhoneNote>{matches.error}</PhoneNote>;
   }
   if (matches) {
     return matches.files.length === 0 ? (
@@ -217,49 +251,13 @@ function Entries({
         description={`Nothing's path has “${matches.query}” in it.`}
       />
     ) : (
-      <PanelRows
-        label="Matching files"
-        menuLabel="File options"
-        isInset={false}
-        rows={matches.files.map((file) => ({
-          id: file.path,
-          label: file.name,
-          title: <FileName entry={file} />,
-          description: file.folder || undefined,
-          startContent: <Icon icon={FileText} size="sm" color={file.tone} />,
-          endContent: file.marker && <MarkerLetter marker={file.marker} />,
-          actions: actionsOf(file),
-        }))}
-        onActivate={onOpen}
+      <FileMatchRows
+        files={matches.files}
+        onOpen={onOpen}
+        onOpenMenu={onOpenMenu}
       />
     );
   }
-
-  const toNode = (entry: FileEntry): TreeRowNode => {
-    const { path, name, isDir, tone, marker } = entry;
-    const node: TreeRowNode = {
-      id: path,
-      label: name,
-      icon: !isDir ? FileText : expandedPaths.has(path) ? FolderOpen : Folder,
-      tone,
-      endContent: marker && <MarkerLetter marker={marker} />,
-      actions: actionsOf(entry),
-    };
-    if (!isDir) return node;
-    const note = (label: string): TreeRowNode => ({
-      id: path + NOTE,
-      label,
-      isDisabled: true,
-    });
-    const { children } = entry;
-    if (!children) {
-      node.children = [note(folderErrors.get(path) ?? "Loading…")];
-    } else {
-      node.children =
-        children.length > 0 ? children.map(toNode) : [note("Empty")];
-    }
-    return node;
-  };
   if (entries.length === 0) {
     return (
       <PanelEmptyState
@@ -271,18 +269,14 @@ function Entries({
   }
   return (
     <VStack ref={top}>
-      <TreeRows
-        label="Files"
-        menuLabel="File options"
-        nodes={entries.map(toNode)}
-        expandedIds={expandedPaths}
+      <FileTreeRows
+        entries={entries}
+        expandedPaths={expandedPaths}
         onExpandedChange={onExpandedChange}
-        selectedId={lastPath}
-        onActivate={(path) => {
-          const entry = flat(entries).find((e) => e.path === path);
-          if (entry?.isDir) onExpandedChange(path, !expandedPaths.has(path));
-          else if (entry) onOpen(path);
-        }}
+        folderErrors={folderErrors}
+        selectedPath={lastPath}
+        onOpen={onOpen}
+        onOpenMenu={onOpenMenu}
       />
     </VStack>
   );

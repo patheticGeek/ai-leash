@@ -34,11 +34,13 @@ export const Computers: Story = {
     const sheet = within(
       await screen.findByRole("dialog", { name: "Computers" }),
     );
-    const rows = sheet.getAllByRole("option");
+    const rows = within(
+      sheet.getByRole("listbox", { name: "Computers" }),
+    ).getAllByRole("option");
     await expect(rows).toHaveLength(3);
     await expect(rows[0]).toHaveAttribute("aria-selected", "true");
     await expect(within(rows[1]).getByText("Reconnecting…")).toBeVisible();
-    await expect(within(rows[1]).getByText("2")).toBeVisible();
+    await expect(within(rows[1]).getByText("2 waiting")).toBeVisible();
     await expect(within(rows[2]).getByText("Offline")).toBeVisible();
     rows[0].focus();
     await userEvent.keyboard("{ArrowDown}{Enter}");

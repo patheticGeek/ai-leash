@@ -12,7 +12,7 @@ import {
   ThreadScreen,
   type ThreadSheet,
 } from "@ai-leash/ui/mobile";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import { FileLinks } from "./FileLinks";
@@ -65,6 +65,12 @@ export function Thread({
     canFollow && id ? { threadId: id } : null;
   const own = useTopic(topics, SUB_AGENTS, subAgentsOf(threadId)).value;
   const siblings = useTopic(topics, SUB_AGENTS, subAgentsOf(parentId)).value;
+
+  // The thread whose "Earlier history not shared" was dismissed: as on the
+  // desktop, until it's opened again.
+  const [historyDismissedIn, setHistoryDismissedIn] = useState<string | null>(
+    null,
+  );
 
   const thread = all.threads.find((t) => t.id === threadId);
   const subAgent = siblings?.find((s) => s.id === threadId);
@@ -143,7 +149,8 @@ export function Thread({
   const checkout = { threadId };
   // A side thread has none of its checkout's tools, as on the desktop.
   const hasTools = !!thread?.projectId && thread.mainThreadId === undefined;
-  const gitTool = useGitTool(computer, current, checkout, sheet === "tools");
+  // Read whether or not Tools is open: it's also under the message box.
+  const gitTool = useGitTool(computer, current, checkout, hasTools);
   const diffTool = useDiffTool(computer, current, checkout, sheet === "tools");
   const quotas = useQuotas(computer, current);
 
@@ -171,6 +178,12 @@ export function Thread({
         runningSince={runningSince === undefined ? null : runningSince * 1000}
         errors={stream.errors}
         onDismissError={(id) => streams.dismissErrors(threadId, id)}
+        sessionLost={stream.info.sessionLost?.message ?? null}
+        isHistoryHidden={
+          (stream.info.isHistoryHidden ?? false) &&
+          historyDismissedIn !== threadId
+        }
+        onDismissHistory={() => setHistoryDismissedIn(threadId)}
         rateLimit={rateLimit ?? null}
         limitActions={limitActions}
         // Once is enough.

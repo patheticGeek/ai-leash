@@ -1,9 +1,13 @@
 import type { Lists } from "@ai-leash/core/remote";
 import { taskLabel, threadLabel, threadTitle } from "@ai-leash/core/text";
 import type { SubAgent, Thread } from "@ai-leash/core/types";
-import { type RunningCounts, rateLimitText } from "@ai-leash/core/workspace";
+import {
+  type RunningCounts,
+  rateLimitText,
+  runningSummary,
+} from "@ai-leash/core/workspace";
 import type { StaticThread } from "../thread/threadSurface";
-import { projectNameOf } from "./threadRows";
+import { projectNameOf, type ThreadStatus } from "./threadRows";
 
 /** The thread a screen shows: one of the computer's, a side thread too, or a
  * sub-agent's. */
@@ -12,31 +16,35 @@ export type OpenThread =
   | { kind: "sub-agent"; subAgent: SubAgent };
 
 const SUB_AGENT_STATE = {
-  running: { variant: "accent", label: "Running" },
-  finished: { variant: "success", label: "Finished" },
-  failed: { variant: "error", label: "Failed" },
+  running: { status: "running", label: "Running" },
+  finished: { status: "finished", label: "Finished" },
+  failed: { status: "failed", label: "Failed" },
   // A newer desktop's.
-  unknown: { variant: "neutral", label: "Not running" },
+  unknown: { status: "idle", label: "Not running" },
 } as const;
 
 export const sideThreadTitle = ({ title }: Thread): string =>
   title || "Side thread";
 
-export const isRunning = (open: OpenThread): boolean =>
-  (open.kind === "thread" ? open.thread : open.subAgent).state === "running";
-
-/** How a sub-agent is doing, in words and as a dot. `now`: epoch ms. */
+/** How a sub-agent is doing, in words and as a thread's icon. `now`: epoch ms. */
 export function subAgentState(
   { state, limitResetsAt }: SubAgent,
   now: number,
-): {
-  variant: (typeof SUB_AGENT_STATE)[SubAgent["state"]]["variant"] | "warning";
-  label: string;
-} {
+): { status: ThreadStatus; label: string } {
   return state !== "running" && limitResetsAt
-    ? { variant: "warning", label: rateLimitText(limitResetsAt * 1000, now) }
+    ? {
+        status: "rate_limited",
+        label: rateLimitText(limitResetsAt * 1000, now),
+      }
     : SUB_AGENT_STATE[state];
 }
+
+/** "opus (high)"; undefined while the computer doesn't say. */
+export const subAgentModel = ({
+  model,
+  effort,
+}: SubAgent): string | undefined =>
+  model && effort ? `${model} (${effort})` : model || undefined;
 
 /** What there is to say of a thread's sub-agents (`runningSummary`). */
 export function subAgentCounts(
@@ -54,40 +62,45 @@ export function subAgentCounts(
   };
 }
 
-/** The bar's two lines. `now`: epoch ms. */
-export function openThreadTitle(
+/** Those that stopped at a usage limit: they wait for the user. */
+export const limitedSummary = (counts: RunningCounts) =>
+  runningSummary({ ...counts, subAgents: 0, commands: 0 });
+
+/** What it's called. */
+export function openThreadTitle(open: OpenThread | null): string {
+  if (!open) return "Thread";
+  if (open.kind === "sub-agent") return open.subAgent.description;
+  const { thread } = open;
+  if (thread.mainThreadId !== undefined) return sideThreadTitle(thread);
+  return thread.isBoard ? "Project thread" : threadTitle(thread);
+}
+
+/** What it is, for the line under its name. */
+export function openThreadPlace(
   open: OpenThread | null,
   projects: Lists["projects"],
-  now: number,
-): {
-  title: string;
-  subtitle?: string;
-} {
-  if (!open) return { title: "Thread" };
-  if (open.kind === "sub-agent") {
-    const { description, model, effort } = open.subAgent;
-    const about = [
-      "Sub-agent",
-      subAgentState(open.subAgent, now).label,
-      model && (effort ? `${model} (${effort})` : model),
-    ];
-    return {
-      title: description,
-      subtitle: about.filter(Boolean).join(" · "),
-    };
-  }
+): string[] {
+  if (!open) return [];
+  if (open.kind === "sub-agent") return ["Sub-agent"];
   const { thread } = open;
-  if (thread.mainThreadId !== undefined) {
-    return { title: sideThreadTitle(thread), subtitle: "Side thread" };
-  }
-  const about = [
+  if (thread.mainThreadId !== undefined) return ["Side thread"];
+  const { taskNumber } = thread;
+  return [
     projectNameOf(thread, projects) ?? "No project",
-    thread.taskNumber !== undefined && taskLabel(thread.taskNumber),
+    ...(taskNumber === undefined ? [] : [taskLabel(taskNumber)]),
   ];
-  return {
-    title: thread.isBoard ? "Project thread" : threadTitle(thread),
-    subtitle: about.filter(Boolean).join(" · "),
-  };
+}
+
+export const isRunning = (open: OpenThread | null): boolean =>
+  open !== null &&
+  (open.kind === "thread" ? open.thread : open.subAgent).state === "running";
+
+/** When its turn began, in epoch ms; null when none runs. */
+export function runningSince(open: OpenThread | null): number | null {
+  if (!open || !isRunning(open)) return null;
+  const seconds =
+    open.kind === "thread" ? open.thread.runningSince : open.subAgent.startedAt;
+  return seconds === undefined ? null : seconds * 1000;
 }
 
 /** What a transcript's mentions of other threads can be: the computer's, and

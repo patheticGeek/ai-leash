@@ -7,19 +7,17 @@ import { toneStyles } from "./tones";
 export function MoreRow({
   id,
   label,
-  size = "sm",
   onClick,
   ...position
 }: {
   id: string;
   label: string;
-  size?: "sm" | "lg";
   onClick: () => void;
 } & NavRowPosition) {
   return (
     <Button
       variant="ghost"
-      size={size}
+      size="sm"
       {...rowPropsFor(
         id,
         { label, ...position },

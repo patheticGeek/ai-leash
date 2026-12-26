@@ -2,20 +2,22 @@ import { parseHostAddress } from "@ai-leash/core/remote";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
-import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Laptop } from "lucide-react";
 import { useState } from "react";
-import { PanelRows } from "../panels/PanelRows";
 import { Logo } from "../primitives";
 import { MobileScreen } from "./MobileScreen";
+import { PhoneNote, PhoneRows, PhoneSection } from "./PhoneRows";
+import { SheetForm } from "./PhoneSheet";
 
 const styles = stylex.create({
   screen: { minHeight: "100%" },
   form: { width: "100%" },
+  head: { paddingInline: spacingVars["--spacing-4"] },
 });
 
 /** A computer announcing itself on the network. */
@@ -68,29 +70,32 @@ export function ConnectScreen({
   const content = (
     <Center
       role={onBack ? undefined : "main"}
-      padding={6}
+      paddingBlock={6}
       xstyle={styles.screen}
     >
       <VStack gap={6} maxWidth={400} xstyle={styles.form}>
-        <VStack gap={3} align="center">
+        <VStack gap={3} align="center" xstyle={styles.head}>
           <Logo size="lg" />
           <Text color="secondary" justify="center">
             Connect to AI Leash on your computer, over the same network or
             Tailscale.
           </Text>
         </VStack>
-        {error && <Banner status="error" title={error} />}
-        <VStack gap={1}>
-          <Text type="label">Found on your network</Text>
+        {error && (
+          <SheetForm>
+            <Banner status="error" title={error} />
+          </SheetForm>
+        )}
+        <PhoneSection title="Found on your network">
           {found.length > 0 ? (
-            <PanelRows
+            <PhoneRows
               label="Found on your network"
-              isInset={false}
               rows={found.map(({ name, address }) => ({
                 id: name,
                 label: name,
                 description: address,
-                startContent: <Icon icon={Laptop} color="secondary" />,
+                icon: Laptop,
+                hasChevron: true,
               }))}
               onActivate={(name) => {
                 const computer = found.find((f) => f.name === name);
@@ -98,51 +103,64 @@ export function ConnectScreen({
               }}
             />
           ) : (
-            <Text type="supporting" color="secondary">
+            <PhoneNote>
               {onAllowSearch
                 ? "Android has to allow looking for your computer on the local network."
                 : "Looking for computers. Yours shows up once “Let other devices find this computer” is on, in its Settings > Connectivity."}
-            </Text>
+            </PhoneNote>
           )}
           {onAllowSearch && (
-            <Button variant="secondary" label="Allow" onClick={onAllowSearch} />
+            <SheetForm>
+              <Button
+                variant="secondary"
+                size="lg"
+                width="100%"
+                label="Allow"
+                onClick={onAllowSearch}
+              />
+            </SheetForm>
           )}
-        </VStack>
-        <TextInput
-          label="Address"
-          description="Your computer shows it in Settings > Connectivity."
-          size="lg"
-          width="100%"
-          placeholder="192.168.1.20:4000"
-          inputMode="url"
-          autoCapitalize="none"
-          enterKeyHint="go"
-          value={address}
-          status={
-            addressError ? { type: "error", message: addressError } : undefined
-          }
-          onChange={(value) => {
-            setAddress(value);
-            setAddressError(undefined);
-          }}
-          onEnter={connect}
-        />
-        <VStack gap={2}>
-          <Button
-            variant="primary"
-            size="lg"
-            label="Connect"
-            onClick={connect}
+        </PhoneSection>
+        <SheetForm>
+          <TextInput
+            label="Address"
+            description="Your computer shows it in Settings > Connectivity."
+            width="100%"
+            placeholder="192.168.1.20:4000"
+            inputMode="url"
+            autoCapitalize="none"
+            enterKeyHint="go"
+            value={address}
+            status={
+              addressError
+                ? { type: "error", message: addressError }
+                : undefined
+            }
+            onChange={(value) => {
+              setAddress(value);
+              setAddressError(undefined);
+            }}
+            onEnter={connect}
           />
-          {onTryDemo && (
+          <VStack gap={2}>
             <Button
-              variant="ghost"
+              variant="primary"
               size="lg"
-              label="Try the demo"
-              onClick={onTryDemo}
+              width="100%"
+              label="Connect"
+              onClick={connect}
             />
-          )}
-        </VStack>
+            {onTryDemo && (
+              <Button
+                variant="ghost"
+                size="lg"
+                width="100%"
+                label="Try the demo"
+                onClick={onTryDemo}
+              />
+            )}
+          </VStack>
+        </SheetForm>
       </VStack>
     </Center>
   );

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import type { FileEntry, FileMatch } from "../panels/fileRows";
 import { FilesScreen, type FilesScreenProps } from "./FilesScreen";
 import { connection, phone } from "./storyFixtures";
@@ -54,6 +54,8 @@ const meta = {
     matches: null,
     onOpen: fn(),
     onMention: fn(),
+    isMenuOpen: false,
+    onMenuOpenChange: fn(),
     onBack: fn(),
     onRetry: fn(),
     onConnect: fn(),
@@ -65,12 +67,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// The app keeps which folders are open.
+// The app keeps which folders are open, and whether the menu is.
 function Held(args: FilesScreenProps) {
   const [expandedPaths, setExpandedPaths] = useState(args.expandedPaths);
+  const [isMenuOpen, setIsMenuOpen] = useState(args.isMenuOpen);
   return (
     <FilesScreen
       {...args}
+      isMenuOpen={isMenuOpen}
+      onMenuOpenChange={(isOpen) => {
+        args.onMenuOpenChange(isOpen);
+        setIsMenuOpen(isOpen);
+      }}
       expandedPaths={expandedPaths}
       onExpandedChange={(path, isExpanded) => {
         args.onExpandedChange(path, isExpanded);
@@ -90,10 +98,12 @@ export const Tree: Story = {
     // Its menu, as when it's held.
     canvas.getByRole("treeitem", { name: "docs" }).focus();
     await userEvent.keyboard("{ContextMenu}");
-    await waitFor(() =>
-      expect(document.activeElement).toHaveTextContent("Mention in thread"),
-    );
+    const menu = within(await screen.findByRole("dialog", { name: "docs" }));
+    // A folder only opens in place.
+    await expect(menu.getAllByRole("option")).toHaveLength(1);
+    menu.getByRole("option", { name: "Mention in thread" }).focus();
     await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await expect(args.onMention).toHaveBeenCalledWith(
       expect.objectContaining({ mentionPath: "docs/" }),
     );

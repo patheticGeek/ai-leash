@@ -2,12 +2,12 @@ import { everyPage } from "@ai-leash/core/host";
 import { supports } from "@ai-leash/core/remote";
 import type { GitTool } from "@ai-leash/ui/mobile";
 import { useCallback } from "react";
-import { whyTooOld } from "./access";
+import { whyNot, whyTooOld } from "./access";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink } from "./link/hostLink";
 import { useCheckoutChanges, useCheckoutRef } from "./useCheckout";
 import { useRead } from "./useRead";
-import { type CheckoutOf, replaceScreen } from "./useScreen";
+import { type CheckoutOf, openScreen, replaceScreen } from "./useScreen";
 
 /** Why this computer has no branches for the phone. */
 export const whyNoGit = (computer: ComputerLink) =>
@@ -52,8 +52,9 @@ export function useGit(
   };
 }
 
-/** The row for what's checked out, of a thread's or a board's Tools, which are
- * open while `isOn`. */
+/** What's checked out, for a thread's or a board's Tools and the line under a
+ * thread's message box: asked for while `isOn`, and again whenever something in
+ * the checkout may have changed. */
 export function useGitTool(
   computer: ComputerHost,
   current: ComputerLink,
@@ -81,5 +82,8 @@ export function useGitTool(
     cannotOpen: whyNoGit(current),
     // In the sheet's place: Back is to what's under it.
     onOpen: () => replaceScreen({ gitOf: of, sheet: null }),
+    onSwitch: whyNot(current, "git.switch", "change its branches")
+      ? undefined
+      : () => openScreen({ gitOf: of, sheet: null }),
   };
 }

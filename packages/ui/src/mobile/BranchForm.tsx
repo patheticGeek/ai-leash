@@ -1,28 +1,21 @@
 import { Button } from "@astryxdesign/core/Button";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@astryxdesign/core/SegmentedControl";
-import { Selector } from "@astryxdesign/core/Selector";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { VStack } from "@astryxdesign/core/Stack";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { GitBranch, GitBranchPlus, GitCommitVertical } from "lucide-react";
+import type { BranchPage, BranchPick } from "./branchPages";
+import { PhoneRows, RadioRows } from "./PhoneRows";
+import { SheetForm } from "./PhoneSheet";
 
-/** A branch, which is made off `base` unless that's null. */
-export interface BranchPick {
-  branch: string;
-  base: string | null;
-}
-
-const asOptions = (names: readonly string[]) =>
-  names.map((name) => ({ value: name, label: name }));
-
-// A new branch and what it's made off, or one there is, for a new worktree.
+// A new branch and what it's made off, or one there is, for a new worktree. The
+// two are picked on pages of their own (`BranchRows`).
 export function BranchForm({
   branches,
   free = [],
   value,
   onChange,
   onNewBranch,
+  onOpenPage,
   error,
   submitLabel,
   isWorking = false,
@@ -35,6 +28,7 @@ export function BranchForm({
   onChange: (value: BranchPick) => void;
   // Back to a new one.
   onNewBranch: () => void;
+  onOpenPage: (page: BranchPage) => void;
   // Why it couldn't be made.
   error?: string | null;
   submitLabel: string;
@@ -42,68 +36,115 @@ export function BranchForm({
   onSubmit: () => void;
 }) {
   const { branch, base } = value;
-  const isTaken = base !== null && branches.includes(branch.trim());
+  const isNew = base !== null;
+  const isTaken = isNew && branches.includes(branch.trim());
   const problem = isTaken ? "There's a branch with that name." : error;
-  const status = problem
-    ? { type: "error" as const, message: problem }
-    : undefined;
+  const canSubmit = branch.trim() !== "" && !isTaken && !isWorking;
+  const rows = isNew
+    ? [
+        {
+          id: "base",
+          label: `Starts from: ${base}`,
+          title: "Starts from",
+          description: base,
+          icon: GitCommitVertical,
+          hasChevron: true,
+        },
+        ...(free.length > 0
+          ? [
+              {
+                id: "branch",
+                label: "Use an existing branch",
+                icon: GitBranch,
+                hasChevron: true,
+              },
+            ]
+          : []),
+      ]
+    : [
+        {
+          id: "branch",
+          label: `Branch: ${branch}`,
+          title: "Branch",
+          description: branch,
+          icon: GitBranch,
+          hasChevron: true,
+        },
+        { id: "new", label: "Make a new branch", icon: GitBranchPlus },
+      ];
   return (
-    <VStack gap={3}>
-      {free.length > 0 && (
-        <SegmentedControl
-          label="Branch"
-          size="lg"
-          layout="fill"
-          value={base === null ? "existing" : "new"}
-          onChange={(kind) => {
-            if (kind === "new") onNewBranch();
-            else onChange({ branch: free[0], base: null });
+    <VStack gap={2}>
+      {isNew && (
+        <SheetForm
+          onSubmit={() => {
+            if (canSubmit) onSubmit();
           }}
         >
-          <SegmentedControlItem value="new" label="New branch" />
-          <SegmentedControlItem value="existing" label="Existing branch" />
-        </SegmentedControl>
-      )}
-      {base === null ? (
-        <Selector
-          label="Branch"
-          size="lg"
-          width="100%"
-          value={branch}
-          onChange={(name) => onChange({ branch: name, base })}
-          options={asOptions(free)}
-          status={status}
-        />
-      ) : (
-        <>
           <TextInput
-            label="New branch name"
-            size="lg"
+            label="Branch"
+            width="100%"
             placeholder="my-feature"
             value={branch}
             onChange={(name) => onChange({ branch: name, base })}
-            status={status}
+            status={problem ? { type: "error", message: problem } : undefined}
           />
-          <Selector
-            label="Base branch"
-            size="lg"
-            width="100%"
-            value={base}
-            onChange={(name) => onChange({ branch, base: name })}
-            options={asOptions(
-              branches.includes(base) ? branches : [base, ...branches],
-            )}
-          />
-        </>
+        </SheetForm>
       )}
-      <Button
-        variant="secondary"
-        size="lg"
-        label={submitLabel}
-        isLoading={isWorking}
-        isDisabled={!branch.trim() || isTaken || isWorking}
-        onClick={onSubmit}
+      <PhoneRows
+        label="Branch"
+        rows={rows}
+        onActivate={(id) => {
+          if (id === "new") onNewBranch();
+          else onOpenPage(id as BranchPage);
+        }}
       />
+      {!isNew && problem && (
+        <SheetForm>
+          <FieldStatus type="error" message={problem} />
+        </SheetForm>
+      )}
+      <SheetForm>
+        <Button
+          variant="primary"
+          size="lg"
+          width="100%"
+          label={submitLabel}
+          isLoading={isWorking}
+          isDisabled={!canSubmit}
+          onClick={onSubmit}
+        />
+      </SheetForm>
     </VStack>
+  );
+}
+
+// A page of its own to pick one of `BranchForm`'s branches on.
+export function BranchRows({
+  page,
+  branches,
+  free,
+  value,
+  onPick,
+}: {
+  page: BranchPage;
+  branches: readonly string[];
+  free: readonly string[];
+  value: BranchPick;
+  onPick: (value: BranchPick) => void;
+}) {
+  const { branch, base } = value;
+  const isBase = page === "base";
+  // Such as a commit, with nothing checked out.
+  const bases =
+    base === null || branches.includes(base) ? branches : [base, ...branches];
+  return (
+    <RadioRows
+      label={isBase ? "Starts from" : "Existing branch"}
+      rows={(isBase ? bases : free).map((name) => ({ value: name, name }))}
+      value={isBase ? (base ?? undefined) : base === null ? branch : undefined}
+      onChange={(name) =>
+        onPick(isBase ? { branch, base: name } : { branch: name, base: null })
+      }
+    />
   );
 }

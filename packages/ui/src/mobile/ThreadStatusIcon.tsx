@@ -20,10 +20,12 @@ const styles = stylex.create({
 export function ThreadStatusIcon({
   status,
   label,
+  size = "lg",
 }: {
   status: ThreadStatus;
   // For a row without that text.
   label?: string;
+  size?: "md" | "lg";
 }) {
   const { icon, color } = THREAD_STATUS[status];
   return (
@@ -31,7 +33,7 @@ export function ThreadStatusIcon({
       icon={icon}
       color={color}
       label={label}
-      size="md"
+      size={size}
       xstyle={status === "running" && styles.spinning}
     />
   );
