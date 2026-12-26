@@ -1,15 +1,16 @@
 import {
-  fuzzyFilter,
-  isPickedMention,
-  isPickedThreadMention,
+  isThreadQuery,
   MENTION_DRAG_TYPE,
-  mentionSpans,
+  mentionQueryAt,
   mentionToken,
   onMentionRequest,
+  pickedMentionBefore,
+  placeMention,
   rememberMention,
   rememberThreadMention,
   threadMentionText,
   threadSourceLabel,
+  threadsForQuery,
 } from "@ai-leash/core/text";
 import type { CheckoutRef } from "@ai-leash/core/types";
 import type { ComposerMentions, MentionOption } from "@ai-leash/ui/composer";
@@ -25,12 +26,6 @@ import { qk } from "../../../data/keys";
 import { useMentionThreads } from "../../../data/threads";
 import { host } from "../../../lib/host";
 import { fileIcon } from "../../tabs/fileIcon";
-
-// What `@thread:` starts: a query for threads only.
-const THREAD_PREFIX = "thread:";
-// As many threads as the file search returns files (`MAX_SEARCH_RESULTS` in
-// `mentions.rs`).
-const MAX_THREADS = 50;
 
 // The `@` file picker's data for `ThreadComposer` (#24), which `ComposerView`
 // shows as its `mentions`: typing `@` (at the start or after a space) opens it
@@ -82,10 +77,9 @@ export function useMentionPicker(
   }
 
   // The `@query` being typed right before the caret, if any.
-  const before = input.slice(0, caret);
-  const match = /(^|\s)@([^\s"@]*)$/.exec(before);
-  const query = match ? match[2] : null;
-  const tokenStart = match ? caret - match[2].length - 1 : -1;
+  const typed = mentionQueryAt(input, caret);
+  const query = typed?.query ?? null;
+  const tokenStart = typed?.start ?? -1;
 
   const [debounced, setDebounced] = useState(query ?? "");
   useEffect(() => {
@@ -94,7 +88,7 @@ export function useMentionPicker(
   }, [query]);
 
   const open = query !== null && dismissed !== tokenStart;
-  const isThreadsOnly = debounced.startsWith(THREAD_PREFIX);
+  const isThreadsOnly = isThreadQuery(debounced);
   const searchFiles = open && !isThreadsOnly;
   const search = useQuery({
     queryKey: qk.mentionFiles(checkout, debounced),
@@ -117,18 +111,12 @@ export function useMentionPicker(
       }))
     : [];
   const threads: MentionOption[] = open
-    ? fuzzyFilter(
-        isThreadsOnly ? debounced.slice(THREAD_PREFIX.length) : debounced,
-        mentionable,
-        (c) => [threadSourceLabel(c)],
-      )
-        .slice(0, MAX_THREADS)
-        .map((c) => ({
-          kind: "thread",
-          id: c.id,
-          label: threadSourceLabel(c),
-          isSide: c.mainThreadId !== undefined,
-        }))
+    ? threadsForQuery(debounced, mentionable).map((c) => ({
+        kind: "thread",
+        id: c.id,
+        label: threadSourceLabel(c),
+        isSide: c.mainThreadId !== undefined,
+      }))
     : [];
   const matches = [...files, ...threads];
   const showPopover = open && matches.length > 0;
@@ -167,12 +155,8 @@ export function useMentionPicker(
       rememberMention(path);
       mention = mentionToken(path);
     }
-    const token = `${mention} `;
-    const after = input.slice(caret).replace(/^\S*/, "").replace(/^ /, "");
-    place(
-      input.slice(0, tokenStart) + token + after,
-      tokenStart + token.length,
-    );
+    const placed = placeMention(input, tokenStart, caret, mention);
+    place(placed.text, placed.caret);
   }
 
   // Writes `mention` in at the caret (or the end), spaced off from the text
@@ -230,12 +214,7 @@ export function useMentionPicker(
   function backspace(): boolean {
     const el = textareaRef.current;
     if (!el || el.selectionStart !== el.selectionEnd) return false;
-    const at = el.selectionStart;
-    const span = mentionSpans(input).find(
-      (s) =>
-        s.end === at &&
-        (isPickedMention(s.path) || isPickedThreadMention(s.path)),
-    );
+    const span = pickedMentionBefore(input, el.selectionStart);
     if (!span) return false;
     place(input.slice(0, span.start) + input.slice(span.end), span.start);
     return true;

@@ -23,16 +23,19 @@ here and passes what it gives to a view.
 
 ```
 src/threads/   the open threads of a host: createThreadStreams (one per host),
-               and the hooks useThreadStream and useThreadStreamField
+               and the hooks useThreadStream, useThreadStreamField and
+               useUserTurn (whether the user waits for what they sent)
+src/compose/   what a message box needs: useDraft, useUploads (files on their
+               way to the host), useMentionSearch
 src/topics/    what the host tells of anything else: createTopicStore (one per
                host), the hook useTopic, and what each topic's events make
-               of its state (THREADS, SUB_AGENTS, …). The phone's; the
+               of its state (THREADS, COMPOSER, …). The phone's; the
                desktop has React Query for that (`data/followed.ts`)
 src/testing/   createFakeHost, a host in memory for tests
 ```
 
-Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/topics` and
-`@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
+Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/compose`,
+`@ai-leash/client/topics` and `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
 `@ai-leash/ui` does; relative imports have no extension.
 
 ```bash

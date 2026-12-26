@@ -34,6 +34,7 @@ use crate::app_context::AppContext;
 use crate::db;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::state::AppState;
+use crate::uploads;
 use ai_leash_protocol::connectivity::*;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
@@ -450,6 +451,7 @@ impl Drop for Connected {
                 *count -= 1;
                 if *count == 0 {
                     connected.remove(&self.phone_id);
+                    uploads::drop_unfinished(&self.ctx, &self.phone_id);
                 }
             }
         }

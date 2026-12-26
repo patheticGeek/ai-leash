@@ -1,4 +1,7 @@
 import type {
+  AgentList,
+  ComposerEvent,
+  ComposerState,
   HostTopics,
   Project,
   SubAgent,
@@ -41,4 +44,28 @@ export const SUB_AGENTS = kept<"sub_agents", SubAgent[]>("sub_agents", {
   begin: (state) => state.subAgents,
   next: (subAgents, events) =>
     events.findLast((e) => e.type === "changed")?.subAgents ?? subAgents,
+});
+
+/** The agents a thread can be given. */
+export const AGENTS = kept<"agents", AgentList>("agents", {
+  begin: (state) => state,
+  next: (list, events) =>
+    events.findLast((e) => e.type === "changed")?.list ?? list,
+});
+
+function composerWith(state: ComposerState, event: ComposerEvent) {
+  switch (event.type) {
+    case "options":
+      return { ...state, options: event.options };
+    case "queue":
+      return { ...state, queue: event.queue };
+    default:
+      return state;
+  }
+}
+
+/** Who answers in a message box, what can be picked there, and what's queued. */
+export const COMPOSER = kept<"composer", ComposerState>("composer", {
+  begin: (state) => state,
+  next: (state, events) => events.reduce(composerWith, state),
 });

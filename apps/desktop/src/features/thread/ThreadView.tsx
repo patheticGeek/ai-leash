@@ -1,12 +1,10 @@
-import { ownError, useThreadStream } from "@ai-leash/client/threads";
-import { availableCommands } from "@ai-leash/core/text";
 import {
-  isTurnRunning,
-  isWaitingForTurn,
-  type PendingMessage,
-  type SentMessage,
-  turnMark,
-} from "@ai-leash/core/transcript";
+  ownError,
+  useThreadStream,
+  useUserTurn,
+} from "@ai-leash/client/threads";
+import { availableCommands } from "@ai-leash/core/text";
+import type { PendingMessage } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
 import { UiSendContext } from "@ai-leash/ui/primitives";
 import {
@@ -80,26 +78,7 @@ export default function ThreadView({
     : (thread?.worktreePath ?? null);
 
   const stream = useThreadStream(threadStreams, threadId);
-  const { entries, info, pending } = stream;
-  const mark = turnMark(stream);
-  // The mark of the turn the user stopped: it's over for them, though its agent
-  // can take a moment to end it.
-  const [stoppedTurn, setStoppedTurn] = useState<string | null>(null);
-  // Excludes *autonomous* turns (the model reacting to a finished background
-  // sub-agent) — the user isn't waiting on those, so they shouldn't show
-  // the Stop button or block a new send.
-  const isGenerating =
-    isTurnRunning(stream) && !info.isAutonomous && mark !== stoppedTurn;
-  // Something else the host does here, until it answers.
-  const [isWorking, setWorking] = useState(false);
-  // What went out last. Its agent may have to start first, so it's on its way
-  // until the host says what came of it.
-  const [sent, setSent] = useState<SentMessage | null>(null);
-  if (sent && sent.mark !== mark) setSent(null);
-  const isOnItsWay =
-    pending !== null ||
-    (isWaitingForTurn(stream, sent) && mark !== stoppedTurn);
-  const sending = isGenerating || isOnItsWay || isWorking;
+  const { entries, info } = stream;
 
   const [newThreadPrefill, setNewThreadPrefill] = useState<{
     text: string;
@@ -147,14 +126,10 @@ export default function ThreadView({
   const agentName = options?.agent.name ?? null;
   const isExternal = options?.agent.isExternal ?? false;
 
-  // It has to wait after all, as another turn began meanwhile: the queue shows
-  // it from here on.
-  const isQueued = queue.some((m) => m.clientId === pending?.clientId);
-  useEffect(() => {
-    if (!threadId || !pending || !isQueued) return;
-    threadStreams.setPending(threadId, null);
-    setSent(null);
-  }, [threadId, pending, isQueued]);
+  const turn = useUserTurn(threadStreams, threadId, stream, queue);
+  // Something else the host does here, until it answers.
+  const [isWorking, setWorking] = useState(false);
+  const sending = turn.isWaiting || isWorking;
 
   const { reconnect } = useAgentConnection(threadId, isReady);
   // This thread's commands, so its sent messages that ran one show it
@@ -251,7 +226,7 @@ export default function ThreadView({
       attachments,
       time: Date.now(),
     };
-    if (!isLater) setSent({ clientId: message.clientId, mark });
+    if (!isLater) turn.onSent(message.clientId);
     const said = review ? review.note : text;
     const commentIds = review?.commentIds;
     try {
@@ -272,7 +247,7 @@ export default function ThreadView({
       return true;
     } catch (e) {
       if (threadId && !isLater) threadStreams.setPending(threadId, null);
-      setSent(null);
+      turn.onNotSent();
       setThreadError(String(e));
       return false;
     }
@@ -280,7 +255,7 @@ export default function ThreadView({
 
   async function stop(): Promise<boolean> {
     if (!threadId) return true;
-    setStoppedTurn(mark);
+    turn.onStop();
     try {
       await stopThread(threadId);
     } catch (e) {

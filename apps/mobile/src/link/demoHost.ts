@@ -5,12 +5,13 @@
 
 import type { CallError, Transport } from "@ai-leash/core/host";
 import type {
-  HostError,
   HostMethods,
   HostTopics,
   ThreadsEvent,
 } from "@ai-leash/core/types";
 import { createDemoDesk, type DemoDesk } from "./demoDesk";
+import { type DemoPart, notFound } from "./demoPart";
+import { writing } from "./demoWriting";
 import type { HostLink } from "./hostLink";
 
 /** Fewer than a computer sends, so that the demo has a second page too. */
@@ -18,29 +19,6 @@ const PAGE = 8;
 
 type Method = keyof HostMethods;
 type Topic = keyof HostTopics;
-
-export type DemoMethods = {
-  [M in Method]?: (
-    params: HostMethods[M]["params"],
-  ) => HostMethods[M]["result"];
-};
-
-/** How it is now, and what to tell of a change: none for one whose events are
- * told as they happen. */
-export type DemoTopics = {
-  [T in Topic]?: {
-    state: (params: HostTopics[T]["params"]) => HostTopics[T]["state"];
-    changes?: (
-      now: HostTopics[T]["state"],
-      before: HostTopics[T]["state"],
-    ) => HostTopics[T]["event"][];
-  };
-};
-
-export const notFound = (message: string): HostError => ({
-  code: "not_found",
-  message,
-});
 
 /** The last page of `all`, or the one before `cursor`, from where a turn
  * begins. */
@@ -56,7 +34,7 @@ function pageOf(desk: DemoDesk, threadId: string, cursor?: string) {
   return { ...page, nextCursor: String(items[first].id.messageId) };
 }
 
-function reading(desk: DemoDesk): { methods: DemoMethods; topics: DemoTopics } {
+function reading(desk: DemoDesk): DemoPart {
   return {
     methods: {
       "threads.page": ({ threadId, cursor }) => pageOf(desk, threadId, cursor),
@@ -139,7 +117,9 @@ export function createDemoTransport(
       else begin(f);
     }
   });
-  const { methods, topics } = reading(desk);
+  const parts = [reading(desk), writing(desk, () => refresh())];
+  const methods = Object.assign({}, ...parts.map((part) => part.methods));
+  const topics = Object.assign({}, ...parts.map((part) => part.topics));
   let isConnected = false;
 
   // By name they can't be typed.
@@ -160,12 +140,20 @@ export function createDemoTransport(
   }
 
   function refresh() {
+    for (const { settle } of parts) settle?.();
     for (const f of [...followers]) {
       const { changes } = topics[f.topic] as {
         changes?: (now: unknown, before: unknown) => unknown[];
       };
-      if (!changes) continue;
-      const now = stateOf(f);
+      if (!changes || !f.told) continue;
+      let now: unknown;
+      try {
+        now = stateOf(f);
+      } catch (error) {
+        followers.delete(f);
+        f.handlers.onError(error);
+        continue;
+      }
       if (JSON.stringify(now) === JSON.stringify(f.told)) continue;
       const events = changes(now, f.told);
       f.told = now;
@@ -176,7 +164,10 @@ export function createDemoTransport(
   function sync() {
     const wasConnected = isConnected;
     isConnected = computer()?.phase === "connected";
-    if (!computer()) desk.forget();
+    if (!computer()) {
+      desk.forget();
+      for (const { forget } of parts) forget?.();
+    }
     if (!isConnected) {
       for (const f of followers) {
         f.rest?.();
@@ -185,8 +176,8 @@ export function createDemoTransport(
       return;
     }
     desk.sync();
-    if (wasConnected) refresh();
-    else for (const f of [...followers]) begin(f);
+    if (!wasConnected) for (const f of [...followers]) begin(f);
+    refresh();
   }
 
   link.subscribe(sync);

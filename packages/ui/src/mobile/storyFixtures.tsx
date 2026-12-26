@@ -1,5 +1,10 @@
 import type { AnswerablePrompt, ListedProject } from "@ai-leash/core/remote";
-import type { Thread } from "@ai-leash/core/types";
+import type {
+  Agent,
+  ComposerOptions,
+  QueuedMessage,
+  Thread,
+} from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Decorator } from "@storybook/react-vite";
 import { createStaticUiHost, UiHostProvider } from "../host";
@@ -155,3 +160,41 @@ export const question: AnswerablePrompt = {
     },
   },
 };
+
+export const options: ComposerOptions = {
+  agent: { id: "claude", name: "Claude Code" },
+  model: "opus",
+  modelName: "Opus",
+  effort: {
+    value: "high",
+    options: [
+      { value: "low", name: "Low" },
+      { value: "medium", name: "Medium" },
+      { value: "high", name: "High" },
+      { value: "max", name: "Max" },
+    ],
+  },
+  permission: "auto_review",
+  commands: [
+    { name: "review", description: "Review a pull request", hint: "number" },
+  ],
+};
+
+export const models: Agent[] = [
+  {
+    id: "claude",
+    name: "Claude Code",
+    models: [
+      { value: "opus", name: "Opus", description: "For the hardest work" },
+      { value: "sonnet", name: "Sonnet", description: "Quicker" },
+    ],
+  },
+  { id: "codex", name: "Codex", models: [] },
+  { id: "server", name: "My server", models: [], takesAnyModel: true },
+  { id: "cursor", name: "Cursor", models: [], unavailable: "Install it." },
+];
+
+export const queue: QueuedMessage[] = [
+  { id: 7, text: "Then run the tests" },
+  { id: 8, text: "And open a PR" },
+];

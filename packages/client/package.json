@@ -8,6 +8,10 @@
     "node": "26.7.0"
   },
   "exports": {
+    "./compose": {
+      "types": "./src/compose/index.ts",
+      "default": "./src/compose/index.ts"
+    },
     "./threads": {
       "types": "./src/threads/index.ts",
       "default": "./src/threads/index.ts"

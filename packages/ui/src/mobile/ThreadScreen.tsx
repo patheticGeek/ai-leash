@@ -5,10 +5,12 @@ import {
 } from "@ai-leash/core/remote";
 import { formatClockTime } from "@ai-leash/core/text";
 import type {
+  Agent,
   ElicitationAnswer,
   RateLimit,
   SubAgent,
   Thread,
+  ThreadPick,
 } from "@ai-leash/core/types";
 import { runningSummary, subAgentJob } from "@ai-leash/core/workspace";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -20,7 +22,15 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { Bot, MessagesSquare, Wrench } from "lucide-react";
-import { createContext, useContext, useMemo } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useRef,
+} from "react";
+import type { ContextUsageProps } from "../composer/ContextUsage";
+import { UiSendContext } from "../primitives";
 import ElicitationPrompt from "../thread/ElicitationPrompt";
 import PermissionPrompt from "../thread/PermissionPrompt";
 import { TouchPromptsContext } from "../thread/promptContext";
@@ -34,10 +44,23 @@ import {
   type StaticThread,
   type ThreadSurface,
 } from "../thread/threadSurface";
+import { AttachSheet } from "./AttachSheet";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
+import {
+  MessageBox,
+  type MessageBoxHandle,
+  type MessageBoxProps,
+} from "./MessageBox";
+import { MessageOptionsSheet } from "./MessageOptionsSheet";
 import { MobileScreen } from "./MobileScreen";
+import { ModelsSheet } from "./ModelsSheet";
+import { commandsOf } from "./messageOptions";
 import { namedThreads, type OpenThread, openThreadTitle } from "./openThread";
+import {
+  QueuedMessageSheet,
+  type QueuedMessageSheetProps,
+} from "./QueuedMessageSheet";
 import { ThreadToolsSheet } from "./ThreadToolsSheet";
 
 const styles = stylex.create({
@@ -47,6 +70,36 @@ const styles = stylex.create({
   // transcript it's about in view.
   dock: { maxHeight: "65dvh", overflowY: "auto" },
 });
+
+/** What's open over a thread. One at a time, each its own step back. */
+export type ThreadSheet =
+  | "tools"
+  | "attach"
+  | "options"
+  // Opened from the options.
+  | "models"
+  | `queued-${number}`;
+
+/** Writing in the thread: its message box and that box's sheets. */
+export interface ThreadWriting
+  extends Omit<
+      MessageBoxProps,
+      "isRunning" | "onOpenOptions" | "onAttach" | "onOpenQueued" | "ref"
+    >,
+    Pick<QueuedMessageSheetProps, "onEdit" | "onMove"> {
+  onPick: (pick: ThreadPick) => void;
+  // As `ModelsSheet` has them.
+  models: readonly Agent[] | null;
+  modelsError: string | null;
+  onReloadModels: () => void;
+  usage: ContextUsageProps | null;
+  onPickPhotos: () => void;
+  onPickFiles: () => void;
+  // One of the answers an agent offers as buttons.
+  onSendChoice: (message: string) => void;
+  // The last message once more.
+  onRetry: () => void;
+}
 
 export interface ThreadScreenProps
   extends Required<
@@ -58,6 +111,8 @@ export interface ThreadScreenProps
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
+  // The user waits for what they sent: it's on its way, or its turn runs.
+  isSending: boolean;
   // When its turn began, in epoch ms; null while none runs.
   runningSince: number | null;
   // What went wrong and isn't over.
@@ -75,8 +130,12 @@ export interface ThreadScreenProps
   keptPrompt?: Thread["waitingFor"];
   onAnswerPermission: (requestId: string, isApproved: boolean) => void;
   onAnswerQuestion: (requestId: string, answer: ElicitationAnswer) => void;
-  isToolsOpen: boolean;
-  onToolsOpenChange: (isOpen: boolean) => void;
+  // Null for one that can't be written in, with why, once it's known.
+  writing: ThreadWriting | null;
+  cannotWrite?: string;
+  sheet: ThreadSheet | null;
+  // Null closes the one that's open.
+  onSheetChange: (sheet: ThreadSheet | null) => void;
   // Any other thread. Keep it stable: a new one re-renders the transcript.
   onOpenThread: (id: string) => void;
   // One of `subAgents` or `sideThreads`, or a sub-agent of the transcript's.
@@ -96,8 +155,8 @@ function ResolveNamedThread({ target, children }: ResolveThreadProps) {
 }
 
 // One thread on the phone: the desktop's transcript in one column, and under
-// it whatever the thread waits on the user for. A sub-agent's and a side
-// thread's are the same.
+// it the message box, or whatever the thread waits on the user for. A side
+// thread's is the same; a sub-agent's has no message box.
 export function ThreadScreen({
   connection,
   open,
@@ -106,6 +165,7 @@ export function ThreadScreen({
   historyError,
   onReloadHistory,
   older,
+  isSending,
   runningSince,
   errors,
   onDismissError,
@@ -117,8 +177,10 @@ export function ThreadScreen({
   keptPrompt,
   onAnswerPermission,
   onAnswerQuestion,
-  isToolsOpen,
-  onToolsOpenChange,
+  writing,
+  cannotWrite,
+  sheet,
+  onSheetChange,
   onOpenThread,
   onOpenRelated,
   onBack,
@@ -141,6 +203,18 @@ export function ThreadScreen({
     [subAgents, onOpenThread, onOpenRelated],
   );
   const running = subAgents.filter((s) => s.state === "running").length;
+  const messageBox = useRef<MessageBoxHandle>(null);
+  const options = writing?.options ?? null;
+  const canStart = options !== null && !options.blocked && !isSending;
+  const commands = useMemo(() => commandsOf(options), [options]);
+  const isToolsOpen = sheet === "tools";
+  const openTools = () => onSheetChange("tools");
+  const sheetProps = (name: ThreadSheet) => ({
+    isOpen: sheet === name,
+    onOpenChange: (isOpen: boolean) => {
+      if (!isOpen && sheet === name) onSheetChange(null);
+    },
+  });
   return (
     <MobileScreen
       {...openThreadTitle(open, lists.projects)}
@@ -155,7 +229,7 @@ export function ThreadScreen({
           aria-haspopup="dialog"
           aria-expanded={isToolsOpen}
           icon={<Wrench size={20} />}
-          onClick={() => onToolsOpenChange(true)}
+          onClick={openTools}
         />
       }
       footer={
@@ -183,16 +257,32 @@ export function ThreadScreen({
                 limited: 0,
               })}
               aria-haspopup="dialog"
-              onClick={() => onToolsOpenChange(true)}
+              onClick={openTools}
             />
           )}
           <Waiting
             prompts={prompts}
             keptPrompt={keptPrompt}
-            hostName={connection.hostName}
             onAnswerPermission={onAnswerPermission}
             onAnswerQuestion={onAnswerQuestion}
-          />
+          >
+            {writing ? (
+              <MessageBox
+                ref={messageBox}
+                {...writing}
+                isRunning={isSending}
+                onOpenOptions={() => onSheetChange("options")}
+                onAttach={() => onSheetChange("attach")}
+                onOpenQueued={(id) => onSheetChange(`queued-${id}`)}
+              />
+            ) : (
+              cannotWrite && (
+                <Text type="supporting" color="secondary" justify="center">
+                  {cannotWrite}
+                </Text>
+              )
+            )}
+          </Waiting>
         </VStack>
       }
     >
@@ -210,37 +300,104 @@ export function ThreadScreen({
               open?.kind === "thread" ? open.thread.projectId : undefined,
             )}
           >
-            <ThreadTranscript
-              entries={entries}
-              historyLoaded={historyLoaded}
-              historyError={historyError}
-              onReloadHistory={onReloadHistory}
-              older={older}
-              sending={runningSince !== null}
-              replyStartedAt={runningSince}
-              allowRetry={false}
-              width="full"
-              surface={surface}
-              emptyState={
-                <EmptyState
-                  icon={
-                    <Icon icon={MessagesSquare} size="lg" color="secondary" />
-                  }
-                  title="No messages yet"
-                  description="What's said in this thread shows up here."
-                />
-              }
-            />
+            <UiSendContext.Provider
+              value={canStart && writing ? writing.onSendChoice : null}
+            >
+              <ThreadTranscript
+                entries={entries}
+                historyLoaded={historyLoaded}
+                historyError={historyError}
+                onReloadHistory={onReloadHistory}
+                older={older}
+                sending={isSending}
+                replyStartedAt={isSending ? runningSince : null}
+                allowRetry={canStart && options.canRetry === true}
+                onRetry={writing?.onRetry}
+                commands={commands}
+                width="full"
+                surface={surface}
+                emptyState={
+                  <EmptyState
+                    icon={
+                      <Icon icon={MessagesSquare} size="lg" color="secondary" />
+                    }
+                    title="No messages yet"
+                    description="What's said in this thread shows up here."
+                  />
+                }
+              />
+            </UiSendContext.Provider>
           </NamedThreads>
         </VStack>
       </VStack>
       <ThreadToolsSheet
-        isOpen={isToolsOpen}
-        onOpenChange={onToolsOpenChange}
+        {...sheetProps("tools")}
         subAgents={subAgents}
         sideThreads={sideThreads}
         onOpenThread={onOpenRelated}
       />
+      {writing && (
+        <AttachSheet
+          {...sheetProps("attach")}
+          noImages={
+            options?.refusesImages
+              ? `${options.agent.name} doesn't accept images.`
+              : undefined
+          }
+          onPickPhotos={writing.onPickPhotos}
+          onPickFiles={writing.onPickFiles}
+          onMention={() => {
+            onSheetChange(null);
+            messageBox.current?.startMention();
+          }}
+        />
+      )}
+      {writing && options && (
+        <>
+          <MessageOptionsSheet
+            {...sheetProps("options")}
+            options={options}
+            onPick={writing.onPick}
+            onOpenModels={() => onSheetChange("models")}
+            usage={writing.usage}
+          />
+          <ModelsSheet
+            {...sheetProps("models")}
+            agents={writing.models}
+            error={writing.modelsError}
+            onReload={writing.onReloadModels}
+            picked={options}
+            onPick={(pick) => {
+              writing.onPick(pick);
+              onSheetChange(null);
+            }}
+          />
+        </>
+      )}
+      {writing && (
+        <QueuedMessageSheet
+          messageId={
+            sheet?.startsWith("queued-") ? Number(sheet.slice(7)) : null
+          }
+          queue={writing.queue}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) onSheetChange(null);
+          }}
+          onEdit={(id, text) => {
+            writing.onEdit(id, text);
+            onSheetChange(null);
+          }}
+          onMove={writing.onMove}
+          onSendNow={(id) => {
+            writing.onSendQueuedNow(id);
+            onSheetChange(null);
+          }}
+          onRemove={(id) => {
+            writing.onRemoveQueued(id);
+            onSheetChange(null);
+          }}
+        />
+      )}
     </MobileScreen>
   );
 }
@@ -261,19 +418,19 @@ function RateLimitNotice({ rateLimit }: { rateLimit: RateLimit }) {
   );
 }
 
-// In the message box's place: what the agent waits for, a permission first,
-// as on the desktop.
+// In the message box's place (`children`): what the agent waits for, a
+// permission first, as on the desktop.
 function Waiting({
   prompts,
   keptPrompt,
-  hostName,
   onAnswerPermission,
   onAnswerQuestion,
+  children,
 }: Pick<
   ThreadScreenProps,
   "prompts" | "keptPrompt" | "onAnswerPermission" | "onAnswerQuestion"
 > & {
-  hostName: string;
+  children: ReactNode;
 }) {
   const answerable = prompts.filter(isAnswerable);
   const permissions = answerable.flatMap((p) =>
@@ -318,9 +475,5 @@ function Waiting({
       />
     );
   }
-  return (
-    <Text type="supporting" color="secondary" justify="center">
-      You can only read here for now. Write to this thread on {hostName}.
-    </Text>
-  );
+  return children;
 }

@@ -5,5 +5,11 @@
 export type { Told, TopicStore } from "./topicStore";
 export { createTopicStore } from "./topicStore";
 export type { KeptTopic } from "./topics";
-export { PROJECTS, SUB_AGENTS, THREADS } from "./topics";
+export {
+  AGENTS,
+  COMPOSER,
+  PROJECTS,
+  SUB_AGENTS,
+  THREADS,
+} from "./topics";
 export { useTopic } from "./useTopic";

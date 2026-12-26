@@ -2,8 +2,10 @@ import { useThreadStreamField } from "@ai-leash/client/threads";
 import {
   availableCommands,
   insertQuote,
+  localCommandIn,
   localCommandsFor,
   rememberMention,
+  shellCommandIn,
 } from "@ai-leash/core/text";
 import type { Attachment, ContextUsage, RateLimit } from "@ai-leash/core/types";
 import { formatReview, reviewMentions } from "@ai-leash/core/workspace";
@@ -226,12 +228,6 @@ export default function ThreadComposer({
     }
   }
 
-  // The local command `text` is, alone ("/compact"), or null.
-  function localCommandIn(text: string): string | null {
-    const name = /^\/(\S+)$/.exec(text)?.[1];
-    return name && localCommands.some((c) => c.name === name) ? name : null;
-  }
-
   // Hands over what's in the box, or puts it back if the host doesn't take it:
   // in the box it was sent from, as another can be here by then.
   async function submit(text: string, isLater = false) {
@@ -243,25 +239,19 @@ export default function ThreadComposer({
 
   async function send() {
     setHelpOpen(false);
-    // A leading space before "!" (" !foo") escapes out of shell mode — for
-    // when you actually want to send a message starting with "!" as text.
-    // Checked on the raw, untrimmed value, since trim() below would
-    // otherwise erase the one signal that distinguishes it from the shell
-    // escape.
-    const isEscapedBang = input.startsWith(" !");
     const text = input.trim();
     // "!<command>" never reaches the model — it runs as a shell command
     // right away (typing it here *is* the approval); see `onRunShell`.
-    const bangMatch = !isEscapedBang && /^!(\S.*)$/s.exec(text);
-    if (bangMatch) {
+    const command = shellCommandIn(input);
+    if (command) {
       if (sending) return;
       setInputValue("");
-      if (!(await onRunShell(bangMatch[1]))) {
+      if (!(await onRunShell(command))) {
         giveBack(box.of, { text: input, attachments: [] });
       }
       return;
     }
-    const local = localCommandIn(text);
+    const local = localCommandIn(text, localCommands);
     if (local) {
       await runLocalCommand(local);
       return;
@@ -280,7 +270,7 @@ export default function ThreadComposer({
     // A local command is never a prompt: queued, it would go to the agent
     // as text once the turn ended. Ctrl+Enter or Queue on one runs it like
     // Enter does (it waits for the turn: `runLocalCommand`).
-    const local = localCommandIn(text);
+    const local = localCommandIn(text, localCommands);
     if (local) {
       await runLocalCommand(local);
       return;

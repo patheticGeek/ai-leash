@@ -1,6 +1,7 @@
 import { createFakeHost } from "@ai-leash/client/testing";
 import { createThreadStreams } from "@ai-leash/client/threads";
 import { createTopicStore } from "@ai-leash/client/topics";
+import { HostCallError } from "@ai-leash/core/host";
 import type { RemotePrompt } from "@ai-leash/core/remote";
 import type { Thread } from "@ai-leash/core/types";
 import { createStaticUiHost } from "@ai-leash/ui/host";
@@ -9,6 +10,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { createComputerDrafts, createMessageIds } from "./drafts";
 import { createBrowserLink } from "./link/browserLink";
 import { type ComputerHosts, createComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink, LinkState } from "./link/hostLink";
@@ -77,6 +79,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   page.remove();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -236,14 +239,50 @@ const tap = (label: string) =>
     row.click();
   });
 // The page's history moves in real time, whatever the timers say.
-const eventually = (check: () => void) => act(() => vi.waitFor(check));
+// happy-dom tells of a new hash on a real timer: until then the hash is the next
+// screen's and what's rendered is still the last one's.
+let heard = "";
+for (const event of ["hashchange", "popstate"]) {
+  window.addEventListener(event, () => {
+    heard = window.location.hash;
+  });
+}
+// React renders only as an `act` ends, so each look has its own.
+const eventually = (check: () => void) =>
+  vi.waitFor(async () => {
+    const before = heard;
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    // The app had heard of where it is before this render.
+    const { hash } = window.location;
+    expect([before, heard]).toEqual([hash, hash]);
+    check();
+  });
 const sees = (words: string) =>
   eventually(() => expect(text()).toContain(words));
+
+const box = () => page.querySelector("textarea");
+const type = (words: string, into = box()) =>
+  act(async () => {
+    if (!into) throw new Error(`No message box in: ${text()}`);
+    into.focus();
+    // As a key does: React listens for the element's own setter.
+    const { set } = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    ) as PropertyDescriptor;
+    set?.call(into, words);
+    into.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const say = async (words: string, button = "Send") => {
+  await type(words);
+  await press(button);
+};
+const DEMO_REPLY = "there's no agent to read that";
 
 it("reads a thread, live", async () => {
   await tap("Speed up the checkout page");
   await sees("studio · Task 12");
-  expect(text()).toContain("You can only read here for now");
+  expect(box()).toBeTruthy();
   await sees("Do that. Have someone check the cart");
   // The page before it came by itself.
   await sees("The checkout page feels slow.");
@@ -255,7 +294,8 @@ it("reads a thread, live", async () => {
   await act(() => link.runDemoEvent("permission", 0));
   await wait(1000);
   expect(text()).toContain("pnpm add sharp && pnpm build");
-  expect(text()).not.toContain("You can only read here for now");
+  // In the message box's place.
+  expect(box()).toBeNull();
   await press("Allow once");
   // Its turn ends.
   await wait(6000);
@@ -264,6 +304,160 @@ it("reads a thread, live", async () => {
 
   await press("Back");
   await sees("Projects");
+});
+
+it("sends a message, and queues those written while a turn runs", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  await say("Is it fast?");
+  await sees("Is it fast?");
+  expect(box()?.value).toBe("");
+  await sees("Waiting");
+  await say("And on Windows?", "Queue");
+  await say("Thanks", "Queue");
+  await sees("Thanks");
+  await wait(20_000);
+  // Each got its own reply, in order.
+  expect(text().split(DEMO_REPLY).length - 1).toBe(3);
+  expect(text().indexOf("And on Windows?")).toBeLessThan(
+    text().indexOf("Thanks"),
+  );
+  expect(text()).not.toContain("Working for");
+});
+
+it("sends a message again as the same one, after an answer that got lost", async () => {
+  await tap("Which image format is smallest?");
+  await eventually(() => expect(box()).toBeTruthy());
+  const { host } = hosts("demo");
+  const request = host.request.bind(host);
+  const ids: string[] = [];
+  let lost = 1;
+  vi.spyOn(host, "request").mockImplementation((method, params) => {
+    if (method !== "threads.send") return request(method, params);
+    ids.push((params as unknown as { clientId: string }).clientId);
+    if (lost-- <= 0) return request(method, params as never);
+    const error = { code: "no_answer", message: "No answer." } as const;
+    return Promise.reject(new HostCallError(error));
+  });
+  await say("Is it fast?");
+  await sees("No answer.");
+  expect(box()?.value).toBe("Is it fast?");
+  await press("Send");
+  await eventually(() => expect(box()?.value).toBe(""));
+  expect(ids[1]).toBe(ids[0]);
+  await wait(20_000);
+  // The computer got that one: the same words now are another message.
+  lost = 1;
+  await say("Is it fast?");
+  await sees("No answer.");
+  expect(ids[2]).not.toBe(ids[0]);
+  // And so are changed words.
+  await type("Is it slow?");
+  await type("Is it fast?");
+  await press("Send");
+  await eventually(() => expect(box()?.value).toBe(""));
+  expect(ids[3]).not.toBe(ids[2]);
+});
+
+it("stops a turn, and changes what waits for it", async () => {
+  await tap("Speed up the checkout page");
+  await sees("Working for");
+  await say("Later", "Queue");
+  await tap("Later");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await type("Much later", dialog()?.querySelector("textarea"));
+  await press("Save", dialog() as HTMLElement);
+  await sees("Much later");
+  await eventually(() => expect(dialog()).toBeNull());
+  await press("Stop");
+  await wait(2000);
+  expect(text()).not.toContain("Working for");
+  // It stays until it's sent.
+  expect(text()).toContain("Much later");
+  expect(text()).not.toContain(DEMO_REPLY);
+  await tap("Much later");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await press("Send now", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await wait(8000);
+  expect(text()).toContain(DEMO_REPLY);
+});
+
+it("runs the app's own commands instead of sending them", async () => {
+  await tap("Which image format is smallest?");
+  await sees("WebP opens in more places");
+  await say("!ls");
+  await sees("1 tool used");
+  await say("/clear");
+  await sees("No messages yet");
+  await say("Hello");
+  await sees("Waiting");
+  await say("/clear", "Queue");
+  await sees("/clear runs once the agent has finished this turn.");
+  expect(box()?.value).toBe("/clear");
+});
+
+it("picks who answers, and Back is to the options", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("Opus · Medium · Always ask");
+  await press("Opus · Medium · Always ask");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Opus");
+  await eventually(() => expect(dialog()?.textContent).toContain("gemma3:12b"));
+  await tap("gemma3:12b");
+  await sees("gemma3:12b · Ask first");
+  await eventually(() =>
+    expect(window.location.hash).toContain("sheet=options"),
+  );
+});
+
+it("keeps a draft until it's sent, and gives back what wasn't", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  await type("Half a thought");
+  await press("Back");
+  await sees("Projects");
+  await tap("Fix the flaky upload test");
+  await eventually(() => expect(box()?.value).toBe("Half a thought"));
+  await act(() => link.runDemoEvent("drop", 0));
+  await wait(0);
+  await press("Send");
+  await sees("Not connected to studio-laptop");
+  expect(box()?.value).toBe("Half a thought");
+});
+
+it("sends files of the phone's with a message", async () => {
+  await tap("Fix the flaky upload test");
+  await sees("It waited 50 ms for three uploads");
+  const picked = [new File(["a,b"], "times.csv", { type: "text/csv" })];
+  vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
+    this: HTMLInputElement,
+  ) {
+    Object.defineProperty(this, "files", { value: picked });
+    this.dispatchEvent(new Event("change"));
+  });
+  await press("Attach");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Files on this phone");
+  await sees("times.csv · 3 B");
+  expect(dialog()).toBeNull();
+  await press("Send");
+  await sees("Waiting");
+  expect(text()).toContain("times.csv");
+  await wait(1000);
+  expect(Object.keys(localStorage).join()).not.toContain("draft");
+});
+
+it("says why nothing can be written", async () => {
+  const on = (changes: Partial<ComputerLink>) =>
+    show({ computers: [computer({ id: "a", ...changes })], currentId: "a" });
+  await on({ name: "laptop", access: { level: "read" } });
+  await tap("Fix the flaky upload test");
+  await sees("This phone can only read. Give it Read & write on laptop");
+  expect(box()).toBeNull();
+  await on({ name: "laptop", methods: null, topics: null });
+  await sees("Update AI Leash on laptop to write from here.");
+  expect(box()).toBeNull();
 });
 
 it("opens a thread's sub-agents and side threads", async () => {
@@ -347,7 +541,9 @@ function fakeComputer(answers: Parameters<typeof createFakeHost>[0] = {}) {
   const host = createFakeHost(answers);
   const streams = createThreadStreams(host);
   const topics = createTopicStore(host);
-  return { host, hosts: () => ({ host, streams, topics }) };
+  const drafts = createComputerDrafts(host, "a");
+  const messageIds = createMessageIds("a");
+  return { host, hosts: () => ({ host, streams, topics, drafts, messageIds }) };
 }
 
 it("lists what the computer tells, and until then what it was sent", async () => {

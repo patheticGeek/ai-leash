@@ -81,7 +81,9 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
                   inside: host, ErrorBoundary, theme, toasts' layer
 src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   ThreadsScreen, ComputersSheet, ThreadScreen (a transcript
-                  over what the thread waits for) and its ThreadToolsSheet,
+                  over its MessageBox or what the thread waits for) and its
+                  sheets (ThreadToolsSheet, MessageOptionsSheet, ModelsSheet,
+                  AttachSheet, QueuedMessageSheet),
                   TakeoverScreen, MobileSettingsScreen, on
                   MobileScreen's frame; ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the

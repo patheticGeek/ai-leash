@@ -2,7 +2,12 @@
 // (`demo-host.json`, by the link's state) with what's in them (`demoThreads`),
 // and what an agent does there while one looks.
 
-import { type ScriptEvent, scriptEvents } from "@ai-leash/core/demo";
+import {
+  messageEvents,
+  type ScriptEvent,
+  type SentItem,
+  scriptEvents,
+} from "@ai-leash/core/demo";
 import { promptThreadId, pushedLists } from "@ai-leash/core/remote";
 import {
   applyThreadEvents,
@@ -20,7 +25,7 @@ import { DEMO_THREADS, replyStep } from "./demoThreads";
 import type { ComputerLink } from "./hostLink";
 
 /** Between two things an agent does. */
-const STEP_MS = 700;
+export const STEP_MS = 700;
 /** As in the script's `usage_limit`. */
 const LIMIT_SECONDS = 7200;
 const LIMIT = "You've hit your 5-hour limit";
@@ -28,7 +33,11 @@ const LIMIT = "You've hit your 5-hour limit";
 export type DemoDesk = ReturnType<typeof createDemoDesk>;
 
 /** `tell`: something happened in a thread; without events, it's another from
- * its start. */
+ * its start.
+ *
+ * What the user does goes over what the script says (`change`). A thread they
+ * write in is theirs from then on (`takeOver`): what the script has yet to say
+ * of it is left out. */
 export function createDemoDesk(
   computer: () => ComputerLink | undefined,
   tell: (threadId: string, events?: ThreadEvent[]) => void,
@@ -37,6 +46,9 @@ export function createDemoDesk(
   const transcripts = new Map<string, ThreadState>();
   /** How much of its `live` was done. */
   const played = new Map<string, number>();
+  /** What the user changed of a thread's row. */
+  const changed = new Map<string, Partial<Thread>>();
+  const taken = new Set<string>();
   /** What stops the agents of the threads that are looked at. */
   const working = new Map<string, () => void>();
 
@@ -63,9 +75,9 @@ export function createDemoDesk(
         }),
       ),
     );
-    return [...listed, ...sideThreads].sort(
-      (a, b) => b.updatedAt - a.updatedAt,
-    );
+    return [...listed, ...sideThreads]
+      .map((thread) => ({ ...thread, ...changed.get(thread.id) }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   const threadOf = (id: string) => threads().find((t) => t.id === id);
@@ -120,13 +132,17 @@ export function createDemoDesk(
     return transcripts.get(id);
   }
 
+  function add(id: string, eventsFor: (state: ThreadState) => ThreadEvent[]) {
+    const state = transcripts.get(id);
+    if (!state) return;
+    const events = eventsFor(state);
+    transcripts.set(id, applyThreadEvents(state, events) ?? state);
+    tell(id, events);
+  }
+
   function play(id: string, ...script: ScriptEvent[]) {
     for (const event of script) {
-      const state = transcripts.get(id);
-      if (!state) return;
-      const events = scriptEvents(state, event, Date.now());
-      transcripts.set(id, applyThreadEvents(state, events) ?? state);
-      tell(id, events);
+      add(id, (state) => scriptEvents(state, event, Date.now()));
     }
   }
 
@@ -136,6 +152,7 @@ export function createDemoDesk(
 
   /** Has a thread be as its row says by now. */
   function follow(id: string) {
+    if (taken.has(id)) return;
     const row = threadOf(id);
     const state = transcripts.get(id);
     if (!row || !state) return;
@@ -172,7 +189,7 @@ export function createDemoDesk(
   function watch(id: string) {
     working.get(id)?.();
     const timer = setInterval(() => {
-      const [next] = leftOf(id);
+      const [next] = taken.has(id) ? [] : leftOf(id);
       const state = transcripts.get(id);
       if (!next || !state || !isTurnRunning(state)) return;
       played.set(id, (played.get(id) ?? 0) + 1);
@@ -194,6 +211,25 @@ export function createDemoDesk(
     subAgentOf,
     transcriptOf,
     watch,
+    play,
+    /** The user's, which starts a turn. */
+    addMessage(id: string, message: SentItem) {
+      add(id, (state) => messageEvents(state, message, Date.now()));
+    },
+    change(id: string, changes: Partial<Thread>) {
+      changed.set(id, { ...changed.get(id), ...changes });
+    },
+    /** What's in it by now. Undefined: there's no such thread. */
+    takeOver(id: string): ThreadState | undefined {
+      const state = transcriptOf(id);
+      if (state) taken.add(id);
+      return state;
+    },
+    /** Something else is in it now. */
+    replace(id: string, state: ThreadState) {
+      transcripts.set(id, state);
+      tell(id);
+    },
     /** The script said something. */
     sync() {
       for (const id of [...transcripts.keys()]) follow(id);
@@ -203,6 +239,8 @@ export function createDemoDesk(
       for (const stop of [...working.values()]) stop();
       transcripts.clear();
       played.clear();
+      changed.clear();
+      taken.clear();
     },
   };
 }

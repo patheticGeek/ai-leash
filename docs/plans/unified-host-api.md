@@ -297,7 +297,6 @@ Left for the next phases:
 Left for the next phases:
 
 - **`host-4`:** preferences as a topic, which ends `readPreferencesAgain` in `data/agentSettings.ts`. Quota and usage limits (`get_quota_snapshots`, `clear_rate_limit` and the rest) are still commands, in `commands/acp.rs`.
-- **`phase-*`:** dropping a phone's unfinished uploads when its connection ends.
 
 ### host-3 as built
 
@@ -443,3 +442,9 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **What waits for the user still comes from protocol 1's `prompt`,** so the switch for it (Settings > Connectivity) counts in a thread as well. The answer is `prompts.answer_*`, and `not_found` means that it's done.
 - **The demo has a host API of its own, in the page** (`apps/mobile/src/link/demoHost.ts`), a `Transport` like the others. What its agents do is a script, played by the same code as the web demo's (`scriptEvents` in core/demo).
 - **Images are only named,** as before: `UiHost.assetUrl` is null on the phone. `files.bytes` could bring them.
+
+**Writing in a thread (Task 183).** The topics `composer`, `agents` and `draft`; `threads.send`, `stop`, `retry`, `run_command`, `clear`, `compact`, `connect` and `pick`, `queue.*`, `uploads.*`, `composer.mentionable_*`, `agents.refresh_models` and `drafts.save`, in place of the phone's own `compose.*`. Nothing new in the host API.
+
+- **A phone's unfinished uploads go when it has no connection any more** (`uploads::drop_unfinished`). Not when it's still there over another one, as after a short loss: then it goes on where it was. Else a piece is answered with `not_found`, and `uploadFile` sends the file from the start. The sweep at startup stays, for what's left after a crash.
+- **`packages/client/compose` is what a message box needs of a host.** The desktop has its drafts from there, and whether the user waits for a turn (`useUserTurn`). What's being typed (`mentionQueryAt`, `shellCommandIn` and the like) is in core/text, for both.
+- **A draft is the host's,** so the phone keeps only a copy of its own, as the window does. The old phone's drafts stayed on the phone.

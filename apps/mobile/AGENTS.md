@@ -14,6 +14,9 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   App (which screen), Thread (an open one),
                   useLists (the computer's projects and threads),
                   connection (what the screens say of it, sending an answer),
+                  useWriting (the message box: sending, the queue, commands),
+                  useMessageOptions (who answers), drafts (what's typed),
+                  pickFiles (Android's picker), errors, newId,
                   useScreen (history, for Android's back),
                   useAppUpdate (how far behind its newest release the app
                   is: the banner, reminder and block; About)
@@ -22,8 +25,9 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   computerHosts (each computer's host client, its open
                   threads and what else it tells) over hostTransport (the
                   host API over the link) or demoHost (the demo's, in the
-                  page): demoDesk (how its threads are now), demoThreads
-                  (what's in them)
+                  page) of parts (demoPart): demoDesk (how its threads are
+                  now), demoThreads (what's in them), demoWriting (what the
+                  user writes there), demoAgents (who can answer)
 src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once
@@ -109,7 +113,7 @@ releases it; "Releases" in `docs/features/mobile.md` has the versions and the ke
   events on unread (`Protocol.isForPage`) to `hostTransport.ts`. Only what has to
   work with no screen open is a message `HostState` reads.
 - **A screen asks a computer through `createComputerHosts`**: `host` (typed as the
-  desktop's), `streams` and `topics` with `@ai-leash/client`'s hooks. The computer can be
+  desktop's), `streams`, `topics` and `drafts` with `@ai-leash/client`'s hooks. The computer can be
   too old for a method or topic, which `supports` in core tells, and the user may
   not let this phone use it (`access`). An error's `code` is the computer's,
   or `not_connected` (not sent) or `no_answer` (sent, and perhaps done).

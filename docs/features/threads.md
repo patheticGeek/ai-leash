@@ -2248,7 +2248,8 @@ commands of the window's own; the
 latter takes the raw file as the request body, with the name in an
 `x-attachment-name` header. A client elsewhere sends a file in pieces instead
 (`uploads.start`, `piece` and `finish`, `crates/core/src/uploads.rs`), and gets the
-same attachment. `uploads.discard` drops one that won't be sent. An attachment says
+same attachment. `uploads.discard` drops one that won't be sent, and what a phone
+hasn't sent whole goes once it has no connection any more. An attachment says
 if it was changed on the way in (`isDownscaled`, `isTruncated`). `threads.send` takes
 the ids, loads the files and passes them to `Backend::send`. They're stored with the user message as
 `ThreadMessage::attachments`, in the `messages.attachments` JSON column, and

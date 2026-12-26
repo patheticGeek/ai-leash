@@ -1,3 +1,4 @@
+import type { ThreadSheet } from "@ai-leash/ui/mobile";
 import { useMemo, useSyncExternalStore } from "react";
 
 // Which screen is open lives in the page's history, so Android's back button
@@ -10,9 +11,15 @@ const SCREENS = ["settings", "computers", "connect", "takeover"] as const;
 export interface ThreadScreenRef {
   threadId: string;
   parentId: string | null;
-  /** With its sheet up. */
-  isToolsOpen: boolean;
+  /** What's open over it. */
+  sheet: ThreadSheet | null;
 }
+
+const SHEETS = ["tools", "attach", "options", "models"] as const;
+
+const parseSheet = (name: string | null): ThreadSheet | null =>
+  SHEETS.find((sheet) => sheet === name) ??
+  (/^queued-\d+$/.test(name ?? "") ? (name as `queued-${number}`) : null);
 
 type Screen = (typeof SCREENS)[number] | ThreadScreenRef | null;
 
@@ -33,7 +40,7 @@ function parse(hash: string): Screen {
     const threadId = params.get("id");
     if (!threadId) return null;
     const parentId = params.get("of");
-    return { threadId, parentId, isToolsOpen: params.has("tools") };
+    return { threadId, parentId, sheet: parseSheet(params.get("sheet")) };
   }
   return SCREENS.find((screen) => screen === name) ?? null;
 }
@@ -42,7 +49,7 @@ function write(screen: NonNullable<Screen>): string {
   if (typeof screen === "string") return `#${screen}`;
   const params = new URLSearchParams({ id: screen.threadId });
   if (screen.parentId) params.set("of", screen.parentId);
-  if (screen.isToolsOpen) params.set("tools", "");
+  if (screen.sheet) params.set("sheet", screen.sheet);
   return `#thread?${params}`;
 }
 

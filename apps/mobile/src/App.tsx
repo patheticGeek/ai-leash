@@ -2,6 +2,7 @@ import {
   type AnswerablePrompt,
   isAnswerable,
   pushedLists,
+  supports,
   waitingCount,
 } from "@ai-leash/core/remote";
 import {
@@ -18,6 +19,7 @@ import {
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
+import { forgetDrafts } from "./drafts";
 import type { ComputerHosts } from "./link/computerHosts";
 import type {
   ComputerLink,
@@ -152,10 +154,25 @@ function Computer({
   hosts: ComputerHosts;
   current: ComputerLink;
 } & UpdateProps) {
-  const lists = useLists(hosts(current.id), current);
+  const host = hosts(current.id);
+  const lists = useLists(host, current);
+  // What's written while there was no connection.
+  const canSave =
+    current.phase === "connected" &&
+    supports(current, "drafts.save") &&
+    current.access.level === "read_write";
+  useEffect(() => {
+    if (canSave) void host.drafts.sync();
+  }, [host, canSave]);
   if (screen === "settings") {
     return (
-      <Settings link={link} state={state} current={current} {...updateProps} />
+      <Settings
+        link={link}
+        hosts={hosts}
+        state={state}
+        current={current}
+        {...updateProps}
+      />
     );
   }
   if (screen !== null && typeof screen === "object") {
@@ -345,7 +362,7 @@ function Threads({
         showToast({ body: "Boards can't be opened on the phone yet." })
       }
       onOpenThread={(threadId) =>
-        openScreen({ threadId, parentId: null, isToolsOpen: false })
+        openScreen({ threadId, parentId: null, sheet: null })
       }
       onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}
@@ -365,6 +382,7 @@ function Threads({
 
 function Settings({
   link,
+  hosts,
   state,
   current,
   version,
@@ -372,7 +390,10 @@ function Settings({
   appId,
   isDevBuild,
   update,
-}: ScreenProps & { current: ComputerLink } & Omit<UpdateProps, "screen">) {
+}: ScreenProps & {
+  hosts: ComputerHosts;
+  current: ComputerLink;
+} & Omit<UpdateProps, "screen">) {
   return (
     <MobileSettingsScreen
       computers={state.computers.map(computerOf)}
@@ -384,6 +405,7 @@ function Settings({
         // Without a computer there are no settings to come back to.
         if (state.computers.length === 1) goBack();
         link.removeComputer(id);
+        forgetDrafts(hosts(id).drafts, id);
       }}
       access={state.access}
       onAllow={link.openSystemSetting}

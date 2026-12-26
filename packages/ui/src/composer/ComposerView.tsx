@@ -28,6 +28,7 @@ import ContextUsage, { type ContextUsageProps } from "./ContextUsage";
 import { composerControl } from "./composerControl";
 import EmojiMenu from "./EmojiMenu";
 import MentionMenu, { type MentionMenuState } from "./MentionMenu";
+import { type OpenMenu, onMenuKey } from "./menuKeys";
 import QueuedDrawer from "./QueuedDrawer";
 import SlashCommandMenu from "./SlashCommandMenu";
 import ThreadDropDrawer, { type ThreadDrop } from "./ThreadDropDrawer";
@@ -277,65 +278,41 @@ export default function ComposerView({
     focusText();
   }
 
-  // The open menu's keys; true if it took this one.
-  function onMenuKey(e: KeyboardEvent): boolean {
-    const menu = mentions
+  const openMenu: OpenMenu | null = mentions
+    ? {
+        count: mentions.matches.length,
+        activeIndex: mentions.activeIndex,
+        setActiveIndex: mentions.onActiveIndexChange,
+        accept: () => {
+          const option = mentions.matches[mentions.activeIndex];
+          if (option) mentions.onSelect(option);
+        },
+        dismiss: mentions.onDismiss,
+      }
+    : slash.showPopover
       ? {
-          count: mentions.matches.length,
-          activeIndex: mentions.activeIndex,
-          setActiveIndex: mentions.onActiveIndexChange,
+          count: slash.matches.length,
+          activeIndex: slash.activeIndex,
+          setActiveIndex: slash.setActiveIndex,
           accept: () => {
-            const option = mentions.matches[mentions.activeIndex];
-            if (option) mentions.onSelect(option);
+            const command = slash.matches[slash.activeIndex];
+            if (command) acceptCommand(command);
           },
-          dismiss: mentions.onDismiss,
+          dismiss: slash.dismiss,
         }
-      : slash.showPopover
+      : emoji.showPopover
         ? {
-            count: slash.matches.length,
-            activeIndex: slash.activeIndex,
-            setActiveIndex: slash.setActiveIndex,
-            accept: () => {
-              const command = slash.matches[slash.activeIndex];
-              if (command) acceptCommand(command);
-            },
-            dismiss: slash.dismiss,
+            count: emoji.matches.length,
+            activeIndex: emoji.activeIndex,
+            setActiveIndex: emoji.setActiveIndex,
+            accept: () => emoji.accept(emoji.matches[emoji.activeIndex]),
+            dismiss: emoji.dismiss,
           }
-        : emoji.showPopover
-          ? {
-              count: emoji.matches.length,
-              activeIndex: emoji.activeIndex,
-              setActiveIndex: emoji.setActiveIndex,
-              accept: () => emoji.accept(emoji.matches[emoji.activeIndex]),
-              dismiss: emoji.dismiss,
-            }
-          : null;
-    if (!menu) return false;
-    switch (e.key) {
-      case "ArrowDown":
-        menu.setActiveIndex(Math.min(menu.activeIndex + 1, menu.count - 1));
-        return true;
-      case "ArrowUp":
-        menu.setActiveIndex(Math.max(menu.activeIndex - 1, 0));
-        return true;
-      case "Tab":
-      case "Enter":
-        menu.accept();
-        return true;
-      case "Escape":
-        menu.dismiss();
-        return true;
-      default:
-        return false;
-    }
-  }
+        : null;
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (onInputKeyDown?.(e)) return;
-    if (onMenuKey(e)) {
-      e.preventDefault();
-      return;
-    }
+    if (onMenuKey(openMenu, e)) return;
     if (e.key === "Enter" && !e.shiftKey) {
       const withModifier = e.ctrlKey || e.metaKey;
       // Compose mode: a plain Enter is just a newline.

@@ -5,8 +5,8 @@
       "protocol": 1,
       "minProtocol": 1,
       "features": ["projects", "thread_counts", "send_to_phones"],
-      "methods": ["threads.page", "threads.find"],
-      "topics": ["projects", "threads", "sub_agents", "thread"],
+      "methods": ["threads.page", "threads.find", "threads.send", "threads.stop", "threads.retry", "threads.run_command", "threads.clear", "threads.compact", "threads.connect", "threads.pick", "queue.edit", "queue.remove", "queue.move", "queue.send_now", "composer.mentionable_threads", "composer.mentionable_files", "uploads.start", "uploads.piece", "uploads.finish", "uploads.discard", "agents.refresh_models", "drafts.save"],
+      "topics": ["projects", "threads", "sub_agents", "thread", "agents", "composer", "draft"],
       "access": { "level": "read_write" },
       "host": {
         "id": "demo",

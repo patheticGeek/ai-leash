@@ -267,10 +267,18 @@ export const play = (
   now: number,
 ): ThreadState => after(state, scriptEvents(state, event, now));
 
-// `state` once the user has sent a message, which starts a turn.
+export type SentItem = Omit<ItemOf<"user">, "type" | "id" | "at">;
+
+/** What a host would tell of a message the user sent, which starts a turn. */
+export const messageEvents = (
+  state: ThreadState,
+  message: SentItem,
+  now: number,
+): ThreadEvent[] => turnStarted(state, { type: "user", ...message }, now);
+
+// `state` once the user has sent a message.
 export const playMessage = (
   state: ThreadState,
-  message: Omit<ItemOf<"user">, "type" | "id" | "at">,
+  message: SentItem,
   now: number,
-): ThreadState =>
-  after(state, turnStarted(state, { type: "user", ...message }, now));
+): ThreadState => after(state, messageEvents(state, message, now));

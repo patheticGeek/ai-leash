@@ -5,8 +5,14 @@ import {
   type RemotePrompt,
   supports,
 } from "@ai-leash/core/remote";
+import { isTurnRunning } from "@ai-leash/core/transcript";
 import type { SubAgent } from "@ai-leash/core/types";
-import { ThreadScreen } from "@ai-leash/ui/mobile";
+import {
+  type OpenThread,
+  ThreadScreen,
+  type ThreadSheet,
+} from "@ai-leash/ui/mobile";
+import { useCallback, useEffect, useRef } from "react";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import type { ComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
@@ -17,11 +23,30 @@ import {
   replaceScreen,
   type ThreadScreenRef,
 } from "./useScreen";
+import { useWriting } from "./useWriting";
 
 const isAbout = (prompt: RemotePrompt, threadId: string) =>
   prompt.request.threadId === threadId || promptThreadId(prompt) === threadId;
 
 const NONE: SubAgent[] = [];
+
+/** Why nothing can be written in it, for the user. Null: it can be, or nobody
+ * knows yet. */
+function whyNot(
+  computer: ComputerLink,
+  open: OpenThread | null,
+): string | null {
+  if (open?.kind === "sub-agent") return "Only its thread writes to it.";
+  const { name, phase, methods, access } = computer;
+  if (!supports(computer, "threads.send")) {
+    return methods || phase === "connected"
+      ? `Update AI Leash on ${name} to write from here.`
+      : null;
+  }
+  return access.level === "read_write"
+    ? null
+    : `This phone can only read. Give it Read & write on ${name}, in Settings > Connectivity.`;
+}
 
 /** One thread of the computer the app is on. Key it by its id. */
 export function Thread({
@@ -29,7 +54,7 @@ export function Thread({
   hosts,
   current,
   lists: { all },
-  screen: { threadId, parentId, isToolsOpen },
+  screen: { threadId, parentId, sheet },
 }: {
   link: HostLink;
   hosts: ComputerHosts;
@@ -37,7 +62,8 @@ export function Thread({
   lists: ComputerLists;
   screen: ThreadScreenRef;
 }) {
-  const { streams, topics } = hosts(current.id);
+  const computer = hosts(current.id);
+  const { streams, topics } = computer;
   const stream = useThreadStream(streams, threadId);
   const { runningSince, rateLimit } = stream.info;
   const answers = useAnswers(link, hosts, current);
@@ -51,31 +77,60 @@ export function Thread({
   const thread = all.threads.find((t) => t.id === threadId);
   const subAgent = siblings?.find((s) => s.id === threadId);
 
-  const open = (id: string) => {
+  const goTo = (id: string) => {
     const next = {
       threadId: id,
       parentId: own?.some((s) => s.id === id) ? threadId : null,
-      isToolsOpen: false,
+      sheet: null,
     };
-    if (isToolsOpen) replaceScreen(next);
+    if (sheet) replaceScreen(next);
     else openScreen(next);
   };
+
+  // The page's history takes a moment: closing a sheet again meanwhile would
+  // leave the thread.
+  const isClosing = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it has closed once `sheet` is another
+  useEffect(() => {
+    isClosing.current = false;
+  }, [sheet]);
+  const onSheetChange = useCallback(
+    (next: ThreadSheet | null) => {
+      if (next) return openScreen({ threadId, parentId, sheet: next });
+      if (!sheet || isClosing.current) return;
+      isClosing.current = true;
+      goBack();
+    },
+    [threadId, parentId, sheet],
+  );
+
+  const open: OpenThread | null = thread
+    ? { kind: "thread", thread }
+    : subAgent
+      ? { kind: "sub-agent", subAgent }
+      : null;
+  const cannotWrite = whyNot(current, open);
+  const { writing, isSending } = useWriting({
+    computer,
+    threadId,
+    thread,
+    stream,
+    isOn: open !== null && current.methods !== null && !cannotWrite,
+    sheet,
+    onSheetChange,
+  });
 
   return (
     <ThreadScreen
       connection={connectionOf(current)}
-      open={
-        thread
-          ? { kind: "thread", thread }
-          : subAgent
-            ? { kind: "sub-agent", subAgent }
-            : null
-      }
+      open={open}
       entries={stream.entries}
       historyLoaded={stream.isLoaded}
       historyError={stream.loadError}
       onReloadHistory={stream.reload}
       older={stream.older}
+      // Nobody waits for a sub-agent but its thread.
+      isSending={open?.kind === "sub-agent" ? isTurnRunning(stream) : isSending}
       runningSince={runningSince === undefined ? null : runningSince * 1000}
       errors={stream.errors}
       onDismissError={(id) => streams.dismissErrors(threadId, id)}
@@ -89,13 +144,12 @@ export function Thread({
       // Set in here only while they're kept from phones.
       keptPrompt={current.threads.find((t) => t.id === threadId)?.waitingFor}
       {...answers}
-      isToolsOpen={isToolsOpen}
-      onToolsOpenChange={(isOpen) => {
-        if (isOpen) openScreen({ threadId, parentId, isToolsOpen: true });
-        else if (isToolsOpen) goBack();
-      }}
-      onOpenThread={open}
-      onOpenRelated={open}
+      writing={writing}
+      cannotWrite={cannotWrite ?? undefined}
+      sheet={sheet}
+      onSheetChange={onSheetChange}
+      onOpenThread={goTo}
+      onOpenRelated={goTo}
       onBack={goBack}
       onRetry={link.retryNow}
       onConnect={() => connectAgain(link, current)}
