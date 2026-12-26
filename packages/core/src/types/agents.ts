@@ -1,10 +1,5 @@
-// The shapes of agents and backends: the backend registry, models, and
-// what an ACP agent offers (models, effort levels, modes, slash commands).
-
-export interface ModelSummary {
-  name: string;
-  contextLength: number | null;
-}
+// The shapes of the agents' settings: the backend registry. What an agent
+// offers is in the host API (`Agent`).
 
 export interface NativeSettings {
   iterationLimit: number;
@@ -57,73 +52,4 @@ export interface DetectedAgentCli {
   label: string;
   command: string;
   installed: boolean;
-}
-
-// An ACP agent's "model" session config option (see
-// docs/features/threads.md) — most agents don't expose one.
-export interface AcpModelOptions {
-  id: string; // the agent's own SessionConfigId, opaque
-  name: string;
-  currentValue: string;
-  options: { value: string; name: string }[];
-}
-
-export interface AcpEffortOptions {
-  id: string;
-  name: string;
-  currentValue: string;
-  options: { value: string; name: string }[];
-}
-
-// An ACP agent's own modes (its "mode" session config option — e.g.
-// Default/Accept Edits/Plan Mode), shown in the permission picker in
-// place of AI Leash's own permission levels when the agent advertises them.
-export interface AcpModeOptions {
-  id: string;
-  name: string;
-  currentValue: string;
-  options: { value: string; name: string; description: string | null }[];
-}
-
-// One entry of the ACP agent catalog — an enabled ACP backend plus the
-// models/effort levels discovered for it. Rust builds it from the backend
-// registry and keeps it fresh (`acp::sync_catalog_with_registry`).
-export interface AcpAgentCatalogEntry {
-  id: string;
-  label: string;
-  launchCommand: string;
-  modelOptions: AcpModelOptions | null;
-  effortOptions: AcpEffortOptions | null;
-  modeOptions: AcpModeOptions | null;
-  // Rust is still asking the agent for its models, levels and modes.
-  discovering?: boolean;
-}
-
-// One slash command an ACP agent advertises. `hint` is the agent's
-// placeholder text for the command's argument (e.g. "<file>"), null when
-// the command takes no input.
-export interface AcpCommandInfo {
-  name: string;
-  description: string;
-  hint: string | null;
-}
-
-// What a thread's live ACP connection offers — the payload of the
-// global `acp://session-options` event (published whenever any part
-// changes) and of `getAcpSessionOptions`. Every field null/false when the
-// thread has no connection; `connection` changes when a new one
-// replaces it.
-export interface AcpSessionOptions {
-  threadId: string;
-  connection: number | null;
-  launchCommand: string | null;
-  // The agent has answered and the options below are what it offers.
-  ready: boolean;
-  model: AcpModelOptions | null;
-  effort: AcpEffortOptions | null;
-  mode: AcpModeOptions | null;
-  commands: AcpCommandInfo[] | null;
-  // It takes `image` blocks in a prompt (`promptCapabilities.image`);
-  // meaningful once `ready`.
-  images: boolean;
 }

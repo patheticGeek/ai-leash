@@ -12,7 +12,7 @@ export default function ElicitationPrompt({
   request,
   onRespond,
 }: {
-  // The first form this thread waits on (`useThreadElicitation`).
+  // The first form this thread waits on (`useThreadPrompts`).
   request: ElicitationRequestPayload;
   onRespond: (answer: ElicitationAnswer, requestId: string) => void;
 }) {

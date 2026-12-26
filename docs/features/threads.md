@@ -26,6 +26,14 @@ to whichever agent answers; a configured model, effort or mode only
 applies to its own agent. Permission defaults to Ask first. A side thread with its own
 default agent no longer inherits its main thread's agent.
 
+What these settings come to for a thread is worked out in one place
+(`crates/core/src/thread/selection.rs`), for its turns as for its message box:
+what's picked for it, then the defaults of its kind, then the model last used on
+that agent, then the first one the agent lists. The first message saves the
+agent, model, effort and mode it went with, so changing a default later doesn't
+move a thread that's under way. A permission level nobody picked isn't saved: it
+keeps following Settings.
+
 ## Start a thread
 
 Open a project and type a request in the thread view. Press **Send** or use
@@ -465,6 +473,13 @@ model list each agent reported and refreshes it in the background, so the
 list is available as soon as you open a thread, and one agent failing
 to respond does not empty its list.
 
+What each agent offers (its models, efforts and modes, and why it can't be used,
+when it can't) is the topic `agents`, which every client follows
+(`crates/core/src/backend/offers.rs`; `useAgents` in the window). While a picker
+can show models, the window asks for them again once a minute
+(`agents.refresh_models`), as a server doesn't say when its list changes. The
+topic never has an agent's launch command, address or API key.
+
 A new thread starts from Settings > Thread's "Task and other threads" defaults first (and
 always their permission); whatever they leave unset comes from its project's
 most recent thread, then the app's own defaults.
@@ -472,6 +487,16 @@ most recent thread, then the app's own defaults.
 A new thread does not start the agent. Its model, effort and mode choices come
 from that remembered list, and the agent is started only when you send the
 first message. The agent then picks up what you chose before it answers.
+
+What the box of one thread offers is the topic `composer`
+(`crates/core/src/thread/composer.rs`; `useComposer` in the window): who answers,
+the model, the efforts and modes to pick from, the permission level, the agent's
+slash commands, whether it takes images, why nothing can be sent as things are, and
+the queue. A new thread has one too, before it has an id. A pick is
+`threads.pick`: the host saves it, and hands it to the thread's agent if that is
+running. Every message hands it over again, as a thread can come back to an agent that
+still runs from before. Picking another agent clears what went with the one before, and starts the
+new one if somebody has the thread open.
 
 If a thread's model is no longer offered once the model list has
 loaded — for example, it was removed from Ollama or the agent stopped
@@ -1225,7 +1250,9 @@ levels, the same as our adapters':
 While an agent's own modes are shown, AI Leash's level is not in effect: the
 agent decides from its mode when to ask, and every request it does send
 waits for your answer. A thread's level is kept, and applies again if
-you switch it to an agent or model without modes.
+you switch it to an agent or model without modes. The backend sees to this
+before every turn, and whenever a pick or the agent's modes change
+(`enforce_level` in `thread/composer.rs`).
 
 An external agent uses the same approval prompt when it asks AI Leash for
 permission. The prompt shows what's being approved: a command, a diff, the
@@ -1282,7 +1309,7 @@ side thread's, still uses the permission prompt), and
 any approval does. Rejecting picks the agent's `reject_once` option, so the
 agent hears "not this plan" rather than a cancelled turn, with your
 feedback under `_meta["sh.pgd.ai-leash"].feedback` on the selected outcome
-(`respond_permission`'s `feedback`). AI Leash's adapters read it through
+(`feedback` in `prompts.answer_permission`). AI Leash's adapters read it through
 `acp-core` (`SessionHost.askPermission`): the Claude adapter adds it to
 the deny message Claude reads ("The user didn't approve this plan. Their
 feedback: …"), the Copilot adapter sends it as the SDK's
@@ -1336,6 +1363,17 @@ the one you left.
 
 Full access doesn't apply here — the agent is asking you, not
 requesting approval, so a form always waits for you.
+
+### Where an open question or approval is kept
+
+Everything that waits for you is in one list in the backend, oldest first
+(`crates/core/src/prompts.rs`): permission requests and forms alike, from when
+they're asked until they're answered or the turn is over. Clients follow it as the
+topic `prompts` (`store/prompts.ts` in the window) and answer with
+`prompts.answer_permission` and `prompts.answer_question`. The first answer counts,
+and the others hear that it's settled. A thread's row says what it waits for
+(`waitingFor`), so a list of threads doesn't need the prompts themselves. Phones hear
+of them through the same list.
 
 ### In the transcript
 
@@ -1478,7 +1516,7 @@ timer), and it stays a finished sub-agent that can still be continued.
 With only rate-limited ones left, the banner shows an hourglass instead
 of the spinner. Recording or clearing a sub-agent's limit refetches the
 list (`rate_limit::publish` emits `sub_agent://lifecycle` for its owner). Selecting one opens its transcript in a tab, and its stop icon
-stops it (`cancel_prompt` on its session, as the Sub-agents view does). A
+stops it (`threads.stop`, as the Sub-agents view does). A
 sub-agent that has background terminals of its own has a chevron and shows
 them nested beneath it, expanded at first. A sub-agent whose own turn is
 over but whose command still runs stays listed as "Waiting" (it isn't
@@ -1574,10 +1612,11 @@ copying its project and worktree (`db/side_threads.rs`). The frontend mints
 its id when the tab opens (`openPanelTab("sidethread")` in `panelSlice.ts`,
 a `sidethread` tab with `threadId` = the main thread and `sideThreadId`);
 `SideThreadTab.tsx` calls `threads.open_side` on every mount, which writes the
-row the first time (at Ask first) and registers its checkout for this run, then
-gives it an agent if it has none (the main thread's, without its
-agent mode, unless Settings > Threads has one for side threads) and renders an ordinary compact `ThreadView` for it, without a
-checkout bar. Its picks are saved like any
+row the first time and registers its checkout for this run, and renders an ordinary
+compact `ThreadView` for it, without a checkout bar. The backend gives the new row
+its agent (`for_side` in `thread/selection.rs`): the main thread's, with its effort
+but not its model or agent mode, unless Settings > Threads has one for side
+threads. Its permission level is that of Settings, Ask first if none is set. Its picks are saved like any
 thread's. `closeTab` deletes it (`threads.delete`,
 which stops its turn and connection, and those of its sub-agents; what a
 stopped turn still writes after that is dropped, except its usage:
@@ -1741,8 +1780,10 @@ thread on screen. Switching to another thread, the board or Settings keeps it,
 and when the thread's turn ends its next message goes out even if you
 are looking at something else. This works the same for plain threads, task
 threads and the project thread, on native and external agents. Each message
-goes with the agent, model, effort and mode that were picked when you queued
-it, and carries its attachments.
+goes with the agent, model and effort that were picked when you queued
+it, and carries its attachments. The agent's mode, like AI Leash's permission level,
+is the one the thread has when the message goes: a stricter one you picked since
+holds for it too, and an approved plan doesn't put it back in plan mode.
 
 - **Stop** keeps the queue but doesn't send the next message when that turn
   ends. What's queued waits for **Send now** or the next turn end.
@@ -1751,40 +1792,54 @@ it, and carries its attachments.
   stopped, ahead of the rest of the queue. It doesn't wait for the turn to
   finish: you asked for it now, and waiting would make it the same as
   moving it to the front.
+- **Sending after Stop**, while the stopped turn is still ending, queues the
+  message. It goes as soon as that turn has ended, before what Stop holds back.
 - **After a restart** the queue is still there. Nothing is sent on launch
   (the turn it was waiting on ended when the app quit); it goes after that
   thread's next turn ends, or with **Send now**.
+- **A message that's refused** right away, as when no model is picked, goes back
+  into the message box with its attachments. If you've gone to another thread by
+  then, it's in its own thread's box when you're back. A new thread that couldn't
+  start is a new thread again.
 - **A failed send** (the agent was turned off or deleted, an attachment is
   gone, the agent process died) puts the message back at the head of the
   queue. Its chip shows an alert icon and its tooltip says why. A turn that
   fails once it's running already saved the message, so that error shows in
-  the thread as usual and the message isn't queued again.
+  the thread as usual and the message isn't queued again. The same goes for an
+  agent that can't be started once it has the message. After either, the rest of the
+  queue waits for you (**Send now**, or your next message), as it would only fail
+  one by one on an agent that can't start.
 - **Attachments** on a queued message are kept by the startup cleanup of
   unused attachments, however long they wait.
 
 How it works (`crates/core/src/thread/queue.rs`): queued messages are rows in
 the `queued_messages` table (`db/queued_messages.rs`), ordered by
-`position`. Commands queue, edit, remove, reorder, list and send one now.
-After every change the backend emits `thread://queue` with that thread's
-whole queue; the frontend (`data/queuedMessages.ts`) follows it for every
-thread, on screen or not, and only renders it and calls the commands. Every turn end, native (`agent_loop`) or ACP
+`position`. Every message goes this way (`threads.send`), also in an idle thread,
+where it's sent at once: a client doesn't have to know whether a turn is running,
+which could have changed meanwhile. `queue.edit`, `queue.remove`, `queue.move` and
+`queue.send_now` change what waits, and the topic `composer` has the thread's whole
+queue, told again after every change. Every turn end, native (`agent_loop`) or ACP
 (`acp::process`), goes through `board::messaging::on_turn_end`, which first
 asks the queue to send its head. The user's queued message goes before board
 messages waiting for that thread; those wait for the next turn end.
-`/compact` and `!commands` run no turn, so their commands drain the queue
-when they finish. A message is sent through the same `Backend::send` as a
-typed one, and the backend emits `thread://{id}/user_message` so an open
-transcript shows it straight away.
+`/compact`, `/clear`, **Retry** and `!commands` don't go through the queue. They
+claim the thread while they run, so nothing is sent meanwhile, and the queue goes on
+when they're done.
 
 No message is sent twice: the head is taken off the table in one step under
 the DB lock, and `QueueGate` lets only one message per thread be on
 its way at a time, from when it's taken until its turn starts
-(`thread::set_generating`). Any other trigger in between does nothing.
-`cancel_prompt` marks the thread held, so the stopped turn's end
-sends nothing. Send now on a busy thread moves the message to the head and
-cancels without that mark. Queueing a message into an empty queue on a thread
-that's already idle sends it straight away, in case the turn ended while it
-was on its way.
+(`thread::turn_started`). Any other trigger in between does nothing. The client
+makes each message's id (`clientId`), so one that's sent again, because the answer
+got lost, is the same message. `threads.stop` marks the thread held, so the stopped
+turn's end sends nothing. Send now on a busy thread moves the message to the head
+and stops the turn without that mark.
+
+**Starting a thread** is one call too (`threads.start`, `thread/start.rs`): the
+project, the checkout (the main one, a worktree there is, or a new one), what's
+picked, and the first message. If anything is wrong with it, there's no thread, and
+no worktree either. The client makes the thread's id, so asking twice starts one
+thread.
 
 Background follow-up turns caused by a completed sub-agent do not block you
 from sending another request. Your message waits its turn and is processed
@@ -1835,8 +1890,8 @@ badge, shows as a chip under the message instead.
 
 Under the hood, the stored message ends in an `<ai-leash-mentions>` trailer
 naming the paths (and, for the native agent, holding the contents). The
-transcript hides it and the thread title ignores it. The picker uses the
-`search_mentions` command; `crates/core/src/mentions.rs` finds the `@path`s and
+transcript hides it and the thread title ignores it. The picker uses
+`composer.mentionable_files`; `crates/core/src/mentions.rs` finds the `@path`s and
 writes the trailer. Reading the files and handing them to an agent is the
 shared `crates/core/src/file_context.rs` (size caps, `native_block` for the
 native agent, `acp_blocks` for ACP), which any feature that attaches files
@@ -2162,17 +2217,21 @@ message as an image chip.
 
 Under the hood, `crates/core/src/attachments.rs` stages each file as
 `<attachments>/<id>/` (the copy plus a `meta.json` holding its `Attachment`).
-It does this through `stage_attachment_path` or `stage_attachment_bytes`; the
+It does this through `stage_attachment_path` or `stage_attachment_bytes`, two
+commands of the window's own; the
 latter takes the raw file as the request body, with the name in an
-`x-attachment-name` header. `send_prompt` takes the staged ids, loads them
-and passes them to `Backend::send`. They're stored with the user message as
+`x-attachment-name` header. A client elsewhere sends a file in pieces instead
+(`uploads.start`, `piece` and `finish`, `crates/core/src/uploads.rs`), and gets the
+same attachment. `uploads.discard` drops one that won't be sent. An attachment says
+if it was changed on the way in (`isDownscaled`, `isTruncated`). `threads.send` takes
+the ids, loads the files and passes them to `Backend::send`. They're stored with the user message as
 `ThreadMessage::attachments`, in the `messages.attachments` JSON column, and
 told with its item (`Attachment` in `crates/protocol`). That field isn't serialized into a provider
 request: `provider/wire.rs` builds each provider's message list from it,
 and also holds the per-model vision cache. `ModelClient::supports_vision`
-answers from that cache (asking Ollama when it has no answer yet), and the
-`model_supports_vision` command passes it to the composer
-(`useModelVision`, `NoVisionBanner`). At startup,
+answers from that cache (asking Ollama when it has no answer yet), and
+`agents.sees_images` passes it to the message box
+(`useSeesImages`, `NoVisionBanner`). At startup,
 `attachments::sweep` removes staged attachments that no message references
 and that are more than a day old (removed chips, deleted threads).
 Thumbnails and the viewer load an image's stored copy over Tauri's asset
@@ -2193,9 +2252,9 @@ places. Queued messages carry their attachments too.
 For ACP agents, `acp/attachments.rs` builds the blocks (`prompt_blocks`, with
 `PromptCaps` read from `initialize` in `process.rs`) and stages the agent's
 images (`stage_agent_image`). `AcpCommand::Prompt` carries the attachments
-next to the `@path` files. The agent's `image` capability is published as
-`images` on `AcpSessionOptions`, which `useThread` turns into
-`imagesUnsupportedReason` for the composer. In `events.rs`, an image goes on
+next to the `@path` files. An agent without the `image` capability has
+`refusesImages` in the topic `composer`, which `useThread` turns into
+`imagesUnsupportedReason` for the message box. In `events.rs`, an image goes on
 the open assistant run's `attachments` (`db::set_message_attachments` on its
 row) and is emitted on `thread://{id}/attachment`, where `appendAttachment`
 adds it to the streaming message. A tool call's image output is summarized
@@ -2247,6 +2306,8 @@ Retry is available only for the latest message, because retrying an older
 turn would make the later conversation ambiguous. It is available for the
 native agent. External ACP agents keep their own conversation state, so
 AI Leash does not offer truncate-and-regenerate for those sessions.
+The topic `composer` says whether a thread's agent has it (`canRetry`, and
+`canCompact` for `/compact`).
 
 ## Context and token usage
 
@@ -2366,7 +2427,9 @@ once the agent has finished the turn. (On an external agent `/compact` is
 the agent's own command, if it offers one, and goes to it as a prompt.)
 
 The available list can change when an external agent connects or updates its
-session. Built-in commands take precedence when they have the same name.
+session. Built-in commands take precedence when they have the same name. An agent
+only says what commands it has once it runs. Until then the list isn't known, which
+isn't the same as having none (`commands` is left out of the topic `composer`).
 
 ## Usage reporting
 

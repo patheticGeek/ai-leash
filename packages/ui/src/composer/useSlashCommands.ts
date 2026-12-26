@@ -1,4 +1,4 @@
-import type { AcpCommandInfo } from "@ai-leash/core/types";
+import type { SlashCommand } from "@ai-leash/core/types";
 import { useEffect, useState } from "react";
 
 // Slash-command autocomplete: only triggers when the *entire* input is "/"
@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 // the command name itself. Typing a space (moving on to args) or anything
 // else drops out of match automatically, no explicit "close" needed for that
 // case.
-export function useSlashCommands(input: string, commands: AcpCommandInfo[]) {
+export function useSlashCommands(input: string, commands: SlashCommand[]) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
 

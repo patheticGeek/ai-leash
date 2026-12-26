@@ -18,11 +18,13 @@ pub(crate) use rate_limit::pending_rate_limit;
 mod terminals;
 
 use crate::app_context::AppContext;
+use crate::backend::offers;
 use crate::backend::registry::BackendKind;
 use crate::commands;
 use crate::db;
 use crate::paths::AppPaths;
 use crate::state::{AcpAgentCatalogEntry, AppState};
+use crate::thread::selection::Selection;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     ClientCapabilities, InitializeRequest, NewSessionRequest, RequestPermissionOutcome,
@@ -72,67 +74,74 @@ pub(crate) fn cancel(state: &AppState, thread_id: &str) {
     }
 }
 
-/// What `thread_id`'s live connection offers right now — the same snapshot
-/// `acp://session-options` publishes on every change, for a view that opens
-/// after the connection came up.
-pub fn get_acp_session_options(ctx: &AppContext, thread_id: String) -> AcpSessionOptions {
-    process::session_options(&ctx.state, &thread_id)
+/// What `thread_id`'s live connection offers right now.
+pub(crate) fn session_options(state: &AppState, thread_id: &str) -> AcpSessionOptions {
+    process::session_options(state, thread_id)
 }
 
-/// Only meaningful once a session is already connected (send a prompt
-/// first) and only has any effect if that agent advertised a Model config
-/// option — see `find_model_config_option`. Doesn't spawn a session on its
-/// own since there'd be nothing to set a model on yet.
-pub async fn set_thread_model(
-    ctx: &AppContext,
-    thread_id: String,
-    value: String,
-) -> Result<(), String> {
-    set_model(ctx, &thread_id, value)
-}
-
-fn set_model(ctx: &AppContext, thread_id: &str, value: String) -> Result<(), String> {
-    send_set_config(&ctx.state, thread_id, ConfigKind::Model, value)?;
-    // The new model's window may differ from the one the last usage
-    // figure was measured against.
-    crate::thread::usage::forget_context_length(ctx, thread_id);
-    Ok(())
-}
-
-pub async fn set_thread_effort(
-    ctx: &AppContext,
-    thread_id: String,
-    value: String,
-) -> Result<(), String> {
-    send_set_config(&ctx.state, &thread_id, ConfigKind::Effort, value)
-}
-
-/// The agent's own mode (see `find_mode_config_option`) — what the thread
-/// bar's permission picker sets when the agent advertises modes.
-pub async fn set_thread_mode(
-    ctx: &AppContext,
-    thread_id: String,
-    value: String,
-) -> Result<(), String> {
-    send_set_config(&ctx.state, &thread_id, ConfigKind::Mode, value)
-}
-
-fn send_set_config(
-    state: &AppState,
-    thread_id: &str,
-    kind: ConfigKind,
-    value: String,
-) -> Result<(), String> {
+/// Has `thread_id`'s agent, if it runs, go on with what's picked `now`. One
+/// that starts gets the picks with its first message (`backend.rs`).
+pub(crate) fn apply_picks(ctx: &AppContext, thread_id: &str, before: &Selection, now: &Selection) {
     let sender = {
-        let sessions = state.acp_sessions.lock().unwrap();
+        let sessions = ctx.state.acp_sessions.lock().unwrap();
         sessions.get(thread_id).map(|s| s.sender.clone())
     };
-    let sender = sender.ok_or_else(|| {
-        "ACP agent process is no longer running; send a message first to start it.".to_string()
-    })?;
-    sender
-        .send(AcpCommand::SetConfig(kind, value))
-        .map_err(|_| "ACP agent process is no longer running.".to_string())
+    let Some(sender) = sender else {
+        return;
+    };
+    let model = |selection: &Selection| Some(selection.model.clone());
+    let picks = [
+        (ConfigKind::Model, model(before), model(now)),
+        (
+            ConfigKind::Effort,
+            before.effort.clone(),
+            now.effort.clone(),
+        ),
+        (ConfigKind::Mode, before.mode.clone(), now.mode.clone()),
+    ];
+    let picks = picks.into_iter().filter(|(_, before, now)| before != now);
+    // There's no asking an agent for its own.
+    let picks = picks.filter_map(|(kind, _, now)| Some((kind, now?)));
+    let picks: Vec<_> = picks.filter(|(_, now)| !now.is_empty()).collect();
+    if picks.is_empty() {
+        return;
+    }
+    if before.model != now.model {
+        // The new model's window may differ from the one the last usage
+        // figure was measured against.
+        crate::thread::usage::forget_context_length(ctx, thread_id);
+    }
+    let _ = sender.send(AcpCommand::ApplyPicks(picks));
+}
+
+/// Keeps what an agent offers in a session when it was never told what it does
+/// otherwise: discovery can fail.
+fn learn(ctx: &AppContext, options: &AcpSessionOptions) {
+    let has_any = options.model.is_some() || options.effort.is_some() || options.mode.is_some();
+    if !options.ready || !has_any {
+        return;
+    }
+    let catalog = {
+        let mut catalog = ctx.state.acp_agent_catalog.lock().unwrap();
+        let mut is_news = false;
+        for entry in catalog.iter_mut() {
+            let is_unknown = entry.model_options.is_none()
+                && entry.effort_options.is_none()
+                && entry.mode_options.is_none();
+            if is_unknown && options.launch_command.as_ref() == Some(&entry.launch_command) {
+                entry.model_options.clone_from(&options.model);
+                entry.effort_options.clone_from(&options.effort);
+                entry.mode_options.clone_from(&options.mode);
+                is_news = true;
+            }
+        }
+        if !is_news {
+            return;
+        }
+        catalog.clone()
+    };
+    save_acp_catalog_to_disk(&ctx.paths, &catalog);
+    offers::changed(ctx);
 }
 
 /// `discover_acp_options`'s result — each field independently `None` when
@@ -366,7 +375,7 @@ pub fn sync_catalog_with_registry(ctx: &AppContext) {
         (next, undiscovered)
     };
     save_acp_catalog_to_disk(&ctx.paths, &catalog);
-    let _ = ctx.emit("acp://catalog-updated", &catalog);
+    offers::changed(ctx);
 
     let root = discovery_root(state);
     for (id, launch_command) in undiscovered {
@@ -424,14 +433,7 @@ fn finish_discovery(
         catalog.clone()
     };
     save_acp_catalog_to_disk(&ctx.paths, &catalog);
-    let _ = ctx.emit("acp://catalog-updated", &catalog);
-}
-
-/// Returns the current in-memory catalog — what the frontend's
-/// `useAcpAgentCatalog()` query reads, and what's populated at startup from
-/// disk (see `lib.rs`'s `.setup()` hook) before any discovery has run.
-pub fn get_acp_agent_catalog(ctx: &AppContext) -> Vec<AcpAgentCatalogEntry> {
-    ctx.state.acp_agent_catalog.lock().unwrap().clone()
+    offers::changed(ctx);
 }
 
 fn acp_catalog_path(paths: &AppPaths) -> PathBuf {

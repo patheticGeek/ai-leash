@@ -208,6 +208,24 @@ impl Registry {
         b.enabled && !self.unavailable.contains_key(&b.id)
     }
 
+    /// Why the agent with this id can't answer, if so.
+    pub fn refusal(&self, id: &str) -> Option<String> {
+        let Some(config) = self.get(id) else {
+            let gone = "This agent was deleted in Settings > Agents. Pick another one from the thread toolbar.";
+            return Some(gone.to_string());
+        };
+        let name = &config.label;
+        if !config.enabled {
+            return Some(format!(
+                "{name} is turned off in Settings > Agents. Turn it back on, or pick another agent from the thread toolbar."
+            ));
+        }
+        let hint = self.unavailable.get(id)?;
+        Some(format!(
+            "{name} can't run on this computer. {hint} Or pick another agent from the thread toolbar."
+        ))
+    }
+
     /// The first usable ACP agent, else the first usable backend.
     fn first_usable(&self) -> Option<&BackendConfig> {
         self.backends
@@ -606,8 +624,8 @@ fn update(
 }
 
 /// Looks `id` up and builds the `Backend` that answers with it. `model` and
-/// `effort` are the thread's own choice; an ACP agent picks its model
-/// over the live connection instead (`set_thread_model`).
+/// `effort` are the thread's own choice; an ACP agent that runs already hears
+/// of another pick over its connection (`acp::apply_picks`).
 pub fn resolve(
     state: &AppState,
     id: &str,
@@ -616,22 +634,10 @@ pub fn resolve(
     agent_mode: Option<&str>,
 ) -> Result<Arc<dyn Backend>, String> {
     let registry = state.backends.lock().unwrap();
-    let config = registry.get(id).ok_or_else(|| {
-        "This agent was deleted in Settings > Agents. Pick another one from the thread toolbar."
-            .to_string()
-    })?;
-    if !config.enabled {
-        return Err(format!(
-            "{} is turned off in Settings > Agents. Turn it back on, or pick another agent from the thread toolbar.",
-            config.label
-        ));
-    }
-    if let Some(hint) = registry.unavailable.get(id) {
-        return Err(format!(
-            "{} can't run on this computer. {hint} Or pick another agent from the thread toolbar.",
-            config.label
-        ));
-    }
+    let config = match (registry.refusal(id), registry.get(id)) {
+        (None, Some(config)) => config,
+        (refusal, _) => return Err(refusal.unwrap_or_default()),
+    };
     Ok(match &config.kind {
         BackendKind::Acp { launch_command } => Arc::new(AcpBackend {
             launch_command: launch_command.clone(),
@@ -798,14 +804,7 @@ fn set_default(ctx: &AppContext, id: String) -> Result<RegistryView, String> {
 /// Empty for a backend without a model list (the model id is free text
 /// there — see `Capabilities::model_listing`) and for an ACP agent (its
 /// models come from the ACP catalog).
-pub async fn list_backend_models(
-    ctx: &AppContext,
-    backend_id: String,
-) -> Result<Vec<crate::provider::ModelSummary>, String> {
-    list_models(&ctx.state, &backend_id).await
-}
-
-async fn list_models(
+pub(crate) async fn list_models(
     state: &AppState,
     backend_id: &str,
 ) -> Result<Vec<crate::provider::ModelSummary>, String> {
@@ -822,18 +821,11 @@ async fn list_models(
         .map_err(|e| e.message().to_string())
 }
 
-/// Whether `model` on native backend `backend_id` accepts images — what the
-/// composer warns from when images are attached. `None` when it can't be
-/// told (an ACP agent, an OpenAI-compatible host that hasn't refused one).
-pub async fn model_supports_vision(
-    ctx: &AppContext,
-    backend_id: String,
-    model: String,
-) -> Result<Option<bool>, String> {
-    let Ok(provider) = provider_for(&ctx.state, &backend_id) else {
-        return Ok(None);
-    };
-    Ok(provider.client().supports_vision(&model).await)
+/// Whether `model` on native backend `id` accepts images. `None` when it can't
+/// be told (an ACP agent, an OpenAI-compatible host that hasn't refused one).
+pub(crate) async fn sees_images(state: &AppState, id: &str, model: &str) -> Option<bool> {
+    let provider = provider_for(state, id).ok()?;
+    provider.client().supports_vision(model).await
 }
 
 /// Reachability for a native backend's health indicator — any HTTP response

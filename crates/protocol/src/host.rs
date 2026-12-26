@@ -11,8 +11,10 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
-    /// Looks, and changes nothing.
+    /// Looks, and answers what an agent asks: permissions and questions. Every
+    /// paired phone may. Changes nothing else.
     Read,
+    /// Everything else a phone can do.
     ReadWrite,
     /// Only the desktop's own window. Nobody else hears that it exists, so it
     /// may change as it likes.

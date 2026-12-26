@@ -272,9 +272,10 @@ export function reloadThread(id: string) {
   follow(stream);
 }
 
-/** Shows what the user just sent until the host has saved it. These are for an
- * open thread; one that's already closed is left alone, not made again. */
-export function addPendingMessage(id: string, message: PendingMessage) {
+/** Shows what the user just sent until the host has saved it, or with null no
+ * longer does. These are for an open thread; one that's already closed is left
+ * alone, not made again. */
+export function setPendingMessage(id: string, message: PendingMessage | null) {
   const stream = streams.get(id);
   if (stream) patch(stream, withPending(stream.state, message));
 }

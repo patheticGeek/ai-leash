@@ -6,7 +6,7 @@
 
 use super::attachments::PromptCaps;
 use super::discovery::{format_acp_error, mcp_servers_for, ConfigKind, ConfigOption};
-use super::elicitation::{bridge_acp_elicitation, cancel_pending_elicitations};
+use super::elicitation::bridge_acp_elicitation;
 use super::events::{
     debug_json, emit_acp_debug, handle_session_notification, CurrentSegment, SharedMapper,
     SuppressReplay,
@@ -18,6 +18,7 @@ use super::process::{
     TurnEnd,
 };
 use crate::db;
+use crate::prompts::cancel_questions;
 use crate::thread::live;
 use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
@@ -478,7 +479,7 @@ pub(super) async fn drive(
                             tokio::select! {
                                 res = &mut prompt_fut => break res,
                                 _ = cancel_notify.notified() => {
-                                    cancel_pending_elicitations(&ctx, &thread_id);
+                                    cancel_questions(&ctx, &thread_id);
                                     let _ = connection.send_notification(
                                         CancelNotification::new(acp_session_id.clone()),
                                     );
@@ -503,7 +504,7 @@ pub(super) async fn drive(
                     }
                     AcpCommand::Cancel => {
                         emit_acp_debug(&ctx, &thread_id, "sent", "session/cancel", json!({}));
-                        cancel_pending_elicitations(&ctx, &thread_id);
+                        cancel_questions(&ctx, &thread_id);
                         let _ = connection
                             .send_notification(CancelNotification::new(acp_session_id.clone()));
                         continue;

@@ -1,5 +1,6 @@
 import type {
   CheckoutRef,
+  ComposerParams,
   MentionableThreadsParams,
 } from "@ai-leash/core/types";
 
@@ -11,7 +12,9 @@ import type {
 // `removeQueries({ queryKey: ["thread", id] })` prefix sweep. Add those
 // keys here when their queries land (see PLAN.md).
 export const qk = {
-  acpCatalog: ["acp-agent-catalog"] as const,
+  // The agents and what they offer, as the host tells of them
+  // (`data/agents.ts`), which nothing fetches.
+  agents: ["agents"] as const,
   // Each agent's last account-quota snapshot (`data/usage.ts`).
   quotaSnapshots: ["usage", "quota"] as const,
   // Turn totals in a period, for Settings > Usage (`data/usage.ts`).
@@ -39,12 +42,10 @@ export const qk = {
   // The agents' background terminals listed under a thread (`bg_terminals.rs`).
   bgTerminals: (ownerId: string) =>
     ["thread", ownerId, "bg-terminals"] as const,
-  // What the thread's live ACP connection offers — see
-  // `src/data/acpSessionOptions.ts`.
-  acpSessionOptions: (threadId: string) =>
-    ["thread", threadId, "acp-options"] as const,
-  // Its message queue (`data/queuedMessages.ts`).
-  queuedMessages: (threadId: string) => ["thread", threadId, "queue"] as const,
+  // A thread's message box, or a new one's (`data/composer.ts`), which nothing
+  // fetches.
+  composer: (params: ComposerParams) =>
+    ["thread", params.threadId ?? null, "composer", params] as const,
   // One project's board — tasks, epics and settings (`data/board.ts`). Under
   // `boardOf(projectRoot)` so a `board://changed` for that project
   // invalidates both the recent-Done and the full-Done variants.
@@ -68,9 +69,9 @@ export const qk = {
   // icon's path, so finding another icon reads the new one.
   projectIcon: (projectId: string, iconPath: string) =>
     ["project-icon", projectId, iconPath] as const,
-  // The composer's `@` picker (`search_mentions`).
-  mentionSearch: (checkoutPath: string, query: string) =>
-    ["mention-search", checkoutPath, query] as const,
+  // The `@` picker's files (`useMentionPicker`).
+  mentionFiles: (checkout: CheckoutRef, query: string) =>
+    ["mention-files", checkout, query] as const,
   gitBranch: (path: string) => ["git-branch", path] as const,
   // Prefix of every `gitStatus` key — a turn ending refreshes them all.
   gitStatuses: ["git-status"] as const,
@@ -98,9 +99,9 @@ export const qk = {
   backends: ["backends"] as const,
   backend: (id: string) => ["backend", id] as const,
   backendHealth: (id: string) => ["backend", id, "health"] as const,
-  backendModels: (id: string) => ["backend", id, "models"] as const,
-  modelVision: (id: string, model: string) =>
-    ["backend", id, "vision", model] as const,
+  // Whether one of its models takes images (`useSeesImages`).
+  seesImages: (id: string, model: string) =>
+    ["backend", id, "sees-images", model] as const,
   // Settings > Connectivity (`data/remote.ts`).
   remoteStatus: ["remote-status"] as const,
   systemFonts: ["system-fonts"] as const,

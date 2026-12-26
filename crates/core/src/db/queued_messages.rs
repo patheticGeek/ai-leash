@@ -7,9 +7,7 @@
 
 use super::{now, Db};
 use crate::attachments::Attachment;
-use crate::thread::transcript;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Serialize, Serializer};
 
 pub(super) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS queued_messages (
@@ -23,20 +21,21 @@ pub(super) const SCHEMA: &str = "
         effort TEXT,
         agent_mode TEXT,
         error TEXT,
+        client_id TEXT,
         created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_queued_messages_thread
         ON queued_messages(thread_id, position, id);
 ";
 
-/// One queued message, as stored and as the frontend gets it.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+/// One queued message, as stored.
+#[derive(Clone, Debug, PartialEq)]
 pub struct QueuedMessage {
     pub id: i64,
+    /// The client's own id for it (`SendParams.client_id`).
+    pub client_id: Option<String>,
     pub thread_id: String,
     pub text: String,
-    #[serde(serialize_with = "as_clients_know_them")]
     pub attachments: Vec<Attachment>,
     pub backend_id: String,
     pub model: String,
@@ -46,15 +45,9 @@ pub struct QueuedMessage {
     pub error: Option<String>,
 }
 
-fn as_clients_know_them<S: Serializer>(
-    files: &[Attachment],
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serializer.collect_seq(files.iter().cloned().map(transcript::attachment))
-}
-
 /// What `enqueue` stores.
 pub struct NewQueuedMessage<'a> {
+    pub client_id: Option<&'a str>,
     pub text: &'a str,
     pub attachments: &'a [Attachment],
     pub backend_id: &'a str,
@@ -64,7 +57,8 @@ pub struct NewQueuedMessage<'a> {
 }
 
 const COLUMNS: &str =
-    "id, thread_id, text, attachments, backend_id, model, effort, agent_mode, error";
+    "id, thread_id, text, attachments, backend_id, model, effort, agent_mode, error, \
+     client_id";
 
 fn from_row(row: &rusqlite::Row) -> rusqlite::Result<QueuedMessage> {
     let attachments: Option<String> = row.get(3)?;
@@ -80,6 +74,7 @@ fn from_row(row: &rusqlite::Row) -> rusqlite::Result<QueuedMessage> {
         effort: row.get(6)?,
         agent_mode: row.get(7)?,
         error: row.get(8)?,
+        client_id: row.get(9)?,
     })
 }
 
@@ -118,17 +113,51 @@ pub fn list_queued_messages(db: &Db, thread_id: &str) -> Vec<QueuedMessage> {
     list_conn(&db.0.lock().unwrap(), thread_id)
 }
 
-/// Appends a message to the back of `thread_id`'s queue.
-pub fn enqueue_message(db: &Db, thread_id: &str, message: NewQueuedMessage) -> i64 {
+/// Whether a client's message is in `thread_id` or its queue.
+pub fn has_message_of_client(db: &Db, thread_id: &str, client_id: &str) -> bool {
+    has_message_of(&db.0.lock().unwrap(), thread_id, client_id)
+}
+
+fn has_message_of(conn: &Connection, thread_id: &str, client_id: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM queued_messages WHERE thread_id = ?1 AND client_id = ?2
+         UNION ALL SELECT 1 FROM messages WHERE thread_id = ?1 AND client_id = ?2",
+        params![thread_id, client_id],
+        |_| Ok(()),
+    )
+    .is_ok()
+}
+
+/// What came of `enqueue_message`.
+#[derive(Debug, PartialEq)]
+pub enum Enqueued {
+    /// It has this id.
+    Queued(i64),
+    /// That client's message is there already.
+    Known,
+}
+
+/// Appends a message to the back of `thread_id`'s queue. An error: it isn't
+/// saved.
+pub fn enqueue_message(
+    db: &Db,
+    thread_id: &str,
+    message: NewQueuedMessage,
+) -> Result<Enqueued, String> {
     let conn = db.0.lock().unwrap();
+    let client_id = message.client_id;
+    if client_id.is_some_and(|id| has_message_of(&conn, thread_id, id)) {
+        return Ok(Enqueued::Known);
+    }
     let position = edge_position(&conn, thread_id, true).map_or(0, |p| p + 1);
     let attachments = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(message.attachments).ok())
         .flatten();
-    let _ = conn.execute(
+    conn.execute(
         "INSERT INTO queued_messages
-         (thread_id, position, text, attachments, backend_id, model, effort, agent_mode, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+         (thread_id, position, text, attachments, backend_id, model, effort, agent_mode, client_id,
+          created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             thread_id,
             position,
@@ -138,29 +167,30 @@ pub fn enqueue_message(db: &Db, thread_id: &str, message: NewQueuedMessage) -> i
             message.model,
             message.effort,
             message.agent_mode,
+            client_id,
             now()
         ],
-    );
-    conn.last_insert_rowid()
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(Enqueued::Queued(conn.last_insert_rowid()))
 }
 
-/// Changes a queued message's text. Returns its thread.
-pub fn edit_queued_message(db: &Db, id: i64, text: &str) -> Option<String> {
-    let conn = db.0.lock().unwrap();
-    let thread = thread_of(&conn, id)?;
-    let _ = conn.execute(
-        "UPDATE queued_messages SET text = ?2 WHERE id = ?1",
-        params![id, text],
+/// Changes the text of a message in `thread_id`'s queue. Whether it's there.
+pub fn edit_queued_message(db: &Db, thread_id: &str, id: i64, text: &str) -> bool {
+    let edited = db.0.lock().unwrap().execute(
+        "UPDATE queued_messages SET text = ?3 WHERE id = ?1 AND thread_id = ?2",
+        params![id, thread_id, text],
     );
-    Some(thread)
+    edited.is_ok_and(|rows| rows > 0)
 }
 
-/// Drops a queued message. Returns its thread.
-pub fn remove_queued_message(db: &Db, id: i64) -> Option<String> {
-    let conn = db.0.lock().unwrap();
-    let thread = thread_of(&conn, id)?;
-    let _ = conn.execute("DELETE FROM queued_messages WHERE id = ?1", params![id]);
-    Some(thread)
+/// Drops a message from `thread_id`'s queue. Whether it was there.
+pub fn remove_queued_message(db: &Db, thread_id: &str, id: i64) -> bool {
+    let removed = db.0.lock().unwrap().execute(
+        "DELETE FROM queued_messages WHERE id = ?1 AND thread_id = ?2",
+        params![id, thread_id],
+    );
+    removed.is_ok_and(|rows| rows > 0)
 }
 
 /// Moves a queued message to `index` in its queue (0 = the head; past the
@@ -205,8 +235,9 @@ pub fn requeue_at_head(db: &Db, message: &QueuedMessage, error: &str) {
         .flatten();
     let _ = conn.execute(
         "INSERT INTO queued_messages
-         (thread_id, position, text, attachments, backend_id, model, effort, agent_mode, error, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         (thread_id, position, text, attachments, backend_id, model, effort, agent_mode, error,
+          client_id, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             message.thread_id,
             position,
@@ -217,6 +248,7 @@ pub fn requeue_at_head(db: &Db, message: &QueuedMessage, error: &str) {
             message.effort,
             message.agent_mode,
             error,
+            message.client_id,
             now()
         ],
     );
@@ -256,10 +288,11 @@ mod tests {
     }
 
     fn queue(db: &Db, thread: &str, text: &str) -> i64 {
-        enqueue_message(
+        let queued = enqueue_message(
             db,
             thread,
             NewQueuedMessage {
+                client_id: None,
                 text,
                 attachments: &[],
                 backend_id: "claude",
@@ -267,7 +300,11 @@ mod tests {
                 effort: Some("high"),
                 agent_mode: None,
             },
-        )
+        );
+        match queued.unwrap() {
+            Enqueued::Queued(id) => id,
+            other => panic!("{other:?}"),
+        }
     }
 
     fn texts(db: &Db, thread: &str) -> Vec<String> {
@@ -307,14 +344,16 @@ mod tests {
         let one = queue(&db, "a", "one");
         let two = queue(&db, "a", "two");
         let three = queue(&db, "a", "three");
-        assert_eq!(edit_queued_message(&db, two, "TWO").as_deref(), Some("a"));
+        assert!(edit_queued_message(&db, "a", two, "TWO"));
+        assert!(!edit_queued_message(&db, "b", two, "not its thread"));
         assert_eq!(move_queued_message(&db, three, 0).as_deref(), Some("a"));
         assert_eq!(texts(&db, "a"), ["three", "one", "TWO"]);
         move_queued_message(&db, three, 99);
         assert_eq!(texts(&db, "a"), ["one", "TWO", "three"]);
-        assert_eq!(remove_queued_message(&db, one).as_deref(), Some("a"));
+        assert!(!remove_queued_message(&db, "b", one));
+        assert!(remove_queued_message(&db, "a", one));
         assert_eq!(texts(&db, "a"), ["TWO", "three"]);
-        assert!(remove_queued_message(&db, one).is_none());
+        assert!(!remove_queued_message(&db, "a", one));
     }
 
     #[test]
@@ -328,6 +367,23 @@ mod tests {
         assert_eq!(queue[0].text, "one");
         assert_eq!(queue[0].error.as_deref(), Some("agent is off"));
         assert_eq!(queue[1].text, "two");
+    }
+
+    #[test]
+    fn one_that_cant_be_saved_is_an_error() {
+        let db = temp_db();
+        let drop = "DROP TABLE queued_messages";
+        db.0.lock().unwrap().execute_batch(drop).unwrap();
+        let message = NewQueuedMessage {
+            client_id: Some("c1"),
+            text: "one",
+            attachments: &[],
+            backend_id: "claude",
+            model: "",
+            effort: None,
+            agent_mode: None,
+        };
+        assert!(enqueue_message(&db, "a", message).is_err());
     }
 
     #[test]
@@ -347,6 +403,7 @@ mod tests {
             &db,
             "a",
             NewQueuedMessage {
+                client_id: None,
                 text: "see file",
                 attachments: std::slice::from_ref(&attachment),
                 backend_id: "claude",
@@ -354,7 +411,8 @@ mod tests {
                 effort: None,
                 agent_mode: None,
             },
-        );
+        )
+        .unwrap();
         assert_eq!(
             list_queued_messages(&db, "a")[0].attachments,
             std::slice::from_ref(&attachment)

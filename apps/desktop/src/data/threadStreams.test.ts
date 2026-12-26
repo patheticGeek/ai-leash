@@ -29,8 +29,8 @@ vi.mock("../lib/host", () => ({
 }));
 
 const {
-  addPendingMessage,
   dismissThreadErrors,
+  setPendingMessage,
   loadOlderItems,
   loadThreadStream,
   peekThreadStream,
@@ -108,7 +108,7 @@ describe("threadStreams", () => {
 
   it("shows a new thread's first message until the host has it", () => {
     startNewThreadStream("d");
-    addPendingMessage("d", {
+    setPendingMessage("d", {
       clientId: "x",
       text: "Hi",
       attachments: [],

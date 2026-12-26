@@ -5,7 +5,7 @@
 use crate::envelope::{FromHost, HostError};
 use crate::host::{Access, Method, Topic};
 use crate::registry::*;
-use crate::{prompts, usage};
+use crate::usage;
 use std::any::type_name;
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::{Config, TypeVisitor, TS};
@@ -35,18 +35,6 @@ fn declarations() -> Vec<String> {
         decl(
             usage::QuotaMeterView::decl(&cfg),
             usage::QuotaMeterView::docs(),
-        ),
-        decl(
-            prompts::PermissionRequest::decl(&cfg),
-            prompts::PermissionRequest::docs(),
-        ),
-        decl(
-            prompts::PermissionKind::decl(&cfg),
-            prompts::PermissionKind::docs(),
-        ),
-        decl(
-            prompts::ElicitationRequest::decl(&cfg),
-            prompts::ElicitationRequest::docs(),
         ),
     ]
 }
@@ -212,15 +200,14 @@ fn generated() -> [(&'static str, String); 3] {
     ]
 }
 
-/// Every type that's for more than the window, as it's written: the host API's,
-/// and those of the events, which have the prompts.
+/// Every type of the host API that's for more than the window, as it's written.
 pub fn shared_types() -> Vec<String> {
     let mut shared = File::new("host.ts", &[]);
     shared.add::<FromHost>();
     shared.add::<HostError>();
     host_api(&mut shared, false);
-    let types = shared.types.into_values().map(|(_, written)| written);
-    types.chain(declarations()).collect()
+    let types = shared.types.into_values();
+    types.map(|(_, written)| written).collect()
 }
 
 /// The frontend's copy matches the Rust shapes.

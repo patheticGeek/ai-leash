@@ -3,8 +3,7 @@
 //! that runs its own (`crate::acp::AcpBackend`). Sending a message, running a
 //! sub-agent's task and handing a finished sub-agent's result back all go
 //! through it, so `thread/`, `tools/` and `mcp_bridge` never branch on which
-//! kind they're talking to. The frontend counterpart is `ThreadBackend`
-//! (`src/features/thread/threadBackend.ts`).
+//! kind they're talking to.
 //!
 //! Methods return boxed futures rather than using `async fn`: the trait is
 //! used as `dyn Backend`, and `async fn` in traits isn't object-safe. The
@@ -13,10 +12,10 @@
 
 pub mod builtin;
 mod native;
+pub(crate) mod offers;
 pub mod presets;
 pub mod registry;
 mod secrets;
-pub mod thread_commands;
 
 pub use native::NativeBackend;
 
@@ -73,7 +72,8 @@ pub trait Backend: Send + Sync {
     /// attached to it (`crate::attachments`, stored on the message).
     /// `client_id`: what the client that sent it calls it, saved with it, so
     /// that client knows it when it's told of it. Resolves once the turn has
-    /// finished (native) or been handed to the agent (ACP).
+    /// finished, or can't come any more. An error: the message isn't in the
+    /// thread, or its turn failed.
     fn send<'a>(
         &'a self,
         ctx: &'a AppContext,

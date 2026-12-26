@@ -76,6 +76,13 @@ impl Topics {
         !self.followers::<T>(stream).is_empty()
     }
 
+    /// The streams of a topic that somebody may follow.
+    pub fn streams<T: Follow>(&self) -> Vec<String> {
+        let all = self.0.lock().unwrap();
+        let streams = all.keys().filter(|(name, _)| *name == T::NAME);
+        streams.map(|(_, stream)| stream.clone()).collect()
+    }
+
     /// Tells everyone who follows that stream. It only waits its turn here, so
     /// this can be called from anywhere.
     pub fn tell<T: Follow>(&self, stream: &str, event: T::Event) {

@@ -8,6 +8,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./app/App";
 import { desktopUiHost } from "./app/uiHost";
+import { bootAgents } from "./data/agents";
 import { bootBackends } from "./data/backends";
 import { bootPreferences } from "./data/preferences";
 import { bootProjects } from "./data/projects";
@@ -15,16 +16,19 @@ import { bootThreads } from "./data/threads";
 import { installCrashReporting } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
 import { queryClient } from "./lib/queryClient";
+import { saveReturnedDrafts } from "./lib/threadDraft";
 
 installCrashReporting();
+window.addEventListener("pagehide", saveReturnedDrafts);
 
 // Preferences live in Rust; load them first so the first paint already has the
 // saved fonts and toggles.
-// Same for the backend registry, the projects and the threads, so the thread bar
-// and the nav panel never render without them.
+// Same for the agents, the projects and the threads, so the thread bar and the
+// nav panel never render without them.
 await Promise.all([
   bootPreferences(),
   bootBackends(),
+  bootAgents(),
   bootProjects(),
   bootThreads(),
 ]);

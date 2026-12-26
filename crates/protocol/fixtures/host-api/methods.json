@@ -365,19 +365,33 @@
       }
     ]
   },
-  "threads.create": {
+  "threads.start": {
     "params": [
       {
         "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
         "projectId": "p-shop",
-        "worktreePath": "/home/me/code/shop-worktrees/try",
+        "newWorktree": {
+          "branch": "try-tabs",
+          "base": "main"
+        },
         "pick": {
           "agent": "claude",
           "model": "claude-opus-5-6",
           "effort": "high",
           "mode": "plan",
           "permission": "auto_review"
-        }
+        },
+        "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+        "text": "Look at @src/cart.ts and @thread:5b0e7c1a",
+        "attachments": [
+          "0f4e3d2c-1b0a-4998-8877-665544332211.png"
+        ]
+      },
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+        "projectId": "p-shop",
+        "worktreePath": "/home/me/code/shop-worktrees/try",
+        "command": "git status"
       },
       {
         "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e"
@@ -437,26 +451,6 @@
       {}
     ]
   },
-  "threads.last_pick": {
-    "params": [
-      {
-        "projectId": "p-shop"
-      },
-      {}
-    ],
-    "results": [
-      {
-        "pick": {
-          "agent": "claude-code",
-          "model": "opus",
-          "effort": "high",
-          "mode": "plan",
-          "permission": "ask_first"
-        }
-      },
-      {}
-    ]
-  },
   "threads.rename": {
     "params": [
       {
@@ -511,6 +505,133 @@
       {}
     ]
   },
+  "threads.send": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+        "text": "And the taxes?",
+        "attachments": [
+          "0f4e3d2c-1b0a-4998-8877-665544332211.png"
+        ]
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+        "text": "And the taxes?"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.stop": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.retry": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.run_command": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "command": "pnpm test"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.clear": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.compact": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.connect": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "queue.edit": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "messageId": 7,
+        "text": "And the shipping?"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "queue.remove": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "messageId": 7
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "queue.move": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "messageId": 7,
+        "index": 0
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "queue.send_now": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "messageId": 7
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
   "composer.mentionable_threads": {
     "params": [
       {
@@ -549,6 +670,39 @@
       }
     ]
   },
+  "composer.mentionable_files": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop",
+          "worktreePath": "/home/me/code/shop-worktrees/try"
+        },
+        "query": "cart"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "query": ""
+      }
+    ],
+    "results": [
+      {
+        "files": [
+          {
+            "path": "src/cart",
+            "isDir": true
+          },
+          {
+            "path": "src/cart/total.ts"
+          }
+        ]
+      },
+      {
+        "files": []
+      }
+    ]
+  },
   "composer.starting_context": {
     "params": [
       {
@@ -576,6 +730,136 @@
         "skillCount": 0,
         "actionCount": 0
       }
+    ]
+  },
+  "uploads.start": {
+    "params": [
+      {
+        "name": "screen.png",
+        "size": 48213
+      }
+    ],
+    "results": [
+      {
+        "uploadId": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a"
+      }
+    ]
+  },
+  "uploads.piece": {
+    "params": [
+      {
+        "uploadId": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a",
+        "offset": 0,
+        "data": "iVBORw0KGgo="
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "uploads.finish": {
+    "params": [
+      {
+        "uploadId": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a"
+      }
+    ],
+    "results": [
+      {
+        "attachment": {
+          "id": "0f4e3d2c-1b0a-4998-8877-665544332211.png",
+          "kind": "image",
+          "name": "screen.png",
+          "mime": "image/png",
+          "size": 48213,
+          "width": 1280,
+          "height": 800
+        }
+      }
+    ]
+  },
+  "uploads.discard": {
+    "params": [
+      {
+        "id": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a"
+      },
+      {
+        "id": "0f4e3d2c-1b0a-4998-8877-665544332211.png"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "prompts.answer_permission": {
+    "params": [
+      {
+        "promptId": "r1",
+        "isApproved": true
+      },
+      {
+        "promptId": "r3",
+        "isApproved": false,
+        "feedback": "Keep the old button."
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "prompts.answer_question": {
+    "params": [
+      {
+        "promptId": "r2",
+        "answer": {
+          "action": "accept",
+          "content": {
+            "which": "Tabs",
+            "sizes": [
+              "Small",
+              "Large"
+            ],
+            "count": 2,
+            "isFinal": true
+          }
+        }
+      },
+      {
+        "promptId": "r2",
+        "answer": {
+          "action": "decline"
+        }
+      },
+      {
+        "promptId": "r2",
+        "answer": {
+          "action": "cancel"
+        }
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "agents.refresh_models": {
+    "params": [
+      {}
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "agents.sees_images": {
+    "params": [
+      {
+        "agent": "ollama",
+        "model": "qwen3:8b"
+      }
+    ],
+    "results": [
+      {
+        "seesImages": false
+      },
+      {}
     ]
   }
 }

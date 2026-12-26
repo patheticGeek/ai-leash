@@ -10,7 +10,13 @@ import {
   useState,
 } from "react";
 import { filePathsIn } from "../../../lib/fileUris";
+import { host } from "../../../lib/host";
 import { api } from "../../../lib/tauriApi";
+
+// A copy that won't be sent. One that stays is swept later.
+function discard(id: string) {
+  host.request("uploads.discard", { id }).catch(() => {});
+}
 
 function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
@@ -50,7 +56,7 @@ export function useAttachments(
       const refused =
         attachment.kind === "image" ? imagesReasonRef.current : null;
       if (refused) {
-        void api.discardAttachment(attachment.id).catch(() => {});
+        discard(attachment.id);
         onErrorRef.current(`Couldn't attach ${name}: ${refused}`);
         return;
       }
@@ -156,7 +162,7 @@ export function useAttachments(
     // A chip's remove button: the staged copy goes too.
     remove(id: string) {
       setAttachments((prev) => prev.filter((a) => a.id !== id));
-      void api.discardAttachment(id).catch(() => {});
+      discard(id);
     },
     // Hands what's attached to a message being sent, leaving the box empty.
     take(): Attachment[] {

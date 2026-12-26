@@ -535,7 +535,7 @@ fn rebuild_runtime(state: &AppState, id: &str) -> Result<SubAgentRuntime, String
     let parent_row = db::sub_agent_parent(&state.db, id)
         .and_then(|parent| db::get_thread(&state.db, &parent))
         .ok_or_else(|| format!("Sub-agent {id}'s thread no longer exists."))?;
-    let (parent, _) = crate::board::messaging::row_backend(state, &parent_row).map_err(|why| {
+    let parent = crate::board::messaging::row_backend(state, &parent_row).map_err(|why| {
         format!("Sub-agent {id} can't be continued: its thread's own agent can't run. {why}")
     })?;
     // Its result is added to the parent's history when it comes back; a
@@ -620,7 +620,7 @@ pub fn interrupt_orphaned_sub_agents(state: &AppState) {
 /// to `owner_thread_id`, which reacts with a new turn nobody typed (see
 /// `Backend::deliver_background_result`). It gets its own fresh cancel
 /// flag rather than sharing the parent's, so the Sub-agents tab's Stop
-/// (`cancel_prompt`) can target it alone. `link` ties it to its parent
+/// (`threads.stop`) can target it alone. `link` ties it to its parent
 /// until the turn ends.
 fn run_in_background(
     ctx: &AppContext,

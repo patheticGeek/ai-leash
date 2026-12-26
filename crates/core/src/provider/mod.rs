@@ -59,8 +59,7 @@ impl ProviderConfig {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ModelSummary {
     pub name: String,
     pub context_length: Option<u64>,

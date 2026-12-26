@@ -43,23 +43,6 @@ pub fn set_default_backend(ctx: State<'_, AppContext>, id: String) -> Result<Reg
 }
 
 #[tauri::command]
-pub async fn list_backend_models(
-    ctx: State<'_, AppContext>,
-    backend_id: String,
-) -> Result<Vec<ai_leash_core::provider::ModelSummary>, String> {
-    registry::list_backend_models(&ctx, backend_id).await
-}
-
-#[tauri::command]
-pub async fn model_supports_vision(
-    ctx: State<'_, AppContext>,
-    backend_id: String,
-    model: String,
-) -> Result<Option<bool>, String> {
-    registry::model_supports_vision(&ctx, backend_id, model).await
-}
-
-#[tauri::command]
 pub async fn check_backend_connection(
     ctx: State<'_, AppContext>,
     backend_id: String,

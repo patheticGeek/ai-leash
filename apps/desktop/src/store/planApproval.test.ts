@@ -1,5 +1,6 @@
 import type { PermissionRequestPayload } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { askedFor, request } from "../lib/fakeHost";
 
 // The store's slices read and write tab state through localStorage.
 const storage = new Map<string, string>();
@@ -9,13 +10,7 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => storage.delete(k),
 });
 
-const respondPermission = vi.fn(
-  (_id: string, _approved: boolean, _feedback?: string) => Promise.resolve(),
-);
-vi.mock("../lib/tauriApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../lib/tauriApi")>();
-  return { ...actual, api: { ...actual.api, respondPermission } };
-});
+vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const { useAppStore, planRequestFor, promptPermissionsForThread } =
   await import("./index");
@@ -32,7 +27,7 @@ const plan = (threadId: string, id = `${threadId}-plan`) =>
 
 describe("plan approvals", () => {
   beforeEach(() => {
-    respondPermission.mockClear();
+    request.mockClear();
     useAppStore.setState({
       activeThreadId: "on-screen",
       pendingPermissions: {},
@@ -97,10 +92,12 @@ describe("plan approvals", () => {
     addPendingPermission(plan("on-screen"));
     await answerPermission("on-screen-plan", false, "Split it in two");
     expect(useAppStore.getState().pendingPermissions).toEqual({});
-    expect(respondPermission).toHaveBeenCalledWith(
-      "on-screen-plan",
-      false,
-      "Split it in two",
-    );
+    expect(askedFor("prompts.answer_permission")).toEqual([
+      {
+        promptId: "on-screen-plan",
+        isApproved: false,
+        feedback: "Split it in two",
+      },
+    ]);
   });
 });

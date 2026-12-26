@@ -1,8 +1,4 @@
-import type {
-  PermissionLevel,
-  PickParams,
-  ThreadPick,
-} from "@ai-leash/core/types";
+import type { PickParams, ThreadPick } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
 import { getThread, threadMade } from "../data/threads";
 import { host } from "../lib/host";
@@ -11,52 +7,7 @@ import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import { legacyPermissionMode, permissionOf } from "./permissionSlice";
 
-// Which backend a thread talks to, and its own model/effort choice
-// there. `backendId` is a registry id (`data/backends.ts`); `model` is an
-// Ollama model name, a free-text OpenAI-compatible model id, or an ACP
-// agent's own model value ("" = the backend's default); `effort` and
-// `agentMode` (the agent's own permission mode, e.g. "acceptEdits") are only
-// used by an ACP agent that offers them.
-export interface ThreadBackendSelection {
-  backendId: string;
-  model: string;
-  effort: string | null;
-  agentMode: string | null;
-}
-
-type PickChange = Omit<PickParams, "threadId">;
-
-/** A selection as the host takes one: all of it, with null for what isn't
- * picked. */
-const changeOf = (selection: ThreadBackendSelection) => ({
-  agent: selection.backendId,
-  model: selection.model || null,
-  effort: selection.effort,
-  mode: selection.agentMode,
-});
-
-/** What a new thread starts with. */
-export function pickOf(
-  selection: ThreadBackendSelection | null,
-  level: PermissionLevel | null,
-): ThreadPick {
-  return withChange(undefined, {
-    ...(selection?.backendId ? changeOf(selection) : {}),
-    ...(level ? { permission: permissionOf(level) } : {}),
-  });
-}
-
-export function selectionOf(
-  pick: ThreadPick | undefined,
-): ThreadBackendSelection | null {
-  if (!pick?.agent) return null;
-  return {
-    backendId: pick.agent,
-    model: pick.model ?? "",
-    effort: pick.effort ?? null,
-    agentMode: pick.mode ?? null,
-  };
-}
+export type PickChange = Omit<PickParams, "threadId">;
 
 /** What's picked for a thread: what its row says, with what's changed here
  * since. */
@@ -97,14 +48,10 @@ export async function threadReady(threadId: string): Promise<void> {
   await saving.get(threadId)?.saved;
 }
 
-/** What the thread used last in a project has picked, or null. */
-export async function lastSelection(
-  projectId: string | undefined,
-): Promise<ThreadBackendSelection | null> {
-  // Also what was picked just now.
+/** Resolves once the host has everything that was picked so far: a new thread
+ * starts as the last one goes on. */
+export async function picksSaved(): Promise<void> {
   await Promise.all([...saving.values()].map((s) => s.saved));
-  const { pick } = await host.request("threads.last_pick", { projectId });
-  return selectionOf(pick);
 }
 
 export interface SelectionSlice {
@@ -115,10 +62,6 @@ export interface SelectionSlice {
   pickChanges: Record<string, PickChange>;
   // Picks something for a thread, from its next message on.
   changePick: (threadId: string, change: PickChange) => void;
-  setThreadBackend: (
-    threadId: string,
-    selection: ThreadBackendSelection,
-  ) => void;
   // Before the host kept the picks, each window did: hands those over, once.
   // They can be for a thread that isn't loaded here.
   importOldPicks: () => Promise<void>;
@@ -126,7 +69,6 @@ export interface SelectionSlice {
 
 export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
   set,
-  get,
 ) => ({
   pickChanges: {},
 
@@ -167,22 +109,6 @@ export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
     started.saved = save();
   },
 
-  setThreadBackend: (threadId, selection) => {
-    if (!selection.backendId) return;
-    const change = changeOf(selection);
-    const now = currentPick(get(), threadId);
-    // The rest of another agent's go with it. Otherwise only what's new is
-    // told, so what another client picks meanwhile stays.
-    const news = Object.entries(change).filter(
-      ([key, value]) =>
-        now.agent !== change.agent ||
-        (now[key as keyof typeof change] ?? null) !== value,
-    );
-    if (news.length > 0) {
-      get().changePick(threadId, Object.fromEntries(news) as PickChange);
-    }
-  },
-
   importOldPicks: async () => {
     const read = (key: string) =>
       localStorageJson.read<Record<string, unknown> | null>(key, null) ?? {};
@@ -196,7 +122,7 @@ export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
       return [
         {
           threadId,
-          ...(selection ? changeOf(selection) : {}),
+          ...selection,
           ...(level ? { permission: permissionOf(level) } : {}),
         },
       ];
@@ -214,25 +140,26 @@ export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
   },
 });
 
-// The pre-DB `LS_KEYS.backendByThread` blob held one of these per thread.
-function fromLegacyEntry(value: unknown): ThreadBackendSelection | null {
+// The pre-DB `LS_KEYS.backendByThread` blob held one of these per thread. As a
+// pick it's whole: null for what isn't picked.
+function fromLegacyEntry(value: unknown): PickChange | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  const str = (x: unknown) => (typeof x === "string" ? x : "");
+  const str = (x: unknown) => (typeof x === "string" && x ? x : null);
   if (v.kind === "acp" && str(v.acpActiveId)) {
     return {
-      backendId: str(v.acpActiveId),
+      agent: str(v.acpActiveId) ?? undefined,
       model: str(v.acpModel),
-      effort: str(v.acpEffort) || null,
-      agentMode: null,
+      effort: str(v.acpEffort),
+      mode: null,
     };
   }
   if (v.kind === "builtin" && str(v.providerActiveId)) {
     return {
-      backendId: str(v.providerActiveId),
+      agent: str(v.providerActiveId) ?? undefined,
       model: str(v.model),
       effort: null,
-      agentMode: null,
+      mode: null,
     };
   }
   return null;

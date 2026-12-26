@@ -3,16 +3,15 @@
 //!
 //! **This is the one place the server hooks into the rest of the app.**
 //! `PhoneSink` hears the events the backend emits for the window, next to the
-//! host's own sink; `thread/list.rs` says when a thread changed; and
-//! `on_turn_finished` is called by `notifications.rs`,
+//! host's own sink; `thread/list.rs` says when a thread changed, and
+//! `prompts.rs` when one waits for the user; and `on_turn_finished` is called by `notifications.rs`,
 //! which decides which turn ends are worth telling the user. All only put a
 //! `Change` in a queue, since an emitter may hold a lock; `run` works them
 //! off in order, off that thread. What the user switched off
 //! (`SendToPhones`) is left out here, so no phone ever gets it.
 //!
 //! Prompts are followed even with no phone connected or the server off: a
-//! phone that connects later has to be told what is already waiting, and
-//! `AppState` keeps only where the answer goes.
+//! phone that connects later has to be told what is already waiting.
 
 use crate::app_context::AppContext;
 use crate::db::{self, ThreadSummary};
@@ -22,9 +21,11 @@ use crate::projects;
 use crate::state::AppState;
 use crate::thread::list::{running_under_threads, RunningUnder};
 use ai_leash_protocol::projects::Project;
+use ai_leash_protocol::prompts::Prompt;
 use ai_leash_protocol::remote::{
     HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread, ThreadState,
 };
+use serde_json::to_value;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -345,41 +346,49 @@ pub fn on_turn_changed(state: &AppState, thread_id: &str, active: bool) {
     });
 }
 
+/// An agent waits for the user.
+pub fn on_prompt_asked(state: &AppState, prompt: &Prompt) {
+    let Ok(asked) = remote_prompt(prompt) else {
+        return;
+    };
+    let _ = state.remote.hub.changes.send(Change::Asked(asked));
+}
+
+/// It no longer does.
+pub fn on_prompt_resolved(state: &AppState, prompt_id: &str) {
+    let resolved = Change::Resolved(prompt_id.to_string());
+    let _ = state.remote.hub.changes.send(resolved);
+}
+
+fn remote_prompt(prompt: &Prompt) -> Result<RemotePrompt, serde_json::Error> {
+    let (kind, request) = match prompt {
+        Prompt::Permission { request } => (PromptKind::Permission, to_value(request)?),
+        Prompt::Question { request } => (PromptKind::Question, to_value(request)?),
+        Prompt::Unknown => (PromptKind::Unknown, serde_json::Value::Null),
+    };
+    Ok(RemotePrompt { kind, request })
+}
+
 /// Hears the backend's events for the phones. The host's `AppContext` sends
 /// to this as well as to its own sink (`event_sink::FanOut`).
 pub struct PhoneSink(pub AppState);
 
 impl EventSink for PhoneSink {
-    fn emit_json(&self, event: &str, payload: String) -> Result<(), String> {
-        if let Some(change) = change(event, &payload) {
+    fn emit_json(&self, event: &str, _payload: String) -> Result<(), String> {
+        if let Some(change) = change(event) {
             let _ = self.0.remote.hub.changes.send(change);
         }
         Ok(())
     }
 }
 
-/// What `event` changes for the phones. Most events are nothing to them, and
-/// those aren't parsed.
-fn change(event: &str, payload: &str) -> Option<Change> {
-    let payload = || serde_json::from_str::<serde_json::Value>(payload).ok();
-    let asked = |kind| {
-        Some(Change::Asked(RemotePrompt {
-            kind,
-            request: payload()?,
-        }))
-    };
-    match event {
-        // What may change a thread in the phone's list.
-        "board://changed" | "sub_agent://lifecycle" | "bg-terminal://changed" => {
-            Some(Change::Threads)
-        }
-        "permission://request" => asked(PromptKind::Permission),
-        "elicitation://request" => asked(PromptKind::Question),
-        "permission://resolved" | "elicitation://resolved" => {
-            Some(Change::Resolved(payload()?["id"].as_str()?.to_string()))
-        }
-        _ => None,
-    }
+/// What `event` changes for the phones. Most events are nothing to them.
+fn change(event: &str) -> Option<Change> {
+    let is_in_the_list = matches!(
+        event,
+        "board://changed" | "sub_agent://lifecycle" | "bg-terminal://changed"
+    );
+    is_in_the_list.then_some(Change::Threads)
 }
 
 /// Works the changes off from here on, for as long as the app runs.
@@ -562,26 +571,32 @@ mod tests {
             .collect()
     }
 
-    /// Only what matters to a phone is queued, and what doesn't parse isn't.
+    /// Only what matters to a phone is queued.
     #[test]
-    fn the_backends_events_reach_the_hub() {
+    fn what_happens_reaches_the_hub() {
         let t = crate::app_context::tests::test_context();
-        let _ = t.ctx.emit("thread://t1/chunk", json!({ "text": "Hi" }));
-        let _ = t.ctx.emit("permission://resolved", json!({}));
+        let _ = t.ctx.emit("run://changed", json!({ "text": "Hi" }));
         let _ = t.ctx.emit("board://changed", json!({ "projectId": "p1" }));
-        let _ = t.ctx.emit(
-            "permission://request",
-            json!({ "id": "r1", "threadId": "t1" }),
-        );
-        let _ = t.ctx.emit("permission://resolved", json!({ "id": "r1" }));
+        let request = json!({
+            "id": "r1", "threadId": "t1", "ownerThreadId": null, "kind": "shell",
+            "title": "Run shell command", "detail": "ls",
+        });
+        let prompt = json!({ "kind": "permission", "request": request });
+        on_prompt_asked(&t.ctx.state, &serde_json::from_value(prompt).unwrap());
+        on_prompt_resolved(&t.ctx.state, "r1");
 
         let mut queue = t.ctx.state.remote.hub.queue.lock().unwrap().take().unwrap();
         assert!(matches!(queue.try_recv(), Ok(Change::Threads)));
-        assert!(matches!(queue.try_recv(), Ok(Change::Asked(p)) if p.id() == "r1"));
+        let Ok(Change::Asked(asked)) = queue.try_recv() else {
+            panic!("the prompt isn't there");
+        };
+        // As protocol 1 has it.
+        assert_eq!(asked.kind, PromptKind::Permission);
+        assert_eq!(asked.request, request);
         assert!(matches!(queue.try_recv(), Ok(Change::Resolved(id)) if id == "r1"));
         assert!(queue.try_recv().is_err());
-        // The window still hears them all.
-        assert_eq!(t.events.take().len(), 5);
+        // The window still hears its events.
+        assert_eq!(t.events.take().len(), 2);
     }
 
     /// A turn as the phone hears it: running, asking, answered, failed.

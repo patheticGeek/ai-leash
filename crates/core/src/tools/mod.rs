@@ -24,8 +24,8 @@ use similar::{ChangeTag, TextDiff};
 use std::sync::Arc;
 
 pub(crate) use permissions::{
-    level_of, map_level, reject_pending, request_permission, request_permission_with_reason,
-    set_level, PermissionAnswer, PermissionKind, PermissionLevel,
+    level_of, map_level, request_permission, request_permission_with_reason, set_level,
+    PermissionAnswer, PermissionKind, PermissionLevel,
 };
 pub use schema::tool_definitions;
 

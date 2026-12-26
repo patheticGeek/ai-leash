@@ -15,8 +15,8 @@ import {
   visibleFinalChunks,
 } from "@ai-leash/core/transcript";
 import type {
-  AcpCommandInfo,
   Preferences,
+  SlashCommand,
   TurnReport,
 } from "@ai-leash/core/types";
 import {
@@ -342,7 +342,7 @@ export interface ThreadTranscriptProps {
   surface?: ThreadSurface;
   // The thread's slash commands, so a sent message that ran one shows it
   // highlighted. None highlights nothing. Keep it stable too.
-  commands?: readonly AcpCommandInfo[];
+  commands?: readonly SlashCommand[];
 }
 
 // When the last turn was opened, by a user message or by the agent itself.
@@ -356,7 +356,7 @@ function turnOpenedAt(entries: PanelEntry[]): number | null {
   return null;
 }
 
-const NO_COMMANDS: readonly AcpCommandInfo[] = [];
+const NO_COMMANDS: readonly SlashCommand[] = [];
 
 // Renders a thread's whole `entries` array inside the message
 // scroller as Astryx's ai-thread parts: `ChatMessageList` in a centred

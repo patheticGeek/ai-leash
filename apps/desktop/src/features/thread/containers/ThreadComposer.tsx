@@ -19,14 +19,17 @@ import {
   type TranscriptNoticesProps,
 } from "@ai-leash/ui/thread";
 import { useEffect, useRef, useState } from "react";
-import { useModelVision } from "@/data/backends";
+import { useSeesImages } from "@/data/agents";
 import { usePreference } from "@/data/preferences";
 import { addPrefill } from "@/lib/newThreadHints";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
 import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
+import { host } from "../../../lib/host";
 import { api } from "../../../lib/tauriApi";
 import {
-  type PermissionMode,
+  isPermissionMode,
+  levelOf,
+  permissionOf,
   reviewCommentsFor,
   useAppStore,
 } from "../../../store";
@@ -34,12 +37,11 @@ import ReviewDrawer from "../../review/ReviewDrawer";
 import { useAttachments } from "../hooks/useAttachments";
 import { useComposerFocusRequest } from "../hooks/useComposerFocusRequest";
 import { useMentionPicker } from "../hooks/useMentionPicker";
-import { useMessageQueue } from "../hooks/useMessageQueue";
+import { useReturnedDraft } from "../hooks/useReturnedDraft";
 import type { ThreadControls } from "../hooks/useThread";
 import { useThreadDropTarget } from "../hooks/useThreadDropTarget";
-import { useThreadElicitation } from "../hooks/useThreadElicitation";
 import { useThreadInput } from "../hooks/useThreadInput";
-import { useThreadPermissions } from "../hooks/useThreadPermissions";
+import { useThreadPrompts } from "../hooks/useThreadPrompts";
 import { useThreadStreamField } from "../hooks/useThreadStream";
 import CheckoutBar, { type CheckoutBarProps } from "./CheckoutBar";
 import ElicitationPrompt from "./ElicitationPrompt";
@@ -79,9 +81,13 @@ interface ThreadComposerProps {
   // or "/compact" — is its own; what those actually do to the thread
   // (talk to the backend, rewrite the transcript) is `ThreadView`'s.
   // `attachments`: the files attached in the box (`useAttachments`),
-  // already staged.
+  // already staged. `isLater`: once the turn that runs is over.
   // Both say whether it went out: if not, the box gets it back.
-  onSubmit: (text: string, attachments: Attachment[]) => Promise<boolean>;
+  onSubmit: (
+    text: string,
+    attachments: Attachment[],
+    isLater?: boolean,
+  ) => Promise<boolean>;
   onRunShell: (command: string) => Promise<boolean>;
   onCommand: (name: string) => Promise<void>;
   // Resolves to false if the user backed out of stopping.
@@ -132,7 +138,7 @@ export default function ThreadComposer({
   const transcriptWidth = usePreference("transcriptWidth");
   const composerMaxRows = usePreference("composerMaxRows");
   const dockRef = useRef<HTMLDivElement>(null);
-  const { input, setInput, setInputValue, restoreInput, textareaRef } =
+  const { input, setInput, setInputValue, prependInput, textareaRef } =
     useThreadInput(threadId);
   // Quoted transcript text: in at the caret as a Markdown quote, then the
   // caret after it, ready for the reply.
@@ -151,25 +157,16 @@ export default function ThreadComposer({
   }, [quote]);
   // `/` from anywhere (and the palette's "Focus message box") lands here.
   useComposerFocusRequest(textareaRef, takesFocusRequests);
-  const permissions = useThreadPermissions(
-    threadId,
-    !!session.modeOptions,
-    onError,
-  );
-  const elicitation = useThreadElicitation(threadId, onError);
-  const queue = useMessageQueue(threadId, session.backend, onError);
+  const prompts = useThreadPrompts(threadId, onError);
   // Files attached in the box — pasted, dropped anywhere on the dock, or
   // picked with the attach button.
-  const attach = useAttachments(
-    dockRef,
-    onError,
-    session.imagesUnsupportedReason,
-  );
-  // `sending` as of now, for after an await.
-  const sendingRef = useRef(sending);
-  useEffect(() => {
-    sendingRef.current = sending;
-  }, [sending]);
+  const attach = useAttachments(dockRef, onError, session.imagesRefused);
+  // From a send, it goes to the draft that was sent: another thread, or another
+  // box of this one, can be here by the time the host says no.
+  const giveBack = useReturnedDraft(threadId, ({ text, attachments }) => {
+    prependInput(text);
+    attach.restore(attachments);
+  });
   // "/help" shows a banner above the composer rather than adding an entry
   // to the transcript — closed by its own dismiss button or, more usually,
   // implicitly by sending the next message (see the top of `send()`).
@@ -181,24 +178,21 @@ export default function ThreadComposer({
   const reviewComments = useAppStore((s) => reviewCommentsFor(s, threadId));
   const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
   const checkoutPath = useActiveCheckoutPath();
-  const projectId = useAppStore((s) => s.projectId);
+  const projectId = useAppStore((s) => s.projectId) ?? undefined;
+  const worktreePath = useAppStore((s) => s.draft?.worktreePath) ?? undefined;
 
-  const { backend, model } = session;
-  const backendReady = backend.ready;
+  const { options, isReady } = session;
+  const canCompact = options?.canCompact ?? false;
 
   // The app's own commands, then the connected agent's (`slashCommands.ts`).
-  const localCommands = localCommandsFor(backend.caps.compaction);
-  const allCommands = availableCommands(
-    backend.caps.compaction,
-    session.agentCommands,
-  );
+  const localCommands = localCommandsFor(canCompact);
+  const allCommands = availableCommands(canCompact, options?.commands ?? []);
   const mention = useMentionPicker(
     input,
     setInputValue,
     textareaRef,
-    useActiveCheckoutPath(),
+    threadId ? { threadId } : { projectId, worktreePath },
     threadId,
-    projectId ?? undefined,
   );
   // A new-thread hint put text in the box, after anything already typed there:
   // focus with the caret at the end, where `@thread:` opens its menu.
@@ -221,10 +215,8 @@ export default function ThreadComposer({
   );
 
   // Local commands run entirely client-side — never sent to the model/agent
-  // as a prompt. Blocked while `sending`: "/clear"/"/compact" mid-turn would
-  // let that turn's own `push_message` calls land right back in the history
-  // either just wiped or is about to replace (see `thread::clear_thread`'s
-  // doc comment).
+  // as a prompt. Blocked while `sending`, as the host doesn't do "/clear" or
+  // "/compact" in the middle of a turn, which writes to the history they change.
   async function runLocalCommand(name: string) {
     if (sending) {
       onError(`/${name} runs once the agent has finished this turn.`);
@@ -246,10 +238,12 @@ export default function ThreadComposer({
     return name && localCommands.some((c) => c.name === name) ? name : null;
   }
 
-  async function submit(text: string, attachments: Attachment[]) {
-    if (await onSubmit(text, attachments)) return;
-    restoreInput(text);
-    attach.restore(attachments);
+  // Hands over what's in the box, or puts it back if the host doesn't take it.
+  async function submit(text: string, isLater = false) {
+    setInputValue("");
+    const attachments = attach.take();
+    if (await onSubmit(text, attachments, isLater)) return;
+    giveBack({ text, attachments });
   }
 
   async function send() {
@@ -267,7 +261,9 @@ export default function ThreadComposer({
     if (bangMatch) {
       if (sending) return;
       setInputValue("");
-      if (!(await onRunShell(bangMatch[1]))) restoreInput(input);
+      if (!(await onRunShell(bangMatch[1]))) {
+        giveBack({ text: input, attachments: [] });
+      }
       return;
     }
     const local = localCommandIn(text);
@@ -276,15 +272,14 @@ export default function ThreadComposer({
       return;
     }
     const hasAttachments = attach.attachments.length > 0;
-    if ((!text && !hasAttachments) || sending || !backendReady) return;
+    if ((!text && !hasAttachments) || sending || !isReady) return;
     // Still copying one in: send once it's there.
     if (attach.pending.length > 0) return;
-    setInputValue("");
-    await submit(text, attach.take());
+    await submit(text);
   }
 
-  // Appends the current input to the back of the queue, delivered in order
-  // through `onSubmit` as the turn ahead of it finishes.
+  // Has the current input wait behind what's queued already, to go as the
+  // turns ahead of it finish.
   async function queueMessage() {
     const text = input.trim();
     // A local command is never a prompt: queued, it would go to the agent
@@ -297,19 +292,14 @@ export default function ThreadComposer({
     }
     if ((!text && attach.attachments.length === 0) || attach.pending.length > 0)
       return;
-    setInputValue("");
-    const attachments = attach.take();
-    // The turn may have ended meanwhile, and the queue only flushes when it
-    // does.
-    if (sendingRef.current && threadId) queue.enqueue(text, attachments);
-    else await submit(text, attachments);
+    await submit(text, sending);
   }
 
   // "Send review": every draft comment, re-anchored in its file's current
   // text (the open tab's, else the file on disk), as one message — with
   // whatever's in the box as the review's overall note.
   async function sendReview() {
-    if (!threadId || sending || !backendReady) return;
+    if (!threadId || sending || !isReady) return;
     const comments = reviewComments;
     if (comments.length === 0 || attach.pending.length > 0) return;
     const note = input.trim();
@@ -357,16 +347,28 @@ export default function ThreadComposer({
     // The files it attaches show as chips on the sent message, like picked
     // `@` mentions.
     for (const path of reviewMentions(anchored)) rememberMention(path);
-    await onSubmit(formatReview(anchored, note), attachments);
+    if (!(await onSubmit(formatReview(anchored, note), attachments))) {
+      giveBack({ text: note, attachments });
+      return;
+    }
     // Only the ones sent: more may have been left while it went out.
     for (const c of comments) deleteReviewComment(threadId, c.id);
   }
 
-  // An explicit stop means "I don't want this to keep going": the backend
-  // holds the queue at that turn's end instead of sending the next one
-  // (`cancel_prompt`), and what's queued stays for Send now.
+  // An explicit stop means "I don't want this to keep going": the host holds
+  // the queue at that turn's end instead of sending the next one, and what's
+  // queued stays for Send now.
   async function stop() {
     await onStop();
+  }
+
+  function onQueued(method: "queue.remove" | "queue.send_now") {
+    return (messageId: number) => {
+      if (!threadId) return;
+      host
+        .request(method, { threadId, messageId })
+        .catch((e: unknown) => onError(String(e)));
+    };
   }
 
   // Typing: the text and, for the `@` picker, the caret, in one render.
@@ -377,15 +379,15 @@ export default function ThreadComposer({
 
   const usedTokens = usage ? usage.promptTokens + usage.completionTokens : null;
   const hasImages = attach.attachments.some((a) => a.kind === "image");
-  const vision = useModelVision(
-    backend.kind === "acp" ? "" : backend.id,
-    model,
-    hasImages,
-  );
-  const { pendingPermission, respondPermission, permissionMode } = permissions;
-  const { pendingElicitation, respondElicitation } = elicitation;
+  const model = options?.model ?? "";
+  const agent = options?.agent;
+  // An agent program says so itself (`imagesRefused`).
+  const isAsked = hasImages && !agent?.isExternal;
+  const seesImages = useSeesImages(agent?.id ?? "", model, isAsked);
+  const { permission, question } = prompts;
   const todo = useThreadStreamField(threadId, "plans")?.todo ?? null;
-  const { effortOptions, modeOptions } = session;
+  const { effort, mode } = options ?? {};
+  const level = levelOf(options?.permission);
 
   return (
     <ComposerView
@@ -401,7 +403,7 @@ export default function ThreadComposer({
       onSend={() => void send()}
       onStop={() => void stop()}
       isRunning={sending}
-      isReady={backendReady}
+      isReady={isReady}
       isComposeMode={composeMode}
       maxRows={composerMaxRows}
       keyHints={{
@@ -410,7 +412,7 @@ export default function ThreadComposer({
         focus: kbdKeys(SHORTCUTS.focusComposer.keys),
       }}
       commands={allCommands}
-      commandSource={backend.id}
+      commandSource={agent?.id}
       mentions={mention.menu}
       threadDrop={threadDrop}
       todo={todo}
@@ -418,7 +420,7 @@ export default function ThreadComposer({
         items: attach.attachments,
         pending: attach.pending,
         isDragOver: attach.isDragOver,
-        imagesUnsupportedReason: session.imagesUnsupportedReason,
+        imagesUnsupportedReason: session.imagesRefused,
         onAttach: () =>
           void attach.pickFiles().catch((e) => onError(String(e))),
         onRemove: attach.remove,
@@ -427,10 +429,10 @@ export default function ThreadComposer({
         onPaste: attach.onPaste,
       }}
       queue={{
-        messages: queue.queued,
+        messages: session.queue,
         onQueue: () => void queueMessage(),
-        onCancel: queue.remove,
-        onSendNow: queue.sendNow,
+        onCancel: onQueued("queue.remove"),
+        onSendNow: onQueued("queue.send_now"),
       }}
       review={
         threadId !== null && reviewComments.length > 0
@@ -447,48 +449,52 @@ export default function ThreadComposer({
         usedTokens !== null
           ? {
               usedTokens,
-              contextLength: usage?.contextLength ?? session.contextLength,
+              contextLength:
+                usage?.contextLength ?? options?.contextLength ?? null,
             }
           : null
       }
       toolbar={{
         model: {
-          options: session.backendOptions,
-          activeKey: session.activeBackendKey,
-          label: session.activeBackendLabel,
-          onSelect: session.selectBackendOption,
-          blockedReason: session.sendBlockedReason,
-          isPending: session.modelSwitchPending,
+          options: session.modelOptions,
+          activeKey: session.modelKey,
+          label: session.modelLabel,
+          onSelect: session.selectModelRow,
+          blockedReason: session.blocked,
+          isPending: options?.isLoading,
           isOpen: modelPickerOpen,
           onOpenChange: setModelPickerOpen,
         },
-        effort: effortOptions && {
-          options: effortOptions.options,
-          value: session.effortChoice ?? effortOptions.currentValue,
+        effort: effort && {
+          options: effort.options,
+          value: effort.value ?? "",
           onSelect: session.selectEffort,
         },
         // The agent's own modes when it has them, else AI Leash's permission
         // levels.
-        permission: modeOptions
+        permission: mode
           ? {
-              options: modeOptions.options.map((o) => ({
+              options: mode.options.map((o) => ({
                 value: o.value,
                 label: o.name,
-                subtitle: o.description,
+                subtitle: o.description ?? null,
               })),
-              value: session.modeChoice ?? modeOptions.currentValue,
+              value: mode.value ?? "",
               onSelect: session.selectMode,
             }
-          : {
+          : level && {
               options: PERMISSION_LEVEL_OPTIONS,
-              value: permissionMode,
-              onSelect: (value) =>
-                permissions.setPermissionMode(value as PermissionMode),
-              isWarning: permissionMode === "full-access",
+              value: level,
+              onSelect: (value) => {
+                if (!isPermissionMode(value)) return;
+                session.selectPermission(permissionOf(value));
+              },
+              isWarning: level === "full-access",
             },
-        modelId: backend.caps.freeTextModel
-          ? { value: model, onChange: session.setModel }
-          : null,
+        modelId:
+          session.modelId === null
+            ? null
+            : { value: session.modelId, onChange: session.setModelId },
       }}
       banners={
         <ThreadBanners
@@ -501,20 +507,20 @@ export default function ThreadComposer({
           helpOpen={helpOpen}
           commands={allCommands}
           onCloseHelp={() => setHelpOpen(false)}
-          noVisionModel={hasImages && vision === false ? model : null}
+          noVisionModel={isAsked && seesImages === false ? model : null}
         />
       }
       prompt={
-        pendingPermission ? (
+        permission ? (
           <PermissionPrompt
-            request={pendingPermission}
-            onRespond={respondPermission}
+            request={permission}
+            onRespond={prompts.respondPermission}
           />
-        ) : pendingElicitation ? (
+        ) : question ? (
           <ElicitationPrompt
-            key={pendingElicitation.id}
-            request={pendingElicitation}
-            onRespond={respondElicitation}
+            key={question.id}
+            request={question}
+            onRespond={prompts.respondQuestion}
           />
         ) : null
       }

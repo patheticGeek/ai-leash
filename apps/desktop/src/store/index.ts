@@ -50,6 +50,7 @@ export {
   isPermissionMode,
   levelOf,
   permissionForThread,
+  permissionOf,
   permissionsForThread,
   planRequestFor,
   promptPermissionsForThread,
@@ -58,10 +59,5 @@ export {
 // import site keeps working unchanged — this module is the same public API
 // `src/store.ts` used to export directly, just backed by slices now.
 export { reviewCommentsFor } from "./reviewSlice";
-export type { ThreadBackendSelection } from "./selectionSlice";
-export {
-  currentPick,
-  selectionOf,
-  threadReady,
-  withChange,
-} from "./selectionSlice";
+export type { PickChange } from "./selectionSlice";
+export { currentPick, threadReady, withChange } from "./selectionSlice";

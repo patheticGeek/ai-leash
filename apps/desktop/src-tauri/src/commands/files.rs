@@ -6,7 +6,6 @@ use ai_leash_core::{
     app_context::AppContext,
     commands::{self, DetectedAgentCli, DirEntryInfo},
     fs_ops,
-    mentions::{self, MentionCandidate},
     project_pages::{self, ProjectPage},
 };
 use std::path::PathBuf;
@@ -121,14 +120,6 @@ pub async fn move_path(
 #[tauri::command]
 pub async fn delete_paths(checkout_path: String, paths: Vec<String>) -> Result<(), String> {
     fs_ops::delete_paths(checkout_path, paths).await
-}
-
-#[tauri::command]
-pub async fn search_mentions(
-    checkout_path: String,
-    query: String,
-) -> Result<Vec<MentionCandidate>, String> {
-    mentions::search_mentions(checkout_path, query).await
 }
 
 /// Opens a local file with the OS's default app: a Markdown link to a file

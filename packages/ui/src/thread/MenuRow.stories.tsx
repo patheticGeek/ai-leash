@@ -8,7 +8,6 @@ import MenuRow from "./MenuRow";
 const compact = {
   name: "compact",
   description: "Summarize the thread so far to free up its context",
-  hint: null,
 };
 
 const meta = {

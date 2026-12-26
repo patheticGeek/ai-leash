@@ -615,7 +615,7 @@ export interface PanelSlice {
   forgetThreadPanelState: (threadId: string) => void;
   // Writes the active thread's panel preferences and tabs to disk,
   // keyed by its id. Unsent threads are not listed and cannot be restored.
-  // Called after panel/tab changes and from `promoteDraft` to
+  // Called after panel/tab changes and from `startDraft` to
   // catch state set before the first message.
   persistActiveThreadTabState: () => void;
 }

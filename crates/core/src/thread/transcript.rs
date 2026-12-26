@@ -25,7 +25,7 @@ pub(super) const PAGE: usize = 100;
 
 /// The most a phone gets in one go. Half a message, so there's always room for
 /// what goes around it.
-const MAX_BYTES: usize = MAX_MESSAGE_BYTES / 2;
+pub(super) const MAX_BYTES: usize = MAX_MESSAGE_BYTES / 2;
 
 /// The most that each thing beside a page's items takes for a phone: the two
 /// plans and the info. With the items that's at most seven eighths of a message.

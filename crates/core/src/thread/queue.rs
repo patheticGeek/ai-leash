@@ -3,17 +3,18 @@
 //! whether or not that thread is on screen, native or ACP alike.
 //!
 //! The rows live in the DB (`db::queued_messages`), each with its files and
-//! the agent/model/effort/mode it was queued with, so the queue survives
-//! switching threads and restarts. The frontend only renders it (`thread://queue`
-//! carries a thread's whole queue after every change) and calls the
-//! commands below.
+//! the agent/model/effort it was queued with, so the queue survives
+//! switching threads and restarts. The mode is the thread's own when it goes
+//! (`mode_now`). Every message goes through it, also one for
+//! an idle thread, which is sent at once (`send`): a client doesn't have to
+//! know which it is. The topic `composer` has a thread's queue.
 //!
 //! **When it drains.** Every turn end, native (`agent_loop`) or ACP
 //! (`acp::process`), goes through `board::messaging::on_turn_end`, which
-//! calls `on_turn_end` here first. `/compact` and `!commands` don't run a
-//! turn, so their commands call `drain` when they finish. Nothing is sent on
-//! launch: what's still queued after a restart waits for the next turn end,
-//! or Send now.
+//! calls `on_turn_end` here first. `/compact`, `/clear` and `!commands` don't
+//! run a turn: they hold a `Claim` meanwhile, whose end drains it. Nothing is
+//! sent on launch: what's still queued after a restart waits for the next turn
+//! end, or Send now.
 //!
 //! **Once only.** `drain` takes the head off the table in one step under
 //! the DB lock, and `QueueGate` lets only one message per thread be
@@ -21,9 +22,10 @@
 //! (`thread::turn_started`), any further trigger is a no-op. Only its own turn
 //! counts: an ACP agent can get to another one first (its own, or a background
 //! result's), during which the message still waits
-//! (`thread::turn_started_ahead`).
+//! (`thread::turn_started_ahead`). A client that asks twice, as an answer can
+//! get lost, says so by the message's own id (`has`).
 //!
-//! **Stop holds it.** Stopping a turn (`cancel_prompt`) holds the queue at
+//! **Stop holds it.** Stopping a turn (`threads.stop`) holds the queue at
 //! that turn's end instead of sending the next message; it stays queued for
 //! Send now or the next turn end. Send now on a busy thread stops the
 //! running turn *without* holding, moving the message to the head first, so
@@ -33,14 +35,19 @@
 //! turned off, an attachment is gone, the agent process died) puts the
 //! message back at the head with the error, shown on it in the queue.
 //! A turn that fails once running already saved the message, so it isn't
-//! put back; the error goes to the thread as any turn's would.
+//! put back; the error goes to the thread as any turn's would. So does that of
+//! an agent that takes a message and ends before its turn could start. Either
+//! way without a turn, what's queued behind it waits for the user.
 
+use super::{selection, transcript};
 use crate::app_context::AppContext;
-use crate::attachments::Attachment;
 use crate::backend::{self, registry};
-use crate::db::{self, NewQueuedMessage, QueuedMessage};
+use crate::db::{self, Enqueued, NewQueuedMessage, QueuedMessage};
+use crate::host::Answer;
 use crate::state::AppState;
-use serde_json::json;
+use ai_leash_protocol::composer::{self as wire, ComposerEvent};
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::registry::ComposerTopic;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -48,44 +55,79 @@ use std::sync::Mutex;
 /// In-memory send state, in `AppState::message_queue`.
 #[derive(Default)]
 pub struct QueueGate {
-    /// Thread → the token of the queued message on its way whose
-    /// turn hasn't started yet.
-    in_flight: Mutex<HashMap<String, u64>>,
+    /// By thread, what's on its way.
+    on_the_way: Mutex<HashMap<String, OnTheWay>>,
+    /// Thread → the client's id of the message that went last. Its row may not
+    /// be there yet.
+    went: Mutex<HashMap<String, String>>,
     /// Threads whose next turn end mustn't send (they were stopped).
     held: Mutex<HashSet<String>>,
     next_token: AtomicU64,
+    /// Held while the queue is read and told, so that an older one can't follow
+    /// a newer one.
+    telling: Mutex<()>,
+}
+
+/// A message whose turn hasn't started yet, or something else that no turn
+/// may come between (`Claim`).
+struct OnTheWay {
+    token: u64,
+    client_id: Option<String>,
 }
 
 impl QueueGate {
-    /// Claims the right to send `thread_id`'s next message, or None if one
-    /// is already on its way.
-    fn begin(&self, thread_id: &str) -> Option<u64> {
-        let mut in_flight = self.in_flight.lock().unwrap();
-        if in_flight.contains_key(thread_id) {
+    /// Claims the right to send `thread_id`'s next message, which `take` gives.
+    /// None if one is already on its way, or there's none.
+    fn begin<T>(
+        &self,
+        thread_id: &str,
+        take: impl FnOnce() -> Option<(T, Option<String>)>,
+    ) -> Option<(T, u64)> {
+        let mut on_the_way = self.on_the_way.lock().unwrap();
+        if on_the_way.contains_key(thread_id) {
             return None;
         }
+        // Taken under the lock: it's always in the queue or here (`has`).
+        let (taken, client_id) = take()?;
         let token = self.next_token.fetch_add(1, Ordering::Relaxed);
-        in_flight.insert(thread_id.to_string(), token);
-        Some(token)
+        on_the_way.insert(thread_id.to_string(), OnTheWay { token, client_id });
+        Some((taken, token))
     }
 
     /// The turn of whatever was on its way to `thread_id` started: it has
     /// arrived, and a Stop before it is no longer the latest word.
     pub(crate) fn turn_started(&self, thread_id: &str) {
-        self.in_flight.lock().unwrap().remove(thread_id);
+        let mut on_the_way = self.on_the_way.lock().unwrap();
+        let arrived = on_the_way.remove(thread_id);
+        if let Some(client_id) = arrived.and_then(|it| it.client_id) {
+            let mut went = self.went.lock().unwrap();
+            went.insert(thread_id.to_string(), client_id);
+        }
         self.held.lock().unwrap().remove(thread_id);
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_any(&self, thread_id: &str) -> bool {
+        self.on_the_way.lock().unwrap().contains_key(thread_id)
     }
 
     /// Gives up a claim. True when it was still ours — its turn never
     /// started, so the message was never delivered.
     fn abandon(&self, thread_id: &str, token: u64) -> bool {
-        let mut in_flight = self.in_flight.lock().unwrap();
-        if in_flight.get(thread_id) == Some(&token) {
-            in_flight.remove(thread_id);
-            true
-        } else {
-            false
+        self.put_back(thread_id, token, || ())
+    }
+
+    /// `abandon`, which has `put` the message back in the queue in the same
+    /// step.
+    fn put_back(&self, thread_id: &str, token: u64, put: impl FnOnce()) -> bool {
+        let mut on_the_way = self.on_the_way.lock().unwrap();
+        let is_ours = |it: &OnTheWay| it.token == token;
+        if !on_the_way.get(thread_id).is_some_and(is_ours) {
+            return false;
         }
+        put();
+        on_the_way.remove(thread_id);
+        true
     }
 
     pub(crate) fn hold(&self, thread_id: &str) {
@@ -102,28 +144,117 @@ impl QueueGate {
     }
 }
 
-fn emit_queue(ctx: &AppContext, thread_id: &str) {
-    let messages = db::list_queued_messages(ctx.db(), thread_id);
-    let _ = ctx.emit(
-        "thread://queue",
-        json!({ "threadId": thread_id, "messages": messages }),
-    );
+/// `QueueGate::begin` on a thread without a turn. None can start in between:
+/// `thread::turn_started` holds the same lock.
+fn begin_if_idle<T>(
+    state: &AppState,
+    thread_id: &str,
+    take: impl FnOnce() -> Option<(T, Option<String>)>,
+) -> Option<(T, u64)> {
+    let generating = state.generating.lock().unwrap();
+    if generating.contains(thread_id) {
+        return None;
+    }
+    state.message_queue.begin(thread_id, take)
+}
+
+/// Holds an idle thread's queue while something runs there that isn't a turn.
+pub(super) struct Claim {
+    ctx: AppContext,
+    thread_id: String,
+    token: u64,
+}
+
+impl Claim {
+    /// `None`: the thread is busy.
+    pub fn of(ctx: &AppContext, thread_id: &str) -> Option<Self> {
+        let nothing = || Some(((), None));
+        let ((), token) = begin_if_idle(&ctx.state, thread_id, nothing)?;
+        Some(Self {
+            ctx: ctx.clone(),
+            thread_id: thread_id.to_string(),
+            token,
+        })
+    }
+
+    /// It's done, and what was queued behind it goes: no turn ends that would
+    /// send it.
+    pub fn end_and_go_on(self) {
+        let (ctx, thread_id) = (self.ctx.clone(), self.thread_id.clone());
+        drop(self);
+        drain(&ctx, &thread_id);
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        let gate = &self.ctx.state.message_queue;
+        gate.abandon(&self.thread_id, self.token);
+    }
+}
+
+/// A thread's queue, as clients know it.
+pub(super) fn list(state: &AppState, thread_id: &str) -> Vec<wire::QueuedMessage> {
+    let queue = db::list_queued_messages(&state.db, thread_id).into_iter();
+    let queue = queue.map(|message| wire::QueuedMessage {
+        id: message.id,
+        client_id: message.client_id,
+        text: message.text,
+        attachments: message
+            .attachments
+            .into_iter()
+            .map(transcript::attachment)
+            .collect(),
+        error: message.error,
+        is_cut: false,
+    });
+    queue.collect()
+}
+
+/// A thread's queue isn't what it was.
+pub(super) fn changed(ctx: &AppContext, thread_id: &str) {
+    let state = &ctx.state;
+    if !state.topics.is_followed::<ComposerTopic>(thread_id) {
+        return;
+    }
+    let _telling = state.message_queue.telling.lock().unwrap();
+    let queue = list(state, thread_id);
+    let event = ComposerEvent::Queue { queue };
+    state.topics.tell::<ComposerTopic>(thread_id, event);
+}
+
+/// Whether the message a client names was sent already, waits, or is on its
+/// way.
+pub(super) fn has(state: &AppState, thread_id: &str, client_id: &str) -> bool {
+    let on_the_way = state.message_queue.on_the_way.lock().unwrap();
+    is_known(state, &on_the_way, thread_id, client_id)
+}
+
+/// `has`, for whoever holds the gate.
+fn is_known(
+    state: &AppState,
+    on_the_way: &HashMap<String, OnTheWay>,
+    thread_id: &str,
+    client_id: &str,
+) -> bool {
+    let gate = &state.message_queue;
+    let is_it = |id: Option<&String>| id.is_some_and(|id| id == client_id);
+    is_it(
+        on_the_way
+            .get(thread_id)
+            .and_then(|it| it.client_id.as_ref()),
+    ) || is_it(gate.went.lock().unwrap().get(thread_id))
+        || db::has_message_of_client(&state.db, thread_id, client_id)
 }
 
 /// Takes `thread_id`'s next message to send, if it's idle, has one, and
 /// none is already on its way. The caller sends it with the token.
 fn take_next(state: &AppState, thread_id: &str) -> Option<(QueuedMessage, u64)> {
-    if super::is_generating(state, thread_id) {
-        return None;
-    }
-    let token = state.message_queue.begin(thread_id)?;
-    match db::take_queued_message(&state.db, thread_id) {
-        Some(message) => Some((message, token)),
-        None => {
-            state.message_queue.abandon(thread_id, token);
-            None
-        }
-    }
+    begin_if_idle(state, thread_id, || {
+        let message = db::take_queued_message(&state.db, thread_id)?;
+        let client_id = message.client_id.clone();
+        Some((message, client_id))
+    })
 }
 
 /// What a turn end does with the queue: nothing if that turn was stopped,
@@ -152,13 +283,26 @@ fn dispatch(ctx: &AppContext, thread_id: &str, next: Option<(QueuedMessage, u64)
     let Some((message, token)) = next else {
         return false;
     };
-    emit_queue(ctx, thread_id);
+    changed(ctx, thread_id);
     let task_ctx = ctx.clone();
-    ctx.spawn(async move { send(&task_ctx, message, token).await });
+    ctx.spawn(async move { deliver(&task_ctx, message, token).await });
     true
 }
 
-async fn send(ctx: &AppContext, message: QueuedMessage, token: u64) {
+/// The agent's own mode for a message that goes now. Like a permission level
+/// (`composer::enforce_level`) it's the one the thread has by now: the user may
+/// have picked a stricter one since the message was queued, or the agent have
+/// left plan mode. Queued for another agent, it has the mode picked for that.
+fn mode_now(state: &AppState, message: &QueuedMessage) -> Option<String> {
+    let row = db::get_thread(&state.db, &message.thread_id);
+    let now = row.map(|row| selection::of_row(state, &row));
+    match now.filter(|now| now.agent == message.backend_id) {
+        Some(now) => now.mode,
+        None => message.agent_mode.clone(),
+    }
+}
+
+async fn deliver(ctx: &AppContext, message: QueuedMessage, token: u64) {
     let state = &ctx.state;
     let thread_id = message.thread_id.clone();
     let result = async {
@@ -170,120 +314,122 @@ async fn send(ctx: &AppContext, message: QueuedMessage, token: u64) {
             &message.backend_id,
             &message.model,
             message.effort.as_deref(),
-            message.agent_mode.as_deref(),
+            mode_now(state, &message).as_deref(),
         )?;
         registry::remember_model(ctx, &message.backend_id, &message.model);
+        super::agent_switch::note(ctx, &thread_id, &message.backend_id, &message.model);
+        let client_id = message.client_id.as_deref();
         backend
-            .send(ctx, &thread_id, message.text.clone(), attachments, None)
+            .send(
+                ctx,
+                &thread_id,
+                message.text.clone(),
+                attachments,
+                client_id,
+            )
             .await
     }
     .await;
+    let gate = &state.message_queue;
     let Err(error) = result else {
+        // Its agent may have ended before the turn could start. The message is in
+        // the thread, and nothing is on its way any more. What's queued behind it
+        // stays, as after a send that failed: an agent that can't start would
+        // take the queue's messages one by one, each only to fail in the thread,
+        // and one that lost its session would go on without it before the user
+        // has read that. Send now, or the next message, goes on.
+        gate.abandon(&thread_id, token);
         return;
     };
-    if state.message_queue.abandon(&thread_id, token) {
-        db::requeue_at_head(&state.db, &message, &error);
-        emit_queue(ctx, &thread_id);
+    let put_back = || db::requeue_at_head(&state.db, &message, &error);
+    if gate.put_back(&thread_id, token, put_back) {
+        changed(ctx, &thread_id);
     } else {
         super::live::failed(state, &thread_id, error);
     }
 }
 
-/// Queues `text` (with staged `attachments` ids) at the back of
-/// `thread_id`'s queue, to go with this agent choice.
-#[allow(clippy::too_many_arguments)]
-pub fn queue_message(
-    ctx: &AppContext,
-    thread_id: String,
-    text: String,
-    attachments: Vec<String>,
-    backend_id: String,
-    model: String,
-    effort: Option<String>,
-    agent_mode: Option<String>,
-) -> Result<(), String> {
-    let attachments: Vec<Attachment> =
-        crate::attachments::load_all(&crate::attachments::root(&ctx.paths), &attachments)?;
-    enqueue(
-        ctx,
-        &thread_id,
-        NewQueuedMessage {
-            text: &text,
-            attachments: &attachments,
-            backend_id: &backend_id,
-            model: &model,
-            effort: effort.as_deref(),
-            agent_mode: agent_mode.as_deref(),
-        },
-    );
+/// Puts a message where it goes in the queue: at the head if it can be sent at
+/// once, before whatever is queued there from earlier on, or else behind the
+/// rest. False when it's there already: the same one, asked for twice at once.
+fn enqueue(state: &AppState, thread_id: &str, message: NewQueuedMessage) -> Result<bool, String> {
+    let gate = &state.message_queue;
+    // All in one step: meanwhile the same message can't get on its way, nor a
+    // turn start. Locked in the order that `thread::turn_started` does.
+    let generating = state.generating.lock().unwrap();
+    let on_the_way = gate.on_the_way.lock().unwrap();
+    let client_id = message.client_id;
+    if client_id.is_some_and(|id| is_known(state, &on_the_way, thread_id, id)) {
+        return Ok(false);
+    }
+    let id = match db::enqueue_message(&state.db, thread_id, message)? {
+        Enqueued::Queued(id) => id,
+        Enqueued::Known => return Ok(false),
+    };
+    // While a stopped turn still ends, this is the user's latest word: what was
+    // queued before waits, but this doesn't.
+    let was_stopped = gate.take_hold(thread_id);
+    // One that's on its way has no turn yet, and what's sent since then goes
+    // after it, in order.
+    let is_free = !generating.contains(thread_id) && !on_the_way.contains_key(thread_id);
+    if was_stopped || is_free {
+        db::move_queued_message(&state.db, id, 0);
+    }
+    Ok(true)
+}
+
+/// Sends a message: at once if the thread is idle, or else in its turn.
+pub(super) fn send(ctx: &AppContext, thread_id: &str, message: NewQueuedMessage) -> Answer<()> {
+    if enqueue(&ctx.state, thread_id, message)? && !drain(ctx, thread_id) {
+        changed(ctx, thread_id);
+    }
     Ok(())
 }
 
-fn enqueue(ctx: &AppContext, thread_id: &str, message: NewQueuedMessage) {
-    let was_empty = db::list_queued_messages(ctx.db(), thread_id).is_empty();
-    db::enqueue_message(ctx.db(), thread_id, message);
-    emit_queue(ctx, thread_id);
-    // The turn it was queued behind may have ended while it was on its way
-    // here. Only for a queue that was empty: older ones (kept from before a
-    // restart) wait for a turn end or Send now.
-    if was_empty {
-        drain(ctx, thread_id);
+fn told(ctx: &AppContext, thread_id: &str, is_there: bool) -> Answer<()> {
+    if !is_there {
+        let gone = "That message isn't in the queue any more.";
+        return Err(HostError::not_found(gone));
     }
+    changed(ctx, thread_id);
+    Ok(())
 }
 
-pub fn list_queued_messages(ctx: &AppContext, thread_id: String) -> Vec<QueuedMessage> {
-    db::list_queued_messages(ctx.db(), &thread_id)
+pub(super) fn edit(ctx: &AppContext, thread_id: &str, id: i64, text: &str) -> Answer<()> {
+    let is_there = db::edit_queued_message(ctx.db(), thread_id, id, text);
+    told(ctx, thread_id, is_there)
 }
 
-pub fn edit_queued_message(ctx: &AppContext, id: i64, text: String) {
-    edit(ctx, id, &text);
-}
-
-fn edit(ctx: &AppContext, id: i64, text: &str) {
-    if let Some(thread_id) = db::edit_queued_message(ctx.db(), id, text) {
-        emit_queue(ctx, &thread_id);
-    }
-}
-
-pub fn remove_queued_message(ctx: &AppContext, id: i64) {
-    remove(ctx, id);
-}
-
-fn remove(ctx: &AppContext, id: i64) {
-    if let Some(thread_id) = db::remove_queued_message(ctx.db(), id) {
-        emit_queue(ctx, &thread_id);
-    }
+pub(super) fn remove(ctx: &AppContext, thread_id: &str, id: i64) -> Answer<()> {
+    let is_there = db::remove_queued_message(ctx.db(), thread_id, id);
+    told(ctx, thread_id, is_there)
 }
 
 /// Moves a queued message to `index` (0 = next to go).
-pub fn move_queued_message(ctx: &AppContext, id: i64, index: usize) {
-    move_to(ctx, id, index);
+pub(super) fn move_to(ctx: &AppContext, thread_id: &str, id: i64, index: usize) -> Answer<()> {
+    let is_there = is_queued(ctx, thread_id, id);
+    if is_there {
+        db::move_queued_message(ctx.db(), id, index);
+    }
+    told(ctx, thread_id, is_there)
 }
 
-fn move_to(ctx: &AppContext, id: i64, index: usize) {
-    if let Some(thread_id) = db::move_queued_message(ctx.db(), id, index) {
-        emit_queue(ctx, &thread_id);
-    }
+fn is_queued(ctx: &AppContext, thread_id: &str, id: i64) -> bool {
+    let queue = db::list_queued_messages(ctx.db(), thread_id);
+    queue.iter().any(|message| message.id == id)
 }
 
 /// Send now: moves the message to the head, then sends it at once if the
 /// thread is idle, or stops the running turn so it goes as that turn
 /// ends.
-pub fn send_queued_message_now(ctx: &AppContext, id: i64) {
-    send_now(ctx, id);
-}
-
-fn send_now(ctx: &AppContext, id: i64) {
-    let state = &ctx.state;
-    let Some(thread_id) = db::move_queued_message(&state.db, id, 0) else {
-        return;
-    };
-    emit_queue(ctx, &thread_id);
-    if send_now_stops_turn(state, &thread_id) {
-        backend::cancel(state, &thread_id);
+pub(super) fn send_now(ctx: &AppContext, thread_id: &str, id: i64) -> Answer<()> {
+    move_to(ctx, thread_id, id, 0)?;
+    if send_now_stops_turn(&ctx.state, thread_id) {
+        backend::cancel(&ctx.state, thread_id);
     } else {
-        drain(ctx, &thread_id);
+        drain(ctx, thread_id);
     }
+    Ok(())
 }
 
 /// Clears any Stop hold, and says whether a turn is running that Send now
@@ -299,10 +445,11 @@ pub(crate) mod tests {
     use crate::thread::tests::test_state;
 
     pub(crate) fn queue(state: &AppState, thread: &str, text: &str) -> i64 {
-        db::enqueue_message(
+        let queued = db::enqueue_message(
             &state.db,
             thread,
             NewQueuedMessage {
+                client_id: None,
                 text,
                 attachments: &[],
                 backend_id: "claude",
@@ -310,7 +457,11 @@ pub(crate) mod tests {
                 effort: None,
                 agent_mode: None,
             },
-        )
+        );
+        match queued.unwrap() {
+            Enqueued::Queued(id) => id,
+            other => panic!("{other:?}"),
+        }
     }
 
     fn generating(state: &AppState, thread: &str, active: bool) {
@@ -421,51 +572,126 @@ pub(crate) mod tests {
         assert_eq!(text(take_at_turn_end(&state, "s")).as_deref(), Some("two"));
     }
 
-    /// What `thread://queue` says is queued on `thread`, as (text, error).
-    fn queue_event(texts: &[&str], error: Option<&str>) -> Vec<(String, Option<String>)> {
-        texts
-            .iter()
-            .map(|t| (t.to_string(), error.map(str::to_string)))
-            .collect()
+    #[tokio::test]
+    async fn what_is_sent_after_a_stop_goes_before_what_the_stop_holds() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        queue(state, "s", "one");
+        generating(state, "s", true);
+        state.message_queue.hold("s");
+        send(&t.ctx, "s", message("c1", "two")).unwrap();
+        let waiting = list(state, "s").into_iter().map(|m| m.text);
+        assert_eq!(waiting.collect::<Vec<_>>(), ["two", "one"]);
+        generating(state, "s", false);
+        assert_eq!(text(take_at_turn_end(state, "s")).as_deref(), Some("two"));
     }
 
-    fn queued_in((name, payload): &(String, serde_json::Value)) -> Vec<(String, Option<String>)> {
-        assert_eq!(name, "thread://queue");
-        assert_eq!(payload["threadId"], "s");
-        payload["messages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| {
-                (
-                    m["text"].as_str().unwrap().to_string(),
-                    m["error"].as_str().map(str::to_string),
-                )
-            })
-            .collect()
+    fn message<'a>(client_id: &'a str, text: &'a str) -> NewQueuedMessage<'a> {
+        NewQueuedMessage {
+            client_id: Some(client_id),
+            text,
+            attachments: &[],
+            backend_id: "claude",
+            model: "",
+            effort: None,
+            agent_mode: None,
+        }
     }
 
     #[test]
-    fn every_change_sends_the_whole_queue() {
+    fn a_queued_message_goes_in_the_mode_thats_picked_by_now() {
+        let state = test_state();
+        let pick = |agent: &str, mode: &str| {
+            db::set_thread_backend(&state.db, "s", "/p", agent, None, None, Some(mode));
+        };
+        pick("claude", "bypass");
+        let queued = NewQueuedMessage {
+            agent_mode: Some("bypass"),
+            ..message("a", "A")
+        };
+        assert!(enqueue(&state, "s", queued).unwrap());
+        pick("claude", "ask");
+        let (taken, _) = take_next(&state, "s").unwrap();
+        assert_eq!(mode_now(&state, &taken).as_deref(), Some("ask"));
+        // Another agent's modes mean nothing to the one it's for.
+        pick("copilot", "autopilot");
+        assert_eq!(mode_now(&state, &taken).as_deref(), Some("bypass"));
+    }
+
+    /// Its agent takes a while to start, and nothing runs until it has.
+    #[test]
+    fn what_is_sent_while_a_message_is_on_its_way_goes_after_it_in_order() {
+        let state = test_state();
+        queue(&state, "s", "earlier");
+        let waiting = || {
+            let queue = list(&state, "s").into_iter();
+            queue.map(|m| m.text).collect::<Vec<_>>()
+        };
+        assert!(enqueue(&state, "s", message("a", "A")).unwrap());
+        // The thread was idle, so it goes before what waited there.
+        assert_eq!(text(take_next(&state, "s")).as_deref(), Some("A"));
+        for (id, text) in [("b", "B"), ("c", "C")] {
+            assert!(enqueue(&state, "s", message(id, text)).unwrap());
+            assert!(take_next(&state, "s").is_none());
+        }
+        assert_eq!(waiting(), ["earlier", "B", "C"]);
+        for next in ["earlier", "B", "C"] {
+            run_turn(&state, "s");
+            assert_eq!(text(take_at_turn_end(&state, "s")).as_deref(), Some(next));
+        }
+    }
+
+    /// The first time it's asked for, the message can be anywhere by now.
+    #[test]
+    fn a_message_asked_for_twice_at_once_is_queued_once() {
+        let state = test_state();
+        assert!(enqueue(&state, "s", message("a", "A")).unwrap());
+        assert!(!enqueue(&state, "s", message("a", "A")).unwrap());
+        // On its way: it isn't in the queue, nor in the thread yet.
+        take_next(&state, "s").unwrap();
+        assert!(!enqueue(&state, "s", message("a", "A")).unwrap());
+        run_turn(&state, "s");
+        assert!(!enqueue(&state, "s", message("a", "A")).unwrap());
+        assert!(list(&state, "s").is_empty());
+    }
+
+    #[test]
+    fn a_claimed_thread_sends_nothing_until_that_is_over() {
         let t = crate::app_context::tests::test_context();
-        let one = queue(&t.ctx.state, "s", "one");
-        let two = queue(&t.ctx.state, "s", "two");
+        let state = &t.ctx.state;
+        generating(state, "s", true);
+        assert!(Claim::of(&t.ctx, "s").is_none());
+        generating(state, "s", false);
+        let claim = Claim::of(&t.ctx, "s").unwrap();
+        queue(state, "s", "one");
+        assert!(take_next(state, "s").is_none());
+        assert!(Claim::of(&t.ctx, "s").is_none());
+        drop(claim);
+        assert_eq!(text(take_next(state, "s")).as_deref(), Some("one"));
+    }
 
-        edit(&t.ctx, one, "first");
-        move_to(&t.ctx, two, 0);
-        remove(&t.ctx, one);
-        // Already gone: nothing changed, so nothing is sent.
-        remove(&t.ctx, one);
-
-        let sent: Vec<_> = t.events.take().iter().map(queued_in).collect();
-        assert_eq!(
-            sent,
-            [
-                queue_event(&["first", "two"], None),
-                queue_event(&["two", "first"], None),
-                queue_event(&["two"], None),
-            ]
-        );
+    /// Wherever it is by then: in the queue, on its way, or in the thread.
+    #[test]
+    fn the_same_message_isnt_queued_twice() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        let message = || message("c1", "one");
+        assert!(!has(state, "s", "c1"));
+        let queue = || db::enqueue_message(&state.db, "s", message()).unwrap();
+        assert!(matches!(queue(), Enqueued::Queued(_)));
+        assert_eq!(queue(), Enqueued::Known);
+        assert!(has(state, "s", "c1"));
+        let (taken, token) = take_next(state, "s").unwrap();
+        assert!(has(state, "s", "c1"));
+        // It couldn't be sent.
+        let put = || db::requeue_at_head(&state.db, &taken, "no");
+        assert!(state.message_queue.put_back("s", token, put));
+        assert!(has(state, "s", "c1"));
+        take_next(state, "s").unwrap();
+        run_turn(state, "s");
+        assert!(has(state, "s", "c1"));
+        assert!(!has(state, "s", "c2"));
+        assert!(!has(state, "other", "c1"));
     }
 
     #[tokio::test]
@@ -475,11 +701,10 @@ pub(crate) mod tests {
         let (message, token) = take_next(&t.ctx.state, "s").unwrap();
 
         // No agent is set up in a test's context, so "claude" can't be found.
-        send(&t.ctx, message, token).await;
+        deliver(&t.ctx, message, token).await;
 
-        let error = db::list_queued_messages(t.ctx.db(), "s")[0].error.clone();
-        assert!(error.as_deref().unwrap().contains("was deleted"));
-        let sent: Vec<_> = t.events.take().iter().map(queued_in).collect();
-        assert_eq!(sent, [queue_event(&["one"], error.as_deref())]);
+        let queue = list(&t.ctx.state, "s");
+        assert_eq!(queue[0].text, "one");
+        assert!(queue[0].error.as_deref().unwrap().contains("was deleted"));
     }
 }

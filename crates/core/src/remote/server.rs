@@ -1,8 +1,7 @@
 //! One WebSocket per phone at `/remote`. Its handshake says which computer this
 //! is (`HOST_ID_HEADER`), for the phone's `hello`; then the snapshot and what
-//! changes, and the user's answers back. Answers go through the very commands
-//! the window calls (`respond_permission`, `respond_elicitation`), so both
-//! resolve the same request and hear the same `…://resolved`.
+//! changes, and the user's answers back. Answers go to the very prompts the window
+//! answers (`prompts.rs`), so both resolve the same one and hear that.
 //!
 //! The phone's app is updated apart from this one: `hello` says what it can do,
 //! and it's only sent that much (`HostMessage::limited_to`).
@@ -10,10 +9,10 @@
 use super::hub::Event;
 use super::pairing::{self, Admission, Refusal};
 use super::{emit_changed, Connected};
-use crate::acp::elicitation::respond_elicitation;
 use crate::app_context::AppContext;
+use crate::prompts::{answer_permission, answer_question};
 use crate::state::blocking;
-use crate::tools::permissions::respond_permission;
+use ai_leash_protocol::envelope::{ErrorCode, HostError};
 use ai_leash_protocol::remote::{
     Agreed, ClientMessage, Device, HostMessage, Offer, RemoteHost, HOST_ID_HEADER,
 };
@@ -290,12 +289,12 @@ fn answer(ctx: &AppContext, text: &str) -> Option<HostMessage> {
             request_id,
             approved,
         } => {
-            let answered = respond_permission(ctx, request_id.clone(), approved, None);
+            let answered = answer_permission(ctx, &request_id, approved, None);
             (request_id, answered)
         }
         ClientMessage::AnswerElicitation { request_id, answer } => {
             let answer = serde_json::from_value(answer).ok()?;
-            let answered = respond_elicitation(ctx, request_id.clone(), answer);
+            let answered = answer_question(ctx, &request_id, answer);
             (request_id, answered)
         }
         ClientMessage::Unknown => {
@@ -304,9 +303,9 @@ fn answer(ctx: &AppContext, text: &str) -> Option<HostMessage> {
         }
         ClientMessage::Hello(_) => return None,
     };
-    answered
-        .is_err()
-        .then_some(HostMessage::PromptResolved { request_id })
+    let is_gone = |error: HostError| error.code == ErrorCode::NotFound;
+    let is_gone = answered.is_err_and(is_gone);
+    is_gone.then_some(HostMessage::PromptResolved { request_id })
 }
 
 /// Says once per run of a debug build which `type` of a newer phone's message
@@ -371,37 +370,37 @@ async fn write(socket: &mut Socket, message: Message) -> Result<(), ()> {
 mod tests {
     use super::*;
     use crate::app_context::tests::test_context;
-    use crate::state::PendingElicitation;
     use agent_client_protocol::v1::schema::ElicitationAction;
     use serde_json::json;
 
-    #[test]
-    fn an_answer_resolves_the_request_once() {
+    #[tokio::test]
+    async fn an_answer_resolves_the_request_once() {
         let t = test_context();
-        let (tx, mut form) = tokio::sync::oneshot::channel();
-        let pending = PendingElicitation {
-            thread_id: "t1".into(),
-            tx,
+        let ctx = t.ctx.clone();
+        let asking = tokio::spawn(async move {
+            let schema = json!({ "type": "object", "properties": {} });
+            crate::acp::elicitation::ask(&ctx, "t1", "Where?".into(), schema).await
+        });
+        let id = loop {
+            if let Some(prompt) = t.ctx.state.prompts.list().pop() {
+                break prompt.id().to_string();
+            }
+            tokio::task::yield_now().await;
         };
-        let forms = &t.ctx.state.pending_elicitations;
-        forms.lock().unwrap().insert("r1".into(), pending);
 
         let text = json!({
-            "type": "answer_elicitation", "requestId": "r1",
+            "type": "answer_elicitation", "requestId": id,
             "answer": { "action": "accept", "content": { "place": "page" } },
         })
         .to_string();
         assert!(answer(&t.ctx, &text).is_none());
-        assert!(matches!(form.try_recv(), Ok(ElicitationAction::Accept(_))));
-        let resolved = ("elicitation://resolved".into(), json!({ "id": "r1" }));
-        assert_eq!(t.events.take(), [resolved]);
+        assert!(matches!(asking.await, Ok(ElicitationAction::Accept(_))));
 
         // It's no longer waiting: only the phone needs to know.
         assert!(matches!(
             answer(&t.ctx, &text),
-            Some(HostMessage::PromptResolved { request_id }) if request_id == "r1"
+            Some(HostMessage::PromptResolved { request_id }) if request_id == id
         ));
-        assert!(t.events.take().is_empty());
         assert!(answer(&t.ctx, "not JSON").is_none());
     }
 }

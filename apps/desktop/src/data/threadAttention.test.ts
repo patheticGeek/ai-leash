@@ -38,7 +38,7 @@ const waiting = (
   approvals: PermissionRequestPayload[],
   questions: ElicitationRequestPayload[] = [],
 ) => ({
-  pendingPermissions: Object.fromEntries(approvals.map((p) => [p.threadId, p])),
+  pendingPermissions: Object.fromEntries(approvals.map((p) => [p.id, p])),
   pendingElicitations: Object.fromEntries(questions.map((q) => [q.id, q])),
 });
 

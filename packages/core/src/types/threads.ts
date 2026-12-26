@@ -1,41 +1,15 @@
-// The shapes of threads and what's around them: the queue, permission and
-// elicitation requests, sub-agents. What's in a thread is in the host API
-// (`generated/host.ts`). Wire shapes of the Rust side's (camelCase) unless
-// they say otherwise.
+// What the host API (`generated/host.ts`) leaves open of a thread's prompts:
+// the form of an agent, which is the agent's own.
 
-import type { Attachment } from "./generated/host.ts";
 import type {
   ElicitationRequest,
   PermissionRequest,
-} from "./generated/threadEvents.ts";
+} from "./generated/host.ts";
 
 // AI Leash's own permission levels, least access first: the same ids as
 // our ACP adapters' (Rust's `tools::PermissionLevel`).
 export type PermissionLevel = "ask-first" | "auto-review" | "full-access";
 
-// A message waiting in a thread's queue (`db::QueuedMessage`).
-export interface QueuedMessage {
-  id: number;
-  threadId: string;
-  text: string;
-  attachments: Attachment[];
-  backendId: string;
-  model: string;
-  effort: string | null;
-  agentMode: string | null;
-  // Why its last send failed; it was put back at the head.
-  error: string | null;
-}
-
-export interface MentionCandidate {
-  path: string;
-  isDir: boolean;
-}
-
-// Payload of the global `permission://request` event — one listener for the
-// whole app (see `NavPanel.tsx`), not per-thread, since `threadId` here is
-// what routes it to the right project (see `permissionForThread` in
-// `store.ts`).
 export type PermissionRequestPayload = PermissionRequest;
 
 // ACP's `_meta`, with what our adapters add to a form under their own key
@@ -125,12 +99,9 @@ export interface ElicitationSchema {
   _meta?: ElicitationMeta;
 }
 
-// Payload of the global `elicitation://request` event — the agent asking the
-// user a structured question mid-turn (ACP `elicitation/create`, form mode).
-// Same routing as `PermissionRequestPayload`: one app-wide listener, and
-// `threadId` (a sub-agent's: `ownerThreadId`) picks the thread whose composer
-// shows it.
-// Rust passes the schema through as-is, so it's typed here.
+// The agent asking the user a structured question mid-turn (ACP
+// `elicitation/create`, form mode). `threadId` (a sub-agent's:
+// `ownerThreadId`) picks the thread whose composer shows it. Rust passes the schema through as-is, so it's typed here.
 export type ElicitationRequestPayload = Omit<ElicitationRequest, "schema"> & {
   schema: ElicitationSchema;
 };

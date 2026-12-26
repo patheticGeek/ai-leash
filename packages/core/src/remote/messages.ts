@@ -146,8 +146,7 @@ export type HostMessage =
   | { type: "thread"; thread: RemoteThread }
   | { type: "thread_removed"; threadId: string }
   | { type: "prompt"; prompt: RemotePrompt }
-  // Answered, here or on the desktop, or gone with its turn
-  // (`permission://resolved`, `elicitation://resolved`).
+  // Answered, here or on the desktop, or gone with its turn.
   | { type: "prompt_resolved"; requestId: string }
   // What the desktop would notify about (its `notifications.rs` rules: not a
   // turn the user stopped, nor a sub-agent's).
@@ -189,8 +188,8 @@ export type ClientMessage =
        * itself. */
       pair?: boolean;
     } & Offer)
-  // `respond_permission` and `respond_elicitation`. One that comes too late
-  // is ignored: the phone hears `prompt_resolved` either way.
+  // What `prompts.answer_permission` and `prompts.answer_question` are for the
+  // window. One that comes too late is ignored: the phone hears `prompt_resolved` either way.
   | { type: "answer_permission"; requestId: string; approved: boolean }
   | {
       type: "answer_elicitation";

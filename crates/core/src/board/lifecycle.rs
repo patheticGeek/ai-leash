@@ -17,7 +17,7 @@ use crate::db::{self, AgentDefaults, Task};
 use crate::git::{self, WorktreeChanges};
 use crate::state::{blocking, ThreadRoot};
 use crate::thread::list;
-use crate::tools::{set_level, PermissionLevel};
+use crate::tools::PermissionLevel;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -180,20 +180,13 @@ pub(crate) fn start(
         permission_mode: options.permission_level.clone(),
     };
     let agent = resolve_agent(&explicit, &task.agent);
-    let (
-        configured_backend,
-        configured_model,
-        configured_effort,
-        configured_mode,
-        configured_permission,
-    ) = {
+    let (configured_backend, configured_model, configured_effort, configured_mode) = {
         let prefs = state.preferences.lock().unwrap();
         (
             prefs.default_backend("task").trim().to_string(),
             prefs.default_model("task").trim().to_string(),
             prefs.default_effort("task").trim().to_string(),
             prefs.default_agent_mode("task").trim().to_string(),
-            prefs.default_permission("task").to_string(),
         )
     };
     let (backend_id, model, configured_applies) = {
@@ -237,12 +230,10 @@ pub(crate) fn start(
         .agent_mode
         .clone()
         .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
-    let permission_level = agent
+    let picked_level = agent
         .permission_mode
         .as_deref()
-        .and_then(PermissionLevel::parse)
-        .or_else(|| PermissionLevel::parse(&configured_permission))
-        .unwrap_or_default();
+        .and_then(PermissionLevel::parse);
     // Fails before anything is created if the backend is gone or off.
     let backend = registry::resolve(
         state,
@@ -282,9 +273,10 @@ pub(crate) fn start(
         effort.as_deref(),
         agent_mode.as_deref(),
     );
-    if permission_level != PermissionLevel::default() {
-        set_level(state, &thread_id, permission_level);
-        db::set_thread_permission_mode(&state.db, &thread_id, &project_root, permission_level.id());
+    // Ask first too: a level that isn't saved is one nobody picked, and follows
+    // Settings, as any thread's does (`thread::composer::enforce_level`).
+    if let Some(level) = picked_level {
+        db::set_thread_permission_mode(&state.db, &thread_id, &project_root, level.id());
     }
     state.thread_roots.lock().unwrap().insert(
         thread_id.clone(),

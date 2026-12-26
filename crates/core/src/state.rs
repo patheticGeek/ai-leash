@@ -6,30 +6,21 @@ use crate::preferences::Preferences;
 use crate::pty::PtyHandle;
 use crate::run::RunRegistry;
 use crate::thread::ChatMessage;
-use agent_client_protocol::v1::schema::ElicitationAction;
 use ai_leash_protocol::transcript::ContextUsage;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
-use tokio::sync::oneshot;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::Notify;
-
-/// One open elicitation form: who asked (`thread_id`) and where the user's
-/// answer goes.
-pub struct PendingElicitation {
-    pub thread_id: String,
-    pub tx: oneshot::Sender<ElicitationAction>,
-}
 
 #[derive(Clone)]
 pub struct AcpSession {
     pub launch_command: String,
     pub sender: mpsc::UnboundedSender<AcpCommand>,
     /// Set only while a `Prompt` is actually in flight on this connection —
-    /// lets `cancel_prompt` interrupt it immediately instead of queuing a
+    /// lets `threads.stop` interrupt it immediately instead of queuing a
     /// `Cancel` behind it in `sender`'s channel, which the connection
     /// (`acp/connection_v1.rs`, `connection_v2.rs`) can't drain until the in-flight prompt resolves on
     /// its own (an ACP `PromptRequest` typically spans the agent's *entire*
@@ -46,19 +37,14 @@ pub struct AcpSession {
     /// through `mcp_bridge` (arriving from the ACP subprocess on its own,
     /// with no frontend command to carry it) has something to run on.
     pub native: NativeBackend,
-    /// Identifies this connection among every one the app has opened, so
-    /// the frontend can tell a fresh connection (which needs the remembered
-    /// model/effort choice applied again) from the same one re-reported.
-    pub connection: u64,
     /// The agent has answered `session/new` (or `session/load` on ACP v1,
     /// `session/resume` on v2) and its options
     /// below are what it offers; `false` while it's still starting up.
     pub ready: bool,
     /// What this connection offers: its model, effort and mode config options
     /// and its slash commands, each `None` if the agent doesn't advertise one.
-    /// Published as a whole on `acp://session-options` whenever any of them
-    /// changes and readable any time via `get_acp_session_options` — see
-    /// `process::publish_session_options`.
+    /// Whoever has the thread's message box open hears when any of them changes
+    /// (`process::publish_session_options`).
     pub model_options: Option<serde_json::Value>,
     pub effort_options: Option<serde_json::Value>,
     pub mode_options: Option<serde_json::Value>,
@@ -100,7 +86,7 @@ pub struct AcpAgentCatalogEntry {
 }
 
 /// A thread's own effective checkout, which it keeps from when it's made
-/// (`threads.create`). `cwd` is
+/// (`threads.start`). `cwd` is
 /// what the agent's tools/shell/ACP subprocess actually run in; `project_root`
 /// stays the primary repo root regardless, so a worktree thread is
 /// still grouped under the same project rather than fragmenting into its own
@@ -185,13 +171,8 @@ pub struct AppStateInner {
     /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
     pub terminals: crate::terminals::LiveTerminals,
     pub thread_messages: Mutex<HashMap<String, Vec<ChatMessage>>>,
-    /// Open permission prompts by request id, each with the thread that asks.
-    pub pending_permissions:
-        Mutex<HashMap<String, (String, oneshot::Sender<crate::tools::PermissionAnswer>)>>,
-    /// Open ACP `elicitation/create` forms, keyed by request id — see
-    /// `acp::elicitation`. Carries the owning thread so a cancelled turn or
-    /// a closed connection can dismiss just its own forms.
-    pub pending_elicitations: Mutex<HashMap<String, PendingElicitation>>,
+    /// What waits for the user — see `prompts.rs`.
+    pub prompts: crate::prompts::Prompts,
     pub cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Threads with a turn in flight right now, either backend — kept by
     /// `thread::turn_started`.
@@ -273,10 +254,9 @@ pub struct AppStateInner {
     pub key_storage_error: Mutex<Option<String>>,
     /// Each thread's permission level (`tools::permissions::PermissionLevel`;
     /// missing is Ask first), which `request_permission` checks before
-    /// prompting. Set by `threads.pick` and `set_permission_mode` from the level
-    /// picker next to the model picker (`ComposerToolbar.tsx`), by a task thread's
-    /// start, and for a sub-agent by `spawn_sub_agent`, mapped from its
-    /// parent's level.
+    /// prompting. What's picked for the thread, as of when its turn started or
+    /// it was picked (`thread::composer::enforce_level`); a sub-agent's is set
+    /// by `spawn_sub_agent`, mapped from its parent's level.
     pub permission_levels: Mutex<HashMap<String, crate::tools::PermissionLevel>>,
     /// Latest run per Action, keyed by (checkout, action id) — see
     /// `run.rs`, and `actions.rs::run_key` on why the checkout is part of
@@ -293,6 +273,17 @@ pub struct AppStateInner {
     pub projects: crate::projects::Told,
     /// What the thread list's followers know — see `thread/list.rs`.
     pub threads_told: crate::thread::list::Told,
+    /// What the app's own agents offer — see `backend/offers.rs`.
+    pub offers: crate::backend::offers::Offers,
+    /// Held while the agents are read and told, so that older ones can't follow
+    /// newer ones.
+    pub agents_told: Mutex<()>,
+    /// The same for what a message box offers — see `thread/composer.rs`.
+    pub composers_told: Mutex<()>,
+    /// Held while a thread is started — see `thread/start.rs`.
+    pub starting_thread: AsyncMutex<()>,
+    /// Files that are on their way here — see `uploads.rs`.
+    pub uploads: crate::uploads::Uploads,
 }
 
 impl AppState {
@@ -310,8 +301,7 @@ impl AppState {
             ptys: Default::default(),
             terminals: Default::default(),
             thread_messages: Default::default(),
-            pending_permissions: Default::default(),
-            pending_elicitations: Default::default(),
+            prompts: Default::default(),
             cancellations: Default::default(),
             generating: Default::default(),
             live_threads: Default::default(),
@@ -340,6 +330,11 @@ impl AppState {
             topics: Default::default(),
             projects: Default::default(),
             threads_told: Default::default(),
+            offers: Default::default(),
+            agents_told: Default::default(),
+            composers_told: Default::default(),
+            starting_thread: Default::default(),
+            uploads: Default::default(),
         }))
     }
 }

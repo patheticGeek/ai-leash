@@ -72,7 +72,7 @@ pub fn run() {
     // Loads last-known-good ACP agent/model data from disk into the
     // state *before* it's ever reachable by a command — doing
     // this inside `.setup()` instead left a real window where the webview
-    // could already be executing and calling `get_acp_agent_catalog` before
+    // could already be executing and asking for the agents before
     // `.setup()` got around to populating it, returning an empty
     // catalog for that first call; `staleTime` then kept that empty
     // result cached client-side until the background refresh
@@ -167,10 +167,8 @@ pub fn run() {
             commands::files::search_files,
             commands::git::git_status,
             commands::git::git_diff,
-            commands::files::search_mentions,
             commands::attachments::stage_attachment_path,
             commands::attachments::stage_attachment_bytes,
-            commands::attachments::discard_attachment,
             commands::attachments::open_attachment,
             commands::files::read_file_text,
             commands::files::open_project_page,
@@ -207,21 +205,7 @@ pub fn run() {
             commands::backend::save_backend,
             commands::backend::delete_backend,
             commands::backend::set_default_backend,
-            commands::backend::list_backend_models,
-            commands::backend::model_supports_vision,
             commands::backend::check_backend_connection,
-            commands::thread::send_prompt,
-            commands::thread::retry_last,
-            commands::thread::compact_thread,
-            commands::thread::warm_thread,
-            commands::thread::cancel_prompt,
-            commands::thread::queue_message,
-            commands::thread::list_queued_messages,
-            commands::thread::edit_queued_message,
-            commands::thread::remove_queued_message,
-            commands::thread::move_queued_message,
-            commands::thread::send_queued_message_now,
-            commands::thread::clear_thread,
             commands::thread::get_usage_report,
             commands::thread::get_owner_usage,
             commands::acp::get_quota_snapshots,
@@ -238,20 +222,11 @@ pub fn run() {
             commands::board::set_parallel_main_checkout_tasks,
             commands::board::start_task,
             commands::board::finish_task,
-            commands::thread::respond_permission,
-            commands::thread::set_permission_mode,
-            commands::acp::respond_elicitation,
-            commands::thread::run_shell_command,
             commands::acp::set_acp_debug_capture,
             commands::acp::arm_rate_limit_resume,
             commands::acp::resume_rate_limit_now,
             commands::acp::dismiss_rate_limit_resume,
             commands::acp::clear_rate_limit,
-            commands::acp::get_acp_session_options,
-            commands::acp::set_thread_model,
-            commands::acp::set_thread_effort,
-            commands::acp::set_thread_mode,
-            commands::acp::get_acp_agent_catalog,
             commands::actions::list_actions,
             commands::actions::create_action,
             commands::actions::update_action,

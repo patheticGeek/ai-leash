@@ -11,12 +11,12 @@ vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const {
   bootThreads,
-  createThread,
   findThread,
   getThread,
   getThreads,
   listenToThreads,
   loadDoneThreads,
+  startThread,
   threadMade,
 } = await import("./threads");
 
@@ -145,11 +145,12 @@ describe("the threads that are done", () => {
   });
 });
 
-describe("a thread made here", () => {
+describe("a thread started here", () => {
   it("is listed at once, and stays while the host still makes it", async () => {
     let answer = (_: unknown) => {};
     request.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    createThread({ threadId: "mine", projectId: "p", pick: { agent: "x" } });
+    const params = { threadId: "mine", projectId: "p", pick: { agent: "x" } };
+    const started = startThread({ ...params, clientId: "c", text: "Hi" });
     expect(getThread("mine")).toMatchObject({
       projectId: "p",
       pick: { agent: "x" },
@@ -164,19 +165,21 @@ describe("a thread made here", () => {
     await Promise.resolve();
     expect(isMade).toBe(false);
     answer({});
-    await made;
+    await Promise.all([made, started]);
     // From here on it's the host's to tell of.
     hostHas([], { threads: [threadRow("a")] });
     expect(ids()).toEqual(["a"]);
   });
 
-  it("says why it couldn't be made to whoever needs it", async () => {
-    request.mockRejectedValue(new Error("No such project"));
-    createThread({ threadId: "bad" });
-    expect(ids()).toContain("bad");
-    await expect(threadMade("bad")).rejects.toThrow("No such project");
-    expect(ids()).toEqual(["a"]);
-    hostHas([], { threads: [threadRow("a")] });
+  it("is gone again if it can't be, and says why to whoever needs it", async () => {
+    let refuse = (_: Error) => {};
+    request.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    const started = startThread({ threadId: "bad" });
+    const needed = threadMade("bad");
+    expect(ids()).toEqual(["a", "bad"]);
+    refuse(new Error("No such project"));
+    await expect(started).rejects.toThrow("No such project");
+    await expect(needed).rejects.toThrow("No such project");
     expect(ids()).toEqual(["a"]);
   });
 });

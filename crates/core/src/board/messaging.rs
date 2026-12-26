@@ -41,9 +41,7 @@ use crate::backend::{registry, Backend};
 use crate::commands;
 use crate::db::{self, Beside, ThreadSummary};
 use crate::state::{AppState, ThreadRoot};
-use crate::thread::list;
-use crate::thread::{self, ChatMessage};
-use crate::tools::PermissionLevel;
+use crate::thread::{self, list, selection, ChatMessage};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -162,7 +160,7 @@ pub(super) fn project_name(db: &db::Db, root: &str) -> String {
 /// in this run: its checkout registered and its in-memory history loaded
 /// from disk — before anything new is written, or that would be loaded
 /// twice.
-fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
+pub(crate) fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
     let row = db::get_thread(&state.db, thread_id).ok_or("that thread no longer exists")?;
     state
         .thread_roots
@@ -176,9 +174,7 @@ fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
 
 /// The registry id of the agent `row`'s thread is on.
 pub(crate) fn backend_id(state: &AppState, row: &ThreadSummary) -> String {
-    row.backend
-        .clone()
-        .unwrap_or_else(|| state.backends.lock().unwrap().default_backend_id.clone())
+    selection::of_row(state, row).agent
 }
 
 /// Prepends the notes `thread_id` hasn't been sent yet to `prompt` — what
@@ -268,55 +264,15 @@ pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result
     Ok(())
 }
 
-/// Which preferences' defaults a woken thread runs with when its row
-/// doesn't name a model: Settings > Thread's project thread, side thread or task
-/// thread ones (a plain thread's row always names one).
-fn preference_role(row: &ThreadSummary) -> &'static str {
-    match row.role.as_deref() {
-        Some("project") => "project",
-        Some("side") => "side",
-        _ => "task",
-    }
-}
-
-/// The backend `row`'s thread answers on when Rust starts its turn
-/// (nobody sent from its thread toolbar): its saved agent, model, effort and mode,
-/// else Settings > Thread's defaults for its kind of thread. Also the
-/// permission level it runs at if its row has none.
+/// The backend `row`'s thread answers on when Rust starts its turn: what's
+/// picked for it (`selection::of_row`).
 pub(crate) fn row_backend(
     state: &AppState,
     row: &ThreadSummary,
-) -> Result<(Arc<dyn Backend>, PermissionLevel), String> {
-    let role = preference_role(row);
-    let id = backend_id(state, row);
-    let (configured_applies, configured_model, configured_effort, configured_mode, level_default) = {
-        let prefs = state.preferences.lock().unwrap();
-        (
-            prefs.default_applies_to(role, &id),
-            prefs.default_model(role).trim().to_string(),
-            prefs.default_effort(role).trim().to_string(),
-            prefs.default_agent_mode(role).trim().to_string(),
-            PermissionLevel::parse(prefs.default_permission(role)).unwrap_or_default(),
-        )
-    };
-    let model = row
-        .model
-        .as_deref()
-        .filter(|model| !model.trim().is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            (configured_applies && !configured_model.is_empty()).then_some(configured_model)
-        })
-        .unwrap_or_default();
-    let effort = row.effort.clone().or_else(|| {
-        (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
-    });
-    let agent_mode = row
-        .agent_mode
-        .clone()
-        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
-    let backend = registry::resolve(state, &id, &model, effort.as_deref(), agent_mode.as_deref())?;
-    Ok((backend, level_default))
+) -> Result<Arc<dyn Backend>, String> {
+    let now = selection::of_row(state, row);
+    let (effort, mode) = (now.effort.as_deref(), now.mode.as_deref());
+    registry::resolve(state, &now.agent, &now.model, effort, mode)
 }
 
 /// Sends `text` to `to` from `from` and has it answer — now, or once its
@@ -355,10 +311,7 @@ pub(crate) fn wake(
         return Ok(Delivered::Paused);
     }
     let row = prepare(state, to)?;
-    let (backend, level_default) = row_backend(state, &row)?;
-    if row.permission_mode.is_none() {
-        crate::tools::set_level(state, to, level_default);
-    }
+    let backend = row_backend(state, &row)?;
     let message = ChatMessage {
         role: "user".into(),
         content: text.clone(),

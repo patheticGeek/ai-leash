@@ -7,12 +7,15 @@
 //! `"<name>" Marker(Params) -> State, Event, Access;`. All but the `Local` ones
 //! are under the rules in this crate's `AGENTS.md`.
 
+use crate::agents::*;
 use crate::checkouts::*;
 use crate::composer::*;
 use crate::host::Empty;
 use crate::projects::*;
+use crate::prompts::*;
 use crate::threads::*;
 use crate::transcript::*;
+use crate::uploads::*;
 
 methods! { $
     /// The projects, in the user's order. The topic `projects` has the same,
@@ -48,17 +51,16 @@ methods! { $
     "threads.page" ThreadsPage(ThreadPageParams) -> ThreadPage, Read;
     /// The sub-agents a thread started.
     "threads.sub_agents" ThreadsSubAgents(ThreadParams) -> SubAgentList, Read;
-    /// Makes a thread, in the checkout it keeps, for a first message to be
-    /// sent to.
-    "threads.create" ThreadsCreate(CreateThreadParams) -> ThreadResult, ReadWrite;
+    /// Makes a thread, in the checkout it keeps, and sends its first message or
+    /// runs its first command. When that can't be done, nothing is left of it.
+    "threads.start" ThreadsStart(StartThreadParams) -> ThreadResult, ReadWrite;
     /// Opens a side thread, a new one or one there is, in the checkout of the
-    /// thread it's opened from.
+    /// thread it's opened from. A new one starts with that thread's agent,
+    /// unless side threads have one of their own.
     "threads.open_side" ThreadsOpenSide(OpenSideThreadParams) -> ThreadResult, ReadWrite;
-    /// Picks who answers a thread, and how, from its next message on.
+    /// Picks who answers a thread, and how, from its next message on. An agent
+    /// that runs already hears of it at once.
     "threads.pick" ThreadsPick(PickParams) -> Empty, ReadWrite;
-    /// What's picked for the thread used last in a project: what a new one
-    /// there can start with.
-    "threads.last_pick" ThreadsLastPick(LastPickParams) -> LastPick, Read;
     /// Takes the picks a window kept itself, up to 0.2, for threads that have
     /// none. Those that are gone are passed over.
     "threads.import_picks" ThreadsImportPicks(ImportPicksParams) -> Empty, Local;
@@ -71,11 +73,63 @@ methods! { $
     /// A sub-agent's own only once it has finished.
     "threads.delete" ThreadsDelete(ThreadParams) -> Empty, ReadWrite;
 
+    /// Sends a message, with what's picked for the thread: at once, or behind
+    /// the turn that runs. One that can't be sent after all is in the queue,
+    /// with why.
+    "threads.send" ThreadsSend(SendParams) -> Empty, ReadWrite;
+    /// Stops the turn that runs. What's queued stays there.
+    "threads.stop" ThreadsStop(ThreadParams) -> Empty, ReadWrite;
+    /// Has the last message answered anew (`ComposerOptions.canRetry`).
+    "threads.retry" ThreadsRetry(ThreadParams) -> Empty, ReadWrite;
+    /// Runs a command in the thread's folder, and answers once it's over. The
+    /// thread has its output then, for the agent too. Not while a turn runs.
+    "threads.run_command" ThreadsRunCommand(RunCommandParams) -> Empty, ReadWrite;
+    /// Empties the thread, for its agent too. Not while a turn runs.
+    "threads.clear" ThreadsClear(ThreadParams) -> Empty, ReadWrite;
+    /// Has all that was said summed up, and goes on from that
+    /// (`ComposerOptions.canCompact`). Not while a turn runs.
+    "threads.compact" ThreadsCompact(ThreadParams) -> Empty, ReadWrite;
+    /// Starts the thread's agent, if it isn't running: only then does it say
+    /// which commands it has. One that lost its session starts a new one.
+    "threads.connect" ThreadsConnect(ThreadParams) -> Empty, ReadWrite;
+
+    /// Changes the text of a message that waits.
+    "queue.edit" QueueEdit(EditQueuedParams) -> Empty, ReadWrite;
+    /// Takes it out of the queue. It isn't sent.
+    "queue.remove" QueueRemove(QueuedMessageParams) -> Empty, ReadWrite;
+    /// Puts it at another place in the queue.
+    "queue.move" QueueMove(MoveQueuedParams) -> Empty, ReadWrite;
+    /// Sends it next, and stops the turn that runs for it.
+    "queue.send_now" QueueSendNow(QueuedMessageParams) -> Empty, ReadWrite;
+
     /// The threads the `@` picker offers: those of the same project, and its
     /// own side threads.
     "composer.mentionable_threads" ComposerMentionableThreads(MentionableThreadsParams) -> MentionableThreads, Read;
+    /// The files and folders the `@` picker offers.
+    "composer.mentionable_files" ComposerMentionableFiles(MentionableFilesParams) -> MentionableFiles, Read;
     /// What the agent is given at the start of a thread there.
     "composer.starting_context" ComposerStartingContext(CheckoutRef) -> StartingContext, Read;
+
+    /// Begins to send a file, to go with a message.
+    "uploads.start" UploadsStart(StartUploadParams) -> StartedUpload, ReadWrite;
+    /// The next piece of it.
+    "uploads.piece" UploadsPiece(UploadPieceParams) -> Empty, ReadWrite;
+    /// That was all of it.
+    "uploads.finish" UploadsFinish(UploadParams) -> UploadedFile, ReadWrite;
+    /// It won't be sent, whether it's all there or not.
+    "uploads.discard" UploadsDiscard(DiscardUploadParams) -> Empty, ReadWrite;
+
+    /// Lets an agent do what it asks for, or not. `not_found` once somebody
+    /// else has answered.
+    "prompts.answer_permission" PromptsAnswerPermission(AnswerPermissionParams) -> Empty, Read;
+    /// Answers the form of an agent. `not_found` as above.
+    "prompts.answer_question" PromptsAnswerQuestion(AnswerQuestionParams) -> Empty, Read;
+
+    /// Asks the agents that can say it which models they have now. The topic
+    /// `agents` tells what's new.
+    "agents.refresh_models" AgentsRefreshModels(Empty) -> Empty, Read;
+    /// Whether a model takes images.
+    "agents.sees_images" AgentsSeesImages(ModelParams) -> SeesImages, Read;
 
     /// What the window shows the files of: its watcher goes there, and what
     /// it asks for without a thread is looked up there.
@@ -90,4 +144,11 @@ topics! { $
     /// What's in a thread, a sub-agent's or a side thread too, as it's
     /// written. An item can be one from before the pages a client has.
     "thread" ThreadTopic(ThreadParams) -> ThreadSnapshot, ThreadEvent, Read;
+    /// The message box of a thread, or of a new one: what's picked, what can
+    /// be, and what's queued.
+    "composer" ComposerTopic(ComposerParams) -> ComposerState, ComposerEvent, Read;
+    /// What waits for the user, in any thread.
+    "prompts" PromptsTopic(Empty) -> PromptList, PromptsEvent, Read;
+    /// The agents a thread can be given.
+    "agents" AgentsTopic(Empty) -> AgentList, AgentsEvent, Read;
 }

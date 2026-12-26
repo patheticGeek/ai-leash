@@ -17,21 +17,15 @@ const WINDOW_ONLY: &str = "
     set_acp_debug_capture set_visible_threads
     find_project_page_file open_attachment open_checkout_folder open_file_externally open_in_ide
     open_path_externally open_project_page reveal_checkout_entry save_text_file_as
-    stage_attachment_path terminal_prune terminal_save_output
+    stage_attachment_bytes stage_attachment_path terminal_prune terminal_save_output
 ";
 
 /// What moves to the host API, or goes, by the phase that does it
 /// (`docs/plans/unified-host-api.md`, "Branches"). Never add to these.
 const TO_MOVE: &str = "
     host-2:
-    cancel_prompt clear_thread compact_thread discard_attachment edit_queued_message
-    list_queued_messages move_queued_message queue_message remove_queued_message retry_last
-    run_shell_command search_mentions send_prompt send_queued_message_now stage_attachment_bytes
-    warm_thread respond_elicitation respond_permission set_permission_mode
-    check_backend_connection delete_backend detect_agent_clis get_acp_agent_catalog
-    get_acp_session_options get_backends import_backends list_backend_models
-    model_supports_vision refresh_builtin_agents save_backend set_default_backend
-    set_thread_effort set_thread_mode set_thread_model
+    check_backend_connection delete_backend detect_agent_clis get_backends import_backends
+    refresh_builtin_agents save_backend set_default_backend
 
     host-3:
     create_epic create_task delete_epic delete_task finish_task get_board list_board_summaries

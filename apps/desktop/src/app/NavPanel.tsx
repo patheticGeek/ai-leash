@@ -1,10 +1,4 @@
-import type {
-  ElicitationRequestPayload,
-  PermissionRequestPayload,
-  Project,
-  Thread,
-  UpdateInfo,
-} from "@ai-leash/core/types";
+import type { Project, Thread, UpdateInfo } from "@ai-leash/core/types";
 import {
   type NavListProject,
   navLists,
@@ -12,7 +6,6 @@ import {
 } from "@ai-leash/core/workspace";
 import { NavPanel as NavPanelView, type NavProject } from "@ai-leash/ui/nav";
 import type { RowAction } from "@ai-leash/ui/primitives";
-import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Clapperboard } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -71,14 +64,6 @@ export default function NavPanel() {
   const setProjectCollapsed = useAppStore((s) => s.setNavPanelProjectCollapsed);
   const isDoneOpen = useAppStore((s) => s.navPanelDoneOpen);
   const setDoneOpen = useAppStore((s) => s.setNavPanelDoneOpen);
-  const addPendingPermission = useAppStore((s) => s.addPendingPermission);
-  const resolvePendingPermission = useAppStore(
-    (s) => s.resolvePendingPermission,
-  );
-  const addPendingElicitation = useAppStore((s) => s.addPendingElicitation);
-  const resolvePendingElicitation = useAppStore(
-    (s) => s.resolvePendingElicitation,
-  );
   const projectId = useAppStore((s) => s.projectId);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
 
@@ -95,39 +80,6 @@ export default function NavPanel() {
       window.clearInterval(interval);
     };
   }, []);
-
-  // One global event carrying its own `threadId` (see
-  // `tools::request_permission`), so this only needs one listener each, not
-  // one per known thread.
-  // Still lives here rather than e.g. `App.tsx` so it's colocated with the
-  // other always-mounted, cross-thread state this component already
-  // owns.
-  useEffect(() => {
-    const unlistens = [
-      listen<PermissionRequestPayload>("permission://request", (e) => {
-        addPendingPermission(e.payload);
-      }),
-      listen<{ id: string }>("permission://resolved", (e) => {
-        resolvePendingPermission(e.payload.id);
-      }),
-      listen<ElicitationRequestPayload>("elicitation://request", (e) => {
-        addPendingElicitation(e.payload);
-      }),
-      listen<{ id: string }>("elicitation://resolved", (e) => {
-        resolvePendingElicitation(e.payload.id);
-      }),
-    ];
-    return () => {
-      unlistens.forEach((u) => {
-        u.then((f) => f());
-      });
-    };
-  }, [
-    addPendingPermission,
-    resolvePendingPermission,
-    addPendingElicitation,
-    resolvePendingElicitation,
-  ]);
 
   // The lists the nav panel shows, worked out once per change to what they're
   // made of rather than on every render (a hover, a menu opening).

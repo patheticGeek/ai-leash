@@ -184,6 +184,16 @@ mod tests {
         assert_eq!(list, Ok(json!({ "projects": [] })));
         let refused = ask(&t.ctx, &read, "projects.open", gone.clone()).await;
         assert_eq!(code(refused), ErrorCode::NotAllowed);
+        // Every phone may answer what an agent asks. These are over already.
+        let permission = json!({ "promptId": "gone", "isApproved": true });
+        let question = json!({ "promptId": "gone", "answer": { "action": "decline" } });
+        for (method, answer) in [
+            ("prompts.answer_permission", permission),
+            ("prompts.answer_question", question),
+        ] {
+            let answered = ask(&t.ctx, &read, method, answer).await;
+            assert_eq!(code(answered), ErrorCode::NotFound, "{method}");
+        }
         let tried = ask(&t.ctx, &write, "projects.open", gone).await;
         assert_eq!(code(tried), ErrorCode::NotFound);
         // The window's own aren't there for a phone.

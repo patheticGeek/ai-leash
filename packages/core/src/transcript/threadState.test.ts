@@ -11,6 +11,7 @@ import {
   applyThreadEvents,
   askingOlderItems,
   EMPTY_THREAD_STATE,
+  isWaitingForTurn,
   openedThread,
   type ThreadState,
   turnMark,
@@ -189,6 +190,30 @@ describe("the turn's mark", () => {
     const usage = { promptTokens: 1, completionTokens: 1 };
     const info = { lastTurn, errors: [failed, notice], usage };
     expect(turnMark({ info })).toBe(mark);
+  });
+});
+
+describe("a message that waits for its turn", () => {
+  const sent = { clientId: "a", mark: turnMark(EMPTY_THREAD_STATE) };
+  const saved = opened({ items: [user(1, "hi", "a")] });
+
+  it("does until a turn starts, or can't be", () => {
+    expect(isWaitingForTurn(saved, null)).toBe(false);
+    expect(isWaitingForTurn(saved, sent)).toBe(true);
+    for (const info of [
+      { runningSince: 9 },
+      { errors: [{ id: 2, message: "Can't start" }] },
+    ]) {
+      const state = told(saved, { type: "info", info });
+      expect(isWaitingForTurn(state, sent)).toBe(false);
+    }
+  });
+
+  it("doesn't once the thread is cleared, which looks like it did then", () => {
+    const running = told(saved, { type: "info", info: { runningSince: 9 } });
+    const cleared = openedThread(running, { items: [], info: {} });
+    expect(turnMark(cleared)).toBe(sent.mark);
+    expect(isWaitingForTurn(cleared, sent)).toBe(false);
   });
 });
 

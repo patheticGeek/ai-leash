@@ -21,6 +21,10 @@ const RELEASED: [&str; 2] = [
     include_str!("../fixtures/host.json"),
 ];
 
+/// The one key with `null` in it, from before the rule: it's as protocol 1 has
+/// it.
+const RELEASED_NULL: &str = "PermissionRequest.ownerThreadId";
+
 /// Which way a type goes. Only the host reads params, and only clients the
 /// rest.
 #[derive(Clone, Copy, PartialEq)]
@@ -74,7 +78,8 @@ fn check<T: DeserializeOwned + Serialize + TS>(of: &str, examples: &Value, to: T
         "{of} needs a `#[serde(other)] Unknown` in {closed:?}"
     );
     if to == To::Client {
-        let null = types.nullable(&ty);
+        let mut null = types.nullable(&ty);
+        null.retain(|key| !key.ends_with(RELEASED_NULL));
         assert!(null.is_empty(), "{of} has null for what's absent: {null:?}");
     }
     Checked {

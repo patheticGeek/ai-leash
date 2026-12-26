@@ -1,62 +1,11 @@
-//! External (ACP) agents: a session's options, limits, quota and forms.
+//! External (ACP) agents: limits and quota.
 
 use ai_leash_core::{
-    acp::{
-        self,
-        elicitation::{self, ElicitationAnswer},
-        quota, rate_limit, AcpSessionOptions,
-    },
+    acp::{self, quota, rate_limit},
     app_context::AppContext,
-    state::AcpAgentCatalogEntry,
 };
 use ai_leash_protocol::usage::QuotaSnapshot;
 use tauri::State;
-
-#[tauri::command]
-pub fn respond_elicitation(
-    ctx: State<'_, AppContext>,
-    id: String,
-    answer: ElicitationAnswer,
-) -> Result<(), String> {
-    elicitation::respond_elicitation(&ctx, id, answer)
-}
-
-#[tauri::command]
-pub fn get_acp_session_options(ctx: State<'_, AppContext>, thread_id: String) -> AcpSessionOptions {
-    acp::get_acp_session_options(&ctx, thread_id)
-}
-
-#[tauri::command]
-pub async fn set_thread_model(
-    ctx: State<'_, AppContext>,
-    thread_id: String,
-    value: String,
-) -> Result<(), String> {
-    acp::set_thread_model(&ctx, thread_id, value).await
-}
-
-#[tauri::command]
-pub async fn set_thread_effort(
-    ctx: State<'_, AppContext>,
-    thread_id: String,
-    value: String,
-) -> Result<(), String> {
-    acp::set_thread_effort(&ctx, thread_id, value).await
-}
-
-#[tauri::command]
-pub async fn set_thread_mode(
-    ctx: State<'_, AppContext>,
-    thread_id: String,
-    value: String,
-) -> Result<(), String> {
-    acp::set_thread_mode(&ctx, thread_id, value).await
-}
-
-#[tauri::command]
-pub fn get_acp_agent_catalog(ctx: State<'_, AppContext>) -> Vec<AcpAgentCatalogEntry> {
-    acp::get_acp_agent_catalog(&ctx)
-}
 
 #[tauri::command]
 pub fn set_acp_debug_capture(enabled: bool) {

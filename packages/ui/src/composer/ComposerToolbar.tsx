@@ -39,14 +39,14 @@ export interface ComposerToolbarProps {
     onSelect: (value: string) => void;
   } | null;
   // The agent's own modes, else AI Leash's permission levels
-  // (`PERMISSION_LEVEL_OPTIONS`).
-  permission: {
+  // (`PERMISSION_LEVEL_OPTIONS`); left out until they're known.
+  permission?: {
     options: PermissionModeOption[];
     value: string;
     onSelect: (value: string) => void;
     // Full access: the trigger's warning style.
     isWarning?: boolean;
-  };
+  } | null;
   // Free-text model id, for a provider with no model list to pick from.
   modelId?: { value: string; onChange: (value: string) => void } | null;
 }

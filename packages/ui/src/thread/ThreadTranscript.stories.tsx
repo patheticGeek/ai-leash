@@ -425,7 +425,7 @@ export const WithAttachments: Story = {
       },
       { kind: "compaction", summary: "We fixed the redirect.", time: NOW },
     ]),
-    commands: [{ name: "review", description: "Review", hint: null }],
+    commands: [{ name: "review", description: "Review" }],
   },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getAllByText(/build\.log/)[0]).toBeVisible();

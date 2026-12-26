@@ -33,7 +33,7 @@ use super::discovery::{
     apply_config_options, available_commands_payload_v2, format_acp_error, mcp_servers_for,
     mcp_servers_v2, reconcile_picks, ConfigKind, ConfigOption,
 };
-use super::elicitation::{bridge_acp_elicitation_v2, cancel_pending_elicitations};
+use super::elicitation::bridge_acp_elicitation_v2;
 use super::events::{
     debug_json, emit_acp_debug, handle_session_update_v2, push_turn_start, CurrentSegment,
     SharedMapper, SuppressReplay,
@@ -48,6 +48,7 @@ use super::process::{
 };
 use crate::app_context::AppContext;
 use crate::db;
+use crate::prompts::cancel_questions;
 use crate::thread::live;
 use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
@@ -695,7 +696,7 @@ pub(super) async fn drive(
                             set_prompt_cancel(&ctx, &thread_id, Some(cancel_notify.clone()));
                             let result =
                                 wait_for_own_turn(&mut state_rx, &cancel_notify, || {
-                                    cancel_pending_elicitations(&ctx, &thread_id);
+                                    cancel_questions(&ctx, &thread_id);
                                     emit_acp_debug(
                                         &ctx,
                                         &thread_id,
@@ -802,7 +803,7 @@ pub(super) async fn drive(
                             || {
                                 // An open form question would keep the
                                 // agent from reaching idle.
-                                cancel_pending_elicitations(&ctx, &thread_id);
+                                cancel_questions(&ctx, &thread_id);
                                 emit_acp_debug(
                                     &ctx,
                                     &thread_id,
@@ -835,7 +836,7 @@ pub(super) async fn drive(
                     }
                     AcpCommand::Cancel => {
                         emit_acp_debug(&ctx, &thread_id, "sent", "session/cancel", json!({}));
-                        cancel_pending_elicitations(&ctx, &thread_id);
+                        cancel_questions(&ctx, &thread_id);
                         let _ = connection.send_notification(v2::CancelSessionNotification::new(
                             acp_session_id.clone(),
                         ));

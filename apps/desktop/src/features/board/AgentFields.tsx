@@ -1,8 +1,4 @@
-import type {
-  AgentDefaults,
-  BackendConfig,
-  TaskAgentSettings,
-} from "@ai-leash/core/types";
+import type { AgentDefaults, TaskAgentSettings } from "@ai-leash/core/types";
 import { isUsable } from "@ai-leash/core/workspace";
 import {
   type AgentChoice,
@@ -13,56 +9,34 @@ import {
 import {
   PERMISSION_LEVEL_OPTIONS,
   type PickerDefault,
-  type PickerOption,
 } from "@ai-leash/ui/composer";
-import {
-  useBackendModels,
-  useBackends,
-  useDefaultBackendId,
-} from "../../data/backends";
+import { useAgents } from "../../data/agents";
+import { useBackends, useDefaultBackendId } from "../../data/backends";
 import { usePreference } from "../../data/preferences";
-import { useAcpAgentCatalog } from "../../lib/acpCatalogQuery";
+import { modelRows, optionKey, parseOptionKey } from "../../lib/agentOptions";
 import { isPermissionMode } from "../../store";
-import { optionKey, parseOptionKey } from "../thread/hooks/useThread";
 
 const SETTINGS_DEFAULT = "__settings_default__";
-const NATIVE_EFFORT = ["low", "medium", "high"];
 
 // The agents a task can run on, the one Settings > Threads > Task thread falls
 // back to, and what each offers.
 function useTaskAgents() {
   const backends = useBackends();
-  const modelsByBackend = useBackendModels();
-  const catalog = useAcpAgentCatalog();
+  const agents = useAgents();
   const taskThreadBackendId = usePreference("taskThreadDefaultBackend");
   const defaultBackendId = useDefaultBackendId();
   const configured = backends.find(
     (b) => b.id === taskThreadBackendId && isUsable(b),
   );
-  const acpEntry = (backend: BackendConfig | undefined) =>
-    backend?.kind === "acp"
-      ? catalog.find((c) => c.id === backend.id)
-      : undefined;
   return {
     backends,
     // Settings names an agent of its own for task threads.
     isConfigured: configured !== undefined,
     fallbackId: configured?.id ?? defaultBackendId,
-    modelsOf: (backend: BackendConfig) =>
-      backend.kind === "acp"
-        ? acpEntry(backend)?.modelOptions?.options
-        : modelsByBackend[backend.id]?.map((m) => ({
-            value: m.name,
-            name: m.name,
-          })),
-    effortOf: (backend: BackendConfig | undefined) =>
-      backend?.kind === "acp"
-        ? (acpEntry(backend)?.effortOptions?.options ?? [])
-        : NATIVE_EFFORT.map((t) => ({ value: t, name: t })),
-    // An ACP agent's own modes; undefined for one that has none, which takes
-    // AI Leash's permission levels.
-    modesOf: (backend: BackendConfig | undefined) =>
-      acpEntry(backend)?.modeOptions?.options,
+    rows: modelRows(agents, backends, true),
+    // What one of them offers. No `mode`: it takes AI Leash's permission levels.
+    offeredBy: (id: string | null | undefined) =>
+      agents.find((agent) => agent.id === id),
   };
 }
 
@@ -75,12 +49,13 @@ export function StartAgentFields({
   value: AgentDefaults;
   onChange: (value: AgentDefaults) => void;
 }) {
-  const { backends, fallbackId, modelsOf, effortOf, modesOf } = useTaskAgents();
+  const { backends, fallbackId, offeredBy } = useTaskAgents();
   const backend = backends.find(
     (b) => b.id === (value.backendId ?? fallbackId),
   );
-  const modes = modesOf(backend);
-  const effortOptions = effortOf(backend);
+  const offered = offeredBy(backend?.id);
+  const modes = offered?.mode?.options;
+  const effortOptions = offered?.effort?.options ?? [];
   const inherited = "Default";
   const unsetLabel = !value.backendId
     ? inherited
@@ -102,7 +77,7 @@ export function StartAgentFields({
       : {
           value: value.model,
           unsetLabel,
-          options: (backend && modelsOf(backend)) ?? [],
+          options: offered?.models ?? [],
           isDisabled: !backend,
           onChange: (picked) => set({ model: picked }),
         };
@@ -159,12 +134,12 @@ export function TaskAgentFields({
   value: TaskAgentSettings;
   onChange: (value: TaskAgentSettings) => void;
 }) {
-  const { backends, isConfigured, fallbackId, modelsOf, effortOf, modesOf } =
+  const { backends, isConfigured, fallbackId, rows, offeredBy } =
     useTaskAgents();
   const taskThreadModel = usePreference("taskThreadDefaultModel");
   const backendId = value.modelBackendId ?? fallbackId;
-  const backend = backends.find((b) => b.id === backendId && isUsable(b));
-  const modes = modesOf(backend);
+  const offered = offeredBy(backendId);
+  const modes = offered?.mode?.options;
 
   const set = (patch: Partial<TaskAgentSettings>) =>
     onChange({
@@ -176,27 +151,6 @@ export function TaskAgentFields({
       ...patch,
     });
 
-  const modelOptions: PickerOption[] = backends
-    .filter(isUsable)
-    .flatMap((b) => {
-      const models = modelsOf(b);
-      const subtitle =
-        b.kind === "ollama" ? "Ollama" : b.kind === "acp" ? "ACP" : "API";
-      return [
-        {
-          key: optionKey(b.id, null),
-          label: models?.length ? `${b.label}'s default` : b.label,
-          subtitle,
-          section: b.label,
-        },
-        ...(models ?? []).map((m) => ({
-          key: optionKey(b.id, m.value),
-          label: m.name,
-          subtitle,
-          section: b.label,
-        })),
-      ];
-    });
   const modelKey = value.modelBackendId
     ? optionKey(value.modelBackendId, value.model ?? null)
     : value.model
@@ -205,9 +159,8 @@ export function TaskAgentFields({
   // What Settings > Threads > Task thread resolves to, for the picker's
   // Settings default row.
   const settingsModel = taskThreadModel
-    ? (modelOptions.find(
-        (o) => o.key === optionKey(fallbackId, taskThreadModel),
-      )?.label ?? taskThreadModel)
+    ? (rows.find((o) => o.key === optionKey(fallbackId, taskThreadModel))
+        ?.label ?? taskThreadModel)
     : null;
   const settingsAgent =
     backends.find((b) => b.id === fallbackId)?.label ?? "the agent";
@@ -221,7 +174,7 @@ export function TaskAgentFields({
   const modelLabel =
     modelKey === SETTINGS_DEFAULT
       ? "Settings default"
-      : (modelOptions.find((o) => o.key === modelKey)?.label ??
+      : (rows.find((o) => o.key === modelKey)?.label ??
         value.model ??
         backends.find((b) => b.id === value.modelBackendId)?.label ??
         value.modelBackendId ??
@@ -243,7 +196,7 @@ export function TaskAgentFields({
   return (
     <TaskAgentFieldsView
       model={{
-        options: modelOptions,
+        options: rows,
         defaultOption: settingsDefault,
         activeKey: modelKey,
         label: modelLabel,
@@ -252,7 +205,7 @@ export function TaskAgentFields({
       effort={{
         options: [
           { value: SETTINGS_DEFAULT, name: "Settings default" },
-          ...effortOf(backend),
+          ...(offered?.effort?.options ?? []),
         ],
         value: value.effort ?? SETTINGS_DEFAULT,
         onSelect: (effort) =>

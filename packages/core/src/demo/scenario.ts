@@ -11,8 +11,7 @@
 // `SCENARIO_VERSION`.
 
 import type { TaskPriority, TaskSize, TaskStatus } from "../types/board.ts";
-import type { Attachment } from "../types/generated/host.ts";
-import type { PermissionRequest } from "../types/generated/threadEvents.ts";
+import type { Attachment, PermissionRequest } from "../types/generated/host.ts";
 import type {
   ElicitationAnswer,
   ElicitationRequestPayload,
@@ -71,8 +70,7 @@ export interface DemoCard {
 }
 
 // Things the app shows that aren't in a thread: a permission prompt
-// (`permission://request`) and a form the agent wants filled in
-// (`elicitation://request`).
+// and a form the agent wants filled in.
 export type DemoPromptEvent =
   | { type: "permission_request"; payload: PermissionRequest }
   | { type: "elicitation_request"; payload: ElicitationRequestPayload };

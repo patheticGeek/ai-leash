@@ -1,7 +1,9 @@
 import { availableCommands } from "@ai-leash/core/text";
 import {
   isTurnRunning,
+  isWaitingForTurn,
   type PendingMessage,
+  type SentMessage,
   turnMark,
 } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
@@ -14,13 +16,13 @@ import {
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { usePreference } from "../../data/preferences";
 import {
-  addPendingMessage,
   dismissThreadErrors,
   ownError,
+  setPendingMessage,
   setThreadStreamError,
-  startNewThreadStream,
 } from "../../data/threadStreams";
-import { getHomePath, useThreadRow } from "../../data/threads";
+import { getHomePath, stopThread, useThreadRow } from "../../data/threads";
+import { host } from "../../lib/host";
 import { api } from "../../lib/tauriApi";
 import { threadReady, useAppStore } from "../../store";
 import NewThreadHero from "./containers/NewThreadHero";
@@ -28,7 +30,7 @@ import QuoteSelection from "./containers/QuoteSelection";
 import StartsWithRow from "./containers/StartsWithRow";
 import ThreadComposer from "./containers/ThreadComposer";
 import ThreadTranscript from "./containers/ThreadTranscript";
-import { useBackendWarmup } from "./hooks/useBackendWarmup";
+import { useAgentConnection } from "./hooks/useAgentConnection";
 import { useThread } from "./hooks/useThread";
 import { TranscriptProjectContext } from "./hooks/useThreadSource";
 import { useThreadStream } from "./hooks/useThreadStream";
@@ -66,14 +68,13 @@ export default function ThreadView({
 }) {
   const thread = useThreadRow(threadId);
   const transcriptWidth = usePreference("transcriptWidth");
-  const promoteDraft = useAppStore((s) => s.promoteDraft);
-  const returnToDraft = useAppStore((s) => s.returnToDraft);
+  const startDraft = useAppStore((s) => s.startDraft);
   const setDraftWorktree = useAppStore((s) => s.setDraftWorktree);
   const draftWorktree = useAppStore((s) => s.draft?.worktreePath ?? null);
   // No id yet: a new thread that has never had a message sent — the
   // centered layout below, rather than the normal bottom-pinned one. Flips
   // (without a remount — `TabContentHost` keys it on `viewEpoch`, not the id)
-  // the instant `submitPrompt` calls `promoteDraft`.
+  // the instant `submitPrompt` calls `startDraft`.
   const isNewThread = threadId === null;
   // The worktree a new thread has picked via `CheckoutBar` (`null` is the
   // primary checkout), else the thread's own — fixed for the rest of
@@ -82,11 +83,26 @@ export default function ThreadView({
   const worktreeCwd = worktreePath ?? projectRoot ?? getHomePath();
 
   const stream = useThreadStream(threadId);
-  const { entries, info } = stream;
+  const { entries, info, pending } = stream;
+  const mark = turnMark(stream);
+  // The mark of the turn the user stopped: it's over for them, though its agent
+  // can take a moment to end it.
+  const [stoppedTurn, setStoppedTurn] = useState<string | null>(null);
   // Excludes *autonomous* turns (the model reacting to a finished background
   // sub-agent) — the user isn't waiting on those, so they shouldn't show
   // the Stop button or block a new send.
-  const generating = isTurnRunning(stream) && !info.isAutonomous;
+  const isGenerating =
+    isTurnRunning(stream) && !info.isAutonomous && mark !== stoppedTurn;
+  // Something else the host does here, until it answers.
+  const [isWorking, setWorking] = useState(false);
+  // What went out last. Its agent may have to start first, so it's on its way
+  // until the host says what came of it.
+  const [sent, setSent] = useState<SentMessage | null>(null);
+  if (sent && sent.mark !== mark) setSent(null);
+  const isOnItsWay =
+    pending !== null ||
+    (isWaitingForTurn(stream, sent) && mark !== stoppedTurn);
+  const sending = isGenerating || isOnItsWay || isWorking;
 
   const [newThreadPrefill, setNewThreadPrefill] = useState<{
     text: string;
@@ -109,16 +125,6 @@ export default function ThreadView({
   // The composer floats over the bottom of the transcript, which leaves this
   // much room for it.
   const { transcriptRef, onComposerHeight } = useComposerInset(compact);
-  // The host says whether a turn runs; `submitPrompt`/`retry`/`stop` set this
-  // directly too, for instant feedback ahead of the round-trip. That holds
-  // until the host says what came of it.
-  const [sending, setSending] = useState(generating);
-  const mark = turnMark(stream);
-  const [lastMark, setLastMark] = useState(mark);
-  if (mark !== lastMark) {
-    setLastMark(mark);
-    setSending(generating);
-  }
 
   // The error banners are the stream's (`threadStreams.ts`), so one that lands
   // while the thread is hidden is still there when it's shown — but a new
@@ -140,14 +146,25 @@ export default function ThreadView({
   }
 
   const session = useThread(threadId, setThreadError);
-  const { backend, backendConfig } = session;
+  const { options, queue, isReady } = session;
+  const agentName = options?.agent.name ?? null;
+  const isExternal = options?.agent.isExternal ?? false;
 
-  const { reconnect } = useBackendWarmup(threadId, backend);
+  // It has to wait after all, as another turn began meanwhile: the queue shows
+  // it from here on.
+  const isQueued = queue.some((m) => m.clientId === pending?.clientId);
+  useEffect(() => {
+    if (!threadId || !pending || !isQueued) return;
+    setPendingMessage(threadId, null);
+    setSent(null);
+  }, [threadId, pending, isQueued]);
+
+  const { reconnect } = useAgentConnection(threadId, isReady);
   // This thread's commands, so its sent messages that ran one show it
   // highlighted (`ThreadTranscript`'s `commands`).
   const slashCommands = availableCommands(
-    backend.caps.compaction,
-    session.agentCommands,
+    options?.canCompact ?? false,
+    options?.commands ?? [],
   );
   const replyStartedAt =
     sending && info.runningSince !== undefined
@@ -158,74 +175,69 @@ export default function ThreadView({
     if (threadId) act(threadId).catch((e) => setThreadError(String(e)));
   };
 
+  // Has the host do something in this thread that isn't a message, and says
+  // why if it can't.
+  async function work(id: string, run: () => Promise<unknown>) {
+    dismissThreadErrors(id);
+    setWorking(true);
+    try {
+      await run();
+    } catch (e) {
+      setThreadStreamError(id, String(e));
+    }
+    // Not a `finally`: the React Compiler can't compile one yet, and the
+    // `catch` above already swallows every error.
+    setWorking(false);
+  }
+
   // "/clear" and "/compact" — the composer decided the user typed one (and
   // that it's allowed right now); this is what they do to the thread.
   async function runCommand(name: string) {
     // A new thread has nothing to clear or compact.
     if (!threadId) return;
     if (name === "clear") {
-      clearErrors();
-      try {
-        await api.clearThread(threadId);
-        if (backend.caps.warmup) {
-          // The backend just dropped its connection (see
-          // `thread::clear_thread`); reconnect now rather than on the
-          // next send, so the picker's options come back straight away.
-          reconnect();
-        }
-      } catch (e) {
-        setThreadError(String(e));
-      }
-      return;
+      await work(threadId, () => host.request("threads.clear", { threadId }));
     }
     if (name === "compact") {
-      if (!backend.caps.compaction || !backend.ready) return;
-      clearErrors();
-      setSending(true);
-      try {
-        await backend.compact(threadId);
-      } catch (e) {
-        setThreadError(String(e));
-      }
-      // Not a `finally`: the React Compiler can't compile one yet, and the
-      // `catch` above already swallows every error.
-      setSending(false);
+      await work(threadId, () => host.request("threads.compact", { threadId }));
+    }
+  }
+
+  // Makes the new thread a real one without a message. Null if that failed.
+  async function startWithout(): Promise<string | null> {
+    try {
+      return await startDraft(null);
+    } catch (e) {
+      setThreadError(String(e));
+      return null;
     }
   }
 
   // Runs `command` as a shell command right away (no permission prompt:
   // typing "!<command>" *is* the approval) and the result lands in the
-  // transcript as a tool call, just with its own backend round trip instead
-  // of being purely client-side (see `run_shell_command` in `tools.rs` for
-  // why: it still needs to persist a real tool-call/result pair so this
-  // survives a reload). Whether it went out, as for `submitPrompt`.
+  // transcript as a tool call. Whether it went out, as for `submitPrompt`.
   async function runShellEscape(command: string): Promise<boolean> {
     clearErrors();
-    // In a new thread this is its first message too.
-    const id = threadId ?? (await startThread());
+    // In a new thread this is what it starts with.
+    const id = threadId ?? (await startWithout());
     if (!id) return false;
-    setSending(true);
-    try {
-      await api.runShellCommand(id, command);
-    } catch (e) {
-      setThreadStreamError(id, String(e));
-    }
-    setSending(false);
+    await work(id, () =>
+      host.request("threads.run_command", { threadId: id, command }),
+    );
     return true;
   }
 
-  // The actual "push a user turn and hand it to whichever backend is
-  // active" round trip — shared by the composer's send path and message
-  // queue. The guards about whether the *user* is allowed to
-  // send right now live in the composer, not here. Resolves to whether it's in
-  // the thread: if not, it's still the user's to send.
+  // Sends a message: at once, or with `isLater` once the turn that runs is over
+  // (which the host sees to). A new thread's first is what makes it a real one
+  // (`startDraft`). The guards about whether the *user* is allowed to send right
+  // now live in the composer, not here. Resolves to whether the host took it: if
+  // not, it's still the user's to send.
   async function submitPrompt(
     text: string,
     attachments: Attachment[] = [],
+    isLater = false,
   ): Promise<boolean> {
-    // Also covers a queued message delivered after its backend was turned
-    // off — the composer's own `backend.ready` check only gates typed sends.
-    if (!backend.ready) return false;
+    if (!isReady) return false;
     clearErrors();
     const message: PendingMessage = {
       clientId: crypto.randomUUID(),
@@ -233,54 +245,38 @@ export default function ThreadView({
       attachments,
       time: Date.now(),
     };
-    const id = threadId ?? (await startThread(message));
-    if (!id) return false;
-    if (threadId) {
-      addPendingMessage(id, message);
-      setSending(true);
-    }
+    if (!isLater) setSent({ clientId: message.clientId, mark });
     try {
-      await backend.send(id, message);
+      if (!threadId) {
+        await startDraft(message);
+        return true;
+      }
+      if (!isLater) setPendingMessage(threadId, message);
+      // With what was picked just now.
+      await threadReady(threadId);
+      await host.request("threads.send", {
+        threadId,
+        clientId: message.clientId,
+        text,
+        attachments: attachments.map((a) => a.id),
+      });
+      return true;
     } catch (e) {
-      setThreadStreamError(id, String(e));
-      setSending(false);
-    }
-    return true;
-  }
-
-  // A new thread's first message: this is where it gets an id and becomes a
-  // real thread (`promoteDraft`), which the host has, with its checkout and
-  // what was picked for it, before anything can run in it. `message` (a
-  // prompt, not a shell escape) shows straight away while that happens.
-  // Resolves to the new id, or null if that failed: it's a new thread again
-  // then, and says why.
-  async function startThread(message?: PendingMessage): Promise<string | null> {
-    const { draft } = useAppStore.getState();
-    const id = promoteDraft();
-    if (!id || !draft) return null;
-    // From here on its errors go to its stream (`setThreadStreamError(id, …)`):
-    // this closure's `threadId` is still null.
-    startNewThreadStream(id);
-    if (message) {
-      addPendingMessage(id, message);
-      setSending(true);
-    }
-    try {
-      await threadReady(id);
-      return id;
-    } catch (e) {
-      // This closure's: the new thread's.
-      if (returnToDraft(id, draft)) setThreadError(String(e));
-      else console.error(e);
-      setSending(false);
-      return null;
+      if (threadId && !isLater) setPendingMessage(threadId, null);
+      setSent(null);
+      setThreadError(String(e));
+      return false;
     }
   }
 
   async function stop(): Promise<boolean> {
     if (!threadId) return true;
-    await api.cancelPrompt(threadId);
-    setSending(false);
+    setStoppedTurn(mark);
+    try {
+      await stopThread(threadId);
+    } catch (e) {
+      setThreadError(String(e));
+    }
     return true;
   }
 
@@ -288,20 +284,13 @@ export default function ThreadView({
   // message as the user's next turn. Withheld (options disabled) while a
   // reply is running.
   const uiSend =
-    sending || !backend.ready
+    sending || !isReady
       ? null
       : (message: string) => void submitPrompt(message);
 
   async function retry() {
-    if (!threadId || sending || !backend.caps.retry || !backend.ready) return;
-    clearErrors();
-    setSending(true);
-    try {
-      await backend.retry(threadId);
-    } catch (e) {
-      setThreadError(String(e));
-      setSending(false);
-    }
+    if (!threadId || sending || !options?.canRetry || !isReady) return;
+    await work(threadId, () => host.request("threads.retry", { threadId }));
   }
 
   return (
@@ -332,7 +321,7 @@ export default function ThreadView({
                 historyError={stream.loadError}
                 onReloadHistory={stream.reload}
                 sending={sending}
-                allowRetry={backend.caps.retry}
+                allowRetry={options?.canRetry ?? false}
                 replyStartedAt={replyStartedAt}
                 onRetry={retry}
                 isCompact={compact}
@@ -359,8 +348,8 @@ export default function ThreadView({
               ...error,
               onContinue:
                 !sending &&
-                backend.ready &&
-                backendConfig?.kind !== "acp" &&
+                isReady &&
+                !isExternal &&
                 /^Stopped after \d+ agent iterations without finishing\. Send Continue to keep going\.$/.test(
                   error.message,
                 )
@@ -371,7 +360,7 @@ export default function ThreadView({
             acpRestoreFailed: info.sessionLost?.message ?? null,
             onRetryAcpSession: reconnect,
             acpHistoryTruncated: info.isHistoryHidden ?? false,
-            acpAgentLabel: backendConfig?.label ?? null,
+            acpAgentLabel: agentName,
           }}
           rateLimit={{
             rateLimit: info.rateLimit ?? null,
@@ -407,9 +396,7 @@ export default function ThreadView({
         <StartsWithRow
           projectRoot={projectRoot}
           worktreePath={draftWorktree}
-          acpAgentLabel={
-            backendConfig?.kind === "acp" ? backendConfig.label : null
-          }
+          acpAgentLabel={isExternal ? agentName : null}
         />
       }
     />

@@ -449,7 +449,8 @@
             "lastReplyAt": 1766700050,
             "updatedAt": 1766700100,
             "runningSubAgents": 2,
-            "runningTerminals": 1
+            "runningTerminals": 1,
+            "waitingFor": "permission"
           },
           {
             "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
@@ -520,6 +521,390 @@
         "done": {
           "count": 141,
           "taskCount": 32
+        }
+      }
+    ]
+  },
+  "composer": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop",
+        "pick": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "auto_review"
+        }
+      },
+      {}
+    ],
+    "states": [
+      {
+        "options": {
+          "agent": {
+            "id": "claude",
+            "name": "Claude Code",
+            "isExternal": true
+          },
+          "model": "claude-opus-5-6",
+          "modelName": "Opus 5.6",
+          "contextLength": 200000,
+          "effort": {
+            "value": "high",
+            "options": [
+              {
+                "value": "low",
+                "name": "Low"
+              },
+              {
+                "value": "high",
+                "name": "High",
+                "description": "Thinks longer."
+              }
+            ]
+          },
+          "mode": {
+            "value": "plan",
+            "options": [
+              {
+                "value": "default",
+                "name": "Default"
+              },
+              {
+                "value": "plan",
+                "name": "Plan",
+                "description": "Reads, and changes nothing."
+              }
+            ]
+          },
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review a pull request",
+              "hint": "<number>"
+            },
+            {
+              "name": "cost",
+              "description": "What the session cost"
+            }
+          ],
+          "canRetry": true,
+          "canCompact": true,
+          "refusesImages": true
+        },
+        "queue": [
+          {
+            "id": 7,
+            "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+            "text": "And the taxes?",
+            "attachments": [
+              {
+                "id": "0f4e3d2c-1b0a-4998-8877-665544332211.png",
+                "kind": "image",
+                "name": "screen.png",
+                "mime": "image/png",
+                "size": 48213,
+                "width": 1280,
+                "height": 800
+              }
+            ]
+          },
+          {
+            "id": 8,
+            "text": "A long",
+            "error": "The agent isn't running.",
+            "isCut": true
+          }
+        ]
+      },
+      {
+        "options": {
+          "agent": {
+            "id": "ollama",
+            "name": "Ollama"
+          },
+          "blocked": "Pick a model first.",
+          "effort": {
+            "options": [
+              {
+                "value": "low",
+                "name": "low"
+              },
+              {
+                "value": "medium",
+                "name": "medium"
+              },
+              {
+                "value": "high",
+                "name": "high"
+              }
+            ]
+          },
+          "permission": "ask_first",
+          "commands": []
+        },
+        "queue": []
+      }
+    ],
+    "events": [
+      {
+        "type": "options",
+        "options": {
+          "agent": {
+            "id": "claude",
+            "name": "Claude Code",
+            "isExternal": true
+          },
+          "isLoading": true
+        }
+      },
+      {
+        "type": "queue",
+        "queue": [
+          {
+            "id": 7,
+            "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+            "text": "And the taxes?",
+            "attachments": [
+              {
+                "id": "0f4e3d2c-1b0a-4998-8877-665544332211.png",
+                "kind": "image",
+                "name": "screen.png",
+                "mime": "image/png",
+                "size": 48213,
+                "width": 1280,
+                "height": 800
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "prompts": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "prompts": [
+          {
+            "kind": "permission",
+            "request": {
+              "id": "r1",
+              "threadId": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+              "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+              "kind": "shell",
+              "title": "Run a command",
+              "detail": "pnpm test",
+              "reason": "To see whether the tests pass."
+            }
+          },
+          {
+            "kind": "question",
+            "request": {
+              "id": "r2",
+              "threadId": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+              "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+              "agentLabel": "Claude Code",
+              "message": "Which one?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "which": {
+                    "type": "string",
+                    "enum": [
+                      "Tabs",
+                      "List"
+                    ]
+                  }
+                },
+                "required": [
+                  "which"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "prompts": []
+      }
+    ],
+    "events": [
+      {
+        "type": "asked",
+        "prompt": {
+          "kind": "permission",
+          "request": {
+            "id": "r3",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "ownerThreadId": null,
+            "kind": "plan",
+            "title": "Plan",
+            "detail": "1. Move the button."
+          }
+        }
+      },
+      {
+        "type": "resolved",
+        "promptId": "r1"
+      }
+    ]
+  },
+  "agents": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "agents": [
+          {
+            "id": "claude",
+            "name": "Claude Code",
+            "isExternal": true,
+            "models": [
+              {
+                "value": "claude-opus-5-6",
+                "name": "Opus 5.6",
+                "description": "For the hard ones."
+              },
+              {
+                "value": "claude-haiku-5-5",
+                "name": "Haiku 5.5"
+              }
+            ],
+            "defaultModel": "claude-opus-5-6",
+            "effort": {
+              "value": "high",
+              "options": [
+                {
+                  "value": "low",
+                  "name": "Low"
+                },
+                {
+                  "value": "high",
+                  "name": "High",
+                  "description": "Thinks longer."
+                }
+              ]
+            },
+            "mode": {
+              "value": "plan",
+              "options": [
+                {
+                  "value": "default",
+                  "name": "Default"
+                },
+                {
+                  "value": "plan",
+                  "name": "Plan",
+                  "description": "Reads, and changes nothing."
+                }
+              ]
+            }
+          },
+          {
+            "id": "copilot",
+            "name": "Copilot CLI",
+            "isExternal": true,
+            "unavailable": "Copilot CLI isn't installed. Install it with `npm install -g @github/copilot`.",
+            "models": []
+          },
+          {
+            "id": "ollama",
+            "name": "Ollama",
+            "isLoading": true,
+            "models": []
+          },
+          {
+            "id": "b-1",
+            "name": "My server",
+            "takesAnyModel": true,
+            "models": []
+          }
+        ],
+        "defaultAgent": "claude"
+      },
+      {
+        "agents": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "list": {
+          "agents": [
+            {
+              "id": "claude",
+              "name": "Claude Code",
+              "isExternal": true,
+              "models": [
+                {
+                  "value": "claude-opus-5-6",
+                  "name": "Opus 5.6",
+                  "description": "For the hard ones."
+                },
+                {
+                  "value": "claude-haiku-5-5",
+                  "name": "Haiku 5.5"
+                }
+              ],
+              "defaultModel": "claude-opus-5-6",
+              "effort": {
+                "value": "high",
+                "options": [
+                  {
+                    "value": "low",
+                    "name": "Low"
+                  },
+                  {
+                    "value": "high",
+                    "name": "High",
+                    "description": "Thinks longer."
+                  }
+                ]
+              },
+              "mode": {
+                "value": "plan",
+                "options": [
+                  {
+                    "value": "default",
+                    "name": "Default"
+                  },
+                  {
+                    "value": "plan",
+                    "name": "Plan",
+                    "description": "Reads, and changes nothing."
+                  }
+                ]
+              }
+            },
+            {
+              "id": "copilot",
+              "name": "Copilot CLI",
+              "isExternal": true,
+              "unavailable": "Copilot CLI isn't installed. Install it with `npm install -g @github/copilot`.",
+              "models": []
+            },
+            {
+              "id": "ollama",
+              "name": "Ollama",
+              "isLoading": true,
+              "models": []
+            },
+            {
+              "id": "b-1",
+              "name": "My server",
+              "takesAnyModel": true,
+              "models": []
+            }
+          ],
+          "defaultAgent": "claude"
         }
       }
     ]

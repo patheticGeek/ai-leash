@@ -1,5 +1,5 @@
 //! `@` file mentions in thread messages (#24). The user types `@path` (picked
-//! from the composer's file picker, `search_mentions`, or added from the
+//! from the composer's file picker, `search`, or added from the
 //! file tree); on send, every `@path` in the message that names a file or
 //! folder inside the thread's checkout is read (`resolve`) and goes
 //! to the agent through `crate::file_context`: appended to the user message
@@ -13,8 +13,8 @@
 
 use crate::commands::IGNORED_NAMES;
 use crate::file_context::{self, rel_string, Budget, FileContext};
-use serde::Serialize;
-use std::path::{Path, PathBuf};
+use ai_leash_protocol::composer::MentionableFile;
+use std::path::Path;
 
 /// Starts the stored message's trailer; the frontend splits on it.
 pub const MENTIONS_OPEN: &str = "\n\n<ai-leash-mentions paths='";
@@ -22,14 +22,6 @@ const MENTIONS_CLOSE: &str = "</ai-leash-mentions>";
 /// Walk budget for one picker search, so a huge checkout stays responsive.
 const MAX_WALK_ENTRIES: usize = 50_000;
 const MAX_SEARCH_RESULTS: usize = 50;
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct MentionCandidate {
-    /// Relative to the checkout, `/`-separated.
-    pub path: String,
-    pub is_dir: bool,
-}
 
 /// Ranks paths against one picker query with `nucleo-matcher` (Helix's
 /// port of fzf's algorithm), configured the way the crate documents for file
@@ -66,32 +58,24 @@ impl PathRanker {
     }
 }
 
-/// Files and folders under `checkout_path` fuzzy-matching `query`, best
-/// first — the composer's `@` picker. `.gitignore`-aware like
-/// `search_files`; skips the same `IGNORED_NAMES`.
-pub async fn search_mentions(
-    checkout_path: String,
-    query: String,
-) -> Result<Vec<MentionCandidate>, String> {
-    crate::state::blocking(move || Ok(search_mentions_blocking(checkout_path, query))).await
-}
-
-fn search_mentions_blocking(checkout_path: String, query: String) -> Vec<MentionCandidate> {
-    let root = PathBuf::from(&checkout_path);
-    let mut ranker = PathRanker::new(&query);
-    let walker = ignore::WalkBuilder::new(&root)
+/// Files and folders under `root` fuzzy-matching `query`, best first — the
+/// composer's `@` picker (`composer.mentionable_files`). `.gitignore`-aware
+/// like `search_files`; skips the same `IGNORED_NAMES`.
+pub(crate) fn search(root: &Path, query: &str) -> Vec<MentionableFile> {
+    let mut ranker = PathRanker::new(query);
+    let walker = ignore::WalkBuilder::new(root)
         .hidden(false)
         .filter_entry(|e| !IGNORED_NAMES.contains(&e.file_name().to_string_lossy().as_ref()))
         .build();
-    let mut scored: Vec<(u32, MentionCandidate)> = vec![];
+    let mut scored: Vec<(u32, MentionableFile)> = vec![];
     for entry in walker.flatten().take(MAX_WALK_ENTRIES) {
         if entry.depth() == 0 {
             continue;
         }
         let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
-        let rel = rel_string(&root, entry.path());
+        let rel = rel_string(root, entry.path());
         if let Some(score) = ranker.score(&rel) {
-            scored.push((score, MentionCandidate { path: rel, is_dir }));
+            scored.push((score, MentionableFile { path: rel, is_dir }));
         }
     }
     // Ties go to the shorter path, as in fzf.
