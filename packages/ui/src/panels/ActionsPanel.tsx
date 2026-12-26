@@ -1,4 +1,4 @@
-import type { ActionSummary } from "@ai-leash/core/types";
+import type { Action } from "@ai-leash/core/types";
 import { runState } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -33,15 +33,16 @@ import {
   PanelSkeletonRows,
 } from "./PanelStates";
 
-function RunStatusDot({ action }: { action: ActionSummary }) {
-  const { tone, label } = runState(action);
-  const tooltip = action.endedAt
-    ? `${label} · ended ${new Date(action.endedAt * 1000).toLocaleTimeString()}`
+function RunStatusDot({ action }: { action: Action }) {
+  const { tone, label, isRunning } = runState(action);
+  const endedAt = action.run?.endedAt;
+  const tooltip = endedAt
+    ? `${label} · ended ${new Date(endedAt * 1000).toLocaleTimeString()}`
     : label;
   return (
     <StatusDot
       variant={tone}
-      isPulsing={action.running}
+      isPulsing={isRunning}
       label={label}
       tooltip={tooltip}
     />
@@ -56,18 +57,19 @@ interface ActionForm {
 }
 
 export interface ActionsPanelProps {
-  actions: readonly ActionSummary[];
+  actions: readonly Action[];
   // A thread with no project has no Actions.
   hasProject: boolean;
   isLoading?: boolean;
   error?: unknown;
   onRetry: () => void;
   // Runs it, or stops it while it runs.
-  onToggle: (action: ActionSummary) => void;
-  onOpenOutput: (action: ActionSummary) => void;
+  onToggle: (action: Action) => void;
+  onOpenOutput: (action: Action) => void;
   // `id` is null for a new one. The form closes once it resolves.
+  /** Rejects when it can't be saved, which the app says why. */
   onSave: (id: string | null, name: string, command: string) => Promise<void>;
-  onDelete: (action: ActionSummary) => void;
+  onDelete: (action: Action) => void;
 }
 
 // The side panel's Actions tab: the checkout's Actions as compact rows, with
@@ -111,11 +113,11 @@ export function ActionsPanel({
     const name = form?.name.trim();
     const command = form?.command.trim();
     if (!form || !name || !command) return;
-    await onSave(form.id, name, command);
-    closeForm();
+    // Not saved, what was typed stays.
+    await onSave(form.id, name, command).then(closeForm, () => {});
   }
 
-  const toRow = (action: ActionSummary): PanelRow => ({
+  const toRow = (action: Action): PanelRow => ({
     id: action.id,
     label: action.name,
     description: action.command,
@@ -124,8 +126,8 @@ export function ActionsPanel({
     actions: [
       {
         id: "toggle",
-        label: action.running ? "Stop action" : "Run action",
-        icon: action.running ? Square : Play,
+        label: runState(action).isRunning ? "Stop action" : "Run action",
+        icon: runState(action).isRunning ? Square : Play,
         isInline: true,
         onSelect: () => onToggle(action),
       },

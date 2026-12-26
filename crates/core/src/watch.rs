@@ -28,6 +28,8 @@ pub(crate) enum Change {
     Files(Option<BTreeSet<String>>),
     /// To what git keeps: something was staged, committed or checked out.
     Git,
+    /// To its Actions or their runs. `actions.rs` says so.
+    Actions,
 }
 
 type OnChange = Arc<dyn Fn(&Change) + Send + Sync>;

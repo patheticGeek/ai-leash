@@ -13,12 +13,11 @@ mod shell;
 mod updates;
 
 use ai_leash_core::app_context::AppContext;
-use ai_leash_core::event_sink::FanOut;
 use ai_leash_core::paths::AppPaths;
 use ai_leash_core::state::AppState;
 use ai_leash_core::{
-    acp, attachments, backend, bg_terminals, crashlog, db, env, mcp_bridge, notifications,
-    preferences, project_icon, pty, remote, terminals, tools,
+    acp, actions, attachments, backend, bg_terminals, crashlog, db, env, mcp_bridge, notifications,
+    preferences, project_icon, remote, terminals, tools,
 };
 use std::sync::Arc;
 use tauri::Manager;
@@ -171,14 +170,6 @@ pub fn run() {
             commands::app::list_system_fonts,
             commands::app::get_preferences,
             commands::app::set_preferences,
-            commands::terminals::terminal_spawn,
-            commands::terminals::terminal_write,
-            commands::terminals::terminal_resize,
-            commands::terminals::terminal_kill,
-            commands::terminals::terminal_set_title,
-            commands::terminals::terminal_save_output,
-            commands::terminals::terminal_close,
-            commands::terminals::terminal_prune,
             commands::thread::get_usage_report,
             commands::thread::get_owner_usage,
             commands::acp::get_quota_snapshots,
@@ -187,15 +178,6 @@ pub fn run() {
             commands::acp::resume_rate_limit_now,
             commands::acp::dismiss_rate_limit_resume,
             commands::acp::clear_rate_limit,
-            commands::actions::list_actions,
-            commands::actions::create_action,
-            commands::actions::update_action,
-            commands::actions::delete_action,
-            commands::actions::run_action_cmd,
-            commands::actions::stop_action_cmd,
-            commands::actions::run_snapshot,
-            commands::terminals::list_bg_terminals,
-            commands::terminals::stop_bg_terminal,
             commands::app::report_frontend_crash,
             commands::app::get_crash_log,
             commands::app::clear_crash_log,
@@ -223,15 +205,11 @@ pub fn run() {
     // Its sink needs the app's handle, so only now. Still before any window
     // exists (`run` creates them, then calls `.setup()`), so no command can
     // look for it too early.
-    let sink = FanOut(vec![
-        Arc::new(remote::PhoneSink(state.clone())),
-        Arc::new(shell::TauriSink(app.handle().clone())),
-    ]);
     app.manage(ai_leash_core::host::Page::default());
     app.manage(AppContext::new(
         state,
         paths,
-        Arc::new(sink),
+        Arc::new(shell::TauriSink(app.handle().clone())),
         Arc::new(os_notifications::OsNotifier(app.handle().clone())),
         tauri::async_runtime::handle().inner().clone(),
     ));
@@ -247,30 +225,12 @@ pub fn run() {
             }
             return;
         }
-        // Kill every still-running Action's process when AI Leash
-        // exits — otherwise a `npm run dev`-style background process
-        // the user forgot about would keep running invisibly. Ordinary
-        // interactive terminal ptys are left alone (unchanged
-        // pre-existing behavior): only Actions get this treatment
-        // since they're the ones meant to run unattended.
         if let tauri::RunEvent::Exit = event {
             browser::shutdown();
-            // Terminal tabs' shells end with the app (their output was
-            // saved by the tabs as the window closed); stamp when.
             let state = &app_handle.state::<AppContext>().state;
+            // What the shells said was saved as the window closed.
             terminals::finish_all(state);
-            let pty_ids: Vec<String> = state
-                .runs
-                .all()
-                .iter()
-                .filter_map(|run| {
-                    let run = run.lock().unwrap();
-                    run.is_running().then(|| run.pty_id.clone())
-                })
-                .collect();
-            for id in pty_ids {
-                pty::kill(state, &id);
-            }
+            actions::kill_all(state);
             remote::stop(state);
             // Agents' background terminals too (`bg_terminals.rs`).
             bg_terminals::stop_all(state);

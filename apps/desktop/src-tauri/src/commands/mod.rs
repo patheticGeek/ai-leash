@@ -8,14 +8,12 @@
 //! that work to `state::blocking`.
 
 pub mod acp;
-pub mod actions;
 pub mod app;
 pub mod attachments;
 pub mod browser;
 pub mod files;
 pub mod host;
 pub mod remote;
-pub mod terminals;
 pub mod thread;
 
 use std::path::Path;

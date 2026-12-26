@@ -253,6 +253,21 @@ export async function findThread(handle: string): Promise<FoundThread> {
   return thread ? { thread } : { subAgent };
 }
 
+export const foundThreadQuery = (handle: string) => {
+  const queryKey = qk.foundThread(handle);
+  const told = () => queryClient.getQueryData<FoundThread>(queryKey);
+  return queryOptions<FoundThread>({
+    queryKey,
+    queryFn: async () => {
+      const before = told();
+      const found = await findThread(handle);
+      // The host may have told of a sub-agent meanwhile (`data/subAgents.ts`).
+      const now = told();
+      return now && now !== before ? now : found;
+    },
+  });
+};
+
 /** `findThread` for what's on screen, asking only for one that isn't known.
  * Undefined until it's answered. */
 export function useFoundThread(
@@ -260,8 +275,7 @@ export function useFoundThread(
 ): FoundThread | undefined {
   const row = useThreadRow(handle);
   const { data } = useQuery({
-    queryKey: qk.foundThread(handle ?? ""),
-    queryFn: () => findThread(handle ?? ""),
+    ...foundThreadQuery(handle ?? ""),
     enabled: !!handle && !row,
   });
   // As it is now: it can have changed since it was found, or be gone.

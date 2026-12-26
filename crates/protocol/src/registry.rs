@@ -7,6 +7,7 @@
 //! `"<name>" Marker(Params) -> State, Event, Access;`. All but the `Local` ones
 //! are under the rules in this crate's `AGENTS.md`.
 
+use crate::actions::*;
 use crate::agent_settings::*;
 use crate::agents::*;
 use crate::board::*;
@@ -18,6 +19,7 @@ use crate::host::Empty;
 use crate::projects::*;
 use crate::prompts::*;
 use crate::review::*;
+use crate::terminals::*;
 use crate::threads::*;
 use crate::transcript::*;
 use crate::uploads::*;
@@ -54,8 +56,6 @@ methods! { $
     /// The items before the ones a client has. Those it has don't change by
     /// it: the topic `thread` tells of these, too, once they do.
     "threads.page" ThreadsPage(ThreadPageParams) -> ThreadPage, Read;
-    /// The sub-agents a thread started.
-    "threads.sub_agents" ThreadsSubAgents(ThreadParams) -> SubAgentList, Read;
     /// Makes a thread, in the checkout it keeps, and sends its first message or
     /// runs its first command. When that can't be done, nothing is left of it.
     "threads.start" ThreadsStart(StartThreadParams) -> ThreadResult, ReadWrite;
@@ -234,6 +234,38 @@ methods! { $
     "git.delete_worktree" GitDeleteWorktree(DeleteWorktreeParams) -> Empty, ReadWrite;
     /// Deletes a branch that's checked out nowhere.
     "git.delete_branch" GitDeleteBranch(DeleteBranchParams) -> Empty, ReadWrite;
+
+    /// Adds an Action to a checkout's.
+    "actions.create" ActionsCreate(CreateActionParams) -> ActionResult, ReadWrite;
+    /// Names it, or has it run another command from its next run on.
+    "actions.update" ActionsUpdate(UpdateActionParams) -> Empty, ReadWrite;
+    /// Deletes it, and stops it if it runs.
+    "actions.delete" ActionsDelete(ActionParams) -> Empty, ReadWrite;
+    /// Runs it, unless it runs already.
+    "actions.run" ActionsRun(ActionParams) -> ActionResult, ReadWrite;
+    /// Stops it, if it runs. What it said stays.
+    "actions.stop" ActionsStop(ActionParams) -> Empty, ReadWrite;
+
+    /// Starts a shell. One that was there before AI Leash was last started has
+    /// its last screen back (`TerminalState.earlier`).
+    "terminals.start" TerminalsStart(StartTerminalParams) -> StartTerminalResult, ReadWrite;
+    /// Types into a terminal, whatever runs in it.
+    "terminals.write" TerminalsWrite(WriteTerminalParams) -> Empty, ReadWrite;
+    /// Has what runs in it draw for another size, for all who see it.
+    "terminals.resize" TerminalsResize(ResizeTerminalParams) -> Empty, ReadWrite;
+    /// Saves what a shell's terminal is called, for when it's started again.
+    "terminals.set_title" TerminalsSetTitle(SetTerminalTitleParams) -> Empty, ReadWrite;
+    /// Ends a shell with all that runs in it. Nothing of it is kept.
+    "terminals.close" TerminalsClose(TerminalParams) -> Empty, ReadWrite;
+    /// Stops what an agent left running. What it said stays, and the agent is
+    /// told who stopped it.
+    "terminals.stop" TerminalsStop(TerminalParams) -> Empty, ReadWrite;
+    /// Saves what a shell's terminal shows, for after a restart. Only the one
+    /// that draws it can say that.
+    "terminals.save_screen" TerminalsSaveScreen(SaveScreenParams) -> Empty, Local;
+    /// Forgets the shells that don't run and aren't among these: the window has
+    /// no tab for them any more.
+    "terminals.keep" TerminalsKeep(KeepTerminalsParams) -> Empty, Local;
 }
 
 topics! { $
@@ -260,6 +292,15 @@ topics! { $
     "checkout" CheckoutTopic(CheckoutRef) -> Checkout, CheckoutEvent, Read;
     /// The comments that wait to be sent to a thread's agent.
     "review_comments" ReviewCommentsTopic(ThreadParams) -> ReviewComments, ReviewCommentsEvent, Read;
+    /// A checkout's Actions, and how each one's last run goes.
+    "actions" ActionsTopic(CheckoutRef) -> Actions, ActionsEvent, Read;
+    /// What's in a terminal: a shell's, an Action's run or one that an agent
+    /// left running.
+    "terminal" TerminalTopic(TerminalParams) -> TerminalState, TerminalEvent, Read;
+    /// What a thread's agent runs in the background, and its sub-agents.
+    "background_terminals" BackgroundTerminalsTopic(ThreadParams) -> BackgroundTerminals, BackgroundTerminalsEvent, Read;
+    /// The sub-agents a thread started.
+    "sub_agents" SubAgentsTopic(ThreadParams) -> SubAgentList, SubAgentsEvent, Read;
     /// How the agents are set up (Settings > Agents).
     "agent_settings" AgentSettingsTopic(Empty) -> AgentSettings, AgentSettingsEvent, Local;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BgTerminalSummary } from "../types/index.ts";
+import type { BackgroundTerminal } from "../types/index.ts";
 import {
   groupRunning,
   nodeIds,
@@ -60,19 +60,14 @@ const term = (
   id: string,
   threadId: string,
   startedAt: number,
-  status: BgTerminalSummary["status"] = "running",
-): BgTerminalSummary => ({
+  status: BackgroundTerminal["status"] = "running",
+): BackgroundTerminal => ({
   id,
   threadId,
   command: `cmd ${id}`,
-  title: null,
   cwd: "/",
-  origin: "tool",
   status,
-  exitCode: null,
   startedAt,
-  endedAt: null,
-  ptyId: null,
 });
 
 describe("groupRunning", () => {

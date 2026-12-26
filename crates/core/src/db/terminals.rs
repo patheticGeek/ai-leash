@@ -82,12 +82,14 @@ pub fn end_terminal(db: &Db, id: &str) {
     );
 }
 
-pub fn set_terminal_title(db: &Db, id: &str, title: &str) {
+/// False: there's no such terminal.
+pub fn set_terminal_title(db: &Db, id: &str, title: &str) -> bool {
     let conn = db.0.lock().unwrap();
-    let _ = conn.execute(
+    conn.execute(
         "UPDATE terminals SET title = ?2 WHERE id = ?1",
         params![id, title],
-    );
+    )
+    .is_ok_and(|changed| changed > 0)
 }
 
 /// The user closed the tab: its output is gone for good.

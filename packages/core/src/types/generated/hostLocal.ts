@@ -114,6 +114,8 @@ export type ImportedComment = { threadId: string, id: string,
  */
 path: string, startLine: number, endLine: number, snippet: string, body: string, isRemoved?: boolean, createdAtMs: number, };
 
+export type KeepTerminalsParams = { terminalIds: Array<string>, };
+
 /**
  * For AI Leash's own agent.
  */
@@ -140,6 +142,18 @@ agent: AgentConfig,
  * Left out: the one it has stays.
  */
 apiKey?: string, };
+
+export type SaveScreenParams = { terminalId: string, 
+/**
+ * `EarlierScreen.text` after a restart.
+ */
+text: string, 
+/**
+ * The window was loaded anew, and the beginning of what the shell said was
+ * gone by then, so that `text` may lack what was saved before: the lines
+ * since, which go below that.
+ */
+rest?: string, };
 
 export type HostLocalMethods = {
   /**
@@ -175,6 +189,16 @@ export type HostLocalMethods = {
    * that are gone are passed over.
    */
   "review.import_comments": { params: ImportCommentsParams; result: Empty };
+  /**
+   * Saves what a shell's terminal shows, for after a restart. Only the one
+   * that draws it can say that.
+   */
+  "terminals.save_screen": { params: SaveScreenParams; result: Empty };
+  /**
+   * Forgets the shells that don't run and aren't among these: the window has
+   * no tab for them any more.
+   */
+  "terminals.keep": { params: KeepTerminalsParams; result: Empty };
 };
 
 export type HostLocalTopics = {

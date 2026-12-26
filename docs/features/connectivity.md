@@ -96,11 +96,10 @@ or newer than this one: [AI Leash on your phone](./mobile.md#how-it-works) has
 how the two keep working together. The app adds only the
 commands (`commands/remote.rs`) and the wiring in `lib.rs`.
 
-- **One hook.** The app's `AppContext` sends every event to the window and to
-  `hub.rs`'s `PhoneSink` (through `event_sink::FanOut`), which picks what phones
-  need: `sub_agent://lifecycle` and `bg-terminal://changed`. `board/mod.rs` tells it
-  when a board changed,
-  `thread/list.rs` when a thread did, `prompts.rs` when an agent asks
+- **One hook.** `hub.rs` hears what phones need: `board/mod.rs` tells it when a
+  board changed, `thread/list.rs` when a thread or its sub-agents did,
+  `bg_terminals.rs` when what runs in the background did, `prompts.rs` when an
+  agent asks
   something and when that's settled, and `notifications.rs` when a turn ends. What a phone sees of a thread
   is compared with what it was last told, so it only hears of changes.
 - **What's switched off is left out in `hub.rs`**, the only place that sends. With

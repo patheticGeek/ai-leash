@@ -1515,15 +1515,15 @@ come first, each with its title cut to one line (the full text on hover)
 and how long it has run. A sub-agent that stopped on a usage limit stays
 listed until it is continued, as "Rate limited · resets 3:05 PM" (its
 pending limit, the one a thread's usage-limit banner shows, from
-`list_sub_agents`' `rateLimitResetAt`), and the line adds "· 1 sub-agent
+`SubAgent.limitResetsAt`), and the line adds "· 1 sub-agent
 rate limited"; once the reset time passes it reads "Was rate limited ·
 reset 3:05 PM" and the line "· 1 sub-agent was rate limited". Either way
 its row has an X that takes it off the list, for one that isn't needed any
 more: `clear_rate_limit` forgets its pending limit (and stops any resume
 timer), and it stays a finished sub-agent that can still be continued.
 With only rate-limited ones left, the banner shows an hourglass instead
-of the spinner. Recording or clearing a sub-agent's limit refetches the
-list (`rate_limit::publish` emits `sub_agent://lifecycle` for its owner). Selecting one opens its transcript in a tab, and its stop icon
+of the spinner. The host tells of the list again when a sub-agent's limit is
+recorded or cleared (`rate_limit::publish`). Selecting one opens its transcript in a tab, and its stop icon
 stops it (`threads.stop`, as the Sub-agents view does). A
 sub-agent that has background terminals of its own has a chevron and shows
 them nested beneath it, expanded at first. A sub-agent whose own turn is
@@ -1535,9 +1535,9 @@ the expanded list and the banner itself; the banner is gone as soon as
 nothing runs. Starting a sub-agent doesn't switch the side panel to the
 Sub-agents view on its own: the banner is the cue. It reads the same live
 lists as the Sub-agents view and the commands' output tabs (`useSubAgents`,
-`useBgTerminals`, updated by start/finish events, no polling; a 1s tick
-only advances the times), so it works the same for local and ACP
-threads. Each command's owner is its `BgTerminalSummary.threadId`,
+`useBgTerminals`, over the topics `sub_agents` and `background_terminals`; a 1s
+tick only advances the times), so it works the same for local and ACP
+threads. Each command's owner is its `BackgroundTerminal.threadId`,
 the thread or sub-agent that started it. It's `banners/RunningBanner.tsx`, which draws the
 reusable `RunningTree` (`@ai-leash/ui/panels`); the grouping and the summary
 wording are `packages/core/src/workspace/runningItems.ts`.

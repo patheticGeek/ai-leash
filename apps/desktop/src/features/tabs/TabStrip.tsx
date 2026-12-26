@@ -1,4 +1,4 @@
-import type { ActionSummary, BgTerminalSummary } from "@ai-leash/core/types";
+import type { Action, BackgroundTerminal } from "@ai-leash/core/types";
 import { bgTerminalState, runState } from "@ai-leash/core/workspace";
 import {
   type DrawTab,
@@ -40,7 +40,7 @@ import { useTabTitle } from "./useTabTitle";
 // Actions tab and the top bar's split button read: amber while running, red
 // after a non-zero exit (always Play: a status, not a control). An id that's
 // no longer defined keeps the plain icon.
-function actionTone(actions: ActionSummary[], id: string): TabIconTone {
+function actionTone(actions: Action[], id: string): TabIconTone {
   const action = actions.find((a) => a.id === id);
   const tone = action ? runState(action).tone : "neutral";
   return tone === "neutral" ? "secondary" : tone;
@@ -48,7 +48,7 @@ function actionTone(actions: ActionSummary[], id: string): TabIconTone {
 
 // A background terminal's output tab, in the terminal's status colour.
 function bgTerminalTone(
-  terminals: readonly BgTerminalSummary[],
+  terminals: readonly BackgroundTerminal[],
   id: string,
 ): TabIconTone {
   const terminal = terminals.find((t) => t.id === id);

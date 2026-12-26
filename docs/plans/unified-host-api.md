@@ -344,3 +344,23 @@ Left for the next phases:
 
 - **`host-4`:** terminals as a topic, and preferences, which have the watcher's exclude patterns.
 - **`phase-*`:** the phone's own files, review, git and board messages give way to these.
+
+### host-4 as built
+
+**Actions and terminals (Task 218).** The topics `actions`, `terminal`, `background_terminals` and `sub_agents`; the methods `actions.create`, `update`, `delete`, `run` and `stop`, `terminals.start`, `write`, `resize`, `set_title`, `close` and `stop`, and two `Local` ones, `terminals.save_screen` and `terminals.keep`. 17 commands and the events `run://output`, `run://status`, `action://defs-changed`, `pty://…`, `bg-terminal://changed` and `sub_agent://lifecycle` are gone. Seeing needs Read, everything else Read & write.
+
+- **One `terminal` topic for all three kinds** (a shell, an Action's run, an agent's background terminal), by the terminal's id. Typing and sizing go by it as well. The id of the process (`ptyId`) isn't told any more: a client had two ids for one thing.
+- **`threads.sub_agents` is a topic now, not a method,** and so are the lists of Actions and background terminals. Each event has the whole list, as with boards.
+- **Output is bytes in base64, with how many came before them.** So it may end within a character, a client writes each byte once whatever it gets twice, and it can tell when something is missing. What's joined, and what's kept for the `state`, is at most the 256 KB a run kept already.
+- **A shell is kept like a run,** so a window that's loaded anew goes on with it. Before, the reload started another shell and left the first running unseen. `terminals.start` with the id of one that runs only sizes it, and says so (`isResumed`). Each start has a `runId` of its own, by which a client sees that it's another shell: two can start within a second.
+- **`terminal_save_output` and `terminal_prune` stay, as the `Local` methods `terminals.save_screen` and `terminals.keep`.** The plan was to drop them, as the host keeps the output. But what's shown after a restart has to be the screen as the window drew it: raw output replayed at another size puts a prompt theme's redraws in the wrong place, and its erases wipe the lines above. The snapshot also goes back as far as the scrollback setting. Which of those can come back, only the window knows, by its tabs. Phones get the snapshot too (`TerminalState.earlier`), cut to its last lines when it's too long for a message.
+- **A window that's loaded anew doesn't save less than there was.** What it can show again is the last 256 KB, and the snapshot may go back much further, so it says what's new since (`rest`) and the host puts that below the snapshot from before.
+- **What a process asked its terminal is answered only as it asks,** not when it's shown again from the start: the answer reached it as typing.
+- **`terminals.close` does what `terminal_close` and `terminal_kill` did,** and deleting a thread ends its shells on the host, whichever client deletes it. Either waits for a shell that's being started, and one that's started for a deleted thread is refused (`not_found`), so none goes on unseen. A shell that's started before its thread is made gets it with the next `terminals.start`. `terminals.stop` is for what an agent runs: that stays listed, and the agent is told who stopped it.
+- **A client waits for the answer before it types on.** Requests run side by side, so two on their way together could swap letters. `lib/terminalClient.ts` sends what's typed meanwhile in one go.
+- **`actions.update` changes only what it's given,** and a blank name or command is refused for every client. An Action goes by its id alone; only agents may use its name.
+- **Changes to a checkout's Actions wait for each other,** as clients and agents make them side by side, and each writes the whole file. One that can't be read isn't saved over (`failed`, with the reason).
+- **Actions are told again when their file is edited,** by the watcher the `checkout` topic uses. They end with a worktree that's removed, as `checkout` does.
+- **`BackgroundTerminal` has no `origin`.** Nothing showed whether AI Leash's tool or the agent's own protocol started it.
+- **The phones' server hears of sub-agents and background terminals by a call,** as of everything else, so `PhoneSink` and `FanOut` are gone. What a released phone is sent is the same.
+- **Phones get no Actions of the home folder** (`not_allowed`), as with files. A shell there is allowed with Read & write: that's where a thread without a project runs, and a shell reaches any folder anyway.

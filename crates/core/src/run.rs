@@ -1,25 +1,27 @@
-//! Run registry: one record per Action run, kept after the process ends so
-//! its output and outcome stay readable (`read_action` after a stop or a
-//! crash). Replaces the old `AppState.action_runs`, which only held a pty id
-//! and an output buffer and dropped the entry on stop.
+//! What runs in a terminal and what it said, kept after it ends: an Action's
+//! run, a shell (`terminals.rs`) or what an agent runs in the background
+//! (`bg_terminals.rs`). Those who follow it (the topic `terminal`) hear of what
+//! `change` and `say` do to it.
 //!
-//! A run is keyed like the old map — (checkout path, action id), see
-//! `actions.rs`'s `run_key` for why the checkout is part of it — and holds
-//! at most the latest run per key: starting an action again replaces the
-//! previous, finished record.
+//! The runs of Actions are in the registry here, by checkout and Action (see
+//! `actions.rs`'s `run_key` for why the checkout is part of it). It holds the
+//! latest run of each: starting an Action again replaces the one before.
 
-use crate::app_context::AppContext;
-use serde::Serialize;
+use crate::pty;
+use crate::state::AppState;
+use ai_leash_protocol::registry::TerminalTopic;
+use ai_leash_protocol::terminals::{self, TerminalEvent, TerminalInfo, TerminalOutput};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 
 /// Output kept per run. Raw bytes, trimmed from the front once over the cap,
 /// with the number of trimmed bytes remembered so offsets stay stable (see
 /// `RunOutput`).
 pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RunStatus {
     Running,
     /// The process ended on its own; `exit_code` says how.
@@ -28,12 +30,12 @@ pub enum RunStatus {
     Stopped,
 }
 
-impl RunStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            RunStatus::Running => "running",
-            RunStatus::Exited => "exited",
-            RunStatus::Stopped => "stopped",
+impl From<RunStatus> for terminals::RunStatus {
+    fn from(status: RunStatus) -> Self {
+        match status {
+            RunStatus::Running => Self::Running,
+            RunStatus::Exited => Self::Exited,
+            RunStatus::Stopped => Self::Stopped,
         }
     }
 }
@@ -44,17 +46,36 @@ impl RunStatus {
 #[derive(Default)]
 pub struct RunOutput {
     bytes: Vec<u8>,
-    /// Bytes trimmed from the front so far — the offset of `bytes[0]`.
+    /// Where what's held begins in `bytes`. Moving all of it for every chunk
+    /// over the cap would cost more than reading that.
+    start: usize,
+    /// Bytes trimmed from the front so far — the offset of `bytes[start]`.
     dropped: u64,
 }
 
+/// How many bytes to skip for `bytes` to begin with a whole character.
+pub(crate) fn within_character(bytes: &[u8]) -> usize {
+    let is_continued = |byte: &&u8| **byte & 0b1100_0000 == 0b1000_0000;
+    bytes.iter().take(3).take_while(is_continued).count()
+}
+
 impl RunOutput {
+    fn held(&self) -> &[u8] {
+        &self.bytes[self.start..]
+    }
+
     pub fn append(&mut self, chunk: &[u8]) {
         self.bytes.extend_from_slice(chunk);
-        if self.bytes.len() > MAX_OUTPUT_BYTES {
-            let excess = self.bytes.len() - MAX_OUTPUT_BYTES;
-            self.bytes.drain(0..excess);
-            self.dropped += excess as u64;
+        let excess = self.held().len().saturating_sub(MAX_OUTPUT_BYTES);
+        if excess == 0 {
+            return;
+        }
+        let excess = excess + within_character(&self.held()[excess..]);
+        self.start += excess;
+        self.dropped += excess as u64;
+        if self.start > MAX_OUTPUT_BYTES {
+            self.bytes.drain(..self.start);
+            self.start = 0;
         }
     }
 
@@ -63,7 +84,7 @@ impl RunOutput {
     /// the user sees at the bottom of the Action's terminal once the run is
     /// over, and `read_action` returns it too.
     pub fn append_end_line(&mut self, text: &str, is_failure: bool) {
-        let starts_line = self.bytes.last().is_none_or(|&b| b == b'\n');
+        let starts_line = self.held().last().is_none_or(|&b| b == b'\n');
         let color = if is_failure { "31" } else { "90" };
         let line = format!(
             "{}\x1b[{color}m{text}\x1b[0m\r\n",
@@ -74,7 +95,7 @@ impl RunOutput {
 
     /// Offset just past the last byte captured so far.
     pub fn end(&self) -> u64 {
-        self.dropped + self.bytes.len() as u64
+        self.dropped + self.held().len() as u64
     }
 
     /// Everything from `offset` on, plus the offset it actually starts at —
@@ -84,12 +105,15 @@ impl RunOutput {
         let from = offset
             .unwrap_or(self.dropped)
             .clamp(self.dropped, self.end());
-        (from, &self.bytes[(from - self.dropped) as usize..])
+        (from, &self.held()[(from - self.dropped) as usize..])
     }
 }
 
 pub struct Run {
     pub id: String,
+    /// This run's own. A shell's `id` is its terminal's, which the next shell in
+    /// that has too.
+    run_id: String,
     /// Indexes `AppState.ptys` for the process/IO. Empty until the pty has
     /// been spawned (the run is created first so the output callback has
     /// somewhere to write).
@@ -100,17 +124,23 @@ pub struct Run {
     pub status: RunStatus,
     /// The process is gone and everything about the run is final — set by
     /// `finish`/`finish_stopped`, not by `mark_stopped`, which happens before
-    /// the kill lands. What the output flusher waits for.
+    /// the kill lands.
     pub process_ended: bool,
     pub output: RunOutput,
     /// Names the run in its end line: `[action exited]` for an Action,
-    /// `[command exited]` for an agent's background terminal
-    /// (`bg_terminals.rs`).
+    /// `[command exited]` for an agent's background terminal, `[process
+    /// exited]` for a shell.
     pub label: &'static str,
     /// The command line this run was started with, which its terminal shows
-    /// above the output (`actions::run_snapshot`). Kept here because an
-    /// Action's command can be edited after it ran.
+    /// above the output. Kept here because an Action's command can be edited
+    /// after it ran. `None` for a shell.
     pub command: Option<String>,
+    /// What a shell's tab is called.
+    pub title: Option<String>,
+    /// How large it draws, in columns and rows.
+    pub size: (u16, u16),
+    /// What goes on in a shell.
+    pub activity: Activity,
     /// Offset where the process's own output ended — just before the end
     /// line. `None` while it's still running. What agent-facing reads use
     /// so they don't repeat the status the header already gives.
@@ -119,10 +149,26 @@ pub struct Run {
 
 pub type RunHandle = Arc<Mutex<Run>>;
 
+/// What a shell is doing, as far as the system tells.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Activity {
+    /// A program other than the shell holds the terminal's foreground.
+    pub is_busy: bool,
+    /// That program's command line (Linux and macOS).
+    pub program: Option<String>,
+    /// The shell's cwd, `~`-shortened (Linux and macOS).
+    pub cwd: Option<String>,
+}
+
+/// The size of a terminal that nobody shows yet. It gets a real one when
+/// somebody does (`terminals.resize`).
+pub const SIZE: (u16, u16) = (120, 30);
+
 impl Run {
     pub fn new(id: String, started_at: i64) -> Self {
         Self {
             id,
+            run_id: Uuid::new_v4().to_string(),
             pty_id: String::new(),
             started_at,
             ended_at: None,
@@ -132,6 +178,9 @@ impl Run {
             output: RunOutput::default(),
             label: "action",
             command: None,
+            title: None,
+            size: SIZE,
+            activity: Activity::default(),
             content_end: None,
         }
     }
@@ -218,84 +267,120 @@ impl Run {
     }
 }
 
-/// What `actions::run_snapshot` returns: the output a run still holds, and
-/// the command that produced it.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RunSnapshot {
-    #[serde(flatten)]
-    pub chunk: RunOutputChunk,
-    pub command: Option<String>,
-}
-
-/// Payload of `run://output`: `data` (base64) is the run's output starting
-/// at byte `offset`. `actions::run_snapshot` has the same fields, so a
-/// terminal can treat a snapshot and a live chunk the same way — write
-/// whatever part of it lies past what it has already written.
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct RunOutputChunk {
-    pub run_id: String,
-    pub offset: u64,
-    pub data: String,
-}
-
 impl Run {
-    /// Output from `offset` on (clamped to what's held), as a chunk.
-    pub fn chunk_since(&self, offset: Option<u64>) -> RunOutputChunk {
-        use base64::{engine::general_purpose, Engine as _};
-        let (from, bytes) = self.output.since(offset);
-        RunOutputChunk {
-            run_id: self.id.clone(),
-            offset: from,
-            data: general_purpose::STANDARD.encode(bytes),
+    pub fn info(&self) -> TerminalInfo {
+        let Activity {
+            is_busy,
+            program,
+            cwd,
+        } = self.activity.clone();
+        let is_running = self.is_running();
+        TerminalInfo {
+            command: self.command.clone(),
+            title: self.title.clone(),
+            status: self.status.into(),
+            exit_code: self.exit_code,
+            run_id: self.run_id.clone(),
+            started_at: self.started_at,
+            cols: self.size.0,
+            rows: self.size.1,
+            is_busy: is_busy && is_running,
+            program: program.filter(|_| is_running),
+            cwd,
         }
+    }
+
+    /// What it said from `offset` on, as far as that's still held.
+    pub fn output_since(&self, offset: Option<u64>) -> TerminalOutput {
+        let (offset, data) = self.output.since(offset);
+        TerminalOutput {
+            offset,
+            data: data.to_vec(),
+        }
+    }
+
+    /// The run is held while its followers are told, so they hear of its
+    /// output in order.
+    fn tell(&self, state: &AppState, event: TerminalEvent) {
+        state.topics.tell::<TerminalTopic>(&self.id, event);
     }
 }
 
-/// How often a running Action's new output is emitted — coalesces the pty's
-/// many small reads (a dev server's per-line writes) into a few events per
-/// frame instead of one per read.
-const FLUSH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(30);
+/// The process said more.
+pub fn say(state: &AppState, run: &RunHandle, chunk: &[u8]) {
+    let mut run = run.lock().unwrap();
+    let said = run.output.end();
+    run.output.append(chunk);
+    if state.topics.is_followed::<TerminalTopic>(&run.id) {
+        let output = run.output_since(Some(said));
+        run.tell(state, TerminalEvent::Output { output });
+    }
+}
 
-/// Streams a run's output as `run://output` until the run has ended and
-/// everything it wrote has gone out. Reads from the run's own buffer rather
-/// than being handed chunks, so batching never loses bytes; if the buffer
-/// trimmed past what was last sent (the webview fell far behind), the next
-/// chunk simply starts later and the listener sees the gap in `offset`.
-pub fn spawn_output_flusher(ctx: AppContext, run: RunHandle) {
-    std::thread::spawn(move || {
-        let mut sent = 0u64;
-        loop {
-            std::thread::sleep(FLUSH_INTERVAL);
-            let (chunk, done) = {
-                let run = run.lock().unwrap();
-                let end = run.output.end();
-                let chunk = (end > sent).then(|| run.chunk_since(Some(sent)));
-                sent = end;
-                // A stopped run is marked before its pty is killed, so its
-                // last few bytes (and the `[action stopped]` line) land
-                // after — only finish on a quiet tick once the process has
-                // actually ended.
-                let done = chunk.is_none() && run.process_ended;
-                (chunk, done)
-            };
-            if let Some(chunk) = chunk {
-                let _ = ctx.emit("run://output", chunk);
-            }
-            if done {
-                break;
-            }
-        }
+/// The run's process is in that pty.
+pub fn started(state: &AppState, run: &RunHandle, pty_id: String) {
+    let has_ended = {
+        let mut run = run.lock().unwrap();
+        run.pty_id = pty_id.clone();
+        run.process_ended
+    };
+    // `ended` didn't know which to let go of yet.
+    if has_ended {
+        pty::kill(state, &pty_id);
+    }
+}
+
+/// The run's process has ended: `finish` says how.
+pub fn ended(state: &AppState, run: &RunHandle, finish: impl FnOnce(&mut Run)) {
+    let pty_id = change(state, run, |run| {
+        finish(run);
+        run.pty_id.clone()
     });
+    pty::kill(state, &pty_id);
+}
+
+/// Changes a run in any other way.
+pub fn change<R>(state: &AppState, run: &RunHandle, change: impl FnOnce(&mut Run) -> R) -> R {
+    let mut run = run.lock().unwrap();
+    let (said, before) = (run.output.end(), run.info());
+    let result = change(&mut run);
+    // An end line.
+    if run.output.end() > said {
+        let output = run.output_since(Some(said));
+        run.tell(state, TerminalEvent::Output { output });
+    }
+    let info = run.info();
+    if info != before {
+        run.tell(state, TerminalEvent::Info { info });
+    }
+    result
 }
 
 #[derive(Default)]
 pub struct RunRegistry {
     by_key: Mutex<HashMap<(String, String), RunHandle>>,
+    /// Held while a checkout's Actions are read and told, so that older ones
+    /// can't follow newer ones.
+    pub told: Mutex<()>,
+    /// Held while one is started, so that two who ask don't get one each.
+    pub starting: Mutex<()>,
+    /// See `changing`.
+    changing: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
 }
 
 impl RunRegistry {
+    /// To be held while the Actions of the checkout in `root` are read, changed
+    /// and saved.
+    pub fn changing(&self, root: &Path) -> Arc<Mutex<()>> {
+        let root = root.canonicalize().unwrap_or_else(|_| root.into());
+        self.changing
+            .lock()
+            .unwrap()
+            .entry(root)
+            .or_default()
+            .clone()
+    }
+
     pub fn get(&self, key: &(String, String)) -> Option<RunHandle> {
         self.by_key.lock().unwrap().get(key).cloned()
     }
@@ -377,16 +462,23 @@ mod tests {
     }
 
     #[test]
-    fn a_chunk_starts_where_it_was_asked_to() {
-        use base64::{engine::general_purpose, Engine as _};
-        let mut run = Run::new("r".into(), 1);
-        run.output.append(b"hello world");
-        let chunk = run.chunk_since(Some(6));
-        assert_eq!(chunk.offset, 6);
-        assert_eq!(
-            general_purpose::STANDARD.decode(chunk.data).unwrap(),
-            b"world"
-        );
+    fn output_is_trimmed_between_characters() {
+        let mut out = RunOutput::default();
+        // Three bytes each, and the cap isn't a multiple of that.
+        out.append("✓".repeat(MAX_OUTPUT_BYTES / 3 + 2).as_bytes());
+        let (from, bytes) = out.since(None);
+        assert!(std::str::from_utf8(bytes).is_ok());
+        assert!(bytes.len() <= MAX_OUTPUT_BYTES && from % 3 == 0);
+        // Bytes that aren't text can't make it skip more than a character.
+        assert_eq!(within_character(&[0x80; 9]), 3);
+        // The same once what was trimmed is let go.
+        for _ in 0..3 {
+            out.append(&vec![b'a'; MAX_OUTPUT_BYTES]);
+            assert_eq!(out.since(None).1, vec![b'a'; MAX_OUTPUT_BYTES]);
+        }
+        out.append(b"b");
+        assert_eq!(out.since(Some(out.end() - 2)).1, b"ab");
+        assert!(out.bytes.len() <= 2 * MAX_OUTPUT_BYTES + 1);
     }
 
     #[test]
@@ -411,22 +503,5 @@ mod tests {
             run.output.since(None).1,
             b"done\r\n\x1b[90m[action exited] exit code: 0\x1b[0m\r\n"
         );
-    }
-
-    #[test]
-    fn a_snapshot_is_a_chunk_with_the_command() {
-        let mut run = Run::new("r".into(), 0);
-        run.command = Some("npm test".into());
-        run.output.append(b"ok");
-        let snapshot = RunSnapshot {
-            chunk: run.chunk_since(None),
-            command: run.command.clone(),
-        };
-        let json = serde_json::to_value(snapshot).unwrap();
-        assert_eq!(json["runId"], "r");
-        assert_eq!(json["offset"], 0);
-        assert_eq!(json["command"], "npm test");
-        // The command isn't part of the output agents read.
-        assert_eq!(run.output.since(None).1, b"ok");
     }
 }

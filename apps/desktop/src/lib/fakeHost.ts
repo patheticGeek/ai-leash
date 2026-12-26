@@ -19,7 +19,7 @@ import { vi } from "vitest";
 type Handlers = TopicHandlers<unknown, unknown>;
 const followers = new Map<string, Handlers>();
 
-type Topics = Omit<HostTopics, "thread"> & HostLocalTopics;
+type Topics = Omit<HostTopics, "thread" | "terminal"> & HostLocalTopics;
 type States = { [Topic in keyof Topics]: Topics[Topic]["state"] };
 
 export const messageBox = (more: Partial<ComposerState> = {}) => ({
@@ -43,6 +43,9 @@ const states: States = {
   boards: { boards: [] },
   checkout: { path: "/home/me" },
   review_comments: { comments: [] },
+  actions: { actions: [] },
+  background_terminals: { terminals: [] },
+  sub_agents: { subAgents: [] },
 };
 
 /** Answers `{}` unless a test has it do otherwise. */

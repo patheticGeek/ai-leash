@@ -107,6 +107,22 @@ Deleting an Action also stops it if it is currently running.
 
 A project with no Actions shows a short explanation and an **Add action**
 button in the middle of the tab. While the list loads, the tab shows
-placeholder rows. If the list can't be loaded, for example because
-`.ai-leash/actions.json` has a syntax error, the tab shows the error and a
-**Try again** button.
+placeholder rows. If the list can't be loaded, the tab shows the error and a
+**Try again** button. A `.ai-leash/actions.json` with a syntax error reads as
+one without Actions. Nothing is saved over it: adding, changing or deleting an
+Action then says where the error is, for you to correct.
+
+## How it works
+
+- `crates/core/src/actions.rs` has the Actions and their runs. The topic
+  `actions` is a checkout's: each Action with its current or last run, all of
+  them whenever one changes, also when somebody edits
+  `.ai-leash/actions.json` or an agent makes one. `actions.create`, `update`,
+  `delete`, `run` and `stop` change them, which needs Read & write; seeing them
+  needs Read. Changes to one checkout's Actions wait for each other, so two at
+  the same time are both kept, and the file is replaced in one go.
+- A run has a terminal of its own (`run.terminalId`), so what it says, typing
+  into it and its size go as for any [terminal](./terminal.md#how-it-works).
+  The next run is another terminal.
+- Runs go by the checkout's folder and the Action's id: two worktrees of a
+  project each have their own copy of the file, with the same ids in it.

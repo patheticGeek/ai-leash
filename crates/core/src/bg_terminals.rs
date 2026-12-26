@@ -3,13 +3,13 @@
 //! tool's `background` mode (native agents, and ACP agents over the MCP
 //! bridge) or ACP's own `terminal/create` (`acp/terminals.rs`). Each one is
 //! a pty (`pty::spawn_agent_pty`) whose output is captured in a `run::Run`,
-//! the same bounded, offset-addressed buffer an Action's run uses, so the
-//! frontend shows it with the same `run://output` stream and `run_snapshot`
-//! (the run's id is the terminal's id).
+//! as an Action's is, so clients show it in the same way (`terminals.rs`). The
+//! run's id is the terminal's.
 //!
 //! A terminal belongs to the thread that started it (`thread_id`) and is
 //! listed under its owner (`owner_id`: the parent thread for a sub-agent's,
-//! so it shows in the thread the user is looking at). It's kept after its
+//! so it shows in the thread the user is looking at), which is who the topic
+//! `background_terminals` is about. It's kept after its
 //! process ends so its output and exit code stay readable, up to
 //! `MAX_FINISHED_PER_OWNER` finished ones per owner. Processes end with the
 //! thread (`kill_for_session`, from `backend::close` when it's cleared or
@@ -17,10 +17,15 @@
 //! with the app (`stop_all`).
 
 use crate::app_context::AppContext;
+use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::pty::{self, PtyCommand};
-use crate::run::{Run, RunHandle};
+use crate::run::{self, Run, RunHandle};
 use crate::state::AppState;
-use serde::Serialize;
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::registry::{BackgroundTerminalsTopic, TerminalsStop};
+use ai_leash_protocol::terminals::*;
+use ai_leash_protocol::transcript::ThreadParams;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -138,9 +143,7 @@ impl BgTerminal {
             }
             run.pty_id.clone()
         };
-        let mut ptys = state.ptys.lock().unwrap();
-        let handle = ptys.get_mut(&pty_id).ok_or("the terminal has ended")?;
-        handle.write(input.as_bytes())
+        pty::write(state, &pty_id, input.as_bytes())
     }
 }
 
@@ -148,6 +151,9 @@ impl BgTerminal {
 #[derive(Default)]
 pub struct BgTerminals {
     by_id: Mutex<HashMap<String, Arc<BgTerminal>>>,
+    /// Held while a thread's are read and told, so that older ones can't follow
+    /// newer ones.
+    told: Mutex<()>,
 }
 
 impl BgTerminals {
@@ -194,7 +200,6 @@ impl BgTerminals {
         list
     }
 
-    /// A terminal's run, for `run_snapshot`.
     pub fn run(&self, id: &str) -> Option<RunHandle> {
         self.get(id).map(|t| t.run.clone())
     }
@@ -223,27 +228,18 @@ pub struct Spec {
     pub output_byte_limit: Option<u64>,
 }
 
-/// Payload of `bg-terminal://changed`: a terminal started, changed status or
-/// was removed. The frontend refetches the owner's list.
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct ChangedEvent<'a> {
-    owner_id: &'a str,
-    thread_id: &'a str,
-    terminal_id: &'a str,
-}
-
-pub(crate) fn emit_changed(ctx: &AppContext, term: &BgTerminal) {
+/// A terminal listed under `owner_id` started, isn't what it was, or is gone.
+pub(crate) fn changed(state: &AppState, owner_id: &str) {
+    type Topic = BackgroundTerminalsTopic;
+    if state.topics.is_followed::<Topic>(owner_id) {
+        let _told = state.bg_terminals.told.lock().unwrap();
+        let terminals = list(state, owner_id);
+        let event = BackgroundTerminalsEvent::Changed { terminals };
+        state.topics.tell::<Topic>(owner_id, event);
+    }
     // Its owner's row has how many run.
-    crate::thread::list::tell(&ctx.state, &term.owner_id);
-    let _ = ctx.emit(
-        "bg-terminal://changed",
-        ChangedEvent {
-            owner_id: &term.owner_id,
-            thread_id: &term.thread_id,
-            terminal_id: &term.id,
-        },
-    );
+    crate::thread::list::tell(state, owner_id);
+    crate::remote::on_threads_changed(state);
 }
 
 fn now() -> i64 {
@@ -253,7 +249,6 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
-/// The command line shown for `command`.
 /// Longest title kept, in characters; the UI cuts it shorter to fit.
 const MAX_TITLE_CHARS: usize = 80;
 
@@ -269,6 +264,7 @@ pub fn clean_title(title: Option<&str>) -> Option<String> {
     })
 }
 
+/// The command line shown for `command`.
 pub fn display_command(command: &PtyCommand) -> String {
     match command {
         PtyCommand::Shell(line) => line.clone(),
@@ -324,7 +320,7 @@ pub fn start(ctx: &AppContext, spec: Spec) -> Result<Arc<BgTerminal>, String> {
         output_byte_limit: spec.output_byte_limit,
     });
 
-    let data_run = run.clone();
+    let (say_state, say_run) = (state.clone(), run.clone());
     let exit_ctx = ctx.clone();
     let exit_term = term.clone();
     let pty_id = pty::spawn_agent_pty(
@@ -332,42 +328,27 @@ pub fn start(ctx: &AppContext, spec: Spec) -> Result<Arc<BgTerminal>, String> {
         &spec.cwd,
         &spec.command,
         &spec.env,
-        Box::new(move |chunk: &[u8]| data_run.lock().unwrap().output.append(chunk)),
+        Box::new(move |chunk| run::say(&say_state, &say_run, chunk)),
         Box::new(move |code| on_process_end(&exit_ctx, &exit_term, code)),
     )?;
-    let ended_already = {
-        let mut run = run.lock().unwrap();
-        run.pty_id = pty_id.clone();
-        run.process_ended
-    };
-    // A command that ended before its pty id was recorded couldn't drop
-    // its handle in `on_process_end`.
-    if ended_already {
-        pty::kill(state, &pty_id);
-    }
+    run::started(state, &run, pty_id);
 
     state.bg_terminals.add(term.clone());
-    crate::run::spawn_output_flusher(ctx.clone(), run);
     prune(&state.bg_terminals, &term.owner_id);
-    emit_changed(ctx, &term);
+    changed(state, &term.owner_id);
     Ok(term)
 }
 
 /// The process ended (on its own, or after `stop`): records how, wakes
 /// `wait_exit`ers and drops the pty.
 fn on_process_end(ctx: &AppContext, term: &BgTerminal, code: Option<u32>) {
-    let pty_id = {
-        let mut run = term.run.lock().unwrap();
+    run::ended(&ctx.state, &term.run, |run| {
         if !run.finish(code, now()) {
             run.finish_stopped(code);
         }
-        run.pty_id.clone()
-    };
+    });
     term.exited.send_replace(true);
-    if !pty_id.is_empty() {
-        pty::kill(&ctx.state, &pty_id);
-    }
-    emit_changed(ctx, term);
+    changed(&ctx.state, &term.owner_id);
 }
 
 /// Kills a running terminal's process; it stays listed, `stopped`. Returns
@@ -389,16 +370,16 @@ fn stop_by_user(ctx: &AppContext, term: &Arc<BgTerminal>) {
 
 /// Ends a just-stopped terminal whose process hasn't gone by `STOP_GRACE`.
 fn finish_stop(ctx: &AppContext, term: &Arc<BgTerminal>, pty_id: String) {
-    emit_changed(ctx, term);
+    changed(&ctx.state, &term.owner_id);
     let ctx = ctx.clone();
     let term = term.clone();
     std::thread::spawn(move || {
         std::thread::sleep(STOP_GRACE);
-        let finished = term.run.lock().unwrap().finish_stopped(None);
+        let finished = run::change(&ctx.state, &term.run, |run| run.finish_stopped(None));
         if finished {
             term.exited.send_replace(true);
             pty::kill(&ctx.state, &pty_id);
-            emit_changed(&ctx, &term);
+            changed(&ctx.state, &term.owner_id);
         }
     });
 }
@@ -407,8 +388,7 @@ fn finish_stop(ctx: &AppContext, term: &Arc<BgTerminal>, pty_id: String) {
 /// dropped once the process has ended, in `on_process_end`). Returns its
 /// pty id, or `None` if it wasn't running.
 fn mark_stopped(state: &AppState, term: &BgTerminal, by_user: bool) -> Option<String> {
-    let pty_id = {
-        let mut run = term.run.lock().unwrap();
+    let pty_id = run::change(state, &term.run, |run| {
         if !run.is_running() {
             return None;
         }
@@ -417,8 +397,8 @@ fn mark_stopped(state: &AppState, term: &BgTerminal, by_user: bool) -> Option<St
         if by_user {
             term.user_stopped.store(true, Ordering::Release);
         }
-        run.pty_id.clone()
-    };
+        Some(run.pty_id.clone())
+    })?;
     pty::kill_child(state, &pty_id);
     Some(pty_id)
 }
@@ -549,64 +529,61 @@ pub fn keep_tail(text: &mut String, max: usize) -> bool {
     true
 }
 
-// --- What the frontend calls ---
+// --- What clients call ---
 
-/// One row of the Background terminals tab.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BgTerminalSummary {
-    pub id: String,
-    pub thread_id: String,
-    pub command: String,
-    pub title: Option<String>,
-    pub cwd: String,
-    /// `tool` (the `shell` tool's background mode) or `acp` (the agent's own
-    /// terminal, through ACP).
-    pub origin: &'static str,
-    pub status: &'static str,
-    pub exit_code: Option<u32>,
-    pub started_at: i64,
-    pub ended_at: Option<i64>,
-    /// The live process's pty, for typing and resizes; `None` once ended.
-    pub pty_id: Option<String>,
-}
-
-fn summary(term: &BgTerminal) -> BgTerminalSummary {
+fn background_terminal(term: &BgTerminal) -> BackgroundTerminal {
     let run = term.run.lock().unwrap();
-    BgTerminalSummary {
+    BackgroundTerminal {
         id: term.id.clone(),
         thread_id: term.thread_id.clone(),
         command: term.command.clone(),
         title: term.title.clone(),
         cwd: term.cwd.clone(),
-        origin: match term.origin {
-            Origin::Tool => "tool",
-            Origin::Acp => "acp",
-        },
-        status: run.status.as_str(),
+        status: run.status.into(),
         exit_code: run.exit_code,
         started_at: run.started_at,
         ended_at: run.ended_at,
-        pty_id: run.is_running().then(|| run.pty_id.clone()),
     }
 }
 
-/// The background terminals listed under a thread, newest first.
-pub fn list_bg_terminals(state: &AppState, owner_id: String) -> Vec<BgTerminalSummary> {
-    let mut list: Vec<_> = state
-        .bg_terminals
-        .for_owner(&owner_id)
-        .iter()
-        .map(|t| summary(t))
-        .collect();
-    list.reverse();
-    list
+/// Those listed under a thread, the latest first.
+fn list(state: &AppState, owner_id: &str) -> Vec<BackgroundTerminal> {
+    let terms = state.bg_terminals.for_owner(owner_id);
+    let latest_first = terms.iter().rev();
+    latest_first.map(|term| background_terminal(term)).collect()
 }
 
-pub fn stop_bg_terminal(ctx: &AppContext, id: String) -> Result<(), String> {
-    let term = ctx.state.bg_terminals.get(&id).ok_or("no such terminal")?;
-    stop_by_user(ctx, &term);
-    Ok(())
+impl Follow for BackgroundTerminalsTopic {
+    fn stream(p: &ThreadParams) -> String {
+        p.thread_id.clone()
+    }
+
+    async fn state(ctx: &AppContext, _: &Caller, p: &ThreadParams) -> Answer<BackgroundTerminals> {
+        let terminals = list(&ctx.state, &p.thread_id);
+        Ok(BackgroundTerminals { terminals })
+    }
+
+    fn join(
+        waiting: &mut BackgroundTerminalsEvent,
+        next: BackgroundTerminalsEvent,
+    ) -> Join<BackgroundTerminalsEvent> {
+        // Each has them all.
+        *waiting = next;
+        Join::Joined
+    }
+}
+
+impl Handle for TerminalsStop {
+    async fn handle(ctx: &AppContext, _: &Caller, p: TerminalParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let term = ctx.state.bg_terminals.get(&p.terminal_id);
+            let gone = || HostError::not_found("That terminal is gone.");
+            stop_by_user(&ctx, &term.ok_or_else(gone)?);
+            Ok(Empty {})
+        })
+        .await
+    }
 }
 
 #[cfg(test)]
@@ -784,5 +761,55 @@ pub(crate) mod tests {
         t.exited.send_replace(true);
         assert!(waiter.await.unwrap());
         assert!(t.has_exited());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_thread_s_followers_hear_what_its_agents_leave_running() {
+        use crate::app_context::tests::test_context;
+        use crate::test_support::{ask, follow, phone};
+        use ai_leash_protocol::host::Access;
+        use serde_json::json;
+
+        let t = test_context();
+        let main = json!({ "threadId": "main" });
+        let mut following = follow(&t.ctx, Caller::Window, "background_terminals", main);
+        assert_eq!(following.next().await.0, json!({ "terminals": [] }));
+
+        // A sub-agent's is listed under its owner.
+        let parents = &t.ctx.state.sub_agent_parents;
+        parents.lock().unwrap().insert("sub".into(), "main".into());
+        let spec = Spec {
+            thread_id: "sub".into(),
+            command: PtyCommand::Shell("cat".into()),
+            title: Some("Cat".into()),
+            cwd: std::env::temp_dir(),
+            env: Vec::new(),
+            origin: Origin::Tool,
+            output_byte_limit: None,
+        };
+        let term = start(&t.ctx, spec).unwrap();
+        let told = following.until(|event| event["terminals"] != json!([]));
+        let told = told.await["terminals"][0].clone();
+        let expected = json!({
+            "id": term.id, "threadId": "sub", "command": "cat", "title": "Cat",
+            "cwd": std::env::temp_dir().display().to_string(), "status": "running",
+            "startedAt": told["startedAt"],
+        });
+        assert_eq!(told, expected);
+
+        let stop = json!({ "terminalId": term.id });
+        let refused = ask(&t.ctx, &phone(Access::Read), "terminals.stop", stop.clone()).await;
+        assert!(refused.is_err());
+        let by = phone(Access::ReadWrite);
+        ask(&t.ctx, &by, "terminals.stop", stop).await.unwrap();
+        let is_over = |event: &serde_json::Value| {
+            let told = &event["terminals"][0];
+            told["status"] == "stopped" && told["exitCode"].is_number()
+        };
+        following.until(is_over).await;
+        assert!(term.is_stopped_by_user() && term.has_exited());
+        let other = ask(&t.ctx, &by, "terminals.stop", json!({ "terminalId": "x" }));
+        assert!(other.await.is_err());
     }
 }

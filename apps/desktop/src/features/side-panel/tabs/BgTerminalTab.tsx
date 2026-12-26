@@ -8,13 +8,8 @@ import RunTerminal from "./RunTerminal";
 // Removed (or pruned) terminals leave an empty terminal.
 export default function BgTerminalTab({ terminalId }: { terminalId: string }) {
   const activeThreadId = useAppStore((s) => s.activeThreadId);
-  const terminal = useBgTerminals(activeThreadId).find(
+  const isThere = useBgTerminals(activeThreadId).some(
     (t) => t.id === terminalId,
   );
-  return (
-    <RunTerminal
-      runId={terminal ? terminal.id : null}
-      livePtyId={terminal?.ptyId ?? null}
-    />
-  );
+  return <RunTerminal terminalId={isThere ? terminalId : null} />;
 }

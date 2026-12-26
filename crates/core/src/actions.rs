@@ -1,17 +1,29 @@
 //! User-defined named commands run in the background ("Actions" — e.g. `dev` ->
 //! `npm run dev`), persisted per-project in `.ai-leash/actions.json`
 //! (git-shareable, same convention as `context.rs`'s memory files) and
-//! runnable both from the UI and by an agent (native tools.rs arms, and via
-//! `mcp_bridge` for ACP agents). At most one live run per action — see
-//! `run_action`'s doc comment.
+//! runnable both by a client (the `actions.…` methods) and by an agent (native
+//! tools.rs arms, and via `mcp_bridge` for ACP agents). At most one live run
+//! per action — see `run_action`'s doc comment.
+//!
+//! The topic `actions` has a checkout's, each with how its last run goes; what
+//! a run says is its terminal's (`terminals.rs`).
 
 use crate::app_context::AppContext;
+use crate::checkouts;
 use crate::db;
+use crate::host::{blocking, Answer, Caller, Follow, Handle, Held, Join};
 use crate::pty;
-use crate::run::{Run, RunHandle, RunSnapshot};
+use crate::run::{self, Run, RunHandle};
 use crate::state::AppState;
 use crate::tools::MAX_TOOL_OUTPUT;
+use crate::watch::{self, Change};
+use ai_leash_protocol::actions::*;
+use ai_leash_protocol::checkouts::CheckoutRef;
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::host::{Empty, Topic};
+use ai_leash_protocol::registry::*;
 use serde::{Deserialize, Serialize};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 use uuid::Uuid;
@@ -23,72 +35,11 @@ pub struct ActionDef {
     pub command: String,
 }
 
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct ActionWithStatus {
-    pub id: String,
-    pub name: String,
-    pub command: String,
-    pub running: bool,
-    pub started_at: Option<i64>,
-    /// The pty backing the current (or most recent) run, if any — what
-    /// `ActionTerminalTab.tsx` forwards typing and resizes to while the run
-    /// is live. Its output arrives as `run://output`, not per-pty events.
-    pub pty_id: Option<String>,
-    /// The current (or most recent) run's own id, status (`running`,
-    /// `exited`, `stopped`), exit code and end time — see `run.rs`. A run is
-    /// kept after it ends, so these describe the last outcome too.
-    pub run_id: Option<String>,
-    pub status: Option<&'static str>,
-    pub exit_code: Option<u32>,
-    pub ended_at: Option<i64>,
-    /// True for the one action last run in this checkout — persisted (see
-    /// `db/action_last_run.rs`), unlike `started_at`, so it survives a stop
-    /// or an app restart. False for all if nothing has run yet or that
-    /// action has since been deleted.
-    pub last_run: bool,
-}
-
-/// Payload of `run://status` — one global event for every Action run, fired
-/// when a run starts, is stopped, or its process exits. Carries the new
-/// state, so the frontend patches its `["actions", checkoutPath]` cache
-/// entry directly instead of polling (see `src/data/actionEvents.ts`).
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct RunStatusEvent {
-    checkout_path: String,
-    action_id: String,
-    run_id: String,
-    pty_id: String,
-    status: &'static str,
-    exit_code: Option<u32>,
-    started_at: i64,
-    ended_at: Option<i64>,
-}
-
-fn emit_run_status(ctx: &AppContext, key: &(String, String), run: &Run) {
-    let _ = ctx.emit(
-        "run://status",
-        RunStatusEvent {
-            checkout_path: key.0.clone(),
-            action_id: key.1.clone(),
-            run_id: run.id.clone(),
-            pty_id: run.pty_id.clone(),
-            status: run.status.as_str(),
-            exit_code: run.exit_code,
-            started_at: run.started_at,
-            ended_at: run.ended_at,
-        },
-    );
-}
-
-/// `action://defs-changed {checkoutPath}` — an Action was created, edited or
-/// deleted in that checkout; the frontend refetches its list.
-fn emit_defs_changed(ctx: &AppContext, root: &Path) {
-    let _ = ctx.emit(
-        "action://defs-changed",
-        serde_json::json!({ "checkoutPath": root.display().to_string() }),
-    );
+/// An Action of the checkout in `root` was changed, or its run was.
+fn changed(state: &AppState, root: &Path) {
+    if let Some(watch) = watch::shown(state, root) {
+        watch.tell(&Change::Actions);
+    }
 }
 
 fn now() -> i64 {
@@ -109,13 +60,57 @@ pub fn load_actions(root: &Path) -> Vec<ActionDef> {
         .unwrap_or_default()
 }
 
+/// As they are, to be changed and saved again. What can't be read is for
+/// somebody to mend: saved over, all that's in it would be gone.
+fn load_to_change(root: &Path) -> Result<Vec<ActionDef>, String> {
+    let why = match std::fs::read_to_string(actions_path(root)) {
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(actions) => return Ok(actions),
+            Err(e) => e.to_string(),
+        },
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => e.to_string(),
+    };
+    Err(format!(
+        "Nothing was changed: .ai-leash/actions.json can't be read ({why}). Correct it first."
+    ))
+}
+
+/// All at once, so that nobody reads half of them, and a full disk leaves those
+/// there were.
 fn save_actions(root: &Path, actions: &[ActionDef]) -> Result<(), String> {
     let path = actions_path(root);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    // Where it is, if it's a link.
+    let path = path.canonicalize().unwrap_or(path);
     let json = serde_json::to_string_pretty(actions).map_err(|e| e.to_string())?;
-    std::fs::write(path, json).map_err(|e| e.to_string())
+    let new = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
+    let write = || {
+        std::fs::write(&new, json)?;
+        if let Ok(there) = std::fs::metadata(&path) {
+            std::fs::set_permissions(&new, there.permissions())?;
+        }
+        std::fs::rename(&new, &path)
+    };
+    let written = write().map_err(|e| e.to_string());
+    written.inspect_err(|_| drop(std::fs::remove_file(&new)))
+}
+
+/// Changes the Actions of the checkout in `root`, one change after the other:
+/// each to what the one before made of them.
+fn change<R>(
+    state: &AppState,
+    root: &Path,
+    change: impl FnOnce(&mut Vec<ActionDef>) -> Answer<R>,
+) -> Answer<R> {
+    let lock = state.runs.changing(root);
+    let _changing = lock.lock().unwrap();
+    let mut defs = load_to_change(root)?;
+    let result = change(&mut defs)?;
+    save_actions(root, &defs)?;
+    Ok(result)
 }
 
 fn find_def<'a>(defs: &'a [ActionDef], key: &str) -> Result<&'a ActionDef, String> {
@@ -145,6 +140,7 @@ pub fn run_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, St
 
     let state = &ctx.state;
     let key = run_key(root, &def.id);
+    let _starting = state.runs.starting.lock().unwrap();
     if let Some(run) = state.runs.get(&key) {
         let run = run.lock().unwrap();
         if run.is_running() {
@@ -159,37 +155,28 @@ pub fn run_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, St
     let mut run = Run::new(run_id.clone(), now());
     run.command = Some(def.command.clone());
     let run: RunHandle = Arc::new(StdMutex::new(run));
-    let on_data_run = run.clone();
-    let on_exit_run = run.clone();
-    let on_exit_ctx = ctx.clone();
-    let on_exit_key = key.clone();
+    let (say_state, say_run) = (state.clone(), run.clone());
+    let (end_state, end_run, end_root) = (state.clone(), run.clone(), root.to_path_buf());
     let pty_id = pty::spawn_command_pty(
         ctx,
         Some(root.display().to_string()),
         &def.command,
-        Box::new(move |chunk: &[u8]| on_data_run.lock().unwrap().output.append(chunk)),
+        Box::new(move |chunk| run::say(&say_state, &say_run, chunk)),
         Box::new(move |code| {
-            let mut run = on_exit_run.lock().unwrap();
-            if run.finish(code, now()) {
-                emit_run_status(&on_exit_ctx, &on_exit_key, &run);
-            } else if run.finish_stopped(code) {
-                emit_run_status(&on_exit_ctx, &on_exit_key, &run);
-                // `stop_action` left the handle in place so `code` could be
-                // read — done with it now.
-                let pty_id = run.pty_id.clone();
-                drop(run);
-                pty::kill(&on_exit_ctx.state, &pty_id);
-            }
+            run::ended(&end_state, &end_run, |run| {
+                if !run.finish(code, now()) {
+                    run.finish_stopped(code);
+                }
+            });
+            changed(&end_state, &end_root);
         }),
     )?;
-    run.lock().unwrap().pty_id = pty_id;
+    run::started(state, &run, pty_id);
 
-    // Here rather than in `run_action_cmd` so runs started by an agent
-    // (native tool or MCP bridge) count as "last ran" too.
+    // For an agent's runs too (native tool or MCP bridge).
     db::set_last_run_action(&state.db, &key.0, &key.1);
-    emit_run_status(ctx, &key, &run.lock().unwrap());
-    crate::run::spawn_output_flusher(ctx.clone(), run.clone());
     state.runs.insert(key, run);
+    changed(state, root);
 
     Ok(format!("Started action `{}` (run {run_id}).", def.name))
 }
@@ -212,32 +199,29 @@ pub fn stop_action(ctx: &AppContext, root: &Path, key: &str) -> Result<String, S
     let Some(run) = state.runs.get(&key) else {
         return Ok(format!("Action `{}` is not running.", def.name));
     };
-    let pty_id = {
-        let mut run = run.lock().unwrap();
-        if !run.is_running() {
-            return Ok(format!("Action `{}` is not running.", def.name));
+    let pty_id = run::change(state, &run, |run| {
+        let is_running = run.is_running();
+        if is_running {
+            run.mark_stopped(now());
         }
-        run.mark_stopped(now());
-        emit_run_status(ctx, &key, &run);
-        run.pty_id.clone()
+        is_running.then(|| run.pty_id.clone())
+    });
+    let Some(pty_id) = pty_id else {
+        return Ok(format!("Action `{}` is not running.", def.name));
     };
+    changed(state, root);
     pty::kill_child(state, &pty_id);
-    let ctx = ctx.clone();
+    let state = state.clone();
     std::thread::spawn(move || {
         std::thread::sleep(STOP_GRACE);
-        let mut run = run.lock().unwrap();
-        if run.finish_stopped(None) {
-            emit_run_status(&ctx, &key, &run);
-            drop(run);
-            pty::kill(&ctx.state, &pty_id);
+        if run::change(&state, &run, |run| run.finish_stopped(None)) {
+            pty::kill(&state, &pty_id);
         }
     });
     Ok(format!("Stopped action `{}`.", def.name))
 }
 
-/// Text summary for the agent-facing `list_actions` tool — the frontend
-/// gets structured data instead, via `list_actions`
-/// below (the agent's tool is unfortunately named the same).
+/// Text summary for the agent-facing `list_actions` tool.
 pub fn list_actions_status(ctx: &AppContext, root: &Path) -> String {
     let defs = load_actions(root);
     if defs.is_empty() {
@@ -307,75 +291,7 @@ pub fn read_action_output(
     Ok(format!("{header}\n---\n{text}"))
 }
 
-// --- What the frontend calls ---
-
-/// Actions and their run status are scoped to a checkout path directly
-/// (not a thread id) — see `run_key`'s doc comment on why
-/// the checkout, not just the action id, has to be part of the key:
-/// `.ai-leash/actions.json` is a real tracked file, so two worktrees of the
-/// same project can each have their own copy. The frontend already has to
-/// resolve this same path itself (it's what these commands' React Query
-/// cache is keyed on — see `useActions.ts`), so these take it directly
-/// rather than a thread id the backend would just re-resolve to the same
-/// path via `get_thread_cwd`.
-pub fn list_actions(
-    state: &AppState,
-    checkout_path: String,
-) -> Result<Vec<ActionWithStatus>, String> {
-    let root = PathBuf::from(checkout_path);
-    let defs = load_actions(&root);
-    let last_run_id = db::get_last_run_action(&state.db, &root.display().to_string());
-    Ok(defs
-        .into_iter()
-        .map(|def| {
-            let run = state.runs.get(&run_key(&root, &def.id));
-            let run = run.as_ref().map(|r| r.lock().unwrap());
-            ActionWithStatus {
-                last_run: last_run_id.as_deref() == Some(def.id.as_str()),
-                running: run.as_ref().is_some_and(|r| r.is_running()),
-                started_at: run.as_ref().map(|r| r.started_at),
-                pty_id: run.as_ref().map(|r| r.pty_id.clone()),
-                run_id: run.as_ref().map(|r| r.id.clone()),
-                status: run.as_ref().map(|r| r.status.as_str()),
-                exit_code: run.as_ref().and_then(|r| r.exit_code),
-                ended_at: run.as_ref().and_then(|r| r.ended_at),
-                id: def.id,
-                name: def.name,
-                command: def.command,
-            }
-        })
-        .collect())
-}
-
-fn new_action(
-    ctx: &AppContext,
-    root: &Path,
-    name: String,
-    command: String,
-) -> Result<ActionDef, String> {
-    let mut defs = load_actions(root);
-    let def = ActionDef {
-        id: Uuid::new_v4().to_string(),
-        name,
-        command,
-    };
-    defs.push(def.clone());
-    save_actions(root, &defs)?;
-    emit_defs_changed(ctx, root);
-    Ok(def)
-}
-
-pub fn create_action(
-    ctx: &AppContext,
-    checkout_path: String,
-    name: String,
-    command: String,
-) -> Result<ActionDef, String> {
-    let root = PathBuf::from(checkout_path);
-    new_action(ctx, &root, name, command)
-}
-
-/// Agent-facing counterpart to `create_action`, gated behind the same
+/// Agent-facing counterpart to `actions.create`, gated behind the same
 /// write/edit permission prompt as `write_file`/`edit_file` (see
 /// `tools.rs`'s `create_action` arm) — unlike `run_action`/`stop_action`,
 /// this introduces a *new* command the user hasn't vetted yet.
@@ -385,80 +301,238 @@ pub fn create_action_tool(
     name: &str,
     command: &str,
 ) -> Result<String, String> {
-    let def = new_action(ctx, root, name.to_string(), command.to_string())?;
+    let def = create(&ctx.state, root, name.to_string(), command.to_string());
+    let def = def.map_err(|e| e.message)?;
     Ok(format!(
         "Created action `{}` ({}). Run it with run_action.",
         def.name, def.command
     ))
 }
 
-pub fn update_action(
-    ctx: &AppContext,
-    checkout_path: String,
-    id: String,
-    name: String,
-    command: String,
-) -> Result<(), String> {
-    let root = PathBuf::from(checkout_path);
-    let mut defs = load_actions(&root);
-    let def = defs
-        .iter_mut()
-        .find(|a| a.id == id)
-        .ok_or("no such action")?;
-    def.name = name;
-    def.command = command;
-    save_actions(&root, &defs)?;
-    emit_defs_changed(ctx, &root);
+fn create(state: &AppState, root: &Path, name: String, command: String) -> Answer<ActionDef> {
+    let def = ActionDef {
+        id: Uuid::new_v4().to_string(),
+        name,
+        command,
+    };
+    change(state, root, |defs| {
+        defs.push(def.clone());
+        Ok(())
+    })?;
+    changed(state, root);
+    Ok(def)
+}
+
+// --- What clients call ---
+
+fn action(state: &AppState, root: &Path, last_run: Option<&str>, def: ActionDef) -> Action {
+    let run = state.runs.get(&run_key(root, &def.id));
+    let run = run.map(|run| {
+        let run = run.lock().unwrap();
+        ActionRun {
+            terminal_id: run.id.clone(),
+            status: run.status.into(),
+            exit_code: run.exit_code,
+            started_at: run.started_at,
+            ended_at: run.ended_at,
+        }
+    });
+    Action {
+        is_last_run: last_run == Some(&def.id),
+        id: def.id,
+        name: def.name,
+        command: def.command,
+        run,
+    }
+}
+
+fn list(state: &AppState, root: &Path) -> Vec<Action> {
+    let last_run = db::get_last_run_action(&state.db, &root.display().to_string());
+    let defs = load_actions(root).into_iter();
+    defs.map(|def| action(state, root, last_run.as_deref(), def))
+        .collect()
+}
+
+fn unknown() -> HostError {
+    HostError::not_found("That Action is gone.")
+}
+
+/// The Action with this id, as it is now.
+fn get(state: &AppState, root: &Path, id: &str) -> Answer<Action> {
+    let mut all = list(state, root).into_iter();
+    all.find(|action| action.id == id).ok_or_else(unknown)
+}
+
+fn written(text: String) -> Answer<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        let blank = "An Action needs a name and a command.";
+        return Err(HostError::invalid_params(blank));
+    }
+    Ok(text.to_string())
+}
+
+fn update(state: &AppState, root: &Path, p: UpdateActionParams) -> Answer<()> {
+    let (name, command) = (
+        p.name.map(written).transpose()?,
+        p.command.map(written).transpose()?,
+    );
+    change(state, root, |defs| {
+        let mut all = defs.iter_mut();
+        let def = all.find(|def| def.id == p.action_id).ok_or_else(unknown)?;
+        def.name = name.unwrap_or(std::mem::take(&mut def.name));
+        def.command = command.unwrap_or(std::mem::take(&mut def.command));
+        Ok(())
+    })?;
+    changed(state, root);
     Ok(())
 }
 
-pub fn delete_action(ctx: &AppContext, checkout_path: String, id: String) -> Result<(), String> {
-    let root = PathBuf::from(checkout_path);
-    let _ = stop_action(ctx, &root, &id);
-    let mut defs = load_actions(&root);
-    defs.retain(|a| a.id != id);
-    save_actions(&root, &defs)?;
-    db::clear_last_run_action(ctx.db(), &root.display().to_string(), &id);
-    ctx.state.runs.remove(&run_key(&root, &id));
-    emit_defs_changed(ctx, &root);
+fn delete(ctx: &AppContext, root: &Path, id: &str) -> Answer<()> {
+    let state = &ctx.state;
+    change(state, root, |defs| {
+        if !defs.iter().any(|def| def.id == id) {
+            return Err(unknown());
+        }
+        stop_action(ctx, root, id)?;
+        defs.retain(|def| def.id != id);
+        Ok(())
+    })?;
+    db::clear_last_run_action(&state.db, &root.display().to_string(), id);
+    state.runs.remove(&run_key(root, id));
+    changed(state, root);
     Ok(())
 }
 
-pub fn run_action_cmd(
+/// Does `work` in the folder of the checkout.
+async fn within<R: Send + 'static>(
     ctx: &AppContext,
-    checkout_path: String,
-    id: String,
-) -> Result<String, String> {
-    let root = PathBuf::from(checkout_path);
-    run_action(ctx, &root, &id)
+    caller: &Caller,
+    at: &CheckoutRef,
+    work: impl FnOnce(&AppContext, &Path) -> Answer<R> + Send + 'static,
+) -> Answer<R> {
+    let (ctx, caller, at) = (ctx.clone(), caller.clone(), at.clone());
+    blocking(move || work(&ctx, &checkouts::for_files(&ctx.state, &caller, &at)?)).await
 }
 
-pub fn stop_action_cmd(
-    ctx: &AppContext,
-    checkout_path: String,
-    id: String,
-) -> Result<String, String> {
-    let root = PathBuf::from(checkout_path);
-    stop_action(ctx, &root, &id)
+/// Whether Actions may be others after `change`: also when somebody edited their
+/// file.
+fn is_about_actions(change: &Change) -> bool {
+    match change {
+        Change::Actions | Change::Files(None) => true,
+        Change::Files(Some(folders)) => folders.contains(".ai-leash"),
+        Change::Git => false,
+    }
 }
 
-/// Everything a run still holds, as a `run://output`-shaped chunk, and its
-/// command: what a terminal writes first when it attaches, before following
-/// `run://output` from the chunk's end (see `runOutput.ts`). Works for a
-/// finished run too. Errors if the run is gone (the Action was run again or
-/// deleted).
-pub fn run_snapshot(state: &AppState, run_id: String) -> Result<RunSnapshot, String> {
-    // An agent's background terminal's run, or an Action's.
-    let run = state
-        .bg_terminals
-        .run(&run_id)
-        .or_else(|| state.runs.by_id(&run_id))
-        .ok_or("no such run")?;
-    let run = run.lock().unwrap();
-    Ok(RunSnapshot {
-        chunk: run.chunk_since(None),
-        command: run.command.clone(),
-    })
+impl Follow for ActionsTopic {
+    fn stream(at: &CheckoutRef) -> String {
+        checkouts::stream(at)
+    }
+
+    async fn hold(ctx: &AppContext, at: &CheckoutRef) -> Answer<Held> {
+        let stream = checkouts::stream(at);
+        within(ctx, &Caller::Window, at, move |ctx, folder| {
+            let who = format!("{} {stream}", Self::NAME);
+            let (telling, about) = (ctx.state.downgrade(), folder.to_path_buf());
+            let hearing = watch::hear(&ctx.state, folder, who, move |change| {
+                let state = telling.upgrade().filter(|_| is_about_actions(change));
+                let Some(state) = state else {
+                    return;
+                };
+                let _told = state.runs.told.lock().unwrap();
+                let actions = list(&state, &about);
+                let event = ActionsEvent::Changed { actions };
+                state.topics.tell::<Self>(&stream, event);
+            });
+            Ok(Some(Box::new(hearing) as Box<_>))
+        })
+        .await
+    }
+
+    async fn state(ctx: &AppContext, caller: &Caller, at: &CheckoutRef) -> Answer<Actions> {
+        within(ctx, caller, at, |ctx, folder| {
+            let actions = list(&ctx.state, folder);
+            Ok(Actions { actions })
+        })
+        .await
+    }
+
+    fn join(waiting: &mut ActionsEvent, next: ActionsEvent) -> Join<ActionsEvent> {
+        // Each has them all.
+        *waiting = next;
+        Join::Joined
+    }
+}
+
+impl Handle for ActionsCreate {
+    async fn handle(ctx: &AppContext, by: &Caller, p: CreateActionParams) -> Answer<ActionResult> {
+        within(ctx, by, &p.checkout.clone(), |ctx, folder| {
+            let (name, command) = (written(p.name)?, written(p.command)?);
+            let def = create(&ctx.state, folder, name, command)?;
+            let action = action(&ctx.state, folder, None, def);
+            Ok(ActionResult { action })
+        })
+        .await
+    }
+}
+
+impl Handle for ActionsUpdate {
+    async fn handle(ctx: &AppContext, by: &Caller, p: UpdateActionParams) -> Answer<Empty> {
+        within(ctx, by, &p.checkout.clone(), |ctx, folder| {
+            update(&ctx.state, folder, p)?;
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+impl Handle for ActionsDelete {
+    async fn handle(ctx: &AppContext, by: &Caller, p: ActionParams) -> Answer<Empty> {
+        within(ctx, by, &p.checkout.clone(), move |ctx, folder| {
+            delete(ctx, folder, &p.action_id)?;
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+impl Handle for ActionsRun {
+    async fn handle(ctx: &AppContext, by: &Caller, p: ActionParams) -> Answer<ActionResult> {
+        within(ctx, by, &p.checkout.clone(), move |ctx, folder| {
+            // By its id, or another with that for a name would run.
+            get(&ctx.state, folder, &p.action_id)?;
+            run_action(ctx, folder, &p.action_id)?;
+            let action = get(&ctx.state, folder, &p.action_id)?;
+            Ok(ActionResult { action })
+        })
+        .await
+    }
+}
+
+impl Handle for ActionsStop {
+    async fn handle(ctx: &AppContext, by: &Caller, p: ActionParams) -> Answer<Empty> {
+        within(ctx, by, &p.checkout.clone(), move |ctx, folder| {
+            get(&ctx.state, folder, &p.action_id)?;
+            stop_action(ctx, folder, &p.action_id)?;
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+/// App exit: what still runs ends with it. A `npm run dev` that the user forgot
+/// about would go on unseen.
+pub fn kill_all(state: &AppState) {
+    for run in state.runs.all() {
+        let pty_id = {
+            let run = run.lock().unwrap();
+            run.is_running().then(|| run.pty_id.clone())
+        };
+        if let Some(pty_id) = pty_id {
+            pty::kill(state, &pty_id);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -510,6 +584,70 @@ mod tests {
     }
 
     #[test]
+    fn changes_at_the_same_time_are_all_kept() {
+        let t = crate::app_context::tests::test_context();
+        let (ctx, state, root) = (&t.ctx, &t.ctx.state, &temp_root());
+        std::thread::scope(|scope| {
+            for i in 0..16 {
+                let make = move || create(state, root, i.to_string(), "true".into()).unwrap();
+                scope.spawn(make);
+            }
+        });
+        let defs = load_actions(root);
+        assert_eq!(defs.len(), 16);
+        std::thread::scope(|scope| {
+            for (i, def) in defs.iter().enumerate() {
+                scope.spawn(move || match i % 2 {
+                    0 => delete(ctx, root, &def.id).unwrap(),
+                    _ => {
+                        let command = Some("false".into());
+                        let params = UpdateActionParams {
+                            checkout: Default::default(),
+                            action_id: def.id.clone(),
+                            name: None,
+                            command,
+                        };
+                        update(state, root, params).unwrap();
+                    }
+                });
+            }
+        });
+        let left = load_actions(root);
+        assert_eq!(left.len(), 8);
+        assert!(left.iter().all(|def| def.command == "false"));
+        // Nothing else stays there.
+        let files = std::fs::read_dir(root.join(".ai-leash")).unwrap();
+        assert_eq!(files.count(), 1);
+    }
+
+    #[test]
+    fn a_file_that_does_not_parse_is_not_saved_over() {
+        let t = crate::app_context::tests::test_context();
+        let (state, root) = (&t.ctx.state, &temp_root());
+        let def = create(state, root, "dev".into(), "true".into()).unwrap();
+        let broken = r#"[{ "id": "1", "name": "dev", }]"#;
+        std::fs::write(actions_path(root), broken).unwrap();
+        let params = UpdateActionParams {
+            checkout: Default::default(),
+            action_id: def.id.clone(),
+            name: Some("x".into()),
+            command: None,
+        };
+        let refused = [
+            create(state, root, "x".into(), "true".into()).map(drop),
+            update(state, root, params),
+            delete(&t.ctx, root, &def.id),
+        ];
+        for refused in refused {
+            let message = refused.unwrap_err().message;
+            assert!(message.contains(".ai-leash/actions.json"), "{message}");
+            assert!(message.contains("line 1 column"), "{message}");
+        }
+        let there = std::fs::read_to_string(actions_path(root)).unwrap();
+        assert_eq!(there, broken);
+    }
+
+    #[test]
     fn find_def_resolves_by_either_id_or_name() {
         let defs = vec![ActionDef {
             id: "abc-123".into(),
@@ -519,5 +657,85 @@ mod tests {
         assert_eq!(find_def(&defs, "abc-123").unwrap().name, "dev");
         assert_eq!(find_def(&defs, "dev").unwrap().id, "abc-123");
         assert!(find_def(&defs, "no-such-action").is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_client_makes_runs_and_deletes_an_action() {
+        use crate::app_context::tests::test_context;
+        use crate::test_support::{ask, follow, phone, temp_repo};
+        use ai_leash_protocol::envelope::ErrorCode;
+        use ai_leash_protocol::host::Access;
+        use serde_json::{json, Value};
+
+        let t = test_context();
+        let root = temp_repo();
+        let project = db::ensure_project(t.ctx.db(), root.to_str().unwrap());
+        let checkout = json!({ "projectId": project });
+        let by = &phone(Access::ReadWrite);
+        let mut following = follow(&t.ctx, phone(Access::Read), "actions", checkout.clone());
+        assert_eq!(following.next().await.0, json!({ "actions": [] }));
+
+        let make = |name: &str| json!({ "checkout": checkout, "name": name, "command": "cat" });
+        let blank = ask(&t.ctx, by, "actions.create", make(" ")).await;
+        assert_eq!(blank.unwrap_err().code, ErrorCode::InvalidParams);
+        let refused = ask(&t.ctx, &phone(Access::Read), "actions.create", make("x")).await;
+        assert_eq!(refused.unwrap_err().code, ErrorCode::NotAllowed);
+        let made = ask(&t.ctx, by, "actions.create", make(" cat ")).await;
+        let made = made.unwrap()["action"].clone();
+        let id = made["id"].as_str().unwrap();
+        assert_eq!(made, json!({ "id": id, "name": "cat", "command": "cat" }));
+        let has = |event: &Value, wanted: &Value| event["actions"] == json!([wanted]);
+        following.until(|event| has(event, &made)).await;
+
+        // Run twice, it goes on.
+        let at = json!({ "checkout": checkout, "actionId": id });
+        let run = ask(&t.ctx, by, "actions.run", at.clone()).await.unwrap();
+        let again = ask(&t.ctx, by, "actions.run", at.clone()).await.unwrap();
+        let run = &run["action"];
+        assert_eq!(again["action"]["run"], run["run"]);
+        assert_eq!(run["run"]["status"], "running");
+        assert_eq!(run["isLastRun"], true);
+        following.until(|event| has(event, run)).await;
+
+        // It has a terminal.
+        let terminal = json!({ "terminalId": run["run"]["terminalId"] });
+        let mut typed = terminal.clone();
+        typed["text"] = json!("hi\r");
+        ask(&t.ctx, by, "terminals.write", typed).await.unwrap();
+        let mut says = follow(&t.ctx, phone(Access::Read), "terminal", terminal);
+        assert_eq!(says.next().await.0["info"]["command"], "cat");
+
+        // Another command is for its next run.
+        let mut update = at.clone();
+        update["command"] = json!("true");
+        ask(&t.ctx, by, "actions.update", update).await.unwrap();
+        let updated = |event: &Value| event["actions"][0]["command"] == "true";
+        let updated = following.until(updated).await;
+        assert_eq!(updated["actions"][0]["name"], "cat");
+        assert_eq!(updated["actions"][0]["run"]["status"], "running");
+
+        ask(&t.ctx, by, "actions.stop", at.clone()).await.unwrap();
+        let stopped = |event: &Value| event["actions"][0]["run"]["status"] == "stopped";
+        following.until(stopped).await;
+        says.until(|event| event["info"]["status"] == "stopped")
+            .await;
+
+        // One that ends by itself lets go of its process.
+        ask(&t.ctx, by, "actions.run", at.clone()).await.unwrap();
+        let exited = |event: &Value| event["actions"][0]["run"]["status"] == "exited";
+        let exited = following.until(exited).await;
+        assert_eq!(exited["actions"][0]["run"]["exitCode"], 0);
+
+        ask(&t.ctx, by, "actions.delete", at.clone()).await.unwrap();
+        following.until(|event| event["actions"] == json!([])).await;
+        let gone = ask(&t.ctx, by, "actions.run", at).await.unwrap_err();
+        assert_eq!(gone.code, ErrorCode::NotFound);
+
+        // Somebody else edits their file.
+        let defs = r#"[{ "id": "1", "name": "dev", "command": "npm run dev" }]"#;
+        std::fs::write(actions_path(&root), defs).unwrap();
+        let edited = |event: &Value| event["actions"][0]["name"] == "dev";
+        following.until(edited).await;
     }
 }

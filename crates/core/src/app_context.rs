@@ -84,7 +84,7 @@ impl AppContext {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::event_sink::{FanOut, RecordingSink};
+    use crate::event_sink::RecordingSink;
     use crate::notifications::Notification;
     use serde_json::json;
     use std::sync::LazyLock;
@@ -112,7 +112,7 @@ pub(crate) mod tests {
 
     /// An `AppContext` on an empty database and config folder of its own,
     /// with the events it emits recorded in `events`, and its notifications in
-    /// `notifications`. The phones' side hears them too, as in the app.
+    /// `notifications`.
     pub(crate) struct TestContext {
         pub ctx: AppContext,
         pub events: Arc<RecordingSink>,
@@ -126,11 +126,10 @@ pub(crate) mod tests {
         let events = Arc::new(RecordingSink::default());
         let notifications = Arc::new(RecordingNotifier::default());
         let state = crate::thread::tests::test_state();
-        let phones = Arc::new(crate::remote::PhoneSink(state.clone()));
         let ctx = AppContext::new(
             state,
             AppPaths::at(config_dir.path()),
-            Arc::new(FanOut(vec![phones, events.clone()])),
+            events.clone(),
             notifications.clone(),
             Handle::try_current().unwrap_or_else(|_| RUNTIME.handle().clone()),
         );

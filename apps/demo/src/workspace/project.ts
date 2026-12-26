@@ -3,7 +3,7 @@
 // thread; this is what's around it. All of it is public: never real data.
 
 import type {
-  ActionSummary,
+  Action,
   BoardEpic,
   GitBranch,
   GitWorktree,
@@ -170,26 +170,10 @@ export const EPICS: BoardEpic[] = [
   { id: "release", title: "First release", color: "#a855f7" },
 ];
 
-function action(id: string, name: string, command: string): ActionSummary {
-  return {
-    id,
-    name,
-    command,
-    running: false,
-    startedAt: null,
-    ptyId: null,
-    runId: null,
-    status: null,
-    exitCode: null,
-    endedAt: null,
-    lastRun: false,
-  };
-}
-
-export const ACTIONS: readonly ActionSummary[] = [
-  action("dev", "Dev server", "pnpm dev"),
-  action("test", "Tests", "pnpm test"),
-  action("build", "Build", "pnpm build"),
+export const ACTIONS: readonly Action[] = [
+  { id: "dev", name: "Dev server", command: "pnpm dev" },
+  { id: "test", name: "Tests", command: "pnpm test" },
+  { id: "build", name: "Build", command: "pnpm build" },
 ];
 
 const model = (label: string, section: string): PickerOption => ({

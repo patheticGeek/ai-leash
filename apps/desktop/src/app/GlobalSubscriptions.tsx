@@ -1,10 +1,7 @@
 import { useEffect } from "react";
 import { useModelsRefresh } from "../data/agents";
-import { useBgTerminalsListener } from "../data/bgTerminals";
 import { followBoardSummaries } from "../data/board";
-import { useSubAgentsListener } from "../data/subAgents";
 import { useUsageListener } from "../data/usage";
-import { useActionEvents } from "../features/actions/useActions";
 import { useBrowserEvents } from "../features/browser/useBrowserEvents";
 import { useConnectRequests } from "../features/notifications/useConnectRequests";
 import { useNotifications } from "../features/notifications/useNotifications";
@@ -30,15 +27,9 @@ export default function GlobalSubscriptions() {
   useEffect(followPrompts, []);
   // Always on — the palette and the nav panel's cards have every board's counts.
   useEffect(followBoardSummaries, []);
-  // Always on — keeps every open sub-agent list live off `sub_agent://lifecycle`.
-  useSubAgentsListener();
   // Always on — keeps every thread's spend (hover card, Sub-agents tab) and
   // Settings > Usage live off `usage://changed`, open or not.
   useUsageListener();
-  useBgTerminalsListener();
-  // Always on — keeps every checkout's Actions list live off `run://status`
-  // and `action://defs-changed` (see `useActions.ts`); nothing polls it.
-  useActionEvents();
   // Always on — a new model shows in every picker.
   useModelsRefresh();
   // Always on — reports the threads on screen for desktop notifications and

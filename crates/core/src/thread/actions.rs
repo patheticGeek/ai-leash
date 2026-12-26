@@ -9,7 +9,6 @@ use crate::board::lifecycle;
 use crate::db::{self, DonePlace, ThreadSummary};
 use crate::host::{blocking, Answer, Caller, Handle};
 use crate::state::{AppState, ThreadRoot};
-use crate::tools::sub_agent_tools::emit_agent_lifecycle;
 use crate::tools::PermissionLevel;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
@@ -183,6 +182,7 @@ pub(crate) async fn delete(ctx: &AppContext, thread_id: &str) {
     for id in &ids {
         crate::backend::close(state, id, true);
         super::usage::forget(ctx, id);
+        crate::terminals::close_of_thread(state, id);
     }
     db::delete_thread(&state.db, thread_id);
     for id in &ids {
@@ -204,7 +204,8 @@ fn delete_sub_agent(ctx: &AppContext, id: &str) -> Answer<()> {
     super::live::forget(&ctx.state, id);
     // Its ledger rows no longer count as its owner's sub-agents'.
     super::usage::emit_usage_changed(ctx, id);
-    emit_agent_lifecycle(ctx, id, &agent.owner_thread_id, "deleted");
+    super::list::tell(&ctx.state, id);
+    super::list::sub_agents_changed(&ctx.state, &agent.owner_thread_id);
     Ok(())
 }
 

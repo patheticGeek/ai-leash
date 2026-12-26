@@ -17,17 +17,13 @@ const WINDOW_ONLY: &str = "
     set_acp_debug_capture set_visible_threads
     find_project_page_file open_attachment open_checkout_folder open_file_externally open_in_ide
     open_path_externally open_project_page read_file_bytes reveal_checkout_entry save_text_file_as
-    stage_attachment_bytes stage_attachment_path terminal_prune terminal_save_output
+    stage_attachment_bytes stage_attachment_path
 ";
 
 /// What moves to the host API, or goes, by the phase that does it
 /// (`docs/plans/unified-host-api.md`, "Branches"). Never add to these.
 const TO_MOVE: &str = "
     host-4:
-    create_action delete_action list_actions run_action_cmd run_snapshot stop_action_cmd
-    update_action
-    list_bg_terminals stop_bg_terminal terminal_close terminal_kill terminal_resize
-    terminal_set_title terminal_spawn terminal_write
     arm_rate_limit_resume clear_rate_limit dismiss_rate_limit_resume get_owner_usage
     get_quota_snapshots get_usage_report
     resume_rate_limit_now

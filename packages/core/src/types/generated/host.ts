@@ -3,6 +3,39 @@
 // Don't edit: change the Rust and run
 // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
 
+export type Action = { id: string, name: string, command: string, 
+/**
+ * The run that goes on, or else the last one. Left out: there was none
+ * since AI Leash was started.
+ */
+run?: ActionRun, 
+/**
+ * Of all in this checkout it was run last, maybe before a restart.
+ */
+isLastRun?: boolean, };
+
+export type ActionParams = { checkout: CheckoutRef, actionId: string, };
+
+export type ActionResult = { action: Action, };
+
+export type ActionRun = { 
+/**
+ * What it says is in the topic `terminal`. Each run has its own.
+ */
+terminalId: string, status: RunStatus, 
+/**
+ * Left out while it runs, and when nobody knows.
+ */
+exitCode?: number, startedAt: number, endedAt?: number, };
+
+export type Actions = { 
+/**
+ * In the order they were added.
+ */
+actions: Array<Action>, };
+
+export type ActionsEvent = { "type": "changed", actions: Array<Action>, } | { "type": "unknown" };
+
 /**
  * Fine to say again: there's one comment with an id, and none once it was sent
  * or deleted.
@@ -149,6 +182,39 @@ path?: string,
 originalPath?: string, };
 
 export type AttachmentKind = "image" | "text" | "file" | "unknown";
+
+/**
+ * What an agent left running, or ran, in the background.
+ */
+export type BackgroundTerminal = { 
+/**
+ * Its terminal's.
+ */
+id: string, 
+/**
+ * The thread that started it, which can be a sub-agent's.
+ */
+threadId: string, command: string, 
+/**
+ * What the agent calls it.
+ */
+title?: string, 
+/**
+ * The folder it was started in.
+ */
+cwd: string, status: RunStatus, 
+/**
+ * Left out while it runs, and when nobody knows.
+ */
+exitCode?: number, startedAt: number, endedAt?: number, };
+
+export type BackgroundTerminals = { 
+/**
+ * The latest first. Those that ended stay until there are too many.
+ */
+terminals: Array<BackgroundTerminal>, };
+
+export type BackgroundTerminalsEvent = { "type": "changed", terminals: Array<BackgroundTerminal>, } | { "type": "unknown" };
 
 export type Board = { 
 /**
@@ -404,6 +470,12 @@ export type ContextUsage = { promptTokens: number, completionTokens: number,
  */
 contextLength?: number, };
 
+export type CreateActionParams = { checkout: CheckoutRef, 
+/**
+ * Not empty, nor is the command.
+ */
+name: string, command: string, };
+
 export type CreateEpicParams = { projectId: string, 
 /**
  * Not empty.
@@ -500,6 +572,20 @@ export type DoneCount = { count: number,
  * Those of them that worked on a board task.
  */
 taskCount: number, };
+
+export type EarlierScreen = { 
+/**
+ * Lines with their colours, for a terminal of any size.
+ */
+text: string, 
+/**
+ * When the shell they're from ended.
+ */
+endedAt: number, 
+/**
+ * Lines from before these are left out.
+ */
+isCut?: boolean, };
 
 export type EditCommentParams = { threadId: string, commentId: string, body: string, };
 
@@ -1068,6 +1154,8 @@ export type ReorderProjectsParams = {
  */
 projectIds: Array<string>, };
 
+export type ResizeTerminalParams = { terminalId: string, cols: number, rows: number, };
+
 /**
  * Where a comment's lines are in the file as it's saved now.
  */
@@ -1224,6 +1312,8 @@ export type RunCommandParams = { threadId: string,
  */
 command: string, };
 
+export type RunStatus = "running" | "exited" | "stopped" | "unknown";
+
 export type SearchFilesParams = { checkout: CheckoutRef, 
 /**
  * Words, which all have to be in the path.
@@ -1277,6 +1367,8 @@ confirmedTaskId?: string, };
  */
 export type SetDoneResult = { "outcome": "changed" } | { "outcome": "needs_confirmation", confirmation: FinishConfirmation, } | { "outcome": "unknown" };
 
+export type SetTerminalTitleParams = { terminalId: string, title: string, };
+
 /**
  * What `/` offers.
  */
@@ -1296,6 +1388,33 @@ export type StartTaskParams = { taskId: string,
  * counts but the permission.
  */
 pick?: ThreadPick, };
+
+export type StartTerminalParams = { 
+/**
+ * The client's own, a new UUID for a new one. One whose shell still runs
+ * goes on, and is only sized.
+ */
+terminalId: string, 
+/**
+ * The thread it goes away with. Left out: none, or one that isn't made
+ * yet.
+ */
+threadId?: string, 
+/**
+ * Where the shell starts.
+ */
+checkout: CheckoutRef, cols: number, rows: number, 
+/**
+ * Typed at the first prompt of a new one. One that was there before has
+ * had it.
+ */
+input?: string, };
+
+export type StartTerminalResult = { 
+/**
+ * Its shell ran already.
+ */
+isResumed?: boolean, };
 
 /**
  * A new thread, with what's first said in it.
@@ -1376,6 +1495,8 @@ subAgents: Array<SubAgent>, };
 
 export type SubAgentStatus = "running" | "finished" | "failed" | "unknown";
 
+export type SubAgentsEvent = { "type": "changed", subAgents: Array<SubAgent>, } | { "type": "unknown" };
+
 export type SwitchBranchParams = { checkout: CheckoutRef, branch: string, 
 /**
  * The branch is new, and made off this one. Left out: it's there already.
@@ -1400,6 +1521,69 @@ task: BoardTask, };
 export type TaskSize = "xs" | "s" | "m" | "l" | "xl" | "unknown";
 
 export type TaskStatus = "backlog" | "todo" | "in_progress" | "review" | "done" | "unknown";
+
+export type TerminalEvent = { "type": "output", output: TerminalOutput, } | { "type": "info", info: TerminalInfo, } | { "type": "unknown" };
+
+/**
+ * How a terminal is, all of it each time.
+ */
+export type TerminalInfo = { 
+/**
+ * What was started in it. Left out: a shell, for the user to type in.
+ */
+command?: string, 
+/**
+ * A shell's, as last saved (`terminals.set_title`).
+ */
+title?: string, status: RunStatus, exitCode?: number, 
+/**
+ * Another than before: something was started in it anew, which has said
+ * nothing yet of what a client has.
+ */
+runId: string, startedAt: number, 
+/**
+ * Its size, as whoever set it last has it.
+ */
+cols: number, rows: number, 
+/**
+ * Something the shell started runs in it now.
+ */
+isBusy?: boolean, 
+/**
+ * The command line of that, where the system tells.
+ */
+program?: string, 
+/**
+ * The folder the shell is in, with `~` for the home folder. As above.
+ */
+cwd?: string, };
+
+/**
+ * A piece of what a terminal said.
+ */
+export type TerminalOutput = { 
+/**
+ * How many bytes it had said before these. More than a client has: what's
+ * between was too much to keep. Fewer: it has the first of these already.
+ */
+offset: number, 
+/**
+ * The bytes as they came, in base64. They can end within a character.
+ */
+data: string, };
+
+export type TerminalParams = { terminalId: string, };
+
+export type TerminalState = { info: TerminalInfo, 
+/**
+ * What was in a shell's terminal before AI Leash was last started, to show
+ * before the rest.
+ */
+earlier?: EarlierScreen, 
+/**
+ * The last of what it said.
+ */
+output: TerminalOutput, };
 
 /**
  * A thread as the lists show it.
@@ -1768,6 +1952,11 @@ compactions?: number, model?: TurnModel, };
 /**
  * What's left out stays as it is.
  */
+export type UpdateActionParams = { checkout: CheckoutRef, actionId: string, name?: string, command?: string, };
+
+/**
+ * What's left out stays as it is.
+ */
 export type UpdateBoardParams = { projectId: string, 
 /**
  * `Board.parallelMainCheckoutTasks`.
@@ -1850,6 +2039,13 @@ version: string, } | { "type": "changed",
  */
 version?: string, } | { "type": "unknown" };
 
+export type WriteTerminalParams = { terminalId: string, 
+/**
+ * As the keys were typed. Wait for the answer before what's typed next, or
+ * that may come first.
+ */
+text: string, };
+
 export type HostMethods = {
   /**
    * The projects, in the user's order. The topic `projects` has the same,
@@ -1898,10 +2094,6 @@ export type HostMethods = {
    * it: the topic `thread` tells of these, too, once they do.
    */
   "threads.page": { params: ThreadPageParams; result: ThreadPage };
-  /**
-   * The sub-agents a thread started.
-   */
-  "threads.sub_agents": { params: ThreadParams; result: SubAgentList };
   /**
    * Makes a thread, in the checkout it keeps, and sends its first message or
    * runs its first command. When that can't be done, nothing is left of it.
@@ -2182,6 +2374,52 @@ export type HostMethods = {
    * Deletes a branch that's checked out nowhere.
    */
   "git.delete_branch": { params: DeleteBranchParams; result: Empty };
+  /**
+   * Adds an Action to a checkout's.
+   */
+  "actions.create": { params: CreateActionParams; result: ActionResult };
+  /**
+   * Names it, or has it run another command from its next run on.
+   */
+  "actions.update": { params: UpdateActionParams; result: Empty };
+  /**
+   * Deletes it, and stops it if it runs.
+   */
+  "actions.delete": { params: ActionParams; result: Empty };
+  /**
+   * Runs it, unless it runs already.
+   */
+  "actions.run": { params: ActionParams; result: ActionResult };
+  /**
+   * Stops it, if it runs. What it said stays.
+   */
+  "actions.stop": { params: ActionParams; result: Empty };
+  /**
+   * Starts a shell. One that was there before AI Leash was last started has
+   * its last screen back (`TerminalState.earlier`).
+   */
+  "terminals.start": { params: StartTerminalParams; result: StartTerminalResult };
+  /**
+   * Types into a terminal, whatever runs in it.
+   */
+  "terminals.write": { params: WriteTerminalParams; result: Empty };
+  /**
+   * Has what runs in it draw for another size, for all who see it.
+   */
+  "terminals.resize": { params: ResizeTerminalParams; result: Empty };
+  /**
+   * Saves what a shell's terminal is called, for when it's started again.
+   */
+  "terminals.set_title": { params: SetTerminalTitleParams; result: Empty };
+  /**
+   * Ends a shell with all that runs in it. Nothing of it is kept.
+   */
+  "terminals.close": { params: TerminalParams; result: Empty };
+  /**
+   * Stops what an agent left running. What it said stays, and the agent is
+   * told who stopped it.
+   */
+  "terminals.stop": { params: TerminalParams; result: Empty };
 };
 
 export type HostTopics = {
@@ -2228,6 +2466,23 @@ export type HostTopics = {
    * The comments that wait to be sent to a thread's agent.
    */
   "review_comments": { params: ThreadParams; state: ReviewComments; event: ReviewCommentsEvent };
+  /**
+   * A checkout's Actions, and how each one's last run goes.
+   */
+  "actions": { params: CheckoutRef; state: Actions; event: ActionsEvent };
+  /**
+   * What's in a terminal: a shell's, an Action's run or one that an agent
+   * left running.
+   */
+  "terminal": { params: TerminalParams; state: TerminalState; event: TerminalEvent };
+  /**
+   * What a thread's agent runs in the background, and its sub-agents.
+   */
+  "background_terminals": { params: ThreadParams; state: BackgroundTerminals; event: BackgroundTerminalsEvent };
+  /**
+   * The sub-agents a thread started.
+   */
+  "sub_agents": { params: ThreadParams; state: SubAgentList; event: SubAgentsEvent };
 };
 
 /** What a caller has to be allowed for each method. */
@@ -2242,7 +2497,6 @@ export const METHOD_ACCESS = {
   "threads.list": "read",
   "threads.find": "read",
   "threads.page": "read",
-  "threads.sub_agents": "read",
   "threads.start": "read_write",
   "threads.open_side": "read_write",
   "threads.pick": "read_write",
@@ -2307,4 +2561,15 @@ export const METHOD_ACCESS = {
   "git.create_worktree": "read_write",
   "git.delete_worktree": "read_write",
   "git.delete_branch": "read_write",
+  "actions.create": "read_write",
+  "actions.update": "read_write",
+  "actions.delete": "read_write",
+  "actions.run": "read_write",
+  "actions.stop": "read_write",
+  "terminals.start": "read_write",
+  "terminals.write": "read_write",
+  "terminals.resize": "read_write",
+  "terminals.set_title": "read_write",
+  "terminals.close": "read_write",
+  "terminals.stop": "read_write",
 } as const;

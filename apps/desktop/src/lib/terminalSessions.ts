@@ -1,10 +1,8 @@
-import type { CheckoutRef, TerminalStatus } from "@ai-leash/core/types";
+import type { CheckoutRef, TerminalInfo } from "@ai-leash/core/types";
 import { terminalColors } from "@ai-leash/ui/panels";
 import { isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FitAddon } from "@xterm/addon-fit";
-import { SerializeAddon } from "@xterm/addon-serialize";
 import { Terminal } from "@xterm/xterm";
 import { getPreferences, subscribePreferences } from "@/data/preferences";
 import { useAppStore } from "../store";
@@ -13,27 +11,22 @@ import {
   fontStack,
   watchTerminalFonts,
 } from "./fontPreferences";
+import { host } from "./host";
 import { terminalKeyFilter } from "./shortcuts";
-import { api } from "./tauriApi";
+import { followTerminal, terminalInput } from "./terminalClient";
 import { enableTerminalLinks } from "./terminalLinks";
+import { terminalScreen } from "./terminalScreen";
 import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";
 
-// Every interactive terminal tab's xterm and shell, by tab id, kept here
-// rather than in `TerminalPanel` so they outlive the component: switching
-// threads unmounts the tab (its thread's tabs leave the screen),
-// but the shell keeps running and its xterm keeps taking output, and coming
-// back re-attaches the same terminal. A terminal ends only when its tab is
-// closed (`disposeTerminalSession`, from `closeTab`), its thread is
-// deleted, or the app quits (the backend writes its output then, and the tab
-// gets it back on the next launch — see `terminals.rs`).
-
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
+// Every interactive terminal tab's xterm, by tab id, which is its terminal's
+// id on the host as well. They're kept here rather than in `TerminalPanel` so
+// they outlive the component: switching threads unmounts the tab (its thread's
+// tabs leave the screen), but its xterm keeps taking output, and coming back
+// re-attaches the same one. The shell is the host's (`terminals.rs`), and goes
+// on when this page is loaded anew. It ends only when its tab is closed
+// (`endTerminal`, from `closeTab`), its thread is deleted, or the app quits:
+// on the next launch the tab starts another, below what this saved of the last.
 
 // Typed at the prompt without a trailing newline, so it waits for the user to
 // press Enter. Multi-line text goes in as a bracketed paste so its inner
@@ -54,9 +47,11 @@ const START_SETTLE_MS = 150;
 // `cursorSavedAt`), for a program that saves it and never restores it.
 const MAX_RESIZE_HOLD_MS = 2000;
 
+type Activity = Pick<TerminalInfo, "isBusy" | "program" | "cwd">;
+
 interface TitleParts {
   osc: string | null;
-  status: TerminalStatus | null;
+  activity: Activity;
   restored: string | null;
   command: string | null;
 }
@@ -68,10 +63,10 @@ interface TitleParts {
 function autoTitle(t: TitleParts): string | undefined {
   return (
     t.osc ||
-    (t.status?.running ? t.status.program : null) ||
+    (t.activity.isBusy ? t.activity.program : null) ||
     t.restored ||
     t.command ||
-    t.status?.cwd ||
+    t.activity.cwd ||
     undefined
   );
 }
@@ -83,15 +78,13 @@ const SAVE_EVERY_MS = 5000;
 const CLOSE_SAVE_TIMEOUT_MS = 1500;
 
 // The line under a restored terminal's old output.
-function restoredDivider(endedAt: number | null): string {
-  const when = endedAt
-    ? new Date(endedAt * 1000).toLocaleString(undefined, {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "an earlier session";
+function restoredDivider(endedAt: number): string {
+  const when = new Date(endedAt * 1000).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   return `\x1b[0m\r\n\x1b[2m— restored from ${when}; previous session ended —\x1b[0m\r\n`;
 }
 
@@ -99,7 +92,8 @@ interface TerminalSession {
   term: Terminal;
   refit: () => void;
   retitle: () => void;
-  dispose: () => void;
+  /** Drops its xterm. The shell goes on. Settles once it isn't starting. */
+  dispose: () => Promise<void>;
   /** Saves its output if it changed since the last save. */
   save: () => Promise<void>;
 }
@@ -117,18 +111,13 @@ function createSession(
     convertEol: true,
     fontSize: getPreferences().codeFontSize,
     fontFamily: fontStack(getPreferences().codeFontFamily, DEFAULT_MONO_STACK),
-    // Settings > Terminal > Scrollback; the backend saves as many lines.
+    // Settings > Terminal > Scrollback; as many lines are saved.
     scrollback: getPreferences().terminalScrollbackLines,
     theme: terminalColors(container),
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
-  // Its saved output is a snapshot of what it shows (lines with their
-  // colours, no cursor moves), not the shell's raw output: replayed at
-  // another size, a prompt theme's raw redraws land in the wrong place and
-  // their erases wipe the lines above.
-  const serializer = new SerializeAddon();
-  term.loadAddon(serializer);
+  const screen = terminalScreen(term);
   // New output since the last save. Only the live shell's output counts, so
   // a terminal that was restored but hasn't started (its tab not shown yet)
   // never overwrites its saved output with an empty one.
@@ -140,19 +129,24 @@ function createSession(
   enableTerminalLinks(term);
   fit.fit();
 
-  let ptyId: string | null = null;
+  const input = terminalInput(tabId);
   let disposed = false;
-  // Set once `pty://{id}/exit` fires — stops forwarding keystrokes/resizes
-  // to a process that's no longer there.
-  let exited = false;
-  // While a restored thread's old output is parsed: xterm's replies to its
+  let isRunning = false;
+  // How much of what's being parsed is from before: xterm's replies to its
   // queries and the titles it set are dropped.
-  let replaying = false;
-  const unlisten: (() => void)[] = [];
+  let replaying = 0;
+  const replay = (old: string | Uint8Array, onParsed?: () => void) => {
+    replaying++;
+    term.write(old, () => {
+      replaying--;
+      onParsed?.();
+    });
+  };
+  let unfollow = () => {};
 
   const titleParts: TitleParts = {
     osc: null,
-    status: null,
+    activity: {},
     restored: null,
     command: initialCommand ? commandTitle(initialCommand) || null : null,
   };
@@ -170,7 +164,7 @@ function createSession(
         (t) => t.id === tabId,
       );
       const title = tab?.userTitle || autoTitle(titleParts);
-      if (title) api.terminalSetTitle(tabId, title);
+      if (title) saveTerminalTitle(tabId, title);
     };
     titleSaveTimer = setTimeout(() => saveTitle?.(), TITLE_SAVE_DELAY_MS);
   };
@@ -237,6 +231,7 @@ function createSession(
   );
 
   let started = false;
+  let starting: Promise<void> | undefined;
   let startTimer: ReturnType<typeof setTimeout> | undefined;
   const refit = () => {
     // Detached (its thread isn't on screen) or hidden: nothing to
@@ -269,21 +264,22 @@ function createSession(
         if (disposed || started || !isMeasurable()) return;
         fit.fit();
         started = true;
-        void start();
+        starting = start().catch((error) => {
+          if (!disposed) term.write(`\x1b[31m${error}\x1b[0m\r\n`);
+        });
       }, START_SETTLE_MS);
       return;
     }
-    resizePty();
+    tellSize();
   };
   // The size the shell was last told, so a refit that didn't change it (most
   // of a pane drag's frames, in whole cells) sends nothing.
-  let ptySize = "";
-  const resizePty = () => {
-    if (!ptyId || exited) return;
+  let toldSize = "";
+  const tellSize = () => {
     const size = `${term.cols}x${term.rows}`;
-    if (size === ptySize) return;
-    ptySize = size;
-    api.terminalResize(ptyId, term.cols, term.rows);
+    if (!isRunning || size === toldSize) return;
+    toldSize = size;
+    input.resize(term.cols, term.rows);
   };
   const unwatchFonts = watchTerminalFonts(term, refit);
   const unwatchScrollback = subscribePreferences((next, prev) => {
@@ -293,36 +289,17 @@ function createSession(
   });
 
   const start = async () => {
-    const spawnSize = `${term.cols}x${term.rows}`;
-    const spawned = await api.terminalSpawn(
-      threadId,
+    const { cols, rows } = term;
+    toldSize = `${cols}x${rows}`;
+    const { isResumed } = await host.request("terminals.start", {
+      terminalId: tabId,
+      threadId: threadId ?? undefined,
       checkout,
-      term.cols,
-      term.rows,
-      tabId,
-    );
-    const id = spawned.id;
-    if (disposed) {
-      api.terminalKill(id);
-      return;
-    }
-    ptyId = id;
-    ptySize = spawnSize;
-    // Resized while it was starting.
-    resizePty();
-    if (spawned.restored) {
-      // Queued ahead of the new shell's output (xterm writes in order).
-      replaying = true;
-      term.write(base64ToBytes(spawned.restored));
-      term.write(restoredDivider(spawned.restoredEndedAt), () => {
-        replaying = false;
-      });
-      titleParts.restored = spawned.title;
-      retitle();
-    } else if (initialCommand) {
-      // Only on a new terminal: a restored one already typed it once.
-      api.terminalWrite(id, typeAhead(initialCommand));
-    }
+      cols,
+      rows,
+      input: initialCommand && typeAhead(initialCommand),
+    });
+    if (disposed) return;
     // Empty titles don't count: the last real one stays.
     term.onTitleChange((title) => {
       const trimmed = title.trim();
@@ -332,46 +309,68 @@ function createSession(
       retitle();
     });
     term.onData((data) => {
-      if (!exited && !replaying) api.terminalWrite(id, data);
+      if (isRunning && !replaying) input.write(data);
     });
-    const listeners = await Promise.all([
-      listen<string>(`pty://${id}/data`, (e) => {
+    let hasStarted = false;
+    // Who started the shell gets the answers to what it asks at first.
+    let isAnothers = isResumed;
+    // The host no longer has the beginning of what the shell said.
+    let isCut = false;
+    unfollow = followTerminal(tabId, {
+      onStart: ({ info, earlier, output }) => {
+        // Another client started it anew.
+        if (hasStarted) {
+          term.reset();
+          screen.startOver();
+          isAnothers = true;
+        }
+        hasStarted = true;
+        isCut = output.offset > 0;
+        if (earlier) {
+          replay(earlier.text);
+          replay(restoredDivider(earlier.endedAt));
+        }
+        if (!info.title) return;
+        titleParts.restored = info.title;
+        retitle();
+      },
+      write: (bytes, isOld) => {
         // Changed once xterm has parsed it: a save in between would
         // serialize the screen without it and then think it was saved.
-        term.write(base64ToBytes(e.payload), () => {
+        const onParsed = () => {
           dirty = true;
-        });
-      }),
-      listen<TerminalStatus>(`pty://${id}/status`, (e) => {
-        titleParts.status = e.payload;
-        if (e.payload.running) titleParts.restored = null;
-        useAppStore.getState().setTerminalRunning(tabId, e.payload.running);
-        retitle();
-      }),
-      // The shell itself ended (`exit`, a crash): say so. A closed tab
-      // unlistens before killing it, so it never gets here.
-      listen(`pty://${id}/exit`, () => {
-        exited = true;
-        useAppStore.getState().setTerminalRunning(tabId, false);
-        term.write("\r\n\x1b[90m[process exited]\x1b[0m\r\n");
-      }),
-    ]);
-    if (disposed) {
-      for (const u of listeners) u();
-    } else {
-      unlisten.push(...listeners);
-    }
+        };
+        if (isOld && isAnothers) {
+          replay(bytes, () => {
+            onParsed();
+            if (isCut) screen.markRest();
+          });
+        } else term.write(bytes, onParsed);
+      },
+      onInfo: (info) => {
+        isRunning = info.status === "running";
+        // Resized while it was starting.
+        tellSize();
+        const { isBusy = false, program, cwd } = info;
+        useAppStore.getState().setTerminalRunning(tabId, isBusy);
+        if (isBusy) titleParts.restored = null;
+        const before = titleParts.activity;
+        titleParts.activity = { isBusy, program, cwd };
+        const isSame =
+          isBusy === !!before.isBusy &&
+          program === before.program &&
+          cwd === before.cwd;
+        if (!isSame) retitle();
+      },
+    });
   };
 
   const save = async () => {
     if (!dirty || disposed) return;
     dirty = false;
-    const output = serializer.serialize({
-      scrollback: getPreferences().terminalScrollbackLines,
-      excludeAltBuffer: true,
-      excludeModes: true,
-    });
-    await api.terminalSaveOutput(tabId, output).catch(() => {
+    const shown = screen.read(getPreferences().terminalScrollbackLines);
+    const params = { terminalId: tabId, ...shown };
+    await host.request("terminals.save_screen", params).catch(() => {
       dirty = true;
     });
   };
@@ -381,21 +380,20 @@ function createSession(
     refit,
     save,
     retitle: () => {
-      if (titleParts.osc || titleParts.status || titleParts.restored) {
-        retitle();
-      }
+      const { osc, restored, activity } = titleParts;
+      if (osc || restored || activity.isBusy || activity.cwd) retitle();
     },
-    dispose: () => {
+    dispose: async () => {
       disposed = true;
       clearTimeout(startTimer);
       clearTimeout(resizeHoldTimer);
       unwatchFonts();
       unwatchScrollback();
-      for (const u of unlisten) u();
+      unfollow();
       clearTimeout(titleSaveTimer);
       useAppStore.getState().setTerminalRunning(tabId, false);
-      if (ptyId) api.terminalKill(ptyId);
       term.dispose();
+      await starting;
     },
   };
 }
@@ -452,10 +450,19 @@ export function attachTerminalSession(
   return watchTerminalSize(container, refit);
 }
 
-/** Ends tab `tabId`'s terminal: kills its shell and drops its xterm. */
-export function disposeTerminalSession(tabId: string) {
+/** Saves what tab `tabId` is called, for when its terminal is restored. */
+export function saveTerminalTitle(tabId: string, title: string) {
+  const params = { terminalId: tabId, title };
+  // One that wasn't started yet has nothing to be restored.
+  host.request("terminals.set_title", params).catch(() => {});
+}
+
+/** Ends tab `tabId`'s terminal, whether it was shown or not: its shell, its
+ * xterm and what's saved of it. */
+export async function endTerminal(tabId: string) {
   const session = sessions.get(tabId);
-  if (!session) return;
   sessions.delete(tabId);
-  session.dispose();
+  // Not while the host is starting it, or it would go on after this.
+  await session?.dispose();
+  await host.request("terminals.close", { terminalId: tabId });
 }

@@ -32,7 +32,7 @@ src/types/        the shapes of the app's data
                   elicitation requests, sub-agents, thread summaries
   board.ts        tasks, epics, starting and finishing a task
   agents.ts       how the agents are set up, from hostLocal.ts
-  workspace.ts    projects, files, git, terminals, Actions
+  workspace.ts    the app's update and font lists
   preferences.ts  the Rust-owned preferences
   browser.ts      the Browser tab's page state
 src/transcript/   a thread's transcript as data: an open thread as the host

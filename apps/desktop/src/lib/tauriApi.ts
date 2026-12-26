@@ -1,7 +1,5 @@
 import type {
-  ActionSummary,
   Attachment,
-  BgTerminalSummary,
   BrowserBounds,
   BrowserHistoryAction,
   BrowserState,
@@ -10,10 +8,8 @@ import type {
   OwnerUsage,
   Preferences,
   PreferencesSnapshot,
-  PtySpawned,
   QuotaSnapshot,
   RemoteStatus,
-  RunSnapshot,
   SendToPhones,
   SpendRow,
   UpdateInfo,
@@ -56,36 +52,6 @@ export const api = {
   // The threads on screen, so the backend doesn't notify about them.
   setVisibleThreads: (ids: string[]) =>
     invoke<void>("set_visible_threads", { ids }),
-  // A shell in `checkout`, for a thread (null for a new one).
-  // `terminalId` (the tab's id) keeps its output across app restarts; a
-  // tab that had saved output gets it back in `restored` (see
-  // `terminals.rs`).
-  terminalSpawn: (
-    threadId: string | null,
-    checkout: CheckoutRef,
-    cols: number,
-    rows: number,
-    terminalId?: string,
-  ) =>
-    invoke<PtySpawned>("terminal_spawn", {
-      threadId,
-      checkout,
-      cols,
-      rows,
-      terminalId,
-    }),
-  terminalSaveOutput: (terminalId: string, output: string) =>
-    invoke<void>("terminal_save_output", { terminalId, output }),
-  terminalSetTitle: (terminalId: string, title: string) =>
-    invoke<void>("terminal_set_title", { terminalId, title }),
-  terminalClose: (terminalId: string) =>
-    invoke<void>("terminal_close", { terminalId }),
-  terminalPrune: (keep: string[]) => invoke<void>("terminal_prune", { keep }),
-  terminalWrite: (id: string, data: string) =>
-    invoke<void>("terminal_write", { id, data }),
-  terminalResize: (id: string, cols: number, rows: number) =>
-    invoke<void>("terminal_resize", { id, cols, rows }),
-  terminalKill: (id: string) => invoke<void>("terminal_kill", { id }),
   // Every turn total recorded in [from, to) (Unix seconds), deleted and
   // cleared threads' too (`db::usage_report`), for Settings > Usage.
   getUsageReport: (from: number, to: number) =>
@@ -131,38 +97,6 @@ export const api = {
     invoke<void>("report_frontend_crash", { kind, message, stack }),
   getCrashLog: () => invoke<string>("get_crash_log"),
   clearCrashLog: () => invoke<void>("clear_crash_log"),
-  // Actions and their run status are scoped to a checkout path directly
-  // (primary or worktree), not a thread id — see `actions.rs`'s
-  // `run_key` doc comment. Callers should pass the same resolved checkout
-  // path they use as their React Query key (`useActions.ts`), not a
-  // thread id.
-  listActions: (checkoutPath: string) =>
-    invoke<ActionSummary[]>("list_actions", { checkoutPath }),
-  createAction: (checkoutPath: string, name: string, command: string) =>
-    invoke<{ id: string; name: string; command: string }>("create_action", {
-      checkoutPath,
-      name,
-      command,
-    }),
-  updateAction: (
-    checkoutPath: string,
-    id: string,
-    name: string,
-    command: string,
-  ) => invoke<void>("update_action", { checkoutPath, id, name, command }),
-  deleteAction: (checkoutPath: string, id: string) =>
-    invoke<void>("delete_action", { checkoutPath, id }),
-  runAction: (checkoutPath: string, id: string) =>
-    invoke<string>("run_action_cmd", { checkoutPath, id }),
-  stopAction: (checkoutPath: string, id: string) =>
-    invoke<string>("stop_action_cmd", { checkoutPath, id }),
-  // Everything a run still holds — see `runOutput.ts` for how a terminal
-  // stitches this together with live `run://output` chunks.
-  runSnapshot: (runId: string) =>
-    invoke<RunSnapshot>("run_snapshot", { runId }),
-  listBgTerminals: (ownerId: string) =>
-    invoke<BgTerminalSummary[]>("list_bg_terminals", { ownerId }),
-  stopBgTerminal: (id: string) => invoke<void>("stop_bg_terminal", { id }),
   // Settings > Connectivity (`remote/mod.rs`).
   getRemoteStatus: () => invoke<RemoteStatus>("get_remote_status"),
   // What's left out of the patch stays as it is.

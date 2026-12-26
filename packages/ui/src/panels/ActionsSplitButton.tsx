@@ -1,4 +1,4 @@
-import type { ActionSummary } from "@ai-leash/core/types";
+import type { Action } from "@ai-leash/core/types";
 import { runState } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { ButtonGroup } from "@astryxdesign/core/ButtonGroup";
@@ -27,14 +27,14 @@ const styles = stylex.create({
 // survives a stop or app restart) is "current" and shown on the collapsed
 // button; falls back to the first action defined when none has ever been run
 // or the last-run one was deleted.
-function pickCurrent(actions: readonly ActionSummary[]): ActionSummary | null {
-  return actions.find((a) => a.lastRun) ?? actions[0] ?? null;
+function pickCurrent(actions: readonly Action[]): Action | null {
+  return actions.find((a) => a.isLastRun) ?? actions[0] ?? null;
 }
 
 export interface ActionsSplitButtonProps {
-  actions: readonly ActionSummary[];
+  actions: readonly Action[];
   // Runs it, or stops it while it runs. The button spins until it resolves.
-  onToggle: (action: ActionSummary) => Promise<void>;
+  onToggle: (action: Action) => Promise<void>;
 }
 
 // The top bar's shortcut for the Actions tab (`ActionsPanel`): a split button
@@ -52,7 +52,7 @@ export function ActionsSplitButton({
   const rest = actions.filter((a) => a.id !== current.id);
   const state = runState(current);
   // Only the menu shows these, so its button goes amber and names them.
-  const running = rest.filter((a) => a.running).map((a) => a.name);
+  const running = rest.filter((a) => runState(a).isRunning).map((a) => a.name);
   const restLabel =
     running.length > 0
       ? `Other actions: ${running.join(", ")} running`
@@ -60,10 +60,10 @@ export function ActionsSplitButton({
 
   // Running: amber Stop + amber label. Failed: red Play + red label, exit
   // code in the tooltip. Idle/stopped/exited cleanly: plain Play.
-  const currentTooltip = current.running
+  const currentTooltip = state.isRunning
     ? `${current.name} is running — click to stop`
-    : state.failed
-      ? `${current.name} exited with code ${current.exitCode} — click to run again`
+    : state.hasFailed
+      ? `${current.name} exited with code ${current.run?.exitCode} — click to run again`
       : `Run ${current.name}`;
 
   return (
@@ -73,13 +73,13 @@ export function ActionsSplitButton({
         label={current.name}
         icon={<RunIcon action={current} />}
         // `clickAction` shows the stock spinner while the run/stop call is
-        // in flight — the "starting" state, before `run://status` lands.
+        // in flight — the "starting" state.
         clickAction={() => onToggle(current)}
         tooltip={currentTooltip}
         xstyle={[
           styles.current,
-          current.running && styles.running,
-          !current.running && state.failed && styles.failed,
+          state.isRunning && styles.running,
+          state.hasFailed && styles.failed,
         ]}
       />
       {rest.length > 0 && (

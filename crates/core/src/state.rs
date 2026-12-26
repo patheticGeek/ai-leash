@@ -166,8 +166,8 @@ pub struct AppStateInner {
     /// `notifications.rs`.
     pub notifications: crate::notifications::NotificationState,
     pub ptys: Mutex<HashMap<String, PtyHandle>>,
-    /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
-    pub terminals: crate::terminals::LiveTerminals,
+    /// The user's shells — see `terminals.rs`.
+    pub terminals: crate::terminals::Shells,
     pub thread_messages: Mutex<HashMap<String, Vec<ChatMessage>>>,
     /// What waits for the user — see `prompts.rs`.
     pub prompts: crate::prompts::Prompts,
