@@ -1,5 +1,4 @@
 import { readReviewFiles, readReviewLines } from "@ai-leash/client/review";
-import { CHECKOUT, useTopic } from "@ai-leash/client/topics";
 import { supports } from "@ai-leash/core/remote";
 import type { CheckoutRef, ReviewFile, ReviewHunk } from "@ai-leash/core/types";
 import {
@@ -13,11 +12,11 @@ import { whyTooOld } from "./access";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink } from "./link/hostLink";
+import { useCheckoutChanges, useCheckoutRef } from "./useCheckout";
 import { useRead } from "./useRead";
-import { type DiffScreenRef, replaceScreen } from "./useScreen";
+import { type CheckoutOf, replaceScreen } from "./useScreen";
 
-/** A thread's checkout, or a project's main one. */
-export type DiffOf = DiffScreenRef["diffOf"];
+export type DiffOf = CheckoutOf;
 
 const SOURCE_KEY = "diff-source";
 
@@ -45,29 +44,23 @@ export const whyNoDiff = (computer: ComputerLink) =>
 /** The files that changed in a checkout, read again with every connection and
  * whenever something in it may have changed. */
 export function useDiff(
-  { host, topics }: ComputerHost,
+  computer: ComputerHost,
   current: ComputerLink,
   { of, source, isOn }: { of: DiffOf; source: DiffSourceKind; isOn: boolean },
 ) {
+  const { host } = computer;
   const scope = JSON.stringify([of, source]);
   const canAsk =
     isOn &&
     current.phase === "connected" &&
     supports(current, "review.files") &&
     current.methods !== null;
-  const watched = useTopic(
-    topics,
-    CHECKOUT,
-    canAsk && supports(current, "checkout") ? of : null,
-  ).value;
-  // By its parts, as `of` is another object with every screen.
-  const threadId = "threadId" in of ? of.threadId : undefined;
-  const projectId = "projectId" in of ? of.projectId : undefined;
+  const version = useCheckoutChanges(computer, current, of, canAsk);
+  const checkout = useCheckoutRef(of);
   const read = useCallback(
-    () => readReviewFiles(host, { threadId, projectId }, source),
-    [host, threadId, projectId, source],
+    () => readReviewFiles(host, checkout, source),
+    [host, checkout, source],
   );
-  const version = watched?.changes ?? 0;
   const { value, ...list } = useRead(scope, canAsk ? read : null, version);
   return {
     /** Undefined until it's known. */

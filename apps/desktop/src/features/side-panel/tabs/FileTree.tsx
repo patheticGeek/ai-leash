@@ -1,6 +1,10 @@
 import { requestMention } from "@ai-leash/core/text";
 import type { FolderEntry } from "@ai-leash/core/types";
-import { type GitStatusIndex, indexGitStatus } from "@ai-leash/core/workspace";
+import {
+  type GitStatusIndex,
+  gitTone,
+  indexGitStatus,
+} from "@ai-leash/core/workspace";
 import {
   type FileEntry,
   FilesPanel,
@@ -33,17 +37,6 @@ import { useAppStore } from "../../../store";
 
 const NO_CHANGES = indexGitStatus([]);
 
-// How a row's name and icon are tinted: a changed file (or untracked
-// folder) in its change's tone, an ignored path greyed out ("disabled").
-function entryTone(git: GitStatusIndex, path: string): FileEntry["tone"] {
-  if (git.isIgnored(path)) return "disabled";
-  const marker = git.marker(path);
-  if (marker) return marker.tone;
-  // A folder holding changes takes the same tone; it has no marker, its
-  // tinted name and icon say so.
-  return git.folderTone(path) ?? undefined;
-}
-
 // What the rows are made of: the folders that are loaded by their whole path,
 // and what git says.
 interface Tree {
@@ -65,7 +58,7 @@ function rowOf(
     mentionPath: `${path}${isDir ? "/" : ""}`,
     isDir,
     canOpen: !cannotOpen,
-    tone: entryTone(tree.git, path),
+    tone: gitTone(tree.git, path),
     marker: tree.git.marker(path) ?? undefined,
     children: isDir ? rowsOf(tree, path, tree.loaded.get(whole)) : undefined,
   };

@@ -1,4 +1,10 @@
-import { anchorComment, linesOf } from "@ai-leash/core/workspace";
+import {
+  anchorComment,
+  folderOf,
+  isHtmlFile,
+  isSvgFile,
+  linesOf,
+} from "@ai-leash/core/workspace";
 import { CommentThread, FileEditorFrame } from "@ai-leash/ui/panels";
 import {
   isMarkdownFile,
@@ -24,8 +30,6 @@ import {
 } from "../../../data/review";
 import { pathIn } from "../../../lib/checkoutPaths";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
-import { isSvgFile } from "../../../lib/fileKinds";
-import { folderOf, isHtmlFile } from "../../../lib/markdownLinks";
 import { formatShortcut } from "../../../lib/shortcuts";
 import { useActiveCheckout } from "../../../lib/useActiveCheckout";
 import { useAppStore } from "../../../store";

@@ -484,3 +484,11 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 
 - **`packages/client` has `readReviewFiles` and `readReviewLines`** (`review/`), which the window uses too, and the `CHECKOUT` and `REVIEW_COMMENTS` topic readers.
 - **The diff is read again as the `checkout` topic tells of changes,** so there's no need to wait for a turn to end.
+
+**Files (Task 189).** `files.list`, `files.search`, `files.changes`, `files.text` and `files.bytes` in place of the phone's own file messages. Nothing new in the host API.
+
+- **`packages/client` has `readFolder`, `readChanges` and `readFileBytes`** (`files/`); the window uses the first two.
+- **`files.bytes` says the file's `version`,** so a phone that has it asks no further when the checkout changes.
+- **A file git ignores is refused with `not_allowed`** to a read-only phone, which the file's screen says as such.
+- **What kind a file is and where a link leads** are in `@ai-leash/core/workspace` (`fileKinds`, `fileLinks`), for both apps.
+

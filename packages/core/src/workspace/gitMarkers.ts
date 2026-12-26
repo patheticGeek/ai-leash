@@ -47,6 +47,17 @@ export interface GitStatusIndex {
   isIgnored(path: string): boolean;
 }
 
+// How a file or folder is tinted: a change in its tone, what's ignored greyed
+// out ("disabled"). A folder that holds changes takes the strongest one's: it
+// has no marker, its tinted name and icon say so.
+export function gitTone(
+  git: GitStatusIndex,
+  path: string,
+): GitTone | "disabled" | undefined {
+  if (git.isIgnored(path)) return "disabled";
+  return git.marker(path)?.tone ?? git.folderTone(path) ?? undefined;
+}
+
 // What git says of a checkout's files, to look up by their path in it.
 export function indexGitStatus(files: readonly ChangedFile[]): GitStatusIndex {
   const byPath = new Map<string, GitMarker>();

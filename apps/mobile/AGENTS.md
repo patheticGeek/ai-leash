@@ -17,6 +17,9 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   (making one), Diff (what changed in a checkout) with useDiff
                   (the files and their lines), useReview (the comments on them,
                   and sending those) and useRead (read again as it changes),
+                  Files (a checkout's tree and search) with useFiles, File (one
+                  of them) with useFile, FileLinks (a thread's links to them)
+                  and useCheckout (whose checkout it is, and what changed there),
                   with useBoard (the board topic, moving its
                   cards), useBoardView (how each board was left, in
                   localStorage), boardAccess (what may be done on it), useTask
@@ -48,7 +51,8 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   user writes there), demoNewThread (the threads they start),
                   demoThreadActions (what they do to the threads), demoUsage
                   (usage limits), demoBoard (the projects' boards), demoReview
-                  (what changed),
+                  (what changed), demoFiles (the checkouts' files, with
+                  demoMedia's image and PDF),
                   demoAgents (who can answer)
 src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:

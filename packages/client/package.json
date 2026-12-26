@@ -24,6 +24,10 @@
       "types": "./src/review/index.ts",
       "default": "./src/review/index.ts"
     },
+    "./files": {
+      "types": "./src/files/index.ts",
+      "default": "./src/files/index.ts"
+    },
     "./board": {
       "types": "./src/board/index.ts",
       "default": "./src/board/index.ts"

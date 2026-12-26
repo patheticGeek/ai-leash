@@ -85,7 +85,8 @@ included, [starting one](./mobile.md#starting-a-thread), also in a new worktree,
 [renaming, finishing and deleting them](./mobile.md#what-you-can-do-to-a-thread),
 [resuming one](./mobile.md#usage-limits) after a usage limit,
 [the board](./mobile.md#a-projects-board) and
-[commenting on changes](./mobile.md#what-changed) so far. Finishing a task there removes its worktree, as here.
+[commenting on changes and files](./mobile.md#what-changed) so far; looking at
+[a checkout's files](./mobile.md#files) needs only **Read**. Finishing a task there removes its worktree, as here.
 
 A thread that's started on the phone appears in this window's nav panel. The window
 stays on what you're looking at.

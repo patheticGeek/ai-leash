@@ -30,7 +30,7 @@ const REPOSITORIES: Record<string, Repository> = {
       },
     ],
     freeBranches: ["new-gallery"],
-    changed: ["scripts/photos.ts", "src/gallery/search.ts"],
+    changed: ["scripts/bundle.ts", "src/gallery/Gallery.tsx"],
   },
 };
 

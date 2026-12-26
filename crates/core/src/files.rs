@@ -163,7 +163,7 @@ fn real(path: &Path) -> PathBuf {
 // ---- The tree ---------------------------------------------------------------
 
 /// Files the side panel shows in a viewer rather than as text: the same list as
-/// the frontend's `lib/fileKinds.ts` (`MEDIA_TYPES`, plus SVG, which is text
+/// `fileKinds.ts` in `@ai-leash/core/workspace` (`MEDIA_TYPES`, plus SVG, which is text
 /// with an image Preview). Keep the two in step.
 pub(crate) const VIEWABLE_MEDIA_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "pdf", "svg",

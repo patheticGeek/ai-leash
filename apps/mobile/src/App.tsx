@@ -24,6 +24,8 @@ import { Board } from "./Board";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import { Diff } from "./Diff";
 import { forgetDrafts } from "./drafts";
+import { File } from "./File";
+import { Files } from "./Files";
 import type { ComputerHost, ComputerHosts } from "./link/computerHosts";
 import type {
   ComputerLink,
@@ -222,6 +224,24 @@ function Computer({
       return (
         <Diff
           key={`${current.id} ${JSON.stringify(screen.diffOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("filesOf" in screen) {
+      return (
+        <Files
+          key={`${current.id} ${JSON.stringify(screen.filesOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("fileOf" in screen) {
+      return (
+        <File
+          key={`${current.id} ${JSON.stringify(screen)}`}
           {...shared}
           screen={screen}
         />

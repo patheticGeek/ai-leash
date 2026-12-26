@@ -217,7 +217,7 @@ I'd make **192 px** copies when the site is built.`,
       '+import { resizePhotos } from "./photos";\n+await resizePhotos({ width: 192 });',
     ),
     ...replyStep(
-      "The build makes the copies now. `Item.tsx` still asks for the full photo, so that's next.",
+      "The build makes the copies now. [Item.tsx](src/checkout/Item.tsx#L10-L18) still asks for the full photo, so that's next.",
     ),
     ...toolStep(
       "edit_file",

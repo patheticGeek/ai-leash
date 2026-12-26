@@ -293,7 +293,7 @@ changed in the thread from then on.
 What you've typed stays on the phone until you create it.
 
 **Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
-and the [diff](#what-changed) of the project's main checkout.
+and the [diff](#what-changed) and the [files](#files) of the project's main checkout.
 **Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
 the project thread waits for you, the board says so.
 
@@ -335,6 +335,40 @@ sent the comments on the computer a moment ago, nothing is sent twice.
 
 On **Read** you can look at the changes and the comments, but not write any. With an AI Leash
 on the computer that's too old for it, **Tools** says what to update.
+
+## Files
+
+**Files**, under **Tools** in a thread, has the files of the thread's checkout, to look at. A
+board has those of the project's main checkout. They can't be changed from the phone.
+
+- Folders open in place. Colours and letters say what git does on the computer's
+  [Files tab](./ui-shell.md#files): **M** is modified, and what git ignores is grey.
+- **Search files** finds files by any part of their path.
+- Tap a file to open it. Code has its line numbers and scrolls sideways. Markdown and SVG
+  open as a **Preview**, with **Source** beside it. Images and PDFs have buttons to zoom.
+- A long file is shown a page at a time, up to 3,000 lines each, with the arrows at the
+  bottom for the others. For an image or a PDF you see how much of it has arrived; leaving
+  the file stops that.
+- Other files that aren't text are listed, but not shown.
+- **Back** leads to the folders as you left them.
+
+**A file named in a thread** opens here too: tap a link to it, or a mention. If the link has
+line numbers, the file opens at those lines and marks them. So does a link in a Markdown preview.
+In a thread without a project they do nothing.
+
+From an open file:
+
+- **Show its diff** opens [what changed](#what-changed) in it, if something did.
+- **Mention in thread** puts it in the thread's message box, and you stay where you are. In
+  the list it's in the menu of a file or folder: hold it.
+- Tap a line's number to comment on it. These are the same comments as those on a diff,
+  and go the same way.
+
+The last two need **Read & write**. Looking at files doesn't, except for those git ignores, such as
+`.env`, build output and local settings: a phone on **Read** has them in the list, but they're
+locked, and say to give the phone **Read & write**. The same goes for their lines in a diff
+or a comment. In a project that doesn't use git nothing is ignored, so all of it opens.
+With an AI Leash on the computer that's too old for this, **Tools** says what to update.
 
 ## Starting a thread
 
@@ -425,7 +459,7 @@ lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
 rename, finish and delete its threads as well, and have one that reached the usage limit
-resume. Two of its threads have changed files, to comment on. All of that lasts until you leave the demo.
+resume. Two of its threads have changed files, to comment on, and its projects have files to open. All of that lasts until you leave the demo.
 
 ## Releases
 
@@ -517,6 +551,13 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   the message. A comment too long for the phone comes cut (`isCut`), and can't be edited
   there. `Diff.tsx` is the screen's container, with `useDiff.ts` and `useReview.ts`, the
   message box's too.
+- **A checkout's files are `files.list`, `files.search`, `files.changes`, `files.text` and
+  `files.bytes`,** read again as the topic `checkout` says. A folder and the changes come a
+  page at a time (`files/` in `packages/client`, the window's too), a text a page of lines,
+  and an image or a PDF in pieces, which aren't sent again while the file stays as it was.
+  A file git ignores is refused to a phone that may only read. `Files.tsx` and `File.tsx`
+  are the screens' containers, with `useFiles.ts` and `useFile.ts`; `FileLinks.tsx` opens a
+  link or a mention in a thread.
 - **Answers go by `prompts.answer_permission` and `prompts.answer_question`**, or by the
   messages above to a computer without those. An error `not_found` means that somebody
   answered already, perhaps this phone a moment ago: it says nothing then. What waits
@@ -604,7 +645,7 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **A thread's** and a board's files, Actions and terminals under **Tools**.
+- **A thread's** and a board's Actions and terminals under **Tools**.
 - **Switching the main checkout's branch**, and adding a project.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

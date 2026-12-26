@@ -54,7 +54,8 @@ src/board/        a board's columns, labels, order, where a moved task lands, an
                   what a task's settings start it with
 src/workspace/    what the side panel, Settings and the bars show, as data:
                   what runs under a thread (runningItems), Action and
-                  terminal states, git markers, the Diff tab's sources
+                  terminal states, git markers, what kind a file is
+                  (fileKinds), what a link leads to (fileLinks), the Diff tab's sources
                   (diffModel), review comments, quota, spend, `isUsable`,
                   the preferences' bounds, the threads as the host told
                   of them (threadList), the nav panel's lists

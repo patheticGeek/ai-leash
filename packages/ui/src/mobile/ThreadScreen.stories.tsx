@@ -123,6 +123,8 @@ const meta = {
     usage: { usedTokens: 82_000, contextLength: 200_000 },
     quotas,
     diff: null,
+    files: null,
+    canOpenFiles: false,
     lists: { projects, threads: [...threads, board, loose, aside] },
     subAgents: [],
     sideThreads: [],
@@ -191,6 +193,7 @@ export const Running: Story = {
 export const Tools: Story = {
   args: {
     diff: { diff, onOpen: fn() },
+    files: { onOpen: fn() },
     open: { kind: "thread", thread: checkout },
     subAgents: [auditor, reviewer],
     sideThreads: [aside],
@@ -202,7 +205,9 @@ export const Tools: Story = {
     await expect(tool).toHaveTextContent("3 files +31 −1");
     await userEvent.click(tool);
     await expect(args.diff?.onOpen).toHaveBeenCalled();
-    const rows = sheet.getAllByRole("option").slice(1);
+    await userEvent.click(sheet.getByRole("option", { name: /^Files/ }));
+    await expect(args.files?.onOpen).toHaveBeenCalled();
+    const rows = sheet.getAllByRole("option").slice(2);
     await expect(rows.map((r) => r.dataset.rowLabel)).toEqual([
       "Audit the sign-up flow, Running",
       "Review the tests, Failed",

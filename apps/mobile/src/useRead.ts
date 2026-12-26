@@ -1,3 +1,4 @@
+import { HostCallError } from "@ai-leash/core/host";
 import { useEffect, useRef, useState } from "react";
 import { explain } from "./errors";
 
@@ -13,6 +14,7 @@ export function useRead<T>(
     about: string;
     value?: T;
     error?: string;
+    code?: string;
   } | null>(null);
   const [tries, setTries] = useState(0);
   const [reading, setReading] = useState(0);
@@ -39,10 +41,12 @@ export function useRead<T>(
       (e) => {
         if (isLate()) return;
         const error = explain(e);
+        const code = e instanceof HostCallError ? e.code : undefined;
         setTold((was) => ({
           about,
           value: was?.about === about ? was.value : undefined,
           error,
+          code,
         }));
       },
     );
@@ -53,6 +57,8 @@ export function useRead<T>(
     value: current?.value,
     /** Why there's none, or none newer. */
     error: current?.error ?? null,
+    /** The host's word for it. */
+    code: current?.code,
     reload: () => setTries((n) => n + 1),
     isReading: reading > 0,
   };

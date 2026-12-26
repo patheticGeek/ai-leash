@@ -27,6 +27,11 @@ export type { MobileComputer, MobileConnection } from "./computers";
 export type { DiffScreenProps, ReviewSending } from "./DiffScreen";
 export { DiffScreen } from "./DiffScreen";
 export type { DiffTool } from "./diffTool";
+export type { FileContent, FileScreenProps } from "./FileScreen";
+export { FileScreen } from "./FileScreen";
+export type { FilesScreenProps } from "./FilesScreen";
+export { FilesScreen } from "./FilesScreen";
+export type { FilesTool } from "./filesTool";
 export type {
   MessageBoxProps,
   MessageReview,

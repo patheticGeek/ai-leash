@@ -1,10 +1,11 @@
+import { mediaTypeFor } from "@ai-leash/core/workspace";
 import {
   BinaryFileView,
   type FileMedia,
   MediaFileView,
 } from "@ai-leash/ui/panels";
 import { useEffect, useState } from "react";
-import { mediaTypeFor } from "../../../lib/fileKinds";
+
 import { api } from "../../../lib/tauriApi";
 import { useActiveCheckout } from "../../../lib/useActiveCheckout";
 import { useAppStore } from "../../../store";

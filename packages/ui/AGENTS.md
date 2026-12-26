@@ -53,8 +53,8 @@ src/composer/     the dock under a transcript ("Composer" below):
                   checkout/ (CheckoutBar), the new-thread screen
                   (NewThreadHero, StartsWithRow)
 src/panels/       the side panel's tabs (SubAgentsPanel, ActionsPanel,
-                  FilesPanel, FileView, DiffPanel, HtmlPreviewPanel,
-                  BrowserPanel),
+                  FilesPanel (its rows in fileRows, for the phone too), FileView,
+                  DiffPanel, HtmlPreviewPanel, BrowserPanel),
                   TabStrip, RunningTree, the review drawer, the ACP Events
                   panel, usage cards, the top bar's split buttons and the
                   app's small dialogs. HostBox (TerminalBox, TabSlotBox)
@@ -94,7 +94,9 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   BoardToolsSheet), TaskScreen, NewTaskScreen, TaskAgent (who
                   works on a task); DiffScreen (what changed in a checkout, with
                   comments: the Diff tab's DiffLines, with DiffNumbers and
-                  useLinePicker under TouchPromptsContext); ThreadActionsSheets (the menu of what can be
+                  useLinePicker under TouchPromptsContext); FilesScreen (a checkout's
+                  tree and search) and FileScreen (one file, with FileLines,
+                  Markdown, ImageView or PdfView); ThreadActionsSheets (the menu of what can be
                   done to a thread, for the list and ThreadScreen) and
                   useThreadDoneToast; MessageSheets are those both message boxes open;
                   TakeoverScreen, MobileSettingsScreen, on

@@ -3,6 +3,7 @@
 // demo.
 
 import type {
+  CheckoutRef,
   ReviewComment,
   ReviewFile,
   ReviewHunk,
@@ -13,7 +14,7 @@ import type { DemoDesk } from "./demoDesk";
 import { usesGit } from "./demoNewThread";
 import { type DemoMethods, type DemoPart, notFound } from "./demoPart";
 
-type DemoFile = Pick<ReviewFile, "path" | "change" | "isBinary"> & {
+export type DemoFile = Pick<ReviewFile, "path" | "change" | "isBinary"> & {
   hunks: ReviewHunk[];
 };
 
@@ -122,6 +123,22 @@ const countOf = ({ hunks }: DemoFile, sign: "+" | "-") =>
     .flatMap(({ text }) => text.split("\n"))
     .filter((line) => line.startsWith(sign)).length;
 
+/** A checkout of the demo's, and what changed in it. */
+export function placeOf(desk: DemoDesk, { threadId, projectId }: CheckoutRef) {
+  const thread = threadId
+    ? desk.threadOf(threadId)
+    : desk.threads().find((t) => t.isBoard && t.projectId === projectId);
+  const project = desk
+    .projects()
+    .find((p) => p.id === (threadId ? thread?.projectId : projectId));
+  if (!project) throw notFound("That project is gone.");
+  return {
+    path: project.rootPath,
+    isGit: usesGit(project.id),
+    files: FILES[thread?.id ?? ""] ?? [],
+  };
+}
+
 /** Its changes are `send`'s `threads.send` too, for the comments that go along
  * with a message. */
 export function review(desk: DemoDesk, send: DemoMethods): DemoPart {
@@ -131,27 +148,6 @@ export function review(desk: DemoDesk, send: DemoMethods): DemoPart {
   function setComments(threadId: string, next: ReviewComment[]) {
     comments.set(threadId, next);
     return {};
-  }
-
-  function placeOf({
-    threadId,
-    projectId,
-  }: {
-    threadId?: string;
-    projectId?: string;
-  }) {
-    const thread = threadId
-      ? desk.threadOf(threadId)
-      : desk.threads().find((t) => t.isBoard && t.projectId === projectId);
-    const project = desk
-      .projects()
-      .find((p) => p.id === (threadId ? thread?.projectId : projectId));
-    if (!project) throw notFound("That project is gone.");
-    return {
-      path: project.rootPath,
-      isGit: usesGit(project.id),
-      files: FILES[thread?.id ?? ""] ?? [],
-    };
   }
 
   const cardOf = (file: DemoFile, source: ReviewSource): ReviewFile => {
@@ -168,7 +164,7 @@ export function review(desk: DemoDesk, send: DemoMethods): DemoPart {
   return {
     methods: {
       "review.files": ({ checkout, source }) => {
-        const { isGit, files } = placeOf(checkout);
+        const { isGit, files } = placeOf(desk, checkout);
         return {
           files: files.map((file) => cardOf(file, source)),
           ...(isGit ? {} : { isNotARepository: true }),
@@ -176,7 +172,7 @@ export function review(desk: DemoDesk, send: DemoMethods): DemoPart {
         };
       },
       "review.file": ({ checkout, source, path }) => {
-        const file = placeOf(checkout).files.find((f) => f.path === path);
+        const file = placeOf(desk, checkout).files.find((f) => f.path === path);
         if (!file) throw notFound("Nothing in it is different any more.");
         return { file: cardOf(file, source), hunks: file.hunks };
       },
@@ -233,7 +229,7 @@ export function review(desk: DemoDesk, send: DemoMethods): DemoPart {
       },
       checkout: {
         state: (checkout) => {
-          const { path, isGit } = placeOf(checkout);
+          const { path, isGit } = placeOf(desk, checkout);
           return isGit
             ? { path, branch: "main" }
             : { path, isNotARepository: true };

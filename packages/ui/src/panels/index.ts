@@ -26,8 +26,6 @@ export {
   RenameTerminalDialog,
 } from "./dialogs";
 export type {
-  FileEntry,
-  FileMatch,
   FilesPanelProps,
   NameOutcome,
 } from "./FilesPanel";
@@ -39,6 +37,7 @@ export type {
   MediaFileViewProps,
 } from "./FileView";
 export { BinaryFileView, FileEditorFrame, MediaFileView } from "./FileView";
+export type { FileEntry, FileMatch } from "./fileRows";
 export { TabSlotBox, TerminalBox } from "./HostBox";
 export type { HtmlFilePanelProps } from "./HtmlFilePanel";
 export { HtmlFilePanel } from "./HtmlFilePanel";

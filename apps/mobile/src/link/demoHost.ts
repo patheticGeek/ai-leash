@@ -11,6 +11,7 @@ import type {
 } from "@ai-leash/core/types";
 import { boards } from "./demoBoard";
 import { createDemoDesk, type DemoDesk } from "./demoDesk";
+import { files } from "./demoFiles";
 import { starting } from "./demoNewThread";
 import { type DemoPart, notFound } from "./demoPart";
 import { review } from "./demoReview";
@@ -146,15 +147,17 @@ export function createDemoTransport(
     }
   };
   const actions = threadActions(desk, written.methods, withdraw);
+  const started = starting(desk, written.methods);
   const parts = [
     reading(desk),
     written,
-    starting(desk, written.methods),
+    started,
     actions,
     boards(desk, { ...written.methods, ...actions.methods }),
     usageLimits(desk, written.methods),
     // In place of `written`'s `threads.send`: comments can go along.
     review(desk, written.methods),
+    files(desk, computer, started.methods),
   ];
   const methods = Object.assign({}, ...parts.map((part) => part.methods));
   const topics = Object.assign({}, ...parts.map((part) => part.topics));
