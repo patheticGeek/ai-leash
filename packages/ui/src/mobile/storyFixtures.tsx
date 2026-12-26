@@ -4,6 +4,9 @@ import type {
   AgentQuota,
   ComposerOptions,
   QueuedMessage,
+  ReviewComment,
+  ReviewFiles,
+  ReviewHunk,
   Thread,
 } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
@@ -280,6 +283,79 @@ export const quotas: AgentQuota[] = [
 export const queue: QueuedMessage[] = [
   { id: 7, text: "Then run the tests" },
   { id: 8, text: "And open a PR" },
+];
+
+const changed = { staging: "unstaged" as const, version: "1" };
+
+export const diff: ReviewFiles = {
+  files: [
+    {
+      ...changed,
+      path: "src/middleware.ts",
+      change: "modified",
+      additions: 3,
+      deletions: 1,
+    },
+    {
+      ...changed,
+      path: "src/auth/session.ts",
+      change: "added",
+      additions: 28,
+      deletions: 0,
+    },
+    {
+      ...changed,
+      path: "logo.png",
+      change: "deleted",
+      additions: 0,
+      deletions: 0,
+      isBinary: true,
+    },
+  ],
+};
+
+/** The lines of the files that have any, by path. */
+export const diffHunks: Record<string, ReviewHunk[]> = {
+  "src/middleware.ts": [
+    {
+      header: "@@ -9,4 +9,6 @@",
+      text: [
+        " export function middleware(req: Request) {",
+        "-  if (!req.session) return toLogin();",
+        "+  const next = req.nextUrl.pathname;",
+        '+  if (!req.session && !PUBLIC.has(next)) return toLogin(next, { reason: "signed-out" });',
+        "+",
+        "   return proceed(req);",
+        " }",
+      ].join("\n"),
+    },
+  ],
+  "src/auth/session.ts": [
+    { header: "@@ -0,0 +1 @@", text: "+export const TTL = 60;" },
+  ],
+};
+
+export const comments: ReviewComment[] = [
+  {
+    id: "c1",
+    path: "src/middleware.ts",
+    startLine: 10,
+    endLine: 11,
+    snippet: "",
+    body: "Keep the query string too, not just the path.",
+    createdAtMs: NOW - 60_000,
+    anchor: { startLine: 10, endLine: 11 },
+  },
+  {
+    id: "c2",
+    path: "docs/sign-in.md",
+    startLine: 3,
+    endLine: 3,
+    snippet: "Sign in",
+    body: "Say where it leads now.",
+    createdAtMs: NOW,
+    anchor: { startLine: 3, endLine: 3 },
+  },
 ];
 
 /** All of them, for a phone that may read and write. */

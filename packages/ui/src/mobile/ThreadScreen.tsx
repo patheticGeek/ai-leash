@@ -70,7 +70,10 @@ import {
   type QueuedMessageSheetProps,
 } from "./QueuedMessageSheet";
 import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
-import { ThreadToolsSheet } from "./ThreadToolsSheet";
+import {
+  ThreadToolsSheet,
+  type ThreadToolsSheetProps,
+} from "./ThreadToolsSheet";
 import type { ThreadActionSheet } from "./threadActionSheets";
 import type { UsagePartsProps } from "./UsageParts";
 
@@ -117,7 +120,8 @@ export interface ThreadScreenProps
         | "older"
       >
     >,
-    Pick<UsagePartsProps, "usage" | "quotas"> {
+    Pick<UsagePartsProps, "usage" | "quotas">,
+    Pick<ThreadToolsSheetProps, "diff"> {
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
@@ -191,6 +195,7 @@ export function ThreadScreen({
   cannotResume,
   usage,
   quotas,
+  diff,
   lists,
   subAgents,
   sideThreads,
@@ -376,6 +381,7 @@ export function ThreadScreen({
       </VStack>
       <ThreadToolsSheet
         {...sheetProps("tools")}
+        diff={diff}
         subAgents={subAgents}
         sideThreads={sideThreads}
         onOpenThread={onOpenRelated}

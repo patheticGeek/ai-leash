@@ -732,14 +732,14 @@ const isThread = () =>
   eventually(() => expect(window.location.hash).toMatch(/^#thread/));
 /** What's asked of the demo's computer from here on. `failing`: the first time,
  * that one fails. */
-function watchRequests(failing?: string) {
+function watchRequests(failing?: string, why = new Error("No room")) {
   const { host } = hosts("demo");
   const request = host.request.bind(host);
   let hasFailed = false;
   return vi.spyOn(host, "request").mockImplementation((method, params) => {
     if (method !== failing || hasFailed) return request(method, params);
     hasFailed = true;
-    return Promise.reject(new Error("No room"));
+    return Promise.reject(why);
   });
 }
 
@@ -909,6 +909,134 @@ it("mentions a task's thread to the project thread", async () => {
   await isThread();
   await sees("Project thread");
   await eventually(() => expect(box()?.value).toMatch(/^@thread:\S+ $/));
+});
+
+const openDiff = async () => {
+  // The screen's hash changes before it's there.
+  await eventually(() =>
+    expect(page.querySelector('[aria-label="Tools"]')).not.toBeNull(),
+  );
+  await press("Tools");
+  await eventually(() => expect(dialog()?.textContent).toContain("Diff"));
+  await tap("Diff", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#diff/));
+};
+/** A line's number: `row` counts the open file's from its first `@@`. */
+const tapNumber = (row: number) =>
+  act(async () => {
+    const number = page.querySelector<HTMLElement>(`[data-diff-row="${row}"]`);
+    if (!number) throw new Error(`No line ${row} in: ${text()}`);
+    number.click();
+  });
+const comment = async (row: number, words: string) => {
+  await tapNumber(row);
+  const written = page.querySelector<HTMLTextAreaElement>(
+    'textarea[placeholder^="Leave a comment"]',
+  );
+  await type(words, written);
+  await press("Comment");
+  await sees(words);
+};
+
+it("shows what changed in a thread's checkout, and sends comments on it", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openDiff();
+  await sees("1 file");
+  await tap("src/upload/upload.test.ts", page);
+  await sees("await sleep(50);");
+  await comment(3, "Say how long it may take.");
+  expect(text()).toContain("Comment on line 22");
+  await comment(2, "Where else is this?");
+  expect(text()).toContain("Comment on removed line 22");
+  await press("Delete comment");
+  await eventually(() => expect(text()).toContain("Send review (1)"));
+
+  // They wait in the thread too, and lead back to their file.
+  await press("Back");
+  await isThread();
+  await sees("Send review (1)");
+  await act(async () =>
+    [...page.querySelectorAll<HTMLElement>("button")]
+      .find((b) => b.textContent?.startsWith("src/upload/upload.test.ts:22"))
+      ?.click(),
+  );
+  await sees("await sleep(50);");
+  await type("Thanks");
+  await press("Send review (1)");
+
+  await isThread();
+  await sees("Code review: 1 comment");
+  expect(text()).toContain("Thanks");
+  expect(text()).not.toContain("Send review");
+  expect(box()?.value).toBe("");
+});
+
+it("keeps a comment that couldn't be left, and the review that couldn't go", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openDiff();
+  await tap("src/upload/upload.test.ts", page);
+  await sees("await sleep(50);");
+  const failing = watchRequests("review.add_comment");
+  await tapNumber(3);
+  const written = () =>
+    page.querySelector<HTMLTextAreaElement>(
+      'textarea[placeholder^="Leave a comment"]',
+    );
+  await type("Say how long it may take.", written());
+  await press("Comment");
+  await sees("No room");
+  expect(written()?.value).toBe("Say how long it may take.");
+  await press("Comment");
+  await eventually(() => expect(written()).toBeNull());
+
+  // A deleted one comes back when the computer says no.
+  failing.mockRestore();
+  const undeleted = watchRequests("review.delete_comments");
+  await press("Delete comment");
+  await sees("No room");
+  expect(text()).toContain("Say how long it may take.");
+
+  // Someone else sent it meanwhile, and this phone hasn't heard.
+  undeleted.mockRestore();
+  const gone = { code: "not_found", message: "Gone." } as const;
+  watchRequests("threads.send", new HostCallError(gone));
+  await type("Thanks", page.querySelector("textarea"));
+  await press("Send review (1)");
+  await sees("were sent or deleted meanwhile");
+  expect(page.querySelector("textarea")?.value).toBe("Thanks");
+  expect(text()).toContain("Send review (1)");
+});
+
+it("shows a board's own checkout, in the demo as it was committed", async () => {
+  await openBoard();
+  await openDiff();
+  await sees("The working tree matches the last commit.");
+  await press("Back");
+  await hasCards(["Speed up the checkout page"]);
+});
+
+it("reads the comments of a computer it may only read", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openDiff();
+  await tap("src/upload/upload.test.ts", page);
+  await sees("await sleep(50);");
+  await comment(3, "Say how long it may take.");
+  const on = (changes: Partial<ComputerLink>) =>
+    show({
+      computers: [computer({ id: "demo", ...changes })],
+      currentId: "demo",
+    });
+  await on({ name: "laptop", access: { level: "read" } });
+  await sees("This phone can only read. Give it Read & write on laptop");
+  expect(text()).toContain("Say how long it may take.");
+  expect(text()).not.toContain("Send review");
+  await tapNumber(2);
+  expect(page.querySelector("textarea")).toBeNull();
+  await on({ name: "laptop", methods: ["threads.send"], topics: [] });
+  await sees("Update AI Leash on laptop to see what changed from here.");
 });
 
 // What only a phone can do: computers that aren't the demo.

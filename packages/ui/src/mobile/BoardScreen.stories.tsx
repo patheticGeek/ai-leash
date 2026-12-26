@@ -8,6 +8,7 @@ import { BoardScreen } from "./BoardScreen";
 import {
   board as boardThread,
   connection,
+  diff,
   permission,
   phone,
   picks,
@@ -46,6 +47,7 @@ const meta = {
     onMentionThread: fn(),
     onMove: fn(),
     onOpenProjectThread: fn(),
+    diff: { diff, onOpen: fn() },
     starting: {
       picks,
       opensThread: true,
@@ -390,8 +392,10 @@ export const ProjectThread: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Tools" }));
     const sheet = await sheetOf("Tools");
     await expect(sheet.getByText("Needs permission")).toBeVisible();
-    await userEvent.click(sheet.getByRole("option"));
+    await userEvent.click(sheet.getByRole("option", { name: /^Project/ }));
     await expect(args.onOpenProjectThread).toHaveBeenCalled();
+    await userEvent.click(sheet.getByRole("option", { name: /^Diff/ }));
+    await expect(args.diff.onOpen).toHaveBeenCalled();
   },
 };
 

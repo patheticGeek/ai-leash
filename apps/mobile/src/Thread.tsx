@@ -18,6 +18,7 @@ import { connectAgain, connectionOf, useAnswers } from "./connection";
 import type { ComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
+import { useDiffTool } from "./useDiff";
 import type { ComputerLists } from "./useLists";
 import { useQuotas } from "./useQuotas";
 import {
@@ -120,6 +121,7 @@ export function Thread({
     thread,
     stream,
     isOn: open !== null && current.methods !== null && !cannotWrite,
+    canReview: supports(current, "review_comments"),
     sheet,
     onSheetChange,
   });
@@ -134,6 +136,12 @@ export function Thread({
     computer,
     current,
     threadId,
+  );
+  const diffTool = useDiffTool(
+    computer,
+    current,
+    { threadId },
+    sheet === "tools",
   );
   const quotas = useQuotas(computer, current);
 
@@ -165,6 +173,8 @@ export function Thread({
           : null
       }
       quotas={quotas}
+      // One that belongs to another is in the same checkout.
+      diff={thread?.projectId ? diffTool : null}
       lists={all}
       subAgents={own ?? NONE}
       sideThreads={all.threads

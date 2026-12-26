@@ -128,6 +128,8 @@ the phone in its **Settings > Connectivity**.
   [write in it](#writing-in-a-thread) with **Read & write**.
 - **Starts threads** with **Read & write**, in any project the computer has
   ([below](#starting-a-thread)).
+- **Shows what changed** in a thread's or a project's checkout, and lets you comment on
+  it with **Read & write** ([below](#what-changed)).
 - **Renames, finishes and deletes threads** with **Read & write**, and opens side
   threads ([below](#what-you-can-do-to-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
@@ -290,7 +292,8 @@ changed in the thread from then on.
 **Review** or **Done**. Only a title is needed. **Start it right away** starts it too.
 What you've typed stays on the phone until you create it.
 
-**Tools** has the **project thread**, to plan work and start tasks by talking to an agent.
+**Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
+and the [diff](#what-changed) of the project's main checkout.
 **Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
 the project thread waits for you, the board says so.
 
@@ -298,6 +301,40 @@ Every phone that's allowed to connect can look at the boards and tasks. On **Rea
 them can be changed, and the board says where to give the phone **Read & write**. With an
 AI Leash on the computer that's too old for it, the board says what to update.
 Whether tasks of a project without git may run side by side is set on the computer.
+
+## What changed
+
+**Diff**, under **Tools** in a thread, shows what changed in the thread's checkout, file by
+file, as the computer's [Diff tab](./ui-shell.md#diff) does. A board has it too, for the
+project's main checkout. **Tools** says how much changed before you open it.
+
+- At the top you pick **Uncommitted changes** or **Branch changes**. Your last choice is
+  kept on the phone.
+- Tap a file to open it in place, and again to close it. Its row stays at the top while
+  you scroll through it. The button in the bar opens or closes all of them.
+- Long lines scroll sideways, a file at a time. The line numbers stay, and hold a line to
+  select its text.
+- Binary files and those with very large changes are listed, but not shown.
+- It's read again as files change, while you look at it. **Refresh** does it at any time.
+
+**Comments** are the same ones as on the computer: what you leave on one shows on the
+other. With **Read & write**:
+
+- Tap a line's number to comment on it. For several lines, hold the number until it lights
+  up, then drag. A removed line can have a comment too.
+- They're drafts until you send them. **Send review**, at the bottom, posts all of them as one
+  message, with a note of yours if you like, and takes you to the thread. While a turn runs
+  it's **Queue review**, and waits for that. The message is the
+  [same as the computer's](./threads.md#send-a-code-review).
+- They wait above the thread's message box too. Tap one to see its lines, or send them from
+  there: what's in the box is the note, here and there.
+- Comments on a project's main checkout go to its project thread, which is made with the first one.
+
+If a comment can't be saved, its box stays open with what you wrote and says why. If someone
+sent the comments on the computer a moment ago, nothing is sent twice.
+
+On **Read** you can look at the changes and the comments, but not write any. With an AI Leash
+on the computer that's too old for it, **Tools** says what to update.
 
 ## Starting a thread
 
@@ -388,7 +425,7 @@ lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
 rename, finish and delete its threads as well, and have one that reached the usage limit
-resume; that lasts until you leave the demo.
+resume. Two of its threads have changed files, to comment on. All of that lasts until you leave the demo.
 
 ## Releases
 
@@ -472,6 +509,14 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   task is the topic `composer`, asked for a task: the computer works it out, as a phone
   can't read the settings it comes from. A new task that isn't created yet is kept on
   the phone (`newTaskDraft.ts`).
+- **What changed in a checkout is `review.files` and `review.file`,** read again as the topic
+  `checkout` says that something may be different. The list and a file's lines come a page
+  at a time, which `packages/client` puts together (`review/`, the window's too). Comments
+  are the topic `review_comments` and `review.add_comment`, `edit_comment` and
+  `delete_comments`; `threads.send` with `commentIds` sends them, and the computer writes
+  the message. A comment too long for the phone comes cut (`isCut`), and can't be edited
+  there. `Diff.tsx` is the screen's container, with `useDiff.ts` and `useReview.ts`, the
+  message box's too.
 - **Answers go by `prompts.answer_permission` and `prompts.answer_question`**, or by the
   messages above to a computer without those. An error `not_found` means that somebody
   answered already, perhaps this phone a moment ago: it says nothing then. What waits
@@ -559,7 +604,7 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **A thread's** and a board's diff, files, Actions and terminals under **Tools**.
+- **A thread's** and a board's files, Actions and terminals under **Tools**.
 - **Switching the main checkout's branch**, and adding a project.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

@@ -18,6 +18,7 @@ import type { ComputerLink, HostLink } from "./link/hostLink";
 import { prepareNewTask } from "./newTaskDraft";
 import { useBoard } from "./useBoard";
 import { useBoardView } from "./useBoardView";
+import { useDiffTool } from "./useDiff";
 import { useFinishTask } from "./useFinishTask";
 import type { ComputerLists } from "./useLists";
 import {
@@ -135,6 +136,7 @@ export function Board({
     setIsWorking(false);
   }
 
+  const diff = useDiffTool(computer, current, { projectId }, sheet === "tools");
   const epics = useEpicActions(computer, projectId);
   const canWrite =
     current.methods !== null &&
@@ -192,6 +194,7 @@ export function Board({
       }
       onMove={onMove}
       onOpenProjectThread={() => withProjectThread(openThread)}
+      diff={diff}
       starting={{
         ...starting,
         onStart: () =>

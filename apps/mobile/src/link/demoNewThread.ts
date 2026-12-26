@@ -34,6 +34,8 @@ const REPOSITORIES: Record<string, Repository> = {
   },
 };
 
+export const usesGit = (projectId: string) => projectId in REPOSITORIES;
+
 const TITLE_LENGTH = 60;
 
 /** `write`: what's done in a thread that's there. */

@@ -83,11 +83,14 @@ threads, shows what's in a thread, notifies you and answers. Of what **Read & wr
 adds, it has [writing in a thread](./mobile.md#writing-in-a-thread), `!command`
 included, [starting one](./mobile.md#starting-a-thread), also in a new worktree,
 [renaming, finishing and deleting them](./mobile.md#what-you-can-do-to-a-thread),
-[resuming one](./mobile.md#usage-limits) after a usage limit, and
-[the board](./mobile.md#a-projects-board) so far. Finishing a task there removes its worktree, as here.
+[resuming one](./mobile.md#usage-limits) after a usage limit,
+[the board](./mobile.md#a-projects-board) and
+[commenting on changes](./mobile.md#what-changed) so far. Finishing a task there removes its worktree, as here.
 
 A thread that's started on the phone appears in this window's nav panel. The window
 stays on what you're looking at.
+
+Comments on a checkout's changes are the same ones here and on the phone.
 
 **Send to phones** is about what a phone is told by itself. A thread it opens
 shows everything in it, also with **Questions and permission requests** off: only

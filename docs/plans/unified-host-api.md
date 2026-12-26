@@ -477,3 +477,10 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **The phone doesn't follow `boards`:** no screen of it shows the counts.
 - **A start's picks go on top of what's set for the task,** as in the window. So the phone offers "Use the Settings defaults" on a card's Start only when nothing is set for the task.
 - **What's written of a new task stays on the phone** (`newTaskDraft.ts`): the host's drafts are a message box's.
+
+### phase-3 as built
+
+**Diff and comments (Task 188).** `review.files`, `review.file`, `review.add_comment`, `edit_comment` and `delete_comments`, `threads.send` with `commentIds`, and the topics `review_comments` and `checkout`, in place of the phone's own `review.*` messages. Nothing new in the host API.
+
+- **`packages/client` has `readReviewFiles` and `readReviewLines`** (`review/`), which the window uses too, and the `CHECKOUT` and `REVIEW_COMMENTS` topic readers.
+- **The diff is read again as the `checkout` topic tells of changes,** so there's no need to wait for a turn to end.

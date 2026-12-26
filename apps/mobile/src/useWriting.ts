@@ -14,6 +14,8 @@ import type { ComputerHost } from "./link/computerHosts";
 import type { HostLink } from "./link/hostLink";
 import { useAttaching } from "./useAttaching";
 import { useMessageOptions } from "./useMessageOptions";
+import { useReview } from "./useReview";
+import { openScreen } from "./useScreen";
 
 /** Writing in one thread: its draft, what the computer has queued and picked
  * for it, and what each button does. No `writing` while it isn't `isOn`. */
@@ -22,6 +24,7 @@ export function useWriting({
   computer,
   threadId,
   thread,
+  canReview,
   stream,
   isOn,
   sheet,
@@ -32,6 +35,8 @@ export function useWriting({
   threadId: string;
   /** Its row, if it has one. */
   thread: Thread | undefined;
+  /** The computer has the comments left on its checkout. */
+  canReview: boolean;
   stream: ReturnType<typeof useThreadStream>;
   isOn: boolean;
   sheet: ThreadSheet | null;
@@ -53,6 +58,11 @@ export function useWriting({
     isOn,
     isAgentNamed: thread?.pick?.agent !== undefined,
     isPickingModel: isOn && sheet === "models",
+    onError: setError,
+  });
+  const review = useReview({
+    computer,
+    threadId: isOn && canReview ? threadId : null,
     onError: setError,
   });
   const attaching = useAttaching({
@@ -172,6 +182,12 @@ export function useWriting({
     } else void work(() => host.request("threads.compact", of), text);
   }
 
+  function sendReview() {
+    streams.dismissErrors(threadId);
+    // With what was picked just now.
+    void review.send(picked);
+  }
+
   const writing: ThreadWriting = {
     ...options,
     value: draft.text,
@@ -206,6 +222,16 @@ export function useWriting({
     onMove: (messageId, index) => {
       host.request("queue.move", { threadId, messageId, index }).catch(fail);
     },
+    review:
+      review.comments.length > 0
+        ? {
+            comments: review.comments,
+            onOpen: ({ path }) => openScreen({ diffOf: { threadId }, path }),
+            onDelete: ({ id }) => review.onDelete(id),
+            onSend: sendReview,
+            isSending: review.isSending,
+          }
+        : null,
     onMentionQuery: setMentionQuery,
     mentions,
     isHelpOpen,

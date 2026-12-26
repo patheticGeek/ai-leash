@@ -14,7 +14,10 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   App (which screen), Thread (an open one),
                   useLists (the computer's projects and threads),
                   Board (a project's), Task (one of its tasks), NewTask
-                  (making one), with useBoard (the board topic, moving its
+                  (making one), Diff (what changed in a checkout) with useDiff
+                  (the files and their lines), useReview (the comments on them,
+                  and sending those) and useRead (read again as it changes),
+                  with useBoard (the board topic, moving its
                   cards), useBoardView (how each board was left, in
                   localStorage), boardAccess (what may be done on it), useTask
                   (an open task), useTaskAgent (who is to work on one),
@@ -44,7 +47,8 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   now), demoThreads (what's in them), demoWriting (what the
                   user writes there), demoNewThread (the threads they start),
                   demoThreadActions (what they do to the threads), demoUsage
-                  (usage limits), demoBoard (the projects' boards),
+                  (usage limits), demoBoard (the projects' boards), demoReview
+                  (what changed),
                   demoAgents (who can answer)
 src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:

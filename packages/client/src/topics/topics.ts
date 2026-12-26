@@ -3,10 +3,12 @@ import type {
   AgentQuota,
   Board,
   BoardSummary,
+  Checkout,
   ComposerEvent,
   ComposerState,
   HostTopics,
   Project,
+  ReviewComment,
   SubAgent,
   ThreadsEvent,
 } from "@ai-leash/core/types";
@@ -97,3 +99,36 @@ export const COMPOSER = kept<"composer", ComposerState>("composer", {
   begin: (state) => state,
   next: (state, events) => events.reduce(composerWith, state),
 });
+
+/** A checkout, and how often something in it may have changed since it's been
+ * followed: what was read of it is read again then. */
+export const CHECKOUT = kept<
+  "checkout",
+  { checkout: Checkout; changes: number }
+>("checkout", {
+  begin: (checkout, before) => ({
+    checkout,
+    // Anything may have changed while nothing was told.
+    changes: before ? before.changes + 1 : 0,
+  }),
+  next: (held, events) =>
+    events.reduce(({ checkout, changes }, event) => {
+      if (event.type === "git") {
+        return { checkout: event.checkout, changes: changes + 1 };
+      }
+      return event.type === "files"
+        ? { checkout, changes: changes + 1 }
+        : { checkout, changes };
+    }, held),
+});
+
+/** The comments that wait to be sent to a thread's agent, in the order they
+ * were left. */
+export const REVIEW_COMMENTS = kept<"review_comments", ReviewComment[]>(
+  "review_comments",
+  {
+    begin: (state) => state.comments,
+    next: (comments, events) =>
+      events.findLast((e) => e.type === "changed")?.comments ?? comments,
+  },
+);
