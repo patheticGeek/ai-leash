@@ -508,3 +508,5 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **A review being sent stays listed until the computer answers,** as it may tell of the comments as gone first.
 
 **Preferences (Task 199).** The computer's half and the drafts were here already (`preferences`, `drafts.save`), so only the phone's own came over: `devicePreferences.ts`, and its section in the settings. Nothing new in the host API.
+
+**Usage limits on Home (Task 201).** The row, its setting and `mainMeter`. Nothing new in the host API: the limits are the `usage` topic, which tells of a change, so the phone doesn't read them again itself. A meter's `isPrimary` was here already.

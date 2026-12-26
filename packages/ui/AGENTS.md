@@ -105,7 +105,7 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   TakeoverScreen, MobileSettingsScreen, on
                   MobileScreen's frame ("Phone" below has what they're made
                   of); UsageParts (context and limits, for a
-                  sheet); ThreadLists (the nav panel for a
+                  sheet); LimitsRow (the limits at the foot of Home) and its LimitsSheet; ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
                   TouchPromptsContext (thread/promptContext.ts)

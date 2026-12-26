@@ -47,6 +47,7 @@ import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
 import { type ComputerLists, useLists } from "./useLists";
+import { useHomeLimits, useQuotas } from "./useQuotas";
 import {
   closeThreadActions,
   goBack,
@@ -302,6 +303,7 @@ function Computer({
       isComputersOpen={screen === "computers"}
       isSearchOpen={screen === "search"}
       isFilterOpen={screen === "filter"}
+      isLimitsOpen={screen === "limits"}
       update={updateProps.update}
       isDevBuild={updateProps.isDevBuild}
     />
@@ -441,6 +443,7 @@ function Threads({
   isComputersOpen,
   isSearchOpen,
   isFilterOpen,
+  isLimitsOpen,
   update,
   isDevBuild,
 }: ScreenProps & {
@@ -451,6 +454,7 @@ function Threads({
   isComputersOpen: boolean;
   isSearchOpen: boolean;
   isFilterOpen: boolean;
+  isLimitsOpen: boolean;
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
@@ -461,6 +465,7 @@ function Threads({
     view: listView.view,
   });
   const search = useThreadSearch(host, current, lists, isSearchOpen);
+  const limits = useHomeLimits(host, current);
   // It's still to be seen while its menu slides away.
   const [menuOf, setMenuOf] = useState(menu?.menuOf ?? null);
   if (menu && menu.menuOf !== menuOf) setMenuOf(menu.menuOf);
@@ -507,6 +512,12 @@ function Threads({
       onFilterOpenChange={(isOpen) => {
         if (isOpen) openScreen("filter");
         else if (isFilterOpen) goBack();
+      }}
+      {...limits}
+      isLimitsOpen={isLimitsOpen}
+      onLimitsOpenChange={(isOpen) => {
+        if (isOpen) openScreen("limits");
+        else if (isLimitsOpen) goBack();
       }}
       onSelectComputer={(id) => {
         link.showComputer(id);
@@ -572,10 +583,12 @@ function Settings({
   current: ComputerLink;
   areLinesOpen: boolean;
 } & Omit<UpdateProps, "screen">) {
-  const { showNewThreadHints, composerMaxRows } = useDevicePreferences();
+  const preferences = useDevicePreferences();
+  const quotas = useQuotas(hosts(current.id), current);
   return (
     <MobileSettingsScreen
-      preferences={{ showNewThreadHints, composerMaxRows }}
+      preferences={preferences}
+      quotas={quotas}
       onPreferencesChange={changeDevicePreferences}
       areLinesOpen={areLinesOpen}
       onLinesOpenChange={(isOpen) => {

@@ -1060,6 +1060,32 @@ it("keeps what it read of a thread while there's no connection", async () => {
   expect(text()).toContain("It waited 50 ms for three uploads");
 });
 
+it("has the limits at the foot of Home, as the computer has them", async () => {
+  const row = () =>
+    page
+      .querySelector('button[aria-label^="Limits: "]')
+      ?.getAttribute("aria-label");
+  await eventually(() =>
+    expect(row()).toBe("Limits: Claude Code 5h 64%, GitHub Copilot 1mo 86%"),
+  );
+  await act(() => link.runDemoEvent("usage_limit", 0));
+  await eventually(() =>
+    expect(row()).toMatch(/^Limits: Claude Code 5h resets in 2h, /),
+  );
+
+  await openPicker(row() ?? "");
+  await asked("GitHub Copilot limits");
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+
+  await act(async () =>
+    changeDevicePreferences({ sidebarUsageAgents: ["copilot"] }),
+  );
+  expect(row()).toBe("Limits: GitHub Copilot 1mo 86%");
+  await act(async () => changeDevicePreferences({ showUsageInSidebar: false }));
+  expect(row()).toBeUndefined();
+});
+
 it("opens a board on what's in progress, then on the column last looked at", async () => {
   await openBoard();
   await openColumn("Todo");

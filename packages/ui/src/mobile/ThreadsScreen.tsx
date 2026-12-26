@@ -1,6 +1,6 @@
 import type { UpdateNotice } from "@ai-leash/core/releases";
 import type { Lists, RemotePrompt } from "@ai-leash/core/remote";
-import type { Thread } from "@ai-leash/core/types";
+import type { AgentQuota, Thread } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -27,6 +27,7 @@ import { ConnectionBanner } from "./ConnectionBanner";
 import { ConnectionState } from "./ConnectionState";
 import { connectionLabel, type MobileComputer } from "./computers";
 import { FilterSheet } from "./FilterSheet";
+import { LimitsRow, LimitsSheet } from "./LimitsRow";
 import { MobileScreen } from "./MobileScreen";
 import type { OnSheetChange } from "./PhoneSheet";
 import { SearchSheet } from "./SearchSheet";
@@ -91,6 +92,12 @@ export interface ThreadsScreenProps
   onRetryList: () => void;
   // Once it's offline.
   onConnect: () => void;
+  // What each of the computer's agents has used of its limits, and those that the
+  // row over the buttons has.
+  quotas: readonly AgentQuota[];
+  limits: readonly AgentQuota[];
+  isLimitsOpen: boolean;
+  onLimitsOpenChange: (isOpen: boolean) => void;
   // When the app is behind enough for a banner.
   update?: UpdateNotice;
   onUpdate?: () => void;
@@ -126,6 +133,10 @@ export function ThreadsScreen({
   listError,
   onRetryList,
   onConnect,
+  quotas,
+  limits,
+  isLimitsOpen,
+  onLimitsOpenChange,
   update,
   onUpdate,
   isDevBuild = false,
@@ -174,29 +185,36 @@ export function ThreadsScreen({
       }
       padding={0}
       footer={
-        <HStack gap={2}>
-          <StackItem size="fill">
-            <Button
-              variant="secondary"
-              size="lg"
-              label="Search"
-              aria-haspopup="dialog"
-              aria-expanded={isSearchOpen}
-              icon={<Icon icon={Search} size="md" color="secondary" />}
-              xstyle={styles.search}
-              onClick={() => onSearchOpenChange(true)}
-            >
-              <Text color="secondary">Search</Text>
-            </Button>
-          </StackItem>
-          <Button
-            variant="primary"
-            size="lg"
-            label="New thread"
-            icon={<Icon icon={SquarePen} size="md" />}
-            onClick={() => onNewThread()}
+        <VStack gap={1}>
+          <LimitsRow
+            agents={limits}
+            isOpen={isLimitsOpen}
+            onOpen={() => onLimitsOpenChange(true)}
           />
-        </HStack>
+          <HStack gap={2}>
+            <StackItem size="fill">
+              <Button
+                variant="secondary"
+                size="lg"
+                label="Search"
+                aria-haspopup="dialog"
+                aria-expanded={isSearchOpen}
+                icon={<Icon icon={Search} size="md" color="secondary" />}
+                xstyle={styles.search}
+                onClick={() => onSearchOpenChange(true)}
+              >
+                <Text color="secondary">Search</Text>
+              </Button>
+            </StackItem>
+            <Button
+              variant="primary"
+              size="lg"
+              label="New thread"
+              icon={<Icon icon={SquarePen} size="md" />}
+              onClick={() => onNewThread()}
+            />
+          </HStack>
+        </VStack>
       }
       end={
         <HStack gap={1} align="center">
@@ -262,6 +280,11 @@ export function ThreadsScreen({
         onClose={() => listProps.onFilterOpenChange(false)}
         view={listProps.view}
         onChange={onViewChange}
+      />
+      <LimitsSheet
+        isOpen={isLimitsOpen}
+        onClose={() => onLimitsOpenChange(false)}
+        quotas={quotas}
       />
       <SearchSheet
         isOpen={isSearchOpen}

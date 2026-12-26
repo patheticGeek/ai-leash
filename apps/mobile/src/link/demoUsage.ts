@@ -29,10 +29,11 @@ export function usageLimits(desk: DemoDesk, write: DemoMethods): DemoPart {
         }
       : { usedPercent: 64, resetsAt: startedAt + LIMIT_SECONDS };
     const meters = [
-      { id: "five_hour", window: "PT5H", ...session },
+      { id: "five_hour", window: "PT5H", isPrimary: true, ...session },
       {
         id: "week",
         window: "P7D",
+        isPrimary: true,
         usedPercent: 38,
         resetsAt: startedAt + 4 * 86_400,
       },
@@ -42,6 +43,28 @@ export function usageLimits(desk: DemoDesk, write: DemoMethods): DemoPart {
         agent: { id: "claude", name: "Claude Code" },
         asOf: startedAt,
         pools: [{ id: "plan", label: "Plan", meters }],
+      },
+      {
+        agent: { id: "copilot", name: "GitHub Copilot" },
+        asOf: startedAt - 1800,
+        pools: [
+          {
+            id: "premium",
+            label: "Premium requests",
+            meters: [
+              {
+                id: "premium",
+                window: "P1M",
+                isPrimary: true,
+                used: 1290,
+                limit: 1500,
+                unit: "requests",
+                status: "warning",
+                resetsAt: startedAt + 9 * 86_400,
+              },
+            ],
+          },
+        ],
       },
     ];
   }
