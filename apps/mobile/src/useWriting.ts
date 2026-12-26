@@ -1,10 +1,4 @@
-import {
-  fileSource,
-  giveBack,
-  useDraft,
-  useMentionSearch,
-  useUploads,
-} from "@ai-leash/client/compose";
+import { giveBack, useDraft, useMentionSearch } from "@ai-leash/client/compose";
 import { type useThreadStream, useUserTurn } from "@ai-leash/client/threads";
 import { type DraftContent, NO_DRAFT } from "@ai-leash/core/host";
 import {
@@ -17,7 +11,7 @@ import type { ThreadSheet, ThreadWriting } from "@ai-leash/ui/mobile";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
-import { pickFiles } from "./pickFiles";
+import { useAttaching } from "./useAttaching";
 import { useMessageOptions } from "./useMessageOptions";
 
 /** Writing in one thread: its draft, what the computer has queued and picked
@@ -58,13 +52,12 @@ export function useWriting({
     isPickingModel: isOn && sheet === "models",
     onError: setError,
   });
-  const { uploads, attach, cancel } = useUploads(host, {
-    onAttached: (attachment) =>
-      drafts.change(of, (d) => ({
-        ...d,
-        attachments: [...d.attachments, attachment],
-      })),
+  const attaching = useAttaching({
+    computer,
+    of,
+    options: options.options,
     onError: setError,
+    closeSheet: () => onSheetChange(null),
   });
   const turn = useUserTurn(streams, threadId, stream, queue);
   // Something else the computer does here, until it answers.
@@ -176,19 +169,6 @@ export function useWriting({
     } else void work(() => host.request("threads.compact", of), text);
   }
 
-  async function pickToAttach(accept?: string) {
-    const picking = pickFiles(accept);
-    onSheetChange(null);
-    const files = await picking;
-    const refused = agent?.refusesImages
-      ? files.filter((f) => f.type.startsWith("image/"))
-      : [];
-    if (refused.length > 0) {
-      setError(`${agent?.agent.name} doesn't accept images.`);
-    }
-    attach(files.filter((f) => !refused.includes(f)).map(fileSource));
-  }
-
   const writing: ThreadWriting = {
     ...options,
     value: draft.text,
@@ -206,16 +186,7 @@ export function useWriting({
       host.request("threads.stop", of).catch(fail);
     },
     attachments: draft.attachments,
-    uploads,
-    onCancelUpload: cancel,
-    onRemoveAttachment: (id) => {
-      drafts.change(of, (d) => ({
-        ...d,
-        attachments: d.attachments.filter((a) => a.id !== id),
-      }));
-      // The computer clears away what's left there by itself.
-      host.request("uploads.discard", { id }).catch(() => {});
-    },
+    ...attaching,
     queue,
     onSendQueuedNow: (messageId) => {
       host.request("queue.send_now", { threadId, messageId }).catch(fail);
@@ -242,8 +213,6 @@ export function useWriting({
           contextLength: usage.contextLength ?? agent?.contextLength ?? null,
         }
       : null,
-    onPickPhotos: () => void pickToAttach("image/*"),
-    onPickFiles: () => void pickToAttach(),
     onSendChoice: (text) => void send({ text, attachments: [] }),
     onRetry: () => void work(() => host.request("threads.retry", of)),
   };

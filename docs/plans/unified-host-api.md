@@ -448,3 +448,9 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **A phone's unfinished uploads go when it has no connection any more** (`uploads::drop_unfinished`). Not when it's still there over another one, as after a short loss: then it goes on where it was. Else a piece is answered with `not_found`, and `uploadFile` sends the file from the start. The sweep at startup stays, for what's left after a crash.
 - **`packages/client/compose` is what a message box needs of a host.** The desktop has its drafts from there, and whether the user waits for a turn (`useUserTurn`). What's being typed (`mentionQueryAt`, `shellCommandIn` and the like) is in core/text, for both.
 - **A draft is the host's,** so the phone keeps only a copy of its own, as the window does. The old phone's drafts stayed on the phone.
+
+**Starting a thread (Task 184).** `threads.start`, the topic `composer` with a `projectId` and `pick`, `git.worktrees`, `git.branches`, `files.changes` (for how many files aren't committed) and `composer.starting_context`, in place of the phone's own `new_thread.*`. Nothing new in the host API.
+
+- **What's written is the project's draft,** which the window shows too. The old phone had one new thread per computer: now each project has its own, and picking another project takes the text along unless there's a draft there, as in the window.
+- **What's picked stays on the phone** (`newThreadSettings.ts`), with the id the thread was sent as until the answer is there.
+- **The hints and branch names are in `@ai-leash/core/new-thread`,** for both apps, and `everyPage` in core/host.

@@ -1,3 +1,4 @@
+import { everyPage } from "@ai-leash/core/host";
 import type {
   CheckoutRef,
   FileText,
@@ -11,7 +12,6 @@ import { host } from "../lib/host";
 import { queryClient } from "../lib/queryClient";
 import type { ShownCheckout } from "./checkouts";
 import { qk } from "./keys";
-import { everyPage } from "./pages";
 
 // The files of a checkout. Threads that share one share what's read of it,
 // which is read again as it changes while the checkout is on screen

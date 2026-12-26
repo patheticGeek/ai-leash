@@ -10,6 +10,7 @@ import type {
   ThreadsEvent,
 } from "@ai-leash/core/types";
 import { createDemoDesk, type DemoDesk } from "./demoDesk";
+import { starting } from "./demoNewThread";
 import { type DemoPart, notFound } from "./demoPart";
 import { writing } from "./demoWriting";
 import type { HostLink } from "./hostLink";
@@ -45,12 +46,7 @@ function reading(desk: DemoDesk): DemoPart {
     },
     topics: {
       projects: {
-        state: () => ({
-          projects: (desk.computer()?.projects ?? []).map((project) => ({
-            ...project,
-            rootPath: `/home/demo/code/${project.name}`,
-          })),
-        }),
+        state: () => ({ projects: desk.projects() }),
         changes: ({ projects }) => [{ type: "changed", projects }],
       },
       threads: {
@@ -117,7 +113,8 @@ export function createDemoTransport(
       else begin(f);
     }
   });
-  const parts = [reading(desk), writing(desk, () => refresh())];
+  const written = writing(desk, () => refresh());
+  const parts = [reading(desk), written, starting(desk, written.methods)];
   const methods = Object.assign({}, ...parts.map((part) => part.methods));
   const topics = Object.assign({}, ...parts.map((part) => part.topics));
   let isConnected = false;

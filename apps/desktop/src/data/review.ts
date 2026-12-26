@@ -1,3 +1,4 @@
+import { everyPage } from "@ai-leash/core/host";
 import type { ImportedComment } from "@ai-leash/core/host-local";
 import type {
   AddCommentParams,
@@ -22,7 +23,6 @@ import { queryClient } from "../lib/queryClient";
 import { localStorageJson } from "../store/localStorageJson";
 import type { ShownCheckout } from "./checkouts";
 import { qk } from "./keys";
-import { everyPage } from "./pages";
 import { threadMade } from "./threads";
 
 // What changed in a checkout, and the comments left on it for a thread's agent.

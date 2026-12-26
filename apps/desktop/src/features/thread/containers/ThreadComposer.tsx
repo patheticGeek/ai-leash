@@ -1,4 +1,5 @@
 import { useThreadStreamField } from "@ai-leash/client/threads";
+import { addPrefill } from "@ai-leash/core/new-thread";
 import {
   availableCommands,
   insertQuote,
@@ -23,7 +24,6 @@ import {
   useFollowedReview,
   useReviewComments,
 } from "@/data/review";
-import { addPrefill } from "@/lib/newThreadHints";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
 import { useDraftCheckout } from "@/lib/useDraftCheckout";
 import { threadStreams } from "../../../data/threadStreams";

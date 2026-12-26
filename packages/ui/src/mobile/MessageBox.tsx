@@ -67,6 +67,12 @@ export interface MessageBoxProps {
   onChange: (value: string) => void;
   // The user is about to write one.
   onWrite?: () => void;
+  // Instead of whom it goes to.
+  placeholder?: string;
+  // The caret is in it from the start.
+  hasAutoFocus?: boolean;
+  // It's on its way: nothing more sends until that's over.
+  isSending?: boolean;
   // Send, or Queue while a turn runs. The app decides what the text is.
   onSend: () => void;
   onStop: () => void;
@@ -99,6 +105,8 @@ export interface MessageBoxProps {
 export interface MessageBoxHandle {
   // As typing an `@` at the caret does.
   startMention: () => void;
+  // The caret goes to the end of what's there.
+  focusEnd: () => void;
 }
 
 // The phone's message box: the desktop composer's text, drawers and `/` and `@`
@@ -109,6 +117,9 @@ export function MessageBox({
   value,
   onChange,
   onWrite,
+  placeholder,
+  hasAutoFocus = false,
+  isSending = false,
   onSend,
   onStop,
   isRunning,
@@ -140,7 +151,17 @@ export function MessageBox({
     onQuery: onMentionQuery,
     found: mentions,
   });
-  useImperativeHandle(ref, () => ({ startMention: mention.start }));
+  const focusEnd = () => {
+    const el = textarea.current;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+  };
+  useImperativeHandle(ref, () => ({ startMention: mention.start, focusEnd }));
+
+  const focusEndRef = useRef(focusEnd);
+  useEffect(() => {
+    if (hasAutoFocus) focusEndRef.current();
+  }, [hasAutoFocus]);
 
   const focusText = () => textarea.current?.focus();
 
@@ -172,7 +193,8 @@ export function MessageBox({
 
   const hasContent = value.trim().length > 0 || attachments.length > 0;
   const isBlocked = options?.blocked !== undefined;
-  const canSend = hasContent && uploads.length === 0 && !isBlocked;
+  const canSend =
+    hasContent && uploads.length === 0 && !isBlocked && !isSending;
   const showsQueue = isRunning && hasContent;
   const summary = options ? optionsSummary(options) : "Message options";
 
@@ -240,7 +262,8 @@ export function MessageBox({
               minRows={1}
               maxRows={MAX_ROWS}
               placeholder={
-                options ? `Message ${options.agent.name}` : "Message"
+                placeholder ??
+                (options ? `Message ${options.agent.name}` : "Message")
               }
             />
           }

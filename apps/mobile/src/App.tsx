@@ -1,3 +1,4 @@
+import type { Drafts } from "@ai-leash/core/host";
 import {
   type AnswerablePrompt,
   isAnswerable,
@@ -27,6 +28,8 @@ import type {
   HostLink,
   LinkState,
 } from "./link/hostLink";
+import { NewThread } from "./NewThread";
+import { forgetNewThread, prepareNewThread } from "./newThreadSettings";
 import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { type ComputerLists, useLists } from "./useLists";
@@ -175,6 +178,18 @@ function Computer({
       />
     );
   }
+  if (screen !== null && typeof screen === "object" && "newThread" in screen) {
+    return (
+      <NewThread
+        key={current.id}
+        link={link}
+        computer={host}
+        current={current}
+        lists={lists}
+        screen={screen}
+      />
+    );
+  }
   if (screen !== null && typeof screen === "object") {
     return (
       <Thread
@@ -193,7 +208,9 @@ function Computer({
       state={state}
       current={current}
       lists={lists}
+      drafts={host.drafts}
       isComputersOpen={screen === "computers"}
+      isSearchOpen={screen === "search"}
       update={updateProps.update}
       isDevBuild={updateProps.isDevBuild}
     />
@@ -328,13 +345,17 @@ function Threads({
   state,
   current,
   lists,
+  drafts,
   isComputersOpen,
+  isSearchOpen,
   update,
   isDevBuild,
 }: ScreenProps & {
   current: ComputerLink;
   lists: ComputerLists;
+  drafts: Drafts;
   isComputersOpen: boolean;
+  isSearchOpen: boolean;
   update: AppUpdate;
   isDevBuild: boolean;
 }) {
@@ -363,6 +384,18 @@ function Threads({
       }
       onOpenThread={(threadId) =>
         openScreen({ threadId, parentId: null, sheet: null })
+      }
+      onNewThread={(projectId) => {
+        prepareNewThread(current.id, drafts, projectId);
+        openScreen({ newThread: { sheet: null } });
+      }}
+      isSearchOpen={isSearchOpen}
+      onSearchOpenChange={(isOpen) => {
+        if (isOpen) openScreen("search");
+        else if (isSearchOpen) goBack();
+      }}
+      onOpenFound={(threadId) =>
+        replaceScreen({ threadId, parentId: null, sheet: null })
       }
       onOpenSettings={() => openScreen("settings")}
       onRetry={link.retryNow}
@@ -406,6 +439,7 @@ function Settings({
         if (state.computers.length === 1) goBack();
         link.removeComputer(id);
         forgetDrafts(hosts(id).drafts, id);
+        forgetNewThread(id);
       }}
       access={state.access}
       onAllow={link.openSystemSetting}

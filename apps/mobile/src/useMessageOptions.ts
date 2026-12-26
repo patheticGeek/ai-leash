@@ -1,8 +1,9 @@
-import { AGENTS, COMPOSER, useTopic } from "@ai-leash/client/topics";
+import { COMPOSER, useTopic } from "@ai-leash/client/topics";
 import type { PickParams, ThreadPick } from "@ai-leash/core/types";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
+import { useModels } from "./useModels";
 
 type Change = Omit<PickParams, "threadId">;
 
@@ -26,7 +27,7 @@ export function changeFor(
 /** Who answers a thread and how, what waits there, and picking something
  * else. */
 export function useMessageOptions(
-  { host, topics }: ComputerHost,
+  computer: ComputerHost,
   threadId: string,
   {
     isOn,
@@ -40,25 +41,17 @@ export function useMessageOptions(
     onError: (message: string) => void;
   },
 ) {
+  const { host, topics } = computer;
   const composer = useTopic(topics, COMPOSER, isOn ? { threadId } : null).value;
-  const agents = useTopic(topics, AGENTS, isPickingModel ? {} : null);
+  const models = useModels(computer, isPickingModel);
   // One after the other: each changes only a part of what's there.
   const lastPick = useRef<Promise<unknown>>(Promise.resolve());
-
-  // They may have others by now. The topic tells.
-  useEffect(() => {
-    if (isPickingModel) {
-      host.request("agents.refresh_models", {}).catch(() => {});
-    }
-  }, [host, isPickingModel]);
 
   const options = composer?.options ?? null;
   return {
     options,
     queue: composer?.queue ?? [],
-    models: agents.value?.agents ?? null,
-    modelsError: agents.error?.message ?? null,
-    onReloadModels: agents.retry,
+    ...models,
     onPick: (pick: ThreadPick) => {
       if (!options) return;
       const change = changeFor(pick, options.agent.id, isAgentNamed);

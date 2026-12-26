@@ -1,9 +1,9 @@
 import { createFakeHost } from "@ai-leash/client/testing";
 import { createThreadStreams } from "@ai-leash/client/threads";
-import { createTopicStore } from "@ai-leash/client/topics";
+import { createTopicStore, THREADS } from "@ai-leash/client/topics";
 import { HostCallError } from "@ai-leash/core/host";
 import type { RemotePrompt } from "@ai-leash/core/remote";
-import type { Thread } from "@ai-leash/core/types";
+import type { StartThreadParams, Thread } from "@ai-leash/core/types";
 import { createStaticUiHost } from "@ai-leash/ui/host";
 import { UiRoot } from "@ai-leash/ui/shell";
 import { act } from "react";
@@ -230,9 +230,9 @@ it("plays the rest of the demo's script", async () => {
   expect(state("demo-search")).toBe("finished");
 });
 
-const tap = (label: string) =>
+const tap = (label: string, within: ParentNode = document) =>
   act(async () => {
-    const row = document.querySelector<HTMLElement>(
+    const row = within.querySelector<HTMLElement>(
       `[data-row-label="${label}"]`,
     );
     if (!row) throw new Error(`No row "${label}" in: ${text()}`);
@@ -457,6 +457,185 @@ it("says why nothing can be written", async () => {
   expect(box()).toBeNull();
   await on({ name: "laptop", methods: null, topics: null });
   await sees("Update AI Leash on laptop to write from here.");
+  expect(box()).toBeNull();
+});
+
+/** How many threads the demo has, side threads too. */
+const threadCount = () =>
+  hosts("demo").topics.read(THREADS, {}).value?.byId.size ?? 0;
+const newThreadIn = async (project: string) => {
+  await press(`New thread in ${project}`);
+  await sees("What should the agent work on?");
+};
+const openPicker = async (label: string) => {
+  await press(label);
+  await eventually(() => expect(dialog()).toBeTruthy());
+};
+/** Has the demo answer `threads.start` some other way, once per `answer`. */
+function onStart(
+  ...answers: ((params: StartThreadParams) => Promise<unknown>)[]
+) {
+  const { host } = hosts("demo");
+  const { request } = host;
+  const asked: StartThreadParams[] = [];
+  host.request = ((method, params) => {
+    if (method !== "threads.start") return request(method, params);
+    const thread = params as StartThreadParams;
+    asked.push(thread);
+    const answer = answers.shift();
+    return answer ? answer(thread) : request("threads.start", thread);
+  }) as typeof request;
+  return {
+    asked,
+    start: (t: StartThreadParams) => request("threads.start", t),
+  };
+}
+
+it("starts a thread, and opens it live", async () => {
+  const before = threadCount();
+  await newThreadIn("studio");
+  expect(status("Project: studio")).toBeTruthy();
+  await sees("Main checkout · main");
+  await say("Add a dark theme");
+  await sees("Waiting");
+  expect(text()).toContain("Add a dark theme");
+  expect(threadCount()).toBe(before + 1);
+  await wait(8000);
+  expect(text()).toContain(DEMO_REPLY);
+  // Its message box is that of any thread.
+  await say("And a light one?");
+  await sees("Waiting");
+  // Back is to where it was started from, and nothing is left for the next.
+  await press("Back");
+  await sees("Projects");
+  await press("New thread");
+  await sees("What should the agent work on?");
+  expect(box()?.value).toBe("");
+});
+
+it("begins with the project of the thread last looked at", async () => {
+  await tap("Add an RSS feed");
+  await eventually(() => expect(box()).toBeTruthy());
+  await press("Back");
+  await sees("Projects");
+  await press("New thread");
+  await eventually(() => expect(status("Project: blog")).toBeTruthy());
+  // It doesn't use git.
+  expect(text()).not.toContain("Main checkout");
+});
+
+it("keeps what's written for a new thread, and what's picked", async () => {
+  await newThreadIn("studio");
+  await sees("Main checkout · main");
+  await type("Half a thought");
+  await openPicker("Main checkout · main");
+  await tap("task-12");
+  await eventually(() => expect(dialog()).toBeNull());
+  await press("Back");
+  await sees("Projects");
+  await press("New thread");
+  await eventually(() => expect(box()?.value).toBe("Half a thought"));
+  await sees("task-12");
+  // A worktree is one project's.
+  await openPicker("Project: studio");
+  await tap("blog");
+  await eventually(() => expect(dialog()).toBeNull());
+  await eventually(() => expect(status("Project: blog")).toBeTruthy());
+  await eventually(() => expect(box()?.value).toBe("Half a thought"));
+  expect(text()).not.toContain("task-12");
+  // Each project has its own, as in the window.
+  await press("Back");
+  await sees("Projects");
+  await newThreadIn("studio");
+  expect(box()?.value).toBe("");
+});
+
+it("keeps the message when the thread couldn't start, and sends the same again", async () => {
+  await newThreadIn("studio");
+  await sees("Main checkout · main");
+  const { asked } = onStart(
+    async () => {
+      const lost = "The connection was lost.";
+      throw new HostCallError({ code: "no_answer", message: lost });
+    },
+    async () => {
+      throw new HostCallError({ code: "failed", message: "No room" });
+    },
+  );
+  await say("Add a dark theme");
+  await sees("Sending it again won't start it twice.");
+  expect(box()?.value).toBe("Add a dark theme");
+  await press("Send");
+  await sees("No room");
+  await press("Send");
+  await sees("Waiting");
+  const [first, second, third] = asked.map((t) => t.threadId);
+  expect(second).toBe(first);
+  // That one was refused.
+  expect(third).not.toBe(first);
+  expect(window.location.hash).toContain(third);
+});
+
+it("opens the thread by itself when only the answer was lost", async () => {
+  await newThreadIn("studio");
+  await sees("Main checkout · main");
+  const { start } = onStart(async (thread) => {
+    await start(thread);
+    throw new HostCallError({ code: "no_answer", message: "No answer." });
+  });
+  await say("Add a dark theme");
+  await sees("Waiting");
+  expect(text()).not.toContain("What should the agent work on?");
+});
+
+it("makes a worktree for a new thread", async () => {
+  await newThreadIn("studio");
+  await openPicker("Main checkout · main");
+  await tap("New worktree");
+  await press("Done", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  const { asked } = onStart();
+  await say("!ls");
+  await sees("1 tool used");
+  const [{ newWorktree, command, text: message }] = asked;
+  expect(newWorktree).toEqual({
+    branch: expect.stringMatching(/^[a-z-]+$/),
+    base: "main",
+  });
+  expect([command, message]).toEqual(["ls", undefined]);
+});
+
+it("runs a new thread's local commands itself", async () => {
+  const before = threadCount();
+  await newThreadIn("studio");
+  await sees("Main checkout · main");
+  await say("/model");
+  await eventually(() => expect(dialog()?.textContent).toContain("gemma3:12b"));
+  await tap("gemma3:12b");
+  await sees("gemma3:12b");
+  expect(box()?.value).toBe("");
+  expect(threadCount()).toBe(before);
+});
+
+it("finds a thread, and Back is home", async () => {
+  await press("Search");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Fix the flaky upload test", dialog() as HTMLElement);
+  await sees("It waited 50 ms for three uploads");
+  await press("Back");
+  await sees("Projects");
+  expect(dialog()).toBeNull();
+});
+
+it("says why no thread can be started", async () => {
+  const on = (changes: Partial<ComputerLink>) =>
+    show({ computers: [computer({ id: "a", ...changes })], currentId: "a" });
+  await on({ name: "laptop", access: { level: "read" } });
+  await press("New thread");
+  await sees("This phone can only read. Give it Read & write on laptop");
+  expect(box()).toBeNull();
+  await on({ name: "laptop", methods: ["threads.send"] });
+  await sees("Update AI Leash on laptop to start threads from here.");
   expect(box()).toBeNull();
 });
 

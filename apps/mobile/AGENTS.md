@@ -15,8 +15,13 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   useLists (the computer's projects and threads),
                   connection (what the screens say of it, sending an answer),
                   useWriting (the message box: sending, the queue, commands),
-                  useMessageOptions (who answers), drafts (what's typed),
-                  pickFiles (Android's picker), errors, newId,
+                  useMessageOptions, useModels (who answers), drafts (what's
+                  typed), NewThread (starting one), useNewThread (the same for
+                  a thread that isn't there yet) with useCheckouts,
+                  newThreadSettings (what's picked for it), newThreadHints,
+                  useAttaching (files for either), pickFiles (Android's
+                  picker), useAnswer (asked once per connection), access (why
+                  the phone may not), errors, newId,
                   useScreen (history, for Android's back),
                   useAppUpdate (how far behind its newest release the app
                   is: the banner, reminder and block; About)
@@ -27,7 +32,8 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   host API over the link) or demoHost (the demo's, in the
                   page) of parts (demoPart): demoDesk (how its threads are
                   now), demoThreads (what's in them), demoWriting (what the
-                  user writes there), demoAgents (who can answer)
+                  user writes there), demoNewThread (the threads they start),
+                  demoAgents (who can answer)
 src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once

@@ -63,11 +63,13 @@ src/workspace/    what the side panel, Settings and the bars show, as data:
 src/host/         the host API's client (createHostClient): typed requests and
                   topics over whatever `Transport` the app has; and the message
                   boxes' drafts, this device's first and the host's after
-                  (createDrafts)
+                  (createDrafts); a list told in pages (everyPage)
 src/remote/       how the phone app talks to a desktop: the messages, the state
                   they add up to (applyHostMessage) and as the host API has it
                   (pushedLists), what of that API a desktop has (supports), the
                   address the user types
+src/new-thread/   the new-thread screens' hints and what their links write, and a
+                  new worktree's branch name
 src/releases/     the newest desktop or phone release in GitHub's list, its files,
                   and the visitor's platform: the website's download page and
                   the phone app's About

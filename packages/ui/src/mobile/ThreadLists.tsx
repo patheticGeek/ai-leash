@@ -5,12 +5,13 @@ import {
 } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Item } from "@astryxdesign/core/Item";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, ChevronRight, Folder } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { MoreRow } from "../nav/MoreRow";
 import { NavFilterMenu } from "../nav/NavFilterMenu";
@@ -49,6 +50,8 @@ export interface ThreadListsProps {
   onOpenThread: (id: string) => void;
   // A project whose own thread isn't in use yet.
   onOpenBoard: (projectId: string) => void;
+  // One in that project.
+  onNewThread: (projectId: string) => void;
 }
 
 // The desktop's nav panel for a finger: the same sections, words, order and
@@ -63,6 +66,7 @@ export function ThreadLists({
   onProjectCollapsedChange,
   onOpenThread,
   onOpenBoard,
+  onNewThread,
 }: ThreadListsProps) {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const isFlat = view.layout === "flat";
@@ -152,6 +156,7 @@ export function ThreadLists({
                     ? onOpenThread(project.board.id)
                     : onOpenBoard(project.id)
                 }
+                onNewThread={() => onNewThread(project.id)}
               />
             ) : (
               <ProjectGroup
@@ -165,6 +170,7 @@ export function ThreadLists({
                   onProjectCollapsedChange(project.id, !isOpen)
                 }
                 onOpenThread={onOpenThread}
+                onNewThread={() => onNewThread(project.id)}
               />
             ),
           )}
@@ -300,12 +306,42 @@ function ThreadItem({
   );
 }
 
+// Always there: a finger has nothing to hover with. No tab stop, as no row's
+// buttons are: with a keyboard, New thread under the list picks a project too.
+function NewThreadButton({
+  project,
+  onClick,
+}: {
+  project: ProjectRow;
+  onClick: () => void;
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      size="lg"
+      tabIndex={-1}
+      label={`New thread in ${project.name}`}
+      icon={<Icon icon={Plus} color="secondary" />}
+      onClick={(e) => {
+        // Not also the row's own.
+        e.stopPropagation();
+        onClick();
+      }}
+    />
+  );
+}
+
 // A project in the flat layout: its board's row, named after it.
 function ProjectItem({
   project,
   onOpen,
+  onNewThread,
   ...position
-}: { project: ProjectRow; onOpen: () => void } & NavRowPosition) {
+}: {
+  project: ProjectRow;
+  onOpen: () => void;
+  onNewThread: () => void;
+} & NavRowPosition) {
   const { board } = project;
   return (
     <Item
@@ -325,9 +361,12 @@ function ProjectItem({
       label={project.name}
       labelLines={1}
       endContent={
-        board && threadWork(board.activity) ? (
-          <ThreadStatus activity={board.activity} />
-        ) : undefined
+        <>
+          {board && threadWork(board.activity) && (
+            <ThreadStatus activity={board.activity} />
+          )}
+          <NewThreadButton project={project} onClick={onNewThread} />
+        </>
       }
       onClick={onOpen}
     />
@@ -340,6 +379,7 @@ function ProjectGroup({
   isExpanded,
   onExpandedChange,
   onOpenThread,
+  onNewThread,
   ...position
 }: {
   project: ProjectRow;
@@ -347,6 +387,7 @@ function ProjectGroup({
   isExpanded: boolean;
   onExpandedChange: (isExpanded: boolean) => void;
   onOpenThread: (id: string) => void;
+  onNewThread: () => void;
 } & NavRowPosition) {
   const place = { ...position, level: 1 };
   return (
@@ -364,6 +405,7 @@ function ProjectGroup({
         }
         label={project.name}
         labelLines={1}
+        endContent={<NewThreadButton project={project} onClick={onNewThread} />}
         onClick={() => onExpandedChange(!isExpanded)}
       />
       {isExpanded && rows.length > 0 && (

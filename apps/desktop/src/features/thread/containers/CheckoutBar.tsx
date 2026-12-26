@@ -1,3 +1,4 @@
+import { randomBranchName } from "@ai-leash/core/new-thread";
 import type {
   CheckoutRef,
   GitWorktree,
@@ -10,7 +11,6 @@ import { listBranches, listWorktrees } from "@/data/git";
 import { useProject } from "@/data/projects";
 import { host } from "@/lib/host";
 import { useGitBranches } from "../hooks/useGitBranches";
-import { randomBranchName } from "../randomBranchName";
 
 export interface CheckoutBarProps {
   projectRoot: string;

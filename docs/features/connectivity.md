@@ -80,8 +80,12 @@ You choose that for each phone, under **Paired devices**:
 
 The phone app has no screens yet for most of this. On **Read** it lists the projects and
 threads, shows what's in a thread, notifies you and answers. Of what **Read & write**
-adds, it has [writing in a thread](./mobile.md#writing-in-a-thread) so far, `!command`
-included.
+adds, it has [writing in a thread](./mobile.md#writing-in-a-thread), `!command`
+included, and [starting one](./mobile.md#starting-a-thread) so far, also in a new
+worktree.
+
+A thread that's started on the phone appears in this window's nav panel. The window
+stays on what you're looking at.
 
 **Send to phones** is about what a phone is told by itself. A thread it opens
 shows everything in it, also with **Questions and permission requests** off: only

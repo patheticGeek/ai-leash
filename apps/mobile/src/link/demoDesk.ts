@@ -16,6 +16,7 @@ import {
   type ThreadState,
 } from "@ai-leash/core/transcript";
 import type {
+  Project,
   SubAgent,
   Thread,
   ThreadEvent,
@@ -49,6 +50,8 @@ export function createDemoDesk(
   /** What the user changed of a thread's row. */
   const changed = new Map<string, Partial<Thread>>();
   const taken = new Set<string>();
+  /** The threads the user started. */
+  let started: Thread[] = [];
   /** What stops the agents of the threads that are looked at. */
   const working = new Map<string, () => void>();
 
@@ -75,10 +78,16 @@ export function createDemoDesk(
         }),
       ),
     );
-    return [...listed, ...sideThreads]
+    return [...started, ...listed, ...sideThreads]
       .map((thread) => ({ ...thread, ...changed.get(thread.id) }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
+
+  const projects = (): Project[] =>
+    (computer()?.projects ?? []).map((project) => ({
+      ...project,
+      rootPath: `/home/demo/code/${project.name}`,
+    }));
 
   const threadOf = (id: string) => threads().find((t) => t.id === id);
 
@@ -204,7 +213,7 @@ export function createDemoDesk(
   }
 
   return {
-    computer,
+    projects,
     threads,
     threadOf,
     subAgentsOf,
@@ -215,6 +224,9 @@ export function createDemoDesk(
     /** The user's, which starts a turn. */
     addMessage(id: string, message: SentItem) {
       add(id, (state) => messageEvents(state, message, Date.now()));
+    },
+    addThread(thread: Thread) {
+      started = [thread, ...started];
     },
     change(id: string, changes: Partial<Thread>) {
       changed.set(id, { ...changed.get(id), ...changes });
@@ -241,6 +253,7 @@ export function createDemoDesk(
       played.clear();
       changed.clear();
       taken.clear();
+      started = [];
     },
   };
 }

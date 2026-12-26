@@ -126,6 +126,8 @@ the phone in its **Settings > Connectivity**.
 - **Shows a thread** as it goes on, when you tap it
   ([below](#reading-a-thread)), and lets you
   [write in it](#writing-in-a-thread) with **Read & write**.
+- **Starts threads** with **Read & write**, in any project the computer has
+  ([below](#starting-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
@@ -154,6 +156,10 @@ It has the sections, order and names of the computer's
 The projects have the nav panel's names and order: the five you opened last are
 listed, the rest under **More projects**. What you choose and fold is kept on
 the phone, for all your computers, and doesn't change the computer's nav panel.
+
+At the bottom, **Search** finds a thread by its title, task number or project, also
+one that the filter leaves out, and **New thread** starts one. The **+** beside a
+project starts one there.
 
 ## Reading a thread
 
@@ -217,6 +223,33 @@ should update it. A sub-agent has no message box: only its thread writes to it.
 An agent that isn't running is started when you tap the box: only then does it say
 which commands it has.
 
+## Starting a thread
+
+**New thread** opens on the message box: write what the agent should work on and
+press **Send**. The rest is picked already, and each has a button to change it:
+
+- **The project**: the one whose **+** you tapped, or else that of the thread you
+  looked at last. The list has the projects the computer has, and **No project**. Add
+  others on the computer.
+- **Where it works**: the main checkout, as at first on the computer. You can also pick
+  a worktree there is, or **New worktree**, for a new branch or one that isn't
+  checked out. A new worktree is made when you send. To have the main
+  checkout on another branch, switch it on the computer. A project
+  that doesn't use git has no such button.
+- **Who answers**: the agent, model, effort, and mode or permission that a new thread in
+  that project would have on the computer. What you pick here is for this thread.
+
+Above the box is what the agent starts with, and a hint, as on the computer's
+[new thread](./threads.md) screen. Attachments, `@`, `/` and `!command` work as in any thread.
+
+Once it's there, the thread opens and you see it work. The computer lists it too, but
+doesn't open it. If it can't start, the phone says why and keeps your message. If the
+connection was lost meanwhile, send it again: it's never started twice.
+
+What you've written is the draft of the project's next thread, as on the computer, and
+is there too. What you've picked stays on the phone until you send it. On **Read**, or
+with an AI Leash on the computer that's too old for it, the screen says what to change.
+
 ## Distraction killer
 
 The distraction killer has permission requests and questions take over the whole
@@ -253,7 +286,7 @@ buttons under **Demo** in the settings have it ask for permission, ask a questio
 finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
 lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
-comes, and files you attach stay on the phone.
+comes, and files you attach stay on the phone. So does a thread you start.
 
 ## Releases
 
@@ -412,7 +445,8 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **New threads**, and a thread's diff, files, Actions and terminals under **Tools**.
+- **A thread's** diff, files, Actions and terminals under **Tools**.
+- **Switching the main checkout's branch**, and adding a project.
 - **Taking a photo** from the message box: pick one you've taken.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.
