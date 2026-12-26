@@ -300,6 +300,8 @@ methods! { $
     "connectivity.update" ConnectivityUpdate(UpdateConnectivityParams) -> Empty, Local;
     /// Lets a phone in, or not. `not_found` once it stopped waiting.
     "connectivity.answer_request" ConnectivityAnswerRequest(AnswerPairRequestParams) -> Empty, Local;
+    /// What a phone may do from now on, also while it's connected.
+    "connectivity.set_phone_access" ConnectivitySetPhoneAccess(SetPhoneAccessParams) -> Empty, Local;
     /// Forgets a phone, and ends its connection.
     "connectivity.revoke_phone" ConnectivityRevokePhone(PhoneParams) -> Empty, Local;
 

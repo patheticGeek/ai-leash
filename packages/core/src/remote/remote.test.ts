@@ -140,6 +140,17 @@ describe("other versions", () => {
     expect(played([welcome, olderMessages[0]]).methods).toBeNull();
   });
 
+  it("knows what this phone may do, and the least if it isn't clear", () => {
+    const access = (...messages: unknown[]) => played(messages).access.level;
+    const change = hostMessages.find((m) => m.type === "access");
+    const snapshot = hostMessages.find((m) => m.type === "snapshot");
+    expect(access()).toBe("read");
+    expect(access(change, snapshot)).toBe("read_write");
+    expect(access(change, olderMessages[0])).toBe("read");
+    const newer = newerMessages.find((m) => m.type === "access");
+    expect(access(change, newer)).toBe("read");
+  });
+
   it("fills in what an older one leaves out", () => {
     const { projects, threads, prompts } = played(olderMessages);
     expect(projects).toEqual([]);

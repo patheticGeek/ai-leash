@@ -54,8 +54,13 @@ a request you were expecting.
     them or show them, and you answer on the computer. Its thread list still
     says that the thread waits.
 - **Paired devices** lists each phone, when it was paired and when it was last
-  connected. **Remove** disconnects it at once, and it has to ask again. Do that
-  when you no longer have the phone.
+  connected, and has what it may do ([below](#what-a-phone-can-do)):
+  - **Read** or **Read & write**. Every phone starts on **Read**. Choosing **Read &
+    write** asks you to confirm it.
+  - **Remove** disconnects the phone at once, and it has to ask again. Do that
+    when you no longer have it.
+
+  A change counts at once, also for a phone that's connected.
 
 Announcements reach only the network you're on. Over Tailscale, enter the
 computer's Tailscale address on the phone, with the same port.
@@ -66,10 +71,23 @@ for the phone to find the computer by itself, mDNS (UDP port 5353).
 
 ## What a phone can do
 
-A paired phone sees the projects and threads in the nav panel (their titles,
-state and how many sub-agents and background terminals run under them) and, unless you switched them off, the permission requests and questions
-that wait, with the command or file they're about. It can answer those, and nothing else: it can't start a
-turn, read a thread or change a setting.
+You choose that for each phone, under **Paired devices**:
+
+| Access | The phone can |
+|---|---|
+| **Read** | see your projects, threads, boards, files, diffs and what's in terminals, and, unless you switched them off, the permission requests and questions that wait, and answer those. It changes nothing else, and doesn't get what's in files that git ignores |
+| **Read & write** | also send messages, start agents and tasks, change boards, files and settings, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
+
+The phone app has no screens yet for most of this. For now it lists the projects and
+threads, notifies you and answers, whichever you choose.
+
+Neither lets it choose who may connect, what a phone may do or how your agents are set
+up. Only this computer's own window can.
+
+Anyone holding the phone can do what it can. With **Read & write** that's running
+any command on this computer, so give it only to a phone you trust that far.
+
+This computer checks every request, whatever the phone's app thinks it may do.
 
 An answer from the phone counts exactly like one in the window. Whichever
 comes first is used, and the request disappears from the other.
@@ -88,7 +106,7 @@ The server is part of `ai-leash-core`, in `crates/core/src/remote/`:
 
 | File | What it does |
 |---|---|
-| `mod.rs` | the settings (`remote.json` in the config folder), starting and stopping, and what Settings shows and does (the topic `connectivity`, `connectivity.update`, `answer_request` and `revoke_phone`) |
+| `mod.rs` | the settings (`remote.json` in the config folder), starting and stopping, and what Settings shows and does (the topic `connectivity`, `connectivity.update`, `answer_request`, `set_phone_access` and `revoke_phone`) |
 | `hub.rs` | what phones are told; the only hook into the rest of the app |
 | `server.rs` | the WebSocket at `wss://<address>/remote`, and a line to the host API (`crates/core/src/host/`) for each phone |
 | `tls.rs` | the certificate |
@@ -117,6 +135,13 @@ computer's own window can change who may connect.
   thread (`acp/rate_limit.rs`).
 - **The same answers.** `server.rs` answers through `answer_permission` and
   `answer_question` in `prompts.rs`, which the window's methods call too.
+- **What a phone may do** is in the database with the phone (`access` in
+  `paired_phones`), and in memory (`AccessByPhone`) while the app runs: it's looked up
+  before each of the phone's messages, on the connection's task, which mustn't wait for
+  the database. `connectivity.set_phone_access` changes both. A connected phone is then
+  told, each topic it may no longer follow ends with `not_allowed`, and the others start
+  over, as what's in them can depend on it. A request already under way is still
+  answered.
 - **The port** is one the system picks the first time, then kept, so the
   address a phone remembers stays right. If something else has taken it, a new
   one is picked. A development build keeps its settings, and so its port, apart

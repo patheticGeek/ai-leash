@@ -10,6 +10,7 @@ use crate::prompts::answer_question;
 use crate::test_support::follow;
 use crate::tools::permissions::request_permission_with_reason;
 use agent_client_protocol::v1::schema::ElicitationAction;
+use ai_leash_protocol::envelope::ErrorCode;
 use ai_leash_protocol::prompts::{PermissionKind, QuestionAnswer};
 use ai_leash_protocol::remote::{HOST_ID_HEADER, TLS_HEADER};
 use futures_util::{SinkExt, StreamExt};
@@ -436,6 +437,7 @@ async fn a_phone_asks_and_follows_like_the_window() {
     let has = |list: &str, name: &str| welcome[list].as_array().unwrap().contains(&json!(name));
     assert!(has("methods", "projects.list") && has("methods", "threads.send"));
     assert!(has("topics", "threads"));
+    assert_eq!(welcome["access"], json!({ "level": "read" }));
     assert!(!has("methods", "projects.import") && !has("topics", "connectivity"));
 
     phone
@@ -488,6 +490,140 @@ async fn a_phone_asks_and_follows_like_the_window() {
         assert_eq!(refused["error"]["code"], code, "{message}");
         assert_eq!(refused["id"], message["id"]);
     }
+    stop(&t.ctx.state);
+}
+
+/// Whether it may do what takes more than looking.
+async fn may_write(phone: &mut TestPhone) -> bool {
+    let id = uuid::Uuid::new_v4().to_string();
+    let gone = json!({ "projectId": "gone" });
+    phone
+        .say(json!({ "type": "request", "id": id, "method": "projects.open", "params": gone }))
+        .await;
+    let response = phone.hear("response").await;
+    assert_eq!(response["id"], id);
+    let code = response["error"]["code"].as_str().unwrap();
+    assert!(["not_found", "not_allowed"].contains(&code), "{code}");
+    code == "not_found"
+}
+
+/// How much a phone may do is the user's to say, and counts at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_user_says_how_much_a_phone_may_do() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    allow(&t);
+    let (least, all) = (json!({ "level": "read" }), json!({ "level": "read_write" }));
+    assert_eq!(phone.hear("welcome").await["access"], least);
+    assert!(!may_write(&mut phone).await);
+
+    let (read, write) = (AccessLevel::Read, AccessLevel::ReadWrite);
+    assert_eq!(now(&t).phones[0].access, read);
+    let id = now(&t).phones[0].id.clone();
+    for (level, told) in [(write, &all), (read, &least), (write, &all)] {
+        set_access(&t.ctx, &id, level).unwrap();
+        assert_eq!(now(&t).phones[0].access, level);
+        assert_eq!(&phone.hear("access").await["access"], told);
+        assert_eq!(may_write(&mut phone).await, level == write);
+    }
+
+    // What it follows and no longer may ends. The rest goes on.
+    let of = json!({ "threadId": "t1" });
+    for (id, topic, params) in [("s1", "draft", of), ("s2", "projects", json!({}))] {
+        phone
+            .say(json!({ "type": "subscribe", "id": id, "topic": topic, "params": params }))
+            .await;
+        let event = phone.hear("event").await;
+        assert_eq!(event["id"], id);
+        assert!(event["error"].is_null(), "{event}");
+    }
+    set_access(&t.ctx, &id, read).unwrap();
+    let ended = phone.hear("event").await;
+    assert_eq!(ended["id"], "s1");
+    assert_eq!(ended["error"]["code"], "not_allowed");
+    let anew = phone.hear("event").await;
+    assert_eq!(
+        (&anew["id"], anew["state"].is_object()),
+        (&json!("s2"), true)
+    );
+    db::add_projects(t.ctx.db(), &["/code/shop".into()]);
+    crate::projects::list_changed(&t.ctx);
+    assert!(phone.hear("event").await["events"].is_array());
+
+    // It's saved, and another phone's stays its own.
+    set_access(&t.ctx, &id, write).unwrap();
+    let (mut again, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", None).await;
+    assert_eq!(again.hear("welcome").await["access"], all);
+    let (mut other, _) = TestPhone::open_encrypted(&t, Some(&pin), "p2", None).await;
+    other.hear("pair_pending").await;
+    allow(&t);
+    assert_eq!(other.hear("welcome").await["access"], least);
+    assert!(!may_write(&mut other).await);
+
+    // Removed, it starts over.
+    revoke(&t.ctx, &id).unwrap();
+    assert_eq!(again.hear("refused").await["reason"], "not_paired");
+    let gone = set_access(&t.ctx, &id, write).unwrap_err();
+    assert_eq!(gone.code, ErrorCode::NotFound);
+    let (mut back, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", None).await;
+    back.hear("pair_pending").await;
+    allow(&t);
+    assert_eq!(back.hear("welcome").await["access"], least);
+    stop(&t.ctx.state);
+}
+
+/// It can't tell whether the computer got what it asked for, so it asks again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_lost_its_connection_can_ask_again() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let project = db::ensure_project(t.ctx.db(), "/code/shop");
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    allow(&t);
+    let token = phone.hear("welcome").await["token"].take();
+    set_access(&t.ctx, &now(&t).phones[0].id, AccessLevel::ReadWrite).unwrap();
+    phone.hear("access").await;
+
+    let task = json!({ "projectId": project, "title": "Sell shoes" });
+    let make = json!({
+        "type": "request", "id": "r1", "method": "board.create_task", "params": task,
+    });
+    phone.say(make.clone()).await;
+    // Gone before it could hear.
+    drop(phone);
+    let mut made = Vec::new();
+    for _ in 0..2 {
+        let (mut phone, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", token.as_str()).await;
+        phone.hear("welcome").await;
+        phone.say(make.clone()).await;
+        let answer = phone.hear("response").await;
+        made.push(answer["result"]["task"]["id"].as_str().unwrap().to_string());
+    }
+    assert_eq!(made[0], made[1]);
+    let board = json!({ "projectId": project });
+    let mut board = follow(&t.ctx, Caller::Window, "board", board);
+    assert_eq!(board.next().await.0["tasks"].as_array().unwrap().len(), 1);
+    stop(&t.ctx.state);
+}
+
+/// A database that can't be read says nothing about who was removed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_read_disconnects_no_phone() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let (mut phone, _) = pair_encrypted(&t).await;
+    db::break_phones(t.ctx.db());
+    assert!(sync_access(&t.ctx.state).is_err());
+    phone
+        .say(json!({ "type": "request", "id": "r1", "method": "projects.list" }))
+        .await;
+    assert!(phone.hear("response").await["result"].is_object());
     stop(&t.ctx.state);
 }
 

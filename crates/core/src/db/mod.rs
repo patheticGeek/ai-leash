@@ -50,9 +50,9 @@ pub use messages::{
     update_streaming_message, update_tool_call, Beside, PersistedMessage, StreamingWrite,
 };
 #[cfg(test)]
-pub use paired_phones::set_last_seen;
+pub use paired_phones::{break_phones, set_last_seen};
 pub use paired_phones::{
-    delete_phone, list_phones, renew_phone, save_phone, saw_phone, touch_phone,
+    delete_phone, list_phones, renew_phone, save_phone, saw_phone, set_phone_access, touch_phone,
 };
 pub use projects::{
     add_projects, ensure_project, get_project, last_opened_project, list_projects, project_at,

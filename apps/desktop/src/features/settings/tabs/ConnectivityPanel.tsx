@@ -33,6 +33,9 @@ export default function ConnectivityPanel() {
           host.request("connectivity.answer_request", { requestId, isAllowed }),
         )
       }
+      onAccessChange={(phoneId, access) =>
+        run(host.request("connectivity.set_phone_access", { phoneId, access }))
+      }
       onRemove={(phoneId) =>
         run(host.request("connectivity.revoke_phone", { phoneId }))
       }

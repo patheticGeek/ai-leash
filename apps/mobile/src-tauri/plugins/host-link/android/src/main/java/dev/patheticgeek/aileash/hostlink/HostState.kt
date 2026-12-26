@@ -22,6 +22,9 @@ internal class HostState(
    * be reached encrypted. */
   private var methods: JSONArray? = null
   private var topics: JSONArray? = null
+
+  /** What its user lets this phone do. Null when it doesn't say. */
+  private var access: JSONObject? = null
   private val threads = LinkedHashMap<String, JSONObject>()
 
   /** What waits on the user, oldest first, by request id. */
@@ -34,7 +37,9 @@ internal class HostState(
       "welcome" -> {
         methods = message.optJSONArray("methods")
         topics = message.optJSONArray("topics")
+        access = message.optJSONObject("access")
       }
+      "access" -> access = message.getJSONObject("access")
       "snapshot" -> {
         // Older ones don't send them.
         projects = message.optJSONArray("projects") ?: JSONArray()
@@ -67,6 +72,7 @@ internal class HostState(
     projects = JSONArray()
     methods = null
     topics = null
+    access = null
     threads.clear()
   }
 
@@ -79,6 +85,7 @@ internal class HostState(
     .put("prompts", JSONArray(prompts.values))
     .put("methods", methods ?: JSONObject.NULL)
     .put("topics", topics ?: JSONObject.NULL)
+    .put("access", access ?: JSONObject.NULL)
 
   private fun putThread(thread: JSONObject) {
     threads[thread.getString("id")] = thread

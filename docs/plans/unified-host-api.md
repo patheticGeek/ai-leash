@@ -417,3 +417,10 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **A repeated id is remembered per phone** (`host/asked.rs`), for `ReadWrite` methods, until 5 minutes after the answer: as long as Amazon SQS takes a message with the same id for the same one. A refusal isn't remembered. What only needs Read is done again, and `prompts.answer_*` then says `not_found`, as for any prompt that's settled.
 - **No message to it is longer than one may be.** Events that don't fit go in several, and a running call's output is cut as the texts of a long item are.
 - **No limits of its own:** none on the time a request takes, nor on how many run or are followed. The phone channel before it had 60 seconds and 100.
+
+**Access (Task 178).** `Read` or `Read & write` for each phone, in Settings > Connectivity (`connectivity.set_phone_access`, `Local`), which is the `access` of its `Caller::Phone`.
+
+- **Its migration is v32** (`paired_phones.access`). Migration 34 forgets every phone paired before connections were always encrypted, as their tokens went over the network for anyone to read: each asks again. Every phone starts on `Read`.
+- **It's looked up before each of a phone's messages,** so nothing gets by once the user took it back. What the phone follows starts over, as some of it depends on the level (a comment on a file that git ignores).
+- **The phone hears its level in `welcome.access` and in a message of its own, `access`,** It's not a topic: a screen has it as soon as it's connected, along with `methods` and `topics`.
+- **A connection whose phone isn't in the list any more ends.**

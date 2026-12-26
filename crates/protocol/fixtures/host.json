@@ -241,6 +241,15 @@
     "topics": [
       "projects",
       "thread"
-    ]
+    ],
+    "access": {
+      "level": "read"
+    }
+  },
+  {
+    "type": "access",
+    "access": {
+      "level": "read_write"
+    }
   }
 ]

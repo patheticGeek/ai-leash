@@ -202,6 +202,7 @@ const OFF: Connectivity = {
 const change = fn();
 const answerRequest = fn();
 const removePhone = fn();
+const changeAccess = fn();
 
 const PIXEL = {
   id: "pixel",
@@ -209,6 +210,7 @@ const PIXEL = {
   isConnected: true,
   pairedAt: Date.UTC(2026, 10, 1, 12) / 1000,
   lastSeenAt: Date.UTC(2026, 11, 20, 12) / 1000,
+  access: "read" as const,
 };
 
 // Stands in for the server: on, it has an address; allowing a request pairs
@@ -240,6 +242,14 @@ function ConnectivityDemo({ initial }: { initial: Connectivity }) {
             request && isAllowed
               ? [...phones, { ...PIXEL, id, name: request.name }]
               : phones,
+        });
+      }}
+      onAccessChange={(id, access) => {
+        changeAccess(id, access);
+        set({
+          phones: phones.map((phone) =>
+            phone.id === id ? { ...phone, access } : phone,
+          ),
         });
       }}
       onRemove={(id) => {
@@ -390,6 +400,71 @@ export const PairedDevices: Story = {
     await expect(removePhone).toHaveBeenCalledWith("old");
     await waitFor(() => expect(canvas.queryByText("Old phone")).toBeNull());
     await expect(canvas.getByText("Pixel 9")).toBeVisible();
+  },
+};
+
+// Read & write asks first, and going back to Read doesn't.
+export const PhoneAccess: Story = {
+  args: {
+    panel: () => (
+      <ConnectivityDemo
+        initial={{
+          ...OFF,
+          isEnabled: true,
+          lanAddress: "192.168.1.20:41234",
+          phones: [
+            { ...PIXEL, id: "trusted", name: "Tablet", access: "read_write" },
+            PIXEL,
+          ],
+        }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    changeAccess.mockClear();
+    const access = canvas.getByRole("combobox", { name: "Access for Pixel 9" });
+    const pick = async (keys: string) => {
+      access.focus();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() =>
+        expect(access).toHaveAttribute("aria-expanded", "true"),
+      );
+      await userEvent.keyboard(keys);
+    };
+    const pickReadWrite = () => pick("{ArrowDown}{Enter}");
+    const isAnswered = () =>
+      waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(access).toHaveTextContent(/^Read$/);
+    await expect(
+      canvas.getByRole("combobox", { name: "Access for Tablet" }),
+    ).toHaveTextContent("Read & write");
+
+    await pickReadWrite();
+    const question = await screen.findByText(
+      "Give “Pixel 9” read & write access?",
+    );
+    await waitFor(() => expect(question).toBeVisible());
+    await expect(
+      screen.getByText(/run terminals and commands on this computer/),
+    ).toBeVisible();
+    screen.getByRole("button", { name: "Cancel" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await isAnswered();
+    await expect(changeAccess).not.toHaveBeenCalled();
+    await expect(access).toHaveTextContent(/^Read$/);
+
+    await pickReadWrite();
+    const give = await screen.findByRole("button", { name: "Give access" });
+    give.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(changeAccess).toHaveBeenLastCalledWith("pixel", "read_write");
+    await isAnswered();
+    await expect(access).toHaveTextContent("Read & write");
+
+    await pick("{ArrowUp}{Enter}");
+    await expect(changeAccess).toHaveBeenLastCalledWith("pixel", "read");
+    await expect(screen.queryByRole("alertdialog")).toBeNull();
+    await expect(access).toHaveTextContent(/^Read$/);
   },
 };
 

@@ -326,7 +326,7 @@ mod tests {
         let Ok(Admission::Renewed(new)) = admit(&db, &asking, "pc") else {
             panic!("it had to ask");
         };
-        let phones = db::list_phones(&db);
+        let phones = db::list_phones(&db).unwrap();
         assert_eq!((phones.len(), phones[0].name.as_str()), (1, "Pixel 10"));
         // What Settings gets isn't what lets a phone in.
         assert_ne!(phones[0].id, "p1");

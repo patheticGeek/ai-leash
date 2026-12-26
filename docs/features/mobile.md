@@ -89,6 +89,13 @@ before connections were always encrypted has to be allowed once more, under
 **Requests** on the computer: what it said then, anyone on the network may have
 heard.
 
+## What it may do
+
+Each computer decides what your phone may do there, under **Paired devices** in its
+**Settings > Connectivity**: **Read**, as every phone starts, or **Read & write**.
+[Connectivity](./connectivity.md#what-a-phone-can-do) has what each allows. It can't be
+changed from the phone.
+
 ## Several computers
 
 The phone stays connected to every computer you add, and shows the threads of
@@ -213,6 +220,7 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | phone | `hello` | opens: the versions and features it knows, the phone, its token; `pair` when its user just picked this computer |
 | computer | `pair_pending` | a new phone: the computer's user is being asked |
 | computer | `welcome` | accepted, with the versions and features the computer knows; hands out the token when the user just allowed the phone |
+| computer | `access` | the computer's user changed what the phone may do |
 | computer | `refused` | declined, nobody answered, asked too often, not paired, or one of the apps is too old (`phone_too_old`, `desktop_too_old`); the phone waits for its user |
 | computer | `snapshot` | every project, thread and waiting prompt, after each connect and when prompts are switched on or off |
 | computer | `projects` | another set of projects, or one was opened |
@@ -235,6 +243,12 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
 - **`welcome` has `methods` and `topics`**: the names of all this computer has for
   phones. An older one lacks some and a newer one has more, so a screen asks by name
   whether it's there.
+- **`access` is `{level}`**, `read` or `read_write`: in `welcome`, and in a message of
+  its own when the computer's user changes it. A screen shows only what's possible with
+  it (`RemoteState.access`). From a computer that doesn't say, or with a level the app
+  doesn't know, it's `read`. The computer doesn't rely on any of this: it checks each
+  request, and answers `not_allowed`. When its user takes something back, the topics it
+  covered end with that.
 - **The service passes `response` and `event` on to the page unread.** With no screen
   open there's nobody to follow anything.
 - **A phone can ask again.** After a lost connection it can't tell whether its request

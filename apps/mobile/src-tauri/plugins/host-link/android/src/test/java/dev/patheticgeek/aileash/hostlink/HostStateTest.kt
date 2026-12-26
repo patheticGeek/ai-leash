@@ -49,6 +49,25 @@ class HostStateTest {
   }
 
   @Test
+  fun keepsWhatThePhoneMayDo() {
+    fun access() = plain(state.putInto(JSONObject()).get("access"))
+    val (welcome, change) = listOf("welcome", "access")
+      .map { type -> Fixtures.messages("host").last { it.type == type } }
+    assertEquals(JSONObject.NULL, access())
+    state.apply(welcome)
+    assertEquals(mapOf("level" to "read"), access())
+    state.apply(change)
+    state.apply(Fixtures.messages("host").first { it.type == "snapshot" })
+    assertEquals(mapOf("level" to "read_write"), access())
+    // As it came: the page makes sense of a newer one's.
+    state.apply(Fixtures.messages("newer/host").first { it.type == "access" })
+    assertEquals(mapOf("level" to "telepathy", "range" to 9), access())
+    // An older one's doesn't say.
+    state.apply(Fixtures.messages("older/host").first { it.type == "welcome" })
+    assertEquals(JSONObject.NULL, access())
+  }
+
+  @Test
   fun readsAnOlderDesktops() {
     assertEquals(emptyList<String>(), play("older/host"))
     assertEquals(emptyList<String>(), ids("projects"))

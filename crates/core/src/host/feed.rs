@@ -28,7 +28,8 @@ pub enum Join<E> {
 pub(super) struct Feed<T: Follow> {
     /// The follower's id for it.
     id: String,
-    caller: Caller,
+    /// The connection's.
+    caller: Arc<Mutex<Caller>>,
     queue: Mutex<Queue<T>>,
     /// Told whenever there's something to take.
     line: Arc<Waiting>,
@@ -57,7 +58,7 @@ enum Phase {
 }
 
 impl<T: Follow> Feed<T> {
-    pub(super) fn new(id: String, caller: Caller, line: Arc<Waiting>) -> Self {
+    pub(super) fn new(id: String, caller: Arc<Mutex<Caller>>, line: Arc<Waiting>) -> Self {
         Self {
             id,
             caller,
@@ -76,7 +77,7 @@ impl<T: Follow> Feed<T> {
         if matches!(queue.phase, Phase::Behind | Phase::LoadingOld) {
             return;
         }
-        let Some(event) = T::told_to(&self.caller, event) else {
+        let Some(event) = T::told_to(&self.caller.lock().unwrap(), event) else {
             return;
         };
         add::<T>(&mut queue.events, event);
@@ -86,19 +87,6 @@ impl<T: Follow> Feed<T> {
         if queue.events.len() > BACKLOG {
             queue.fall_behind();
         }
-        drop(queue);
-        self.line.add(&self.id);
-    }
-
-    /// Nothing told so far counts any more.
-    pub(super) fn start_over(&self) {
-        let mut queue = self.queue.lock().unwrap();
-        if matches!(queue.phase, Phase::Loading | Phase::LoadingOld) {
-            queue.phase = Phase::LoadingOld;
-            queue.events = Vec::new();
-            return;
-        }
-        queue.fall_behind();
         drop(queue);
         self.line.add(&self.id);
     }
@@ -149,6 +137,9 @@ fn add<T: Follow>(waiting: &mut Vec<T::Event>, mut event: T::Event) {
 pub(super) trait Take: Send + Sync {
     /// Everything there is to say now, as messages.
     fn take(&self) -> Vec<String>;
+
+    /// Nothing told so far counts any more.
+    fn start_over(&self);
 }
 
 impl<T: Follow> Take for Feed<T> {
@@ -167,7 +158,7 @@ impl<T: Follow> Take for Feed<T> {
         let events = std::mem::take(&mut queue.events);
         drop(queue);
         // A phone's messages can only be so long.
-        let most = self.caller.max_bytes();
+        let most = self.caller.lock().unwrap().max_bytes();
         let of = |state, events| FromHost::<T::State, T::Event>::Event {
             id: self.id.clone(),
             state,
@@ -179,5 +170,17 @@ impl<T: Follow> Take for Feed<T> {
         let then = then.map(|events| of(None, Some(events)));
         let messages = first.into_iter().chain(then);
         messages.filter_map(|m| super::json(&m)).collect()
+    }
+
+    fn start_over(&self) {
+        let mut queue = self.queue.lock().unwrap();
+        if matches!(queue.phase, Phase::Loading | Phase::LoadingOld) {
+            queue.phase = Phase::LoadingOld;
+            queue.events = Vec::new();
+            return;
+        }
+        queue.fall_behind();
+        drop(queue);
+        self.line.add(&self.id);
     }
 }

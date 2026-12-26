@@ -57,9 +57,16 @@ impl Caller {
         }
         Err(match needs {
             Access::Local => unknown,
-            _ => HostError::new(ErrorCode::NotAllowed, "This device may only look."),
+            _ => not_allowed(),
         })
     }
+}
+
+fn not_allowed() -> HostError {
+    HostError::new(
+        ErrorCode::NotAllowed,
+        "Give this phone Read & write on the computer, in Settings > Connectivity.",
+    )
 }
 
 pub type Answer<T> = Result<T, HostError>;

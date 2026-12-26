@@ -5,6 +5,7 @@
 //! with an older or a newer other. `fixtures/` has the messages, and
 //! `tests/remote.rs` reads them.
 
+use crate::host::Access;
 use crate::registry;
 use serde::{Deserialize, Serialize};
 
@@ -240,6 +241,36 @@ pub enum Outcome {
     Unknown,
 }
 
+/// What the user lets a phone do, least first. Each includes those before it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum AccessLevel {
+    /// Look, be notified, and answer what an agent asks.
+    #[default]
+    Read,
+    /// Everything a phone can, commands of its own included.
+    ReadWrite,
+    /// A newer build's: as good as `Read`.
+    #[serde(other)]
+    Unknown,
+}
+
+impl From<AccessLevel> for Access {
+    fn from(level: AccessLevel) -> Self {
+        match level {
+            AccessLevel::ReadWrite => Self::ReadWrite,
+            AccessLevel::Read | AccessLevel::Unknown => Self::Read,
+        }
+    }
+}
+
+/// An object, so that a newer computer can say more.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAccess {
+    pub level: AccessLevel,
+}
+
 /// What of the host API (`registry.rs`) this computer has for a phone, by
 /// name: its app may be older or newer than the phone's. The messages that use
 /// it are in `envelope.rs`.
@@ -247,14 +278,18 @@ pub enum Outcome {
 pub struct HostApi {
     pub methods: Vec<String>,
     pub topics: Vec<String>,
+    /// What of it this phone may use. `HostMessage::Access` says when that
+    /// changes.
+    pub access: RemoteAccess,
 }
 
 impl HostApi {
-    pub fn ours() -> Self {
+    pub fn ours(level: AccessLevel) -> Self {
         let names = |names: Vec<&str>| names.into_iter().map(Into::into).collect();
         Self {
             methods: names(registry::shared_methods()),
             topics: names(registry::shared_topics()),
+            access: RemoteAccess { level },
         }
     }
 }
@@ -285,6 +320,10 @@ pub enum HostMessage {
     Refused {
         reason: RefusedReason,
         message: String,
+    },
+    /// The user changed it.
+    Access {
+        access: RemoteAccess,
     },
     Snapshot {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]

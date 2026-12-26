@@ -5,6 +5,11 @@
 
 import type { AgentParams, Empty, PickParams, SendsToPhones } from "./host.ts";
 
+/**
+ * What the user lets a phone do, least first. Each includes those before it.
+ */
+export type AccessLevel = "read" | "read_write" | "unknown";
+
 export type AgentConfig = { 
 /**
  * Stays the same when the user names it anew.
@@ -286,7 +291,7 @@ export type PairedPhone = { id: string, name: string, isConnected?: boolean,
 /**
  * Epoch seconds, as the next.
  */
-pairedAt: number, lastSeenAt: number, };
+pairedAt: number, lastSeenAt: number, access: AccessLevel, };
 
 export type PhoneParams = { phoneId: string, };
 
@@ -316,6 +321,8 @@ rest?: string, };
  * To `SendsToPhones`.
  */
 export type SendsPatch = { finished?: boolean, failed?: boolean, usageLimit?: boolean, prompts?: boolean, };
+
+export type SetPhoneAccessParams = { phoneId: string, access: AccessLevel, };
 
 /**
  * What's left out stays.
@@ -387,6 +394,10 @@ export type HostLocalMethods = {
    * Lets a phone in, or not. `not_found` once it stopped waiting.
    */
   "connectivity.answer_request": { params: AnswerPairRequestParams; result: Empty };
+  /**
+   * What a phone may do from now on, also while it's connected.
+   */
+  "connectivity.set_phone_access": { params: SetPhoneAccessParams; result: Empty };
   /**
    * Forgets a phone, and ends its connection.
    */

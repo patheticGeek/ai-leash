@@ -1,6 +1,6 @@
 //! Who follows which topic, and telling them what happens.
 
-use super::feed::Feed;
+use super::feed::{Feed, Take};
 use super::{Answer, Caller, Join};
 use crate::app_context::AppContext;
 use ai_leash_protocol::host::Topic;

@@ -107,21 +107,33 @@ export interface RemoteHost {
   version: string;
 }
 
+/** What the desktop's user lets this phone do (Settings > Connectivity). The
+ * desktop checks it by itself: this is for showing what's possible. */
+export interface RemoteAccess {
+  /** `read`: look, be notified and answer prompts. `read_write`: everything a
+   * phone can, terminals and commands of one's own included. */
+  level: "read" | "read_write";
+}
+
 /** The desktop to the phone. */
 export type HostMessage =
   // `token` comes when the user allowed a new phone, or one that's still
   // paired asked again: the phone keeps it and says it in every later `hello`.
   // One it had before stops working.
   // `methods` and `topics`: what of the host API this desktop has for phones,
-  // by name, whether or not this one may use it. Left out by a computer
-  // from before the host API.
+  // by name, whether or not this one may use it. `access` says that. All three
+  // are left out by a computer from before the host API.
   | ({
       type: "welcome";
       host: RemoteHost;
       token?: string;
       methods?: string[];
       topics?: string[];
+      access?: RemoteAccess;
     } & Offer)
+  // The user changed it. What the phone follows and no longer may ends with
+  // `not_allowed`.
+  | { type: "access"; access: RemoteAccess }
   // The user is being asked whether this phone may connect: `welcome` or
   // `refused` follows. A phone that closes the connection takes its request
   // back.

@@ -3,6 +3,7 @@
 //! may do itself.
 
 use crate::preferences::SendsToPhones;
+use crate::remote::AccessLevel;
 use serde::{Deserialize, Serialize};
 use std::ops::Not;
 
@@ -55,6 +56,7 @@ pub struct PairedPhone {
     /// Epoch seconds, as the next.
     pub paired_at: i64,
     pub last_seen_at: i64,
+    pub access: AccessLevel,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -112,4 +114,12 @@ pub struct AnswerPairRequestParams {
 #[serde(rename_all = "camelCase")]
 pub struct PhoneParams {
     pub phone_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SetPhoneAccessParams {
+    pub phone_id: String,
+    pub access: AccessLevel,
 }

@@ -17,16 +17,15 @@
 
 use super::hub::Event;
 use super::pairing::{self, Admission, Refusal};
-use super::{changed, tls, Connected};
+use super::{changed, sync_access, tls, Connected};
 use crate::app_context::AppContext;
 use crate::host::{Caller, Connection};
 use crate::prompts::{answer_permission, answer_question};
 use crate::state::blocking;
 use ai_leash_protocol::envelope::{ErrorCode, FromHost, HostError, ToHost};
-use ai_leash_protocol::host::Access;
 use ai_leash_protocol::remote::{
-    Agreed, ClientMessage, Device, HostApi, HostMessage, Offer, RemoteHost, TooOld, HOST_ID_HEADER,
-    TLS_HEADER,
+    Agreed, ClientMessage, Device, HostApi, HostMessage, Offer, RemoteAccess, RemoteHost, TooOld,
+    HOST_ID_HEADER, TLS_HEADER,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
@@ -196,11 +195,19 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
     let mut events = ctx.state.remote.hub.subscribe();
     let phone_id = pairing::phone_id(&device);
     let _connected = Connected::new(&ctx, &phone_id);
+    let state = ctx.state.clone();
+    let synced = blocking(move || sync_access(&state));
+    if synced.await.is_err() {
+        return;
+    }
+    let Some(level) = ctx.state.remote.access.of(&phone_id) else {
+        return refuse(&mut socket, Refusal::removed(&host.name)).await;
+    };
     let welcome = HostMessage::Welcome {
         offer: Offer::ours(),
         host,
         token,
-        api: Some(HostApi::ours()),
+        api: Some(HostApi::ours(level)),
     };
     if send(&mut socket, &welcome).await.is_err()
         || send_snapshot(&ctx, &mut socket, &agreed).await.is_err()
@@ -214,9 +221,9 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
     let mut taken = 0;
     let caller = Caller::Phone {
         id: phone_id.clone(),
-        access: Access::Read,
+        access: level.into(),
     };
-    let api = Connection::new(&ctx, caller, move |message| {
+    let mut api = Connection::new(&ctx, caller, move |message| {
         let _ = tell.send(message);
     });
 
@@ -229,6 +236,9 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
                 Some(Err(_)) | None => return,
                 Some(Ok(Message::Text(text))) => {
                     heard = Instant::now();
+                    if keep_to_access(&ctx, &mut socket, &phone_id, &mut api).await.is_err() {
+                        return;
+                    }
                     match hear(&ctx, &api, &text) {
                         Some(reply) => write(&mut socket, Message::text(reply)).await,
                         None => Ok(()),
@@ -244,13 +254,17 @@ async fn connection(ctx: AppContext, stream: TcpStream, from: IpAddr, tls: TlsAc
                     Some(message) => send(&mut socket, &message).await,
                     None => Ok(()),
                 },
-                Ok(Event::Revoked(id)) if id == phone_id => {
-                    let name = super::device_name(&ctx.state);
-                    return refuse(&mut socket, Refusal::removed(&name)).await;
+                Ok(Event::Access(id)) if id == phone_id => {
+                    keep_to_access(&ctx, &mut socket, &phone_id, &mut api).await
                 }
-                Ok(Event::Revoked(_)) => Ok(()),
+                Ok(Event::Access(_)) => Ok(()),
                 // It fell behind: everything as it is now, instead.
-                Err(RecvError::Lagged(_)) => send_snapshot(&ctx, &mut socket, &agreed).await,
+                Err(RecvError::Lagged(_)) => {
+                    if keep_to_access(&ctx, &mut socket, &phone_id, &mut api).await.is_err() {
+                        return;
+                    }
+                    send_snapshot(&ctx, &mut socket, &agreed).await
+                }
                 Err(RecvError::Closed) => return,
             },
             Some(message) = told.recv() => {
@@ -348,6 +362,28 @@ async fn left(socket: &mut Socket) {
 /// tungstenite has its reply to a close ready, but doesn't send it.
 async fn say_goodbye(socket: &mut Socket) {
     let _ = timeout(PONG_WITHIN, socket.flush()).await;
+}
+
+/// Keeps the connection to what the user lets the phone do right now, and tells
+/// it if that changed. Asked before each of its messages, so nothing gets by
+/// after the user took it back. `Err`: the phone may not stay, and heard so.
+async fn keep_to_access(
+    ctx: &AppContext,
+    socket: &mut Socket,
+    phone_id: &str,
+    api: &mut Connection,
+) -> Result<(), ()> {
+    let Some(level) = ctx.state.remote.access.of(phone_id) else {
+        let name = super::device_name(&ctx.state);
+        refuse(socket, Refusal::removed(&name)).await;
+        return Err(());
+    };
+    if api.access() != level.into() {
+        let access = RemoteAccess { level };
+        send(socket, &HostMessage::Access { access }).await?;
+        api.set_access(level.into());
+    }
+    Ok(())
 }
 
 /// Does what a phone's message says. What it hears right away, if anything:
