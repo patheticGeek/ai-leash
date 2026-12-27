@@ -122,3 +122,54 @@ it("goes on typing after what couldn't be", async () => {
   input.write("b");
   await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
 });
+
+it("stops following while a controlled reader has too much to take in", () => {
+  const stopped = vi.fn();
+  subscribe.mockImplementation((_topic, _params, handlers: Told) => {
+    host = handlers;
+    return stopped;
+  });
+  const waiting: (() => void)[] = [];
+  const stop = followTerminal(server, "t1", {
+    write: (bytes, _, taken) => {
+      written.push(`${bytes.length}`);
+      if (taken) waiting.push(taken);
+    },
+    onInfo: () => {},
+    isFlowControlled: true,
+  });
+  // What it had said before is there to be read at once, and doesn't count.
+  host.onState(state(0, "x".repeat(200_000)));
+  expect(stopped).not.toHaveBeenCalled();
+  host.onEvents([says(200_000, "x".repeat(60_000))]);
+  expect(stopped).not.toHaveBeenCalled();
+  host.onEvents([says(260_000, "x".repeat(60_000))]);
+  expect(stopped).toHaveBeenCalledTimes(1);
+
+  waiting.shift()?.();
+  expect(subscribe).toHaveBeenCalledTimes(1);
+  waiting.shift()?.();
+  expect(subscribe).toHaveBeenCalledTimes(2);
+  // What was said meanwhile, and only that, once.
+  host.onState(state(300_000, "x".repeat(20_005)));
+  expect(written).toEqual(["200000", "60000", "60000", "5"]);
+
+  stop();
+  expect(stopped).toHaveBeenCalledTimes(2);
+});
+
+it("doesn't follow again once it was stopped", () => {
+  const waiting: (() => void)[] = [];
+  const stop = followTerminal(server, "t1", {
+    write: (_, __, taken) => {
+      if (taken) waiting.push(taken);
+    },
+    onInfo: () => {},
+    isFlowControlled: true,
+  });
+  host.onState(state(0, ""));
+  host.onEvents([says(0, "x".repeat(100_001))]);
+  stop();
+  waiting.shift()?.();
+  expect(subscribe).toHaveBeenCalledTimes(1);
+});

@@ -91,7 +91,9 @@ export { TakeoverScreen } from "./TakeoverScreen";
 export type { TaskAgentPicks } from "./TaskAgent";
 export type { TaskScreenProps } from "./TaskScreen";
 export { TaskScreen } from "./TaskScreen";
-export type { TerminalsScreenProps } from "./TerminalsScreen";
+export type { TerminalScreenProps } from "./TerminalScreen";
+export { TerminalScreen } from "./TerminalScreen";
+export type { PhoneShell, TerminalsScreenProps } from "./TerminalsScreen";
 export { TerminalsScreen } from "./TerminalsScreen";
 export type {
   ThreadActionsProps,
@@ -106,6 +108,8 @@ export type {
 export { ThreadScreen } from "./ThreadScreen";
 export type { ThreadSearch, ThreadsScreenProps } from "./ThreadsScreen";
 export { ThreadsScreen } from "./ThreadsScreen";
+export type { TerminalSheet } from "./terminalSheets";
+export { TERMINAL_SHEETS } from "./terminalSheets";
 export type { OutputSheet, TerminalsTool } from "./terminalsTool";
 export { OUTPUT_SHEETS } from "./terminalsTool";
 export type { ThreadActionSheet } from "./threadActionSheets";

@@ -113,6 +113,9 @@ Closing a terminal tab ends its shell and discards its output; it doesn't
 come back. Deleting a thread ends its terminals the same way, and so
 does leaving a new thread you never sent, since its tabs aren't kept.
 
+The [phone app](./mobile.md#a-terminal-of-your-own) opens shells of its own too, on the
+same computer.
+
 ## Run a command from the thread
 
 Shell code blocks in the thread have an **Open in a new terminal**

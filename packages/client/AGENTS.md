@@ -40,7 +40,8 @@ src/terminals/ followTerminal (what a terminal on a host says, each byte
                once), terminalInput (typing into it and sizing it, one request
                after the other) and showRun (an Action's run or an agent's
                background terminal in an xterm, which the app makes), and
-               watchTerminalSize (when to refit that)
+               watchTerminalSize (when to refit that), and openShell (a shell
+               of the user's in an xterm)
 src/review/    readReviewFiles and readReviewLines: what changed in a
                checkout, its pages put together (the desktop's too)
 src/files/     readFolder, readChanges and readFileBytes: a checkout's

@@ -75,6 +75,7 @@ export function Output({
     term.write("\x1bc");
     return showRun(host, term, runId, {
       isReadOnly: true,
+      isFlowControlled: true,
       onError: (e) => setProblem({ runId, message: explain(e) }),
     }).stop;
   }, [host, term, runId]);

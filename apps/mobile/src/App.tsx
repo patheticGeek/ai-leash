@@ -29,6 +29,7 @@ import { Diff } from "./Diff";
 import {
   changeDevicePreferences,
   forgetLimitAgents,
+  forgetShells,
   useDevicePreferences,
 } from "./devicePreferences";
 import { forgetDrafts } from "./drafts";
@@ -47,6 +48,7 @@ import { NewThread } from "./NewThread";
 import { forgetNewTasks } from "./newTaskDraft";
 import { forgetNewThread, prepareNewThread } from "./newThreadSettings";
 import { Output } from "./Output";
+import { Shell } from "./Shell";
 import { Task } from "./Task";
 import { Terminals } from "./Terminals";
 import { Thread } from "./Thread";
@@ -309,6 +311,15 @@ function Computer({
       return (
         <Terminals
           key={`${current.id} ${JSON.stringify(screen.terminalsOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("shellOf" in screen) {
+      return (
+        <Shell
+          key={`${current.id} ${screen.terminalId}`}
           {...shared}
           screen={screen}
         />
@@ -719,6 +730,7 @@ function Settings({
         forgetNewThread(id);
         forgetNewTasks(id);
         forgetLimitAgents(id);
+        forgetShells(id);
       }}
       cannotWrite={
         (knownAccess(shown) && whyNot(shown, "threads.send", "write")) ??

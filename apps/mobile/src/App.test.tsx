@@ -2725,10 +2725,12 @@ async function copiedOutput() {
       </UiRoot>,
     );
   });
-  return async () => {
+  const copied = () => copyText.mock.lastCall?.[0] ?? "";
+  const output = async () => {
     await press("Copy output");
-    return copyText.mock.lastCall?.[0] ?? "";
+    return copied();
   };
+  return Object.assign(output, { copied });
 }
 
 const fill = (label: string, value: string) =>
@@ -2856,4 +2858,87 @@ it("lets a phone that only reads neither run Actions nor see terminals", async (
   await openTool("Terminals");
   await sees("Give it Read & write on");
   expect(text()).not.toContain("Started by the agent");
+});
+
+/** The xterm that's open, as the desktop's is typed into. */
+const typeInShell = (keys: string) =>
+  act(async () => {
+    const input = page.querySelector<HTMLTextAreaElement>(".xterm textarea");
+    if (!input) throw new Error(`No terminal in: ${text()}`);
+    for (const key of keys) {
+      const enter = key === "\r";
+      input.dispatchEvent(
+        new KeyboardEvent(enter ? "keydown" : "keypress", {
+          key: enter ? "Enter" : key,
+          keyCode: enter ? 13 : key.charCodeAt(0),
+          charCode: enter ? 0 : key.charCodeAt(0),
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      input.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+    }
+  });
+
+const openShellScreen = async () => {
+  await tap("Speed up the checkout page");
+  const output = await copiedOutput();
+  await openTool("Terminals");
+  await sees("Started by the agent");
+  await press("New terminal");
+  await eventually(() => expect(window.location.hash).toMatch(/^#shell/));
+  return async () => {
+    await openPicker("Terminal options");
+    await tap("Copy output", dialog() as HTMLElement);
+    await eventually(() => expect(dialog()).toBeNull());
+    return output.copied();
+  };
+};
+
+const says = (output: () => Promise<string>, words: string) =>
+  vi.waitFor(async () => {
+    await wait(100);
+    expect(await output()).toContain(words);
+  });
+
+it("opens a shell, types into it and keeps it until it's closed", async () => {
+  const output = await openShellScreen();
+  await sees("~/code/studio");
+  await typeInShell("ls\r");
+  await says(output, "package.json");
+
+  // Ctrl goes with the next key, and then lets go.
+  await typeInShell("abc");
+  await press("Ctrl");
+  await typeInShell("c");
+  await says(output, "abc^C");
+  expect(
+    page.querySelector('[aria-pressed="true"]')?.textContent ?? "",
+  ).not.toContain("Ctrl");
+
+  await press("Back");
+  await eventually(() => expect(hasRow("~/code/studio")).toBeTruthy());
+  expect(text()).toContain("Yours");
+  await press("Close terminal");
+  await eventually(() => expect(text()).not.toContain("Yours"));
+});
+
+it("names a shell, and closes it from its menu", async () => {
+  await openShellScreen();
+  await sees("~/code/studio");
+  await openPicker("Terminal options");
+  await tap("Rename terminal…", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toContain("rename"));
+  await fill("Name", "Server");
+  await press("Save", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await sees("Server");
+  await press("Back");
+  await eventually(() => expect(hasRow("Server")).toBeTruthy());
+  await tap("Server", page);
+  await eventually(() => expect(window.location.hash).toMatch(/^#shell/));
+  await openPicker("Terminal options");
+  await tap("Close terminal", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#terminals/));
+  expect(hasRow("Server")).toBeNull();
 });

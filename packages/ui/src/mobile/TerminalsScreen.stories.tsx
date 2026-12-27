@@ -32,6 +32,10 @@ const meta = {
     connection,
     subtitle: "Fix the login redirect loop",
     terminals,
+    shells: [],
+    onNew: fn(),
+    onOpenShell: fn(),
+    onCloseShell: fn(),
     error: null,
     onReload: fn(),
     onOpen: fn(),
@@ -98,5 +102,38 @@ export const NotLoaded: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
     await expect(args.onReload).toHaveBeenCalled();
+  },
+};
+
+export const Yours: Story = {
+  args: {
+    shells: [
+      { id: "own", title: "~/code/studio", isBusy: false },
+      { id: "busy", title: "htop", isBusy: true },
+    ],
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Yours")).toBeVisible();
+    await userEvent.click(rowOf(canvas, "htop, Running"));
+    await expect(args.onOpenShell).toHaveBeenLastCalledWith("busy");
+    const idle = rowOf(canvas, "~/code/studio");
+    await userEvent.click(
+      within(idle).getByRole("button", { name: "Close terminal" }),
+    );
+    await expect(args.onCloseShell).toHaveBeenCalledWith("own");
+    await expect(args.onOpenShell).toHaveBeenCalledTimes(1);
+    await userEvent.click(canvas.getByRole("button", { name: "New terminal" }));
+    await expect(args.onNew).toHaveBeenCalled();
+  },
+};
+
+export const OnlyYours: Story = {
+  args: {
+    terminals: [],
+    shells: [{ id: "own", title: "Terminal 1", isBusy: false }],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("No terminals")).toBeNull();
+    await expect(canvas.queryByText("Started by the agent")).toBeNull();
   },
 };

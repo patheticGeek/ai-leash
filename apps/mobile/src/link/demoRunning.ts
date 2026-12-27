@@ -1,15 +1,17 @@
 // The Actions of the demo's one project that has some, which the user can add
-// to, run and stop, and what they and the agents' background terminals say.
-// Made up, as all of the demo.
+// to, run and stop, what they and the agents' background terminals say, and the
+// user's own shells (`demoShells`). Made up, as all of the demo.
 
 import type {
   Action,
   BackgroundTerminal,
   CheckoutRef,
+  TerminalOutput,
   TerminalState,
 } from "@ai-leash/core/types";
 import type { DemoDesk } from "./demoDesk";
 import { type DemoPart, notFound } from "./demoPart";
+import { demoShells } from "./demoShells";
 
 const PROJECT = "demo-studio";
 
@@ -38,10 +40,16 @@ const PASSES = `
 const saidBy = (command: string) =>
   command.includes("test") ? PASSES : SERVES;
 
-function base64(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  return btoa(String.fromCharCode(...bytes));
-}
+const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+
+/** All of it, from the start. */
+const said = (text: string): TerminalOutput => ({
+  offset: 0,
+  data: base64(new TextEncoder().encode(text)),
+});
+
+const bytesOf = ({ data }: TerminalOutput) =>
+  Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -77,6 +85,7 @@ export function running(
   background: (threadId: string) => BackgroundTerminal[],
 ): DemoPart {
   const lists = new Map<string, Action[]>();
+  const shells = demoShells(now);
   let made = 0;
 
   function projectOf(checkout: CheckoutRef): string {
@@ -114,8 +123,9 @@ export function running(
   }
 
   function terminalOf(terminalId: string): TerminalState {
+    const shell = shells.stateOf(terminalId, said);
+    if (shell) return shell;
     const size = { cols: 80, rows: 24 };
-    const said = (text: string) => ({ offset: 0, data: base64(text) });
     for (const actions of lists.values()) {
       for (const { command, run } of actions) {
         if (run?.terminalId !== terminalId) continue;
@@ -153,6 +163,24 @@ export function running(
 
   return {
     methods: {
+      "terminals.start": ({ terminalId, cols, rows }) =>
+        shells.start(terminalId, cols, rows),
+      "terminals.write": ({ terminalId, text }) => {
+        shells.write(terminalId, text);
+        return {};
+      },
+      "terminals.resize": ({ terminalId, cols, rows }) => {
+        shells.resize(terminalId, cols, rows);
+        return {};
+      },
+      "terminals.set_title": ({ terminalId, title }) => {
+        shells.rename(terminalId, title);
+        return {};
+      },
+      "terminals.close": ({ terminalId }) => {
+        shells.close(terminalId);
+        return {};
+      },
       "actions.create": ({ checkout, name, command }) => {
         const action = { id: `demo-action-${++made}`, name, command };
         lists.set(projectOf(checkout), [...actionsOf(checkout), action]);
@@ -208,9 +236,27 @@ export function running(
       },
       terminal: {
         state: ({ terminalId }) => terminalOf(terminalId),
-        changes: ({ info }) => [{ type: "info", info }],
+        changes: ({ info, output }, before) => {
+          const bytes = bytesOf(output);
+          const offset = bytesOf(before.output).length;
+          const more = bytes.subarray(offset);
+          return [
+            ...(more.length > 0
+              ? [
+                  {
+                    type: "output" as const,
+                    output: { offset, data: base64(more) },
+                  },
+                ]
+              : []),
+            { type: "info" as const, info },
+          ];
+        },
       },
     },
-    forget: () => lists.clear(),
+    forget: () => {
+      lists.clear();
+      shells.forget();
+    },
   };
 }

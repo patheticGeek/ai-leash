@@ -552,6 +552,9 @@ steps (`supporting`), 13/20 code, 13/24 a diff's lines.
   28px each and side by side.
 - **A sub-agent's model** is on its lines in the transcript, in its row in Tools and first in the line
   under its own name: there's no Sub-agents tab beside the thread to look it up in.
+- **A terminal is typed into straight**, with `TerminalKeys` over the keyboard for the keys a
+  phone lacks: flat buttons in one row that scrolls sideways. **Ctrl** and **Alt** are the
+  filled ones once on, and stay on for the next key.
 - **What this phone may not do isn't there**, and `AccessLine` says why in one line where its
   buttons would be. What to do about it is in its sheet.
 - Hold a row for its menu. That menu is always reachable without holding too.

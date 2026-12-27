@@ -465,14 +465,35 @@ checkout. A board has those of the project's main checkout.
 a play or stop button, and **⋯** with **Edit** and **Delete**. **Add action** is at the bottom.
 Running one opens what it says, and tapping one opens what its current or last run said.
 
-**Terminals** has the background terminals the thread's agents started, with how long each
-has run, and **Stop terminal**.
+**Terminals** has **Yours**, the shells opened from this phone, and those **Started by the
+agent**: its background terminals, with how long each has run, and **Stop terminal**.
 
 What an Action or a terminal says is shown as it comes, under its command, and stays where you
 scrolled to. Drag to look back, and tap the arrow at the bottom to follow the end again.
 **Copy output** copies all of it that the phone has. It's only to look at: unlike on the computer,
 nothing you type reaches the command. It also keeps the size it has on the computer, so long lines
 wrap.
+
+### A terminal of your own
+
+**+** opens a shell on the computer, in the thread's checkout, and you type straight into it.
+Over the keyboard is a row with the keys it lacks: **Esc**, **Tab**, **Ctrl**, **Alt**, the
+arrows, **/ - | ~**, **Home**, **End**, **PgUp** and **PgDn**. It scrolls sideways. **Ctrl** and
+**Alt** stay on for the next key only. Drag on the terminal to look back; in a full-screen
+program such as `less` the drag presses the arrows.
+
+The shell goes on when you leave the screen, until you close it, delete its thread or quit AI
+Leash on the computer. It's titled as a [terminal tab](./terminal.md#terminal-titles) is, and its
+icon is amber while a program runs in it. **⋯** has **Rename terminal…**, **Use automatic
+title**, **Copy output** and **Close terminal**, and **+** beside it opens another.
+
+The phone lists only the shells it opened, not the computer's terminal tabs, and the computer
+doesn't get tabs for the phone's. After AI Leash on the computer restarts, opening one starts a
+new shell, without what the old one had printed.
+
+A command that prints faster than the phone takes it in isn't sent whole: the phone stops
+listening until it has caught up, and then shows the last of what was said, as much as the
+computer keeps.
 
 On **Read** you can see the Actions and what they printed, but not run, add or change them.
 **Terminals** says to give the phone **Read & write**. With an AI Leash on the computer that's
@@ -728,6 +749,13 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   `actions.*` method. What one of them or a background terminal says is the topic `terminal`,
   followed only while it's on screen (`showRun` in `@ai-leash/client/terminals`, the window's
   own too), in an xterm.js the app fills `OutputScreen` with.
+- **A shell is `terminals.*` and the same topic** (`openShell`): `terminals.start` with an id
+  the phone made, when the computer has nothing under it, then typing and sizing. Which shells
+  are the phone's is kept on the phone (`devicePreferences`); the computer has no list of them.
+- **Flow control is the phone's** (`followTerminal`): with more than 100,000 bytes not taken in
+  by xterm it unsubscribes, and below 10,000 it subscribes again, which brings the last of the
+  output from where it was. The marks are
+  [xterm.js's](https://xtermjs.org/docs/guides/flowcontrol/).
 - **What changed in a checkout is `review.files` and `review.file`,** read again as the topic
   `checkout` says that something may be different. The list and a file's lines come a page
   at a time, which `packages/client` puts together (`review/`, the window's too). Comments
@@ -836,7 +864,6 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **A terminal of your own**: the phone only has the agent's and the Actions'.
 - **Adding a project.**
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

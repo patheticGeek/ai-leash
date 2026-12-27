@@ -22,6 +22,8 @@ import {
   type SettingsSheet,
   TASK_SHEETS,
   type TaskSheet,
+  TERMINAL_SHEETS,
+  type TerminalSheet,
   THREAD_ACTION_SHEETS,
   type ThreadActionSheet,
   type ThreadSheet,
@@ -150,6 +152,13 @@ export interface TerminalsScreenRef {
   terminalsOf: CheckoutOf;
 }
 
+/** One of the user's own shells. */
+export interface ShellScreenRef {
+  shellOf: CheckoutOf;
+  terminalId: string;
+  sheet: TerminalSheet | null;
+}
+
 /** What one of those says: an Action's run, or a background terminal. */
 export interface OutputScreenRef {
   outputOf: CheckoutOf;
@@ -178,6 +187,7 @@ type Screen =
   | ActionsScreenRef
   | TerminalsScreenRef
   | OutputScreenRef
+  | ShellScreenRef
   | null;
 
 const isActionSheet = (sheet: string | null): sheet is ThreadActionSheet =>
@@ -251,6 +261,13 @@ function parse(hash: string): Screen {
   if (name === "terminals") {
     const terminalsOf = parseCheckout(new URLSearchParams(query));
     return terminalsOf && { terminalsOf };
+  }
+  if (name === "shell") {
+    const params = new URLSearchParams(query);
+    const shellOf = parseCheckout(params);
+    const terminalId = params.get("terminal");
+    const sheet = named(TERMINAL_SHEETS, params.get("sheet"));
+    return shellOf && terminalId ? { shellOf, terminalId, sheet } : null;
   }
   if (name === "output") {
     const params = new URLSearchParams(query);
@@ -398,6 +415,15 @@ function write(screen: NonNullable<Screen>): string {
     const params = new URLSearchParams(writeCheckout(screen.terminalsOf));
     return `#terminals?${params}`;
   }
+  if ("shellOf" in screen) {
+    const { shellOf, terminalId, sheet } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(shellOf),
+      terminal: terminalId,
+      ...(sheet ? { sheet } : {}),
+    });
+    return `#shell?${params}`;
+  }
   if ("outputOf" in screen) {
     const { outputOf, actionId, terminalId, sheet } = screen;
     const params = new URLSearchParams({
@@ -460,7 +486,8 @@ export function openScreen(
     | GitScreenRef
     | ActionsScreenRef
     | TerminalsScreenRef
-    | OutputScreenRef,
+    | OutputScreenRef
+    | ShellScreenRef,
 ) {
   const depth = hasSheet(screen) ? sheetDepth() + 1 : 0;
   window.location.hash = write(screen);
@@ -486,7 +513,8 @@ export function replaceScreen(
     | GitScreenRef
     | ActionsScreenRef
     | TerminalsScreenRef
-    | OutputScreenRef,
+    | OutputScreenRef
+    | ShellScreenRef,
 ) {
   const state = hasSheet(screen) ? window.history.state : null;
   window.history.replaceState(state, "", write(screen));

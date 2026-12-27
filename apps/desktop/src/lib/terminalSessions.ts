@@ -3,7 +3,11 @@ import {
   terminalInput,
   watchTerminalSize,
 } from "@ai-leash/client/terminals";
-import type { CheckoutRef, TerminalInfo } from "@ai-leash/core/types";
+import type { CheckoutRef } from "@ai-leash/core/types";
+import {
+  type TerminalTitleParts,
+  terminalTitle,
+} from "@ai-leash/core/workspace";
 import { terminalColors } from "@ai-leash/ui/panels";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -49,30 +53,6 @@ const START_SETTLE_MS = 150;
 // The longest a resize waits for a saved cursor to be restored (see
 // `cursorSavedAt`), for a program that saves it and never restores it.
 const MAX_RESIZE_HOLD_MS = 2000;
-
-type Activity = Pick<TerminalInfo, "isBusy" | "program" | "cwd">;
-
-interface TitleParts {
-  osc: string | null;
-  activity: Activity;
-  restored: string | null;
-  command: string | null;
-}
-
-// The tab's automatic title, most specific first: what the shell or a
-// program set (OSC 0/2), the program running now, the title the tab had
-// before a restart (until the new shell says otherwise), the command it was
-// opened with, then the cwd.
-function autoTitle(t: TitleParts): string | undefined {
-  return (
-    t.osc ||
-    (t.activity.isBusy ? t.activity.program : null) ||
-    t.restored ||
-    t.command ||
-    t.activity.cwd ||
-    undefined
-  );
-}
 
 // How often a terminal whose output changed saves it; it also saves when
 // the window closes.
@@ -147,7 +127,7 @@ function createSession(
   };
   let unfollow = () => {};
 
-  const titleParts: TitleParts = {
+  const titleParts: TerminalTitleParts = {
     osc: null,
     activity: {},
     restored: null,
@@ -158,7 +138,7 @@ function createSession(
   // The tab shows the new title at once; the saved copy (for a restore)
   // waits until it settles, since shells retitle on every prompt.
   const retitle = () => {
-    useAppStore.getState().setTabTitle(tabId, autoTitle(titleParts));
+    useAppStore.getState().setTabTitle(tabId, terminalTitle(titleParts));
     clearTimeout(titleSaveTimer);
     saveTitle = () => {
       saveTitle = null;
@@ -166,7 +146,7 @@ function createSession(
       const tab = [...state.threadTabs, ...state.panelTabs].find(
         (t) => t.id === tabId,
       );
-      const title = tab?.userTitle || autoTitle(titleParts);
+      const title = tab?.userTitle || terminalTitle(titleParts);
       if (title) saveTerminalTitle(tabId, title);
     };
     titleSaveTimer = setTimeout(() => saveTitle?.(), TITLE_SAVE_DELAY_MS);

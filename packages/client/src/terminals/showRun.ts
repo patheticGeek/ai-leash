@@ -18,6 +18,8 @@ export interface ShowRunOptions {
   onError?: (error: unknown) => void;
   /** Only to look at: nothing is typed into it, and it keeps its size. */
   isReadOnly?: boolean;
+  /** As a `TerminalReader`'s. */
+  isFlowControlled?: boolean;
 }
 
 /** Shows in `term` what an Action's run or an agent's background terminal
@@ -27,7 +29,12 @@ export function showRun(
   host: TerminalHost,
   term: RunScreen,
   terminalId: string,
-  { onRunning, onError, isReadOnly = false }: ShowRunOptions = {},
+  {
+    onRunning,
+    onError,
+    isReadOnly = false,
+    isFlowControlled,
+  }: ShowRunOptions = {},
 ): { tellSize: () => void; stop: () => void } {
   const input = terminalInput(host, terminalId);
   let isRunning = false;
@@ -44,11 +51,12 @@ export function showRun(
       // here, so what an agent reads back is the output alone.
       if (info.command) term.write(`\x1b[2m$\x1b[22m ${info.command}\r\n`);
     },
-    write: (bytes, isOld) => {
-      if (!isOld) return term.write(bytes);
+    write: (bytes, isOld, taken) => {
+      if (!isOld) return term.write(bytes, taken);
       replaying++;
       term.write(bytes, () => {
         replaying--;
+        taken?.();
       });
     },
     onInfo: (info) => {
@@ -56,6 +64,7 @@ export function showRun(
       if (isRunning) onRunning?.();
     },
     onError,
+    isFlowControlled,
   });
   const typing = isReadOnly
     ? undefined

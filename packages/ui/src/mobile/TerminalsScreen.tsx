@@ -3,7 +3,15 @@ import type { BackgroundTerminal } from "@ai-leash/core/types";
 import { bgTerminalState } from "@ai-leash/core/workspace";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Icon } from "@astryxdesign/core/Icon";
-import { CircleArrowUp, Lock, Square, SquareTerminal } from "lucide-react";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import {
+  CircleArrowUp,
+  Lock,
+  Plus,
+  Square,
+  SquareTerminal,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import {
   PanelEmptyState,
@@ -17,6 +25,15 @@ import { MobileScreen } from "./MobileScreen";
 import { PhoneRows, PhoneSection } from "./PhoneRows";
 import { splitReason } from "./splitReason";
 
+/** A shell of the user's that was opened from this phone. */
+export interface PhoneShell {
+  id: string;
+  // What the desktop would call its tab.
+  title: string;
+  // A program is running in it.
+  isBusy: boolean;
+}
+
 export interface TerminalsScreenProps {
   connection: MobileConnection;
   // Whose checkout it is: a thread's title, or a project's name.
@@ -28,6 +45,12 @@ export interface TerminalsScreenProps {
   // The agent's background terminals, the latest first. Undefined until
   // they're known.
   terminals: readonly BackgroundTerminal[] | undefined;
+  // The user's own, oldest first.
+  shells: readonly PhoneShell[];
+  // Starts another. Left out where this computer can't.
+  onNew?: () => void;
+  onOpenShell: (id: string) => void;
+  onCloseShell: (id: string) => void;
   // Why there are none, or none newer.
   error: string | null;
   onReload: () => void;
@@ -46,6 +69,10 @@ export function TerminalsScreen({
   cannotOpen,
   cannotUse,
   terminals,
+  shells,
+  onNew,
+  onOpenShell,
+  onCloseShell,
   error,
   onReload,
   onOpen,
@@ -69,8 +96,35 @@ export function TerminalsScreen({
   } else if (cannotUse) {
     const [what, how] = splitReason(cannotUse);
     body = <PanelEmptyState icon={Lock} title={what} description={how ?? ""} />;
-  } else if (terminals && terminals.length > 0) {
-    body = (
+  } else if (shells.length > 0 || (terminals && terminals.length > 0)) {
+    const own = shells.length > 0 && (
+      <PhoneSection title="Yours">
+        <PhoneRows
+          label="Yours"
+          onActivate={onOpenShell}
+          rows={shells.map(({ id, title, isBusy }) => ({
+            id,
+            label: isBusy ? `${title}, Running` : title,
+            title,
+            startContent: (
+              <Icon
+                icon={SquareTerminal}
+                size="lg"
+                color={isBusy ? "warning" : "secondary"}
+              />
+            ),
+            buttons: [
+              {
+                label: "Close terminal",
+                icon: X,
+                onClick: () => onCloseShell(id),
+              },
+            ],
+          }))}
+        />
+      </PhoneSection>
+    );
+    const agents = terminals && terminals.length > 0 && (
       <PhoneSection title="Started by the agent">
         <PhoneRows
           label="Started by the agent"
@@ -108,6 +162,12 @@ export function TerminalsScreen({
         />
       </PhoneSection>
     );
+    body = (
+      <>
+        {own}
+        {agents}
+      </>
+    );
   } else if (terminals) {
     body = (
       <PanelEmptyState
@@ -134,18 +194,35 @@ export function TerminalsScreen({
       subtitle={subtitle}
       onBack={onBack}
       padding={0}
+      end={
+        !cannotOpen &&
+        !cannotUse &&
+        onNew && (
+          <IconButton
+            variant="ghost"
+            size="lg"
+            label="New terminal"
+            icon={<Icon icon={Plus} size="lg" />}
+            onClick={onNew}
+          />
+        )
+      }
     >
       <ConnectionBanner
         connection={connection}
         onRetry={onRetry}
         onConnect={onConnect}
       />
-      {terminals && error && (
+      {(terminals || shells.length > 0) && error && (
         <Banner
           status="warning"
           container="section"
           collapsible={false}
-          title="This may be out of date"
+          title={
+            terminals
+              ? "This may be out of date"
+              : "Couldn't load the terminals"
+          }
           description={error}
         />
       )}

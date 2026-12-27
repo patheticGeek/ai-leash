@@ -21,5 +21,7 @@ export * from "./runningPresence.ts";
 export * from "./runState.ts";
 export * from "./spend.ts";
 export * from "./subAgentJob.ts";
+export * from "./terminalKeys.ts";
+export * from "./terminalTitle.ts";
 export * from "./threadActivity.ts";
 export * from "./threadList.ts";
