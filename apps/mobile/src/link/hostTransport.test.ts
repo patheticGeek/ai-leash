@@ -207,12 +207,45 @@ describe("a topic", () => {
     fake.say({ type: "event", id, state });
     fake.say({ type: "event", id, events: [{ type: "info", info: {} }] });
     expect(handlers.onState).toHaveBeenCalledWith(state);
+    await vi.advanceTimersToNextFrame();
     expect(handlers.onEvents).toHaveBeenCalledTimes(1);
     stop();
     await settled();
     expect(only("unsubscribe").id).toBe(id);
     fake.say({ type: "event", id, state });
     expect(handlers.onState).toHaveBeenCalledTimes(1);
+  });
+
+  const info = (n: number) => ({ type: "info" as const, info: { n } });
+
+  it("hands on what came within a frame at once", async () => {
+    follow();
+    const { id } = only("subscribe");
+    fake.say({ type: "event", id, events: [info(1)] });
+    fake.say({ type: "event", id, events: [info(2)] });
+    expect(handlers.onEvents).not.toHaveBeenCalled();
+    await vi.advanceTimersToNextFrame();
+    expect(handlers.onEvents).toHaveBeenCalledExactlyOnceWith([
+      info(1),
+      info(2),
+    ]);
+  });
+
+  it("hands on the events before whatever came after them", async () => {
+    follow();
+    const { id } = only("subscribe");
+    const asked = computer.host.request("threads.rename", {
+      threadId: "t1",
+      title: "New",
+    });
+    const request = only("request");
+    fake.say({ type: "event", id, events: [info(1)] });
+    fake.say({ type: "response", id: request.id, result: {} });
+    expect(handlers.onEvents).toHaveBeenCalledExactlyOnceWith([info(1)]);
+    await asked;
+    fake.say({ type: "event", id, events: [info(2)] });
+    fake.lose();
+    expect(handlers.onEvents).toHaveBeenLastCalledWith([info(2)]);
   });
 
   it("is followed anew on the next connection", () => {
@@ -305,6 +338,7 @@ it("keeps a thread as the computer tells it, over connections", async () => {
   const state = { items: [said(2, "Hello")], info: {}, nextCursor: "2" };
   fake.say({ type: "event", id: first, state });
   tell(first, 5, ", world");
+  await vi.advanceTimersToNextFrame();
   expect(texts()).toEqual(["Hello, world"]);
 
   const loading = streams.loadOlder("t1");
@@ -325,6 +359,7 @@ it("keeps a thread as the computer tells it, over connections", async () => {
 
   // Something is missing: it asks for all of it.
   tell(second, 99, "!");
+  await vi.advanceTimersToNextFrame();
   await settled();
   expect(fake.take().map((m) => m.type)).toEqual(["subscribe", "unsubscribe"]);
   release();

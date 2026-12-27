@@ -698,6 +698,8 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   more than 4 minutes after it first did. Then it says that there's no answer.
 - **The page follows only what's looked at** (`hostTransport.ts`): nothing while it's
   hidden. When it's shown again, and on each new connection, a topic starts over.
+- **What a topic tells is handed to the screens once a frame,** so a reply that comes
+  faster than the phone draws doesn't have it draw more often than that.
 - **The list and the threads are the computer's topics**: `threads` and `projects`, then
   `thread` for the open one, `sub_agents` for those it started and `background_terminals` for what
   runs under it. Until the computer
