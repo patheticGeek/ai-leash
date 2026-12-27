@@ -210,7 +210,8 @@ and deletes its board and every thread in it, after you confirm. The files in it
 Tap a thread to read it. It looks as on the computer: your messages on the
 right, each finished turn's work folded into one **Worked for** row, tables, code and
 charts in the replies. Code that's too wide scrolls sideways. While a turn runs
-you see it happen, and the view follows the end until you scroll up.
+you see it happen, and the view follows the end until you scroll up. As a long reply
+comes in, only what it can still change is drawn again, on the computer too.
 
 It opens at the end. What's before that loads as you scroll up. Without a
 connection you keep what was loaded, and what you missed is there once it's back.

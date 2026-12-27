@@ -36,7 +36,7 @@ The spike ran in the real app (WebKitGTK, 60 Hz). All 122 runs arrived complete 
 - **At model speeds the paths can't be told apart.** A 20k-token reply at 150 tok/s reached the screen in 15 ms at the median and 54 ms at p95, through both `emit` and a Channel.
 - **Under a burst of 50,000 small chunks**, a Channel with coalescing took 32 ms against `emit`'s 640 ms. The worst frame was 18 ms against 248 ms, and CPU use was about 13 times lower.
 - **`emit` is faster only for messages of 8 KB or more**, and both still finish within a frame.
-- **The real cause of jank is drawing, not transport.** A long reply costs about 1.1 cores, whichever path carries it. It's tracked separately as Task 214.
+- **The real cause of jank is drawing, not transport.** A long reply costs about 1.1 cores, whichever path carries it. That was Task 214: a streaming reply is now drawn block by block (`markdownBlocks.ts` in `packages/ui`), so a chunk costs what its last block does.
 
 Pitfalls the design has to handle:
 
