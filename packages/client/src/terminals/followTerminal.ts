@@ -1,13 +1,19 @@
+import type { HostClient } from "@ai-leash/core/host";
 import type {
+  HostMethods,
+  HostTopics,
   TerminalInfo,
   TerminalOutput,
   TerminalState,
 } from "@ai-leash/core/types";
-import { host } from "./host";
 
-// What goes between a terminal on the host and an xterm here: a shell's
-// (`terminalSessions.ts`), an Action's run or an agent's background terminal
-// (`runTerminal.ts`).
+// What goes between a terminal on the host and an xterm in an app: a shell's,
+// an Action's run or an agent's background terminal (`showRun`).
+
+export type TerminalHost = Pick<
+  HostClient<HostMethods, HostTopics>,
+  "request" | "subscribe"
+>;
 
 function fromBase64(text: string): Uint8Array {
   return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
@@ -16,7 +22,7 @@ function fromBase64(text: string): Uint8Array {
 // Has xterm forget an escape sequence, or a character, that was cut off.
 const CANCEL = new Uint8Array([0x18]);
 
-interface TerminalReader {
+export interface TerminalReader {
   /** Before anything of it is written: first of all, and when another shell
    * was started in it. */
   onStart?: (state: TerminalState) => void;
@@ -25,13 +31,16 @@ interface TerminalReader {
   write: (bytes: Uint8Array, isOld: boolean) => void;
   /** After what it had said by then. */
   onInfo: (info: TerminalInfo) => void;
+  /** It can't be told of, or no longer: it's gone, say. */
+  onError?: (error: unknown) => void;
 }
 
 /** Follows a terminal until what this returns is called. One that's gone isn't
  * told of any more: whoever shows it goes on to another, or closes. */
 export function followTerminal(
+  host: TerminalHost,
   terminalId: string,
-  { onStart, write, onInfo }: TerminalReader,
+  { onStart, write, onInfo, onError }: TerminalReader,
 ): () => void {
   let runId: string | undefined;
   // Just past the last byte written.
@@ -70,6 +79,7 @@ export function followTerminal(
           else if (event.type === "info") onInfo(event.info);
         }
       },
+      onError,
     },
   );
 }
@@ -77,7 +87,7 @@ export function followTerminal(
 /** Types into a terminal and sizes it, one after the other: two requests that
  * are on their way together can arrive in any order. What's typed meanwhile
  * goes together, and of several sizes the last. */
-export function terminalInput(terminalId: string) {
+export function terminalInput(host: TerminalHost, terminalId: string) {
   let typed = "";
   let size: { cols: number; rows: number } | undefined;
   let isSending = false;

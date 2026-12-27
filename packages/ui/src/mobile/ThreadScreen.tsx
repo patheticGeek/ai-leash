@@ -175,7 +175,10 @@ export interface ThreadScreenProps
       >
     >,
     Pick<Usage, "usage" | "quotas">,
-    Pick<ThreadToolsSheetProps, "git" | "diff" | "files"> {
+    Pick<
+      ThreadToolsSheetProps,
+      "git" | "diff" | "files" | "actionsTool" | "terminalsTool"
+    > {
   connection: MobileConnection;
   // Null until the computer has said what it is.
   open: OpenThread | null;
@@ -214,6 +217,8 @@ export interface ThreadScreenProps
   onStopSubAgent?: (id: string) => void;
   onForgetSubAgentLimit?: (id: string) => void;
   onStopTerminal?: (id: string) => void;
+  // Shows what one said. Left out where this phone may not.
+  onOpenTerminal?: (id: string) => void;
   // Quotes some of the transcript into a side thread. Left out where there can't
   // be one.
   onQuoteInSideThread?: (text: string) => void;
@@ -285,6 +290,8 @@ export function ThreadScreen({
   git,
   diff,
   files,
+  actionsTool,
+  terminalsTool,
   canOpenFiles,
   lists,
   subAgents,
@@ -293,6 +300,7 @@ export function ThreadScreen({
   onStopSubAgent,
   onForgetSubAgentLimit,
   onStopTerminal,
+  onOpenTerminal,
   onQuoteInSideThread,
   prompts,
   keptPrompt,
@@ -652,6 +660,8 @@ export function ThreadScreen({
         git={git}
         diff={diff}
         files={files}
+        actionsTool={actionsTool}
+        terminalsTool={terminalsTool}
         subAgents={subAgents}
         onOpenPlan={proposal ? () => onSheetChange("plan") : undefined}
         sideThreads={sideThreads}
@@ -684,6 +694,7 @@ export function ThreadScreen({
           onStopSubAgent={onStopSubAgent}
           onForgetLimit={onForgetSubAgentLimit}
           onStopTerminal={onStopTerminal}
+          onOpenTerminal={onOpenTerminal}
         />
       )}
       {todo && (

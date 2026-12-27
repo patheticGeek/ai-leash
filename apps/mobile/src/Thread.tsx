@@ -22,7 +22,7 @@ import {
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useEffect, useState } from "react";
-import { whyNot } from "./access";
+import { whyNoActions, whyNoTerminals, whyNot } from "./access";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import { explain } from "./errors";
 import { FileLinks } from "./FileLinks";
@@ -192,6 +192,11 @@ export function Thread({
 
   // One that belongs to another is in the same checkout.
   const parent = all.threads.find((t) => t.id === parentId);
+  // A sub-agent's are listed with its thread's.
+  const terminalsOf = {
+    threadId: open?.kind === "sub-agent" && parentId ? parentId : threadId,
+  };
+  const canSeeTerminals = !whyNot(current, "terminals.stop", "");
   const canOpenFiles =
     (thread ?? parent)?.projectId !== undefined &&
     supports(current, "files.text") &&
@@ -241,6 +246,36 @@ export function Thread({
         git={hasTools ? gitTool : null}
         diff={hasTools ? diffTool : null}
         files={hasTools ? filesTool(current, checkout) : null}
+        actionsTool={
+          hasTools
+            ? {
+                cannotOpen: whyNoActions(current),
+                // In the sheet's place: Back is to the thread.
+                onOpen: () =>
+                  replaceScreen({ actionsOf: checkout, sheet: null }),
+              }
+            : null
+        }
+        // An agent in no project has terminals too.
+        terminalsTool={
+          thread && thread.mainThreadId === undefined
+            ? {
+                cannotOpen: whyNoTerminals(current),
+                onOpen: () => replaceScreen({ terminalsOf }),
+              }
+            : null
+        }
+        onOpenTerminal={
+          current.methods && canSeeTerminals
+            ? (terminalId) =>
+                // It's picked in the sheet of what runs.
+                replaceScreen({
+                  outputOf: terminalsOf,
+                  terminalId,
+                  sheet: null,
+                })
+            : undefined
+        }
         canOpenFiles={canOpenFiles}
         lists={all}
         subAgents={own ?? NONE}

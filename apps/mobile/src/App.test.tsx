@@ -2706,3 +2706,154 @@ it("shows a usage limit it can do nothing about", async () => {
   await openStrip("Usage limit reached");
   await asked("Update AI Leash on laptop to resume threads from here.");
 });
+
+/** What "Copy output" then puts on the clipboard. */
+async function copiedOutput() {
+  const copyText = vi.fn(async (_: string) => {});
+  await act(async () => {
+    root.render(
+      <UiRoot host={createStaticUiHost({ copyText })}>
+        <App
+          link={link}
+          hosts={hosts}
+          role="main"
+          version="0.2.0"
+          commit="abc1234"
+          appId="dev.patheticgeek.aileash"
+          isDevBuild
+        />
+      </UiRoot>,
+    );
+  });
+  return async () => {
+    await press("Copy output");
+    return copyText.mock.lastCall?.[0] ?? "";
+  };
+}
+
+const fill = (label: string, value: string) =>
+  act(async () => {
+    const input = [...(dialog()?.querySelectorAll("input") ?? [])].find((i) =>
+      i.labels?.[0]?.textContent?.startsWith(label),
+    );
+    if (!input) throw new Error(`No field "${label}" in: ${text()}`);
+    const { set } = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ) as PropertyDescriptor;
+    set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+const openTool = async (tool: string) => {
+  await eventually(() =>
+    expect(page.querySelector('button[aria-label="Tools"]')).toBeTruthy(),
+  );
+  await openPicker("Tools");
+  await tap(tool, dialog() as HTMLElement);
+};
+
+it("runs and stops an Action, and shows what it says", async () => {
+  await tap("Speed up the checkout page");
+  const output = await copiedOutput();
+  await openTool("Actions");
+  await sees("npm run dev");
+  await press("Run action");
+  await eventually(() =>
+    expect(window.location.hash).toMatch(/^#output.*action=demo-test/),
+  );
+  await eventually(async () => expect(text()).toContain("Stop action"));
+  await vi.waitFor(async () => {
+    await wait(100);
+    expect(await output()).toContain("10 passed");
+  });
+  expect(await output()).toContain("$ npm test");
+  await press("Stop action");
+  await eventually(() => expect(text()).toContain("Run action"));
+  await press("Back");
+  await eventually(() =>
+    expect(window.location.hash).toMatch(/^#actions.id=demo-checkout/),
+  );
+});
+
+it("adds, edits and deletes an Action", async () => {
+  await tap("Speed up the checkout page");
+  await openTool("Actions");
+  await sees("npm run dev");
+  await press("Add action");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await fill("Name", "lint");
+  await fill("Command", "pnpm lint");
+  await press("Add", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await sees("pnpm lint");
+
+  await press("lint options");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Edit", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toContain("sheet=edit"));
+  await fill("Command", "pnpm lint --fix");
+  await press("Save", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await sees("pnpm lint --fix");
+
+  await press("lint options");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Delete", dialog() as HTMLElement);
+  await eventually(() => expect(text()).not.toContain("pnpm lint"));
+  expect(dialog()).toBeNull();
+});
+
+it("leaves the output of an Action that's deleted from it", async () => {
+  await tap("Speed up the checkout page");
+  await openTool("Actions");
+  await tap("dev, Running", page);
+  await eventually(() => expect(window.location.hash).toMatch(/^#output/));
+  await press("dev options");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Delete", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#actions/));
+  expect(text()).not.toContain("npm run dev");
+});
+
+it("shows what an agent's background terminal says, and stops it", async () => {
+  await tap("Speed up the checkout page");
+  const output = await copiedOutput();
+  await openTool("Terminals");
+  await sees("Started by the agent");
+  await tap("Dev server, Running", page);
+  await eventually(() => expect(window.location.hash).toMatch(/^#output/));
+  await vi.waitFor(async () => {
+    await wait(100);
+    expect(await output()).toContain("localhost:5173");
+  });
+  await press("Stop terminal");
+  await eventually(() => expect(text()).not.toContain("Stop terminal"));
+  await press("Back");
+  await sees("Started by the agent");
+  expect(hasRow("Dev server, Stopped")).toBeTruthy();
+});
+
+it("opens a background terminal from what runs under its thread", async () => {
+  await tap("Speed up the checkout page");
+  await openStrip("2 sub-agents and 1 background terminal running");
+  await tap("Dev server", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#output/));
+  await press("Back");
+  await eventually(() => expect(window.location.hash).toMatch(/^#thread/));
+  expect(dialog()).toBeNull();
+});
+
+it("lets a phone that only reads neither run Actions nor see terminals", async () => {
+  await tap("Speed up the checkout page");
+  await show({ computers: [computer({ access: { level: "read" } })] });
+  await openTool("Actions");
+  await sees("npm run dev");
+  expect(text()).toContain("This phone can only read");
+  expect(text()).not.toContain("Add action");
+  expect(page.querySelector('[aria-label="Run action"]')).toBeNull();
+  await press("Back");
+  await openTool("Terminals");
+  await sees("Give it Read & write on");
+  expect(text()).not.toContain("Started by the agent");
+});

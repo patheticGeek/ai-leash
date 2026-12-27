@@ -169,6 +169,8 @@ const meta = {
     git: null,
     diff: null,
     files: null,
+    actionsTool: null,
+    terminalsTool: null,
     canOpenFiles: false,
     lists: { projects, threads: [...threads, board, loose, aside] },
     subAgents: [],
@@ -177,6 +179,7 @@ const meta = {
     onStopSubAgent: fn(),
     onForgetSubAgentLimit: fn(),
     onStopTerminal: fn(),
+    onOpenTerminal: fn(),
     onQuoteInSideThread: fn(),
     prompts: [],
     onAnswerPermission: fn(),
@@ -286,6 +289,8 @@ export const Tools: Story = {
     },
     diff: { diff, onOpen: fn() },
     files: { onOpen: fn() },
+    actionsTool: { onOpen: fn() },
+    terminalsTool: { onOpen: fn() },
     open: { kind: "thread", thread: checkout },
     subAgents: [auditor, reviewer],
     sideThreads: [aside],
@@ -303,7 +308,11 @@ export const Tools: Story = {
     await userEvent.click(git);
     await expect(args.git?.onOpen).toHaveBeenCalled();
     await expect(args.files?.onOpen).toHaveBeenCalled();
-    const rows = sheet.getAllByRole("option").slice(3);
+    await userEvent.click(sheet.getByRole("option", { name: "Actions" }));
+    await expect(args.actionsTool?.onOpen).toHaveBeenCalled();
+    await userEvent.click(sheet.getByRole("option", { name: "Terminals" }));
+    await expect(args.terminalsTool?.onOpen).toHaveBeenCalled();
+    const rows = sheet.getAllByRole("option").slice(5);
     await expect(rows.map((r) => r.dataset.rowLabel)).toEqual([
       "Audit the sign-up flow, Running",
       "Review the tests, Failed",
@@ -1306,9 +1315,12 @@ export const BackgroundTerminals: Story = {
     await expect(within(rows[0]).getByText("Waiting")).toBeVisible();
     await expect(within(rows[0]).queryByRole("button")).toBeNull();
     await expect(within(rows[4]).getByText("4m 0s")).toBeVisible();
-    // It leads nowhere.
+    // A terminal shows what it said.
     await userEvent.click(within(rows[4]).getByText("pnpm storybook"));
     await expect(args.onOpenRelated).not.toHaveBeenCalled();
+    await expect(args.onOpenTerminal).toHaveBeenLastCalledWith(
+      terminals.find((t) => t.command === "pnpm storybook")?.id,
+    );
     const stop = within(rows[3]).getByRole("button", { name: "Stop terminal" });
     await userEvent.click(stop);
     await expect(args.onStopTerminal).toHaveBeenCalledWith("server");
@@ -1322,6 +1334,7 @@ export const BackgroundTerminalsReadOnly: Story = {
     open: { kind: "thread", thread: checkout },
     terminals: terminals.slice(0, 1),
     onStopTerminal: undefined,
+    onOpenTerminal: undefined,
     sheet: "running",
   },
   play: async () => {

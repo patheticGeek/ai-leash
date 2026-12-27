@@ -14,7 +14,7 @@ import {
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useEffect, useState } from "react";
-import { whyNot } from "./access";
+import { whyNoActions, whyNoTerminals, whyNot } from "./access";
 import { boardAccess, projectNameOfBoard } from "./boardAccess";
 import { connectAgain, connectionOf } from "./connection";
 import { mentionInDraft } from "./drafts";
@@ -216,6 +216,15 @@ export function Board({
       git={git}
       diff={diff}
       files={filesTool(current, { projectId })}
+      actionsTool={{
+        cannotOpen: whyNoActions(current),
+        // In the sheet's place: Back is to the board.
+        onOpen: () => replaceScreen({ actionsOf: { projectId }, sheet: null }),
+      }}
+      terminalsTool={{
+        cannotOpen: whyNoTerminals(current),
+        onOpen: () => replaceScreen({ terminalsOf: { projectId } }),
+      }}
       starting={{
         ...starting,
         onStart: () =>

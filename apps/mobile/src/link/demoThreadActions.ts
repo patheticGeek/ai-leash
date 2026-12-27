@@ -32,17 +32,17 @@ export function threadActions(
 
   /** Background terminals that were stopped. */
   const stopped = new Set<string>();
-  /** Those that run, as many as the thread's row counts. */
+  /** Those a thread's agent started, stopped ones too. */
   const terminalsOf = (threadId: string) =>
-    desk.threadOf(threadId)?.runningTerminals
-      ? (DEMO_THREADS[threadId]?.terminals ?? []).filter(
-          ({ id }) => !stopped.has(id),
-        )
-      : [];
+    desk.threadOf(threadId) ? (DEMO_THREADS[threadId]?.terminals ?? []) : [];
+  /** As many run as the thread's row counts. */
+  const isRunning = (threadId: string, terminalId: string) =>
+    !!desk.threadOf(threadId)?.runningTerminals && !stopped.has(terminalId);
 
   function stopTerminal(terminalId: string) {
     for (const thread of desk.threads()) {
       if (!terminalsOf(thread.id).some((t) => t.id === terminalId)) continue;
+      if (!isRunning(thread.id, terminalId)) return {};
       const left = (thread.runningTerminals ?? 0) - 1;
       stopped.add(terminalId);
       desk.change(thread.id, { runningTerminals: left || undefined });
@@ -133,7 +133,9 @@ export function threadActions(
                 threadId: startedBy,
                 command: name,
                 cwd: folder ?? "/home/demo",
-                status: "running" as const,
+                status: isRunning(threadId, id)
+                  ? ("running" as const)
+                  : ("stopped" as const),
                 startedAt: desk.timeAt(at),
               }),
             ),

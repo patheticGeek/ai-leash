@@ -6,15 +6,17 @@ import type {
   TerminalState,
 } from "@ai-leash/core/types";
 import { beforeEach, expect, it, vi } from "vitest";
-import { followTerminal, terminalInput } from "./terminalClient";
+import {
+  followTerminal,
+  type TerminalHost,
+  terminalInput,
+} from "./followTerminal";
 
 type Told = TopicHandlers<HostTopics["terminal"]["state"], TerminalEvent>;
 
-const { request, subscribe } = vi.hoisted(() => ({
-  request: vi.fn(),
-  subscribe: vi.fn(),
-}));
-vi.mock("./host", () => ({ host: { request, subscribe } }));
+const request = vi.fn();
+const subscribe = vi.fn();
+const server = { request, subscribe } as unknown as TerminalHost;
 
 const info: TerminalInfo = {
   status: "running",
@@ -40,7 +42,7 @@ beforeEach(() => {
 });
 
 const follow = () =>
-  followTerminal("t1", {
+  followTerminal(server, "t1", {
     onStart: ({ info }) => written.push(`<${info.runId}>`),
     write: (bytes, isOld) =>
       written.push(String.fromCharCode(...bytes) + (isOld ? "*" : "")),
@@ -92,7 +94,7 @@ it("types and sizes one after the other", async () => {
   request.mockImplementation(
     () => new Promise<void>((resolve) => answers.push(resolve)),
   );
-  const input = terminalInput("t1");
+  const input = terminalInput(server, "t1");
   input.write("a");
   input.write("b");
   input.resize(80, 24);
@@ -115,7 +117,7 @@ it("goes on typing after what couldn't be", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   request.mockRejectedValueOnce(new Error("It has ended."));
   request.mockResolvedValue({});
-  const input = terminalInput("t1");
+  const input = terminalInput(server, "t1");
   input.write("a");
   input.write("b");
   await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));

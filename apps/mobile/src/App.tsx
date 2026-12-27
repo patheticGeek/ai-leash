@@ -21,6 +21,7 @@ import {
   UpdateRequiredScreen,
 } from "@ai-leash/ui/mobile";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Actions } from "./Actions";
 import { knownAccess, whyNot } from "./access";
 import { Board } from "./Board";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
@@ -45,7 +46,9 @@ import { NewTask } from "./NewTask";
 import { NewThread } from "./NewThread";
 import { forgetNewTasks } from "./newTaskDraft";
 import { forgetNewThread, prepareNewThread } from "./newThreadSettings";
+import { Output } from "./Output";
 import { Task } from "./Task";
+import { Terminals } from "./Terminals";
 import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
@@ -288,6 +291,34 @@ function Computer({
       return (
         <Git
           key={`${current.id} ${JSON.stringify(screen.gitOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("actionsOf" in screen) {
+      return (
+        <Actions
+          key={`${current.id} ${JSON.stringify(screen.actionsOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("terminalsOf" in screen) {
+      return (
+        <Terminals
+          key={`${current.id} ${JSON.stringify(screen.terminalsOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("outputOf" in screen) {
+      const { outputOf, actionId, terminalId } = screen;
+      return (
+        <Output
+          key={`${current.id} ${JSON.stringify([outputOf, actionId, terminalId])}`}
           {...shared}
           screen={screen}
         />

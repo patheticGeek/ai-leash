@@ -82,7 +82,12 @@ export interface BoardScreenProps
   extends Pick<TaskMenuSheetProps, "onMentionThread" | "onMove">,
     Pick<
       BoardToolsSheetProps,
-      "onOpenProjectThread" | "git" | "diff" | "files"
+      | "onOpenProjectThread"
+      | "git"
+      | "diff"
+      | "files"
+      | "actionsTool"
+      | "terminalsTool"
     > {
   connection: MobileConnection;
   projectName: string;
@@ -162,6 +167,8 @@ export function BoardScreen({
   git,
   diff,
   files,
+  actionsTool,
+  terminalsTool,
   starting,
   finish,
   epics: epicActions,
@@ -400,6 +407,8 @@ export function BoardScreen({
         git={git}
         diff={diff}
         files={files}
+        actionsTool={actionsTool}
+        terminalsTool={terminalsTool}
       />
       <FinishTaskDialog
         {...finish}

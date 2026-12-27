@@ -227,7 +227,8 @@ another one.
   goes on with the same terminal. Output comes as bytes in base64 with how many
   came before them, so nothing is written twice, and a client that can't keep up
   misses the oldest instead of holding everything up (`terminals.rs`'s `join`).
-- **In the window,** `lib/terminalClient.ts` follows one: it writes each byte
+- **In the window,** `followTerminal` (`@ai-leash/client/terminals`,
+  which the phone app uses too) follows one: it writes each byte
   once, and types and sizes one request after the other, since two on their way
   together can arrive in any order.
 - **A program that doesn't read what's typed** holds up its own terminal's
@@ -328,7 +329,7 @@ another one.
   is there to page). Their output goes into a `run::Run`, the same bounded,
   offset-addressed buffer an Action's run uses, whose id is the terminal's
   id, so the output tab (`RunTerminal`) shows it the way an Action's tab
-  does (`showRun` in `lib/runTerminal.ts`). The end line
+  does (`showRun` in `@ai-leash/client/terminals`). The end line
   says `[command exited]`. The topic `background_terminals` has those of a
   thread, all of them each time (`apps/desktop/src/data/bgTerminals.ts`), and
   `terminals.stop` is the user's stop. A terminal is owned by the thread that started

@@ -1,3 +1,4 @@
+import { showRun, watchTerminalSize } from "@ai-leash/client/terminals";
 import { terminalColors } from "@ai-leash/ui/panels";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -7,10 +8,9 @@ import {
   fontStack,
   watchTerminalFonts,
 } from "./fontPreferences";
-import { showRun } from "./runTerminal";
+import { host } from "./host";
 import { terminalKeyFilter } from "./shortcuts";
 import { enableTerminalLinks } from "./terminalLinks";
-import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";
 
 // Each Action tab's xterm, by checkout + action, kept here rather than in
@@ -85,7 +85,9 @@ function create(container: HTMLElement): ActionTerminal {
       run?.stop();
       run = null;
       term.reset();
-      if (terminalId !== null) run = showRun(term, terminalId, refit);
+      if (terminalId !== null) {
+        run = showRun(host, term, terminalId, { onRunning: refit });
+      }
     },
     dispose() {
       unwatchFonts();

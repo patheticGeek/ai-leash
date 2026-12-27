@@ -1,4 +1,5 @@
 import type {
+  Action,
   AgentList,
   AgentQuota,
   BackgroundTerminal,
@@ -63,6 +64,13 @@ export const BACKGROUND_TERMINALS = kept<
   begin: (state) => state.terminals,
   next: (terminals, events) =>
     events.findLast((e) => e.type === "changed")?.terminals ?? terminals,
+});
+
+/** A checkout's Actions, in the order they were added. */
+export const ACTIONS = kept<"actions", Action[]>("actions", {
+  begin: (state) => state.actions,
+  next: (actions, events) =>
+    events.findLast((e) => e.type === "changed")?.actions ?? actions,
 });
 
 /** The computer's preferences. */

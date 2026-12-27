@@ -9,6 +9,7 @@ export type { Told, TopicStore } from "./topicStore";
 export { createTopicStore } from "./topicStore";
 export type { KeptTopic } from "./topics";
 export {
+  ACTIONS,
   AGENTS,
   BACKGROUND_TERMINALS,
   BOARD,

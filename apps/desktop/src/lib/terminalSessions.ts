@@ -1,3 +1,8 @@
+import {
+  followTerminal,
+  terminalInput,
+  watchTerminalSize,
+} from "@ai-leash/client/terminals";
 import type { CheckoutRef, TerminalInfo } from "@ai-leash/core/types";
 import { terminalColors } from "@ai-leash/ui/panels";
 import { isTauri } from "@tauri-apps/api/core";
@@ -13,10 +18,8 @@ import {
 } from "./fontPreferences";
 import { host } from "./host";
 import { terminalKeyFilter } from "./shortcuts";
-import { followTerminal, terminalInput } from "./terminalClient";
 import { enableTerminalLinks } from "./terminalLinks";
 import { terminalScreen } from "./terminalScreen";
-import { watchTerminalSize } from "./watchTerminalSize";
 import { hoistXtermStyles } from "./xtermStyles";
 
 // Every interactive terminal tab's xterm, by tab id, which is its terminal's
@@ -129,7 +132,7 @@ function createSession(
   enableTerminalLinks(term);
   fit.fit();
 
-  const input = terminalInput(tabId);
+  const input = terminalInput(host, tabId);
   let disposed = false;
   let isRunning = false;
   // How much of what's being parsed is from before: xterm's replies to its
@@ -316,7 +319,7 @@ function createSession(
     let isAnothers = isResumed;
     // The host no longer has the beginning of what the shell said.
     let isCut = false;
-    unfollow = followTerminal(tabId, {
+    unfollow = followTerminal(host, tabId, {
       onStart: ({ info, earlier, output }) => {
         // Another client started it anew.
         if (hasStarted) {

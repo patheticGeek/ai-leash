@@ -54,6 +54,8 @@ const meta = {
     git: { checkout: main, hasWorktrees: true, onOpen: fn() },
     diff: { diff, onOpen: fn() },
     files: { onOpen: fn() },
+    actionsTool: { onOpen: fn() },
+    terminalsTool: { onOpen: fn() },
     starting: {
       picks,
       opensThread: false,

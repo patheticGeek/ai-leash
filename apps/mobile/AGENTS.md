@@ -22,6 +22,9 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   and useCheckout (whose checkout it is, and what changed there),
                   Git (branches and worktrees) with useGit (the lists, and the
                   row in Tools),
+                  Actions (a checkout's) with useActions, Terminals, Output
+                  (what one of those says) with useTerminalView (its xterm) and
+                  terminalView,
                   with useBoard (the board topic, moving its
                   cards), useBoardView (how each board was left),
                   devicePreferences (the phone's own, under one key: how
@@ -57,7 +60,8 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   user writes there), demoNewThread (the threads they start),
                   demoThreadActions (what they do to the threads), demoUsage
                   (usage limits), demoBoard (the projects' boards), demoReview
-                  (what changed), demoFiles (the checkouts' files, with
+                  (what changed), demoRunning (the Actions and what they and
+                  the background terminals say), demoFiles (the checkouts' files, with
                   demoMedia's image and PDF), demoGit (branches and worktrees),
                   demoAgents (who can answer)
 src-tauri/src/    a window per Android activity, and whether it's a dev build

@@ -99,6 +99,10 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   tree and search) and FileScreen (one file, with FileLines,
                   Markdown, ImageView or PdfView); GitScreen (branches and worktrees; gitTool is
                   its row in Tools, BranchForm makes one, also in CheckoutSheet);
+                  ActionsScreen (a checkout's Actions; ActionSheets has a row's
+                  menu and the form), TerminalsScreen and OutputScreen (what
+                  one of them says, in an xterm the app makes), with
+                  actionsTool and terminalsTool their rows in Tools;
                   ThreadActionsSheets (the menu of what can be
                   done to a thread, for the list and ThreadScreen),
                   ProjectActionsSheets (the same for a project's row) and
