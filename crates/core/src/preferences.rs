@@ -208,13 +208,6 @@ impl Preferences {
         }
     }
 
-    /// Whether the role's model/effort/mode defaults belong to `backend_id`.
-    /// A default with no backend chosen applies to whichever backend answers.
-    pub fn default_applies_to(&self, role: &str, backend_id: &str) -> bool {
-        let configured = self.default_backend(role);
-        configured.is_empty() || configured == backend_id
-    }
-
     pub fn default_model(&self, role: &str) -> &str {
         match role {
             "side" => &self.side_thread_default_model,
@@ -390,7 +383,12 @@ pub fn get_preferences(ctx: &AppContext) -> PreferencesSnapshot {
 /// so the caller's cache can't drift from what was actually stored. A
 /// changed `watcherExclude` rebuilds the file-tree watcher.
 pub fn set_preferences(ctx: &AppContext, patch: serde_json::Value) -> Result<Preferences, String> {
+    let mut names = patch.as_object().into_iter().flat_map(|patch| patch.keys());
+    let is_for_threads = names.any(|name| name.contains("ThreadDefault"));
     let updated = update(ctx, patch)?;
+    if is_for_threads {
+        crate::thread::composer::all_changed(ctx);
+    }
     if updated.exclude_changed {
         crate::commands::restart_fs_watcher(ctx);
     }
@@ -575,9 +573,6 @@ mod tests {
         assert_eq!(preferences.default_model("side"), "side");
         assert_eq!(preferences.default_model("project"), "project");
         assert_eq!(preferences.default_model("task"), "task");
-        assert!(preferences.default_applies_to("side", "b1"));
-        assert!(!preferences.default_applies_to("side", "b2"));
-        assert!(preferences.default_applies_to("task", "b2"));
         assert!(preferences.auto_resume_on_limit);
         assert!(
             !Preferences::default()

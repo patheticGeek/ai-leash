@@ -31,7 +31,7 @@ src/types/        the shapes of the app's data
   threads.ts      messages, attachments, the queue, permission and
                   elicitation requests, sub-agents, thread summaries
   board.ts        tasks, epics, starting and finishing a task
-  agents.ts       backends, models, what an ACP agent offers
+  agents.ts       how the agents are set up, from hostLocal.ts
   workspace.ts    projects, files, git, terminals, Actions
   preferences.ts  the Rust-owned preferences
   browser.ts      the Browser tab's page state

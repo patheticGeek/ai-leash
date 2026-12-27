@@ -18,7 +18,7 @@ import {
   EMPTY_THREAD_STATE,
   type ThreadState,
 } from "../transcript/threadState.ts";
-import type { PermissionRequest } from "../types/generated/threadEvents.ts";
+import type { PermissionRequest } from "../types/generated/host.ts";
 import type { ElicitationRequestPayload } from "../types/threads.ts";
 import {
   type AnchoredComment,

@@ -2,7 +2,7 @@ import { resolveAgent } from "@ai-leash/core/board";
 import type { Epic, Task } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
 import { useEffect } from "react";
-import { runningSinceMs, useFoundThread } from "../../data/threads";
+import { runningSinceMs, stopThread, useFoundThread } from "../../data/threads";
 import { api } from "../../lib/tauriApi";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
@@ -87,7 +87,7 @@ export default function TaskDetailsDialog({
       }}
       onDelete={() => api.deleteTask(task.id)}
       onStop={() => {
-        if (threadId) void api.cancelPrompt(threadId);
+        if (threadId) void stopThread(threadId);
       }}
       onOpenThread={() => {
         if (!threadId) return;

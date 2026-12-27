@@ -1,9 +1,9 @@
 import type { TodoList } from "@ai-leash/core/transcript";
 import type {
-  AcpCommandInfo,
   GitBranch,
   GitWorktree,
   QueuedMessage,
+  SlashCommand,
 } from "@ai-leash/core/types";
 import type { ComposerToolbarProps } from "./ComposerToolbar";
 import type { MentionOption } from "./MentionMenu";
@@ -11,9 +11,9 @@ import { PERMISSION_LEVEL_OPTIONS } from "./permissionModes";
 
 // What the stories of this folder show.
 
-export const commands: AcpCommandInfo[] = [
-  { name: "clear", description: "Start over", hint: null },
-  { name: "compact", description: "Summarize the thread", hint: null },
+export const commands: SlashCommand[] = [
+  { name: "clear", description: "Start over" },
+  { name: "compact", description: "Summarize the thread" },
   { name: "review", description: "Review the diff", hint: "[path]" },
 ];
 
@@ -51,19 +51,9 @@ export const todo: TodoList = {
 function queuedMessage(
   id: number,
   text: string,
-  error: string | null = null,
+  error?: string,
 ): QueuedMessage {
-  return {
-    id,
-    text,
-    error,
-    threadId: "story",
-    attachments: [],
-    backendId: "claude",
-    model: "sonnet",
-    effort: null,
-    agentMode: null,
-  };
+  return { id, text, error };
 }
 
 export const queued: QueuedMessage[] = [

@@ -19,9 +19,7 @@ pub struct AcpBackend {
     pub launch_command: String,
     /// The agent's own model/effort/mode config values to select — for a
     /// sub-agent's task, whatever `spawn_sub_agent` asked for; for a
-    /// top-level thread, its remembered picks, applied by `send` only
-    /// when the connection isn't up yet (a live one picks them via
-    /// `set_thread_model`/`set_thread_effort`/`set_thread_mode` instead).
+    /// top-level thread, what's picked for it (`connect_with_picks`).
     pub model_value: Option<String>,
     pub effort_value: Option<String>,
     pub mode_value: Option<String>,
@@ -30,30 +28,26 @@ pub struct AcpBackend {
 }
 
 impl AcpBackend {
-    /// `connect`, plus the thread's remembered model/effort/mode when
-    /// that starts a new connection — a new thread's first message, or the
-    /// first one after an agent switch, `/clear` or a restart. The frontend
-    /// applies picks only to a live connection, so this one would otherwise
-    /// answer its first prompt on the agent's defaults.
+    /// `connect`, and has the agent go on with what's picked. A connection
+    /// that's up hears of each pick by itself (`acp::apply_picks`), but not of
+    /// those made while the thread was on another agent. What's so already isn't
+    /// set again (`process::apply_configs`).
     fn connect_with_picks(
         &self,
         ctx: &AppContext,
         thread_id: &str,
     ) -> tokio::sync::mpsc::UnboundedSender<AcpCommand> {
-        let fresh = !session_ready(&ctx.state, thread_id);
         let sender = self.connect(ctx, thread_id);
-        if fresh {
-            let picks: Vec<_> = [
-                (ConfigKind::Model, &self.model_value),
-                (ConfigKind::Effort, &self.effort_value),
-                (ConfigKind::Mode, &self.mode_value),
-            ]
-            .into_iter()
-            .filter_map(|(kind, value)| Some((kind, value.clone()?)))
-            .collect();
-            if !picks.is_empty() {
-                let _ = sender.send(AcpCommand::ApplyPicks(picks));
-            }
+        let picks: Vec<_> = [
+            (ConfigKind::Model, &self.model_value),
+            (ConfigKind::Effort, &self.effort_value),
+            (ConfigKind::Mode, &self.mode_value),
+        ]
+        .into_iter()
+        .filter_map(|(kind, value)| Some((kind, value.clone()?)))
+        .collect();
+        if !picks.is_empty() {
+            let _ = sender.send(AcpCommand::ApplyPicks(picks));
         }
         sender
     }
@@ -89,7 +83,15 @@ impl Backend for AcpBackend {
     }
 
     fn warm(&self, ctx: &AppContext, thread_id: &str) {
-        self.connect(ctx, thread_id);
+        let state = &ctx.state;
+        if session_ready(state, thread_id) && thread::is_generating(state, thread_id) {
+            // The picks would only get there once the turn is over, by when the
+            // agent may have gone to another mode itself. The next message has
+            // those of then.
+            self.connect(ctx, thread_id);
+        } else {
+            self.connect_with_picks(ctx, thread_id);
+        }
         rate_limit::try_fire(ctx, thread_id);
     }
 
@@ -148,13 +150,14 @@ impl Backend for AcpBackend {
                     ..Default::default()
                 },
             );
+            let (done_tx, done_rx) = oneshot::channel();
             // Only the queue sends here.
             let prompt = AcpCommand::Prompt(
                 prompt,
                 mentions,
                 thread_mentions,
                 sent,
-                None,
+                Some(done_tx),
                 PromptFor::QueuedMessage,
             );
             if sender.send(prompt).is_err() {
@@ -162,6 +165,11 @@ impl Backend for AcpBackend {
                 // it isn't handed back.
                 thread::live::failed(state, thread_id, gone.into());
             }
+            // It would keep the connection open.
+            drop(sender);
+            // What went wrong is told by the turn, or by the connection if that
+            // ended before there was one.
+            let _ = done_rx.await;
             Ok(())
         })
     }
@@ -352,5 +360,62 @@ impl Backend for AcpBackend {
                 .connect(ctx, thread_id)
                 .send(AcpCommand::Background(result));
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::rate_limit::tests::connected;
+    use super::*;
+    use crate::app_context::tests::test_context;
+
+    fn picked(ctx: &AppContext, model: &str, mode: &str) -> AcpBackend {
+        AcpBackend {
+            launch_command: String::new(),
+            model_value: Some(model.into()),
+            effort_value: None,
+            mode_value: Some(mode.into()),
+            native: ctx.state.backends.lock().unwrap().default_native(),
+        }
+    }
+
+    fn picks(command: Option<AcpCommand>) -> Vec<String> {
+        match command {
+            Some(AcpCommand::ApplyPicks(picks)) => picks.into_iter().map(|(_, v)| v).collect(),
+            _ => panic!("expected the picks"),
+        }
+    }
+
+    /// The thread was on another agent for a while, and this one's connection is
+    /// still up.
+    #[tokio::test]
+    async fn an_agent_that_still_runs_goes_on_with_whats_picked_by_now() {
+        let t = test_context();
+        let mut sent = connected(&t.ctx.state, "t1");
+        picked(&t.ctx, "small", "ask").warm(&t.ctx, "t1");
+        assert_eq!(picks(sent.try_recv().ok()), ["small", "ask"]);
+
+        let ctx = t.ctx.clone();
+        let backend = picked(&t.ctx, "big", "ask");
+        let sending = tokio::spawn(async move {
+            let message = "Go on".to_string();
+            backend.send(&ctx, "t1", message, vec![], None).await
+        });
+        assert_eq!(picks(sent.recv().await), ["big", "ask"]);
+        let Some(AcpCommand::Prompt(text, ..)) = sent.recv().await else {
+            panic!("expected the message");
+        };
+        assert_eq!(text, "Go on");
+        sending.await.unwrap().unwrap();
+    }
+
+    /// Whoever opens the thread meanwhile mustn't undo what the agent does.
+    #[test]
+    fn a_turn_that_runs_keeps_the_mode_its_agent_went_to() {
+        let t = test_context();
+        let mut sent = connected(&t.ctx.state, "t1");
+        thread::turn_started(&t.ctx, "t1", false);
+        picked(&t.ctx, "small", "plan").warm(&t.ctx, "t1");
+        assert!(sent.try_recv().is_err());
     }
 }

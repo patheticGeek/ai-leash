@@ -1,8 +1,8 @@
 import { threadIdsForHandle } from "@ai-leash/core/text";
 import type {
-  CreateThreadParams,
   FoundThread,
   SetDoneResult,
+  StartThreadParams,
   Thread,
   ThreadList,
   ThreadsEvent,
@@ -292,30 +292,32 @@ export function useMentionThreads(
 // Threads that are listed here already while the host still makes them.
 const making = new Map<string, Promise<unknown>>();
 
-/** Makes a thread. It's listed at once, before the host has it: ask for
- * anything in it only once `threadMade` says so. If it can't be made, it's
- * gone from the list again. */
-export function createThread(params: CreateThreadParams): void {
-  const { threadId: id, ...row } = params;
+/** Starts a thread. It's listed at once, before the host has it: ask for
+ * anything in it only once `threadMade` says so. If it can't be started, this
+ * rejects and it isn't there any more. */
+export async function startThread(params: StartThreadParams): Promise<void> {
+  const { threadId: id, projectId, worktreePath, pick } = params;
   setKnown(
     withThread(known(), {
-      ...row,
       id,
+      projectId,
+      worktreePath,
+      pick,
       state: "idle",
       updatedAt: Math.floor(Date.now() / 1000),
     }),
   );
-  const made = host.request("threads.create", params);
+  const made = host.request("threads.start", params);
   making.set(id, made);
-  made.then(
-    () => making.delete(id),
-    // `threadMade` says what's wrong.
-    () => {
-      making.delete(id);
-      const gone: ThreadsEvent = { type: "removed", threadId: id };
-      setKnown(withThreadsEvents(known(), [gone]));
-    },
-  );
+  try {
+    await made;
+  } catch (e) {
+    const gone = { type: "removed" as const, threadId: id };
+    setKnown(withThreadsEvents(known(), [gone]));
+    throw e;
+  } finally {
+    making.delete(id);
+  }
 }
 
 /** Resolves when the host has the thread, and rejects if it can't be made. */
@@ -344,6 +346,11 @@ export const setThreadDone = (
   confirmedTaskId?: string,
 ): Promise<SetDoneResult> =>
   host.request("threads.set_done", { threadId, isDone, confirmedTaskId });
+
+/** Ends what a thread or a sub-agent is doing. */
+export async function stopThread(threadId: string): Promise<void> {
+  await host.request("threads.stop", { threadId });
+}
 
 /** Deletes a thread or a sub-agent, with everything that's its own. */
 export async function deleteThread(threadId: string): Promise<void> {

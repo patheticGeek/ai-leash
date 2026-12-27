@@ -1,29 +1,24 @@
 import type { Preferences } from "@ai-leash/core/types";
-import { isUsable } from "@ai-leash/core/workspace";
 import {
   EffortPickerPopover,
   ModelPickerPopover,
   PERMISSION_LEVEL_OPTIONS,
   PermissionModePopover,
   type PickerDefault,
-  type PickerOption,
 } from "@ai-leash/ui/composer";
 import {
   type ThreadDefaultRole,
   ThreadDefaultsRow,
 } from "@ai-leash/ui/settings";
 import { useState } from "react";
-import {
-  useBackendModels,
-  useBackends,
-  useDefaultBackendId,
-} from "../../../data/backends";
+import { useAgentConfigs, useDefaultAgent } from "../../../data/agentSettings";
+import { useAgents } from "../../../data/agents";
 import { usePreference, useSetPreferences } from "../../../data/preferences";
 import {
-  useAcpAgentCatalog,
-  useAcpDiscovering,
-} from "../../../lib/acpCatalogQuery";
-import { optionKey, parseOptionKey } from "../../thread/hooks/useThread";
+  modelRows,
+  optionKey,
+  parseOptionKey,
+} from "../../../lib/agentOptions";
 
 // Sentinel for "the backend's own default" — the pickers need a non-empty key.
 const DEFAULT_VALUE = "__backend_default__";
@@ -55,8 +50,8 @@ const FALLBACK_NOTE: Record<Role, string> = {
 // One thread type's global defaults: the same three pickers as the thread's
 // footer toolbar. Like the thread, the effort and permission pickers follow
 // the agent that will answer (the picked one, else the default agent) — its
-// own levels and modes, read from the catalog Rust caches (no session needed)
-// — and AI Leash's own permission levels for one that advertises none.
+// own levels and modes, as the host knows them (no session needed) — and AI
+// Leash's own permission levels for one that advertises none.
 export default function ThreadDefaultsCard({
   title,
   description,
@@ -68,85 +63,42 @@ export default function ThreadDefaultsCard({
   const agentMode = usePreference(`${kind}DefaultAgentMode`);
   const permission = usePreference(`${kind}DefaultPermission`);
   const setPreferences = useSetPreferences();
-  const backends = useBackends();
-  const modelsByBackend = useBackendModels();
-  const catalog = useAcpAgentCatalog();
-  const loading = useAcpDiscovering();
+  const configs = useAgentConfigs();
+  const agents = useAgents();
+  const loading = agents.some((agent) => agent.isLoading);
   const [modelOpen, setModelOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
 
   // With the default picked, the agent that answers is the default
   // agent, so its levels and modes are what the pickers offer.
-  const defaultBackendId = useDefaultBackendId();
-  const effectiveId = backendId || defaultBackendId;
+  const defaultId = useDefaultAgent();
+  const effectiveId = backendId || defaultId;
   const defaultLabel = `${
-    backends.find((b) => b.id === defaultBackendId)?.label ?? "Agent"
+    configs.find((c) => c.id === defaultId)?.name ?? "Agent"
   }'s default`;
-  // Grouped by backend like the thread's model picker, from cached lists only.
   // The picker's first row: no agent of its own, so the thread starts with
   // the default agent on its default model.
   const defaultOption: PickerDefault = {
     key: DEFAULT_VALUE,
     label: "Default agent",
     description: `Starts with the default agent, ${
-      backends.find((b) => b.id === defaultBackendId)?.label ?? "none set"
+      configs.find((c) => c.id === defaultId)?.name ?? "none set"
     }, on its default model.`,
   };
-  const modelOptions: PickerOption[] = [
-    ...backends.filter(isUsable).flatMap((b) => {
-      const models =
-        b.kind === "acp"
-          ? catalog
-              .find((e) => e.id === b.id)
-              ?.modelOptions?.options.map((o) => ({
-                value: o.value,
-                name: o.name,
-              }))
-          : modelsByBackend[b.id]?.map((m) => ({
-              value: m.name,
-              name: m.name,
-            }));
-      const subtitle =
-        b.kind === "ollama" ? "Ollama" : b.kind === "acp" ? "ACP" : "API";
-      // A backend alone, without a model: its permission, mode and effort
-      // pickers follow it, and the model stays its own default.
-      return models?.length
-        ? [
-            {
-              key: optionKey(b.id, null),
-              label: `${b.label}'s default`,
-              subtitle,
-              section: b.label,
-            },
-            ...models.map((m) => ({
-              key: optionKey(b.id, m.value),
-              label: m.name,
-              subtitle,
-              section: b.label,
-            })),
-          ]
-        : [
-            {
-              key: optionKey(b.id, null),
-              label: b.label,
-              subtitle,
-              section: b.label,
-            },
-          ];
-    }),
-  ];
+  // An agent alone, without a model, too: its permission, mode and effort
+  // pickers follow it, and the model stays its own default.
+  const modelOptions = modelRows(agents, configs, true);
   const activeKey = backendId
     ? modelOptions.some((o) => o.key === optionKey(backendId, model || null))
       ? optionKey(backendId, model || null)
       : optionKey(backendId, null)
     : DEFAULT_VALUE;
-  const config = backends.find((b) => b.id === effectiveId);
-  const entry =
-    config?.kind === "acp"
-      ? catalog.find((e) => e.id === effectiveId)
-      : undefined;
-  const effortOptions = entry?.effortOptions?.options;
-  const modes = entry?.modeOptions?.options;
+  const offered = agents.find((agent) => agent.id === effectiveId);
+  // The app's own agent isn't given one by its settings.
+  const effortOptions = offered?.isExternal
+    ? offered.effort?.options
+    : undefined;
+  const modes = offered?.mode?.options;
 
   function selectModel(key: string) {
     if (key === DEFAULT_VALUE) {

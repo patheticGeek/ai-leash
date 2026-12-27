@@ -320,6 +320,7 @@ fn agent_changed_options(ctx: &AppContext, thread_id: &str, options: &[ConfigOpt
 fn agent_changed_mode(ctx: &AppContext, thread_id: &str, mode: &str) {
     db::set_thread_mode(ctx.db(), thread_id, mode);
     thread::list::changed(ctx, thread_id);
+    thread::composer::session_changed(ctx, thread_id);
 }
 
 /// `usage_update`: ACP reports the total currently-used context rather than

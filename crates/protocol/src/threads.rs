@@ -39,6 +39,9 @@ pub struct Thread {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<ThreadPick>,
     pub state: ThreadStatus,
+    /// What it, or a sub-agent of its, needs the user for before it goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<WaitingFor>,
     /// Its turn's start, while one runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running_since: Option<i64>,
@@ -75,6 +78,17 @@ pub enum ThreadStatus {
     Failed,
     /// It waits for a usage limit to reset.
     RateLimited,
+    #[serde(other)]
+    Unknown,
+}
+
+/// The kind of prompt that's open. The topic `prompts` has what it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum WaitingFor {
+    Permission,
+    Question,
     #[serde(other)]
     Unknown,
 }
@@ -250,23 +264,8 @@ pub struct ThreadResult {
     pub thread: Thread,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
-#[serde(rename_all = "camelCase")]
-pub struct CreateThreadParams {
-    /// The client's own: a new UUID. The same one again is the same thread.
-    pub thread_id: String,
-    /// Left out: in no project.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<String>,
-    /// One of the project's worktrees. Left out: its main checkout.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub worktree_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pick: Option<ThreadPick>,
-}
-
-/// What's left out stays as it is, and `null` clears it.
+/// What's left out stays as it is, and `null` clears it: it's then what threads
+/// start with, else the agent's own.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -287,23 +286,6 @@ pub struct PickParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub permission: Option<Permission>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
-#[serde(rename_all = "camelCase")]
-pub struct LastPickParams {
-    /// Left out: among the threads in no project.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
-pub struct LastPick {
-    /// Left out: no thread there had an agent picked.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pick: Option<ThreadPick>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

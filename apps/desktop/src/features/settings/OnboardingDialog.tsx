@@ -4,9 +4,9 @@ import {
   WelcomeDialog,
 } from "@ai-leash/ui/settings";
 import { useEffect, useState } from "react";
-import { useBackends } from "@/data/backends";
+import { useAgentConfigs } from "@/data/agentSettings";
+import { useAgents } from "@/data/agents";
 import { usePreference, useSetPreferences } from "@/data/preferences";
-import { useAcpDiscovering } from "@/lib/acpCatalogQuery";
 import { type FirstRun, firstRunAtLaunch } from "@/lib/firstRun";
 import { useAppStore } from "@/store";
 import AgentsPanel from "./tabs/AgentsPanel";
@@ -41,8 +41,8 @@ export default function OnboardingDialog() {
 
 function Setup({ isOpen }: { isOpen: boolean }) {
   const setPreferences = useSetPreferences();
-  const isLoadingModels = useAcpDiscovering();
-  const hasAgent = useBackends().some(isUsable);
+  const isLoadingModels = useAgents().some((agent) => agent.isLoading);
+  const hasAgent = useAgentConfigs().some(isUsable);
   const startNewProjectlessThread = useAppStore(
     (s) => s.startNewProjectlessThread,
   );

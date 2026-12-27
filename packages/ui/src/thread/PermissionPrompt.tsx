@@ -25,14 +25,15 @@ export interface PermissionPromptProps {
 }
 
 // The header's short label, by kind.
-const KIND_HEADING: Record<PermissionRequestPayload["kind"], string> = {
-  shell: "Wants to run a command",
-  edit: "Wants to edit a file",
-  acp: "Wants to use a tool",
-  // Shown here only where no plan view answers it (a side thread, a
-  // sub-agent).
-  plan: "Wants to start on a plan",
-};
+const KIND_HEADING: Partial<Record<PermissionRequestPayload["kind"], string>> =
+  {
+    shell: "Wants to run a command",
+    edit: "Wants to edit a file",
+    acp: "Wants to use a tool",
+    // Shown here only where no plan view answers it (a side thread, a
+    // sub-agent).
+    plan: "Wants to start on a plan",
+  };
 
 // A long command or diff shows this many lines until "Show all".
 const COLLAPSED_LINES = 12;
@@ -105,7 +106,7 @@ function PermissionQueue({
       promptId={shown.id}
       icon={ShieldAlert}
       label="Permission request"
-      // A phone can hear of a kind that its app is too old for.
+      // A host can be newer than its client, and ask for a kind of its own.
       heading={KIND_HEADING[shown.kind] ?? "Wants permission"}
       detail={isSubAgent ? "from a sub-agent" : undefined}
       announcement={`${who} needs approval: ${shown.title}. Enter allows once, Escape denies.`}

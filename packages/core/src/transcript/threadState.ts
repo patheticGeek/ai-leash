@@ -30,8 +30,7 @@ export interface ThreadState {
   // What was told of items before the first since that page was asked for: it
   // may have been read before that. Null when none is on its way.
   missed: readonly ThreadEvent[] | null;
-  // What the user sent and the host hasn't saved yet. One it never saves stays
-  // until the next: its text would be lost.
+  // What the user sent and the host hasn't saved yet.
   pending: PendingMessage | null;
   // What the views show: an entry per item that shows something, then what's
   // pending. One that didn't change stays the same object.
@@ -62,6 +61,25 @@ export function isTurnRunning({ info }: Pick<ThreadState, "info">): boolean {
 export function turnMark({ info }: Pick<ThreadState, "info">): string {
   const error = info.errors?.findLast((e) => !e.isNotice);
   return [info.runningSince, info.lastTurn?.id, error?.id].join();
+}
+
+/** A message that went out, and the thread's mark then. */
+export interface SentMessage {
+  clientId: string;
+  mark: string;
+}
+
+/** Whether a message that's in the thread still waits for its turn, as when the
+ * agent has to start first. A cleared thread has the mark of one that's new,
+ * so the message has to be there too. */
+export function isWaitingForTurn(
+  state: Pick<ThreadState, "info" | "items">,
+  sent: SentMessage | null,
+): boolean {
+  if (!sent || sent.mark !== turnMark(state)) return false;
+  return state.items.some(
+    (item) => item.type === "user" && item.clientId === sent.clientId,
+  );
 }
 
 // Made once per item, so the views' rows can tell it's the same.
@@ -254,10 +272,10 @@ export function withOlderItems(
   return next && { ...next, plans };
 }
 
-// Shows what the user just sent.
+// Shows what the user just sent, or no longer does.
 export function withPending(
   state: ThreadState,
-  pending: PendingMessage,
+  pending: PendingMessage | null,
 ): ThreadState {
   return changed(state, { pending });
 }

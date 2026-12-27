@@ -2,13 +2,14 @@
 //! with the app's events going through its `AppContext`.
 
 use super::*;
-use crate::acp::elicitation::{ask, respond_elicitation, ElicitationAnswer};
+use crate::acp::elicitation::ask;
 use crate::app_context::tests::{test_context, TestContext};
 use crate::commands::SubAgentLink;
 use crate::notifications::{on_turn_end, Target, TurnOutcome};
+use crate::prompts::answer_question;
 use crate::tools::permissions::request_permission_with_reason;
 use agent_client_protocol::v1::schema::ElicitationAction;
-use ai_leash_protocol::prompts::PermissionKind;
+use ai_leash_protocol::prompts::{PermissionKind, QuestionAnswer};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -303,17 +304,15 @@ async fn a_sub_agents_question_is_asked_in_its_owners_thread_on_both_sides() {
     answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
     let threads = phone.hear("snapshot").await["threads"].take();
 
-    let in_window = |name: &str| {
-        let mut events = t.events.take().into_iter();
-        let (_, payload) = events.find(|(event, _)| event == name).expect(name);
-        payload
-    };
+    let open = || t.ctx.state.prompts.list();
     for is_answered_on_phone in [true, false] {
         let ctx = t.ctx.clone();
         let schema = json!({ "type": "object", "properties": {} });
         let asking = tokio::spawn(async move { ask(&ctx, "sub", "Go on?".into(), schema).await });
         let request = phone.hear("prompt").await["prompt"]["request"].take();
-        assert_eq!(in_window("elicitation://request"), request);
+        // What the window has, too.
+        let asked = json!({ "kind": "question", "request": request });
+        assert_eq!(json!(open()), json!([asked]));
         assert_eq!(request["threadId"], "sub");
         assert_eq!(request["ownerThreadId"], "t1");
         // The thread the phone has a title for.
@@ -329,10 +328,10 @@ async fn a_sub_agents_question_is_asked_in_its_owners_thread_on_both_sides() {
                 }))
                 .await;
         } else {
-            respond_elicitation(&t.ctx, id.into(), ElicitationAnswer::Decline).unwrap();
+            answer_question(&t.ctx, id, QuestionAnswer::Decline).unwrap();
         }
         assert_eq!(phone.hear("prompt_resolved").await["requestId"], id);
-        assert_eq!(in_window("elicitation://resolved")["id"], id);
+        assert_eq!(open(), []);
         assert_eq!(asking.await.unwrap(), ElicitationAction::Decline);
     }
     stop(&t.ctx.state);

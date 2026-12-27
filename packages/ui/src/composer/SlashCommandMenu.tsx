@@ -1,12 +1,12 @@
-import type { AcpCommandInfo } from "@ai-leash/core/types";
+import type { SlashCommand } from "@ai-leash/core/types";
 import type { RefObject } from "react";
 import { commandIcon, isLocalCommand, MenuRow } from "../thread";
 import ComposerMenu from "./ComposerMenu";
 
 export interface SlashCommandMenuProps {
-  matches: AcpCommandInfo[];
+  matches: SlashCommand[];
   activeIndex: number;
-  onSelect: (command: AcpCommandInfo) => void;
+  onSelect: (command: SlashCommand) => void;
   onActiveIndexChange: (index: number) => void;
   // The thread input box the list opens above (it's a popover, not part of it).
   anchorRef: RefObject<HTMLElement | null>;

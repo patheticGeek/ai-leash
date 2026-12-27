@@ -17,6 +17,7 @@ vi.stubGlobal("localStorage", {
 vi.mock("../lib/host", () => import("../lib/fakeHost"));
 vi.mock("../data/threadStreams", () => ({
   loadThreadStream: () => Promise.resolve(),
+  startNewThreadStream: () => {},
 }));
 
 const { useAppStore } = await import("./index");
@@ -25,7 +26,6 @@ const { bootThreads } = await import("../data/threads");
 const { threadCheckoutPath } = await import("./threadSlice");
 const { queryClient } = await import("../lib/queryClient");
 const { qk } = await import("../data/keys");
-// `startNewThread` reads Settings > Threads's defaults: none set.
 queryClient.setQueryData(qk.preferences, {});
 
 const old = projectRow("old");
@@ -59,8 +59,8 @@ describe("threads with no project", () => {
     });
     expect(askedFor("projects.open")).toEqual([]);
     expect(askedFor("window.show_checkout")).toEqual([{}]);
-    const id = useAppStore.getState().promoteDraft();
-    expect(askedFor("threads.create")).toEqual([{ threadId: id, pick: {} }]);
+    const id = await useAppStore.getState().startDraft(null);
+    expect(askedFor("threads.start")).toEqual([{ threadId: id, pick: {} }]);
   });
 
   it("open without opening a project", async () => {

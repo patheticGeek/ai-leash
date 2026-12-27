@@ -10,7 +10,7 @@ export default function PermissionPrompt({
   request,
   onRespond,
 }: {
-  // The oldest request waiting on this thread (`useThreadPermissions`).
+  // The oldest request waiting on this thread (`useThreadPrompts`).
   request: PermissionRequestPayload;
   onRespond: (approved: boolean, requestId: string) => void;
 }) {

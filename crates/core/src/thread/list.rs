@@ -91,6 +91,7 @@ fn count_done(state: &AppState, told: &mut Option<DoneCount>) -> DoneCount {
 struct Around {
     running_under: HashMap<String, RunningUnder>,
     limited: HashSet<String>,
+    waiting: HashMap<String, WaitingFor>,
 }
 
 impl Around {
@@ -98,6 +99,7 @@ impl Around {
         Self {
             running_under: running_under_threads(state),
             limited: HashSet::from_iter(db::limited_threads(&state.db)),
+            waiting: HashMap::from_iter(state.prompts.waiting()),
         }
     }
 }
@@ -117,13 +119,7 @@ fn thread_of(state: &AppState, row: ThreadSummary, around: &Around) -> Thread {
     let (running_since, last_outcome) = live::activity(state, &row.id);
     let is_limited = around.limited.contains(&row.id);
     let status = status(running_since, last_outcome, is_limited);
-    let pick = ThreadPick {
-        agent: row.backend,
-        model: row.model,
-        effort: row.effort,
-        mode: row.agent_mode,
-        permission: row.permission_mode.and_then(|id| permission(&id)),
-    };
+    let pick = pick(&row);
     Thread {
         is_board: row.role.as_deref() == Some("project"),
         main_thread_id: row.owner_thread_id.filter(|_| {
@@ -138,6 +134,7 @@ fn thread_of(state: &AppState, row: ThreadSummary, around: &Around) -> Thread {
         task_number: row.task_number,
         pick: Some(pick).filter(|pick| *pick != ThreadPick::default()),
         state: status,
+        waiting_for: around.waiting.get(&row.id).copied(),
         running_since,
         last_reply_at: row.last_reply_at,
         updated_at: row.updated_at,
@@ -190,11 +187,33 @@ pub(super) fn narrowed(state: &AppState, filter: &ThreadFilter) -> db::Narrowed 
     narrowed
 }
 
-fn permission(id: &str) -> Option<Permission> {
-    Some(match PermissionLevel::parse(id)? {
+/// What's picked for a thread. The rest is as the settings say
+/// (`selection.rs`).
+pub(super) fn pick(row: &ThreadSummary) -> ThreadPick {
+    let level = row.permission_mode.as_deref();
+    ThreadPick {
+        agent: row.backend.clone(),
+        model: row.model.clone(),
+        effort: row.effort.clone(),
+        mode: row.agent_mode.clone(),
+        permission: level.and_then(PermissionLevel::parse).map(permission),
+    }
+}
+
+pub(super) fn permission(level: PermissionLevel) -> Permission {
+    match level {
         PermissionLevel::AskFirst => Permission::AskFirst,
         PermissionLevel::AutoReview => Permission::AutoReview,
         PermissionLevel::FullAccess => Permission::FullAccess,
+    }
+}
+
+pub(super) fn level(permission: Permission) -> Option<PermissionLevel> {
+    Some(match permission {
+        Permission::AskFirst => PermissionLevel::AskFirst,
+        Permission::AutoReview => PermissionLevel::AutoReview,
+        Permission::FullAccess => PermissionLevel::FullAccess,
+        Permission::Unknown => return None,
     })
 }
 
@@ -418,7 +437,7 @@ mod tests {
     }
 
     async fn create(t: &TestContext, params: Value) -> Thread {
-        let made = ask(t, "threads.create", params).await.unwrap();
+        let made = ask(t, "threads.start", params).await.unwrap();
         serde_json::from_value(made["thread"].clone()).unwrap()
     }
 
@@ -547,10 +566,6 @@ mod tests {
         let pick = made.pick.clone().unwrap();
         assert_eq!(pick.agent.as_deref(), Some("claude"));
         assert_eq!(pick.permission, Some(Permission::AutoReview));
-        assert_eq!(
-            crate::tools::level_of(&t.ctx.state, &new),
-            PermissionLevel::AutoReview
-        );
         let cwd = crate::commands::get_thread_cwd(&t.ctx.state, &new).unwrap();
         assert_eq!(cwd.to_str(), Some(root.as_str()));
 
@@ -565,14 +580,14 @@ mod tests {
         // One that's gone doesn't come back.
         let which = json!({ "threadId": loose.id });
         ask(&t, "threads.delete", which.clone()).await.unwrap();
-        let refused = ask(&t, "threads.create", which).await.unwrap_err();
+        let refused = ask(&t, "threads.start", which).await.unwrap_err();
         assert_eq!(refused.code, ErrorCode::NotFound);
-        let refused = ask(&t, "threads.create", json!({ "threadId": "mine" })).await;
+        let refused = ask(&t, "threads.start", json!({ "threadId": "mine" })).await;
         assert_eq!(refused.unwrap_err().code, ErrorCode::InvalidParams);
         // One that's refused isn't there after all.
         let new = id();
         let params = json!({ "threadId": new, "pick": { "permission": "a newer one" } });
-        let refused = ask(&t, "threads.create", params).await;
+        let refused = ask(&t, "threads.start", params).await;
         assert_eq!(refused.unwrap_err().code, ErrorCode::InvalidParams);
         assert!(db::get_thread(t.ctx.db(), &new).is_none());
     }
@@ -601,7 +616,7 @@ mod tests {
         assert_eq!(made.worktree_path.as_deref(), Some(worktree.as_str()));
         // Its main checkout is no worktree of its own.
         assert_eq!(create(&t, at(&root)).await.worktree_path, None);
-        let refused = ask(&t, "threads.create", at("/")).await.unwrap_err();
+        let refused = ask(&t, "threads.start", at("/")).await.unwrap_err();
         assert_eq!(refused.code, ErrorCode::NotFound);
     }
 
@@ -852,31 +867,6 @@ mod tests {
         assert_eq!(pick(next).await, now);
         let other = json!({ "agent": "copilot", "permission": "full_access" });
         assert_eq!(pick(other.clone()).await, other);
-    }
-
-    #[tokio::test]
-    async fn a_new_thread_can_start_with_the_last_pick() {
-        let t = test_context();
-        let (_, project_id) = project(&t, "shop");
-        let last = |params: Value| async { ask(&t, "threads.last_pick", params).await.unwrap() };
-        let here = json!({ "projectId": project_id });
-        assert_eq!(last(here.clone()).await, json!({}));
-        // Of one second, the one with the first id counts as the latest.
-        for (n, pick, is_done) in [
-            (3, json!({ "agent": "copilot" }), false),
-            // No window may have it loaded.
-            (2, json!({ "agent": "claude", "model": "opus" }), true),
-            (1, json!({}), false),
-        ] {
-            let id = format!("0000000{n}-0000-4000-8000-000000000000");
-            let params = json!({ "threadId": id, "projectId": project_id, "pick": pick });
-            create(&t, params).await;
-            db::set_thread_done(t.ctx.db(), &id, is_done).unwrap();
-        }
-        let pick = json!({ "agent": "claude", "model": "opus" });
-        assert_eq!(last(here).await, json!({ "pick": pick }));
-        // Not for one in no project.
-        assert_eq!(last(json!({})).await, json!({}));
     }
 
     #[tokio::test]

@@ -18,9 +18,6 @@ vi.mock("../lib/host", () => import("../lib/fakeHost"));
 const { currentPick, threadReady, useAppStore } = await import("./index");
 const { bootThreads } = await import("../data/threads");
 const { LS_KEYS } = await import("../lib/localStorageKeys");
-const { queryClient } = await import("../lib/queryClient");
-const { qk } = await import("../data/keys");
-queryClient.setQueryData(qk.preferences, {});
 
 const store = () => useAppStore.getState();
 const pick = () => currentPick(store(), "t");
@@ -95,24 +92,6 @@ describe("what's picked for a thread", () => {
     expect(store().pickChanges).toEqual({});
   });
 
-  it("is told only where it's new, or whole for another agent", async () => {
-    const same = {
-      backendId: "claude",
-      model: "opus",
-      effort: null,
-      agentMode: null,
-    };
-    store().setThreadBackend("t", same);
-    store().setThreadBackend("t", { ...same, agentMode: "plan" });
-    await threadReady("t");
-    store().setThreadBackend("t", { ...same, backendId: "ollama", model: "" });
-    await threadReady("t");
-    expect(askedFor("threads.pick")).toEqual([
-      { threadId: "t", mode: "plan" },
-      { threadId: "t", agent: "ollama", model: null, effort: null, mode: null },
-    ]);
-  });
-
   it("takes over what an old window kept, once", async () => {
     const acp = { kind: "acp", acpActiveId: "gemini", acpModel: "pro" };
     const keep = () => {
@@ -140,22 +119,15 @@ describe("what's picked for a thread", () => {
     expect(askedFor("threads.import_picks")).toEqual([{ picks }, { picks }]);
   });
 
-  it("is what the next new thread starts with, once it's saved", async () => {
-    hostHas([], { threads: [row({}).thread] });
-    const asked: string[] = [];
-    request.mockImplementation(async (method) => {
-      asked.push(method);
-      const pick = { agent: "claude", model: "haiku", effort: "low" };
-      return method === "threads.last_pick" ? { pick } : {};
-    });
-    store().changePick("t", { model: "haiku", effort: "low" });
-    await store().startNewThread(null);
-    expect(asked.slice(0, 2)).toEqual(["threads.pick", "threads.last_pick"]);
-    expect(store().draft?.selection).toEqual({
-      backendId: "claude",
-      model: "haiku",
-      effort: "low",
-      agentMode: null,
-    });
+  it("is saved before a new thread is asked for", async () => {
+    let answer = (_: unknown) => {};
+    request.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    store().changePick("t", { model: "haiku" });
+    const opened = store().startNewThread(null);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store().draft).toBeNull();
+    answer({});
+    await opened;
+    expect(store()).toMatchObject({ pickChanges: {}, draft: { pick: {} } });
   });
 });

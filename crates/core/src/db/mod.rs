@@ -57,8 +57,9 @@ pub use projects::{
     reorder_projects, set_project_icon, touch_project, unlist_project, ProjectSummary,
 };
 pub use queued_messages::{
-    edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
-    remove_queued_message, requeue_at_head, take_queued_message, NewQueuedMessage, QueuedMessage,
+    edit_queued_message, enqueue_message, has_message_of_client, list_queued_messages,
+    move_queued_message, remove_queued_message, requeue_at_head, take_queued_message, Enqueued,
+    NewQueuedMessage, QueuedMessage,
 };
 pub use quota::{quota_snapshots, save_quota_snapshot};
 pub use rate_limit::{

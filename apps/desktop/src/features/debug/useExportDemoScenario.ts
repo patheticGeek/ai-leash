@@ -8,7 +8,7 @@ import { useToast } from "@ai-leash/ui/primitives";
 import { homeDir } from "@tauri-apps/api/path";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback } from "react";
-import { useBackends } from "../../data/backends";
+import { useAgentConfigs } from "../../data/agentSettings";
 import { usePreference } from "../../data/preferences";
 import { projectRootOf } from "../../data/projects";
 import { wholeThread } from "../../data/threadStreams";
@@ -42,7 +42,7 @@ function fileName(title: string): string {
 // there then.
 export function useExportDemoScenario(): ExportDemoScenario | null {
   const enabled = usePreference("debugModeEnabled");
-  const backends = useBackends();
+  const configs = useAgentConfigs();
   const showToast = useToast();
   const exportScenario = useCallback<ExportDemoScenario>(
     (thread, { scrub }) => {
@@ -54,13 +54,13 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
         });
         if (!path) return;
         const { agent, model } = thread.pick ?? {};
-        const backend = backends.find((b) => b.id === agent);
+        const config = configs.find((c) => c.id === agent);
         const projectRoot = projectRootOf(thread);
         const meta: DemoThreadMeta = {
           id: thread.id,
           title,
           ...(projectRoot ? { project: lastPart(projectRoot) } : {}),
-          ...(backend ? { agent: backend.label } : {}),
+          ...(config ? { agent: config.name } : {}),
           ...(model ? { model } : {}),
         };
         const items = await wholeThread(thread.id);
@@ -81,7 +81,7 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
         showToast({ type: "error", body: `Couldn't export: ${String(e)}` }),
       );
     },
-    [backends, showToast],
+    [configs, showToast],
   );
   return enabled ? exportScenario : null;
 }

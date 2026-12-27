@@ -1,11 +1,14 @@
 pub(crate) mod actions;
 mod agent_loop;
 pub(crate) mod agent_switch;
+pub(crate) mod composer;
 pub(crate) mod events;
 pub(crate) mod history;
 pub(crate) mod list;
 pub mod live;
 pub mod queue;
+pub(crate) mod selection;
+mod start;
 mod sub_agents;
 pub(crate) mod transcript;
 pub mod usage;
@@ -13,7 +16,7 @@ pub mod usage;
 use crate::app_context::AppContext;
 use crate::backend::{self, NativeBackend};
 use crate::db;
-use crate::state::{blocking, AppState};
+use crate::state::AppState;
 use crate::tools::sub_agent_tools::emit_agent_lifecycle;
 use crate::tools::ToolCall;
 use ai_leash_protocol::transcript::TurnOutcome;
@@ -67,6 +70,7 @@ pub(crate) fn turn_started_ahead(ctx: &AppContext, thread_id: &str) {
 
 fn start_turn(ctx: &AppContext, thread_id: &str, autonomous: bool, is_queued_message: bool) {
     let state = &ctx.state;
+    composer::enforce_level(ctx, thread_id);
     {
         let mut generating = state.generating.lock().unwrap();
         generating.insert(thread_id.to_string());
@@ -128,12 +132,7 @@ fn stop(state: &AppState, thread_id: &str) {
     backend::cancel(state, thread_id);
 }
 
-pub fn cancel_prompt(ctx: &AppContext, thread_id: String) -> Result<(), String> {
-    stop(&ctx.state, &thread_id);
-    Ok(())
-}
-
-/// Signals cancellation like `cancel_prompt`, then actually waits for any
+/// Signals cancellation like `stop`, then actually waits for any
 /// turn currently running for `thread_id` to stop before returning — i.e.
 /// for `run_with_cancellation`'s per-thread lock (`state.thread_locks`) to
 /// be released, which only happens once the turn's loop observes the flag
@@ -160,37 +159,16 @@ pub(crate) async fn await_idle(state: &AppState, thread_id: &str) {
     }
 }
 
-/// The local "/clear" command — see `ThreadView.tsx`'s `LOCAL_COMMANDS`. No
-/// ACP agent implements a matching request (the protocol doesn't define
-/// one), so this is entirely our own bookkeeping, not anything sent over
-/// the wire: wipes the on-disk and in-memory transcript for `thread_id`
-/// *and* every sub-agent it spawned (sub-agents are scoped to whichever
-/// thread spawned them, so clearing/deleting one takes its sub-agents
-/// with it — see `db::clear_thread`'s doc comment), and — if an ACP
-/// subprocess is currently attached to any of them — drops our handle to it
-/// too. That subprocess isn't killed outright (a turn could still be in
-/// flight); it just winds down on its own once idle, the same as switching
-/// to a different agent does (see `ensure_acp_session`'s doc comment) — the
-/// *next* prompt for this thread then starts a genuinely fresh
-/// `session/new` instead of continuing a thread the agent still
-/// remembers everything about, since ACP has no session/truncate. That
-/// guarantee depends on `db::clear_thread` also dropping this
-/// thread's `acp_agent_sessions` row — without it, the stored
-/// agent-native session id would survive the clear and the next connection
-/// would `session/load` straight back into the same agent-side context.
-/// The frontend only calls this while nothing is generating (mirroring
-/// `retry_last`), so there's no live turn whose `push_message` calls could
-/// otherwise land in the freshly-cleared history right after this runs.
-pub async fn clear_thread(ctx: &AppContext, thread_id: String) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        clear_thread_blocking(&ctx, &thread_id);
-        Ok(())
-    })
-    .await
-}
-
-fn clear_thread_blocking(ctx: &AppContext, thread_id: &str) {
+/// `/clear` (`threads.clear`), which the app does itself: ACP has no session
+/// or truncate request. Takes away everything `thread_id` and its sub-agents
+/// said, on disk and in memory, and drops the connection of each with its
+/// agent, which winds down by itself once it's idle. The next message then
+/// starts a new session: `db::clear_thread` also forgets the agent's own id of
+/// the old one, which would otherwise be loaded again.
+///
+/// Only while nothing runs (`queue::Claim`), or what a turn still writes would
+/// land in the empty thread.
+fn clear(ctx: &AppContext, thread_id: &str) {
     let state = &ctx.state;
     // Sub-agent ids must be read *before* the DB wipe below deletes their
     // thread rows — there'd be nothing left to query afterward.
@@ -226,7 +204,7 @@ fn clear_thread_blocking(ctx: &AppContext, thread_id: &str) {
 /// Asks the model itself for a summary of what it has seen so far (the
 /// in-memory history a turn sends) — a plain one-shot completion
 /// (`ModelClient::complete`, no tools, no streaming) — then wipes the
-/// on-disk/in-memory history exactly like `clear_thread` does. On
+/// on-disk/in-memory history exactly like `clear` does. On
 /// disk the transcript becomes one `compaction` row holding the summary
 /// (shown as the "Context compacted" divider, like an agent's own
 /// compaction); in memory, the synthetic `user` message `history`'s

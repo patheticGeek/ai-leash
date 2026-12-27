@@ -98,10 +98,9 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
 
 - **One hook.** The app's `AppContext` sends every event to the window and to
   `hub.rs`'s `PhoneSink` (through `event_sink::FanOut`), which picks what phones
-  need: `permission://request` and `resolved`, `elicitation://request` and
-  `resolved`, `board://changed`, `sub_agent://lifecycle`,
-  `bg-terminal://changed`. `thread/list.rs` tells it when a thread changed, and
-  `notifications.rs` when a turn ends. What a phone sees of a thread
+  need: `board://changed`, `sub_agent://lifecycle` and `bg-terminal://changed`.
+  `thread/list.rs` tells it when a thread changed, `prompts.rs` when an agent asks
+  something and when that's settled, and `notifications.rs` when a turn ends. What a phone sees of a thread
   is compared with what it was last told, so it only hears of changes.
 - **What's switched off is left out in `hub.rs`**, the only place that sends. With
   prompts off, a thread that waits has `waitingFor` instead. Switching prompts on or
@@ -111,8 +110,8 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
   [Choosing a project and thread](./ui-shell.md#choosing-a-project-and-thread)).
 - **Usage limits** are the ones the app itself recognises, for the banner in the
   thread (`acp/rate_limit.rs`).
-- **The same answers.** `server.rs` calls `respond_permission` and
-  `respond_elicitation`, the commands the window calls.
+- **The same answers.** `server.rs` answers through `answer_permission` and
+  `answer_question` in `prompts.rs`, which the window's methods call too.
 - **The port** is one the system picks the first time, then kept, so the
   address a phone remembers stays right. If something else has taken it, a new
   one is picked. A development build keeps its settings, and so its port, apart

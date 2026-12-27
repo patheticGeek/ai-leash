@@ -1,9 +1,9 @@
 import { leadingCommand } from "@ai-leash/core/text";
 import { showsTodoList, type TodoList } from "@ai-leash/core/transcript";
 import type {
-  AcpCommandInfo,
   Attachment,
   QueuedMessage,
+  SlashCommand,
 } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
@@ -173,7 +173,7 @@ export interface ComposerViewProps {
   keyHints?: ComposerKeyHints;
   // The thread's `/` commands, for the slash menu. `commandSource`: whose they
   // are; when it changes, a dismissed menu may show again.
-  commands?: AcpCommandInfo[];
+  commands?: SlashCommand[];
   commandSource?: string;
   mentions?: ComposerMentions | null;
   // Runs before the view's own keys; true if it took the key.
@@ -271,7 +271,7 @@ export default function ComposerView({
 
   const focusText = () => textarea.current?.focus();
 
-  function acceptCommand(command: AcpCommandInfo) {
+  function acceptCommand(command: SlashCommand) {
     onChange(`/${command.name} `);
     slash.resetDismissed();
     focusText();

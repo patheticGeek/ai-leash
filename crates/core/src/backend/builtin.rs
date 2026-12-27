@@ -500,8 +500,6 @@ mod tests {
             kind: BackendKind::Acp {
                 launch_command: launch_command.into(),
             },
-            builtin: false,
-            unavailable: None,
         }
     }
 

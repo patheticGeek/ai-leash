@@ -1,8 +1,8 @@
 use crate::app_context::AppContext;
+use crate::prompts;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 pub use ai_leash_protocol::prompts::{PermissionKind, PermissionRequest};
-use serde_json::json;
 use uuid::Uuid;
 
 /// The user's answer to a permission prompt: yes or no, and (for a
@@ -148,7 +148,7 @@ pub(crate) async fn request_permission_with_reason(
     prompt(ctx, thread_id, kind, title, detail, reason).await
 }
 
-/// Shows the prompt and waits for `respond_permission`.
+/// Shows the prompt and waits for its answer. Without one it's a no.
 async fn prompt(
     ctx: &AppContext,
     thread_id: &str,
@@ -157,134 +157,23 @@ async fn prompt(
     detail: String,
     reason: Option<String>,
 ) -> PermissionAnswer {
-    let state = &ctx.state;
-    let id = Uuid::new_v4().to_string();
-    let owner_thread_id = crate::commands::owner_thread_id(state, thread_id);
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    state
-        .pending_permissions
-        .lock()
-        .unwrap()
-        .insert(id.clone(), (thread_id.to_string(), tx));
     crate::notifications::on_permission(ctx, thread_id, &title);
-    let _ = ctx.emit(
-        "permission://request",
-        PermissionRequest {
-            id,
-            thread_id: thread_id.to_string(),
-            owner_thread_id,
-            kind,
-            title,
-            detail,
-            reason,
-        },
-    );
-    rx.await.unwrap_or_default()
-}
-
-/// Rejects every prompt `thread_ids` wait on, for threads being deleted: a
-/// stopped native turn is still held by an open one.
-pub(crate) fn reject_pending(ctx: &AppContext, thread_ids: &[String]) {
-    let state = &ctx.state;
-    let rejected: Vec<_> = {
-        let mut pending = state.pending_permissions.lock().unwrap();
-        let ids: Vec<String> = pending
-            .iter()
-            .filter(|(_, (thread, _))| thread_ids.contains(thread))
-            .map(|(id, _)| id.clone())
-            .collect();
-        ids.into_iter()
-            .filter_map(|id| Some((pending.remove(&id)?.1, id)))
-            .collect()
+    let request = PermissionRequest {
+        id: Uuid::new_v4().to_string(),
+        thread_id: thread_id.to_string(),
+        owner_thread_id: crate::commands::owner_thread_id(&ctx.state, thread_id),
+        kind,
+        title,
+        detail,
+        reason,
     };
-    for (tx, id) in rejected {
-        let _ = tx.send(PermissionAnswer::default());
-        let _ = ctx.emit("permission://resolved", json!({ "id": id }));
-    }
-}
-
-/// Resolves a pending request and lets every subscriber (not just whichever
-/// `ThreadView`/popover instance happened to call this — a sub-agent's
-/// request is answered from its *parent* project's popover, see
-/// `permissionForThread` in `store.ts`) know it's no longer pending, via
-/// `permission://resolved`. Frontend state (`pendingPermissions` in
-/// `store.ts`) is keyed by `threadId`, not `id`, so the event only needs to
-/// carry `id` — the store already knows how to find which thread's entry
-/// that belongs to. `feedback`: what to change, with a rejected plan (blank
-/// is none); an ACP agent gets it in the response's `_meta`.
-pub(crate) fn respond(
-    ctx: &AppContext,
-    id: &str,
-    approved: bool,
-    feedback: Option<String>,
-) -> Result<(), String> {
-    let state = &ctx.state;
-    if let Some((_, tx)) = state.pending_permissions.lock().unwrap().remove(id) {
-        let feedback = feedback
-            .map(|f| f.trim().to_string())
-            .filter(|f| !f.is_empty());
-        let _ = tx.send(PermissionAnswer { approved, feedback });
-        let _ = ctx.emit("permission://resolved", json!({ "id": id }));
-        Ok(())
-    } else {
-        Err("no such permission request".into())
-    }
-}
-
-pub fn respond_permission(
-    ctx: &AppContext,
-    id: String,
-    approved: bool,
-    feedback: Option<String>,
-) -> Result<(), String> {
-    respond(ctx, &id, approved, feedback)
-}
-
-/// Has a thread run with a permission level (`PermissionLevel`) without that
-/// being picked for it: while its agent's own levels are in charge, AI Leash's
-/// goes back to Ask first (`useThreadPermissions.ts`). The level itself is in
-/// memory (`AppState::permission_levels`: enforcement has to be instant, so it
-/// can't round-trip through SQLite). `threads.pick` saves one too.
-pub fn set_permission_mode(
-    ctx: &AppContext,
-    thread_id: String,
-    level: String,
-) -> Result<(), String> {
-    let level = PermissionLevel::parse(&level)
-        .ok_or_else(|| format!("unknown permission level {level:?}"))?;
-    set_level(&ctx.state, &thread_id, level);
-    Ok(())
+    let answer = prompts::ask_permission(ctx, request).await;
+    answer.unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_context::tests::test_context;
-
-    #[test]
-    fn an_answer_reaches_who_asked_and_closes_the_prompt() {
-        let t = test_context();
-        let (tx, mut rx) = tokio::sync::oneshot::channel();
-        t.ctx
-            .state
-            .pending_permissions
-            .lock()
-            .unwrap()
-            .insert("p1".into(), ("t1".into(), tx));
-
-        respond(&t.ctx, "p1", false, Some(" smaller steps ".into())).unwrap();
-        let answer = rx.try_recv().unwrap();
-        assert!(!answer.approved);
-        assert_eq!(answer.feedback.as_deref(), Some("smaller steps"));
-        assert_eq!(
-            t.events.take(),
-            [("permission://resolved".into(), json!({ "id": "p1" }))]
-        );
-
-        // Answered already: nothing to resolve a second time.
-        assert!(respond(&t.ctx, "p1", true, None).is_err());
-        assert!(t.events.take().is_empty());
-    }
 
     #[test]
     fn native_caller_is_prompted_by_level() {

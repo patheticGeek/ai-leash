@@ -175,6 +175,19 @@ fn create_worktree_existing_branch(root: &Path, branch: &str) -> Result<PathBuf,
     Ok(target)
 }
 
+/// A worktree of `root`'s repo on `branch`: a new one that starts at `base`, or
+/// one there is.
+pub(crate) fn add_worktree(
+    root: &Path,
+    branch: &str,
+    base: Option<&str>,
+) -> Result<PathBuf, String> {
+    match base {
+        Some(base) => create_worktree_new_branch(root, branch, base),
+        None => create_worktree_existing_branch(root, branch),
+    }
+}
+
 /// The main checkout of the repo `root` is in, or `None` outside a repo.
 /// Every linked worktree of a repo, and every folder inside one, resolves to
 /// the same path, so it identifies "the project" for state that worktrees
@@ -438,10 +451,7 @@ pub async fn create_git_worktree(
 ) -> Result<String, String> {
     blocking(move || {
         let root = PathBuf::from(root_path);
-        let path = match base_branch {
-            Some(base) => create_worktree_new_branch(&root, &branch, &base)?,
-            None => create_worktree_existing_branch(&root, &branch)?,
-        };
+        let path = add_worktree(&root, &branch, base_branch.as_deref())?;
         Ok(path.display().to_string())
     })
     .await
@@ -502,11 +512,11 @@ pub async fn delete_git_branch(
     branch: String,
     force: bool,
 ) -> Result<(), String> {
-    blocking(move || {
-        let root = PathBuf::from(root_path);
-        run_git(&root, &["branch", if force { "-D" } else { "-d" }, &branch]).map(|_| ())
-    })
-    .await
+    blocking(move || delete_branch(Path::new(&root_path), &branch, force)).await
+}
+
+pub(crate) fn delete_branch(root: &Path, branch: &str, force: bool) -> Result<(), String> {
+    run_git(root, &["branch", if force { "-D" } else { "-d" }, branch]).map(|_| ())
 }
 
 /// Starts watching `root_path`'s git dir (see `git_dir`) for `HEAD` moving and

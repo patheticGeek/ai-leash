@@ -139,7 +139,7 @@ export const Help: Story = {
   args: {
     helpOpen: true,
     commands: [
-      { name: "clear", description: "Clear the thread", hint: null },
+      { name: "clear", description: "Clear the thread" },
       { name: "review", description: "Review a pull request", hint: "[pr]" },
     ],
   },

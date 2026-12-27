@@ -1,9 +1,8 @@
 //! The agents AI Leash knows by name: the two built-in agents, which run
 //! AI Leash's own adapters (`packages/acp-claude`, `packages/acp-copilot`)
 //! shipped inside the app, and the one-click presets the setup card offers
-//! when their CLI is on `PATH` (`commands::detect_agent_clis`). How a
-//! built-in is checked and launched is in `builtin.rs`. The frontend
-//! mirrors the ids and commands in `data/backends.ts`.
+//! when their CLI is on `PATH` (`agents.find_programs`). How a
+//! built-in is checked and launched is in `builtin.rs`.
 
 /// One of the built-in agents. Always in the registry (`Registry::reconciled`
 /// adds a missing one), never deleted, only turned off; it can run only
@@ -35,6 +34,9 @@ pub struct BuiltinAgent {
     /// The opt-out: the vendor's own ACP server, run instead of the
     /// adapter when "Use AI Leash's adapter" is off in Settings > Agents.
     pub opt_out_command: &'static str,
+    /// What the two are called there.
+    pub adapter_name: &'static str,
+    pub opt_out_name: &'static str,
 }
 
 pub const CLAUDE: BuiltinAgent = BuiltinAgent {
@@ -48,6 +50,8 @@ pub const CLAUDE: BuiltinAgent = BuiltinAgent {
     product: "Claude Code",
     // The community adapter, exactly as the preset ran it before Wave 7.
     opt_out_command: "npx -y @agentclientprotocol/claude-agent-acp@latest",
+    adapter_name: "AI Leash's Claude adapter, built on the Claude Agent SDK",
+    opt_out_name: "the community Claude Code adapter",
 };
 
 pub const COPILOT: BuiltinAgent = BuiltinAgent {
@@ -61,6 +65,8 @@ pub const COPILOT: BuiltinAgent = BuiltinAgent {
     product: "the GitHub Copilot CLI",
     // Copilot CLI's own ACP server, as the preset ran it before Wave 6.
     opt_out_command: "copilot --acp",
+    adapter_name: "AI Leash's Copilot adapter, built on the GitHub Copilot SDK",
+    opt_out_name: "Copilot CLI's own ACP server",
 };
 
 /// Every built-in agent, in Settings order.

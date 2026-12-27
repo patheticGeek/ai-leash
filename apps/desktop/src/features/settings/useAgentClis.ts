@@ -1,46 +1,34 @@
 import type { SetupCli } from "@ai-leash/ui/settings";
 import { useQuery } from "@tanstack/react-query";
-import { saveBackend, useBackends } from "../../data/backends";
+import { saveAgent, useAgentConfigs } from "../../data/agentSettings";
 import { qk } from "../../data/keys";
-import { api } from "../../lib/tauriApi";
+import { host } from "../../lib/host";
 
 /**
- * The agent CLIs found on PATH, and adding one as its ACP preset: the same
- * ids and commands as Rust's `presets::CLI_PRESETS`, so adding one that was
- * deleted brings back exactly the preset. The built-in agents are always
- * listed, so they aren't offered here.
+ * The agent programs found on this computer, and adding one as an agent. The
+ * built-in agents are always listed, so they aren't offered here.
  */
 export function useAgentClis(): {
   clis: SetupCli[];
   addCli: (cli: SetupCli) => Promise<void>;
 } {
-  const backends = useBackends();
-  const { data = [] } = useQuery({
-    queryKey: qk.agentClis,
-    queryFn: () => api.detectAgentClis(),
+  const agents = useAgentConfigs();
+  const { data } = useQuery({
+    queryKey: qk.agentPrograms,
+    queryFn: () => host.request("agents.find_programs", {}),
     staleTime: 60_000,
   });
-  const clis = data
-    .filter((c) => c.installed)
-    .map((c) => ({
-      id: c.id,
-      label: c.label,
-      command: c.command,
-      isAdded: backends.some((b) => b.id === c.id && b.enabled),
-    }));
+  const clis = (data?.programs ?? []).map((program) => ({
+    ...program,
+    isAdded: agents.some((a) => a.id === program.id && a.isEnabled),
+  }));
 
-  const addCli = (cli: SetupCli) => {
-    const existing = backends.find((b) => b.id === cli.id);
-    return saveBackend(
+  const addCli = ({ id, name, launchCommand }: SetupCli) => {
+    const existing = agents.find((a) => a.id === id);
+    return saveAgent(
       existing
-        ? { ...existing, enabled: true }
-        : {
-            id: cli.id,
-            label: cli.label,
-            enabled: true,
-            kind: "acp",
-            launchCommand: cli.command,
-          },
+        ? { ...existing, isEnabled: true }
+        : { id, name, isEnabled: true, kind: "acp", launchCommand },
     );
   };
 

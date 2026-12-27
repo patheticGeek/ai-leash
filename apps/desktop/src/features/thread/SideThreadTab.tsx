@@ -7,31 +7,10 @@ import {
   SideThreadLoading,
 } from "@ai-leash/ui/thread";
 import { useEffect, useState } from "react";
-import { getPreferences } from "../../data/preferences";
+import { loadComposer } from "../../data/composer";
 import { openSideThread, useThreadRow } from "../../data/threads";
-import {
-  currentPick,
-  selectionOf,
-  useAppStore,
-  type WorkspaceTab,
-} from "../../store";
+import { useAppStore, type WorkspaceTab } from "../../store";
 import ThreadView from "./ThreadView";
-
-// A new side thread takes its main thread's agent, unless Settings > Threads
-// has one for side threads. Before its `ThreadView` mounts, which settles on
-// one.
-function inheritAgent(side: Thread, main: string) {
-  const s = useAppStore.getState();
-  const p = getPreferences();
-  const mainPick = selectionOf(currentPick(s, main));
-  if (side.pick?.agent || !mainPick || p.sideThreadDefaultBackend) return;
-  s.setThreadBackend(side.id, {
-    ...mainPick,
-    model: p.sideThreadDefaultModel,
-    effort: p.sideThreadDefaultEffort || mainPick.effort,
-    agentMode: p.sideThreadDefaultAgentMode || null,
-  });
-}
 
 // How the transcript names the main thread: "the project thread", "Task 83", or
 // the thread's title.
@@ -65,10 +44,9 @@ export default function SideThreadTab({ tab }: { tab: WorkspaceTab }) {
     let cancelled = false;
     setError(null);
     openSideThread(main, side)
-      .then((row) => {
-        if (cancelled) return;
-        inheritAgent(row, main);
-        setReady(true);
+      .then(() => loadComposer({ threadId: side }))
+      .then(() => {
+        if (!cancelled) setReady(true);
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(String(e));

@@ -5,7 +5,7 @@ import type {
   PermissionRequestPayload,
 } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
-import { api } from "../lib/tauriApi";
+import { host } from "../lib/host";
 import type { AppStore } from "./index";
 import { isOpenSideThread, type TabState } from "./panelSlice";
 
@@ -44,42 +44,28 @@ export function legacyPermissionMode(value: unknown): PermissionMode | null {
   return null;
 }
 
-// Per-thread permission level for tool-call permission prompts (edits,
-// shell commands, ACP's own permission requests) — see the picker next to
-// the model picker in `ComposerToolbar.tsx`. It's one of the thread's picks
-// (`Thread.pick`), so it survives an app restart, but the actual enforcement
-// (`request_permission` in permissions.rs) reads what's in the host's memory,
-// so `useThreadPermissions` picks it anew once per mount.
-
-// Resolves "does this project have a permission request waiting" — an
-// exact match (a top-level thread's own tool call), or a sub-agent
-// spawned from it (the backend stamps `ownerThreadId` on the request — see
-// `PermissionRequest` in permissions.rs), since a sub-agent has no textarea
-// of its own to show a popover above. Used by both `ThreadView.tsx` (to render
-// the popover) and `navRows.tsx` (to mark the row) so the two never disagree
-// about which project a given request belongs to.
-export function permissionForThread(
-  pending: Record<string, PermissionRequestPayload>,
-  threadId: string,
-): PermissionRequestPayload | null {
-  if (pending[threadId]) return pending[threadId];
-  return (
-    Object.values(pending).find((p) => p.ownerThreadId === threadId) ?? null
-  );
-}
-
-// Every request waiting on this project, in the order `PermissionPrompt`
-// steps through them: its own first (the one `permissionForThread` returns),
-// then its sub-agents' in arrival order.
+// Every request `threadId` waits on, in the order `PermissionPrompt` steps
+// through them: its own, then its sub-agents' (`ownerThreadId`), whose threads
+// have no composer to ask in. Oldest first.
 export function permissionsForThread(
   pending: Record<string, PermissionRequestPayload>,
   threadId: string,
 ): PermissionRequestPayload[] {
-  const own = pending[threadId];
-  const subAgents = Object.values(pending).filter(
-    (p) => p !== own && p.ownerThreadId === threadId,
-  );
-  return own ? [own, ...subAgents] : subAgents;
+  const all = Object.values(pending);
+  return [
+    ...all.filter((p) => p.threadId === threadId),
+    ...all.filter((p) => p.ownerThreadId === threadId),
+  ];
+}
+
+// The first of those, if any. Used by both `ThreadComposer` (to render the
+// prompt) and `navRows.tsx` (to mark the row) so the two never disagree about
+// which thread is being asked.
+export function permissionForThread(
+  pending: Record<string, PermissionRequestPayload>,
+  threadId: string,
+): PermissionRequestPayload | null {
+  return permissionsForThread(pending, threadId)[0] ?? null;
 }
 
 // The plan approval waiting on `threadId` that its Plan tab answers, if
@@ -89,10 +75,11 @@ export function planRequestFor(
   threadId: string | null,
 ): PermissionRequestPayload | null {
   if (!threadId) return null;
-  const request = s.pendingPermissions[threadId];
-  return request && isPlanTabRequest(request, isOpenSideThread(s, threadId))
-    ? request
-    : null;
+  const isSide = isOpenSideThread(s, threadId);
+  const own = Object.values(s.pendingPermissions).filter(
+    (p) => p.threadId === threadId,
+  );
+  return own.find((p) => isPlanTabRequest(p, isSide)) ?? null;
 }
 
 // `permissionsForThread`, less the one the Plan tab answers: what the
@@ -108,29 +95,21 @@ export function promptPermissionsForThread(
 }
 
 export interface PermissionSlice {
-  // Keyed by the *exact* thread id the request came from — for a sub-agent
-  // that's its own id, not its parent's. `permissionForThread` (above) is
-  // what resolves "does this project have anything pending", checking both an
-  // exact match and any request whose `ownerThreadId` is it, since a
-  // sub-agent's tool calls have nowhere of their own to surface a popover —
-  // they're shown above the *parent* project's textarea instead. One global `permission://request`/
-  // `permission://resolved` listener pair maintains this (see
-  // `NavPanel.tsx`) — one listener total, not one per project, since the
-  // backend event itself carries `threadId`.
+  // Keyed by request id; insertion order is arrival order. What the host tells
+  // of them (`prompts.ts`), of any thread.
   pendingPermissions: Record<string, PermissionRequestPayload>;
   // Also opens the thread's Plan tab for a plan approval (`planRequestFor`).
   addPendingPermission: (payload: PermissionRequestPayload) => void;
   resolvePendingPermission: (id: string) => void;
-  // Answers a pending request: drops it at once (optimistic, no flicker
-  // waiting on `permission://resolved`), then tells the backend. `feedback`
-  // goes with a rejected plan. Rejects if the backend no longer has it.
+  // Answers a pending request: drops it at once, without waiting for the host
+  // to say it's answered. `feedback` goes with a rejected plan. Rejects if the
+  // host no longer has it.
   answerPermission: (
     id: string,
     approved: boolean,
     feedback?: string,
   ) => Promise<void>;
-  // Saves a thread's level, which the host enforces from then on. Always asks,
-  // even for the level its row has (see above).
+  // Saves a thread's level, which the host enforces from then on.
   setPermissionMode: (threadId: string, mode: PermissionMode) => void;
 }
 
@@ -146,7 +125,7 @@ export const permissionSlice: StateCreator<
     set((s) => ({
       pendingPermissions: {
         ...s.pendingPermissions,
-        [payload.threadId]: payload,
+        [payload.id]: payload,
       },
     }));
     // A plan to approve opens its thread's Plan tab, which answers it.
@@ -157,18 +136,16 @@ export const permissionSlice: StateCreator<
 
   resolvePendingPermission: (id) =>
     set((s) => {
-      const entry = Object.entries(s.pendingPermissions).find(
-        ([, p]) => p.id === id,
-      );
-      if (!entry) return s;
+      if (!(id in s.pendingPermissions)) return s;
       const pendingPermissions = { ...s.pendingPermissions };
-      delete pendingPermissions[entry[0]];
+      delete pendingPermissions[id];
       return { pendingPermissions };
     }),
 
-  answerPermission: async (id, approved, feedback) => {
-    get().resolvePendingPermission(id);
-    await api.respondPermission(id, approved, feedback);
+  answerPermission: async (promptId, isApproved, feedback) => {
+    get().resolvePendingPermission(promptId);
+    const answer = { promptId, isApproved, feedback };
+    await host.request("prompts.answer_permission", answer);
   },
 
   setPermissionMode: (threadId, mode) =>

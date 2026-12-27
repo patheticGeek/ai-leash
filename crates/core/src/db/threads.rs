@@ -175,10 +175,12 @@ pub fn list_project_threads(db: &Db, project_id: Option<&str>) -> Vec<ThreadSumm
     query_threads(&db.reader(), &filter, params![project_id], None)
 }
 
-/// The one used last of those that have an agent picked.
+/// The one used last of those that have an agent picked. Not the board, which
+/// starts with settings of its own.
 pub fn last_picked_thread(db: &Db, project_id: Option<&str>) -> Option<ThreadSummary> {
-    let filter = format!("c.project_id IS ?1 AND c.backend_id IS NOT NULL AND {TOP_LEVEL}");
-    query_threads(&db.reader(), &filter, params![project_id], Some(1))
+    let filter = "c.project_id IS ?1 AND c.backend_id IS NOT NULL \
+                  AND c.hidden = 0 AND c.role IS NULL";
+    query_threads(&db.reader(), filter, params![project_id], Some(1))
         .into_iter()
         .next()
 }
@@ -487,7 +489,8 @@ pub fn delete_thread(db: &Db, thread_id: &str) {
 ///
 /// The thread runs on the previous agent (`backend_id`, `model`), so its
 /// turn records that agent and its connection resumes rather than hands
-/// off again.
+/// off again. It asks first, whatever threads start with: it's told to use no
+/// tools, and the user can't see what it does.
 pub fn create_handoff_thread(
     db: &Db,
     helper: &str,
@@ -501,9 +504,10 @@ pub fn create_handoff_thread(
     let _ = conn.execute(
         "INSERT INTO threads
          (id, project_root, project_id, worktree_path, created_at, updated_at,
-          owner_thread_id, hidden, role, lifecycle, title, backend_id, model)
+          owner_thread_id, hidden, role, lifecycle, title, backend_id, model,
+          permission_mode)
          SELECT ?1, project_root, project_id, worktree_path, ?3, ?3,
-                ?2, 1, 'handoff', 'running', 'Handoff', ?4, ?5
+                ?2, 1, 'handoff', 'running', 'Handoff', ?4, ?5, 'ask-first'
          FROM threads WHERE id = ?2",
         params![helper, owner, ts, backend_id, model],
     );
@@ -641,7 +645,7 @@ pub fn set_thread_done(db: &Db, thread_id: &str, done: bool) -> Result<(), Strin
 }
 
 /// Wipes a thread's transcript for the local "/clear" command (see
-/// `thread::clear_thread`) but keeps the thread itself: its row
+/// `threads.clear`) but keeps the thread itself: its row
 /// (done, worktree, backend/model/permission choice) stays, so it stays in
 /// the nav panel and the next message simply continues it. Only its title is
 /// reset, so the next message derives a fresh one. Everything
@@ -991,6 +995,7 @@ mod tests {
             &db,
             "loose",
             crate::db::NewQueuedMessage {
+                client_id: None,
                 text: "next",
                 attachments: &[],
                 backend_id: "claude",
@@ -998,7 +1003,8 @@ mod tests {
                 effort: None,
                 agent_mode: None,
             },
-        );
+        )
+        .unwrap();
         attach_thread_to_project(&db, "loose", "/proj/demo").unwrap();
         let queued = crate::db::list_queued_messages(&db, "loose");
         assert_eq!(queued.len(), 1);

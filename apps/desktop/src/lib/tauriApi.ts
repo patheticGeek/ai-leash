@@ -1,19 +1,13 @@
 import type {
-  AcpAgentCatalogEntry,
-  AcpSessionOptions,
   ActionSummary,
   Attachment,
-  BackendConfig,
-  BackendRegistry,
   BgTerminalSummary,
   Board,
   BoardSummary,
   BrowserBounds,
   BrowserHistoryAction,
   BrowserState,
-  DetectedAgentCli,
   DirEntryInfo,
-  ElicitationAnswer,
   Epic,
   EpicPatch,
   FinishTaskOutcome,
@@ -23,16 +17,12 @@ import type {
   GitDiffSource,
   GitStatus,
   GitWorktree,
-  MentionCandidate,
-  ModelSummary,
   NewEpic,
   NewTask,
   OwnerUsage,
-  PermissionLevel,
   Preferences,
   PreferencesSnapshot,
   PtySpawned,
-  QueuedMessage,
   QuotaSnapshot,
   RemoteStatus,
   RunSnapshot,
@@ -125,8 +115,6 @@ export const api = {
     invoke<GitDiff | null>("git_diff", { checkoutPath, source }),
   // The composer's `@` picker: files and folders fuzzy-matching `query`,
   // best first, paths relative to the checkout.
-  searchMentions: (checkoutPath: string, query: string) =>
-    invoke<MentionCandidate[]>("search_mentions", { checkoutPath, query }),
   // `threadId` null: the checkout currently shown (a new thread's).
   readFileText: (threadId: string | null, path: string) =>
     invoke<string>("read_file_text", { threadId, path }),
@@ -161,9 +149,6 @@ export const api = {
   // The threads on screen, so the backend doesn't notify about them.
   setVisibleThreads: (ids: string[]) =>
     invoke<void>("set_visible_threads", { ids }),
-  detectAgentClis: () => invoke<DetectedAgentCli[]>("detect_agent_clis"),
-  // Checks again whether each built-in agent's CLI and Node.js are installed.
-  refreshBuiltinAgents: () => invoke<BackendRegistry>("refresh_builtin_agents"),
   // Opens in whichever checkout `threadId`'s thread is pinned to
   // (primary or worktree), or with none (a new thread) the checkout
   // currently shown — see `pty.rs`'s doc comment.
@@ -189,23 +174,6 @@ export const api = {
   terminalResize: (id: string, cols: number, rows: number) =>
     invoke<void>("terminal_resize", { id, cols, rows }),
   terminalKill: (id: string) => invoke<void>("terminal_kill", { id }),
-  getBackends: () =>
-    invoke<BackendRegistry & { persisted: boolean }>("get_backends"),
-  importBackends: (registry: BackendRegistry) =>
-    invoke<BackendRegistry>("import_backends", { registry }),
-  saveBackend: (config: BackendConfig) =>
-    invoke<BackendRegistry>("save_backend", { config }),
-  deleteBackend: (id: string) =>
-    invoke<BackendRegistry>("delete_backend", { id }),
-  setDefaultBackend: (id: string) =>
-    invoke<BackendRegistry>("set_default_backend", { id }),
-  listBackendModels: (backendId: string) =>
-    invoke<ModelSummary[]>("list_backend_models", { backendId }),
-  // Whether `model` accepts images; null when it can't be told.
-  modelSupportsVision: (backendId: string, model: string) =>
-    invoke<boolean | null>("model_supports_vision", { backendId, model }),
-  checkBackendConnection: (backendId: string) =>
-    invoke<boolean>("check_backend_connection", { backendId }),
   getBoard: (projectRoot: string, includeOlderDone: boolean) =>
     invoke<Board>("get_board", { projectRoot, includeOlderDone }),
   listBoardSummaries: () => invoke<BoardSummary[]>("list_board_summaries"),
@@ -245,65 +213,6 @@ export const api = {
   // that aren't detached (`db::owner_usage`).
   getOwnerUsage: (threadId: string) =>
     invoke<OwnerUsage>("get_owner_usage", { threadId }),
-  clearThread: (threadId: string) => invoke<void>("clear_thread", { threadId }),
-  // Every thread operation names the backend by id; Rust resolves it.
-  compactThread: (threadId: string, backendId: string, model: string) =>
-    invoke<void>("compact_thread", { threadId, backendId, model }),
-  sendPrompt: (
-    threadId: string,
-    backendId: string,
-    model: string,
-    effort: string | null,
-    agentMode: string | null,
-    message: string,
-    // Staged attachments' ids (`stageAttachment*`).
-    attachments: string[],
-    // Comes back with the message (`ThreadItem.clientId`).
-    clientId: string,
-  ) =>
-    invoke<void>("send_prompt", {
-      threadId,
-      backendId,
-      model,
-      effort,
-      agentMode,
-      message,
-      attachments,
-      clientId,
-    }),
-  // The message queue (#122), owned by the backend — see `thread/queue.rs`.
-  // Changes arrive on `thread://queue` (`data/queuedMessages.ts`).
-  queueMessage: (
-    threadId: string,
-    text: string,
-    // Staged attachments' ids.
-    attachments: string[],
-    backendId: string,
-    model: string,
-    effort: string | null,
-    agentMode: string | null,
-  ) =>
-    invoke<void>("queue_message", {
-      threadId,
-      text,
-      attachments,
-      backendId,
-      model,
-      effort,
-      agentMode,
-    }),
-  listQueuedMessages: (threadId: string) =>
-    invoke<QueuedMessage[]>("list_queued_messages", { threadId }),
-  editQueuedMessage: (id: number, text: string) =>
-    invoke<void>("edit_queued_message", { id, text }),
-  removeQueuedMessage: (id: number) =>
-    invoke<void>("remove_queued_message", { id }),
-  moveQueuedMessage: (id: number, index: number) =>
-    invoke<void>("move_queued_message", { id, index }),
-  // Sends it now if the thread is idle, else stops the running turn so it
-  // goes as that turn ends.
-  sendQueuedMessageNow: (id: number) =>
-    invoke<void>("send_queued_message_now", { id }),
   // Attachments (#73): copy a file from disk, or pasted bytes, into the
   // app's attachments folder.
   stageAttachmentPath: (path: string) =>
@@ -314,7 +223,6 @@ export const api = {
       new Uint8Array(await file.arrayBuffer()),
       { headers: { "x-attachment-name": encodeURIComponent(file.name) } },
     ),
-  discardAttachment: (id: string) => invoke<void>("discard_attachment", { id }),
   // Opens it with the OS's default app, or shows it in the file manager.
   openAttachment: (id: string, reveal: boolean) =>
     invoke<void>("open_attachment", { id, reveal }),
@@ -322,30 +230,6 @@ export const api = {
   // app: a Markdown link outside the thread's checkout, once confirmed.
   openPathExternally: (path: string) =>
     invoke<void>("open_path_externally", { path }),
-  retryLast: (
-    threadId: string,
-    backendId: string,
-    model: string,
-    effort: string | null,
-  ) =>
-    invoke<void>("retry_last", {
-      threadId,
-      backendId,
-      model,
-      effort,
-    }),
-  warmThread: (threadId: string, backendId: string) =>
-    invoke<void>("warm_thread", { threadId, backendId }),
-  cancelPrompt: (threadId: string) =>
-    invoke<void>("cancel_prompt", { threadId }),
-  // The `!command` thread-input escape — runs `command` as a shell command
-  // directly (no LLM turn, no permission prompt) and returns its output;
-  // the backend also records it as a real tool-call/result pair (see
-  // `run_shell_command` in `tools.rs`), so callers don't need to touch
-  // `entries` themselves — the existing `tool_call`/`tool_result` listeners
-  // in `ThreadView.tsx` pick it up the same as a live agent turn would.
-  runShellCommand: (threadId: string, command: string) =>
-    invoke<string>("run_shell_command", { threadId, command }),
   // Whether the backend emits `acp://debug` at all (see
   // `useDebugEventCapture`) — off, it doesn't build the inspector's JSON.
   setAcpDebugCapture: (enabled: boolean) =>
@@ -360,31 +244,6 @@ export const api = {
   // Forgets a pending limit (a sub-agent's, from the running banner).
   clearRateLimit: (threadId: string) =>
     invoke<void>("clear_rate_limit", { threadId }),
-  getAcpSessionOptions: (threadId: string) =>
-    invoke<AcpSessionOptions>("get_acp_session_options", { threadId }),
-  // Picks a model/effort/mode on the live connection (an ACP agent's own
-  // config options).
-  setThreadModel: (threadId: string, value: string) =>
-    invoke<void>("set_thread_model", { threadId, value }),
-  setThreadEffort: (threadId: string, value: string) =>
-    invoke<void>("set_thread_effort", { threadId, value }),
-  setThreadMode: (threadId: string, value: string) =>
-    invoke<void>("set_thread_mode", { threadId, value }),
-  getAcpAgentCatalog: () =>
-    invoke<AcpAgentCatalogEntry[]>("get_acp_agent_catalog"),
-  // `feedback`: what to change, with a rejected plan.
-  respondPermission: (id: string, approved: boolean, feedback?: string) =>
-    invoke<void>("respond_permission", {
-      id,
-      approved,
-      feedback: feedback?.trim() || null,
-    }),
-  // Enforces a level without saving it: what's saved is one of the thread's
-  // picks (`threads.pick`).
-  setPermissionMode: (threadId: string, level: PermissionLevel) =>
-    invoke<void>("set_permission_mode", { threadId, level }),
-  respondElicitation: (id: string, answer: ElicitationAnswer) =>
-    invoke<void>("respond_elicitation", { id, answer }),
   reportFrontendCrash: (kind: string, message: string, stack?: string) =>
     invoke<void>("report_frontend_crash", { kind, message, stack }),
   getCrashLog: () => invoke<string>("get_crash_log"),

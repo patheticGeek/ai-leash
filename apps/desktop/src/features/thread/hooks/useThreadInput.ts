@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { draftKeyForThread, newThreadDraftKey } from "../../../lib/threadDraft";
-
-function loadThreadDraft(key: string | null): string {
-  try {
-    return key ? (localStorage.getItem(key) ?? "") : "";
-  } catch {
-    return "";
-  }
-}
+import {
+  beforeTyped,
+  draftKeyForThread,
+  loadDraft,
+  newThreadDraftKey,
+  saveDraft,
+} from "../../../lib/threadDraft";
 
 // How long typing has to pause before the draft is written to localStorage:
 // a synchronous write per keystroke shows up as input lag in a long thread.
@@ -16,18 +14,6 @@ const DRAFT_SAVE_MS = 300;
 interface PendingDraft {
   key: string;
   value: string;
-}
-
-function saveThreadDraft({ key, value }: PendingDraft) {
-  try {
-    if (value) {
-      localStorage.setItem(key, value);
-    } else {
-      localStorage.removeItem(key);
-    }
-  } catch {
-    // Draft persistence is best-effort when storage is unavailable.
-  }
 }
 
 // Whether the box moving from draft key `from` to `to` with `input` in it
@@ -45,13 +31,14 @@ export function sentNewThread(from: string, to: string, input: string) {
 // that programmatic edits need.
 export function useThreadInput(threadId: string | null) {
   const threadDraftKey = draftKeyForThread(threadId);
-  const [input, setInput] = useState(() => loadThreadDraft(threadDraftKey));
+  const [input, setInput] = useState(() => loadDraft(threadDraftKey));
   const pending = useRef<PendingDraft | null>(null);
   // The draft key the box last belonged to.
   const lastKey = useRef(threadDraftKey);
   useEffect(() => {
     const flush = () => {
-      if (pending.current) saveThreadDraft(pending.current);
+      if (pending.current)
+        saveDraft(pending.current.key, pending.current.value);
       pending.current = null;
     };
     const fromKey = lastKey.current;
@@ -59,7 +46,7 @@ export function useThreadInput(threadId: string | null) {
     if (sentNewThread(fromKey, threadDraftKey, input)) {
       // Its draft, saved or still waiting, goes.
       if (pending.current?.key === newThreadDraftKey) pending.current = null;
-      saveThreadDraft({ key: newThreadDraftKey, value: "" });
+      saveDraft(newThreadDraftKey, "");
     } else if (
       threadDraftKey === newThreadDraftKey &&
       fromKey !== threadDraftKey
@@ -76,7 +63,8 @@ export function useThreadInput(threadId: string | null) {
   }, [threadDraftKey, input]);
   useEffect(() => {
     const flush = () => {
-      if (pending.current) saveThreadDraft(pending.current);
+      if (pending.current)
+        saveDraft(pending.current.key, pending.current.value);
       pending.current = null;
     };
     window.addEventListener("pagehide", flush);
@@ -98,16 +86,13 @@ export function useThreadInput(threadId: string | null) {
     if (textareaRef.current) textareaRef.current.value = value;
   }
 
-  // Puts back what couldn't be sent, before what was typed since. If the box is
-  // gone by now, it's what the next new thread starts with.
-  function restoreInput(text: string) {
-    const before = (typed: string) => (typed ? `${text}\n\n${typed}` : text);
-    if (textareaRef.current) setInputValue(before(textareaRef.current.value));
-    else {
-      const key = newThreadDraftKey;
-      saveThreadDraft({ key, value: before(loadThreadDraft(key)) });
-    }
+  // Puts `text` before what was typed.
+  function prependInput(text: string) {
+    const box = textareaRef.current;
+    if (box) setInputValue(beforeTyped(text, box.value));
+    // An agent's question is in its place.
+    else setInput((typed) => beforeTyped(text, typed));
   }
 
-  return { input, setInput, setInputValue, restoreInput, textareaRef };
+  return { input, setInput, setInputValue, prependInput, textareaRef };
 }

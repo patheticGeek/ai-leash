@@ -9,7 +9,77 @@ export type AddProjectParams = {
  */
 rootPath: string, };
 
+/**
+ * What it offers is as it last said: it may never have been asked.
+ */
+export type Agent = { id: string, 
+/**
+ * As the user named it.
+ */
+name: string, 
+/**
+ * A program of its own, which reads its own instructions.
+ */
+isExternal?: boolean, 
+/**
+ * Why it can't be used on this computer, and what to install, for the
+ * user.
+ */
+unavailable?: string, 
+/**
+ * It's being asked right now.
+ */
+isLoading?: boolean, 
+/**
+ * None that are known: the agent itself can still be picked.
+ */
+models: Array<Choice>, 
+/**
+ * The one it starts with: the last that was used, or its own default.
+ */
+defaultModel?: string, 
+/**
+ * It takes a model by any name, and doesn't list them.
+ */
+takesAnyModel?: boolean, 
+/**
+ * Left out: it has none to pick. `mode` too.
+ */
+effort?: Choices, 
+/**
+ * Its own modes, which go in the place of AI Leash's permissions.
+ */
+mode?: Choices, };
+
+export type AgentList = { 
+/**
+ * Those that are turned on, in the order of the settings.
+ */
+agents: Array<Agent>, 
+/**
+ * The id of the one that answers when none is picked. Left out: none can.
+ */
+defaultAgent?: string, };
+
+export type AgentParams = { 
+/**
+ * Its id.
+ */
+agent: string, };
+
+export type AgentRef = { id: string, 
+/**
+ * As the user named it. Its id, for one that was deleted.
+ */
+name: string, 
+/**
+ * A program of its own, which reads its own instructions.
+ */
+isExternal?: boolean, };
+
 export type AgentSide = { agent: string, model?: string, };
+
+export type AgentsEvent = { "type": "changed", list: AgentList, } | { "type": "unknown" };
 
 export type Amount = { amount: number, 
 /**
@@ -17,6 +87,22 @@ export type Amount = { amount: number,
  * own.
  */
 unit: string, };
+
+export type AnswerPermissionParams = { 
+/**
+ * `PermissionRequest.id`.
+ */
+promptId: string, isApproved: boolean, 
+/**
+ * What to change, with a plan that isn't approved.
+ */
+feedback?: string, };
+
+export type AnswerQuestionParams = { 
+/**
+ * `ElicitationRequest.id`.
+ */
+promptId: string, answer: QuestionAnswer, };
 
 /**
  * A file with a message.
@@ -65,31 +151,142 @@ threadId?: string, projectId?: string,
  */
 worktreePath?: string, };
 
+export type Choice = { value: string, 
+/**
+ * What the agent calls it.
+ */
+name: string, description?: string, };
+
+/**
+ * What can be picked, and what is.
+ */
+export type Choices = { 
+/**
+ * Left out: whatever the agent starts with. It can be one that isn't
+ * among the options any more.
+ */
+value?: string, options: Array<Choice>, };
+
+export type ComposerEvent = { "type": "options", options: ComposerOptions, } | { "type": "queue", queue: Array<QueuedMessage>, } | { "type": "unknown" };
+
+/**
+ * Who answers the next message, and what can be picked for it.
+ */
+export type ComposerOptions = { agent: AgentRef, 
+/**
+ * Why nothing can be sent as it is, for the user: the agent is turned
+ * off, or no model is picked.
+ */
+blocked?: string, 
+/**
+ * The one that's picked, or that the agent starts with. Left out: it
+ * hasn't said which that is.
+ */
+model?: string, 
+/**
+ * What the agent calls it, if it lists it.
+ */
+modelName?: string, 
+/**
+ * How much of a thread the model takes, in tokens, if that's known before
+ * its first turn.
+ */
+contextLength?: number, 
+/**
+ * Left out: the agent has none to pick, or hasn't said yet.
+ */
+effort?: Choices, 
+/**
+ * The agent's own modes, which go in the place of `permission`.
+ */
+mode?: Choices, 
+/**
+ * Left out: the agent has modes of its own.
+ */
+permission?: Permission, 
+/**
+ * The agent's own, besides the app's. Left out: it hasn't said yet, as it
+ * only does once it runs (`threads.connect`).
+ */
+commands?: Array<SlashCommand>, canRetry?: boolean, canCompact?: boolean, 
+/**
+ * The agent said it doesn't take images.
+ */
+refusesImages?: boolean, 
+/**
+ * The agent is starting, and takes what's picked once it has.
+ */
+isLoading?: boolean, };
+
+/**
+ * Whose message box it is: a thread's, or a new one's, which has no id yet.
+ */
+export type ComposerParams = { 
+/**
+ * The rest is ignored then: the host has what's picked for it.
+ */
+threadId?: string, 
+/**
+ * The new thread's project. Left out: none.
+ */
+projectId?: string, 
+/**
+ * What the user picked for the new thread so far. The rest is what new
+ * threads start with.
+ */
+pick?: ThreadPick, };
+
+export type ComposerState = { options: ComposerOptions, 
+/**
+ * What waits for the turn to end, the next to go first.
+ */
+queue: Array<QueuedMessage>, };
+
+export type ConnectionCheck = { 
+/**
+ * Left out: it's a program, which isn't asked before it runs.
+ */
+isReachable?: boolean, };
+
 export type ContextUsage = { promptTokens: number, completionTokens: number, 
 /**
  * What there's room for, if the agent says.
  */
 contextLength?: number, };
 
-export type CreateThreadParams = { 
+export type DiscardUploadParams = { 
 /**
- * The client's own: a new UUID. The same one again is the same thread.
+ * An upload's that's called off, or that of an attachment that won't be
+ * sent.
  */
-threadId: string, 
-/**
- * Left out: in no project.
- */
-projectId?: string, 
-/**
- * One of the project's worktrees. Left out: its main checkout.
- */
-worktreePath?: string, pick?: ThreadPick, };
+id: string, };
 
 export type DoneCount = { count: number, 
 /**
  * Those of them that worked on a board task.
  */
 taskCount: number, };
+
+export type EditQueuedParams = { threadId: string, messageId: number, text: string, };
+
+/**
+ * A form an agent wants filled in. `schema` is the request's `requestedSchema` passed through
+ * as-is (it already serializes to the JSON Schema subset the wire format
+ * defines), so the frontend types it once (`ElicitationSchema` in
+ * `@ai-leash/core/types`) instead of us mirroring every property kind in a
+ * second Rust struct.
+ */
+export type ElicitationRequest = { id: string, threadId: string, 
+/**
+ * As `PermissionRequest`'s: the thread a sub-agent works for, which is
+ * where the user is asked. Left out for any other thread.
+ */
+ownerThreadId?: string, 
+/**
+ * Who asks, as the user named the agent in Settings > Agents. Left out
+ * when it isn't known.
+ */
+agentLabel?: string, message: string, schema: unknown, };
 
 /**
  * Where there's nothing to say, either way.
@@ -152,18 +349,6 @@ data?: unknown, };
  */
 export type ItemId = { messageId: number, part: number, };
 
-export type LastPick = { 
-/**
- * Left out: no thread there had an agent picked.
- */
-pick?: ThreadPick, };
-
-export type LastPickParams = { 
-/**
- * Left out: among the threads in no project.
- */
-projectId?: string, };
-
 export type LastTurn = { 
 /**
  * Another for each turn, also one that starts and ends in the same second.
@@ -173,6 +358,24 @@ id: number, outcome: TurnOutcome,
  * In epoch seconds.
  */
 endedAt: number, };
+
+export type MentionableFile = { 
+/**
+ * From the checkout on, with `/` in it on every system.
+ */
+path: string, isDir?: boolean, };
+
+export type MentionableFiles = { 
+/**
+ * The best match first.
+ */
+files: Array<MentionableFile>, };
+
+export type MentionableFilesParams = { checkout: CheckoutRef, 
+/**
+ * Part of a path. Empty: whatever there is.
+ */
+query: string, };
 
 export type MentionableThreads = { 
 /**
@@ -188,6 +391,25 @@ export type MentionableThreadsParams = { threadId?: string,
  * Without a `threadId`: the new thread's project. Left out: none.
  */
 projectId?: string, };
+
+export type ModelParams = { 
+/**
+ * An agent's id.
+ */
+agent: string, model: string, };
+
+export type MoveQueuedParams = { threadId: string, messageId: number, 
+/**
+ * Its new place, 0 for the next to go.
+ */
+index: number, };
+
+export type NewWorktree = { branch: string, 
+/**
+ * `branch` is new, and starts from this one. Left out: there is one
+ * already, checked out nowhere.
+ */
+base?: string, };
 
 export type OpenSideThreadParams = { 
 /**
@@ -205,7 +427,40 @@ sideThreadId: string, };
 export type Permission = "ask_first" | "auto_review" | "full_access" | "unknown";
 
 /**
- * What's left out stays as it is, and `null` clears it.
+ * What a permission prompt is about, which decides how its `detail`
+ * shows: a shell command, a file change (a unified diff), or anything else
+ * an ACP agent asks about (plain text).
+ */
+export type PermissionKind = "shell" | "edit" | "acp" | "plan" | "unknown";
+
+/**
+ * A tool call waiting on the user.
+ */
+export type PermissionRequest = { id: string, 
+/**
+ * Which project (or sub-agent — see `permissionForThread` in
+ * `store.ts`) this came from, so the frontend can route the popover to
+ * the right `ThreadView` and glow the matching nav panel row instead of
+ * showing one global modal for every project at once.
+ */
+threadId: string, 
+/**
+ * The top-level thread `thread_id` was spawned by, when it's a
+ * sub-agent — a sub-agent has no textarea of its own, so its request is
+ * shown above (and glows the nav panel row of) this thread instead.
+ * Resolved here, backend-side, because the frontend can't reliably: it
+ * only follows the threads that are open.
+ */
+ownerThreadId: string | null, kind: PermissionKind, title: string, detail: string, 
+/**
+ * Why the agent wants this, when it said (an ACP tool call's own text
+ * next to its command); shown as a muted line under the detail.
+ */
+reason?: string, };
+
+/**
+ * What's left out stays as it is, and `null` clears it: it's then what threads
+ * start with, else the agent's own.
  */
 export type PickParams = { threadId: string, agent?: string, model?: string | null, effort?: string | null, mode?: string | null, permission?: Permission, };
 
@@ -259,6 +514,51 @@ export type ProjectResult = { project: Project, };
 
 export type ProjectsEvent = { "type": "changed", projects: Array<Project>, } | { "type": "unknown" };
 
+/**
+ * An agent standing still until the user answers.
+ */
+export type Prompt = { "kind": "permission", request: PermissionRequest, } | { "kind": "question", request: ElicitationRequest, } | { "kind": "unknown" };
+
+export type PromptList = { 
+/**
+ * Those nobody answered yet, the oldest first.
+ */
+prompts: Array<Prompt>, };
+
+export type PromptsEvent = { "type": "asked", prompt: Prompt, } | { "type": "resolved", promptId: string, } | { "type": "unknown" };
+
+export type QuestionAnswer = { "action": "accept", 
+/**
+ * By the schema's property: a text, a number, a yes or no, or a list
+ * of texts.
+ */
+content: { [key in string]: unknown }, } | { "action": "decline" } | { "action": "cancel" } | { "action": "unknown" };
+
+export type QueuedMessage = { id: number, 
+/**
+ * `SendParams.clientId`. Left out for one from before the host kept it.
+ */
+clientId?: string, text: string, attachments?: Array<Attachment>, 
+/**
+ * Why it couldn't be sent, if that was tried.
+ */
+error?: string, 
+/**
+ * `text` is only its beginning, as the rest is too long for this client:
+ * it can't be edited from this.
+ */
+isCut?: boolean, };
+
+/**
+ * One that waits in a thread's queue. `not_found` once it was sent or
+ * removed.
+ */
+export type QueuedMessageParams = { threadId: string, 
+/**
+ * `QueuedMessage.id`.
+ */
+messageId: number, };
+
 export type RateLimit = { 
 /**
  * The agent's own words.
@@ -291,6 +591,32 @@ export type ReorderProjectsParams = {
  */
 projectIds: Array<string>, };
 
+export type RunCommandParams = { threadId: string, 
+/**
+ * A shell's. That the user wrote it is all the approval it needs.
+ */
+command: string, };
+
+export type SeesImages = { 
+/**
+ * Left out: there's no telling.
+ */
+seesImages?: boolean, };
+
+export type SendParams = { threadId: string, 
+/**
+ * The client's own: a new UUID. The same one again is the same message.
+ */
+clientId: string, 
+/**
+ * `@path` and `@thread:<start of an id>` in it are mentions.
+ */
+text: string, 
+/**
+ * The ids of files that were uploaded, or attached on the computer.
+ */
+attachments?: Array<string>, };
+
 export type SessionLost = { 
 /**
  * Why, in the agent's words.
@@ -307,10 +633,65 @@ confirmedTaskId?: string, };
 export type SetDoneResult = { "outcome": "changed" } | { "outcome": "needs_confirmation", confirmation: FinishConfirmation, } | { "outcome": "unknown" };
 
 /**
+ * What `/` offers.
+ */
+export type SlashCommand = { 
+/**
+ * Without the `/`.
+ */
+name: string, description: string, 
+/**
+ * What can follow it.
+ */
+hint?: string, };
+
+/**
+ * A new thread, with what's first said in it.
+ */
+export type StartThreadParams = { 
+/**
+ * The client's own: a new UUID. The same one again is the same thread.
+ */
+threadId: string, 
+/**
+ * Left out: in no project.
+ */
+projectId?: string, 
+/**
+ * One of the project's worktrees. Without it and `newWorktree`: its main
+ * checkout.
+ */
+worktreePath?: string, newWorktree?: NewWorktree, 
+/**
+ * The rest is what new threads start with.
+ */
+pick?: ThreadPick, 
+/**
+ * As `SendParams` has it, and so the next two.
+ */
+clientId?: string, text?: string, attachments?: Array<string>, 
+/**
+ * To run in place of a message (`RunCommandParams`).
+ */
+command?: string, };
+
+/**
+ * A file comes in pieces, one after the other, since a message only holds so
+ * much.
+ */
+export type StartUploadParams = { name: string, 
+/**
+ * All of it, in bytes.
+ */
+size: number, };
+
+/**
  * A sub-agent that a call started. It has a thread of its own, to be
  * followed like any other.
  */
 export type StartedSubAgent = { threadId: string, description: string, };
+
+export type StartedUpload = { uploadId: string, };
 
 /**
  * What an agent is given at the start of a thread.
@@ -378,6 +759,10 @@ taskId?: string, taskNumber?: number,
  * What was picked for it. Left out when nothing was.
  */
 pick?: ThreadPick, state: ThreadStatus, 
+/**
+ * What it, or a sub-agent of its, needs the user for before it goes on.
+ */
+waitingFor?: WaitingFor, 
 /**
  * Its turn's start, while one runs.
  */
@@ -700,6 +1085,29 @@ permissionDenials?: number,
  */
 compactions?: number, model?: TurnModel, };
 
+export type UploadParams = { uploadId: string, };
+
+export type UploadPieceParams = { uploadId: string, 
+/**
+ * How many bytes came before it. A piece that's there already is fine: an
+ * answer can get lost.
+ */
+offset: number, 
+/**
+ * In base64, with its padding.
+ */
+data: string, };
+
+/**
+ * It's on the computer now, for `SendParams.attachments`.
+ */
+export type UploadedFile = { attachment: Attachment, };
+
+/**
+ * The kind of prompt that's open. The topic `prompts` has what it says.
+ */
+export type WaitingFor = "permission" | "question" | "unknown";
+
 export type HostMethods = {
   /**
    * The projects, in the user's order. The topic `projects` has the same,
@@ -753,24 +1161,21 @@ export type HostMethods = {
    */
   "threads.sub_agents": { params: ThreadParams; result: SubAgentList };
   /**
-   * Makes a thread, in the checkout it keeps, for a first message to be
-   * sent to.
+   * Makes a thread, in the checkout it keeps, and sends its first message or
+   * runs its first command. When that can't be done, nothing is left of it.
    */
-  "threads.create": { params: CreateThreadParams; result: ThreadResult };
+  "threads.start": { params: StartThreadParams; result: ThreadResult };
   /**
    * Opens a side thread, a new one or one there is, in the checkout of the
-   * thread it's opened from.
+   * thread it's opened from. A new one starts with that thread's agent,
+   * unless side threads have one of their own.
    */
   "threads.open_side": { params: OpenSideThreadParams; result: ThreadResult };
   /**
-   * Picks who answers a thread, and how, from its next message on.
+   * Picks who answers a thread, and how, from its next message on. An agent
+   * that runs already hears of it at once.
    */
   "threads.pick": { params: PickParams; result: Empty };
-  /**
-   * What's picked for the thread used last in a project: what a new one
-   * there can start with.
-   */
-  "threads.last_pick": { params: LastPickParams; result: LastPick };
   /**
    * Names it.
    */
@@ -786,14 +1191,116 @@ export type HostMethods = {
    */
   "threads.delete": { params: ThreadParams; result: Empty };
   /**
+   * Sends a message, with what's picked for the thread: at once, or behind
+   * the turn that runs. One that can't be sent after all is in the queue,
+   * with why.
+   */
+  "threads.send": { params: SendParams; result: Empty };
+  /**
+   * Stops the turn that runs. What's queued stays there.
+   */
+  "threads.stop": { params: ThreadParams; result: Empty };
+  /**
+   * Has the last message answered anew (`ComposerOptions.canRetry`).
+   */
+  "threads.retry": { params: ThreadParams; result: Empty };
+  /**
+   * Runs a command in the thread's folder, and answers once it's over. The
+   * thread has its output then, for the agent too. Not while a turn runs.
+   */
+  "threads.run_command": { params: RunCommandParams; result: Empty };
+  /**
+   * Empties the thread, for its agent too. Not while a turn runs.
+   */
+  "threads.clear": { params: ThreadParams; result: Empty };
+  /**
+   * Has all that was said summed up, and goes on from that
+   * (`ComposerOptions.canCompact`). Not while a turn runs.
+   */
+  "threads.compact": { params: ThreadParams; result: Empty };
+  /**
+   * Starts the thread's agent, if it isn't running: only then does it say
+   * which commands it has. One that lost its session starts a new one.
+   */
+  "threads.connect": { params: ThreadParams; result: Empty };
+  /**
+   * Changes the text of a message that waits.
+   */
+  "queue.edit": { params: EditQueuedParams; result: Empty };
+  /**
+   * Takes it out of the queue. It isn't sent.
+   */
+  "queue.remove": { params: QueuedMessageParams; result: Empty };
+  /**
+   * Puts it at another place in the queue.
+   */
+  "queue.move": { params: MoveQueuedParams; result: Empty };
+  /**
+   * Sends it next, and stops the turn that runs for it.
+   */
+  "queue.send_now": { params: QueuedMessageParams; result: Empty };
+  /**
    * The threads the `@` picker offers: those of the same project, and its
    * own side threads.
    */
   "composer.mentionable_threads": { params: MentionableThreadsParams; result: MentionableThreads };
   /**
+   * The files and folders the `@` picker offers.
+   */
+  "composer.mentionable_files": { params: MentionableFilesParams; result: MentionableFiles };
+  /**
    * What the agent is given at the start of a thread there.
    */
   "composer.starting_context": { params: CheckoutRef; result: StartingContext };
+  /**
+   * Begins to send a file, to go with a message.
+   */
+  "uploads.start": { params: StartUploadParams; result: StartedUpload };
+  /**
+   * The next piece of it.
+   */
+  "uploads.piece": { params: UploadPieceParams; result: Empty };
+  /**
+   * That was all of it.
+   */
+  "uploads.finish": { params: UploadParams; result: UploadedFile };
+  /**
+   * It won't be sent, whether it's all there or not.
+   */
+  "uploads.discard": { params: DiscardUploadParams; result: Empty };
+  /**
+   * Lets an agent do what it asks for, or not. `not_found` once somebody
+   * else has answered.
+   */
+  "prompts.answer_permission": { params: AnswerPermissionParams; result: Empty };
+  /**
+   * Answers the form of an agent. `not_found` as above.
+   */
+  "prompts.answer_question": { params: AnswerQuestionParams; result: Empty };
+  /**
+   * Asks the agents that can say it which models they have now. The topic
+   * `agents` tells what's new.
+   */
+  "agents.refresh_models": { params: Empty; result: Empty };
+  /**
+   * Whether a model takes images.
+   */
+  "agents.sees_images": { params: ModelParams; result: SeesImages };
+  /**
+   * Whether the server that has an agent's models answers. It says nothing
+   * of the API key.
+   */
+  "agents.check_connection": { params: AgentParams; result: ConnectionCheck };
+  /**
+   * Looks again whether the agents that come with AI Leash can be used on
+   * this computer. The topic `agents` tells what's new.
+   */
+  "agents.check_installed": { params: Empty; result: Empty };
+  /**
+   * Has an agent answer when none is picked. What Settings > Threads has
+   * for that case, like an effort, was for the one before, and is cleared.
+   */
+  "agents.set_default": { params: AgentParams; result: Empty };
 };
 
 export type HostTopics = {
@@ -810,6 +1317,19 @@ export type HostTopics = {
    * written. An item can be one from before the pages a client has.
    */
   "thread": { params: ThreadParams; state: ThreadSnapshot; event: ThreadEvent };
+  /**
+   * The message box of a thread, or of a new one: what's picked, what can
+   * be, and what's queued.
+   */
+  "composer": { params: ComposerParams; state: ComposerState; event: ComposerEvent };
+  /**
+   * What waits for the user, in any thread.
+   */
+  "prompts": { params: Empty; state: PromptList; event: PromptsEvent };
+  /**
+   * The agents a thread can be given.
+   */
+  "agents": { params: Empty; state: AgentList; event: AgentsEvent };
 };
 
 /** What a caller has to be allowed for each method. */
@@ -825,13 +1345,35 @@ export const METHOD_ACCESS = {
   "threads.find": "read",
   "threads.page": "read",
   "threads.sub_agents": "read",
-  "threads.create": "read_write",
+  "threads.start": "read_write",
   "threads.open_side": "read_write",
   "threads.pick": "read_write",
-  "threads.last_pick": "read",
   "threads.rename": "read_write",
   "threads.set_done": "read_write",
   "threads.delete": "read_write",
+  "threads.send": "read_write",
+  "threads.stop": "read_write",
+  "threads.retry": "read_write",
+  "threads.run_command": "read_write",
+  "threads.clear": "read_write",
+  "threads.compact": "read_write",
+  "threads.connect": "read_write",
+  "queue.edit": "read_write",
+  "queue.remove": "read_write",
+  "queue.move": "read_write",
+  "queue.send_now": "read_write",
   "composer.mentionable_threads": "read",
+  "composer.mentionable_files": "read",
   "composer.starting_context": "read",
+  "uploads.start": "read_write",
+  "uploads.piece": "read_write",
+  "uploads.finish": "read_write",
+  "uploads.discard": "read_write",
+  "prompts.answer_permission": "read",
+  "prompts.answer_question": "read",
+  "agents.refresh_models": "read",
+  "agents.sees_images": "read",
+  "agents.check_connection": "read",
+  "agents.check_installed": "read",
+  "agents.set_default": "read_write",
 } as const;

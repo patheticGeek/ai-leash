@@ -1,19 +1,17 @@
 //! Every configured backend — Ollama connections, OpenAI-compatible APIs and
 //! ACP agents — and which one a new thread starts on. Owned here and
-//! persisted to `backends.json` (`AppPaths::versioned_file`); the frontend reads
-//! it with `get_backends`, changes it only through the commands below, and
-//! hears about every change on `backends://changed` (payload: the whole
-//! registry). Commands that talk to a model take a backend id and resolve it
-//! here, so connection details never cross the IPC boundary per call. API
-//! keys live in the OS keychain (`secrets`), not the file, and never go back
-//! to the frontend at all (`Registry::view`).
+//! persisted to `backends.json` (`AppPaths::versioned_file`). What clients see
+//! of it and may change is in `settings.rs`; they name an agent by its id, which
+//! is resolved here, so connection details never cross the IPC boundary per
+//! call. API keys live in the OS keychain (`secrets`), not the file.
 
-use super::{builtin, presets, secrets, Backend, NativeBackend};
+use super::{builtin, presets, secrets, settings, Backend, NativeBackend};
 use crate::acp::AcpBackend;
 use crate::app_context::AppContext;
 use crate::paths::AppPaths;
 use crate::provider::ProviderConfig;
 use crate::state::AppState;
+pub use ai_leash_protocol::agent_settings::NativeSettings;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -33,58 +31,23 @@ pub struct BackendConfig {
     pub native_settings: NativeSettings,
     #[serde(flatten)]
     pub kind: BackendKind,
-    /// One of the built-in agents (`presets::BUILTINS`): Settings > Agents
-    /// can turn it off but not delete it. Only in what the frontend sees
-    /// (`Registry::view`); never saved, never read back.
-    #[serde(default, skip_deserializing, skip_serializing_if = "is_false")]
-    pub builtin: bool,
-    /// Why a built-in can't run on this computer (what to install), from
-    /// `Registry::unavailable`. Only in what the frontend sees, like
-    /// `builtin`.
-    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
-    pub unavailable: Option<String>,
 }
 
-fn is_false(value: &bool) -> bool {
-    !value
-}
-
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct NativeSettings {
-    pub iteration_limit: usize,
-    pub context_size: Option<u32>,
-    pub max_output_tokens: Option<u32>,
-    pub temperature: Option<f64>,
-}
-
-impl Default for NativeSettings {
-    fn default() -> Self {
-        Self {
-            iteration_limit: 100,
-            context_size: None,
-            max_output_tokens: None,
-            temperature: None,
-        }
+/// `Err`: what's wrong with them, for the user.
+fn check_native_settings(settings: &NativeSettings) -> Result<(), String> {
+    if !(1..=10_000).contains(&settings.iteration_limit) {
+        return Err("Iteration limit must be between 1 and 10000.".into());
     }
-}
-
-impl NativeSettings {
-    fn validate(&self) -> Result<(), String> {
-        if !(1..=10_000).contains(&self.iteration_limit) {
-            return Err("Iteration limit must be between 1 and 10000.".into());
-        }
-        if self.context_size == Some(0) || self.max_output_tokens == Some(0) {
-            return Err("Token limits must be positive.".into());
-        }
-        if self
-            .temperature
-            .is_some_and(|t| !t.is_finite() || !(0.0..=2.0).contains(&t))
-        {
-            return Err("Temperature must be between 0 and 2.".into());
-        }
-        Ok(())
+    if settings.context_size == Some(0) || settings.max_output_tokens == Some(0) {
+        return Err("Token limits must be positive.".into());
     }
+    if settings
+        .temperature
+        .is_some_and(|t| !t.is_finite() || !(0.0..=2.0).contains(&t))
+    {
+        return Err("Temperature must be between 0 and 2.".into());
+    }
+    Ok(())
 }
 
 fn enabled_by_default() -> bool {
@@ -107,8 +70,8 @@ pub enum BackendKind {
     OpenAiCompatible {
         base_url: String,
         /// Only set when the key couldn't go into the keychain (the
-        /// fallback). From the frontend: a new key, or empty to keep the
-        /// saved one. Always empty in what's sent back to it.
+        /// fallback). When it's being saved: a new key, or empty to keep the
+        /// saved one.
         #[serde(default)]
         api_key: String,
         /// A key is saved — in the keychain, unless `api_key` holds it.
@@ -208,6 +171,24 @@ impl Registry {
         b.enabled && !self.unavailable.contains_key(&b.id)
     }
 
+    /// Why the agent with this id can't answer, if so.
+    pub fn refusal(&self, id: &str) -> Option<String> {
+        let Some(config) = self.get(id) else {
+            let gone = "This agent was deleted in Settings > Agents. Pick another one from the thread toolbar.";
+            return Some(gone.to_string());
+        };
+        let name = &config.label;
+        if !config.enabled {
+            return Some(format!(
+                "{name} is turned off in Settings > Agents. Turn it back on, or pick another agent from the thread toolbar."
+            ));
+        }
+        let hint = self.unavailable.get(id)?;
+        Some(format!(
+            "{name} can't run on this computer. {hint} Or pick another agent from the thread toolbar."
+        ))
+    }
+
     /// The first usable ACP agent, else the first usable backend.
     fn first_usable(&self) -> Option<&BackendConfig> {
         self.backends
@@ -231,8 +212,6 @@ impl Registry {
                         kind: BackendKind::Acp {
                             launch_command: agent.adapter_command.into(),
                         },
-                        builtin: false,
-                        unavailable: None,
                     },
                 );
             }
@@ -260,8 +239,7 @@ impl Registry {
     }
 
     /// The backend new threads start on: the chosen default while it
-    /// can run, else the first usable one. The frontend's
-    /// `defaultBackendId` mirrors it.
+    /// can run, else the first usable one.
     fn effective_default(&self) -> Option<&BackendConfig> {
         self.get(&self.default_backend_id)
             .filter(|b| self.usable(b))
@@ -313,41 +291,7 @@ impl Registry {
     }
 }
 
-impl Registry {
-    /// What the frontend sees: every API key blanked (`api_key_saved` says
-    /// whether one exists), plus why keys are in the file, if they are.
-    pub fn view(&self, key_storage_error: Option<String>) -> RegistryView {
-        // Only worth showing while a key actually sits in the file.
-        let key_in_file = self.backends.iter().any(
-            |b| matches!(&b.kind, BackendKind::OpenAiCompatible { api_key, .. } if !api_key.is_empty()),
-        );
-        let key_storage_error = key_storage_error.filter(|_| key_in_file);
-        let mut registry = self.clone();
-        for b in &mut registry.backends {
-            if let BackendKind::OpenAiCompatible { api_key, .. } = &mut b.kind {
-                api_key.clear();
-            }
-            b.builtin = presets::builtin(&b.id).is_some();
-            b.unavailable = self.unavailable.get(&b.id).cloned();
-        }
-        RegistryView {
-            registry,
-            key_storage_error,
-        }
-    }
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RegistryView {
-    #[serde(flatten)]
-    pub registry: Registry,
-    /// Set when the keychain couldn't store a key, so it's in
-    /// `backends.json` unencrypted instead — shown in Settings.
-    pub key_storage_error: Option<String>,
-}
-
-/// Moves a key arriving from the frontend (or left in the file by an older
+/// Moves a key a client saves (or one left in the file by an older
 /// build) into the keychain. An empty incoming key keeps `previous`'s saved
 /// one. If the keychain fails, the key stays in the file and the error is
 /// recorded for Settings.
@@ -498,33 +442,14 @@ pub fn check_builtins(ctx: &AppContext) -> bool {
     true
 }
 
-/// `check_builtins`, then tells the frontend and brings the ACP catalog in
+/// `check_builtins`, then tells the clients and brings the ACP catalog in
 /// line when anything changed (a just-installed agent gets discovered).
 pub fn refresh_builtins(ctx: &AppContext) {
     if !check_builtins(ctx) {
         return;
     }
-    let _ = ctx.emit("backends://changed", current_view(&ctx.state));
+    settings::changed(ctx);
     crate::acp::sync_catalog_with_registry(ctx);
-}
-
-/// The registry as the frontend sees it, right now.
-fn current_view(state: &AppState) -> RegistryView {
-    state
-        .backends
-        .lock()
-        .unwrap()
-        .view(state.key_storage_error.lock().unwrap().clone())
-}
-
-/// Settings > Agents asks for this when it opens: the built-ins' state,
-/// checked again.
-pub async fn refresh_builtin_agents(ctx: &AppContext) -> Result<RegistryView, String> {
-    let task_ctx = ctx.clone();
-    ctx.spawn_blocking(move || refresh_builtins(&task_ctx))
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(current_view(&ctx.state))
 }
 
 /// Keys an earlier build wrote into `backends.json` move to the keychain —
@@ -545,7 +470,7 @@ pub fn move_file_keys_to_keychain(ctx: &AppContext) {
     });
 }
 
-fn registry_path(paths: &AppPaths) -> PathBuf {
+pub(super) fn registry_path(paths: &AppPaths) -> PathBuf {
     paths.versioned_file("backends", "json")
 }
 
@@ -567,14 +492,14 @@ fn save_registry_to_disk(paths: &AppPaths, registry: &Registry) -> Result<(), St
     std::fs::write(path, json).map_err(|e| e.to_string())
 }
 
-/// Applies `change`, reconciles the default, persists, publishes, and brings
-/// the ACP catalog in line (a new or re-pointed agent gets discovered).
-fn update(
+/// Applies `change`, reconciles the default, persists, tells the clients, and
+/// brings the ACP catalog in line (a new or re-pointed agent gets discovered).
+pub(super) fn update(
     ctx: &AppContext,
     change: impl FnOnce(&mut Registry) -> Result<(), String>,
-) -> Result<RegistryView, String> {
+) -> Result<(), String> {
     let state = &ctx.state;
-    let next = {
+    {
         let mut current = state.backends.lock().unwrap();
         let mut next = current.clone();
         change(&mut next)?;
@@ -596,18 +521,16 @@ fn update(
             next.unavailable = builtin::check(&next.backends);
         }
         save_registry_to_disk(&ctx.paths, &next)?;
-        *current = next.clone();
-        next
-    };
-    let view = next.view(state.key_storage_error.lock().unwrap().clone());
-    let _ = ctx.emit("backends://changed", &view);
+        *current = next;
+    }
+    settings::changed(ctx);
     crate::acp::sync_catalog_with_registry(ctx);
-    Ok(view)
+    Ok(())
 }
 
 /// Looks `id` up and builds the `Backend` that answers with it. `model` and
-/// `effort` are the thread's own choice; an ACP agent picks its model
-/// over the live connection instead (`set_thread_model`).
+/// `effort` are the thread's own choice; an ACP agent that runs already hears
+/// of another pick over its connection (`acp::apply_picks`).
 pub fn resolve(
     state: &AppState,
     id: &str,
@@ -616,22 +539,10 @@ pub fn resolve(
     agent_mode: Option<&str>,
 ) -> Result<Arc<dyn Backend>, String> {
     let registry = state.backends.lock().unwrap();
-    let config = registry.get(id).ok_or_else(|| {
-        "This agent was deleted in Settings > Agents. Pick another one from the thread toolbar."
-            .to_string()
-    })?;
-    if !config.enabled {
-        return Err(format!(
-            "{} is turned off in Settings > Agents. Turn it back on, or pick another agent from the thread toolbar.",
-            config.label
-        ));
-    }
-    if let Some(hint) = registry.unavailable.get(id) {
-        return Err(format!(
-            "{} can't run on this computer. {hint} Or pick another agent from the thread toolbar.",
-            config.label
-        ));
-    }
+    let config = match (registry.refusal(id), registry.get(id)) {
+        (None, Some(config)) => config,
+        (refusal, _) => return Err(refusal.unwrap_or_default()),
+    };
     Ok(match &config.kind {
         BackendKind::Acp { launch_command } => Arc::new(AcpBackend {
             launch_command: launch_command.clone(),
@@ -691,37 +602,14 @@ pub fn remember_model(ctx: &AppContext, id: &str, model: &str) {
     });
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BackendsSnapshot {
-    #[serde(flatten)]
-    pub view: RegistryView,
-    /// Whether `backends.json` exists yet. False on the first launch of this
-    /// build, which is when the frontend imports the settings it still has
-    /// in localStorage (`import_backends`).
-    pub persisted: bool,
-}
-
-pub fn get_backends(ctx: &AppContext) -> BackendsSnapshot {
-    BackendsSnapshot {
-        view: current_view(&ctx.state),
-        persisted: registry_path(&ctx.paths).exists(),
-    }
-}
-
-/// One-shot: replaces the registry with what the frontend had in
-/// localStorage. Refused once `backends.json` exists, so a stale window
-/// can't overwrite later edits.
-pub fn import_backends(ctx: &AppContext, registry: Registry) -> Result<RegistryView, String> {
-    import(ctx, registry)
-}
-
-fn import(ctx: &AppContext, registry: Registry) -> Result<RegistryView, String> {
+/// Replaces the registry with what an old version's window had. Refused once
+/// `backends.json` exists, so a stale window can't overwrite later edits.
+pub(super) fn import(ctx: &AppContext, registry: Registry) -> Result<(), String> {
     if registry_path(&ctx.paths).exists() {
-        return Err("agents were already imported".into());
+        return Err("The agents were already taken over.".into());
     }
     for backend in &registry.backends {
-        backend.native_settings.validate()?;
+        check_native_settings(&backend.native_settings)?;
     }
     update(ctx, |r| {
         let state = &ctx.state;
@@ -736,12 +624,8 @@ fn import(ctx: &AppContext, registry: Registry) -> Result<RegistryView, String> 
 }
 
 /// Adds `config`, or replaces the backend with the same id.
-pub fn save_backend(ctx: &AppContext, config: BackendConfig) -> Result<RegistryView, String> {
-    save(ctx, config)
-}
-
-fn save(ctx: &AppContext, mut config: BackendConfig) -> Result<RegistryView, String> {
-    config.native_settings.validate()?;
+pub(super) fn save(ctx: &AppContext, mut config: BackendConfig) -> Result<(), String> {
+    check_native_settings(&config.native_settings)?;
     if presets::builtin(&config.id).is_some() && !matches!(config.kind, BackendKind::Acp { .. }) {
         return Err(format!("{} is a built-in ACP agent.", config.label));
     }
@@ -761,11 +645,7 @@ fn save(ctx: &AppContext, mut config: BackendConfig) -> Result<RegistryView, Str
     })
 }
 
-pub fn delete_backend(ctx: &AppContext, id: String) -> Result<RegistryView, String> {
-    delete(ctx, &id)
-}
-
-fn delete(ctx: &AppContext, id: &str) -> Result<RegistryView, String> {
+pub(super) fn delete(ctx: &AppContext, id: &str) -> Result<(), String> {
     if let Some(agent) = presets::builtin(id) {
         return Err(format!(
             "{} is built in: it can be turned off, not deleted.",
@@ -781,31 +661,10 @@ fn delete(ctx: &AppContext, id: &str) -> Result<RegistryView, String> {
     })
 }
 
-pub fn set_default_backend(ctx: &AppContext, id: String) -> Result<RegistryView, String> {
-    set_default(ctx, id)
-}
-
-fn set_default(ctx: &AppContext, id: String) -> Result<RegistryView, String> {
-    update(ctx, |r| {
-        if !r.get(&id).is_some_and(|b| r.usable(b)) {
-            return Err(format!("no usable agent with id {id:?}"));
-        }
-        r.default_backend_id = id;
-        Ok(())
-    })
-}
-
 /// Empty for a backend without a model list (the model id is free text
 /// there — see `Capabilities::model_listing`) and for an ACP agent (its
 /// models come from the ACP catalog).
-pub async fn list_backend_models(
-    ctx: &AppContext,
-    backend_id: String,
-) -> Result<Vec<crate::provider::ModelSummary>, String> {
-    list_models(&ctx.state, &backend_id).await
-}
-
-async fn list_models(
+pub(crate) async fn list_models(
     state: &AppState,
     backend_id: &str,
 ) -> Result<Vec<crate::provider::ModelSummary>, String> {
@@ -822,28 +681,18 @@ async fn list_models(
         .map_err(|e| e.message().to_string())
 }
 
-/// Whether `model` on native backend `backend_id` accepts images — what the
-/// composer warns from when images are attached. `None` when it can't be
-/// told (an ACP agent, an OpenAI-compatible host that hasn't refused one).
-pub async fn model_supports_vision(
-    ctx: &AppContext,
-    backend_id: String,
-    model: String,
-) -> Result<Option<bool>, String> {
-    let Ok(provider) = provider_for(&ctx.state, &backend_id) else {
-        return Ok(None);
-    };
-    Ok(provider.client().supports_vision(&model).await)
+/// Whether `model` on native backend `id` accepts images. `None` when it can't
+/// be told (an ACP agent, an OpenAI-compatible host that hasn't refused one).
+pub(crate) async fn sees_images(state: &AppState, id: &str, model: &str) -> Option<bool> {
+    let provider = provider_for(state, id).ok()?;
+    provider.client().supports_vision(model).await
 }
 
-/// Reachability for a native backend's health indicator — any HTTP response
-/// counts: this checks the host, not the credentials.
-pub async fn check_backend_connection(
-    ctx: &AppContext,
-    backend_id: String,
-) -> Result<bool, String> {
-    let provider = provider_for(&ctx.state, &backend_id)?;
-    Ok(provider.client().check_connection().await)
+/// Whether the server of native backend `id` answers. Any HTTP response
+/// counts: this checks the host, not the credentials. `None` for an ACP agent.
+pub(super) async fn is_reachable(state: &AppState, id: &str) -> Option<bool> {
+    let provider = provider_for(state, id).ok()?;
+    Some(provider.client().check_connection().await)
 }
 
 #[cfg(test)]
@@ -871,8 +720,6 @@ mod tests {
                 host: String::new(),
                 model: model.into(),
             },
-            builtin: false,
-            unavailable: None,
         }
     }
 
@@ -889,8 +736,6 @@ mod tests {
             kind: BackendKind::Acp {
                 launch_command: launch_command.into(),
             },
-            builtin: false,
-            unavailable: None,
         }
     }
 
@@ -902,13 +747,13 @@ mod tests {
     }
 
     #[test]
-    fn wire_shape_is_flat_and_tagged() {
+    fn the_saved_shape_is_flat_and_tagged() {
         let v = serde_json::to_value(ollama("o", true, "llama")).unwrap();
         assert_eq!(
             v,
-            serde_json::json!({"id": "o", "label": "o", "enabled": true, "nativeSettings": {"iterationLimit": 100, "contextSize": null, "maxOutputTokens": null, "temperature": null}, "kind": "ollama", "host": "", "model": "llama"})
+            serde_json::json!({"id": "o", "label": "o", "enabled": true, "nativeSettings": {"iterationLimit": 100}, "kind": "ollama", "host": "", "model": "llama"})
         );
-        // `enabled` and `model` may be missing from an imported config.
+        // A file from before they were there has no `enabled` or `model`.
         let parsed: BackendConfig = serde_json::from_value(
             serde_json::json!({"id": "a", "label": "A", "kind": "acp", "launchCommand": "x"}),
         )
@@ -920,14 +765,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(legacy.native_settings.iteration_limit, 100);
-        // What only the frontend sees is never read back from it.
-        let sent: BackendConfig = serde_json::from_value(serde_json::json!({
-            "id": "a", "label": "A", "kind": "acp", "launchCommand": "x",
-            "builtin": true, "unavailable": "Install it",
-        }))
-        .unwrap();
-        assert!(!sent.builtin);
-        assert_eq!(sent.unavailable, None);
+        // Up to 0.2, a setting that isn't set was there as `null`.
+        let old = serde_json::json!({"iterationLimit": 7, "contextSize": null});
+        let old: NativeSettings = serde_json::from_value(old).unwrap();
+        assert_eq!((old.iteration_limit, old.context_size), (7, None));
     }
 
     #[test]
@@ -935,20 +776,20 @@ mod tests {
         let mut settings = NativeSettings::default();
         assert_eq!(settings.iteration_limit, 100);
         settings.iteration_limit = 0;
-        assert!(settings.validate().is_err());
+        assert!(check_native_settings(&settings).is_err());
         settings.iteration_limit = 10_001;
-        assert!(settings.validate().is_err());
+        assert!(check_native_settings(&settings).is_err());
         settings.iteration_limit = 150;
         settings.context_size = Some(0);
-        assert!(settings.validate().is_err());
+        assert!(check_native_settings(&settings).is_err());
         settings.context_size = Some(8192);
         settings.max_output_tokens = Some(0);
-        assert!(settings.validate().is_err());
+        assert!(check_native_settings(&settings).is_err());
         settings.max_output_tokens = Some(1024);
         settings.temperature = Some(2.1);
-        assert!(settings.validate().is_err());
+        assert!(check_native_settings(&settings).is_err());
         settings.temperature = Some(0.0);
-        assert!(settings.validate().is_ok());
+        assert!(check_native_settings(&settings).is_ok());
         let json = serde_json::to_string(&settings).unwrap();
         assert_eq!(
             serde_json::from_str::<NativeSettings>(&json).unwrap(),
@@ -1094,23 +935,9 @@ mod tests {
         let r = r.reconciled();
         assert_eq!(r.default_backend_id, CLAUDE.id);
         assert_eq!(r.default_selection().0, COPILOT.id);
-        let view = serde_json::to_value(r.view(None)).unwrap();
-        let shown = |id: &str| {
-            view["backends"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|b| b["id"] == id)
-                .unwrap()
-                .clone()
-        };
-        assert_eq!(shown(CLAUDE.id)["unavailable"], "Install Claude Code");
-        assert_eq!(shown(CLAUDE.id)["builtin"], true);
-        assert_eq!(shown(COPILOT.id)["unavailable"], serde_json::Value::Null);
-        assert_eq!(shown("o")["builtin"], serde_json::Value::Null);
-        // The saved file has neither.
+        // That's not saved.
         let saved = serde_json::to_string(&r).unwrap();
-        assert!(!saved.contains("unavailable") && !saved.contains("builtin"));
+        assert!(!saved.contains("unavailable"));
         // Installed again: the default is Claude Code's once more.
         let mut r = r;
         r.unavailable.clear();
@@ -1153,33 +980,6 @@ mod tests {
         }
         .reconciled();
         assert_eq!(registry.default_backend_id, "on");
-    }
-
-    #[test]
-    fn the_view_never_carries_an_api_key() {
-        let registry = Registry {
-            backends: vec![BackendConfig {
-                id: "o".into(),
-                label: "o".into(),
-                enabled: true,
-                native_settings: NativeSettings::default(),
-                kind: BackendKind::OpenAiCompatible {
-                    base_url: "u".into(),
-                    api_key: "sk-secret".into(),
-                    api_key_saved: true,
-                    model: String::new(),
-                },
-                builtin: false,
-                unavailable: None,
-            }],
-            default_backend_id: "o".into(),
-            ..Default::default()
-        };
-        let view = serde_json::to_string(&registry.view(Some("locked".into()))).unwrap();
-        assert!(!view.contains("sk-secret"));
-        assert!(view.contains("\"apiKeySaved\":true"));
-        // The key is in the file here, so the keychain error is shown.
-        assert!(view.contains("locked"));
     }
 
     #[test]

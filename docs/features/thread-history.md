@@ -130,11 +130,10 @@ background terminals do. Whatever changes one of these says so once it's saved
   just picked and isn't saved yet (`pickChanges` in `selectionSlice.ts`), so
   what another window or the agent itself picks shows here at once.
 - **What's done to a thread** is a method each (`thread/actions.rs`):
-  `threads.create`, `open_side`, `pick`, `rename`, `set_done` and `delete`. A
-  new thread is listed the moment you send, and the host has it, its checkout and
-  its picks before its first message goes out (`threadReady`). If it can't be
-  made, it's a new thread again (`returnToDraft`), with the message back in the
-  box and the reason above it.
+  `threads.start`, `open_side`, `pick`, `rename`, `set_done` and `delete`. A
+  new thread is listed the moment you send. If the host can't start it, it's a
+  new thread again, with the message back in the box and the reason above it
+  (`startDraft` in `threadSlice.ts`).
 - **When someone else changes what's open here** (`store/hostChanges.ts`): a
   deleted thread leaves a new one in its place, a removed project leaves the
   window with none open, and a thread that moved to another project or lost its

@@ -86,16 +86,6 @@ pub(crate) async fn run_user_command(
     let call = thread::push_call(state, thread_id, call);
     thread::push_result(state, thread_id, call, result.clone());
     thread::list::changed(ctx, thread_id);
-    // No turn ran, so no turn end sends what was queued behind it.
-    thread::queue::drain(ctx, thread_id);
 
     Ok(result)
-}
-
-pub async fn run_shell_command(
-    ctx: &AppContext,
-    thread_id: String,
-    command: String,
-) -> Result<String, String> {
-    run_user_command(ctx, &thread_id, &command).await
 }

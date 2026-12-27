@@ -27,7 +27,7 @@ fn thread_lock(state: &AppState, thread_id: &str) -> Arc<tokio::sync::Mutex<()>>
 }
 
 /// Serializes every turn for a given thread — whether it's a normal
-/// user-initiated `send_prompt`/`retry_last`, or a background sub-agent job
+/// user-initiated `threads.send`/`threads.retry`, or a background sub-agent job
 /// autonomously resuming the thread (see `Backend::deliver_background_result`)
 /// — so the two can never interleave writes to the same thread's history.
 ///
@@ -36,7 +36,7 @@ fn thread_lock(state: &AppState, thread_id: &str) -> Arc<tokio::sync::Mutex<()>>
 /// nav panel just as a typed message does.
 ///
 /// `autonomous` distinguishes *why* this turn is running: `false` for
-/// `send_prompt`/`retry_last` (the user is actually waiting on this one),
+/// `threads.send`/`threads.retry` (the user is actually waiting on this one),
 /// `true` for `Backend::deliver_background_result` (the model reacting to a
 /// finished sub-agent on its own — nothing the user did or is necessarily
 /// watching for). The thread's row says it runs either way; the message box

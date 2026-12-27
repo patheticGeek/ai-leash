@@ -11,6 +11,7 @@ import {
   threadMentionText,
   threadSourceLabel,
 } from "@ai-leash/core/text";
+import type { CheckoutRef } from "@ai-leash/core/types";
 import type { ComposerMentions, MentionOption } from "@ai-leash/ui/composer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -22,7 +23,7 @@ import {
 } from "react";
 import { qk } from "../../../data/keys";
 import { useMentionThreads } from "../../../data/threads";
-import { api } from "../../../lib/tauriApi";
+import { host } from "../../../lib/host";
 import { fileIcon } from "../../tabs/fileIcon";
 
 // What `@thread:` starts: a query for threads only.
@@ -33,7 +34,7 @@ const MAX_THREADS = 50;
 
 // The `@` file picker's data for `ThreadComposer` (#24), which `ComposerView`
 // shows as its `mentions`: typing `@` (at the start or after a space) opens it
-// over the files and folders of the thread's checkout (`search_mentions`,
+// over the files and folders of `checkout` (`composer.mentionable_files`,
 // fuzzy and `.gitignore`-aware), filtered by what follows the `@` up to the
 // caret. Picking writes `@path ` into the text — the message's token for it,
 // which Backspace removes whole. Also takes paths from outside the box: the
@@ -42,16 +43,15 @@ const MAX_THREADS = 50;
 // thread dropped on the composer or "Mention in thread", `lib/threadDrop.ts`).
 // After the files it lists the threads whose title matches: the threads of
 // `threadId`'s project and its own side threads (`useMentionThreads`; those of
-// `projectId` for a new thread, which has no id yet), and
+// `checkout`'s project for a new thread, which has no id yet), and
 // picking one writes its `@thread:<handle> `; a query
 // starting `thread:` lists threads only.
 export function useMentionPicker(
   input: string,
   setInputValue: (value: string) => void,
   textareaRef: RefObject<HTMLTextAreaElement | null>,
-  checkoutPath: string | null,
+  checkout: CheckoutRef,
   threadId: string | null,
-  projectId: string | undefined,
 ) {
   const [caret, setCaret] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
@@ -95,17 +95,21 @@ export function useMentionPicker(
 
   const open = query !== null && dismissed !== tokenStart;
   const isThreadsOnly = debounced.startsWith(THREAD_PREFIX);
-  const searchFiles = open && !!checkoutPath && !isThreadsOnly;
+  const searchFiles = open && !isThreadsOnly;
   const search = useQuery({
-    queryKey: qk.mentionSearch(checkoutPath ?? "", debounced),
-    queryFn: () => api.searchMentions(checkoutPath ?? "", debounced),
+    queryKey: qk.mentionFiles(checkout, debounced),
+    queryFn: () =>
+      host.request("composer.mentionable_files", {
+        checkout,
+        query: debounced,
+      }),
     enabled: searchFiles,
     placeholderData: keepPreviousData,
     staleTime: 5_000,
   });
-  const mentionable = useMentionThreads(threadId, projectId, open);
+  const mentionable = useMentionThreads(threadId, checkout.projectId, open);
   const files: MentionOption[] = searchFiles
-    ? (search.data ?? []).map(({ path, isDir }) => ({
+    ? (search.data?.files ?? []).map(({ path, isDir = false }) => ({
         kind: "file",
         path,
         isDir,

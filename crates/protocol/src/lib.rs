@@ -16,6 +16,8 @@
 //! Data only, with no tokio and no database, so any client can link it. What
 //! fills the shapes in is `ai-leash-core`.
 
+pub mod agent_settings;
+pub mod agents;
 pub mod checkouts;
 pub mod composer;
 pub mod envelope;
@@ -34,4 +36,5 @@ pub mod threads;
 pub mod transcript;
 #[cfg(test)]
 mod ts_check;
+pub mod uploads;
 pub mod usage;

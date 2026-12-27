@@ -1,48 +1,48 @@
-import type { BackendConfig } from "@ai-leash/core/types";
+import type { AgentConfig } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const agent = (unavailable: string | null): BackendConfig => ({
+const agent = (unavailable?: string): AgentConfig => ({
   id: "a",
-  label: "Claude Code",
+  name: "Claude Code",
   kind: "acp",
-  enabled: true,
+  isEnabled: true,
   launchCommand: "claude",
   unavailable,
 });
 
 const mocks = vi.hoisted(() => ({
-  backends: [] as unknown[],
-  refresh: vi.fn(),
+  agents: [] as unknown[],
+  check: vi.fn(),
 }));
-vi.mock("../data/backends", () => ({
-  getRegistry: () => ({ backends: mocks.backends, defaultBackendId: "" }),
-  refreshBuiltinAgents: mocks.refresh,
+vi.mock("../data/agentSettings", () => ({
+  getAgentSettings: () => ({ agents: mocks.agents }),
+  checkInstalled: mocks.check,
 }));
 
 import { firstRunAtLaunch } from "./firstRun";
 
 describe("firstRunAtLaunch", () => {
   beforeEach(() => {
-    mocks.refresh.mockReset().mockResolvedValue(undefined);
+    mocks.check.mockReset().mockResolvedValue(undefined);
   });
 
   it("shows only the features when an agent can run", async () => {
-    mocks.backends = [agent(null)];
+    mocks.agents = [agent()];
     expect(await firstRunAtLaunch()).toBe("features");
   });
 
   it("goes by the finished check, not what was loaded at boot", async () => {
-    mocks.backends = [agent(null)];
-    mocks.refresh.mockImplementation(async () => {
-      mocks.backends = [agent("Install Claude Code")];
+    mocks.agents = [agent()];
+    mocks.check.mockImplementation(async () => {
+      mocks.agents = [agent("Install Claude Code")];
     });
     expect(await firstRunAtLaunch()).toBe("setup");
   });
 
-  it("falls back to the loaded registry when the check fails", async () => {
+  it("falls back to the loaded settings when the check fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.backends = [agent(null)];
-    mocks.refresh.mockRejectedValue(new Error("no"));
+    mocks.agents = [agent()];
+    mocks.check.mockRejectedValue(new Error("no"));
     expect(await firstRunAtLaunch()).toBe("features");
   });
 });

@@ -24,7 +24,7 @@ const MAX_LABEL_CHARS = 80;
 // names.
 function labelOf({
   text,
-  attachments,
+  attachments = [],
 }: Pick<QueuedMessage, "text" | "attachments">): string {
   return text.trim()
     ? shortLabel(text)
@@ -61,6 +61,7 @@ export default function QueuedDrawer({
   // The last message went with focus on it.
   onFocusLost?: () => void;
 }) {
+  const attached = ({ attachments }: QueuedMessage) => attachments?.length ?? 0;
   const rows: ChipRow[] = messages.map((message) => ({
     id: String(message.id),
     label: labelOf(message),
@@ -86,8 +87,8 @@ export default function QueuedDrawer({
           <Text maxLines={8}>
             {message.error && `Not sent: ${message.error}\n\n`}
             {message.text}
-            {message.attachments.length > 0 &&
-              `${message.text ? "\n" : ""}+ ${message.attachments.length} attached`}
+            {attached(message) > 0 &&
+              `${message.text ? "\n" : ""}+ ${attached(message)} attached`}
           </Text>
         }
         delay={600}
@@ -98,7 +99,7 @@ export default function QueuedDrawer({
             icon={
               message.error ? (
                 <CircleAlert size={14} />
-              ) : message.attachments.length > 0 ? (
+              ) : attached(message) > 0 ? (
                 <Paperclip size={14} />
               ) : (
                 <ListOrdered size={14} />

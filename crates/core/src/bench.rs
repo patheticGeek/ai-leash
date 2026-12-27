@@ -61,8 +61,8 @@ fn bench_commands() {
         serde_json::to_string(&crate::db::board_summaries(&db)).unwrap()
     });
     let repo = env!("CARGO_MANIFEST_DIR").to_string() + "/../..";
-    time("search_mentions (this repo, \"thread\")", 5, || {
-        crate::mentions::search_mentions(repo.clone(), "thread".into())
+    time("mentions::search (this repo, \"thread\")", 5, || {
+        crate::mentions::search(repo.as_ref(), "thread").len()
     });
     time("search_files (this repo, \"tsx\")", 5, || {
         crate::commands::search_files_blocking(repo.clone(), "tsx".into())

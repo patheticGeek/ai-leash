@@ -8,11 +8,11 @@
 // plan (Markdown) the proposal. No vendor checks.
 
 import type {
+  PermissionRequest,
   PlanApproval,
   PlanItem,
   ThreadItem,
 } from "../types/generated/host.ts";
-import type { PermissionRequest } from "../types/generated/threadEvents.ts";
 
 export interface TodoList {
   planId: string;

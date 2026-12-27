@@ -21,13 +21,15 @@ mod pairing;
 mod server;
 
 pub use hub::{
-    on_projects_changed, on_threads_changed, on_turn_changed, on_turn_finished, PhoneSink,
+    on_projects_changed, on_prompt_asked, on_prompt_resolved, on_threads_changed, on_turn_changed,
+    on_turn_finished, PhoneSink,
 };
 pub(crate) use server::MAX_MESSAGE_BYTES;
 
 use crate::app_context::AppContext;
 use crate::db;
 use crate::state::{blocking, AppState};
+use ai_leash_protocol::registry::PromptsTopic;
 use discovery::Announcement;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -124,6 +126,14 @@ impl Remote {
 
     fn sends(&self) -> SendToPhones {
         self.settings.lock().unwrap().send
+    }
+}
+
+impl Remote {
+    /// Whether phones hear of permission requests and questions (Settings >
+    /// Phones).
+    pub(crate) fn sends_prompts(&self) -> bool {
+        self.sends().prompts
     }
 }
 
@@ -453,6 +463,7 @@ pub async fn set_remote_settings(
         };
         if is_prompts_changed {
             state.remote.hub.on_sends_prompts_changed();
+            state.topics.start_over::<PromptsTopic>("");
         }
         if is_announced_anew {
             reannounce(state);

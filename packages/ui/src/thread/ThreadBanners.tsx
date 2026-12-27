@@ -1,4 +1,4 @@
-import type { AcpCommandInfo, RateLimit } from "@ai-leash/core/types";
+import type { RateLimit, SlashCommand } from "@ai-leash/core/types";
 import type { ReactNode } from "react";
 import HelpBanner from "./HelpBanner";
 import NoVisionBanner from "./NoVisionBanner";
@@ -15,7 +15,7 @@ export interface ThreadBannersProps {
   onAlreadyReset: () => void;
   onDismissRateLimit: () => void;
   helpOpen: boolean;
-  commands: AcpCommandInfo[];
+  commands: SlashCommand[];
   onCloseHelp: () => void;
   // Images are attached and this model can't see them.
   noVisionModel?: string | null;

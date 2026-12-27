@@ -509,7 +509,7 @@ pub fn clear_rate_limit(ctx: &AppContext, thread_id: String) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use serde_json::json;
 
@@ -721,7 +721,7 @@ mod tests {
     }
 
     /// A connected ACP session for `thread_id`, and what it's sent.
-    fn connect(
+    pub fn connected(
         state: &AppState,
         thread_id: &str,
     ) -> tokio::sync::mpsc::UnboundedReceiver<AcpCommand> {
@@ -734,7 +734,6 @@ mod tests {
                 sender,
                 current_prompt_cancel: Default::default(),
                 native,
-                connection: 1,
                 ready: true,
                 model_options: None,
                 effort_options: None,
@@ -768,7 +767,7 @@ mod tests {
             if let Some(armed) = answer {
                 db::set_rate_limit_choice(db, id, armed);
             }
-            sessions.push((id, connect(state, id)));
+            sessions.push((id, connected(state, id)));
         }
         // A sub-agent has no connection between runs: its limit just reads
         // as over.
@@ -813,7 +812,7 @@ mod tests {
         resume_rate_limit_now(&t.ctx, "conv".into()).unwrap();
         assert!(detect(&state.db, "conv").unwrap().armed);
 
-        let mut sent = connect(state, "conv");
+        let mut sent = connected(state, "conv");
         try_fire(&t.ctx, "conv");
         assert!(matches!(sent.try_recv(), Ok(AcpCommand::Prompt(..))));
         assert!(detect(&state.db, "conv").is_none());

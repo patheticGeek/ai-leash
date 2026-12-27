@@ -1,6 +1,5 @@
 use super::attachments::PromptCaps;
 use super::discovery::{apply_config_options, format_acp_error, ConfigKind, ConfigOption};
-use super::elicitation::cancel_pending_elicitations;
 use super::events::{close_segment, debug_json, emit_acp_debug, CurrentSegment, SharedMapper};
 use crate::app_context::AppContext;
 use crate::backend::{BackgroundResult, NativeBackend};
@@ -8,16 +7,15 @@ use crate::commands;
 use crate::db;
 use crate::mcp_bridge;
 use crate::notifications::TurnOutcome;
+use crate::prompts::cancel_questions;
 use crate::state::{AcpSession, AppState};
 use crate::thread::live;
 use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
 use agent_client_protocol::v1::schema::{ContentBlock, McpServer, TextContent};
 use ai_leash_protocol::transcript as wire;
-use serde::Serialize;
 use serde_json::json;
 use std::collections::{HashSet, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 use tokio::sync::{mpsc, oneshot, Notify};
 
@@ -35,9 +33,9 @@ pub enum PromptFor {
 /// (`run_acp_session`) over its per-session channel.
 pub enum AcpCommand {
     /// The `oneshot::Sender`, when present, is signalled with this prompt's
-    /// outcome once `PromptRequest` resolves — used by
-    /// `AcpBackend::run_task` to await a one-shot sub-agent's turn. `None`
-    /// for every ordinary `AcpBackend::send` call, which nobody waits for.
+    /// outcome once `PromptRequest` resolves, and dropped if it never gets that
+    /// far — used by `AcpBackend::run_task` to await a one-shot sub-agent's
+    /// turn, and by `AcpBackend::send`. `None` for a turn that nobody waits for.
     /// The first `Vec` is files attached as context (`crate::file_context`
     /// — `@path` mentions, say), the second the summaries of the threads the
     /// message mentions (`crate::board::thread_mentions`), the third the files
@@ -228,7 +226,6 @@ pub(super) fn ensure_acp_session(
             launch_command: launch_command.to_string(),
             sender: tx.clone(),
             native,
-            connection: NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed),
             ready: false,
             model_options: None,
             effort_options: None,
@@ -273,17 +270,10 @@ pub(super) fn session_ready(state: &AppState, thread_id: &str) -> bool {
         .is_some_and(|s| s.ready)
 }
 
-/// Source of `AcpSession::connection`.
-static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
-
-/// What a thread's live ACP connection offers, as one snapshot — the
-/// payload of `acp://session-options` and `get_acp_session_options`. All
+/// What a thread's live ACP connection offers, as one snapshot. All
 /// `None`/`false` when the thread has no connection.
-#[derive(Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Default)]
 pub struct AcpSessionOptions {
-    pub thread_id: String,
-    pub connection: Option<u64>,
     pub launch_command: Option<String>,
     pub ready: bool,
     pub model: Option<serde_json::Value>,
@@ -297,14 +287,9 @@ pub struct AcpSessionOptions {
 pub(super) fn session_options(state: &AppState, thread_id: &str) -> AcpSessionOptions {
     let sessions = state.acp_sessions.lock().unwrap();
     let Some(s) = sessions.get(thread_id) else {
-        return AcpSessionOptions {
-            thread_id: thread_id.to_string(),
-            ..Default::default()
-        };
+        return AcpSessionOptions::default();
     };
     AcpSessionOptions {
-        thread_id: thread_id.to_string(),
-        connection: Some(s.connection),
         launch_command: Some(s.launch_command.clone()),
         ready: s.ready,
         model: s.model_options.clone(),
@@ -315,12 +300,12 @@ pub(super) fn session_options(state: &AppState, thread_id: &str) -> AcpSessionOp
     }
 }
 
-/// Emits `thread_id`'s current snapshot — whatever connection is in the map
-/// now, so a late call from a replaced connection's task still reports the
-/// replacement, never stale state.
+/// Something about `thread_id`'s connection changed. What counts is whichever
+/// is in the map now, so a late call from a replaced connection's task still
+/// reports the replacement, never stale state.
 pub(super) fn publish_session_options(ctx: &AppContext, thread_id: &str) {
-    let snapshot = session_options(&ctx.state, thread_id);
-    let _ = ctx.emit("acp://session-options", snapshot);
+    super::learn(ctx, &session_options(&ctx.state, thread_id));
+    crate::thread::composer::session_changed(ctx, thread_id);
 }
 
 /// Updates this session's `AcpSession` entry, if it's still live, and
@@ -491,7 +476,7 @@ async fn run_acp_session(
     }
 
     emit_acp_debug(&ctx, &thread_id, "received", "connection/closed", json!({}));
-    cancel_pending_elicitations(&ctx, &thread_id);
+    cancel_questions(&ctx, &thread_id);
     remove_if_still_current(&ctx, &thread_id, &launch_command);
 }
 
@@ -621,7 +606,7 @@ pub(super) fn end_turn(
     done_tx: Option<oneshot::Sender<Result<(), String>>>,
 ) {
     set_prompt_cancel(ctx, thread_id, None);
-    cancel_pending_elicitations(ctx, thread_id);
+    cancel_questions(ctx, thread_id);
     // Whatever run was still open (reply or thinking) is done now that the
     // turn has ended — close it out so its bookkeeping (see `close_segment`)
     // isn't lost.

@@ -1,0 +1,289 @@
+//! Starting a thread: its row, the checkout it keeps, and its first message.
+//! From there on it's a thread like any other, whose messages go the same way.
+
+use super::actions::{check_new_id, create, gone, thread_with, whole_pick, WRITABLE};
+use super::composer::{self, check_client_id, Picked};
+use super::{list, live, selection};
+use crate::app_context::AppContext;
+use crate::attachments;
+use crate::checkouts;
+use crate::db;
+use crate::git;
+use crate::host::{blocking, Answer, Caller, Handle};
+use crate::state::{AppState, ThreadRoot};
+use ai_leash_protocol::checkouts::CheckoutRef;
+use ai_leash_protocol::composer::*;
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::registry::*;
+use ai_leash_protocol::threads::{Thread, ThreadResult};
+use std::path::Path;
+
+const TAKEN: &str = "Another thread has that id.";
+
+/// What `threads.start` asks for, once it's known that it can be done.
+struct Checked {
+    root: ThreadRoot,
+    picked: Picked,
+}
+
+fn has_message(p: &StartThreadParams) -> bool {
+    let text = p.text.as_deref().unwrap_or_default();
+    !text.trim().is_empty() || !p.attachments.is_empty()
+}
+
+/// All that can be wrong is found before there's anything to undo.
+fn check(ctx: &AppContext, p: &StartThreadParams) -> Answer<Checked> {
+    let state = &ctx.state;
+    let invalid = |message: &str| Err(HostError::invalid_params(message));
+    if p.new_worktree.is_some() && (p.project_id.is_none() || p.worktree_path.is_some()) {
+        return invalid("A new worktree is one of a project's.");
+    }
+    if p.command.is_some() && has_message(p) {
+        return invalid("A thread starts with a message or a command, not both.");
+    }
+    let at = CheckoutRef {
+        thread_id: None,
+        project_id: p.project_id.clone(),
+        worktree_path: p.worktree_path.clone(),
+    };
+    let root = checkouts::resolve(state, &at)?;
+    let pick = p.pick.clone().unwrap_or_default();
+    if let Some(permission) = pick.permission {
+        list::level(permission)
+            .ok_or_else(|| HostError::invalid_params("There's no such permission."))?;
+    }
+    let selection = selection::for_new(state, p.project_id.as_deref(), pick);
+    let picked = Picked::new(ctx, selection, None);
+    if has_message(p) {
+        check_client_id(p.client_id.as_deref().unwrap_or_default())?;
+        if let Some(why) = picked.blocked(state) {
+            return Err(why.into());
+        }
+        attachments::load_all(&attachments::root(&ctx.paths), &p.attachments)?;
+    }
+    Ok(Checked { root, picked })
+}
+
+/// The worktree a thread asks for, made just now.
+struct Made<'a> {
+    state: &'a AppState,
+    root: &'a Path,
+    path: String,
+    /// Made with it.
+    branch: Option<String>,
+}
+
+impl Made<'_> {
+    fn undo(self) {
+        let path = Path::new(&self.path);
+        let _ = git::remove_worktree(self.state, self.root, path, true);
+        if let Some(branch) = self.branch {
+            // Nothing was done on it.
+            let _ = git::delete_branch(self.root, &branch, true);
+        }
+    }
+}
+
+fn find(state: &AppState, id: &str) -> Answer<Option<Thread>> {
+    if db::is_deleted(&state.db, id) {
+        return Err(gone());
+    }
+    if db::get_thread(&state.db, id).is_none() {
+        return Ok(None);
+    }
+    let row = thread_with(state, id, WRITABLE, TAKEN)?;
+    Ok(Some(list::thread(state, row)))
+}
+
+fn start(ctx: &AppContext, p: StartThreadParams) -> Answer<(Thread, StartThreadParams)> {
+    let state = &ctx.state;
+    let id = &p.thread_id;
+    check_new_id(id)?;
+    if let Some(thread) = find(state, id)? {
+        // It's been told what to run, too.
+        return Ok((thread, StartThreadParams::default()));
+    }
+    let Checked { mut root, picked } = check(ctx, &p)?;
+    let project = root.project_root.clone();
+    let made = match &p.new_worktree {
+        None => None,
+        Some(NewWorktree { branch, base }) => {
+            let path = git::add_worktree(&project, branch, base.as_deref())?;
+            root.cwd = path.clone();
+            Some(Made {
+                state,
+                root: &project,
+                path: path.to_string_lossy().into_owned(),
+                branch: base.as_ref().map(|_| branch.clone()),
+            })
+        }
+    };
+    let permission = p.pick.as_ref().and_then(|pick| pick.permission);
+    let pick = whole_pick(id, picked.selection.pick(permission));
+    if let Err(why) = create(ctx, id, root, pick) {
+        if let Some(made) = made {
+            made.undo();
+        }
+        return Err(why);
+    }
+    let thread = find(state, id)?.ok_or_else(gone)?;
+    Ok((thread, p))
+}
+
+impl Handle for ThreadsStart {
+    async fn handle(ctx: &AppContext, _: &Caller, p: StartThreadParams) -> Answer<ThreadResult> {
+        // One at a time, so that one that's asked for twice finds itself.
+        let _starting = ctx.state.starting_thread.lock().await;
+        let task_ctx = ctx.clone();
+        let (thread, p) = blocking(move || start(&task_ctx, p)).await?;
+        if has_message(&p) {
+            let message = SendParams {
+                thread_id: p.thread_id,
+                client_id: p.client_id.unwrap_or_default(),
+                text: p.text.unwrap_or_default(),
+                attachments: p.attachments,
+            };
+            let task_ctx = ctx.clone();
+            let sent = blocking(move || {
+                // What could hinder it was looked for above. If something does
+                // after all, the thread says so.
+                let id = message.thread_id.clone();
+                if let Err(why) = composer::send(&task_ctx, message) {
+                    live::failed(&task_ctx.state, &id, why.message);
+                }
+                Ok(())
+            });
+            sent.await?;
+        } else if let Some(command) = p.command {
+            let task_ctx = ctx.clone();
+            let thread_id = p.thread_id;
+            // Its output comes to the thread, however long it takes.
+            ctx.spawn(async move {
+                let command = RunCommandParams {
+                    thread_id: thread_id.clone(),
+                    command,
+                };
+                if let Err(why) = composer::run_command(&task_ctx, command).await {
+                    live::failed(&task_ctx.state, &thread_id, why.message);
+                }
+            });
+        }
+        Ok(ThreadResult { thread })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::composer::tests::{agents, ask, id, is_idle, said, wait_until};
+    use crate::app_context::tests::{test_context, TestContext};
+    use crate::db;
+    use ai_leash_protocol::envelope::ErrorCode;
+    use serde_json::{json, Value};
+    use std::path::Path;
+    use std::process::Command;
+
+    fn git(root: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// A project with a commit on `main`: its folder and its id.
+    fn project(t: &TestContext) -> (std::path::PathBuf, String) {
+        let root = crate::test_support::scratch_dir().join(format!("start-{}/shop", id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        git(&root, &["init", "-q", "-b", "main"]);
+        git(&root, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let path = root.to_str().unwrap().to_string();
+        db::add_projects(t.ctx.db(), std::slice::from_ref(&path));
+        let id = db::ensure_project(t.ctx.db(), &path);
+        (root, id)
+    }
+
+    #[tokio::test]
+    async fn a_thread_starts_with_its_first_message_once() {
+        let t = test_context();
+        agents(&t.ctx.state);
+        let new = id();
+        let params = json!({
+            "threadId": new,
+            "clientId": id(),
+            "text": "Fix the build",
+            "pick": { "agent": "local", "model": "gemma" },
+        });
+        for _ in 0..2 {
+            let made = ask(&t, "threads.start", params.clone()).await.unwrap();
+            let pick = &made["thread"]["pick"];
+            assert_eq!(pick, &json!({ "agent": "local", "model": "gemma" }));
+        }
+        wait_until(|| !said(&t, &new).is_empty() && is_idle(&t, &new)).await;
+        assert_eq!(said(&t, &new), ["Fix the build"]);
+    }
+
+    #[tokio::test]
+    async fn a_thread_starts_in_a_new_worktree_or_not_at_all() {
+        let t = test_context();
+        let (root, project_id) = project(&t);
+        let new = |change: Value| {
+            let mut params = json!({
+                "threadId": id(),
+                "projectId": project_id,
+                "newWorktree": { "branch": "fix/build", "base": "main" },
+                "clientId": id(),
+                "text": "Fix the build",
+            });
+            let change = change.as_object().unwrap().clone();
+            params.as_object_mut().unwrap().extend(change);
+            params
+        };
+        // There's no agent yet.
+        let params = new(json!({}));
+        assert!(ask(&t, "threads.start", params.clone()).await.is_err());
+        let is_there = |id: &Value| db::get_thread(t.ctx.db(), id.as_str().unwrap()).is_some();
+        assert!(!is_there(&params["threadId"]));
+        assert_eq!(git(&root, &["branch", "--list", "fix/*"]), "");
+
+        agents(&t.ctx.state);
+        // The same again, now that it can be done.
+        let made = ask(&t, "threads.start", params.clone()).await.unwrap();
+        let worktree = made["thread"]["worktreePath"].as_str().unwrap();
+        assert!(git(Path::new(worktree), &["branch", "--show-current"]).starts_with("fix/build"));
+        let thread_id = params["threadId"].as_str().unwrap();
+        let cwd = crate::commands::get_thread_cwd(&t.ctx.state, thread_id).unwrap();
+        assert_eq!(cwd.to_str(), Some(worktree));
+
+        // That branch is taken now.
+        let params = new(json!({}));
+        assert!(ask(&t, "threads.start", params.clone()).await.is_err());
+        assert!(!is_there(&params["threadId"]));
+        for wrong in [
+            json!({ "projectId": null }),
+            json!({ "command": "ls" }),
+            json!({ "clientId": null }),
+        ] {
+            let refused = ask(&t, "threads.start", new(wrong)).await.unwrap_err();
+            assert_eq!(refused.code, ErrorCode::InvalidParams);
+        }
+        wait_until(|| !said(&t, thread_id).is_empty() && is_idle(&t, thread_id)).await;
+    }
+
+    #[tokio::test]
+    async fn a_thread_starts_with_a_command() {
+        let t = test_context();
+        let new = id();
+        let params = json!({ "threadId": new, "command": "echo hello" });
+        ask(&t, "threads.start", params).await.unwrap();
+        let output = || {
+            let messages = db::load_messages(t.ctx.db(), &new);
+            messages.last().map(|message| message.content.clone())
+        };
+        wait_until(|| output().is_some_and(|text| text.contains("hello"))).await;
+    }
+}

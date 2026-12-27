@@ -1,10 +1,14 @@
 // The host for tests, in place of `host.ts`: it has the projects and threads it
-// was given (`hostHas`), and notes what it's asked (`request`).
+// was given (`hostHas`), tells what a test has it tell (`tell`), and notes what
+// it's asked (`request`).
 //
 //   vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 import type { TopicHandlers } from "@ai-leash/core/host";
+import type { HostLocalTopics } from "@ai-leash/core/host-local";
 import type {
+  ComposerState,
+  HostTopics,
   Project,
   Thread,
   ThreadList,
@@ -15,13 +19,26 @@ import { vi } from "vitest";
 type Handlers = TopicHandlers<unknown, unknown>;
 const followers = new Map<string, Handlers>();
 
-const states: { projects: { projects: Project[] }; threads: ThreadList } = {
+type Topics = Omit<HostTopics, "thread"> & HostLocalTopics;
+type States = { [Topic in keyof Topics]: Topics[Topic]["state"] };
+
+export const messageBox = (more: Partial<ComposerState> = {}) => ({
+  options: { agent: { id: "claude", name: "Claude" } },
+  queue: [],
+  ...more,
+});
+
+const states: States = {
   projects: { projects: [] },
   threads: {
     threads: [],
     done: { count: 0, taskCount: 0 },
     homePath: "/home/me",
   },
+  composer: messageBox(),
+  prompts: { prompts: [] },
+  agents: { agents: [] },
+  agent_settings: { agents: [] },
 };
 
 /** Answers `{}` unless a test has it do otherwise. */
@@ -31,7 +48,7 @@ export const request = vi.fn(
 
 export const host = {
   request,
-  subscribe(topic: keyof typeof states, _params: object, handlers: Handlers) {
+  subscribe(topic: keyof States, _params: object, handlers: Handlers) {
     followers.set(topic, handlers);
     handlers.onState(states[topic]);
     return () => followers.delete(topic);
@@ -63,6 +80,21 @@ export function hostHas(projects: Project[], threads: Partial<ThreadList>) {
   };
   followers.get("projects")?.onState(states.projects);
   followers.get("threads")?.onState(states.threads);
+}
+
+/** Has the host tell the last follower of a topic. */
+export const tell = <Topic extends keyof Topics>(
+  topic: Topic,
+  ...events: Topics[Topic]["event"][]
+) => followers.get(topic)?.onEvents(events);
+
+/** Has the host tell a topic anew. */
+export function tellAnew<Topic extends keyof Topics>(
+  topic: Topic,
+  state: States[Topic],
+) {
+  states[topic] = state;
+  followers.get(topic)?.onState(state);
 }
 
 export const tellThreads = (...events: ThreadsEvent[]) =>

@@ -1,5 +1,4 @@
 use crate::app_context::AppContext;
-use crate::backend::presets;
 use crate::checkouts;
 use crate::db;
 use crate::host::{self, Answer, Caller, Handle};
@@ -15,30 +14,6 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DetectedAgentCli {
-    pub id: String,
-    pub label: String,
-    pub command: String,
-    pub installed: bool,
-}
-
-/// The one-click presets whose CLI is on `PATH` (`presets::CLI_PRESETS`),
-/// for the setup card. The built-in agents are always listed already.
-pub fn detect_agent_clis() -> Vec<DetectedAgentCli> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    presets::CLI_PRESETS
-        .into_iter()
-        .map(|(id, label, command, executable)| DetectedAgentCli {
-            id: id.into(),
-            label: label.into(),
-            command: command.into(),
-            installed: crate::backend::builtin::find_on_path(executable, &path).is_some(),
-        })
-        .collect()
-}
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]

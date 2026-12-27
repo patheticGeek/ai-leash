@@ -15,11 +15,6 @@ pub async fn stage_attachment_path(
     attachments::stage_attachment_path(&ctx, path).await
 }
 
-#[tauri::command]
-pub fn discard_attachment(ctx: State<'_, AppContext>, id: String) {
-    attachments::discard_attachment(&ctx, id)
-}
-
 /// Stages pasted bytes — the request body is the raw file, its name in the
 /// `x-attachment-name` header (URI-encoded).
 #[tauri::command]

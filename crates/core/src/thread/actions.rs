@@ -2,16 +2,15 @@
 //! renamed, marked as done and deleted. Whoever has the list hears of it
 //! (`list::changed`).
 
-use super::list::{changed, sub_agent, thread};
+use super::list::{self, changed, sub_agent, thread};
+use super::{composer, selection};
 use crate::app_context::AppContext;
 use crate::board::lifecycle::{self, FinishOutcome};
-use crate::checkouts;
 use crate::db::{self, ThreadSummary};
 use crate::host::{blocking, Answer, Caller, Handle};
 use crate::state::{AppState, ThreadRoot};
 use crate::tools::sub_agent_tools::emit_agent_lifecycle;
-use crate::tools::{reject_pending, set_level, PermissionLevel};
-use ai_leash_protocol::checkouts::CheckoutRef;
+use crate::tools::PermissionLevel;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::registry::*;
@@ -29,8 +28,16 @@ async fn check_role(
     blocking(move || thread_with(&ctx.state, &id, roles, refusal)).await
 }
 
+/// The threads that are written to, by role: all but a sub-agent's.
+pub(super) const WRITABLE: &[&str] = &["", "side", "project"];
+
 /// A thread, if it's one whose role is among these (none: an empty one).
-fn thread_with(state: &AppState, id: &str, roles: &[&str], refusal: &str) -> Answer<ThreadSummary> {
+pub(super) fn thread_with(
+    state: &AppState,
+    id: &str,
+    roles: &[&str],
+    refusal: &str,
+) -> Answer<ThreadSummary> {
     let row = db::get_thread(&state.db, id).ok_or_else(gone)?;
     if !roles.contains(&row.role.as_deref().unwrap_or_default()) {
         return Err(refusal.to_string().into());
@@ -38,12 +45,12 @@ fn thread_with(state: &AppState, id: &str, roles: &[&str], refusal: &str) -> Ans
     Ok(row)
 }
 
-fn gone() -> HostError {
+pub(super) fn gone() -> HostError {
     HostError::not_found("That thread is gone.")
 }
 
 /// A client makes a new thread's id, so that asking twice makes one thread.
-fn check_new_id(id: &str) -> Answer<()> {
+pub(super) fn check_new_id(id: &str) -> Answer<()> {
     if Uuid::try_parse(id).is_ok_and(|uuid| uuid.to_string() == id) {
         return Ok(());
     }
@@ -55,44 +62,23 @@ fn remember_root(state: &AppState, thread_id: &str, root: ThreadRoot) {
     roots.insert(thread_id.to_string(), root);
 }
 
-fn create(ctx: &AppContext, p: CreateThreadParams) -> Answer<Thread> {
+/// Makes a thread that works in `root`, with `pick`.
+pub(super) fn create(ctx: &AppContext, id: &str, root: ThreadRoot, pick: PickParams) -> Answer<()> {
     let state = &ctx.state;
-    let id = &p.thread_id;
-    check_new_id(id)?;
-    if db::is_deleted(&state.db, id) {
-        return Err(gone());
+    let project = root.project_root.to_string_lossy().into_owned();
+    let cwd = root.cwd.to_string_lossy().into_owned();
+    let worktree = (!project.is_empty() && cwd != project).then_some(&*cwd);
+    if !db::create_thread(&state.db, id, &project, worktree) {
+        return Err("The thread couldn't be saved.".to_string().into());
     }
-    if db::get_thread(&state.db, id).is_none() {
-        let pick = whole_pick(id, p.pick.unwrap_or_default());
-        // Nothing is made of what can't be.
-        level_of(&pick)?;
-        let root = checkouts::resolve(
-            state,
-            &CheckoutRef {
-                thread_id: None,
-                project_id: p.project_id,
-                worktree_path: p.worktree_path,
-            },
-        )?;
-        let project = root.project_root.to_string_lossy();
-        let cwd = root.cwd.to_string_lossy();
-        let worktree = (!project.is_empty() && cwd != project).then_some(&*cwd);
-        if db::create_thread(&state.db, id, &project, worktree) {
-            remember_root(state, id, root.clone());
-            save_pick(ctx, pick)?;
-        }
-        changed(ctx, id);
-    }
-    let roles = ["", "side", "project"];
-    let row = thread_with(state, id, &roles, "Another thread has that id.")?;
-    Ok(thread(state, row))
+    remember_root(state, id, root);
+    save_pick(ctx, pick)?;
+    changed(ctx, id);
+    Ok(())
 }
 
-/// The roles of the threads one can pick for.
-const PICKED_FOR: [&str; 3] = ["", "side", "project"];
-
 /// `pick` for a thread that has none yet.
-fn whole_pick(thread_id: &str, pick: ThreadPick) -> PickParams {
+pub(super) fn whole_pick(thread_id: &str, pick: ThreadPick) -> PickParams {
     PickParams {
         thread_id: thread_id.to_string(),
         agent: pick.agent,
@@ -103,24 +89,13 @@ fn whole_pick(thread_id: &str, pick: ThreadPick) -> PickParams {
     }
 }
 
-fn level_of(pick: &PickParams) -> Answer<Option<PermissionLevel>> {
-    Ok(match pick.permission {
-        None => None,
-        Some(Permission::AskFirst) => Some(PermissionLevel::AskFirst),
-        Some(Permission::AutoReview) => Some(PermissionLevel::AutoReview),
-        Some(Permission::FullAccess) => Some(PermissionLevel::FullAccess),
-        Some(Permission::Unknown) => {
-            return Err(HostError::invalid_params("There's no such permission."));
-        }
-    })
-}
-
-fn save_pick(ctx: &AppContext, pick: PickParams) -> Answer<()> {
-    let level = level_of(&pick)?;
+pub(super) fn save_pick(ctx: &AppContext, pick: PickParams) -> Answer<()> {
+    let level = |permission| {
+        list::level(permission)
+            .ok_or_else(|| HostError::invalid_params("There's no such permission."))
+    };
+    let level = pick.permission.map(level).transpose()?;
     db::pick_for_thread(ctx.db(), &pick, level.map(PermissionLevel::id));
-    if let Some(level) = level {
-        set_level(&ctx.state, &pick.thread_id, level);
-    }
     Ok(())
 }
 
@@ -148,6 +123,9 @@ fn open_side(ctx: &AppContext, p: OpenSideThreadParams) -> Answer<Thread> {
     }
     remember_root(state, id, root);
     if is_new {
+        if let Some(pick) = selection::for_side(state, &main) {
+            save_pick(ctx, whole_pick(id, pick))?;
+        }
         changed(ctx, id);
     }
     let row = db::get_thread(&state.db, id).ok_or_else(gone)?;
@@ -186,7 +164,7 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
 
 /// Removes one thread for good — its own row plus everything it owns (see
 /// `db::delete_thread`), and each of their in-memory backend state too.
-/// Distinct from "/clear" (`super::clear_thread`), which wipes the same rows
+/// Distinct from "/clear" (`threads.clear`), which wipes the same rows
 /// but keeps the thread itself.
 ///
 /// Cancels and waits out any turn still running for `thread_id` or its
@@ -203,7 +181,7 @@ pub(crate) async fn delete(ctx: &AppContext, thread_id: &str) {
     for id in &ids {
         crate::backend::cancel(state, id);
     }
-    reject_pending(ctx, &ids);
+    crate::prompts::refuse(ctx, &ids);
     for id in &ids {
         super::await_idle(state, id).await;
     }
@@ -235,17 +213,6 @@ fn delete_sub_agent(ctx: &AppContext, id: &str) -> Answer<()> {
     Ok(())
 }
 
-impl Handle for ThreadsCreate {
-    async fn handle(ctx: &AppContext, _: &Caller, p: CreateThreadParams) -> Answer<ThreadResult> {
-        let ctx = ctx.clone();
-        blocking(move || {
-            let thread = create(&ctx, p)?;
-            Ok(ThreadResult { thread })
-        })
-        .await
-    }
-}
-
 impl Handle for ThreadsOpenSide {
     async fn handle(ctx: &AppContext, _: &Caller, p: OpenSideThreadParams) -> Answer<ThreadResult> {
         let ctx = ctx.clone();
@@ -262,22 +229,12 @@ impl Handle for ThreadsPick {
         let ctx = ctx.clone();
         blocking(move || {
             let refusal = "What a sub-agent runs on was picked when it started.";
-            let row = thread_with(&ctx.state, &p.thread_id, &PICKED_FOR, refusal)?;
+            let row = thread_with(&ctx.state, &p.thread_id, WRITABLE, refusal)?;
+            let before = selection::of_row(&ctx.state, &row);
             save_pick(&ctx, p)?;
             changed(&ctx, &row.id);
+            composer::picked_anew(&ctx, &row.id, &before);
             Ok(Empty {})
-        })
-        .await
-    }
-}
-
-impl Handle for ThreadsLastPick {
-    async fn handle(ctx: &AppContext, _: &Caller, p: LastPickParams) -> Answer<LastPick> {
-        let ctx = ctx.clone();
-        blocking(move || {
-            let row = db::last_picked_thread(ctx.db(), p.project_id.as_deref());
-            let pick = row.and_then(|row| thread(&ctx.state, row).pick);
-            Ok(LastPick { pick })
         })
         .await
     }
@@ -285,7 +242,7 @@ impl Handle for ThreadsLastPick {
 
 /// `pick`, but for what the thread has of its own by now.
 fn import_pick(ctx: &AppContext, mut pick: PickParams) -> Answer<()> {
-    let Ok(row) = thread_with(&ctx.state, &pick.thread_id, &PICKED_FOR, "") else {
+    let Ok(row) = thread_with(&ctx.state, &pick.thread_id, WRITABLE, "") else {
         return Ok(());
     };
     if row.backend.is_some() {

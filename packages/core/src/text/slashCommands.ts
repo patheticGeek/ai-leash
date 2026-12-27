@@ -1,4 +1,4 @@
-import type { AcpCommandInfo } from "../types/agents.ts";
+import type { SlashCommand } from "../types/generated/host.ts";
 
 // Commands we handle ourselves, client-side, rather than sending as a
 // prompt — no ACP agent implements a matching request (the protocol
@@ -6,14 +6,13 @@ import type { AcpCommandInfo } from "../types/agents.ts";
 // Listed alongside whatever the connected agent advertises (see
 // `agentCommands`) so they show up in the same autocomplete popover; a
 // local command wins over an agent-advertised one of the same name.
-export const LOCAL_COMMANDS: AcpCommandInfo[] = [
+export const LOCAL_COMMANDS: SlashCommand[] = [
   {
     name: "clear",
     description: "Clear this thread's history",
-    hint: null,
   },
-  { name: "model", description: "Open the model/agent picker", hint: null },
-  { name: "help", description: "List available commands", hint: null },
+  { name: "model", description: "Open the model/agent picker" },
+  { name: "help", description: "List available commands" },
 ];
 
 // Only offered for a backend that can summarize (`caps.compaction`) — an
@@ -22,15 +21,14 @@ export const LOCAL_COMMANDS: AcpCommandInfo[] = [
 // "/compact" of their own that intercepting the name locally would
 // otherwise shadow. Kept separate from `LOCAL_COMMANDS` so an
 // agent-advertised "/compact" passes straight through as a normal prompt.
-export const COMPACT_COMMAND: AcpCommandInfo = {
+export const COMPACT_COMMAND: SlashCommand = {
   name: "compact",
   description: "Summarize this thread to reclaim context",
-  hint: null,
 };
 
 // The app's own commands for a backend: "/compact" only where it can
 // summarize (`caps.compaction`) — see `COMPACT_COMMAND`.
-export function localCommandsFor(canCompact: boolean): AcpCommandInfo[] {
+export function localCommandsFor(canCompact: boolean): SlashCommand[] {
   return canCompact ? [...LOCAL_COMMANDS, COMPACT_COMMAND] : LOCAL_COMMANDS;
 }
 
@@ -39,8 +37,8 @@ export function localCommandsFor(canCompact: boolean): AcpCommandInfo[] {
 // covers (see `LOCAL_COMMANDS`).
 export function availableCommands(
   canCompact: boolean,
-  agentCommands: readonly AcpCommandInfo[],
-): AcpCommandInfo[] {
+  agentCommands: readonly SlashCommand[],
+): SlashCommand[] {
   const local = localCommandsFor(canCompact);
   return [
     ...local,
@@ -55,7 +53,7 @@ export function availableCommands(
 // otherwise.
 export function leadingCommand(
   text: string,
-  commands: readonly AcpCommandInfo[],
+  commands: readonly SlashCommand[],
 ): string | null {
   const name = /^\/(\S+)/.exec(text)?.[1];
   return name && commands.some((c) => c.name === name) ? `/${name}` : null;

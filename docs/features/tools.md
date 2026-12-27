@@ -196,7 +196,7 @@ through `tools::execute_tool`; an external agent's bridge relays it to the
 app (`mcp_bridge::server`), which answers it without needing a live ACP
 session. It updates the rows (`db::attach_thread_to_project`) and
 `AppState::thread_roots`, queues the reconnect
-(`thread::reconnect_after_turn`, run when `thread::set_generating` marks the
+(`thread::reconnect_after_turn`, run when `thread::turn_ended` marks the
 turn done), and has the thread's row told anew. A window that has the thread open
 goes along to its project (`store/hostChanges.ts`). It needs no approval: it changes no files, and the guidance has
 the agent ask you first.

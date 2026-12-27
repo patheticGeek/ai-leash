@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { availableCommands, leadingCommand } from "./slashCommands.ts";
 
 const agent = [
-  { name: "acc-def", description: "", hint: null },
-  { name: "plugin:run", description: "", hint: null },
-  { name: "clear", description: "agent's own clear", hint: null },
+  { name: "acc-def", description: "" },
+  { name: "plugin:run", description: "" },
+  { name: "clear", description: "agent's own clear" },
 ];
 
 describe("leadingCommand", () => {
