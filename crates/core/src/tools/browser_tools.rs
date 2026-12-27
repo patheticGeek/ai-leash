@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     app_context::AppContext,
-    browser::{held, AgentPage, Blocked, Click, Level, MODIFIERS, SIZES},
+    browser::{device, devices, held, AgentPage, Blocked, Click, Device, Level, MODIFIERS, SIZES},
     thread_context::BackendKind,
 };
 use serde::{de::DeserializeOwned, Deserialize};
@@ -52,6 +52,9 @@ pub(crate) fn browser_defs() -> Vec<Value> {
             "parameters": { "type": "object", "properties": properties, "required": required },
         })
     };
+    let common = devices().iter().filter(|device| device.is_common);
+    let common = Vec::from_iter(common.map(|device| device.name.as_str())).join(", ");
+    let devices = format!("One of Chrome DevTools' devices, with its size, touch and user agent: {common}, or another of its list. Give its `width` and `height` too to turn it on its side. Without it the page is on a computer again.");
     vec![
         def(
             "browser_navigate",
@@ -173,12 +176,13 @@ pub(crate) fn browser_defs() -> Vec<Value> {
         ),
         def(
             "browser_resize",
-            "Give the page another size, in CSS pixels, to see it as on another screen. It starts at 1280 by 720.",
+            "Give the page another size, in CSS pixels, or make it be on a phone or another device. It starts at 1280 by 720.",
             json!({
+                "device": { "type": "string", "description": devices },
                 "width": { "type": "integer", "minimum": SIZES.start(), "maximum": SIZES.end() },
                 "height": { "type": "integer", "minimum": SIZES.start(), "maximum": SIZES.end() }
             }),
-            &["width", "height"],
+            &[],
         ),
         def(
             "browser_close",
@@ -301,9 +305,18 @@ struct Requests {
 }
 
 #[derive(Deserialize)]
-struct Size {
-    width: u32,
-    height: u32,
+struct Resize {
+    device: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
+fn known_device(name: &str) -> Result<&'static Device, String> {
+    device(name).ok_or_else(|| {
+        let names = devices().iter().map(|device| device.name.as_str());
+        let names = Vec::from_iter(names).join(", ");
+        format!("There's no device \"{name}\". These are: {names}.")
+    })
 }
 
 /// One call: who makes it, and the page it's about.
@@ -483,13 +496,30 @@ pub(crate) async fn execute(
             text
         }
         "browser_resize" => {
-            let Size { width, height } = read(args)?;
+            let args: Resize = read(args)?;
+            let device = args.device.as_deref().map(known_device).transpose()?;
+            let own = device.map(|device| (device.width, device.height));
+            let (width, height) = match (args.width, args.height, own) {
+                (Some(width), Some(height), _) | (None, None, Some((width, height))) => {
+                    (width, height)
+                }
+                _ => return Err("Give both `width` and `height`, or a `device`.".into()),
+            };
             if !SIZES.contains(&width) || !SIZES.contains(&height) {
                 let (least, most) = (SIZES.start(), SIZES.end());
                 return Err(format!("`width` and `height` are from {least} to {most}."));
             }
-            page.resize(width, height);
-            format!("The page is {width} by {height} now.")
+            let was_on = page.resize(width, height, device);
+            let mut text = format!("The page is {width} by {height} now.");
+            if let Some(device) = device {
+                let _ = write!(text, " It's on {}.", device.name);
+            }
+            if was_on != device {
+                text.push_str(
+                    " Sites are told of another device when they load: open the address again.",
+                );
+            }
+            text
         }
         "browser_close" => match page.close() {
             true => "Closed the page.".into(),

@@ -159,3 +159,25 @@ async fn ask_first_asks_before_an_agent_acts_on_a_page() {
     let said = rig.call(BackendKind::Native, "browser_close", json!({}));
     assert_eq!(said.await.text, "No page was open.");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a browser"]
+async fn a_page_goes_on_a_device_by_name() {
+    let rig = Rig::with_tools().await;
+    let caller = BackendKind::Native;
+    let resize = async |args: Value| {
+        let output = rig.answer(caller, "browser_resize", args).await;
+        output.map(|output| output.text)
+    };
+    let said = resize(json!({ "device": "iphone 16" })).await.unwrap();
+    assert!(said.contains("393 by 852") && said.contains("iPhone 16"));
+    assert!(said.contains("open the address again"));
+    let turned = json!({ "device": "iPhone 16", "width": 852, "height": 393 });
+    let said = resize(turned).await.unwrap();
+    assert!(said.contains("852 by 393") && !said.contains("again"));
+    let said = resize(json!({ "width": 800, "height": 600 })).await;
+    assert!(said.unwrap().contains("again"));
+    let unknown = resize(json!({ "device": "Nokia 3310" })).await;
+    assert!(unknown.unwrap_err().contains("Pixel 9"));
+    assert!(resize(json!({ "width": 800 })).await.is_err());
+}

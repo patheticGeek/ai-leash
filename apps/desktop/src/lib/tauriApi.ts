@@ -1,5 +1,6 @@
 import type {
   Attachment,
+  BrowserDevice,
   BrowserHistoryAction,
   BrowserInput,
   BrowserProgram,
@@ -70,6 +71,7 @@ export const api = {
   // reports every change of a tab's page on `browser://event`. Pages are
   // driven through `lib/browserPages.ts`, which puts these in order.
   browserProgram: () => invoke<BrowserProgram | null>("browser_program"),
+  browserDevices: () => invoke<BrowserDevice[]>("browser_devices"),
   // Loads `url` if the tab has no page yet; one that does keeps it.
   browserOpen: (tabId: string, url: string) =>
     invoke<BrowserState>("browser_open", { tabId, url }),

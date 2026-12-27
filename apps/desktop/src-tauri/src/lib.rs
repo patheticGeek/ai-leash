@@ -167,6 +167,7 @@ pub fn run() {
             commands::app::clear_crash_log,
             updates::check_for_update,
             commands::browser::browser_program,
+            commands::browser::browser_devices,
             commands::browser::browser_open,
             commands::browser::browser_navigate,
             commands::browser::browser_history,

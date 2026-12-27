@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Browser tab: page size</title>
+<style>
+:root{color-scheme:dark;--surface:#0f0f10;--muted:#161617;--card:#1c1c1e;--border:#ffffff1a;--strong:#34343a;--text:#ededef;--sec:#a1a1a8;--dis:#525256;--hover:#ffffff0d;--press:#ffffff1a;--accent:#f1f1f1;--on:#111113}
+*{box-sizing:border-box}
+body{margin:0;background:#08080a;color:var(--text);font:14px/20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px}
+button,input{font:inherit;color:inherit}
+.try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px;color:var(--sec);font-size:13px}
+.try button{border:1px solid var(--border);background:none;border-radius:6px;padding:3px 10px;color:var(--sec);cursor:pointer}
+.try button[aria-pressed=true]{background:var(--press);color:var(--text)}
+.wrap{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.panel{height:760px;background:var(--muted);border:1px solid var(--border);border-radius:10px;display:flex;flex-direction:column;overflow:hidden;position:relative;flex:none;max-width:100%}
+.tabs{height:40px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:2px;padding:0 6px;font-size:12px;color:var(--sec);flex:none}
+.tab{display:flex;gap:6px;align-items:center;height:28px;padding:0 10px;border-radius:6px;white-space:nowrap}
+.tab.on{background:var(--press);color:var(--text)}
+.bar{height:40px;display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:1px solid var(--border);flex:none}
+.ib{height:28px;min-width:28px;padding:0 7px;border:0;border-radius:6px;background:none;color:var(--sec);display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:12px;white-space:nowrap;flex:none}
+.ib:hover{background:var(--hover);color:var(--text)}.ib[aria-expanded=true]{background:var(--press);color:var(--text)}
+.ib.set{color:var(--text)}
+.ib:disabled{color:var(--dis);background:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.addr{flex:1;min-width:0;height:28px;border:1px solid var(--border);border-radius:6px;background:none;padding:0 8px;font-size:12px;color:var(--text)}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.stage{flex:1;min-height:0;overflow:auto;position:relative;display:grid;background:var(--muted)}
+.stage.fit{display:block;overflow:hidden}
+.hold{margin:auto;position:relative;flex:none}
+.hold.sized{outline:1px solid var(--strong)}
+.page{position:absolute;top:0;left:0;transform-origin:0 0;overflow:auto;background:#fff;color:#1d1d22;container-type:inline-size;font-size:16px;line-height:24px}
+.page.touch{cursor:none;scrollbar-width:none}
+.dot{position:absolute;width:24px;height:24px;border-radius:50%;background:#8888;border:1px solid #555a;pointer-events:none;transform:translate(-50%,-50%);z-index:3;display:none}
+/* the site being tested */
+.site header{display:flex;align-items:center;gap:20px;padding:14px 20px;border-bottom:1px solid #e4e4ea}
+.site nav{display:none;gap:18px;color:#555}
+.site .burger{margin-left:auto;font-size:20px}
+.site .hero{padding:32px 20px;background:#eef1f8}.site h1{font-size:28px;line-height:34px;margin:0 0 8px}
+.site .cards{display:grid;gap:14px;padding:20px}
+.site .c{border:1px solid #e4e4ea;border-radius:10px;padding:14px}.site .c i{display:block;height:90px;border-radius:6px;background:#dfe4f0;margin-bottom:10px}
+.site .f{padding:16px 20px;color:#666;font-size:13px;border-top:1px solid #e4e4ea}
+@container (min-width:700px){.site nav{display:flex}.site .burger{display:none}.site .cards{grid-template-columns:1fr 1fr}.site .hero{padding:52px 32px}.site h1{font-size:38px;line-height:46px}}
+@container (min-width:1000px){.site .cards{grid-template-columns:repeat(4,1fr)}}
+/* the popover */
+.pop{position:absolute;top:78px;right:8px;width:304px;max-width:calc(100% - 16px);background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 28px #0009;z-index:9;display:none;padding:4px}
+.pop.open{display:block}
+.list{max-height:292px;overflow:auto}
+.sh{padding:8px 8px 2px;font-size:12px;color:var(--sec)}
+.opt{display:flex;width:100%;gap:8px;align-items:center;border:0;background:none;border-radius:6px;padding:5px 8px;cursor:pointer;text-align:left}
+.opt:hover{background:var(--hover)}
+.opt .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt .m{color:var(--sec);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.opt .k{width:14px;visibility:hidden}.opt[aria-checked=true] .k{visibility:visible}
+.sep{height:1px;background:var(--border);margin:4px 0}
+.form{padding:8px;display:grid;gap:10px}
+.r{display:flex;align-items:center;gap:8px;min-height:28px}
+.r>label,.r>.lb{width:76px;flex:none;color:var(--sec);font-size:12px}
+.num{width:68px;height:28px;background:none;border:1px solid var(--border);border-radius:6px;padding:0 8px;font-size:12px;font-variant-numeric:tabular-nums}
+.num.bad{border-color:#ffaea7}
+.err{color:#ffaea7;font-size:12px;line-height:16px;margin:-4px 0 0 84px}
+.x{color:var(--sec);font-size:12px}
+.seg{display:flex;background:var(--hover);border-radius:6px;padding:2px;flex:1}
+.seg button{flex:1;border:0;background:none;border-radius:4px;height:24px;font-size:12px;color:var(--sec);cursor:pointer;padding:0 4px;white-space:nowrap}
+.seg button[aria-checked=true]{background:var(--press);color:var(--text)}
+.sw{width:30px;height:18px;border-radius:9px;border:0;background:var(--dis);position:relative;cursor:pointer;margin-left:auto;padding:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:7px;background:var(--text)}
+.sw[aria-checked=true]{background:var(--accent)}.sw[aria-checked=true]::after{left:14px;background:var(--on)}
+.notes{flex:1 1 340px;max-width:520px;color:var(--sec)}
+.notes h2{color:var(--text);font-size:15px;font-weight:500;margin:0 0 6px}.notes h2+ul{margin-top:0}
+.notes ul{margin:0 0 18px;padding-left:18px}.notes li{margin:5px 0}.notes b{color:var(--text);font-weight:500}
+</style></head><body>
+<div class="try" role="group" aria-label="Side panel width">Side panel width: <button data-w="720">Wide</button><button data-w="540">Usual</button><button data-w="380">Narrow</button><span>Click the size button beside the address. Everything in the menu works.</span></div>
+<div class="wrap">
+<div class="panel" id="panel">
+  <div class="tabs"><span class="tab"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>Diff</span><span class="tab on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg>Acorn Shop</span></div>
+  <div class="bar">
+    <button class="ib" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg></button>
+    <button class="ib" aria-label="Forward" disabled><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
+    <button class="ib" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
+    <input class="addr" value="localhost:3000" aria-label="Address">
+    <button class="ib" id="btn" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8M10 19v-3.96 3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></svg><span id="btnT"></span></button>
+    <button class="ib" aria-label="Open in system browser" title="Open in system browser"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></button>
+  </div>
+  <div class="pop" id="pop" role="dialog" aria-label="Page size">
+    <div class="list" id="list" role="radiogroup" aria-label="Page size"></div>
+    <div class="sep"></div>
+    <div class="form" id="form"></div>
+  </div>
+  <div class="stage" id="stage"><div class="hold" id="hold"><div class="page" id="page"><div class="site">
+    <header><b>Acorn Shop</b><nav><span>New</span><span>Seeds</span><span>Tools</span><span>About</span></nav><span class="burger">☰</span></header>
+    <div class="hero"><h1>Everything for a small garden</h1>Seeds, tools and advice, sent the same day.</div>
+    <div class="cards"><div class="c"><i></i>Tomato seeds</div><div class="c"><i></i>Hand trowel</div><div class="c"><i></i>Watering can</div><div class="c"><i></i>Clay pots</div></div>
+    <div class="f" id="says"></div>
+  </div></div><div class="dot" id="dot"></div></div></div>
+</div>
+<div class="notes">
+  <h2>How it works</h2>
+  <ul>
+    <li><b>One button</b>, before Open in system browser. At <b>Fit tab</b> it's only an icon. With a size set it shows the size, so you can't forget it's on. In a narrow panel it stays an icon, in the brighter tone.</li>
+    <li><b>Devices</b> are the ones Chrome DevTools shows by default, with its sizes and pixel ratios. <b>More devices</b> has the rest of its list. Taken from DevTools in Chromium 158.0.8127.108 (<code>EmulatedDevices.ts</code>).</li>
+    <li><b>Width × height</b> can always be typed. Typing one makes the size Custom and keeps the rest. DevTools' own limits: 50 to 9999. The button beside them rotates.</li>
+    <li><b>Zoom</b> only changes how big the page is drawn in the tab. The page doesn't notice. <b>Fit</b> shrinks it until it fits and never enlarges it. When it's larger than the tab, the tab scrolls.</li>
+    <li><b>Pixel ratio</b> is what the page is told, so it picks its 2× or 3× images. A device starts with its own (2.625× on a Pixel). Pictures are never sharper than your screen.</li>
+    <li><b>Touch</b> turns the pointer into a finger, and has the page use its mobile layout (the viewport tag). On for phones and tablets.</li>
+    <li>Pixel ratio, zoom and touch appear once a size is set. At Fit tab the page has your screen's.</li>
+    <li>Each tab keeps its size, also after a restart. A new tab starts at Fit tab.</li>
+  </ul>
+  <h2>To decide</h2>
+  <ul>
+    <li><b>What the site is told with a phone or tablet.</b> I suggest: the same browser, on a phone (Chrome's own Android user agent and the <code>Sec-CH-UA-Mobile</code> hint), for every device. DevTools claims to be Safari for an iPhone; that would be posing as another browser, and pages still wouldn't be drawn by Safari.</li>
+    <li><b>Dragging the page's edges to resize it</b>, as in DevTools, isn't in here. It's useful for finding a breakpoint, but it's more to build. Worth adding?</li>
+  </ul>
+</div>
+</div>
+<script>
+const D=[["Phones",[["iPhone SE",375,667,2],["iPhone 16",393,852,3],["iPhone 16 Pro Max",440,956,3],["Pixel 9",412,924,2.625],["Pixel 9 Pro",427,952,3],["Pixel 10",412,924,2.625],["Samsung Galaxy A55",360,800,2.25],["Pixel 9 Pro Fold",412,922,2.625],["Galaxy Z Fold 6",412,968,2.625]]],["Tablets and displays",[["iPad Mini",768,1024,2],["iPad Pro 13",1032,1376,2],["Surface Pro 10",960,1440,2],["Nest Hub Max",1280,800,2]]]];
+const MORE=[["Laptop with touch",1280,950,1,1],["Laptop with HiDPI screen",1440,900,2,0],["Laptop with MDPI screen",1280,800,1,0],["JioPhone 2",240,320,1],["iPhone XR",414,896,2],["iPhone 12 Pro",390,844,3],["iPhone 14",390,844,3],["iPhone 14 Plus",428,926,3],["iPhone 14 Pro",393,852,3],["iPhone 14 Pro Max",430,932,3],["iPhone 15",393,852,3],["iPhone 15 Plus",430,932,3],["iPhone 15 Pro",393,852,3],["iPhone 15 Pro Max",430,932,3],["iPhone 16e",390,844,3],["iPhone 16 Plus",430,932,3],["iPhone 16 Pro",402,874,3],["Pixel 7",412,915,2.625],["Pixel 8",412,915,2.625],["Pixel 8 Pro",448,997,3],["Pixel 8a",412,915,2.625],["Pixel 9 Pro XL",448,997,3],["Samsung Galaxy S8+",360,740,4],["Samsung Galaxy S20 Ultra",412,915,3.5],["Surface Pro 7",912,1368,2],["Surface Duo",540,720,2.5],["Galaxy Z Fold 5",344,882,2.625],["Asus Zenbook Fold",853,1280,1.5],["Samsung Galaxy A51/71",412,914,2.625],["Facebook on Android",412,892,3.5],["Galaxy Tab S4",712,1138,2.25],["Moto G4",360,640,3],["Moto G Power",412,823,1.75]];
+const $=i=>document.getElementById(i);const CHECK='<svg class="k" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';
+let s={name:"fit",w:0,h:0,own:2,dpr:2,zoom:"fit",touch:false},more=false;const SCREEN=2;
+const all=()=>[...D[0][1],...D[1][1],...MORE];
+const row=(id,n,m)=>`<button class="opt" role="radio" data-id="${id}" aria-checked="${s.name===id}">${CHECK}<span class="n">${n}</span><span class="m">${m}</span></button>`;
+const dev=d=>row(d[0],d[0],`${d[1]} × ${d[2]}`);
+function drawList(){if(MORE.some(d=>d[0]===s.name))more=true;const top=$("list").scrollTop;$("list").innerHTML=row("fit","Fit tab","")+row("custom","Custom","")+D.map(([t,l])=>`<div class="sh">${t}</div>`+l.map(dev).join("")).join("")+(more?`<div class="sh">More devices</div>`+MORE.map(dev).join(""):`<button class="opt" data-more>${CHECK.replace("20 6 9 17l-5-5","m6 9 6 6 6-6").replace('class="k"','class="k" style="visibility:visible"')}<span class="n">More devices</span></button>`);$("list").scrollTop=top;
+ const r=[...$("list").querySelectorAll("[role=radio]")];r.forEach(b=>b.tabIndex=b.dataset.id===s.name?0:-1)}
+const seg=(k,o)=>`<div class="seg" role="radiogroup" aria-label="${k}">${o.map(([v,t])=>`<button role="radio" data-k="${k}" data-v="${v}" aria-checked="${String(s[k])===String(v)}">${t}</button>`).join("")}</div>`;
+function drawForm(){const b=$("stage").getBoundingClientRect();const fit=s.name==="fit";const w=fit?Math.round(b.width):s.w,h=fit?Math.round(b.height):s.h;
+ const dprs=[1,2,3];if(!fit&&!dprs.includes(s.own))dprs.push(s.own);dprs.sort((a,b)=>a-b);
+ $("form").innerHTML=`<div class="r"><span class="lb">Size</span><input class="num" id="w" inputmode="numeric" aria-label="Width" value="${w}"><span class="x">×</span><input class="num" id="h" inputmode="numeric" aria-label="Height" value="${h}"><button class="ib" id="rot" aria-label="Rotate" title="Rotate" ${fit?"disabled":""}><svg viewBox="0 0 24 24"><path d="M12 5H6a2 2 0 0 0-2 2v3"/><path d="m9 8 3-3-3-3"/><path d="M4 14v4a2 2 0 0 0 2 2h2"/><rect width="8" height="6" x="12" y="14" rx="2"/></svg></button></div><div class="err" id="err" role="alert" hidden></div>`+(fit?"":`<div class="r"><span class="lb">Pixel ratio</span>${seg("dpr",dprs.map(v=>[v,v+"×"]))}</div><div class="r"><span class="lb">Zoom</span>${seg("zoom",[["fit","Fit"],[.5,"50%"],[.75,"75%"],[1,"100%"]])}</div><div class="r"><span class="lb" id="tl">Touch</span><button class="sw" id="touch" role="switch" aria-labelledby="tl" aria-checked="${s.touch}"></button></div>`)}
+function draw(){const st=$("stage"),fit=s.name==="fit",b=st.getBoundingClientRect(),p=$("page"),o=$("hold");st.classList.toggle("fit",fit);o.classList.toggle("sized",!fit);
+ const w=fit?b.width:s.w,h=fit?b.height:s.h;const z=fit?1:s.zoom==="fit"?Math.min(1,(b.width-24)/w,(b.height-24)/h):+s.zoom;
+ p.style.width=w+"px";p.style.height=h+"px";p.style.transform=`scale(${z})`;o.style.width=w*z+"px";o.style.height=h*z+"px";o.style.margin=fit?0:"";p.classList.toggle("touch",!fit&&s.touch);
+ $("says").textContent=`This page sees ${Math.round(w)} × ${Math.round(h)} at ${fit?SCREEN:s.dpr}×${!fit&&s.touch?", with touch":""}.`;
+ const t=fit?"":`${s.w} × ${s.h}`;const narrow=$("panel").clientWidth<440;$("btnT").textContent=narrow?"":t;$("btnT").style.display=narrow||fit?"none":"";$("btn").classList.toggle("set",!fit);const label=fit?"Page size: fit tab":`Page size: ${s.name==="custom"?"custom":s.name}, ${t}, shown at ${Math.round(z*100)}%`;$("btn").title=label;$("btn").setAttribute("aria-label",label)}
+function set(p){Object.assign(s,p);drawList();drawForm();draw()}
+function pick(id){if(id==="fit")return set({name:"fit"});if(id==="custom"){const b=$("stage").getBoundingClientRect();return set(s.name==="fit"?{name:"custom",w:Math.round(b.width),h:Math.round(b.height),own:SCREEN,dpr:SCREEN,touch:false}:{name:"custom"})}
+ const d=all().find(d=>d[0]===id);set({name:id,w:d[1],h:d[2],own:d[3],dpr:d[3],touch:d[4]!==0,zoom:"fit"})}
+$("list").onclick=e=>{const b=e.target.closest("button");if(!b)return;if("more" in b.dataset){more=true;drawList()}else{pick(b.dataset.id);$("list").querySelector("[aria-checked=true]").focus()}};
+$("list").onkeydown=e=>{const r=[...$("list").querySelectorAll("button")],i=r.indexOf(document.activeElement);const to={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:r.length-1}[e.key];if(to!==undefined&&r[to]){e.preventDefault();r[to].focus()}};
+$("form").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="rot"){set({w:s.h,h:s.w});$("rot").focus()}else if(b.id==="touch"){set({touch:!s.touch});$("touch").focus()}else if(b.dataset.k){const v=b.dataset.v;set({[b.dataset.k]:v==="fit"?v:+v});$("form").querySelector(`[data-k="${b.dataset.k}"][data-v="${v}"]`).focus()}};
+$("form").onchange=e=>{const w=+$("w").value,h=+$("h").value,bad=v=>!Number.isInteger(v)||v<50||v>9999;$("w").classList.toggle("bad",bad(w));$("h").classList.toggle("bad",bad(h));if(bad(w)||bad(h)){$("err").hidden=false;$("err").textContent="Enter a whole number from 50 to 9999.";return}
+ set({name:"custom",w,h,...(s.name==="fit"?{own:SCREEN,dpr:SCREEN,touch:false}:{})})};
+const open=o=>{$("pop").classList.toggle("open",o);$("btn").setAttribute("aria-expanded",o);if(o){drawList();drawForm();const on=$("list").querySelector("[aria-checked=true]");on?.focus();on?.scrollIntoView({block:"nearest"})}};
+$("btn").onclick=()=>open(!$("pop").classList.contains("open"));
+addEventListener("keydown",e=>{if(e.key==="Escape"&&$("pop").classList.contains("open")){open(false);$("btn").focus()}});
+addEventListener("pointerdown",e=>{if(!e.target.closest("#pop,#btn"))open(false)});
+$("hold").onpointermove=e=>{const d=$("dot");const on=s.name!=="fit"&&s.touch;d.style.display=on?"block":"none";const b=$("hold").getBoundingClientRect();d.style.left=e.clientX-b.left+"px";d.style.top=e.clientY-b.top+"px"};$("hold").onpointerleave=()=>$("dot").style.display="none";
+document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{$("panel").style.width=b.dataset.w+"px";document.querySelectorAll("[data-w]").forEach(x=>x.setAttribute("aria-pressed",x===b));drawForm();draw()});
+document.querySelector('[data-w="540"]').click();pick("iPhone 16");
+</script></body></html>

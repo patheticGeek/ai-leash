@@ -156,6 +156,16 @@ describe("browser pages", () => {
     expect(calls).toEqual(["show 2"]);
   });
 
+  it("sends the same size again for another device", async () => {
+    await open();
+    const emulated = { device: "Pixel 9", scale: 2.625, hasTouch: true };
+    pages.viewBrowserPage(id, { ...VIEW, emulated });
+    await settled();
+    pages.viewBrowserPage(id, { ...VIEW, emulated: { ...emulated } });
+    await settled();
+    expect(calls).toEqual(["show 400"]);
+  });
+
   it("sends what's typed meanwhile together, once the last arrived", async () => {
     await open();
     isSlow = true;

@@ -157,6 +157,8 @@ pub struct Launched {
     pub events: mpsc::UnboundedReceiver<Event>,
     /// What each of its pages has to be told.
     pub identity: Option<Identity>,
+    /// Chrome's, as it's in the user agent: "158.0.0.0".
+    pub version: String,
 }
 
 /// `display` is the user's screen. Pictures are only as sharp as the browser was
@@ -224,18 +226,26 @@ async fn start(
     let answer = async {
         let version = connection.call(None, "Browser.getVersion", json!({}));
         match version.await {
-            Ok(_) => Ok(()),
+            Ok(version) => Ok(chrome_version(&version)),
             Err(_) => Err(said.await.ok().flatten().unwrap_or("it quit".into())),
         }
     };
     let answer = timeout(START_TIMEOUT, answer).await;
-    answer.unwrap_or_else(|_| Err(TOO_LONG.into()))?;
+    let version = answer.unwrap_or_else(|_| Err(TOO_LONG.into()))?;
     Ok(Launched {
         process: Process { child },
         connection,
         events,
         identity: None,
+        version,
     })
+}
+
+fn chrome_version(version: &Value) -> String {
+    let user_agent = version["userAgent"].as_str().unwrap_or_default();
+    let version = user_agent.split_once("Chrome/").map(|(_, rest)| rest);
+    let version = version.and_then(|rest| rest.split(' ').next());
+    version.unwrap_or_default().to_string()
 }
 
 /// Without these, it would have a screen of its own making (of one pixel, with

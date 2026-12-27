@@ -40,7 +40,7 @@ interface Entry {
   loads: ReturnType<typeof createInOrder>;
   /** So do shows and hides, or a tab could end up as it was before the last. */
   places: ReturnType<typeof createInOrder>;
-  /** The box the page is in; null while its tab is off screen. */
+  /** The page's size; null while its tab is off screen. */
   view: BrowserView | null;
   /** Settles once it has been in one: what it opens in depends on the screen. */
   hasView: Promise<void>;
@@ -216,14 +216,19 @@ export function openBlockedOnce(tabId: string, { url, host }: BrowserBlocked) {
   });
 }
 
-/** The page's box, whenever it changes. */
+const isSameView = (a: BrowserView, b: BrowserView) =>
+  a.width === b.width &&
+  a.height === b.height &&
+  a.scale === b.scale &&
+  a.emulated?.device === b.emulated?.device &&
+  a.emulated?.scale === b.emulated?.scale &&
+  a.emulated?.hasTouch === b.emulated?.hasTouch;
+
+/** The page's size, whenever it changes. */
 export function viewBrowserPage(tabId: string, view: BrowserView) {
   if (closed.has(tabId)) return;
   const entry = entryOf(tabId);
-  const { width, height, scale } = entry.view ?? {};
-  if (width === view.width && height === view.height && scale === view.scale) {
-    return;
-  }
+  if (entry.view && isSameView(entry.view, view)) return;
   entry.view = view;
   entry
     .places(async () => {

@@ -110,6 +110,27 @@ describe("browser tabs", () => {
     expect([...storage.values()].join()).toContain("http://localhost:3000/");
   });
 
+  it("saves the size the user gave a page, until it's the tab's again", () => {
+    store().openPanelTab("browser");
+    const [id] = browserIds();
+    const pageSize = {
+      device: "Pixel 9",
+      width: 412,
+      height: 924,
+      scale: 2.625,
+      hasTouch: true,
+      zoom: null,
+    };
+    store().setBrowserTab(id, { pageSize });
+    store().setBrowserTab(id, { url: "http://a/", title: "A" });
+    expect(store().panelTabs[0]).toMatchObject({ url: "http://a/", pageSize });
+    flushTabStateWrites();
+    expect([...storage.values()].join()).toContain("Pixel 9");
+    store().setBrowserTab(id, { pageSize: undefined });
+    expect(store().panelTabs[0].pageSize).toBeUndefined();
+    expect(store().panelTabs[0].url).toBe("http://a/");
+  });
+
   it("follows the page of a thread that isn't on screen", () => {
     useAppStore.setState({
       panelStateByThread: {

@@ -1,9 +1,20 @@
-import type { BrowserDialog, BrowserInput } from "@ai-leash/core/types";
+import type {
+  BrowserDevice,
+  BrowserDialog,
+  BrowserInput,
+} from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
 import { useRef, useState } from "react";
-import { expect, fireEvent, fn, type Mock, waitFor } from "storybook/test";
+import {
+  expect,
+  fireEvent,
+  fn,
+  type Mock,
+  waitFor,
+  within,
+} from "storybook/test";
 import {
   BrowserPanel,
   type BrowserPanelProps,
@@ -42,6 +53,30 @@ const followPictures: PageViewProps["followPictures"] = (draw) => {
   };
 };
 
+const device = (
+  name: string,
+  width: number,
+  height: number,
+  patch: Partial<BrowserDevice> = {},
+): BrowserDevice => ({
+  name,
+  width,
+  height,
+  scale: 3,
+  kind: "phone",
+  isMobile: true,
+  hasTouch: true,
+  isCommon: true,
+  ...patch,
+});
+const DEVICES = [
+  device("iPhone SE", 375, 667, { scale: 2 }),
+  device("iPhone 16", 393, 852),
+  device("Pixel 9", 412, 924, { scale: 2.625 }),
+  device("iPad Mini", 768, 1024, { scale: 2, kind: "tablet" }),
+  device("iPhone XR", 414, 896, { scale: 2, isCommon: false }),
+];
+
 // A page as the app keeps it: going somewhere shows it, and dismissing the
 // bar drops what was blocked. It asks its `dialog` when Enter is pressed in it.
 function Demo({
@@ -53,6 +88,7 @@ function Demo({
   const [isNew, setIsNew] = useState(props.isNew);
   const [blocked, setBlocked] = useState(props.blocked);
   const [dialog, setDialog] = useState<BrowserDialog | null>(null);
+  const [pageSize, setPageSize] = useState(props.pageSize);
   return (
     <VStack xstyle={styles.panel}>
       <BrowserPanel
@@ -61,6 +97,11 @@ function Demo({
         isNew={isNew}
         blocked={blocked}
         dialog={dialog}
+        pageSize={pageSize}
+        onPageSize={(size) => {
+          setPageSize(size);
+          props.onPageSize(size);
+        }}
         view={{
           fieldRef,
           cursor: "default",
@@ -106,6 +147,9 @@ const meta = {
     error: null,
     blocked: null,
     dialog: null,
+    pageSize: null,
+    devices: DEVICES,
+    onPageSize: fn(),
     onInput: fn(),
     onAnswerDialog: fn(),
     onGo: fn(),
@@ -199,6 +243,83 @@ export const Page: Story = {
     await expect(
       canvas.getByRole("textbox", { name: "Page: Guide" }),
     ).toHaveFocus();
+  },
+};
+
+// A device brings its size, pixels and touch; typing a size makes it one of the
+// user's own, and the page can go back to its tab's.
+export const PageSize: Story = {
+  play: async ({ canvas, userEvent, args }) => {
+    const body = within(document.body);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Page size: fit tab" }),
+    );
+    const radio = (name: RegExp) => body.findByRole("radio", { name });
+    await expect(await radio(/^Fit tab/)).toBeChecked();
+    await expect(body.queryByRole("switch", { name: "Touch" })).toBeNull();
+
+    await userEvent.click(await radio(/^Pixel 9/));
+    const pixel = {
+      device: "Pixel 9",
+      width: 412,
+      height: 924,
+      scale: 2.625,
+      hasTouch: true,
+      zoom: null,
+    };
+    await expect(args.onPageSize).toHaveBeenLastCalledWith(pixel);
+    await expect(
+      canvas.getByRole("button", { name: /^Page size: Pixel 9, 412 × 924/ }),
+    ).toBeInTheDocument();
+    await expect(body.getByRole("radio", { name: "2.625×" })).toBeChecked();
+    await expect(body.getByRole("switch", { name: "Touch" })).toBeChecked();
+
+    await userEvent.click(body.getByRole("button", { name: "Rotate" }));
+    const turned = { ...pixel, width: 924, height: 412 };
+    await expect(args.onPageSize).toHaveBeenLastCalledWith(turned);
+    await userEvent.click(body.getByRole("radio", { name: "50%" }));
+    await expect(args.onPageSize).toHaveBeenLastCalledWith({
+      ...turned,
+      zoom: 0.5,
+    });
+
+    const width = body.getByRole("spinbutton", { name: "Width" });
+    await userEvent.clear(width);
+    await userEvent.type(width, "20000{Enter}");
+    await expect(args.onPageSize).toHaveBeenLastCalledWith({
+      ...turned,
+      device: null,
+      width: 9999,
+      zoom: 0.5,
+    });
+    await expect(await radio(/^Custom/)).toBeChecked();
+
+    await userEvent.click(body.getByRole("button", { name: "More devices" }));
+    await expect(await radio(/^iPhone XR/)).toBeInTheDocument();
+    await userEvent.click(await radio(/^Fit tab/));
+    await expect(args.onPageSize).toHaveBeenLastCalledWith(null);
+  },
+};
+
+// Drawn at half its size, a place on the picture is twice as far on the page.
+export const OnAPhone: Story = {
+  args: {
+    pageSize: {
+      device: "iPhone 16",
+      width: 393,
+      height: 852,
+      scale: 3,
+      hasTouch: true,
+      zoom: 0.5,
+    },
+  },
+  play: async ({ canvas, args }) => {
+    const page = canvas.getByRole("textbox", { name: "Page: Guide" });
+    const { left, top } = page.getBoundingClientRect();
+    fireEvent.mouseMove(page, { clientX: left + 50, clientY: top + 20 });
+    await expect(inputs(args.onInput, "mouse")).toMatchObject([
+      { action: "move", x: 100, y: 40 },
+    ]);
   },
 };
 

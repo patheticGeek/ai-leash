@@ -1,4 +1,4 @@
-import type { BrowserProgram } from "@ai-leash/core/types";
+import type { BrowserDevice, BrowserProgram } from "@ai-leash/core/types";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/tauriApi";
 import { qk } from "./keys";
@@ -14,4 +14,16 @@ export function useBrowserProgram(): BrowserProgram | null | undefined {
     queryFn: api.browserProgram,
     staleTime: 0,
   }).data;
+}
+
+const NO_DEVICES: BrowserDevice[] = [];
+
+/** The devices a page can be shown as on, which are part of the app. */
+export function useBrowserDevices(): BrowserDevice[] {
+  const { data } = useQuery({
+    queryKey: qk.browserDevices,
+    queryFn: api.browserDevices,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  return data ?? NO_DEVICES;
 }

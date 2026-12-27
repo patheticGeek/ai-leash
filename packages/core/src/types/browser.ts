@@ -9,10 +9,40 @@ export interface BrowserProgram {
   path: string;
 }
 
-/** The box a tab has for its page, in CSS pixels. */
+/** A phone, tablet or other screen a page can be shown as on. */
+export interface BrowserDevice {
+  name: string;
+  /** Upright, in CSS pixels. */
+  width: number;
+  height: number;
+  /** Its pixels per CSS pixel. */
+  scale: number;
+  kind: "phone" | "tablet" | "smart-display" | "notebook";
+  isMobile: boolean;
+  hasTouch: boolean;
+  /** One of those that are offered first. */
+  isCommon: boolean;
+}
+
+/** A size the user gave a page, instead of its tab's. */
+export interface BrowserPageSize {
+  /** The device's name; null for a size of the user's own. */
+  device: string | null;
+  width: number;
+  height: number;
+  /** The pixels per CSS pixel that the page is told. */
+  scale: number;
+  hasTouch: boolean;
+  /** How big it's drawn in the tab; null: so that it fits. The page isn't told. */
+  zoom: number | null;
+}
+
+/** The page's size in CSS pixels: its tab's box, or the one it was given. */
 export interface BrowserView {
   width: number;
   height: number;
+  /** The device it's made to be on; absent when it's as big as its tab. */
+  emulated?: Pick<BrowserPageSize, "device" | "scale" | "hasTouch">;
   /** The screen's pixels per CSS pixel. */
   scale: number;
   /** The whole screen, in CSS pixels. */

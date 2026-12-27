@@ -36,7 +36,8 @@ so. The full path of a file opens that file, an `.html` one [as a
 page](#html-files). Other kinds of address (`ftp:`) don't open.
 
 The toolbar has **Back**, **Forward**, **Reload** (**Stop** while a page
-loads), the address, and **Open in system browser**. The address starts with
+loads), the address, the [page's size](#see-a-page-as-on-a-phone), and **Open in
+system browser**. The address starts with
 the site you're really on: `https://github.com@example.net/` reads
 `example.net`. Click it to see and edit the whole URL; **Esc** puts it back.
 
@@ -52,6 +53,34 @@ clipboard. Only text can be pasted.
 
 When a page asks something (JavaScript's `alert`, `confirm` and `prompt`), a bar
 above it has the question and its buttons. The page waits until you answer.
+
+## See a page as on a phone
+
+A page is as big as its tab. To see it at another size, such as a phone's, click
+the button with a screen and a phone on it, next to **Open in system browser**:
+
+- **A device** has the size, pixel ratio and touch of the real one, and sites are
+  told they're on it: an iPhone's Safari, a Pixel's Chrome. The list is Chrome
+  DevTools', with the rest of it under **More devices**.
+- **Size** takes any width and height from 50 to 9999, and turns the page on its
+  side with **Rotate**. Typing a size keeps the rest and makes the page's size
+  **Custom**.
+- **Pixel ratio** is what the page is told, for a site that has sharper images
+  for sharper screens.
+- **Zoom** is how big you see the page, which it isn't told. **Fit** shrinks it
+  until it fits the tab.
+- **Touch** makes your pointer a finger: a click is a tap, and dragging scrolls.
+  The page is laid out as on a phone.
+- **Fit tab** goes back to the tab's own size.
+
+The button shows the size while there's one. Each tab keeps its own, after a
+restart too.
+
+A page finds out about its new size at once. About the device a site only hears
+when it loads, so **Reload** if it's one that sends phones another page.
+
+It's still your browser that draws the page: what only Safari gets wrong doesn't
+show. A frame from another site keeps your screen's pixel ratio.
 
 ## HTML files
 
@@ -148,7 +177,8 @@ read a page that needs JavaScript. Ask for it in plain words, such as "try the
 sign-up form on localhost:3000". You can't watch the page yet: the thread shows
 each thing the agent does with it as a tool call.
 
-Each thread's agent has one page, 1280 by 720 pixels at first. It closes when the
+Each thread's agent has one page, 1280 by 720 pixels at first. It can be made to
+be on [the same devices](#see-a-page-as-on-a-phone) as yours. It closes when the
 agent is done with it, when you clear or delete the thread, and when AI Leash
 quits. A sub-agent has its own, which closes when it reports back.
 
@@ -187,7 +217,7 @@ two levels. An external agent asks as its own mode says.
 | `browser_wait_for` | Wait for a text to come or go, or for a time |
 | `browser_take_screenshot` | A picture of the page, all of it or one element |
 | `browser_console_messages`, `browser_network_requests` | What the page logged and loaded, and what failed |
-| `browser_resize` | Another size, such as a phone's |
+| `browser_resize` | Another size, or a device by its name, such as `iPhone 16` |
 | `browser_close` | Close the page |
 
 A model that doesn't take images can't be shown a screenshot, and is told so. The
@@ -213,6 +243,9 @@ Playwright itself: that would be a second browser, outside the list of sites.
   same `Input` commands as your tabs. It ends once what it set off has loaded.
 - A denied site isn't a failure of the page: the refusal comes from the same
   judge as for your tabs, and the tool asks you and goes on.
+- Its screenshots have one pixel per CSS pixel, on a phone too, and its clicks
+  there are a mouse's (Playwright does both): the browser doesn't answer a touch
+  while nobody looks at the page.
 - Screenshots reach an external agent as MCP image content. OpenAI-compatible
   and Ollama models get them in a message after the tool's result
   (`provider/wire.rs`), as OpenAI's API takes only text from a tool.
@@ -290,7 +323,7 @@ The page runs in another program, a browser with a profile of its own, which
 
 Sites should see the browser you chose as it is in a window of its own, no more
 and no less: it's you who browses. It never takes the name of another browser or
-system. Many sites turn away what looks like a program instead, so
+system, unless you [put the page on a device](#page-sizes). Many sites turn away what looks like a program instead, so
 `browser/launch.rs` sees to these:
 
 | What | How |
@@ -335,13 +368,27 @@ its own, as only a window's front tab is drawn. The scale and the screen are set
 as the browser starts (`--force-device-scale-factor`), because the pictures
 ignore the scale a page is given later.
 
+### Page sizes
+
+`browser/devices.json` is Chrome DevTools' list of devices, and
+`browser/devices.rs` tells a page what DevTools does (`Emulation.*`): the size, the
+pixel ratio, touch, and the device's own user agent and client hints. With **Touch**
+at a size of your own it's DevTools' "mobile" device, a Pixel with Chrome.
+
+The size is on the tab (`WorkspaceTab.pageSize`), and `PageView` sends it as the
+page's (`BrowserView.emulated`) in place of its box. The zoom stays in the window:
+it scales the canvas, and places on it back to the page's. A page without a
+viewport tag is laid out wide on a phone and shrunk, which the browser says with
+each picture, and `InputEvent::on_page` undoes for the place of a click.
+
 ### Input
 
 An unseen text field lies over the canvas: only a field gets the system's paste
 and input methods. It passes on mouse, wheel and key events in the DOM's terms.
 They go in batches, the next once the last has arrived, so nothing overtakes.
 `browser/input.rs` turns them into the protocol's `Input` commands, and plays a
-drag inside the page itself, since there's no real pointer to drag with.
+drag inside the page itself, since there's no real pointer to drag with. With
+touch, the browser makes touches of the mouse's events.
 
 `browser/page.js` runs in every page, in a world the page can't see. It reports
 the title, the pointer's shape and what's copied, and has a `<select>`'s menu

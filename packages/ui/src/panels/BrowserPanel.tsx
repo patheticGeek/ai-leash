@@ -1,8 +1,10 @@
 import { webAddressHost } from "@ai-leash/core/text";
 import type {
   BrowserBlocked,
+  BrowserDevice,
   BrowserDialog,
   BrowserHistoryAction,
+  BrowserPageSize,
 } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -28,8 +30,11 @@ import {
   useState,
 } from "react";
 import { AddressBar } from "./AddressBar";
+import { PageSizeMenu } from "./PageSizeMenu";
 import { PageView, type PageViewProps } from "./PageView";
 import { PanelEmptyState, PanelErrorState } from "./PanelStates";
+import { type Box, zoomIn } from "./pageSize";
+import { useBoxSize } from "./useBoxSize";
 
 const styles = stylex.create({
   host: { height: "100%", minHeight: 0 },
@@ -53,6 +58,11 @@ export interface BrowserPanelProps {
   dialog: BrowserDialog | null;
   /** The page itself. */
   view: PageViewProps;
+  /** The size the user gave the page; null: the tab's. */
+  pageSize: BrowserPageSize | null;
+  /** The devices it can be shown as on. */
+  devices: BrowserDevice[];
+  onPageSize: (size: BrowserPageSize | null) => void;
   onGo: (url: string) => void;
   /** The address entered is a file on this computer, as a `file:` URL. */
   onOpenFile: (fileUrl: string) => void;
@@ -69,10 +79,13 @@ export interface BrowserPanelProps {
 
 // A web page in a tab, under a toolbar with its address.
 export function BrowserPanel(props: BrowserPanelProps) {
-  const { blocked, dialog, error, isNew, title, view } = props;
+  const { blocked, dialog, error, isNew, title, view, pageSize } = props;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const box = useBoxSize(bodyRef);
+  const zoom = zoomIn(pageSize, box);
   return (
     <VStack xstyle={styles.host}>
-      <BrowserToolbar {...props} />
+      <BrowserToolbar {...props} box={box} zoom={zoom} />
       {/* Always there, so a bar that comes in is read out. */}
       <VStack role="status">
         {blocked?.isInPage && (
@@ -86,7 +99,7 @@ export function BrowserPanel(props: BrowserPanelProps) {
           />
         )}
       </VStack>
-      <VStack xstyle={styles.body}>
+      <VStack ref={bodyRef} xstyle={styles.body}>
         {blocked && !blocked.isInPage ? (
           <Message>
             <BlockedPage {...props} blocked={blocked} />
@@ -106,7 +119,12 @@ export function BrowserPanel(props: BrowserPanelProps) {
             description="Enter an address above, like localhost:3000 for your dev server. Other sites open once you allow them."
           />
         ) : (
-          <PageView label={title ? `Page: ${title}` : "Page"} {...view} />
+          <PageView
+            label={title ? `Page: ${title}` : "Page"}
+            size={pageSize}
+            zoom={zoom}
+            {...view}
+          />
         )}
       </VStack>
     </VStack>
@@ -156,7 +174,12 @@ function BrowserToolbar({
   onOpenFile,
   onHistory,
   onOpenExternal,
-}: BrowserPanelProps) {
+  pageSize,
+  devices,
+  onPageSize,
+  box,
+  zoom,
+}: BrowserPanelProps & { box: Box | null; zoom: number }) {
   return (
     <AddressBar
       label="Browser"
@@ -195,15 +218,24 @@ function BrowserToolbar({
         </>
       }
       endContent={
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label="Open in system browser"
-          tooltip="Open in system browser"
-          isDisabled={url === ""}
-          icon={<ExternalLink size={13} />}
-          onClick={onOpenExternal}
-        />
+        <>
+          <PageSizeMenu
+            size={pageSize}
+            devices={devices}
+            box={box}
+            zoom={zoom}
+            onSize={onPageSize}
+          />
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="Open in system browser"
+            tooltip="Open in system browser"
+            isDisabled={url === ""}
+            icon={<ExternalLink size={13} />}
+            onClick={onOpenExternal}
+          />
+        </>
       }
     />
   );

@@ -2,13 +2,21 @@
 //! typed, a tab hidden and shown again) the window waits for one before it
 //! calls the next (`src/lib/browserPages.ts`).
 
-use ai_leash_core::browser::{Browser, BrowserState, HistoryAction, InputEvent, Program, View};
+use ai_leash_core::browser::{
+    self, Browser, BrowserState, Device, HistoryAction, InputEvent, Program, View,
+};
 use tauri::{ipc::Response, State};
 
 /// The browser that pages open in, if one was found.
 #[tauri::command]
 pub async fn browser_program(browser: State<'_, Browser>) -> Result<Option<Program>, String> {
     Ok(browser.program().await)
+}
+
+/// The devices a page can be shown as on.
+#[tauri::command]
+pub fn browser_devices() -> &'static [Device] {
+    browser::devices()
 }
 
 #[tauri::command]

@@ -1,3 +1,4 @@
+import type { BrowserPageSize } from "@ai-leash/core/types";
 import { isHtmlFile, isSvgFile } from "@ai-leash/core/workspace";
 import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
@@ -88,6 +89,8 @@ export interface WorkspaceTab {
   /** Browser tabs: the page's address, or the one asked for while there's no
    * page, to open again after a restart. */
   url?: string;
+  /** Browser tabs: the size the user gave the page; absent: the tab's. */
+  pageSize?: BrowserPageSize;
   /** Side thread tabs: the main thread it was opened from. */
   threadId?: string;
   /** File preview tabs: counts the times it was opened again while open, so
@@ -568,9 +571,12 @@ export interface PanelSlice {
   renameTab: (id: string, userTitle: string | null) => void;
   // A file preview went to another page: its name becomes the tab's title.
   setPageTrail: (id: string, trail: PageTrail) => void;
-  // A browser tab's page moved on. The tab may be another thread's: a page
-  // goes on loading while it's hidden.
-  setBrowserTab: (id: string, page: { url: string; title: string }) => void;
+  // A browser tab's page moved on, or got another size. The tab may be another
+  // thread's: a page goes on loading while it's hidden.
+  setBrowserTab: (
+    id: string,
+    page: Partial<Pick<WorkspaceTab, "url" | "title" | "pageSize">>,
+  ) => void;
   // Terminal tab id → a program is running in it (not idle at a prompt).
   // In memory only; `TerminalPanel` keeps it current.
   terminalRunning: Record<string, boolean>;
@@ -1043,8 +1049,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   },
 
   setBrowserTab: (id, page) => {
+    const keys = Object.keys(page) as (keyof typeof page)[];
     const isStale = (t: WorkspaceTab) =>
-      t.id === id && (t.url !== page.url || t.title !== page.title);
+      t.id === id && keys.some((key) => t[key] !== page[key]);
     const update = (tabs: WorkspaceTab[]) =>
       tabs.map((t) => (isStale(t) ? { ...t, ...page } : t));
     const s = get();

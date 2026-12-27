@@ -59,7 +59,7 @@ pub(super) fn page(path: &str, port: &str) -> Option<String> {
 }
 
 impl Rig {
-    fn agent(&self) -> AgentPage {
+    pub(super) fn agent(&self) -> AgentPage {
         self.browser.of_agent("thread")
     }
 
@@ -69,7 +69,7 @@ impl Rig {
 }
 
 /// The ref of the line that starts so.
-async fn find(page: &AgentPage, line: &str) -> String {
+pub(super) async fn find(page: &AgentPage, line: &str) -> String {
     let all = page.snapshot(None, None).await.unwrap();
     let found = all
         .lines()
@@ -312,7 +312,7 @@ async fn an_agent_sees_the_page_in_css_pixels() {
     assert!(all.starts_with(b"\xff\xd8"));
     assert_eq!(picture(&all).height(), 2000);
 
-    page.resize(400, 300);
+    page.resize(400, 300, None);
     assert_eq!(page.status().unwrap().0, 200);
     let small = page.picture(None, false, false).await.unwrap();
     assert_eq!(picture(&small).dimensions(), (400, 300));

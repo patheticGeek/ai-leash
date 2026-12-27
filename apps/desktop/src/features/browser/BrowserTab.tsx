@@ -4,7 +4,7 @@ import { useUiHost } from "@ai-leash/ui/host";
 import { BrowserPanel, BrowserUnavailable } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { useBrowserProgram } from "../../data/browser";
+import { useBrowserDevices, useBrowserProgram } from "../../data/browser";
 import { getPreferences } from "../../data/preferences";
 import {
   followBrowserPictures,
@@ -42,7 +42,12 @@ export default function BrowserTab({ tab }: { tab: WorkspaceTab }) {
   );
 }
 
-function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
+function Browser({
+  tab: { id, url: savedUrl = "", pageSize },
+}: {
+  tab: WorkspaceTab;
+}) {
+  const devices = useBrowserDevices();
   const page = useSyncExternalStore(subscribeBrowserPages, () =>
     getBrowserPage(id),
   );
@@ -122,6 +127,9 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
       error={pending ? null : (state?.error ?? null)}
       blocked={pending ? null : (state?.blocked ?? null)}
       dialog={state?.dialog ?? null}
+      pageSize={pageSize ?? null}
+      devices={devices}
+      onPageSize={(size) => setBrowserTab(id, { pageSize: size ?? undefined })}
       view={{
         fieldRef,
         cursor,

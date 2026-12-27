@@ -11,7 +11,8 @@ use super::{
     keys, server_of,
     snapshot::{self, AxNode, Place, Refs, Tree},
     tab::describe_error,
-    Blocked, Browser, BrowserState, Event, HistoryAction, Link, Screen, View, BINDING,
+    Blocked, Browser, BrowserState, Device, Emulated, Event, HistoryAction, Link, Screen, View,
+    BINDING,
 };
 use crate::{
     browser_sites::{typed_address, Verdict},
@@ -1011,20 +1012,33 @@ impl AgentPage {
         Ok(all)
     }
 
-    /// Gives the page another size, which it keeps.
-    pub fn resize(&self, width: u32, height: u32) {
+    /// Gives the page another size, which it keeps, and a device to be on. The
+    /// one it was on.
+    pub fn resize(
+        &self,
+        width: u32,
+        height: u32,
+        device: Option<&'static Device>,
+    ) -> Option<&'static Device> {
         let view = {
             let mut inner = self.browser.lock();
             inner.agent_entry(&self.tab_id);
-            let entry = inner.entry(&self.tab_id);
-            let view = entry.view.get_or_insert(FIRST_VIEW);
-            (view.width, view.height) = (width, height);
-            let view = *view;
-            entry.page.as_ref().map(|page| (page.window, view))
+            inner.entry(&self.tab_id).view.unwrap_or(FIRST_VIEW)
         };
-        if let (Some((window, view)), Ok(link)) = (view, self.link()) {
-            window.fit(&link, view, true);
-        }
+        let before = view.emulated.and_then(|emulated| emulated.device);
+        let emulated = device.map(|device| Emulated {
+            device: Some(device),
+            scale: device.scale,
+            has_touch: device.has_touch,
+        });
+        let view = View {
+            width,
+            height,
+            emulated,
+            ..view
+        };
+        self.browser.resize(&self.tab_id, view);
+        before
     }
 
     /// The page as text, or the part of it in `target`.
@@ -1088,17 +1102,32 @@ impl AgentPage {
             .call_settled("Page.getLayoutMetrics", json!({}))
             .await?;
         let (seen, all) = (&layout["cssVisualViewport"], &layout["cssContentSize"]);
+        let from = |edge: &str| seen[edge].as_f64().unwrap_or_default();
+        // One pixel per CSS pixel on every device (Playwright's `scale: "css"`).
+        let view = self
+            .browser
+            .lock()
+            .tabs
+            .get(&self.tab_id)
+            .and_then(|e| e.view);
+        let emulated = view.and_then(|view| view.emulated);
+        let scale = 1.0 / emulated.map_or(1.0, |emulated| emulated.scale);
         if let Some(area) = area {
-            let from = |edge: &str| seen[edge].as_f64().unwrap_or_default();
             params["clip"] = json!({
                 "x": area.left + from("pageX"), "y": area.top + from("pageY"),
-                "width": area.width, "height": area.height, "scale": 1,
+                "width": area.width, "height": area.height, "scale": scale,
             });
         } else if is_full {
             params["clip"] = json!({
-                "x": 0, "y": 0, "width": all["width"], "height": all["height"], "scale": 1,
+                "x": 0, "y": 0, "width": all["width"], "height": all["height"], "scale": scale,
             });
             params["captureBeyondViewport"] = true.into();
+        } else if emulated.is_some() {
+            params["clip"] = json!({
+                "x": from("pageX"), "y": from("pageY"),
+                "width": from("clientWidth"), "height": from("clientHeight"),
+                "scale": scale * from("scale"),
+            });
         }
         let taken = timeout(ANSWER, link.call("Page.captureScreenshot", params));
         let taken = self.unless_asked(taken).await;
@@ -1179,4 +1208,5 @@ pub(super) const FIRST_VIEW: View = View {
         width: SIZE.0,
         height: SIZE.1,
     },
+    emulated: None,
 };

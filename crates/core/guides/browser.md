@@ -8,7 +8,7 @@ This thread has a browser page of its own, which only you use: to check how your
 4. **Look again.** Each action waits for what it set off and gives you the new snapshot. A ref lasts as long as its element; after another page opens, only the new ones work. If something takes longer, `browser_wait_for` a text.
 
 - **Long pages** are cut off. `browser_snapshot` with a `target` reads one part, with `depth` only the top levels.
-- **How it looks**: `browser_take_screenshot`. `browser_resize` first to see it as on a phone (390 by 844) or a large screen. For finding and reading things the snapshot is better and cheaper.
+- **How it looks**: `browser_take_screenshot`. `browser_resize` first to see it as on a phone (`device`: "iPhone 16", then open the address again) or a large screen. For finding and reading things the snapshot is better and cheaper.
 - **What went wrong**: `browser_console_messages` with `level: "error"` and `browser_network_requests`, which shows the page's data requests and what failed.
 - **An error that something covers the element** usually means a dialog or menu is open: close it, or act on it.
 - **A page that asks something** (`alert`, `confirm`, `prompt`) stands still until you answer with `browser_handle_dialog`.

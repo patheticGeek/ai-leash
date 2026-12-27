@@ -6,6 +6,7 @@ use super::*;
 use crate::app_context::tests::{test_context, TestContext};
 
 mod agent;
+mod devices;
 mod tools;
 
 use tokio::{
@@ -22,6 +23,7 @@ const VIEW: View = View {
         width: 1920,
         height: 1080,
     },
+    emulated: None,
 };
 /// Long enough for a browser that starts on a busy computer.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -38,7 +40,7 @@ struct Rig {
 /// The page at a path: its body, after the headers it sets.
 fn page(path: &str, port: &str) -> String {
     let html = |body: &str| format!("Content-Type: text/html\r\n\r\n<!doctype html>{body}");
-    if let Some(body) = agent::page(path, port) {
+    if let Some(body) = agent::page(path, port).or_else(|| devices::page(path, port)) {
         return html(&body);
     }
     match path {

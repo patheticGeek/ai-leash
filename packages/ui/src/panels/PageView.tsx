@@ -1,10 +1,15 @@
 import type {
   BrowserInput,
   BrowserModifiers,
+  BrowserPageSize,
   BrowserView,
 } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
-import { focusVars } from "@astryxdesign/core/theme/tokens.stylex";
+import {
+  colorVars,
+  focusVars,
+  radiusVars,
+} from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
   type ClipboardEvent,
@@ -19,11 +24,40 @@ import {
   useState,
 } from "react";
 
+const FINGER = "1.5rem";
+
 const styles = stylex.create({
   box: { position: "relative", height: "100%", overflow: "hidden" },
+  // Around a page with a size of its own.
+  stage: {
+    height: "100%",
+    backgroundColor: colorVars["--color-background-muted"],
+  },
+  scrolled: { overflow: "auto" },
+  // The margins centre it, and a page that's too big can be scrolled to all of
+  // its edges.
+  sized: (width: number, height: number) => ({
+    width: `${width}px`,
+    height: `${height}px`,
+    flexShrink: 0,
+    marginBlock: "auto",
+    marginInline: "auto",
+    outlineWidth: "1px",
+    outlineStyle: "solid",
+    outlineColor: colorVars["--color-border"],
+  }),
+  // `STAGE_MARGIN` (`pageSize.ts`), which StyleX can't read.
+  // Room to scroll to beyond the far edges, which margins aren't.
+  room: {
+    padding: "12px",
+    minWidth: "100%",
+    minHeight: "100%",
+    width: "fit-content",
+  },
   // As big as the picture it holds, so while the box is resized the page isn't
   // stretched until a picture in the new size is there.
-  picture: { position: "absolute", top: 0, left: 0 },
+  picture: { position: "absolute", top: 0, left: 0, transformOrigin: "0 0" },
+  zoomed: (zoom: number) => ({ transform: `scale(${zoom})` }),
   // Only there to be typed in and pointed at.
   field: {
     position: "absolute",
@@ -48,6 +82,22 @@ const styles = stylex.create({
     outlineOffset: `calc(-1 * ${focusVars["--focus-outline-width"]})`,
   },
   cursor: (cursor: string) => ({ cursor }),
+  // As DevTools shows a finger.
+  finger: {
+    position: "absolute",
+    width: FINGER,
+    height: FINGER,
+    marginTop: `calc(${FINGER} / -2)`,
+    marginLeft: `calc(${FINGER} / -2)`,
+    borderRadius: radiusVars["--radius-full"],
+    backgroundColor: "rgb(128 128 128 / 0.4)",
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: "rgb(255 255 255 / 0.6)",
+    pointerEvents: "none",
+  },
+  pressed: { backgroundColor: "rgb(128 128 128 / 0.7)" },
+  at: (x: number, y: number) => ({ left: `${x}px`, top: `${y}px` }),
 });
 
 /** A page as it was at one moment. */
@@ -62,7 +112,7 @@ export interface PageViewProps {
   fieldRef: RefObject<HTMLTextAreaElement | null>;
   /** The pointer's shape over the page, a CSS keyword. */
   cursor: string;
-  /** The page is on screen in a box this big. */
+  /** The page is on screen, and this big. */
   onView: (view: BrowserView) => void;
   /** Hands `draw` each new picture, until what it returns is called: then the
    * page is off screen. The next one waits until this one is drawn. */
@@ -119,13 +169,21 @@ async function drawPicture(
  * gets the system's input methods and paste. */
 export function PageView({
   label,
+  size,
+  zoom,
   fieldRef,
   cursor,
   onView,
   followPictures,
   onInput,
   isAppShortcut,
-}: PageViewProps & { label: string }) {
+}: PageViewProps & {
+  label: string;
+  /** The page's own size; null: as big as its box. */
+  size: BrowserPageSize | null;
+  /** How big it's drawn. Only the view knows. */
+  zoom: number;
+}) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isComposing = useRef(false);
@@ -133,20 +191,32 @@ export function PageView({
   const held = useRef<AbortController | null>(null);
   // Not for a click: then the page has the focus the user gave it.
   const [hasRing, setHasRing] = useState(false);
+  // Where the pointer is over a page that's touched, in the view's pixels.
+  const [finger, setFinger] = useState<{ x: number; y: number } | null>(null);
+  const [isPressed, setIsPressed] = useState(false);
+  const hasTouch = size?.hasTouch ?? false;
 
   function placeOf(e: { clientX: number; clientY: number }) {
     const box = boxRef.current?.getBoundingClientRect();
-    return { x: e.clientX - (box?.x ?? 0), y: e.clientY - (box?.y ?? 0) };
+    return {
+      x: (e.clientX - (box?.x ?? 0)) / zoom,
+      y: (e.clientY - (box?.y ?? 0)) / zoom,
+    };
   }
 
   function sendMouse(
     action: "move" | "down" | "up",
     e: MouseEvent | globalThis.MouseEvent,
   ) {
+    const place = placeOf(e);
+    if (hasTouch) {
+      setFinger({ x: place.x * zoom, y: place.y * zoom });
+      setIsPressed(e.buttons !== 0);
+    }
     onInput({
       type: "mouse",
       action,
-      ...placeOf(e),
+      ...place,
       button: e.button,
       buttons: e.buttons,
       clicks: e.detail,
@@ -158,9 +228,18 @@ export function PageView({
     const box = boxRef.current?.getBoundingClientRect();
     if (!box || box.width === 0 || box.height === 0) return;
     onView({
-      // Up, so no edge of the box is left empty.
-      width: Math.ceil(box.width),
-      height: Math.ceil(box.height),
+      ...(size
+        ? {
+            width: size.width,
+            height: size.height,
+            emulated: {
+              device: size.device,
+              scale: size.scale,
+              hasTouch: size.hasTouch,
+            },
+          }
+        : // Up, so no edge of the box is left empty.
+          { width: Math.ceil(box.width), height: Math.ceil(box.height) }),
       scale: window.devicePixelRatio,
       screen: { width: window.screen.width, height: window.screen.height },
     });
@@ -186,6 +265,10 @@ export function PageView({
       unfollow();
     };
   }, []);
+
+  // The box may stay as it is, such as for another pixel ratio.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what it measures
+  useEffect(() => measure(), [size]);
 
   // React's own wheel listener can't keep the app from scrolling.
   const onWheel = useEffectEvent((e: WheelEvent) => {
@@ -278,9 +361,19 @@ export function PageView({
     if (text !== "") onInput({ type: "text", text });
   }
 
-  return (
-    <VStack ref={boxRef} xstyle={styles.box}>
-      <canvas ref={canvasRef} aria-hidden {...stylex.props(styles.picture)} />
+  const page = (
+    <VStack
+      ref={boxRef}
+      xstyle={[
+        styles.box,
+        size && styles.sized(size.width * zoom, size.height * zoom),
+      ]}
+    >
+      <canvas
+        ref={canvasRef}
+        aria-hidden
+        {...stylex.props(styles.picture, styles.zoomed(zoom))}
+      />
       <textarea
         ref={fieldRef}
         aria-label={label}
@@ -297,6 +390,7 @@ export function PageView({
         // Off the page, so what it shows under the pointer goes.
         onMouseLeave={(e) => {
           if (held.current) return;
+          setFinger(null);
           onInput({
             type: "mouse",
             action: "move",
@@ -323,10 +417,33 @@ export function PageView({
         onInput={onText}
         {...stylex.props(
           styles.field,
-          styles.cursor(cursor),
+          styles.cursor(hasTouch ? "none" : cursor),
           hasRing && styles.ring,
         )}
       />
+      {hasTouch && finger && (
+        <VStack
+          aria-hidden
+          xstyle={[
+            styles.finger,
+            isPressed && styles.pressed,
+            styles.at(finger.x, finger.y),
+          ]}
+        />
+      )}
+    </VStack>
+  );
+  // The same elements around it either way: another would start the page over.
+  return (
+    <VStack
+      xstyle={[
+        styles.box,
+        size && styles.stage,
+        // To fit it needs no scrollbars, which would take of its room.
+        size?.zoom != null && styles.scrolled,
+      ]}
+    >
+      <VStack xstyle={size ? styles.room : styles.box}>{page}</VStack>
     </VStack>
   );
 }

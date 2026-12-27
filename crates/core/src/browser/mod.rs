@@ -12,6 +12,7 @@
 
 mod agent;
 mod cdp;
+mod devices;
 mod find;
 mod frames;
 mod input;
@@ -24,6 +25,7 @@ mod tab;
 mod tests;
 
 pub use agent::{close_agents, AgentPage, Click, Level, Message, Request, SIZES};
+pub use devices::{device, devices, Device, Emulated};
 pub use find::Program;
 pub use frames::Frame;
 pub use input::InputEvent;
@@ -112,14 +114,16 @@ pub enum HistoryAction {
     Stop,
 }
 
-/// The box a tab has for its page, in CSS pixels, and how many of the screen's
-/// pixels each of those is.
+/// A page's size in CSS pixels, which is its tab's unless it's `emulated`, and
+/// how many of the screen's pixels each of those is.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct View {
     pub width: u32,
     pub height: u32,
     pub scale: f64,
     pub screen: Screen,
+    #[serde(default)]
+    pub emulated: Option<Emulated>,
 }
 
 /// The user's screen, in CSS pixels.
@@ -218,6 +222,8 @@ struct Running {
     scale: f64,
     /// What each page and frame has to be told.
     identity: Option<Identity>,
+    /// Chrome's, as it's in the user agent: "158.0.0.0".
+    version: String,
 }
 
 struct Entry {
@@ -240,8 +246,11 @@ struct Page {
     parts: HashMap<String, String>,
     /// Every frame in it.
     frames: HashSet<String>,
-    input: mpsc::UnboundedSender<InputEvent>,
+    /// With whether it's touches there.
+    input: mpsc::UnboundedSender<(InputEvent, bool)>,
     drag: SharedDrag,
+    /// How small a phone shows it: 1, or less when it was made for wide screens.
+    shrunk: f64,
     /// When the user last pressed something, until that has been used up.
     pressed_at: Option<Instant>,
     /// When the user last pressed something.
@@ -311,7 +320,7 @@ impl Window {
         });
         link.connection
             .post(None, "Browser.setWindowBounds", bounds);
-        let metrics = metrics(view, is_agents);
+        let metrics = devices::metrics(view, is_agents);
         link.post("Emulation.setDeviceMetricsOverride", metrics);
     }
 }
@@ -523,23 +532,52 @@ impl Browser {
 
     /// The tab is on screen, in a box this big.
     pub fn show(&self, tab_id: &str, view: View) {
-        let is_new = {
+        self.lock().entry(tab_id).is_shown = true;
+        self.resize(tab_id, view);
+        if let Some(link) = self.link(tab_id) {
+            self.film(tab_id, link);
+        }
+    }
+
+    /// Gives a tab's page another size, and another device to be on.
+    fn resize(&self, tab_id: &str, view: View) {
+        let (before, page) = {
             let mut inner = self.lock();
             let entry = inner.entry(tab_id);
-            entry.is_shown = true;
-            entry.view.replace(view) != Some(view)
+            let before = entry.view.replace(view);
+            let is_agents = entry.agent.is_some();
+            let page = entry.page.as_ref();
+            (before, page.map(|page| (page.window, is_agents)))
         };
-        if let Some(link) = self.link(tab_id) {
-            if is_new {
-                // Filmed anew: a page that doesn't change by itself may get no
-                // picture in its new size otherwise.
-                self.stop_filming(tab_id, &link);
-                let window = self.lock().page(tab_id).map(|page| page.window);
-                if let Some(window) = window {
-                    window.fit(&link, view, false);
-                }
+        let (Some((window, is_agents)), Some(link)) = (page, self.link(tab_id)) else {
+            return;
+        };
+        if before == Some(view) {
+            return;
+        }
+        // Filmed anew: a page that doesn't change by itself may get no picture
+        // in its new size otherwise.
+        self.stop_filming(tab_id, &link);
+        window.fit(&link, view, is_agents);
+        if before.and_then(|before| before.emulated) == view.emulated {
+            return;
+        }
+        let parts = {
+            let mut inner = self.lock();
+            let page = inner.page(tab_id);
+            page.map_or_else(Vec::new, |page| Vec::from_iter(page.parts.keys().cloned()))
+        };
+        let own = json!({ "userAgent": "" });
+        let identity = self.identity(tab_id).unwrap_or(own);
+        for session in parts.into_iter().chain([link.session.clone()]) {
+            let part = Link {
+                session,
+                ..link.clone()
+            };
+            part.post("Emulation.setUserAgentOverride", identity.clone());
+            for (method, params) in devices::touch(view.emulated, is_agents) {
+                part.post(method, params);
             }
-            self.film(tab_id, link);
         }
     }
 
@@ -569,8 +607,10 @@ impl Browser {
     /// What the user did over the picture, in order.
     pub fn input(&self, tab_id: &str, event: InputEvent) {
         let mut inner = self.lock();
+        let view = inner.tabs.get(tab_id).and_then(|entry| entry.view);
+        let is_touch = view.and_then(|v| v.emulated).is_some_and(|e| e.has_touch);
         if let Some(page) = inner.used(tab_id, &event) {
-            let _ = page.input.send(event);
+            let _ = page.input.send((event.on_page(page.shrunk), is_touch));
         }
     }
 
@@ -639,16 +679,6 @@ impl Browser {
         let _changing = self.0.changing.lock().await;
         self.stop().await;
     }
-}
-
-fn metrics(view: View, is_agents: bool) -> Value {
-    // 0: as many pixels as the browser was started for (`launch`). An agent's
-    // pictures have one per CSS pixel, as Playwright's do by default, and don't
-    // depend on the user's screen.
-    json!({
-        "width": view.width.max(1), "height": view.height.max(1),
-        "deviceScaleFactor": u8::from(is_agents), "mobile": false,
-    })
 }
 
 fn close_target(connection: &Connection, target: &str) {
@@ -753,6 +783,7 @@ impl Browser {
             connection,
             events,
             identity,
+            version,
         } = launch::launch(&program, &profile, self.0.way, display).await?;
 
         // Every page and frame of every tab asks here before it loads, and
@@ -786,6 +817,7 @@ impl Browser {
                 program,
                 scale: display.map_or(1.0, |display| display.scale),
                 identity,
+                version,
             });
             inner.runs
         };
@@ -890,6 +922,7 @@ impl Browser {
                 frames: HashSet::new(),
                 input,
                 drag: drag.clone(),
+                shrunk: 1.0,
                 pressed_at: None,
                 active_at: None,
                 is_filmed: false,
@@ -959,15 +992,19 @@ impl Browser {
         }
     }
 
-    /// Has a page, frame or worker give the browser's usual name.
-    async fn identify(&self, link: &Link) -> Result<(), String> {
-        let identity = {
-            let inner = self.lock();
-            let running = inner.running.as_ref();
-            running.and_then(|running| running.identity.clone())
-        };
-        if let Some(identity) = identity {
-            link.call("Emulation.setUserAgentOverride", identity.params)
+    /// Whom a tab's pages say they're shown by, if that has to be said.
+    fn identity(&self, tab_id: &str) -> Option<Value> {
+        let inner = self.lock();
+        let running = inner.running.as_ref()?;
+        let view = inner.tabs.get(tab_id).and_then(|entry| entry.view);
+        let own = running.identity.as_ref().map(|identity| &identity.params);
+        devices::identity(view.and_then(|view| view.emulated), &running.version, own)
+    }
+
+    /// Has a page, frame or worker say that.
+    async fn identify(&self, tab_id: &str, link: &Link) -> Result<(), String> {
+        if let Some(identity) = self.identity(tab_id) {
+            link.call("Emulation.setUserAgentOverride", identity)
                 .await?;
         }
         Ok(())
@@ -976,7 +1013,7 @@ impl Browser {
     /// Puts our scripts in a page, or in a frame with a process of its own, and
     /// has it do the same for the frames under it.
     async fn prepare(&self, tab_id: &str, link: &Link) -> Result<(), String> {
-        self.identify(link).await?;
+        self.identify(tab_id, link).await?;
         let mine = json!({
             "source": include_str!("page.js"), "worldName": BINDING, "runImmediately": true,
         });
@@ -997,7 +1034,18 @@ impl Browser {
         ] {
             link.call(method, params).await?;
         }
-        if self.lock().is_agents(tab_id) {
+        let (is_agents, emulated) = {
+            let inner = self.lock();
+            let view = inner.tabs.get(tab_id).and_then(|entry| entry.view);
+            let emulated = view.and_then(|view| view.emulated);
+            (inner.is_agents(tab_id), emulated)
+        };
+        if emulated.is_some() {
+            for (method, params) in devices::touch(emulated, is_agents) {
+                link.call(method, params).await?;
+            }
+        }
+        if is_agents {
             // What it can ask for, and what tells that the page has settled.
             link.call("Log.enable", json!({})).await?;
             link.call("Network.enable", json!({})).await?;
@@ -1110,6 +1158,13 @@ struct ScreencastFrame<'a> {
     #[serde(borrow)]
     data: Cow<'a, str>,
     session_id: i64,
+    metadata: ScreencastMetadata,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScreencastMetadata {
+    page_scale_factor: f64,
 }
 
 #[derive(Deserialize)]
@@ -1389,7 +1444,10 @@ impl Browser {
                 let Ok(jpeg) = BASE64_STANDARD.decode(frame.data.as_bytes()) else {
                     return;
                 };
-                let inner = self.lock();
+                let mut inner = self.lock();
+                if let Some(page) = inner.page(tab_id) {
+                    page.shrunk = frame.metadata.page_scale_factor;
+                }
                 if let (Some(running), Some(entry)) = (&inner.running, inner.tabs.get(tab_id)) {
                     entry.frames.put(running.scale as f32, jpeg);
                 }
@@ -1511,7 +1569,7 @@ impl Browser {
                     // Whatever comes of it, it has waited for this.
                     let _ = match is_frame {
                         true => browser.prepare(&tab_id, &link).await,
-                        false => browser.identify(&link).await,
+                        false => browser.identify(&tab_id, &link).await,
                     };
                     link.post("Runtime.runIfWaitingForDebugger", json!({}));
                 });

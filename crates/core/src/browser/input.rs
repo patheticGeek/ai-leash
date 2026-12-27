@@ -103,6 +103,21 @@ impl InputEvent {
         }
     }
 
+    /// The same where the page has it: a page made for wide screens is shown
+    /// `shrunk` to a phone's, and the protocol wants its own pixels.
+    pub fn on_page(mut self, shrunk: f64) -> Self {
+        let place = match &mut self {
+            Self::Mouse(mouse) => Some((&mut mouse.x, &mut mouse.y)),
+            Self::Wheel(wheel) => Some((&mut wheel.x, &mut wheel.y)),
+            _ => None,
+        };
+        if let Some((x, y)) = place.filter(|_| shrunk > 0.0) {
+            *x /= shrunk;
+            *y /= shrunk;
+        }
+        self
+    }
+
     /// One of a stream, of which only where it's got to matters.
     fn is_motion(&self) -> bool {
         match self {
@@ -372,25 +387,27 @@ fn mac_commands(code: &str, modifiers: Modifiers) -> &'static [&'static str] {
 /// Plays what comes in to the page, in order, until the tab's end is dropped.
 /// The pointer and wheel wait for the page to have dealt with the last step,
 /// and what comes meanwhile is joined: a busy page gets where the pointer is,
-/// not everywhere it's been.
+/// not everywhere it's been. On a page that's touched (the `bool`) nothing
+/// waits: once a swipe scrolls, the browser doesn't answer its moves.
 pub async fn play(
-    mut events: mpsc::UnboundedReceiver<InputEvent>,
+    mut events: mpsc::UnboundedReceiver<(InputEvent, bool)>,
     connection: Connection,
     session: String,
     drag: SharedDrag,
 ) {
     let mut waiting = Vec::new();
     while events.recv_many(&mut waiting, usize::MAX).await > 0 {
-        let mut joined: Vec<InputEvent> = Vec::new();
-        for event in waiting.drain(..) {
-            if !joined.last_mut().is_some_and(|last| join(last, &event)) {
-                joined.push(event);
+        let mut joined: Vec<(InputEvent, bool)> = Vec::new();
+        for (event, is_touch) in waiting.drain(..) {
+            let last = joined.last_mut();
+            if !last.is_some_and(|(last, _)| join(last, &event)) {
+                joined.push((event, is_touch));
             }
         }
-        for event in joined {
+        for (event, is_touch) in joined {
             let dragging = drag.lock().unwrap().commands(&event);
             for (method, params) in dragging.unwrap_or_else(|| vec![command(&event)]) {
-                if event.is_motion() {
+                if event.is_motion() && !is_touch {
                     let _ = connection.call(Some(&session), method, params).await;
                 } else {
                     connection.post(Some(&session), method, params);
