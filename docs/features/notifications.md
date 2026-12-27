@@ -71,7 +71,7 @@ not a thread is mounted in the UI:
 - questions: `acp::elicitation::bridge_acp_elicitation`.
 
 The frontend tells the backend which threads are on screen
-(`set_visible_threads`, from `features/notifications/useNotifications.ts`)
+(`window.set_visible_threads`, from `features/notifications/useNotifications.ts`)
 whenever the open thread, tab or side panel changes. The backend tracks window
 focus itself from Tauri's window events. Bursts are coalesced per thread and
 event over 5 seconds. Clicking a notification emits `notification://open`,

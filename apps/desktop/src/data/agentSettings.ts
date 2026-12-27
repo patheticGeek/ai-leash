@@ -42,12 +42,6 @@ export function getAgentSettings(): AgentSettings {
   return queryClient.getQueryData(SETTINGS.queryKey) ?? NONE;
 }
 
-// With another default, the host clears what Settings > Threads has for
-// whichever agent that is. The preferences don't come from a topic yet.
-function readPreferencesAgain() {
-  return queryClient.invalidateQueries({ queryKey: qk.preferences });
-}
-
 /** Without `apiKey` it keeps the one it has. */
 export async function saveAgent(
   agent: AgentConfig,
@@ -56,18 +50,15 @@ export async function saveAgent(
   await host.request("agents.save", { agent, apiKey });
   // An edited address or key can change whether it answers.
   void queryClient.invalidateQueries({ queryKey: qk.agent(agent.id) });
-  void readPreferencesAgain();
 }
 
 export async function deleteAgent(id: string): Promise<void> {
   await host.request("agents.delete", { agent: id });
   queryClient.removeQueries({ queryKey: qk.agent(id) });
-  void readPreferencesAgain();
 }
 
 export async function setDefaultAgent(id: string): Promise<void> {
   await host.request("agents.set_default", { agent: id });
-  void readPreferencesAgain();
 }
 
 /** Are the agents that come with AI Leash installed now? */

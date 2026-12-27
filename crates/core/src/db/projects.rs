@@ -220,13 +220,15 @@ pub fn rename_project(db: &Db, project_id: &str, name: &str) -> Result<(), Strin
     .map_err(|e| e.to_string())
 }
 
-/// It's no longer listed. Its row stays, with its id.
+/// It's no longer listed, and what was written for its next thread is gone. Its
+/// row stays, with its id.
 pub fn unlist_project(db: &Db, project_id: &str) {
     let conn = db.0.lock().unwrap();
     let _ = conn.execute(
         "UPDATE projects SET list_position = NULL WHERE id = ?1",
         params![project_id],
     );
+    super::drafts::delete_project_draft(&conn, project_id);
 }
 
 /// Every thread of the project but the hidden ones, which go with the one they

@@ -45,7 +45,7 @@ const meta = {
       isEditable: true,
       onOpen: fn(),
       onSelect: fn(),
-      onCreate: fn(async () => {}),
+      onCreate: fn(),
       onDelete: fn(async () => {}),
       onQuickCreate: fn(async () => {}),
       suggestBranchName: () => "brave-otter",
@@ -158,7 +158,9 @@ export const CreateWorktree: Story = {
     await expect(
       await canvas.findByRole("textbox", { name: "New branch name" }),
     ).toHaveValue("brave-otter");
-    await userEvent.click(canvas.getByRole("button", { name: "Create" }));
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Use this worktree" }),
+    );
     await expect(args.worktree.onCreate).toHaveBeenCalledWith(
       "brave-otter",
       "main",
@@ -176,5 +178,45 @@ export const Started: Story = {
     await expect(
       canvas.queryByRole("button", { name: "New worktree" }),
     ).toBeNull();
+  },
+};
+
+// Only made once the thread starts: it's chosen, its branch is what it's made
+// from and stays that, and picking another worktree lets go of it.
+export const NewWorktreeToBeMade: Story = {
+  args: {
+    worktree: {
+      ...meta.args.worktree,
+      newWorktree: { branch: "brave-otter", base: "fix/login" },
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Branch: fix/login" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Worktree: New worktree" }),
+    );
+    const chosen = await canvas.findByRole("option", { name: /New worktree/ });
+    await expect(chosen).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "New worktree…" }),
+    );
+    const name = await canvas.findByRole("textbox", { name: /branch name/ });
+    await expect(name).toHaveValue("brave-otter");
+    await userEvent.clear(name);
+    await userEvent.type(name, "fix/login");
+    await expect(
+      canvas.getByText("There's a branch with that name."),
+    ).toBeVisible();
+    await userEvent.clear(name);
+    await userEvent.type(name, "dark-mode");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Use this worktree" }),
+    );
+    await expect(args.worktree.onCreate).toHaveBeenCalledWith(
+      "dark-mode",
+      "fix/login",
+    );
   },
 };

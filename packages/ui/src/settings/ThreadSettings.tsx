@@ -316,7 +316,7 @@ export function ThreadSettings({
             <Switch
               label="Resume automatically when a limit resets"
               isLabelHidden
-              value={values.autoResumeOnLimit}
+              value={values.autoResumeOnLimit ?? false}
               onChange={(autoResumeOnLimit) => onChange({ autoResumeOnLimit })}
             />
           }

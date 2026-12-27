@@ -23,7 +23,7 @@ import {
 } from "../../data/threadStreams";
 import { stopThread, useThreadRow } from "../../data/threads";
 import { host } from "../../lib/host";
-import { api } from "../../lib/tauriApi";
+import { useDraftCheckout } from "../../lib/useDraftCheckout";
 import { threadReady, useAppStore } from "../../store";
 import NewThreadHero from "./containers/NewThreadHero";
 import QuoteSelection from "./containers/QuoteSelection";
@@ -70,7 +70,8 @@ export default function ThreadView({
   const transcriptWidth = usePreference("transcriptWidth");
   const startDraft = useAppStore((s) => s.startDraft);
   const setDraftWorktree = useAppStore((s) => s.setDraftWorktree);
-  const draftWorktree = useAppStore((s) => s.draft?.worktreePath ?? null);
+  const setDraftNewWorktree = useAppStore((s) => s.setDraftNewWorktree);
+  const draftCheckout = useDraftCheckout();
   // No id yet: a new thread that has never had a message sent — the
   // centered layout below, rather than the normal bottom-pinned one. Flips
   // (without a remount — `TabContentHost` keys it on `viewEpoch`, not the id)
@@ -80,7 +81,7 @@ export default function ThreadView({
   // primary checkout), else the thread's own — fixed for the rest of
   // its life once it has started.
   const worktreePath = isNewThread
-    ? draftWorktree
+    ? draftCheckout.worktreePath
     : (thread?.worktreePath ?? null);
 
   const stream = useThreadStream(threadId);
@@ -172,8 +173,14 @@ export default function ThreadView({
       ? info.runningSince * 1000
       : null;
   // What the banner about a hit usage limit does.
-  const onRateLimit = (act: (threadId: string) => Promise<void>) => () => {
-    if (threadId) act(threadId).catch((e) => setThreadError(String(e)));
+  const onRateLimit = (
+    method:
+      | "usage.resume_at_reset"
+      | "usage.resume_now"
+      | "usage.dismiss_limit",
+  ) => {
+    if (!threadId) return;
+    host.request(method, { threadId }).catch((e) => setThreadError(String(e)));
   };
 
   // Has the host do something in this thread that isn't a message, and says
@@ -371,9 +378,9 @@ export default function ThreadView({
           }}
           rateLimit={{
             rateLimit: info.rateLimit ?? null,
-            onArmAutoResume: onRateLimit(api.armRateLimitResume),
-            onAlreadyReset: onRateLimit(api.resumeRateLimitNow),
-            onDismiss: onRateLimit(api.dismissRateLimitResume),
+            onArmAutoResume: () => onRateLimit("usage.resume_at_reset"),
+            onAlreadyReset: () => onRateLimit("usage.resume_now"),
+            onDismiss: () => onRateLimit("usage.dismiss_limit"),
           }}
           compact={compact}
           showCheckout={showCheckout && projectRoot !== null}
@@ -381,12 +388,14 @@ export default function ThreadView({
           checkout={{
             projectRoot: projectRoot ?? "",
             worktreePath,
+            newWorktree: isNewThread ? draftCheckout.newWorktree : null,
             editable: isNewThread,
             // Only reachable while `editable` (a new thread) — the worktree
             // is fixed for the rest of the thread's life once it's
             // started (see `CheckoutBarProps.editable`'s doc comment).
             // Nothing has connected yet, so there's nothing to redo.
             onWorktreeSelected: setDraftWorktree,
+            onNewWorktree: setDraftNewWorktree,
           }}
           onSubmit={submitPrompt}
           onRunShell={runShellEscape}
@@ -402,7 +411,7 @@ export default function ThreadView({
       footer={
         <StartsWithRow
           projectRoot={projectRoot}
-          worktreePath={draftWorktree}
+          worktreePath={draftCheckout.worktreePath}
           acpAgentLabel={isExternal ? agentName : null}
         />
       }

@@ -342,8 +342,10 @@ for projects without git.
 
 Drag a task to **Done**, set its status to Done, or mark its thread Done when
 you're happy with it. That stops its thread if it's still working, marks the
-thread done, and removes the task's worktree. The branch is kept, so its
-commits stay reachable; merge or delete it as you usually would.
+thread done, and removes the task's worktree. Actions, terminals and
+background commands that still run in the worktree are stopped first. The
+branch is kept, so its commits stay reachable; merge or delete it as you
+usually would.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there

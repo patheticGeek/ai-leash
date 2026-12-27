@@ -10,17 +10,17 @@ import {
   ThreadBehaviourCards,
   ThreadSettings,
 } from "@ai-leash/ui/settings";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useBrowserSupported } from "../../../data/browser";
 import { qk } from "../../../data/keys";
 import {
+  savePreferences,
+  setPreferences,
   usePreference,
   usePreferences,
-  useSetPreferences,
 } from "../../../data/preferences";
-import { queryClient } from "../../../lib/queryClient";
 import { api } from "../../../lib/tauriApi";
-import { useSaveAllowedSites } from "../../browser/useSaveAllowedSites";
+import { saveAllowedSites } from "../../browser/saveAllowedSites";
 import { COMPOSE_KEYS } from "../composeKeys";
 
 export function ThreadPanelSettings() {
@@ -44,7 +44,7 @@ export function ThreadPanelSettings() {
   return (
     <ThreadSettings
       values={values}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
       keys={COMPOSE_KEYS}
     />
   );
@@ -62,7 +62,7 @@ export function ThreadBehaviour() {
   return (
     <ThreadBehaviourCards
       values={values}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
       keys={COMPOSE_KEYS}
     />
   );
@@ -86,7 +86,7 @@ export function FontsPanel() {
       fonts={fonts ?? []}
       isLoading={isPending}
       values={values}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
     />
   );
 }
@@ -95,30 +95,17 @@ export function EditorPanel() {
   return (
     <EditorSettings
       values={usePreferences("ideCommand")}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
     />
   );
 }
 
 export function FilesPanel() {
-  // Its own write, not `useSetPreferences`, so Rust's message for a pattern
-  // that isn't a valid glob reaches the field; same scope, so it still lands
-  // in order with every other preference write.
-  const { mutateAsync } = useMutation({
-    mutationKey: ["preferences", "set"],
-    scope: { id: "preferences" },
-    mutationFn: (watcherExclude: string[]) =>
-      api.setPreferences({ watcherExclude }),
-    onSuccess: (next) => {
-      queryClient.setQueryData(qk.preferences, next);
-    },
-  });
   return (
     <FilesSettings
-      watcherExclude={usePreference("watcherExclude")}
-      onSave={async (patterns) => {
-        await mutateAsync(patterns);
-      }}
+      watcherExclude={usePreference("watcherExclude") ?? []}
+      // The host says which pattern isn't a valid glob.
+      onSave={(watcherExclude) => savePreferences({ watcherExclude })}
     />
   );
 }
@@ -127,7 +114,7 @@ export function TerminalPanel() {
   return (
     <TerminalSettings
       values={usePreferences("terminalScrollbackLines")}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
     />
   );
 }
@@ -135,13 +122,12 @@ export function TerminalPanel() {
 export function BrowserPanel() {
   const isSupported = useBrowserSupported();
   const sites = usePreference("browserAllowedSites");
-  const onSave = useSaveAllowedSites();
   if (isSupported === undefined) return null;
   return (
     <BrowserSettings
       isSupported={isSupported}
       sites={sites}
-      onSave={onSave}
+      onSave={saveAllowedSites}
       onClearData={api.browserClearData}
     />
   );
@@ -151,7 +137,7 @@ export function DebugPanel() {
   return (
     <DebugSettings
       values={usePreferences("debugModeEnabled", "debugShowIds")}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
     />
   );
 }

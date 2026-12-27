@@ -3,6 +3,7 @@ import type { StateCreator } from "zustand";
 import { deleteThread, getThread } from "../data/threads";
 import { closeBrowserPage } from "../lib/browserPages";
 import { isSvgFile } from "../lib/fileKinds";
+import { host } from "../lib/host";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import { isHtmlFile } from "../lib/markdownLinks";
 import type { PageTrail } from "../lib/pageTrail";
@@ -11,8 +12,7 @@ import {
   readPersistedResizableWidth,
   removePersistedResizableWidth,
 } from "../lib/resizableStorage";
-import { api } from "../lib/tauriApi";
-import { disposeTerminalSession } from "../lib/terminalSessions";
+import { endTerminal, saveTerminalTitle } from "../lib/terminalSessions";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 
@@ -327,8 +327,7 @@ export function endTabs(tabs: WorkspaceTab[]) {
   for (const t of tabs) {
     if (t.kind === "browser") closeBrowserPage(t.id);
     if (t.kind !== "terminal") continue;
-    disposeTerminalSession(t.id);
-    void api.terminalClose(t.id);
+    endTerminal(t.id).catch(console.error);
   }
 }
 
@@ -488,16 +487,16 @@ if (typeof window !== "undefined") {
 const persistedTabState = loadPersistedTabState();
 
 // Saved terminal output whose tab isn't among the saved tabs (a never-sent
-// new thread's terminals, say) can't come back; the backend drops it.
-void api
-  .terminalPrune(
-    Object.values(persistedTabState).flatMap((v) =>
+// new thread's terminals, say) can't come back.
+host
+  .request("terminals.keep", {
+    terminalIds: Object.values(persistedTabState).flatMap((v) =>
       [...(v.panelTabs ?? []), ...(v.threadTabs ?? [])]
         .filter((t) => t.kind === "terminal")
         .map((t) => t.id),
     ),
-  )
-  .catch(() => {});
+  })
+  .catch(console.error);
 
 export interface PanelSlice {
   settingsModalOpen: boolean;
@@ -587,8 +586,7 @@ export interface PanelSlice {
   // already open comes forward in whichever area it's in, and a file's reads
   // the file again.
   openPreviewTab: (source: PreviewSource) => void;
-  // The agent's `open_file` tool (`agent://open_file`, see
-  // `useAgentOpenFile`): opens `path` in `threadId`'s side panel — the
+  // The agent's `open_file` tool (`followOpenedFiles`): opens `path` in `threadId`'s side panel — the
   // file's own tab, landing in Preview for Markdown, or in Source at
   // `line`. An HTML file opens as its live preview instead, unless there's a
   // `line`. For a thread that isn't on screen, it's added to that
@@ -1042,7 +1040,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     get().persistActiveThreadTabState();
     const s = get();
     const tab = [...s.threadTabs, ...s.panelTabs].find((t) => t.id === id);
-    if (tab?.kind === "terminal") void api.terminalSetTitle(id, tabTitle(tab));
+    if (tab?.kind === "terminal") saveTerminalTitle(id, tabTitle(tab));
   },
 
   setBrowserTab: (id, page) => {

@@ -74,7 +74,7 @@ const meta = {
             key={kind}
             title={title}
             description={description}
-            isLoading={kind === "taskThread"}
+            isLoading={kind === "taskThreads"}
             pickers={<Button size="sm" variant="ghost" label="Default agent" />}
             note="Uses the default agent, with its own default model."
           />

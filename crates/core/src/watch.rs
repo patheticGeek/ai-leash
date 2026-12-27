@@ -28,6 +28,8 @@ pub(crate) enum Change {
     Files(Option<BTreeSet<String>>),
     /// To what git keeps: something was staged, committed or checked out.
     Git,
+    /// To its Actions or their runs. `actions.rs` says so.
+    Actions,
 }
 
 type OnChange = Arc<dyn Fn(&Change) + Send + Sync>;
@@ -247,11 +249,11 @@ enum WatchedChange {
 }
 
 /// The patterns of Settings > Files' "Excluded from watching"
-/// (`Preferences::watcher_exclude`) as one matcher, VS Code's
+/// (`HostPreferences::watcher_exclude`) as one matcher, VS Code's
 /// `files.watcherExclude` semantics: a glob matched against the path
 /// relative to the watched folder, or against the absolute path; `*` stays
 /// within one folder, `**` spans any. A pattern that isn't a valid glob is
-/// skipped (`set_preferences` refuses to save one).
+/// skipped (`preferences.update` refuses one).
 fn exclude_matcher(patterns: &[String]) -> globset::GlobSet {
     let mut builder = globset::GlobSetBuilder::new();
     for pattern in patterns {
@@ -340,7 +342,7 @@ impl WatchFilter {
 mod tests {
     use super::*;
     use crate::app_context::tests::test_context;
-    use crate::preferences::Preferences;
+    use crate::preferences;
     use crate::test_support::{git, scratch_dir};
     use std::sync::mpsc::{channel, Receiver};
     use std::time::{Duration, Instant};
@@ -350,7 +352,7 @@ mod tests {
         let root = scratch_dir().join(format!("ai-leash-watch-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
-        let filter = WatchFilter::new(&root, &Preferences::default().watcher_exclude);
+        let filter = WatchFilter::new(&root, &preferences::defaults().watcher_exclude);
         let at = |p: &str| filter.classify(root.join(p));
         let listing = |p: &str| {
             let dir = if p.is_empty() {

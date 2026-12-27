@@ -2,12 +2,12 @@
 //! user, and turns that ended.
 //!
 //! **This is the one place the server hooks into the rest of the app.**
-//! `PhoneSink` hears the events the backend emits for the window, next to the
-//! host's own sink; `thread/list.rs` says when a thread changed, and
-//! `prompts.rs` when one waits for the user; and `on_turn_finished` is called by `notifications.rs`,
-//! which decides which turn ends are worth telling the user. All only put a
-//! `Change` in a queue, since an emitter may hold a lock; `run` works them
-//! off in order, off that thread. What the user switched off
+//! `thread/list.rs` says when a thread or its sub-agents changed,
+//! `bg_terminals.rs` when what runs in the background did, and `prompts.rs`
+//! when a thread waits for the user; and `on_turn_finished` is called by
+//! `notifications.rs`, which decides which turn ends are worth telling the
+//! user. All only put a `Change` in a queue, since a caller may hold a lock;
+//! `run` works them off in order, off that thread. What the user switched off
 //! (`SendToPhones`) is left out here, so no phone ever gets it.
 //!
 //! Prompts are followed even with no phone connected or the server off: a
@@ -15,7 +15,6 @@
 
 use crate::app_context::AppContext;
 use crate::db::{self, ThreadSummary};
-use crate::event_sink::EventSink;
 use crate::notifications::{one_line, TurnOutcome};
 use crate::projects;
 use crate::state::AppState;
@@ -374,25 +373,6 @@ fn remote_prompt(prompt: &Prompt) -> Result<RemotePrompt, serde_json::Error> {
     Ok(RemotePrompt { kind, request })
 }
 
-/// Hears the backend's events for the phones. The host's `AppContext` sends
-/// to this as well as to its own sink (`event_sink::FanOut`).
-pub struct PhoneSink(pub AppState);
-
-impl EventSink for PhoneSink {
-    fn emit_json(&self, event: &str, _payload: String) -> Result<(), String> {
-        if let Some(change) = change(event) {
-            let _ = self.0.remote.hub.changes.send(change);
-        }
-        Ok(())
-    }
-}
-
-/// What `event` changes for the phones. Most events are nothing to them.
-fn change(event: &str) -> Option<Change> {
-    let is_in_the_list = matches!(event, "sub_agent://lifecycle" | "bg-terminal://changed");
-    is_in_the_list.then_some(Change::Threads)
-}
-
 /// Works the changes off from here on, for as long as the app runs.
 pub fn start(ctx: &AppContext) {
     let queue = ctx.state.remote.hub.queue.lock().unwrap().take();
@@ -524,6 +504,7 @@ fn now() -> i64 {
 mod tests {
     use super::*;
     use crate::remote::SendToPhones;
+    use crate::thread::list::sub_agents_changed;
     use serde_json::json;
 
     fn thread(id: &str, title: &str) -> RemoteThread {
@@ -573,14 +554,10 @@ mod tests {
             .collect()
     }
 
-    /// Only what matters to a phone is queued.
     #[test]
     fn what_happens_reaches_the_hub() {
         let t = crate::app_context::tests::test_context();
-        let _ = t.ctx.emit("run://changed", json!({ "text": "Hi" }));
-        let _ = t
-            .ctx
-            .emit("sub_agent://lifecycle", json!({ "threadId": "t1" }));
+        sub_agents_changed(&t.ctx.state, "t1");
         let request = json!({
             "id": "r1", "threadId": "t1", "ownerThreadId": null, "kind": "shell",
             "title": "Run shell command", "detail": "ls",
@@ -599,8 +576,6 @@ mod tests {
         assert_eq!(asked.request, request);
         assert!(matches!(queue.try_recv(), Ok(Change::Resolved(id)) if id == "r1"));
         assert!(queue.try_recv().is_err());
-        // The window still hears its events.
-        assert_eq!(t.events.take().len(), 2);
     }
 
     /// A turn as the phone hears it: running, asking, answered, failed.
@@ -849,9 +824,8 @@ mod tests {
         hub.snapshot(state);
         drain(&mut phone);
         let mut queue = hub.queue.lock().unwrap().take().unwrap();
-        let mut heard = |event: &str| {
-            let ids = json!({ "threadId": "sub", "ownerId": "t1" });
-            t.ctx.emit(event, ids).unwrap();
+        let mut heard = |changed: fn(&AppState, &str)| {
+            changed(state, "t1");
             hub.apply(state, queue.try_recv().expect("nothing to phones"));
             match &drain(&mut phone)[..] {
                 [HostMessage::Thread { thread }] => {
@@ -863,14 +837,14 @@ mod tests {
         };
 
         db::record_sub_agent_started(&state.db, "sub", "t1", "Look around", "m", None);
-        assert_eq!(heard("sub_agent://lifecycle"), (1, 0));
+        assert_eq!(heard(sub_agents_changed), (1, 0));
         let term = crate::bg_terminals::tests::term("ab12", "t1", 0, None);
         state.bg_terminals.add(term.clone());
-        assert_eq!(heard("bg-terminal://changed"), (1, 1));
+        assert_eq!(heard(crate::bg_terminals::changed), (1, 1));
         db::record_sub_agent_finished(&state.db, "sub", "done");
-        assert_eq!(heard("sub_agent://lifecycle"), (0, 1));
+        assert_eq!(heard(sub_agents_changed), (0, 1));
         term.run.lock().unwrap().finish(Some(0), 1);
-        assert_eq!(heard("bg-terminal://changed"), (0, 0));
+        assert_eq!(heard(crate::bg_terminals::changed), (0, 0));
     }
 
     /// Each kind of turn end has its switch; how the thread is, isn't one.

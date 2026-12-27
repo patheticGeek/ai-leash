@@ -35,9 +35,8 @@
 //! main thread's cost keeps what it spent (`delete_thread`).
 
 use super::{now, Db};
-use crate::thread::usage::{TokenCounts, UsageAmount, UsageTotals};
 use ai_leash_protocol::transcript::{Amount, TurnReport};
-pub use ai_leash_protocol::usage::{OwnerUsage, SpendRow};
+use ai_leash_protocol::usage::{OwnerUsage, SpendRow, TokenCounts, UsageAmount, UsageTotals};
 use rusqlite::{params, Connection, Row};
 use std::collections::HashMap;
 
@@ -493,7 +492,7 @@ pub fn usage_report(db: &Db, from: i64, to: i64) -> Vec<SpendRow> {
             project_id: row.get(1)?,
             project_name: row.get(2)?,
             task_id: row.get(3)?,
-            backend_id: row.get(4)?,
+            agent: row.get(4)?,
             engine: row.get(5)?,
             model: row.get(6)?,
             costs: amounts(cost, row.get(9)?, row.get(10)?),

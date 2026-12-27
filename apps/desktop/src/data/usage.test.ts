@@ -1,8 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../lib/tauriApi", () => ({ api: {} }));
-vi.mock("../lib/useTauriEvent", () => ({ useTauriEvent: vi.fn() }));
+vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const { invalidateUsage } = await import("./usage");
 const { qk } = await import("./keys");
@@ -16,7 +15,7 @@ describe("invalidateUsage", () => {
     });
     client.setQueryData(qk.ownerUsage("owner"), { subAgents: {} });
     client.setQueryData(qk.usageReport(0, 1), []);
-    client.setQueryData(qk.quotaSnapshots, []);
+    client.setQueryData(qk.quotas, []);
 
     await invalidateUsage(client);
 
@@ -27,6 +26,6 @@ describe("invalidateUsage", () => {
     expect(client.getQueryState(qk.usageReport(0, 1))?.isInvalidated).toBe(
       true,
     );
-    expect(client.getQueryState(qk.quotaSnapshots)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(qk.quotas)?.isInvalidated).toBe(false);
   });
 });

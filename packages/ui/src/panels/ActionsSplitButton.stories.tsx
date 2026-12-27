@@ -1,4 +1,4 @@
-import type { ActionSummary } from "@ai-leash/core/types";
+import type { Action } from "@ai-leash/core/types";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -7,33 +7,18 @@ import { expect, screen, waitFor } from "storybook/test";
 import { ActionsSplitButton } from "./ActionsSplitButton";
 import { OpenInEditorButton } from "./OpenInEditorButton";
 
-const base: ActionSummary = {
-  id: "",
-  name: "",
-  command: "",
-  running: false,
-  status: null,
-  runId: null,
-  ptyId: null,
-  exitCode: null,
-  startedAt: null,
-  endedAt: null,
-  lastRun: false,
-};
-const ACTIONS: ActionSummary[] = [
-  { ...base, id: "test", name: "test", command: "pnpm test" },
+const ACTIONS: Action[] = [
+  { id: "test", name: "test", command: "pnpm test" },
   {
-    ...base,
     id: "dev",
     name: "dev",
     command: "pnpm dev",
-    running: true,
-    status: "running",
-    lastRun: true,
+    run: { terminalId: "r1", status: "running", startedAt: 1766700000 },
+    isLastRun: true,
   },
 ];
 
-function Demo({ actions }: { actions: ActionSummary[] }) {
+function Demo({ actions }: { actions: Action[] }) {
   const [last, setLast] = useState("none");
   return (
     <VStack gap={2}>
@@ -89,13 +74,12 @@ export const OtherRunning: Story = {
   args: {
     actions: [
       {
-        ...base,
         id: "test",
         name: "test",
         command: "pnpm test",
-        lastRun: true,
+        isLastRun: true,
       },
-      { ...ACTIONS[1], lastRun: false },
+      { ...ACTIONS[1], isLastRun: false },
     ],
   },
   play: async ({ canvas, userEvent }) => {

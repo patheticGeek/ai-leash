@@ -3,7 +3,7 @@
 // Don't edit: change the Rust and run
 // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
 
-import type { AgentParams, Empty, PickParams } from "./host.ts";
+import type { AgentParams, Empty, PickParams, SendsToPhones } from "./host.ts";
 
 export type AgentConfig = { 
 /**
@@ -42,6 +42,17 @@ model?: string, } | { "kind": "openai_compatible", baseUrl: string,
 hasApiKey?: boolean, model?: string, });
 
 /**
+ * Something an agent program was told or said, as the protocol has it.
+ */
+export type AgentMessage = { threadId: string, direction: MessageDirection, 
+/**
+ * Which message (`session/update`).
+ */
+event: string, payload: unknown, };
+
+export type AgentMessagesEvent = { "type": "messages", messages: Array<AgentMessage>, };
+
+/**
  * One that's installed, to add as an agent as it is.
  */
 export type AgentProgram = { 
@@ -75,6 +86,8 @@ canImport?: boolean, };
 
 export type AgentSettingsEvent = { "type": "changed", settings: AgentSettings, };
 
+export type AnswerPairRequestParams = { requestId: string, isAllowed: boolean, };
+
 /**
  * An agent that comes with AI Leash runs through an adapter AI Leash has for
  * it, or with what its vendor has.
@@ -92,6 +105,124 @@ adapterName: string,
  * Its launch command without it.
  */
 vendorCommand: string, vendorName: string, };
+
+export type Connectivity = { 
+/**
+ * Paired phones may connect, and new ones ask to.
+ */
+isEnabled: boolean, 
+/**
+ * It's announced on the local network, while `isEnabled`.
+ */
+isDiscoverable: boolean, sends: SendsToPhones, 
+/**
+ * Empty: `defaultName`.
+ */
+deviceName: string, 
+/**
+ * The hostname, marked as such in a dev build.
+ */
+defaultName: string, 
+/**
+ * `ip:port`, while phones can connect. So is the next.
+ */
+lanAddress?: string, tailscaleAddress?: string, 
+/**
+ * Why it isn't listening, or can't be found, though it's on.
+ */
+error?: string, 
+/**
+ * Phones waiting to be let in or not, the oldest first.
+ */
+requests: Array<PairRequest>, phones: Array<PairedPhone>, };
+
+export type ConnectivityEvent = { "type": "changed", connectivity: Connectivity, };
+
+/**
+ * How the desktop's window looks and behaves, and this computer's
+ * notifications. Only the window has them, so they may change as they like;
+ * an older version's file has fewer of them.
+ */
+export type DevicePreferences = { 
+/**
+ * Enter inserts a newline in the composer and Ctrl+Enter sends.
+ */
+composeMode: boolean, 
+/**
+ * Most lines the composer grows to before it scrolls.
+ */
+composerMaxRows: number, 
+/**
+ * Maximum width of the transcript column.
+ */
+transcriptWidth: "sm" | "md" | "lg" | "xl" | "full", 
+/**
+ * Folds a finished turn's thinking, tool calls and intermediate text into
+ * one "Worked for" row above its final reply.
+ */
+collapseFinishedTurns: boolean, 
+/**
+ * Shows the rotating suggestions on a new thread's page.
+ */
+showNewThreadHints: boolean, 
+/**
+ * Captures what the agents are told and say, and shows the floating
+ * devtools icon.
+ */
+debugModeEnabled: boolean, 
+/**
+ * Shows project, thread and ACP session ids in the title bar.
+ */
+debugShowIds: boolean, 
+/**
+ * CSS `font-family` lists put ahead of the built-in stacks; empty: only
+ * the built-in stack. Sizes are px.
+ */
+uiFontFamily: string, uiFontSize: number, codeFontFamily: string, codeFontSize: number, 
+/**
+ * Where board task threads go in the nav panel's thread list: mixed in by
+ * recency, grouped above the rest, or nowhere.
+ */
+sidebarTaskThreads: "all" | "top" | "hide", 
+/**
+ * Threads grouped under their project, or one list across projects with
+ * the boards in their own section above it.
+ */
+sidebarLayout: "project" | "flat", 
+/**
+ * Lines a terminal keeps above its screen, also the most it saves to show
+ * again after a restart.
+ */
+terminalScrollbackLines: number, 
+/**
+ * The agents' quota bars at the foot of the nav panel.
+ */
+showUsageInSidebar: boolean, 
+/**
+ * The agents (ids) whose quota card the nav panel shows, at most two.
+ * `null` until chosen: the first two that have any.
+ */
+sidebarUsageAgents: Array<string> | null, 
+/**
+ * The master switch, then one per trigger.
+ */
+notificationsEnabled: boolean, notifyOnComplete: boolean, notifyOnAsk: boolean, notifyOnPermission: boolean, notifyOnError: boolean, 
+/**
+ * Plays the system's notification sound.
+ */
+notificationSound: boolean, 
+/**
+ * Flashes the taskbar or dock icon while an ask or permission waits.
+ */
+notifyAttention: boolean, 
+/**
+ * The sites the Browser tab may load besides this computer's own servers:
+ * hosts, `*.` in front for every subdomain too. This device's, so that no
+ * phone can let a site in here.
+ */
+browserAllowedSites: Array<string>, };
+
+export type DevicePreferencesEvent = { "type": "changed", preferences: DevicePreferences, };
 
 export type ImportAgentsParams = { agents: Array<SaveAgentParams>, defaultAgent?: string, };
 
@@ -114,6 +245,13 @@ export type ImportedComment = { threadId: string, id: string,
  */
 path: string, startLine: number, endLine: number, snippet: string, body: string, isRemoved?: boolean, createdAtMs: number, };
 
+export type KeepTerminalsParams = { terminalIds: Array<string>, };
+
+/**
+ * Seen from AI Leash.
+ */
+export type MessageDirection = "received" | "sent";
+
 /**
  * For AI Leash's own agent.
  */
@@ -131,6 +269,27 @@ contextSize?: number, maxOutputTokens?: number,
  */
 temperature?: number, };
 
+/**
+ * A new phone that asks to be let in.
+ */
+export type PairRequest = { id: string, 
+/**
+ * What it calls itself.
+ */
+name: string, 
+/**
+ * Its IP address.
+ */
+address: string, };
+
+export type PairedPhone = { id: string, name: string, isConnected?: boolean, 
+/**
+ * Epoch seconds, as the next.
+ */
+pairedAt: number, lastSeenAt: number, };
+
+export type PhoneParams = { phoneId: string, };
+
 export type SaveAgentParams = { 
 /**
  * With an id that isn't there yet, it's a new one.
@@ -140,6 +299,37 @@ agent: AgentConfig,
  * Left out: the one it has stays.
  */
 apiKey?: string, };
+
+export type SaveScreenParams = { terminalId: string, 
+/**
+ * `EarlierScreen.text` after a restart.
+ */
+text: string, 
+/**
+ * The window was loaded anew, and the beginning of what the shell said was
+ * gone by then, so that `text` may lack what was saved before: the lines
+ * since, which go below that.
+ */
+rest?: string, };
+
+/**
+ * To `SendsToPhones`.
+ */
+export type SendsPatch = { finished?: boolean, failed?: boolean, usageLimit?: boolean, prompts?: boolean, };
+
+/**
+ * What's left out stays.
+ */
+export type UpdateConnectivityParams = { isEnabled?: boolean, isDiscoverable?: boolean, deviceName?: string, sends?: SendsPatch, };
+
+export type UpdateDevicePreferencesParams = { 
+/**
+ * What's left out stays. One that's of the wrong type refuses the whole
+ * change.
+ */
+changes: Partial<DevicePreferences>, };
+
+export type VisibleThreadsParams = { threadIds: Array<string>, };
 
 export type HostLocalMethods = {
   /**
@@ -175,6 +365,37 @@ export type HostLocalMethods = {
    * that are gone are passed over.
    */
   "review.import_comments": { params: ImportCommentsParams; result: Empty };
+  /**
+   * Saves what a shell's terminal shows, for after a restart. Only the one
+   * that draws it can say that.
+   */
+  "terminals.save_screen": { params: SaveScreenParams; result: Empty };
+  /**
+   * Forgets the shells that don't run and aren't among these: the window has
+   * no tab for them any more.
+   */
+  "terminals.keep": { params: KeepTerminalsParams; result: Empty };
+  /**
+   * Changes the window's own.
+   */
+  "device_preferences.update": { params: UpdateDevicePreferencesParams; result: Empty };
+  /**
+   * Changes Settings > Connectivity.
+   */
+  "connectivity.update": { params: UpdateConnectivityParams; result: Empty };
+  /**
+   * Lets a phone in, or not. `not_found` once it stopped waiting.
+   */
+  "connectivity.answer_request": { params: AnswerPairRequestParams; result: Empty };
+  /**
+   * Forgets a phone, and ends its connection.
+   */
+  "connectivity.revoke_phone": { params: PhoneParams; result: Empty };
+  /**
+   * The threads on screen. While the window has the focus, there are no
+   * notifications about these.
+   */
+  "window.set_visible_threads": { params: VisibleThreadsParams; result: Empty };
 };
 
 export type HostLocalTopics = {
@@ -182,4 +403,17 @@ export type HostLocalTopics = {
    * How the agents are set up (Settings > Agents).
    */
   "agent_settings": { params: Empty; state: AgentSettings; event: AgentSettingsEvent };
+  /**
+   * The preferences of the window.
+   */
+  "device_preferences": { params: Empty; state: DevicePreferences; event: DevicePreferencesEvent };
+  /**
+   * Whether phones may connect, and which do (Settings > Connectivity).
+   */
+  "connectivity": { params: Empty; state: Connectivity; event: ConnectivityEvent };
+  /**
+   * What the agent programs are told and say, from now on (Settings >
+   * Debug).
+   */
+  "agent_messages": { params: Empty; state: Empty; event: AgentMessagesEvent };
 };

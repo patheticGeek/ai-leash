@@ -2,7 +2,7 @@
 //! (asked once the session is ready, when the agent advertises `quota`)
 //! and its `quota/status_update` pushes. Each snapshot is kept per agent
 //! with when it came in (`db::quota`), so Settings > Usage and the nav panel
-//! show it after a restart, and sent to the frontend as `usage://quota`.
+//! show it after a restart, and told by the topic `usage`.
 //!
 //! Nothing here knows any one agent: pools and meters are kept as the agent
 //! sent them. The only field outside the standard is our extension's
@@ -15,8 +15,10 @@ use super::extension::NAMESPACE;
 use crate::app_context::AppContext;
 use crate::backend::registry::BackendKind;
 use crate::db;
-use crate::thread::usage::{QuotaMeterView, QuotaPoolView, QuotaSnapshot};
 use agent_client_protocol::v2::schema as v2;
+use ai_leash_protocol::registry::UsageTopic;
+use ai_leash_protocol::usage::{AgentQuota, QuotaAgent, QuotaMeter, QuotaPool, UsageEvent};
+use chrono::DateTime;
 use serde_json::Value;
 
 /// Which agent a connection talks to: its registry id and name.
@@ -61,7 +63,7 @@ fn wire<T: serde::Serialize>(value: &Option<T>) -> Option<String> {
         .and_then(|v| v.as_str().map(str::to_string))
 }
 
-fn primary(meta: Option<&v2::Meta>) -> bool {
+fn is_primary(meta: Option<&v2::Meta>) -> bool {
     meta.and_then(|m| m.get(NAMESPACE))
         .and_then(|ours| ours.get("primary"))
         .and_then(Value::as_bool)
@@ -69,11 +71,11 @@ fn primary(meta: Option<&v2::Meta>) -> bool {
 }
 
 /// ACP's pools in our shape.
-fn pools_view(pools: &[v2::QuotaPool]) -> Vec<QuotaPoolView> {
+fn pools_of(pools: &[v2::QuotaPool]) -> Vec<QuotaPool> {
     pools
         .iter()
-        .map(|p| QuotaPoolView {
-            pool_id: p.pool_id.0.to_string(),
+        .map(|p| QuotaPool {
+            id: p.pool_id.0.to_string(),
             label: p.label.clone(),
             description: p.description.clone(),
             url: p.url.clone(),
@@ -81,8 +83,8 @@ fn pools_view(pools: &[v2::QuotaPool]) -> Vec<QuotaPoolView> {
             meters: p
                 .meters
                 .iter()
-                .map(|m| QuotaMeterView {
-                    meter_id: m.meter_id.0.to_string(),
+                .map(|m| QuotaMeter {
+                    id: m.meter_id.0.to_string(),
                     label: m.label.clone(),
                     used_percent: m.used_percent.filter(|n| n.is_finite()),
                     used: m.used.filter(|n| n.is_finite()),
@@ -90,34 +92,39 @@ fn pools_view(pools: &[v2::QuotaPool]) -> Vec<QuotaPoolView> {
                     remaining: m.remaining.filter(|n| n.is_finite()),
                     unit: m.unit.clone(),
                     window: m.window.clone(),
-                    resets_at: m.resets_at.clone(),
+                    resets_at: m.resets_at.as_deref().and_then(epoch_seconds),
                     status: wire(&m.status),
-                    primary: primary(m.meta.as_ref()),
+                    is_primary: is_primary(m.meta.as_ref()),
                 })
                 .collect(),
         })
         .collect()
 }
 
+/// Of an RFC 3339 time.
+pub(crate) fn epoch_seconds(text: &str) -> Option<i64> {
+    let at = DateTime::parse_from_rfc3339(text).ok()?;
+    Some(at.timestamp())
+}
+
 /// A snapshot from `agent` (a `quota/status` answer or a push): kept and
-/// sent to the frontend, unless it's empty.
+/// told, unless it's empty.
 pub(super) fn on_snapshot(ctx: &AppContext, agent: &AgentRef, pools: &[v2::QuotaPool]) {
     if pools.is_empty() {
         return;
     }
-    let snapshot = QuotaSnapshot {
-        agent_id: agent.id.clone(),
-        agent_label: agent.label.clone(),
-        received_at: chrono::Utc::now().timestamp_millis(),
-        pools: pools_view(pools),
+    let quota = AgentQuota {
+        agent: QuotaAgent {
+            id: agent.id.clone(),
+            name: agent.label.clone(),
+        },
+        as_of: db::now(),
+        pools: pools_of(pools),
     };
-    db::save_quota_snapshot(&ctx.state.db, &snapshot);
-    let _ = ctx.emit("usage://quota", &snapshot);
-}
-
-/// Every agent's last snapshot (Settings > Usage, the nav panel).
-pub fn get_quota_snapshots(ctx: &AppContext) -> Vec<QuotaSnapshot> {
-    db::quota_snapshots(ctx.db())
+    let topics = &ctx.state.topics;
+    let _telling = ctx.state.quotas_told.lock().unwrap();
+    db::save_quota(&ctx.state.db, &quota);
+    topics.tell::<UsageTopic>("", UsageEvent::Quota { quota });
 }
 
 #[cfg(test)]
@@ -144,13 +151,14 @@ mod tests {
             ]
         }]))
         .unwrap();
-        let view = pools_view(&pools);
+        let view = pools_of(&pools);
         assert_eq!(view[0].state.as_deref(), Some("exhausted"));
         let meters = &view[0].meters;
-        assert!(meters[0].primary);
+        assert!(meters[0].is_primary);
+        assert_eq!(meters[0].resets_at, Some(1_797_847_200));
         assert_eq!(meters[0].status.as_deref(), Some("exceeded"));
         assert_eq!(meters[0].used_percent, Some(100.0));
-        assert!(!meters[1].primary);
+        assert!(!meters[1].is_primary);
         assert_eq!(meters[1].status.as_deref(), Some("_vendor"));
         assert_eq!(meters[1].used_percent, None);
     }

@@ -1,15 +1,21 @@
 import { ConnectivitySettings } from "@ai-leash/ui/settings";
-import { useState } from "react";
-import { useRemoteStatus } from "../../../data/remote";
-import { api } from "../../../lib/tauriApi";
+import { useEffect, useState } from "react";
+import {
+  followConnectivity,
+  useConnectivity,
+} from "../../../data/connectivity";
+import { host } from "../../../lib/host";
 
 export default function ConnectivityPanel() {
-  const status = useRemoteStatus();
+  const connectivity = useConnectivity();
+  // It's followed for as long as the app runs. This has it look again at which
+  // addresses this computer has.
+  useEffect(followConnectivity, []);
   const [error, setError] = useState<string>();
 
-  if (!status) return null;
+  if (!connectivity) return null;
 
-  // `remote://changed` brings the new status.
+  // The host tells what became of it.
   const run = (change: Promise<unknown>) => {
     change.then(
       () => setError(undefined),
@@ -19,20 +25,17 @@ export default function ConnectivityPanel() {
 
   return (
     <ConnectivitySettings
-      status={status}
+      connectivity={connectivity}
       error={error}
-      onEnabledChange={(enabled) => run(api.setRemoteSettings({ enabled }))}
-      onDiscoverableChange={(discoverable) =>
-        run(api.setRemoteSettings({ discoverable }))
+      onChange={(patch) => run(host.request("connectivity.update", patch))}
+      onAnswerRequest={(requestId, isAllowed) =>
+        run(
+          host.request("connectivity.answer_request", { requestId, isAllowed }),
+        )
       }
-      onDeviceNameChange={(deviceName) =>
-        run(api.setRemoteSettings({ deviceName }))
+      onRemove={(phoneId) =>
+        run(host.request("connectivity.revoke_phone", { phoneId }))
       }
-      onSendChange={(send) => run(api.setRemoteSettings(send))}
-      onAnswerRequest={(id, isAllowed) =>
-        run(api.answerPairRequest(id, isAllowed))
-      }
-      onRemove={(id) => run(api.revokePhone(id))}
     />
   );
 }

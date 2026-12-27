@@ -10,6 +10,7 @@ vi.stubGlobal("localStorage", {
 vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const { useAppStore } = await import("./index");
+const { drafts } = await import("../data/drafts");
 const { bootProjects } = await import("../data/projects");
 const { bootThreads, getThreads } = await import("../data/threads");
 const { peekThreadStream } = await import("../data/threadStreams");
@@ -86,6 +87,18 @@ describe("a new thread", () => {
     expect(store()).toMatchObject({ activeThreadId: null, draft });
     expect(getThreads()).toEqual([]);
     expect(storage.has(LS_KEYS.lastActiveThread)).toBe(false);
+  });
+
+  it("keeps what's typed in it while it can't be started", async () => {
+    let refuse = (_: Error) => {};
+    request.mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+    const started = store().startDraft(message);
+    const threadId = store().activeThreadId ?? "";
+    drafts.change({ threadId }, (d) => ({ ...d, text: "And this" }));
+    refuse(new Error("That agent is off."));
+    await expect(started).rejects.toThrow("off");
+    expect(drafts.read({ projectId: project.id }).text).toBe("And this");
+    expect(drafts.read({ threadId }).text).toBe("");
   });
 
   it("stays closed if something else was opened before that failed", async () => {

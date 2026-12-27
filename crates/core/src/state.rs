@@ -2,10 +2,11 @@ use crate::acp::AcpCommand;
 use crate::backend::NativeBackend;
 use crate::db::Db;
 use crate::mcp_bridge::McpBridgeInfo;
-use crate::preferences::Preferences;
+use crate::preferences;
 use crate::pty::PtyHandle;
 use crate::run::RunRegistry;
 use crate::thread::ChatMessage;
+use ai_leash_protocol::preferences::{DevicePreferences, HostPreferences};
 use ai_leash_protocol::transcript::ContextUsage;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -166,8 +167,8 @@ pub struct AppStateInner {
     /// `notifications.rs`.
     pub notifications: crate::notifications::NotificationState,
     pub ptys: Mutex<HashMap<String, PtyHandle>>,
-    /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
-    pub terminals: crate::terminals::LiveTerminals,
+    /// The user's shells — see `terminals.rs`.
+    pub terminals: crate::terminals::Shells,
     pub thread_messages: Mutex<HashMap<String, Vec<ChatMessage>>>,
     /// What waits for the user — see `prompts.rs`.
     pub prompts: crate::prompts::Prompts,
@@ -204,6 +205,10 @@ pub struct AppStateInner {
     /// Held while a thread's review comments are read and told, so that older
     /// ones can't follow newer ones.
     pub comments_told: Mutex<()>,
+    /// The same for the agents' quotas — see `acp/quota.rs`.
+    pub quotas_told: Mutex<()>,
+    /// The same for a message box's draft — see `drafts.rs`.
+    pub drafts_told: Mutex<()>,
     /// SQLite-backed thread history — see `db.rs`.
     pub db: Db,
     /// One entry per thread_id (a project's path) that currently has a live
@@ -216,8 +221,9 @@ pub struct AppStateInner {
     /// One pending auto-resume timer per thread with an armed Claude
     /// session-limit resume — see `acp::rate_limit`.
     pub rate_limit_timers: Mutex<HashMap<String, tokio::task::AbortHandle>>,
-    /// Settings > Preferences — see `preferences.rs`.
-    pub preferences: Mutex<Preferences>,
+    /// The computer's and the window's — see `preferences.rs`.
+    pub preferences: Mutex<HostPreferences>,
+    pub device_preferences: Mutex<DevicePreferences>,
     /// See `AcpAgentCatalogEntry`'s doc comment.
     pub acp_agent_catalog: Mutex<Vec<AcpAgentCatalogEntry>>,
     /// Guards `acp::refresh_acp_catalog_in_background` so it only ever runs
@@ -306,9 +312,12 @@ impl AppState {
             watches: Default::default(),
             heads: Default::default(),
             comments_told: Default::default(),
+            quotas_told: Default::default(),
+            drafts_told: Default::default(),
             acp_sessions: Default::default(),
             rate_limit_timers: Default::default(),
-            preferences: Default::default(),
+            preferences: Mutex::new(preferences::defaults()),
+            device_preferences: Default::default(),
             acp_agent_catalog: Default::default(),
             acp_catalog_refresh_started: Default::default(),
             mcp_bridge: Default::default(),

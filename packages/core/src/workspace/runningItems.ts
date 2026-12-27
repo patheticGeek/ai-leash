@@ -1,4 +1,4 @@
-import type { BgTerminalSummary } from "../types/index.ts";
+import type { BackgroundTerminal } from "../types/index.ts";
 import type { SubAgentJob } from "./subAgentJob.ts";
 
 // What runs under one thread, as a hierarchy: its sub-agents, each with the
@@ -32,13 +32,13 @@ export interface RunningGroup {
   agent: SubAgentJob;
   // "waiting" when it is listed only for a command of its that still runs.
   status: RunningNode["status"];
-  commands: BgTerminalSummary[];
+  commands: BackgroundTerminal[];
 }
 
 export interface RunningItems {
   agents: RunningGroup[];
   // Commands the thread itself started (or whose sub-agent is unknown).
-  own: BgTerminalSummary[];
+  own: BackgroundTerminal[];
   // What the summary line counts: running sub-agents, sub-agents stopped
   // on a usage limit (still limited, or one whose limit has since reset),
   // and every running command, the sub-agents' included.
@@ -67,7 +67,7 @@ function agentStatus(a: SubAgentJob): RunningNode["status"] {
 export function groupRunning(
   threadId: string | null,
   subAgents: SubAgentJob[],
-  terminals: BgTerminalSummary[],
+  terminals: BackgroundTerminal[],
   now: number,
 ): RunningItems {
   const byId = new Map(subAgents.map((a) => [a.subThreadId, a]));
@@ -78,7 +78,7 @@ export function groupRunning(
       groups.set(agent.subThreadId, { agent, status, commands: [] });
     }
   }
-  const own: BgTerminalSummary[] = [];
+  const own: BackgroundTerminal[] = [];
   const commands = terminals
     .filter((t) => t.status === "running")
     .sort((a, b) => a.startedAt - b.startedAt);

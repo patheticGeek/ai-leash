@@ -235,15 +235,16 @@
         }
       }
     },
-    // The window's two ways to the backend: the host API, for what a phone
-    // could do too, and tauriApi.ts for the rest. Which commands that may still
-    // have is held in src-tauri (command_list.rs). The markup rule is repeated,
-    // as above.
+    // The window's ways to the backend: the host API, for what a phone could do
+    // too, tauriApi.ts for the shell's own commands, which src-tauri has the
+    // list of (command_list.rs), and useTauriEvent.ts for the shell's own
+    // events. The markup rule is repeated, as above.
     {
       "includes": [
         "apps/desktop/src/**",
         "!apps/desktop/src/lib/tauriApi.ts",
-        "!apps/desktop/src/lib/hostTransport.ts"
+        "!apps/desktop/src/lib/hostTransport.ts",
+        "!apps/desktop/src/lib/useTauriEvent.ts"
       ],
       "linter": {
         "rules": {
@@ -255,8 +256,9 @@
                   "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there).",
                   "@tauri-apps/api/core": {
                     "importNames": ["invoke", "Channel"],
-                    "message": "Use `host` from lib/host.ts, or `api` from lib/tauriApi.ts for what only this window can do (see crates/AGENTS.md, The host API)."
-                  }
+                    "message": "Use `host` from lib/host.ts, or `api` from lib/tauriApi.ts for what only the shell can do (see crates/AGENTS.md, The host API)."
+                  },
+                  "@tauri-apps/api/event": "Follow a topic of `host` from lib/host.ts, or use lib/useTauriEvent.ts for the shell's own events (see crates/AGENTS.md, The host API)."
                 },
                 "patterns": [
                   {

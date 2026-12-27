@@ -1,45 +1,26 @@
-//! Which commands the window may still call past the host API. A group that
-//! has moved there can't come back as commands: each command registered in
-//! `lib.rs` has to be on one of these lists, and nothing else on them.
+//! Which commands the window may call past the host API. What a phone could do
+//! too can't be one of them: each command registered in `lib.rs` has to be on
+//! one of these lists, and nothing else on them.
 
 use std::collections::BTreeSet;
 
 /// The host API itself.
 const HOST: &str = "host_request host_subscribe host_unsubscribe host_ack";
 
-/// What makes no sense away from this window, or this computer's screen.
+/// What needs this app's window, or this computer's screen, dialogs and other
+/// apps. What the window alone has with the backend is a `Local` method instead.
 const WINDOW_ONLY: &str = "
-    answer_pair_request get_remote_status revoke_phone set_remote_settings
     browser_allow_once browser_clear_data browser_close browser_dismiss_blocked browser_focus
     browser_history browser_navigate browser_open browser_set_bounds browser_set_visible
     browser_snapshot browser_supported
     check_for_update clear_crash_log get_crash_log list_system_fonts report_frontend_crash
-    set_acp_debug_capture set_visible_threads
     find_project_page_file open_attachment open_checkout_folder open_file_externally open_in_ide
     open_path_externally open_project_page read_file_bytes reveal_checkout_entry save_text_file_as
-    stage_attachment_bytes stage_attachment_path terminal_prune terminal_save_output
+    stage_attachment_bytes stage_attachment_path
 ";
-
-/// What moves to the host API, or goes, by the phase that does it
-/// (`docs/plans/unified-host-api.md`, "Branches"). Never add to these.
-const TO_MOVE: &str = "
-    host-4:
-    create_action delete_action list_actions run_action_cmd run_snapshot stop_action_cmd
-    update_action
-    list_bg_terminals stop_bg_terminal terminal_close terminal_kill terminal_resize
-    terminal_set_title terminal_spawn terminal_write
-    arm_rate_limit_resume clear_rate_limit dismiss_rate_limit_resume get_owner_usage
-    get_quota_snapshots get_usage_report
-    resume_rate_limit_now
-    get_preferences set_preferences
-";
-
-fn names(list: &str) -> impl Iterator<Item = &str> {
-    list.split_whitespace().filter(|name| !name.ends_with(':'))
-}
 
 #[test]
-fn what_moved_to_the_host_api_stays_there() {
+fn what_a_phone_could_do_is_no_command() {
     let source = include_str!("lib.rs");
     let (_, list) = source.split_once("generate_handler![").unwrap();
     let (list, _) = list.split_once(']').unwrap();
@@ -51,7 +32,10 @@ fn what_moved_to_the_host_api_stays_there() {
     let registered = BTreeSet::from_iter(registered);
 
     let mut listed = BTreeSet::new();
-    for name in [HOST, WINDOW_ONLY, TO_MOVE].into_iter().flat_map(names) {
+    for name in [HOST, WINDOW_ONLY]
+        .iter()
+        .flat_map(|l| l.split_whitespace())
+    {
         assert!(listed.insert(name), "{name} is listed twice");
     }
     let new = Vec::from_iter(registered.difference(&listed));
@@ -65,4 +49,14 @@ fn what_moved_to_the_host_api_stays_there() {
         gone.is_empty(),
         "no longer commands, so not on a list: {gone:?}"
     );
+}
+
+/// `biome.jsonc` keeps every other file of the window from calling commands.
+#[test]
+fn the_window_calls_these_and_no_others() {
+    let source = include_str!("../../src/lib/tauriApi.ts");
+    let (_, api) = source.split_once("export const api").unwrap();
+    let calls = api.split("invoke<").skip(1);
+    let called = BTreeSet::from_iter(calls.map(|call| call.split('"').nth(1).unwrap()));
+    assert_eq!(called, BTreeSet::from_iter(WINDOW_ONLY.split_whitespace()));
 }

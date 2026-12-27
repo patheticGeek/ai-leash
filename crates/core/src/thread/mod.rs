@@ -17,7 +17,6 @@ use crate::app_context::AppContext;
 use crate::backend::{self, NativeBackend};
 use crate::db;
 use crate::state::AppState;
-use crate::tools::sub_agent_tools::emit_agent_lifecycle;
 use crate::tools::ToolCall;
 use ai_leash_protocol::transcript::TurnOutcome;
 use serde::{Deserialize, Serialize};
@@ -177,7 +176,6 @@ fn clear(ctx: &AppContext, thread_id: &str) {
             .into_iter()
             .map(|s| s.id)
             .collect();
-    let terminals = state.bg_terminals.for_owner(thread_id);
     let owned = sub_agent_ids.iter().map(String::as_str);
     for id in std::iter::once(thread_id).chain(owned) {
         backend::close(state, id, false);
@@ -186,11 +184,10 @@ fn clear(ctx: &AppContext, thread_id: &str) {
     db::clear_thread(&state.db, thread_id);
     live::forget(state, thread_id);
     for id in &sub_agent_ids {
-        emit_agent_lifecycle(ctx, id, thread_id, "deleted");
+        list::tell(state, id);
     }
-    for terminal in &terminals {
-        crate::bg_terminals::emit_changed(ctx, terminal);
-    }
+    list::sub_agents_changed(state, thread_id);
+    crate::bg_terminals::changed(state, thread_id);
     // The row itself stays (see `db::clear_thread`), but its title, its
     // sub-agents and its activity don't.
     list::changed(ctx, thread_id);

@@ -11,8 +11,7 @@ the repo root.
 ```
 src-tauri/src/    the Tauri shell around the backend (`crates/core`, whose
                   rules are in `crates/AGENTS.md`): lib.rs (startup, exit),
-                  commands/ (one file per area), shell.rs (events to the
-                  webview), os_notifications.rs, updates.rs
+                  commands/ (one file per area), os_notifications.rs, updates.rs
 src/              React frontend (Vite): app/, features/, lib/, store/,
                   data/, hooks/
 ```
@@ -46,8 +45,11 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
 
 - **What a phone could do too goes through the host API**: `host` in
   `src/lib/host.ts`, typed from the Rust registry (`crates/AGENTS.md`, "The
-  host API"). `src/lib/tauriApi.ts` has the rest: what only this window can do,
-  and the groups that haven't moved yet (`docs/plans/unified-host-api.md`).
+  host API"), and so does what only this window may do with the backend.
+  `src/lib/tauriApi.ts` has just the shell's own commands: the Browser tab, other
+  programs, fonts, the crash log, updates, raw bytes
+  (`src-tauri/src/command_list.rs` has the list). `src/lib/useTauriEvent.ts` is
+  for the shell's own events.
 - **A `#[tauri::command]` is a thin wrapper** in `src-tauri/src/commands/`:
   it calls the function of the same name in `ai-leash-core` and is listed in
   `lib.rs`'s `generate_handler!`. Only what the desktop does itself (opening

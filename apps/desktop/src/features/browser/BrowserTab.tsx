@@ -20,9 +20,9 @@ import {
 import { api } from "../../lib/tauriApi";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore, type WorkspaceTab } from "../../store";
+import { saveAllowedSites } from "./saveAllowedSites";
 import { useOpenFileAddress } from "./useOpenFileAddress";
 import { usePagePlacement } from "./usePagePlacement";
-import { useSaveAllowedSites } from "./useSaveAllowedSites";
 
 // Rust's news that the page has the keyboard comes just before the app's own
 // webview knows that it doesn't.
@@ -42,7 +42,6 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
   );
   const setBrowserTab = useAppStore((s) => s.setBrowserTab);
   const openSettings = useAppStore((s) => s.openSettings);
-  const saveSites = useSaveAllowedSites();
   const { openExternal } = useUiHost();
   const showToast = useToast();
   const openFileAddress = useOpenFileAddress();
@@ -94,7 +93,7 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
     const blocked = state?.blocked;
     if (!blocked) return;
     const sites = getPreferences().browserAllowedSites;
-    await saveSites([...sites, blocked.host]);
+    await saveAllowedSites([...sites, blocked.host]);
     goToAddress(id, blocked.url);
   }
 

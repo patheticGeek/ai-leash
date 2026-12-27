@@ -1,4 +1,4 @@
-import type { Preferences, RemoteStatus } from "@ai-leash/core/types";
+import type { Connectivity, Preferences } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
@@ -106,12 +106,29 @@ export const Debug: Story = {
   },
 };
 
+// Whatever comes back of what's typed, the field has it as typed until it loses
+// focus.
 export const Editor: Story = {
-  args: { panel: (props) => <EditorSettings {...props} /> },
-  play: async ({ canvas, userEvent }) => {
+  args: {
+    panel: ({ values, ...props }) => (
+      <EditorSettings
+        {...props}
+        values={{ ideCommand: values.ideCommand?.trim() }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent, args }) => {
+    const field = canvas.getByLabelText("Editor command");
     await userEvent.tab();
-    await userEvent.keyboard("zed -n");
-    await expect(canvas.getByLabelText("Editor command")).toHaveValue("zed -n");
+    await userEvent.keyboard("zed ");
+    await expect(field).toHaveValue("zed ");
+    await expect(args.onChange).toHaveBeenLastCalledWith({
+      ideCommand: "zed ",
+    });
+    await userEvent.keyboard("-n ");
+    await expect(field).toHaveValue("zed -n ");
+    await userEvent.tab();
+    await expect(field).toHaveValue("zed -n");
   },
 };
 
@@ -172,24 +189,17 @@ export const Files: Story = {
   },
 };
 
-const OFF: RemoteStatus = {
-  enabled: false,
-  discoverable: false,
-  sendFinished: true,
-  sendFailed: true,
-  sendUsageLimit: true,
-  sendPrompts: true,
+const OFF: Connectivity = {
+  isEnabled: false,
+  isDiscoverable: false,
+  sends: { finished: true, failed: true, usageLimit: true, prompts: true },
   deviceName: "",
   defaultName: "studio-laptop (dev)",
-  lanAddress: null,
-  tailscaleAddress: null,
-  error: null,
   requests: [],
   phones: [],
 };
 
-const renameDevice = fn();
-const changeSend = fn();
+const change = fn();
 const answerRequest = fn();
 const removePhone = fn();
 
@@ -203,40 +213,38 @@ const PIXEL = {
 
 // Stands in for the server: on, it has an address; allowing a request pairs
 // the phone, which ends being found.
-function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
-  const [status, setStatus] = useState(initial);
-  const set = (patch: Partial<RemoteStatus>) =>
-    setStatus((s) => ({ ...s, ...patch }));
+function ConnectivityDemo({ initial }: { initial: Connectivity }) {
+  const [connectivity, setConnectivity] = useState(initial);
+  const { requests, phones, isDiscoverable } = connectivity;
+  const set = (patch: Partial<Connectivity>) =>
+    setConnectivity((c) => ({ ...c, ...patch }));
   return (
     <ConnectivitySettings
-      status={status}
-      onEnabledChange={(enabled) =>
-        set({ enabled, lanAddress: enabled ? "192.168.1.20:41234" : null })
-      }
-      onDiscoverableChange={(discoverable) => set({ discoverable })}
-      onDeviceNameChange={(deviceName) => {
-        renameDevice(deviceName);
-        set({ deviceName });
-      }}
-      onSendChange={(send) => {
-        changeSend(send);
-        set(send);
+      connectivity={connectivity}
+      onChange={({ sends, ...patch }) => {
+        change({ ...patch, ...(sends && { sends }) });
+        const isEnabled = patch.isEnabled ?? connectivity.isEnabled;
+        set({
+          ...patch,
+          sends: { ...connectivity.sends, ...sends },
+          lanAddress: isEnabled ? "192.168.1.20:41234" : undefined,
+        });
       }}
       onAnswerRequest={(id, isAllowed) => {
         answerRequest(id, isAllowed);
-        const request = status.requests.find((r) => r.id === id);
+        const request = requests.find((r) => r.id === id);
         set({
-          requests: status.requests.filter((r) => r.id !== id),
-          discoverable: status.discoverable && !isAllowed,
+          requests: requests.filter((r) => r.id !== id),
+          isDiscoverable: isDiscoverable && !isAllowed,
           phones:
             request && isAllowed
-              ? [...status.phones, { ...PIXEL, id, name: request.name }]
-              : status.phones,
+              ? [...phones, { ...PIXEL, id, name: request.name }]
+              : phones,
         });
       }}
       onRemove={(id) => {
         removePhone(id);
-        set({ phones: status.phones.filter((phone) => phone.id !== id) });
+        set({ phones: phones.filter((phone) => phone.id !== id) });
       }}
     />
   );
@@ -244,7 +252,7 @@ function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
 
 // The name is saved when the field loses focus; being found needs connections
 // allowed.
-export const Connectivity: Story = {
+export const ConnectivityPanel: Story = {
   args: { panel: () => <ConnectivityDemo initial={OFF} /> },
   play: async ({ canvas, userEvent }) => {
     await userEvent.tab();
@@ -255,14 +263,14 @@ export const Connectivity: Story = {
       canvas.getByText(/it's “studio-laptop \(dev\)”/),
     ).toBeVisible();
     await userEvent.keyboard("Desk");
-    await expect(renameDevice).not.toHaveBeenCalled();
+    await expect(change).not.toHaveBeenCalled();
     await expect(canvas.getByText(/None yet/)).toBeVisible();
     const find = canvas.getByRole("switch", {
       name: "Let other devices find this computer",
     });
     await expect(find).toHaveAttribute("aria-disabled", "true");
     await userEvent.tab();
-    await expect(renameDevice).toHaveBeenCalledWith("Desk");
+    await expect(change).toHaveBeenCalledWith({ deviceName: "Desk" });
     await userEvent.keyboard(" ");
     await expect(
       canvas.getByText(/Listening on 192\.168\.1\.20:41234/),
@@ -286,10 +294,10 @@ export const SendToPhones: Story = {
     await userEvent.keyboard(" ");
     await expect(canvas.getByText("Send to phones")).toBeVisible();
     const kinds = [
-      ["Thread finished", "sendFinished"],
-      ["Thread failed", "sendFailed"],
-      ["Usage limit reached", "sendUsageLimit"],
-      ["Questions and permission requests", "sendPrompts"],
+      ["Thread finished", "finished"],
+      ["Thread failed", "failed"],
+      ["Usage limit reached", "usageLimit"],
+      ["Questions and permission requests", "prompts"],
     ];
     canvas.getByRole("switch", { name: kinds[0][0] }).focus();
     for (const [name, key] of kinds) {
@@ -297,7 +305,9 @@ export const SendToPhones: Story = {
       await expect(kind).toHaveFocus();
       await expect(kind).toBeChecked();
       await userEvent.keyboard(" ");
-      await expect(changeSend).toHaveBeenLastCalledWith({ [key]: false });
+      await expect(change).toHaveBeenLastCalledWith({
+        sends: { [key]: false },
+      });
       await expect(kind).not.toBeChecked();
       await userEvent.tab();
     }
@@ -311,8 +321,8 @@ export const ConnectRequests: Story = {
       <ConnectivityDemo
         initial={{
           ...OFF,
-          enabled: true,
-          discoverable: true,
+          isEnabled: true,
+          isDiscoverable: true,
           lanAddress: "192.168.1.20:41234",
           requests: [
             {
@@ -356,7 +366,7 @@ export const PairedDevices: Story = {
       <ConnectivityDemo
         initial={{
           ...OFF,
-          enabled: true,
+          isEnabled: true,
           lanAddress: "192.168.1.20:41234",
           tailscaleAddress: "100.101.102.103:41234",
           phones: [

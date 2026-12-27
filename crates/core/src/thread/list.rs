@@ -45,8 +45,7 @@ pub(crate) fn turn_changed(ctx: &AppContext, thread_id: &str, is_running: bool) 
     crate::remote::on_turn_changed(&ctx.state, thread_id, is_running);
 }
 
-/// The part of `changed` that's the topic's, for what the projects don't show
-/// and the phones hear of by its own event.
+/// The part of `changed` that's the topic's, for what the projects don't show.
 pub(crate) fn tell(state: &AppState, thread_id: &str) {
     if !state.topics.is_followed::<ThreadsTopic>("") {
         return;
@@ -382,15 +381,43 @@ impl Handle for ThreadsFind {
     }
 }
 
-impl Handle for ThreadsSubAgents {
-    async fn handle(ctx: &AppContext, _: &Caller, p: ThreadParams) -> Answer<SubAgentList> {
-        let ctx = ctx.clone();
+fn sub_agents(state: &AppState, owner_id: &str) -> Vec<SubAgent> {
+    let rows = db::list_sub_agents_for_parent(&state.db, owner_id, usize::MAX);
+    rows.into_iter().map(sub_agent).collect()
+}
+
+/// A sub-agent of `owner_id` started, isn't as it was, or is gone.
+pub(crate) fn sub_agents_changed(state: &AppState, owner_id: &str) {
+    if state.topics.is_followed::<SubAgentsTopic>(owner_id) {
+        // Held while reading, so older ones can't follow newer ones.
+        let _told = state.threads_told.0.lock().unwrap();
+        let sub_agents = sub_agents(state, owner_id);
+        let event = SubAgentsEvent::Changed { sub_agents };
+        state.topics.tell::<SubAgentsTopic>(owner_id, event);
+    }
+    // Its row has how many run.
+    tell(state, owner_id);
+    crate::remote::on_threads_changed(state);
+}
+
+impl Follow for SubAgentsTopic {
+    fn stream(p: &ThreadParams) -> String {
+        p.thread_id.clone()
+    }
+
+    async fn state(ctx: &AppContext, _: &Caller, p: &ThreadParams) -> Answer<SubAgentList> {
+        let (state, owner_id) = (ctx.state.clone(), p.thread_id.clone());
         blocking(move || {
-            let rows = db::list_sub_agents_for_parent(ctx.db(), &p.thread_id, usize::MAX);
-            let sub_agents = rows.into_iter().map(sub_agent).collect();
+            let sub_agents = sub_agents(&state, &owner_id);
             Ok(SubAgentList { sub_agents })
         })
         .await
+    }
+
+    fn join(waiting: &mut SubAgentsEvent, next: SubAgentsEvent) -> Join<SubAgentsEvent> {
+        // Each has them all.
+        *waiting = next;
+        Join::Joined
     }
 }
 
@@ -810,7 +837,7 @@ mod tests {
         // What runs under it.
         let state = &t.ctx.state;
         db::record_sub_agent_started(&state.db, "abcdef01", &main, "Look", "m", None);
-        crate::tools::sub_agent_tools::emit_agent_lifecycle(&t.ctx, "abcdef01", &main, "running");
+        sub_agents_changed(state, &main);
         follower.is_up_to_date(&t).await;
         assert_eq!(follower.threads[&main].running_sub_agents, 1);
         turn_ended(&t.ctx, "abcdef01", TurnOutcome::Done, None);
@@ -955,10 +982,18 @@ mod tests {
         let which = json!({ "threadId": "sub" });
         let running = ask(&t, "threads.delete", which.clone()).await;
         assert_eq!(running.unwrap_err().code, ErrorCode::Failed);
+        let owner = json!({ "threadId": main });
+        let mut following =
+            crate::test_support::follow(&t.ctx, Caller::Window, "sub_agents", owner);
+        let (state, _) = following.next().await;
+        assert_eq!(state["subAgents"][0]["state"], "running");
         db::record_sub_agent_finished(t.ctx.db(), "sub", "done");
+        sub_agents_changed(&t.ctx.state, &main);
+        let is_over = |event: &Value| event["subAgents"][0]["state"] == "finished";
+        following.until(is_over).await;
         ask(&t, "threads.delete", which).await.unwrap();
-        let left = ask(&t, "threads.sub_agents", json!({ "threadId": main })).await;
-        assert_eq!(left.unwrap(), json!({ "subAgents": [] }));
+        let none = |event: &Value| event["subAgents"] == json!([]);
+        following.until(none).await;
     }
 
     #[tokio::test]

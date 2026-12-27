@@ -1,11 +1,9 @@
-//! Keeps the frontend's copy of the shapes in step: `threadEvents.ts`, of the
-//! events the window gets, and the host API's `host.ts` and `hostLocal.ts`,
-//! which are the registry's.
+//! Keeps the frontend's copy of the shapes in step: `host.ts` and
+//! `hostLocal.ts`, of the registry's methods and topics.
 
 use crate::envelope::{FromHost, HostError};
 use crate::host::{Access, Method, Topic};
 use crate::registry::*;
-use crate::usage;
 use std::any::type_name;
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::{Config, TypeVisitor, TS};
@@ -13,31 +11,6 @@ use ts_rs::{Config, TypeVisitor, TS};
 /// Where the generated types live, from this crate's root: the
 /// `@ai-leash/core` package's `types/generated/`.
 const GENERATED: &str = "../../packages/core/src/types/generated";
-
-/// Every type the frontend reads, in the order they're written.
-fn declarations() -> Vec<String> {
-    let cfg = Config::new().with_large_int("number");
-    let decl = |d: String, docs: Option<String>| format!("{}export {d}", docs.unwrap_or_default());
-    vec![
-        decl(usage::TokenCounts::decl(&cfg), usage::TokenCounts::docs()),
-        decl(usage::UsageAmount::decl(&cfg), usage::UsageAmount::docs()),
-        decl(usage::UsageTotals::decl(&cfg), usage::UsageTotals::docs()),
-        decl(usage::OwnerUsage::decl(&cfg), usage::OwnerUsage::docs()),
-        decl(usage::SpendRow::decl(&cfg), usage::SpendRow::docs()),
-        decl(
-            usage::QuotaSnapshot::decl(&cfg),
-            usage::QuotaSnapshot::docs(),
-        ),
-        decl(
-            usage::QuotaPoolView::decl(&cfg),
-            usage::QuotaPoolView::docs(),
-        ),
-        decl(
-            usage::QuotaMeterView::decl(&cfg),
-            usage::QuotaMeterView::docs(),
-        ),
-    ]
-}
 
 /// A file of types, which can use those of the files before it.
 struct File<'a> {
@@ -184,8 +157,7 @@ const HEADER: &str = "// Generated from the Rust shapes in `crates/protocol` by 
      // Don't edit: change the Rust and run\n\
      // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.\n\n";
 
-fn generated() -> [(&'static str, String); 3] {
-    let events = format!("{HEADER}{}\n", declarations().join("\n\n"));
+fn generated() -> [(&'static str, String); 2] {
     let mut shared = File::new("host.ts", &[]);
     shared.add::<FromHost>();
     shared.add::<HostError>();
@@ -194,7 +166,6 @@ fn generated() -> [(&'static str, String); 3] {
     let mut local = File::new("hostLocal.ts", &before);
     let local_api = host_api(&mut local, true);
     [
-        ("threadEvents.ts", events),
         ("host.ts", shared.written(&shared_api)),
         ("hostLocal.ts", local.written(&local_api)),
     ]

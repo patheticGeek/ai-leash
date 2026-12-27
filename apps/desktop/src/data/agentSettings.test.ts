@@ -10,7 +10,6 @@ import {
   getAgentSettings,
   saveAgent,
 } from "./agentSettings";
-import { qk } from "./keys";
 
 const claude: AgentConfig = {
   id: "claude",
@@ -45,12 +44,6 @@ describe("the agents' settings", () => {
     expect(getAgentSettings().agents).toEqual([claude]);
     tell("agent_settings", { type: "changed", settings: { agents: [off] } });
     expect(getAgentSettings()).toEqual({ agents: [off] });
-  });
-
-  it("read the preferences again, as another default clears some", async () => {
-    queryClient.setQueryData(qk.preferences, {});
-    await saveAgent(claude);
-    expect(queryClient.getQueryState(qk.preferences)?.isInvalidated).toBe(true);
   });
 });
 

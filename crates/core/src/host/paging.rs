@@ -59,6 +59,16 @@ pub fn read_cursor(cursor: Option<&str>) -> Answer<usize> {
         .map_err(|_| HostError::invalid_params("That's no cursor of this list."))
 }
 
+/// `text` with no more than `most` bytes of it, as it's written in JSON, where
+/// a character can take more. Whether anything was left out.
+pub fn cut_written(text: &mut String, most: usize) -> bool {
+    let whole = text.len();
+    while !text.is_empty() && cost(most, text) > most {
+        text.truncate(text.floor_char_boundary(text.len() / 2));
+    }
+    text.len() < whole
+}
+
 /// `text` without what's over `most` bytes. Whether anything was.
 pub fn cut(text: &mut String, most: usize) -> bool {
     let is_long = text.len() > most;

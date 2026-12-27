@@ -10,8 +10,8 @@
 //! shown of it.
 
 use crate::db::{self, Db};
+use ai_leash_protocol::connectivity::PairRequest;
 use ai_leash_protocol::remote::{Device, Hello, RefusedReason, TooOld};
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -44,14 +44,6 @@ struct Waiting {
     device_id: String,
     from: IpAddr,
     answer: oneshot::Sender<bool>,
-}
-
-/// As Settings and the toast show it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct PairRequest {
-    pub id: String,
-    pub name: String,
-    pub address: String,
 }
 
 #[derive(Debug, PartialEq)]

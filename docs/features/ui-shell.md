@@ -321,7 +321,7 @@ added together, and only the thread's current rows (not those of before it was
 cleared). A side thread you've closed or a sub-agent you've deleted still
 counts under **Side threads** or **Sub-agents**: what it spent stays part of
 the thread's cost. A line with nothing reported is
-left out, and the whole section until any is. It's read when the card opens (`get_owner_usage`), and again
+left out, and the whole section until any is. It's read when the card opens (`usage.of_thread`), and again
 once any of those turns ends. An
 amber icon at the start of the row means that thread is waiting for
 you: a shield to approve a requested action, or a question mark when the
@@ -449,16 +449,22 @@ list and **Enter** to choose an entry. The current entry is checked.
 
 - **Worktree** lists the project's primary checkout and any other worktrees.
   Choose one to work in it, or select **New worktree…** at the bottom of the
-  list to create one on a new branch (based on a branch you choose) or on an
+  list to have one made on a new branch (based on a branch you choose) or on an
   existing branch that is not already checked out elsewhere. A new branch's
   name comes prefilled with a random, unused adjective-animal name
-  (`brave-otter`, from `unique-names-generator`), so **Create** works
-  straight away; type over it or clear it to choose your own. The form opens
-  in the picker itself; **Cancel** returns to the list. For a worktree in
-  one click, the **New worktree** icon button beside the picker makes one
-  straight away on a new branch with such a generated name, based on the
-  checked-out branch, and switches the thread to it (if git refuses,
-  its reason shows in a toast). The worktree is fixed once you send the
+  (`brave-otter`, from `unique-names-generator`), so **Use this worktree**
+  works straight away; type over it or clear it to choose your own. The form
+  opens in the picker itself; **Cancel** returns to the list. For one click,
+  the **New worktree** icon button beside the picker chooses a new branch with
+  such a generated name, based on the checked-out branch.
+
+  A new worktree is **only made when the thread starts**, so a new thread you
+  leave unsent leaves nothing behind. Until then the picker says **New
+  worktree**, and the branch picker shows the branch it will be made from (or
+  the existing one it will check out) and can't be used. The choice is kept
+  with the project's draft on the host, so it's there on a phone too. If git
+  can't make the worktree, the thread doesn't start: what you wrote comes back,
+  with git's reason. The worktree is fixed once you send the
   thread's first message; after that the worktree button is disabled,
   its tooltip says why, and the quick-create button is gone. Until then
   the pick is remembered: leave the new thread (to copy something from
@@ -478,9 +484,11 @@ list and **Enter** to choose an entry. The current entry is checked.
 To delete a worktree or branch, hover its row (or move the highlight to it)
 to reveal the trash icon, click it, and confirm in the card that replaces
 the row. The active worktree and the currently checked-out branch cannot be
-deleted. If git refuses because a worktree has uncommitted changes or a
+deleted. Actions, terminals and background commands that run in a worktree are
+stopped before it's deleted. If git refuses because a worktree has uncommitted changes or a
 branch is not fully merged, the card shows git's message and offers **Force
-delete**, which throws those changes away.
+delete**, which throws those changes away. What runs in a worktree with
+uncommitted changes goes on until then.
 
 ## The right-hand tool panel
 
@@ -972,7 +980,7 @@ holds something you haven't saved, when it asks **Discard changes?** first.
   whose card the nav panel shows: two at most, so once two are checked the
   others' checkboxes are disabled and say why on hover or focus. Until you
   pick, the first two agents with a snapshot are shown; the choice is the
-  `navPanelUsageAgents` preference (agent ids; one with no snapshot any
+  `sidebarUsageAgents` preference (agent ids; one with no snapshot any
   more is ignored). A pool gets a small heading of its own when it has more
   to say than its one meter's row: several meters (Copilot's premium
   requests and its additional usage), a description ("Using additional
@@ -1032,9 +1040,21 @@ close only from their buttons or Escape, not from a click outside.
 ## Preferences
 
 The Preferences panels hold the app's personal settings. Changes apply
-immediately and are remembered in the app's config folder
-(`preferences.json`, with a `.dev` suffix in development builds), so they
-survive a restart and are not tied to the window.
+immediately and are remembered in the app's config folder, so they survive a
+restart. They're in two files there, each with a `.dev` suffix in development
+builds, as they belong to two things (`crates/core/src/preferences.rs`):
+
+- **The computer's** (`preferences.json`, the topic `preferences`): what a new
+  thread of each kind starts with, resuming after a usage limit, the external
+  editor's command, the watcher's exclude patterns and whether the first-run
+  setup is done. They're about the threads and their agents, so they're the same
+  from wherever you use them.
+- **This window's** (`device-preferences.json`, the topic `device_preferences`):
+  how it looks and behaves, its notifications and the Browser tab's allowed
+  sites. Another device has its own.
+
+The window shows both as one (`data/preferences.ts`). A change shows at once, and
+as the host keeps it once it's saved.
 
 - **Thread**: turn on **Compose mode** to make **Enter** insert a new line in
   the message box and **Ctrl+Enter** (**Command+Enter** on macOS) send the message. It is off by

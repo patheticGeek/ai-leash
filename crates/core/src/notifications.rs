@@ -12,15 +12,19 @@
 //! - **A phone asks to connect**: `on_pair_request`, from `remote::server`.
 //!
 //! Nothing is sent for a thread the user is looking at: the window is focused
-//! and the frontend reported the thread as on screen (`set_visible_threads`).
+//! and the frontend reported the thread as on screen (`window.set_visible_threads`).
 //!
 //! This decides whether to notify and what to say. Showing it is the host's,
 //! through the context's `Notifier` (`os_notifications.rs` in the app).
 
 use crate::app_context::AppContext;
 use crate::db;
-use crate::preferences::Preferences;
+use crate::host::{Answer, Caller, Handle};
 use crate::state::AppState;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::preferences::DevicePreferences;
+use ai_leash_protocol::registry::WindowSetVisibleThreads;
+use ai_leash_protocol::window::VisibleThreadsParams;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -36,7 +40,7 @@ pub enum Trigger {
 }
 
 impl Trigger {
-    fn enabled(self, prefs: &Preferences) -> bool {
+    fn enabled(self, prefs: &DevicePreferences) -> bool {
         prefs.notifications_enabled
             && match self {
                 Trigger::Complete => prefs.notify_on_complete,
@@ -73,8 +77,7 @@ pub enum Target {
     Connectivity,
 }
 
-/// Shows notifications: the host's side of this module, next to its
-/// `EventSink`.
+/// Shows notifications: the host's side of this module.
 pub trait Notifier: Send + Sync {
     /// Must not block: it's called from the middle of a turn.
     fn show(&self, notification: Notification);
@@ -141,8 +144,12 @@ impl NotificationState {
 
 /// The frontend reports which threads are on screen whenever that
 /// changes (`useNotifications.ts`).
-pub fn set_visible_threads(state: &AppState, ids: Vec<String>) {
-    *state.notifications.visible.lock().unwrap() = ids.into_iter().collect();
+impl Handle for WindowSetVisibleThreads {
+    async fn handle(ctx: &AppContext, _: &Caller, p: VisibleThreadsParams) -> Answer<Empty> {
+        let visible = p.thread_ids.into_iter().collect();
+        *ctx.state.notifications.visible.lock().unwrap() = visible;
+        Ok(Empty {})
+    }
 }
 
 /// The app's window gained or lost focus.
@@ -220,7 +227,7 @@ pub fn on_ask(ctx: &AppContext, thread_id: &str) {
 /// a toast says so.
 pub fn on_pair_request(ctx: &AppContext, name: &str) {
     let state = &ctx.state;
-    let prefs = state.preferences.lock().unwrap().clone();
+    let prefs = state.device_preferences.lock().unwrap().clone();
     if !prefs.notifications_enabled || state.notifications.focused.load(Ordering::Relaxed) {
         return;
     }
@@ -247,7 +254,7 @@ fn top_level(state: &AppState, thread_id: &str) -> String {
 
 fn notify(ctx: &AppContext, thread_id: &str, trigger: Trigger, body: String) {
     let state = &ctx.state;
-    let prefs = state.preferences.lock().unwrap().clone();
+    let prefs = state.device_preferences.lock().unwrap().clone();
     if !trigger.enabled(&prefs) {
         return;
     }
@@ -321,7 +328,10 @@ mod tests {
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].opens, Target::Thread("t1".into()));
         assert_eq!(shown[0].body, "Needs permission: Run shell command");
-        assert_eq!(shown[0].attention, Preferences::default().notify_attention);
+        assert_eq!(
+            shown[0].attention,
+            DevicePreferences::default().notify_attention
+        );
 
         let visible = &t.ctx.state.notifications.visible;
         visible.lock().unwrap().insert("t2".into());
@@ -393,7 +403,7 @@ mod tests {
 
     #[test]
     fn toggles_gate_each_trigger_and_the_master_switch_all() {
-        let mut prefs = Preferences::default();
+        let mut prefs = DevicePreferences::default();
         assert!(Trigger::Complete.enabled(&prefs));
         assert!(Trigger::Ask.enabled(&prefs));
         assert!(Trigger::Permission.enabled(&prefs));

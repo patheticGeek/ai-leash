@@ -35,8 +35,10 @@ Its position and size are remembered across restarts.
 Events are kept only in memory for as long as debug mode stays on. Closing
 the panel does not lose anything already captured; turning debug mode off
 does — nothing here is written to disk or included in thread history.
-With debug mode off the backend doesn't produce these events at all, so it
-costs nothing while you aren't using it.
+They're told on the topic `agent_messages`, which the window follows only while
+debug mode is on. With nobody following, the backend doesn't produce these
+events at all, so it costs nothing while you aren't using it. If more than
+256 messages wait for the window at once, those are left out.
 
 ## Showing IDs in the top bar
 

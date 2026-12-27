@@ -7,6 +7,7 @@ edition.workspace = true
 
 # Every client links this one, the phone's included: no tokio, no rusqlite.
 [dependencies]
+base64 = "0.22"
 serde.workspace = true
 serde_json.workspace = true
 

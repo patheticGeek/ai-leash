@@ -1,4 +1,4 @@
-import type { Preferences } from "@ai-leash/core/types";
+import type { ThreadPickPatch } from "@ai-leash/core/types";
 import {
   EffortPickerPopover,
   ModelPickerPopover,
@@ -13,38 +13,25 @@ import {
 import { useState } from "react";
 import { useAgentConfigs, useDefaultAgent } from "../../../data/agentSettings";
 import { useAgents } from "../../../data/agents";
-import { usePreference, useSetPreferences } from "../../../data/preferences";
+import { setPreferences, usePreference } from "../../../data/preferences";
 import {
   modelRows,
   optionKey,
   parseOptionKey,
 } from "../../../lib/agentOptions";
+import { isPermissionMode, levelOf, permissionOf } from "../../../store";
 
 // Sentinel for "the backend's own default" — the pickers need a non-empty key.
 const DEFAULT_VALUE = "__backend_default__";
 
 type Role = ThreadDefaultRole["kind"];
 
-type Field = "Backend" | "Model" | "Effort" | "AgentMode" | "Permission";
-
-// One role's preference fields as a patch (`sideThreadDefaultModel`, …).
-function patchFor(
-  kind: Role,
-  fields: Partial<Record<Field, string>>,
-): Partial<Preferences> {
-  const patch: Record<string, string> = {};
-  for (const [field, value] of Object.entries(fields)) {
-    patch[`${kind}Default${field}`] = value;
-  }
-  return patch as Partial<Preferences>;
-}
-
 // Where a thread's agent and model come from while the default is picked.
 const FALLBACK_NOTE: Record<Role, string> = {
-  sideThread: "Uses the default agent, with its own default model.",
-  projectThread:
+  sideThreads: "Uses the default agent, with its own default model.",
+  projectThreads:
     "Uses the default agent, with its last-used or own default model.",
-  taskThread: "Task overrides win; otherwise uses the default agent.",
+  taskThreads: "Task overrides win; otherwise uses the default agent.",
 };
 
 // One thread type's global defaults: the same three pickers as the thread's
@@ -57,12 +44,14 @@ export default function ThreadDefaultsCard({
   description,
   kind,
 }: ThreadDefaultRole) {
-  const backendId = usePreference(`${kind}DefaultBackend`);
-  const model = usePreference(`${kind}DefaultModel`);
-  const effort = usePreference(`${kind}DefaultEffort`);
-  const agentMode = usePreference(`${kind}DefaultAgentMode`);
-  const permission = usePreference(`${kind}DefaultPermission`);
-  const setPreferences = useSetPreferences();
+  const {
+    agent,
+    model = null,
+    effort,
+    mode,
+    permission = "ask_first",
+  } = usePreference(kind);
+  const set = (patch: ThreadPickPatch) => setPreferences({ [kind]: patch });
   const configs = useAgentConfigs();
   const agents = useAgents();
   const loading = agents.some((agent) => agent.isLoading);
@@ -72,7 +61,7 @@ export default function ThreadDefaultsCard({
   // With the default picked, the agent that answers is the default
   // agent, so its levels and modes are what the pickers offer.
   const defaultId = useDefaultAgent();
-  const effectiveId = backendId || defaultId;
+  const effectiveId = agent ?? defaultId;
   const defaultLabel = `${
     configs.find((c) => c.id === defaultId)?.name ?? "Agent"
   }'s default`;
@@ -88,10 +77,10 @@ export default function ThreadDefaultsCard({
   // An agent alone, without a model, too: its permission, mode and effort
   // pickers follow it, and the model stays its own default.
   const modelOptions = modelRows(agents, configs, true);
-  const activeKey = backendId
-    ? modelOptions.some((o) => o.key === optionKey(backendId, model || null))
-      ? optionKey(backendId, model || null)
-      : optionKey(backendId, null)
+  const activeKey = agent
+    ? modelOptions.some((o) => o.key === optionKey(agent, model))
+      ? optionKey(agent, model)
+      : optionKey(agent, null)
     : DEFAULT_VALUE;
   const offered = agents.find((agent) => agent.id === effectiveId);
   // The app's own agent isn't given one by its settings.
@@ -102,20 +91,16 @@ export default function ThreadDefaultsCard({
 
   function selectModel(key: string) {
     if (key === DEFAULT_VALUE) {
-      setPreferences(
-        patchFor(kind, { Backend: "", Model: "", Effort: "", AgentMode: "" }),
-      );
+      set({ agent: null, model: null, effort: null, mode: null });
       return;
     }
     const [id, picked] = parseOptionKey(key);
     // Another agent's effort level and mode don't carry over.
-    setPreferences(
-      patchFor(kind, {
-        Backend: id,
-        Model: picked ?? "",
-        ...(id !== backendId ? { Effort: "", AgentMode: "" } : {}),
-      }),
-    );
+    set({
+      agent: id,
+      model: picked,
+      ...(id !== agent ? { effort: null, mode: null } : {}),
+    });
   }
 
   return (
@@ -143,13 +128,9 @@ export default function ThreadDefaultsCard({
                 { value: DEFAULT_VALUE, name: "Default effort" },
                 ...effortOptions,
               ]}
-              value={effort || DEFAULT_VALUE}
+              value={effort ?? DEFAULT_VALUE}
               onSelect={(value) =>
-                setPreferences(
-                  patchFor(kind, {
-                    Effort: value === DEFAULT_VALUE ? "" : value,
-                  }),
-                )
+                set({ effort: value === DEFAULT_VALUE ? null : value })
               }
             />
           )}
@@ -167,13 +148,9 @@ export default function ThreadDefaultsCard({
                   subtitle: o.description ?? null,
                 })),
               ]}
-              value={agentMode || DEFAULT_VALUE}
+              value={mode ?? DEFAULT_VALUE}
               onSelect={(value) =>
-                setPreferences(
-                  patchFor(kind, {
-                    AgentMode: value === DEFAULT_VALUE ? "" : value,
-                  }),
-                )
+                set({ mode: value === DEFAULT_VALUE ? null : value })
               }
               warn={false}
               open={permissionOpen}
@@ -182,11 +159,12 @@ export default function ThreadDefaultsCard({
           ) : (
             <PermissionModePopover
               options={PERMISSION_LEVEL_OPTIONS}
-              value={permission}
-              onSelect={(value) =>
-                setPreferences(patchFor(kind, { Permission: value }))
-              }
-              warn={permission === "full-access"}
+              value={levelOf(permission) ?? "ask-first"}
+              onSelect={(value) => {
+                if (isPermissionMode(value))
+                  set({ permission: permissionOf(value) });
+              }}
+              warn={permission === "full_access"}
               open={permissionOpen}
               onOpenChange={setPermissionOpen}
             />
@@ -194,7 +172,7 @@ export default function ThreadDefaultsCard({
         </>
       }
       note={
-        !backendId
+        !agent
           ? FALLBACK_NOTE[kind]
           : !model
             ? "No model picked: uses this agent's own default model."

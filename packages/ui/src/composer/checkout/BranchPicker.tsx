@@ -13,6 +13,8 @@ import { PICKER_WIDTH } from "./pickerWidth";
 export interface BranchPickerProps {
   // The checked-out branch; null when detached.
   branch: string | null;
+  // It can't be switched: a new thread's worktree is only made when it starts.
+  isFixed?: boolean;
   // The repo's branches, listed when it opens (`onOpen`).
   branches: GitBranch[];
   // They change outside the app too, so list them again.
@@ -27,6 +29,7 @@ export interface BranchPickerProps {
 // create-and-switch to a new one, or delete one.
 export default function BranchPicker({
   branch,
+  isFixed = false,
   branches,
   onOpen,
   onSelect,
@@ -66,6 +69,18 @@ export default function BranchPicker({
       closePopover(false);
       setNewBranch("");
     }
+  }
+
+  if (isFixed) {
+    return (
+      <PickerTrigger
+        icon={GitBranchIcon}
+        label="Branch"
+        name={branch ?? "detached"}
+        isDisabled
+        tooltip="The new worktree is made when the thread starts"
+      />
+    );
   }
 
   return (

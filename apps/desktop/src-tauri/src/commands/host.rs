@@ -70,7 +70,6 @@ pub fn host_ack(loaded: State<'_, Page>, page: String, taken: u64) {
 mod tests {
     use super::*;
     use ai_leash_core::db::Db;
-    use ai_leash_core::event_sink::FanOut;
     use ai_leash_core::notifications::{Notification, Notifier};
     use ai_leash_core::paths::AppPaths;
     use ai_leash_core::state::AppState;
@@ -114,7 +113,6 @@ mod tests {
         app.manage(AppContext::new(
             AppState::new(Db::open(folder.path().join("test.db"))),
             AppPaths::at(folder.path()),
-            Arc::new(FanOut(Vec::new())),
             Arc::new(Silent),
             tauri::async_runtime::handle().inner().clone(),
         ));

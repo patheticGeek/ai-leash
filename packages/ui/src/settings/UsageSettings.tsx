@@ -1,5 +1,5 @@
 import { formatAmount } from "@ai-leash/core/transcript";
-import type { QuotaSnapshot, SpendRow } from "@ai-leash/core/types";
+import type { AgentQuota, SpendRow } from "@ai-leash/core/types";
 import {
   AI_CREDITS,
   type BreakdownRow,
@@ -93,21 +93,21 @@ function NavPanelCard({
 // Under each agent's name, "Show in nav panel": at most two are checked, and
 // once two are the others are disabled, saying why.
 function LimitsCard({
-  snapshots,
+  quotas,
   agentName,
   now,
   values,
   onChange,
 }: {
-  snapshots: QuotaSnapshot[];
+  quotas: AgentQuota[];
   agentName: AgentName;
   now: number;
 } & PreferencesProps<"sidebarUsageAgents">) {
-  const shown = navPanelAgentIds(snapshots, values.sidebarUsageAgents);
+  const shown = navPanelAgentIds(quotas, values.sidebarUsageAgents);
   const isFull = shown.length >= MAX_NAV_PANEL_AGENTS;
   return (
     <SettingsCard title="Limits">
-      {snapshots.length === 0 ? (
+      {quotas.length === 0 ? (
         <VStack padding={4}>
           <EmptyState
             isCompact
@@ -117,31 +117,36 @@ function LimitsCard({
           />
         </VStack>
       ) : (
-        snapshots.map((s) => (
+        quotas.map((quota) => (
           // Compact: a small heading, then a tight row per meter.
-          <VStack key={s.agentId} paddingInline={4} paddingBlock={3} gap={1.5}>
+          <VStack
+            key={quota.agent.id}
+            paddingInline={4}
+            paddingBlock={3}
+            gap={1.5}
+          >
             <HStack justify="between" vAlign="center" gap={2}>
               <Text type="supporting" weight="medium" maxLines={1}>
-                {agentName(s.agentId, s.agentLabel)}
+                {agentName(quota.agent.id, quota.agent.name)}
               </Text>
               <CheckboxInput
                 label="Show in nav panel"
                 size="sm"
-                value={shown.includes(s.agentId)}
-                isDisabled={isFull && !shown.includes(s.agentId)}
+                value={shown.includes(quota.agent.id)}
+                isDisabled={isFull && !shown.includes(quota.agent.id)}
                 disabledMessage="The nav panel shows two agents at most: uncheck one first."
                 onChange={(isChecked) =>
                   onChange({
                     sidebarUsageAgents: toggleNavPanelAgent(
                       shown,
-                      s.agentId,
+                      quota.agent.id,
                       isChecked,
                     ),
                   })
                 }
               />
             </HStack>
-            <QuotaDetails snapshot={s} now={now} />
+            <QuotaDetails quota={quota} now={now} />
           </VStack>
         ))
       )}
@@ -373,17 +378,17 @@ function SpendCard({
 
 // Settings > Usage: everything about usage on one page — whether the
 // nav panel shows the agents' quota, every agent's limits as it last reported
-// them, and what was spent in a day, week or month (`db::usage_report`).
+// them, and what was spent in a day, week or month.
 export function UsageSettings({
   values,
   onChange,
-  snapshots,
+  quotas,
   agentName,
   now,
   spend,
 }: {
   /** Each agent's limits, as it last reported them. */
-  snapshots: QuotaSnapshot[];
+  quotas: AgentQuota[];
   /** An agent's name as the user has it now, else the fallback. */
   agentName: AgentName;
   now: number;
@@ -393,7 +398,7 @@ export function UsageSettings({
     <VStack gap={5}>
       <NavPanelCard values={values} onChange={onChange} />
       <LimitsCard
-        snapshots={snapshots}
+        quotas={quotas}
         agentName={agentName}
         now={now}
         values={values}

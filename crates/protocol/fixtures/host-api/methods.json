@@ -331,41 +331,6 @@
       {}
     ]
   },
-  "threads.sub_agents": {
-    "params": [
-      {
-        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
-      }
-    ],
-    "results": [
-      {
-        "subAgents": [
-          {
-            "id": "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
-            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
-            "description": "",
-            "state": "running",
-            "model": "claude-haiku-5-5",
-            "startedAt": 1766700020
-          },
-          {
-            "id": "77aa10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
-            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
-            "description": "Look at the tests",
-            "state": "failed",
-            "model": "claude-haiku-5-5",
-            "effort": "low",
-            "startedAt": 1766700010,
-            "finishedAt": 1766700040,
-            "limitResetsAt": 1766710000
-          }
-        ]
-      },
-      {
-        "subAgents": []
-      }
-    ]
-  },
   "threads.start": {
     "params": [
       {
@@ -1803,6 +1768,439 @@
     ],
     "results": [
       {}
+    ]
+  },
+  "actions.create": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "name": "dev",
+        "command": "npm run dev"
+      }
+    ],
+    "results": [
+      {
+        "action": {
+          "id": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+          "name": "dev",
+          "command": "npm run dev"
+        }
+      }
+    ]
+  },
+  "actions.update": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "name": "serve",
+        "command": "npm run serve"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "name": "serve"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "command": "npm start"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "actions.delete": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "actions.run": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01"
+      }
+    ],
+    "results": [
+      {
+        "action": {
+          "id": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+          "name": "dev",
+          "command": "npm run dev",
+          "run": {
+            "terminalId": "b2f1d4ef-2c3d-4e4f-9a5b-6c7d8e9f0a12",
+            "status": "running",
+            "startedAt": 1766700100
+          },
+          "isLastRun": true
+        }
+      }
+    ]
+  },
+  "actions.stop": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.start": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "cols": 80,
+        "rows": 24,
+        "input": "npm test"
+      },
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "cols": 80,
+        "rows": 24
+      }
+    ],
+    "results": [
+      {},
+      {
+        "isResumed": true
+      }
+    ]
+  },
+  "terminals.write": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "text": "ls\r"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.resize": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "cols": 120,
+        "rows": 40
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.set_title": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "title": "Server"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.close": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.stop": {
+    "params": [
+      {
+        "terminalId": "3f9a0c1b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "usage.of_thread": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {
+        "own": {
+          "tokens": {
+            "input": 182400,
+            "output": 9210,
+            "reasoning": 4100,
+            "cacheRead": 160000,
+            "cacheWrite": 12000
+          },
+          "costs": [
+            {
+              "amount": 1.27,
+              "unit": "USD"
+            },
+            {
+              "amount": 3.0,
+              "unit": "premium_requests"
+            }
+          ],
+          "turns": 6
+        },
+        "sideThreads": {
+          "tokens": {
+            "input": 41200,
+            "output": 3100
+          },
+          "costs": [
+            {
+              "amount": 0.12,
+              "unit": "USD"
+            }
+          ],
+          "turns": 1
+        },
+        "subAgents": {
+          "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b": {
+            "tokens": {
+              "input": 41200,
+              "output": 3100
+            },
+            "costs": [
+              {
+                "amount": 0.31,
+                "unit": "USD"
+              }
+            ],
+            "turns": 2
+          }
+        },
+        "subAgentTotal": {
+          "tokens": {
+            "input": 41200,
+            "output": 3100
+          },
+          "costs": [
+            {
+              "amount": 0.44,
+              "unit": "USD"
+            }
+          ],
+          "turns": 3
+        }
+      },
+      {}
+    ]
+  },
+  "usage.report": {
+    "params": [
+      {
+        "from": 1764547200,
+        "to": 1767225600
+      },
+      {
+        "from": 1764547200,
+        "to": 1767225600,
+        "cursor": "4200"
+      }
+    ],
+    "results": [
+      {
+        "turns": [
+          {
+            "at": 1766692800,
+            "projectId": "p-shop",
+            "projectName": "shop",
+            "taskId": "k-12",
+            "agent": "claude",
+            "engine": "claude-code",
+            "model": "opus",
+            "costs": [
+              {
+                "amount": 0.42,
+                "unit": "USD"
+              }
+            ]
+          },
+          {
+            "at": 1766696400,
+            "costs": [
+              {
+                "amount": 1.0,
+                "unit": "premium_requests"
+              }
+            ]
+          }
+        ],
+        "nextCursor": "2"
+      },
+      {
+        "turns": []
+      }
+    ]
+  },
+  "usage.resume_at_reset": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "usage.resume_now": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "usage.dismiss_limit": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "usage.forget_limit": {
+    "params": [
+      {
+        "threadId": "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "preferences.update": {
+    "params": [
+      {
+        "taskThreads": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "mode": null,
+          "permission": "auto_review"
+        },
+        "sideThreads": {
+          "agent": null
+        },
+        "projectThreads": {
+          "model": null,
+          "effort": null
+        }
+      },
+      {
+        "autoResumeOnLimit": false,
+        "ideCommand": "zed",
+        "watcherExclude": [
+          ".git/objects/**",
+          "**/dist"
+        ],
+        "onboardingDone": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "drafts.save": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "text": "Also check the",
+        "attachments": [
+          "a-4"
+        ],
+        "updatedAtMs": 1766700000123
+      },
+      {
+        "projectId": "p-shop",
+        "text": "",
+        "updatedAtMs": 1766700000456
+      },
+      {
+        "projectId": "p-shop",
+        "text": "Fix the flaky test",
+        "newWorktree": {
+          "branch": "brave-otter",
+          "base": "main"
+        },
+        "updatedAtMs": 1766700000789
+      }
+    ],
+    "results": [
+      {
+        "draft": {
+          "text": "Also check the",
+          "attachments": [
+            {
+              "id": "a-4",
+              "kind": "image",
+              "name": "image.png",
+              "mime": "image/png",
+              "size": 4021
+            }
+          ],
+          "updatedAtMs": 1766700000123
+        }
+      },
+      {
+        "draft": {
+          "text": "",
+          "updatedAtMs": 1766700000456
+        }
+      },
+      {
+        "draft": {
+          "text": "Fix the flaky test",
+          "newWorktree": {
+            "branch": "brave-otter",
+            "base": "main"
+          },
+          "updatedAtMs": 1766700000789
+        }
+      }
     ]
   }
 }

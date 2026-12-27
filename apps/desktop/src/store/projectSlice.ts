@@ -5,6 +5,7 @@ import {
   checkoutOfThread,
   type ShownCheckout,
 } from "../data/checkouts";
+import { drafts } from "../data/drafts";
 import { readText } from "../data/files";
 import { addProject } from "../data/projects";
 import { getThread } from "../data/threads";
@@ -79,7 +80,12 @@ export function shownCheckout({
 }: Pick<AppStore, "activeThreadId" | "draft">): ShownCheckout | null {
   const thread = activeThreadId ? getThread(activeThreadId) : undefined;
   if (thread) return checkoutOfThread(thread);
-  return draft && checkoutOfDraft(draft);
+  const checkout = draft && checkoutOfDraft(draft);
+  const projectId = checkout?.ref.projectId;
+  // With a new worktree still to be made, it's the project's own folder.
+  return draft && projectId && drafts.read({ projectId }).newWorktree
+    ? checkoutOfDraft({ ...draft, worktreePath: null })
+    : checkout;
 }
 
 type Store = Pick<StoreApi<AppStore>, "getState" | "setState">;

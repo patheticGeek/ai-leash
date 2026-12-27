@@ -14,7 +14,7 @@ type ViewProps = ComponentProps<typeof ComposerView>;
 // queued, and opens the `@` menu.
 function Composer(props: ViewProps) {
   const [value, setValue] = useState(props.value);
-  const [items, setItems] = useState<Attachment[]>(
+  const [items, setItems] = useState<readonly Attachment[]>(
     props.attachments?.items ?? [],
   );
   const [messages, setMessages] = useState(props.queue?.messages ?? []);

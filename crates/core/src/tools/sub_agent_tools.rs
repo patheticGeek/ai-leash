@@ -5,7 +5,7 @@ use crate::backend::{Backend, BackgroundResult, NativeBackend};
 use crate::db;
 use crate::provider::EFFORT_LEVELS;
 use crate::state::{AcpAgentCatalogEntry, AppState};
-use crate::thread;
+use crate::thread::{self, list::sub_agents_changed};
 use crate::tools::{level_of, map_level, set_level, PermissionLevel};
 use ai_leash_protocol::transcript::ItemId;
 use serde::{Deserialize, Serialize};
@@ -393,7 +393,7 @@ pub(super) fn spawn_sub_agent(
             display_effort.as_deref(),
         );
         db::save_sub_agent_runtime(&state.db, &sub_thread_id, &saved);
-        emit_agent_lifecycle(ctx, &sub_thread_id, thread_id, "running");
+        sub_agents_changed(state, thread_id);
         // The transcript shows it on the call that started it. An external
         // agent doesn't say which call that is: see `link_spawned`.
         let call = call_id.and_then(|id| db::find_call(&state.db, thread_id, id));
@@ -652,16 +652,7 @@ fn run_in_background(
             Err(e) => ("error", format!("Error: {e}")),
         };
         db::record_sub_agent_finished(&state.db, &sub_thread_id, status);
-        emit_agent_lifecycle(
-            &task_ctx,
-            &sub_thread_id,
-            &thread_id,
-            if status == "error" {
-                "failed"
-            } else {
-                "stopped"
-            },
-        );
+        sub_agents_changed(state, &thread_id);
         // Nothing below resolves this sub-agent's root anymore — only the
         // parent's, which is handed the result next.
         drop(link);
@@ -743,7 +734,7 @@ pub(super) fn message_sub_agent(
 
     let link = crate::commands::SubAgentLink::new(state, thread_id, given);
     db::record_sub_agent_resumed(&state.db, given);
-    emit_agent_lifecycle(ctx, given, thread_id, "running");
+    sub_agents_changed(state, thread_id);
     run_in_background(
         ctx,
         thread_id,
@@ -756,26 +747,6 @@ pub(super) fn message_sub_agent(
     Ok(format!(
         "Sent to sub-agent \"{description}\" ({given}). It carries on with its earlier context; its reply comes back to this thread on its own when it finishes."
     ))
-}
-
-/// Tells the frontend a sub-agent's `lifecycle` changed — one global event
-/// with ids in the payload (see `src/data/subAgents.ts`'s listener, which
-/// refetches `ownerId`'s sub-agent list). Its owner's row has how many run.
-pub(crate) fn emit_agent_lifecycle(
-    ctx: &AppContext,
-    thread_id: &str,
-    owner_id: &str,
-    lifecycle: &str,
-) {
-    crate::thread::list::tell(&ctx.state, owner_id);
-    let _ = ctx.emit(
-        "sub_agent://lifecycle",
-        json!({
-            "threadId": thread_id,
-            "ownerId": owner_id,
-            "lifecycle": lifecycle,
-        }),
-    );
 }
 
 pub(super) async fn list_agent_options(

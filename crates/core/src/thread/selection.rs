@@ -5,6 +5,7 @@
 use super::list;
 use crate::backend::registry::Registry;
 use crate::db::{self, ThreadSummary};
+use crate::preferences::for_threads;
 use crate::state::AppState;
 use crate::tools::PermissionLevel;
 use ai_leash_protocol::threads::{Permission, ThreadPick};
@@ -37,13 +38,7 @@ impl Selection {
 }
 
 /// Settings > Threads, for one kind of thread.
-struct Defaults {
-    agent: Option<String>,
-    model: Option<String>,
-    effort: Option<String>,
-    mode: Option<String>,
-    level: PermissionLevel,
-}
+struct Defaults(ThreadPick);
 
 fn set(text: &str) -> Option<String> {
     Some(text.trim().to_string()).filter(|text| !text.is_empty())
@@ -53,36 +48,34 @@ impl Defaults {
     /// `role`: "project", "side" or "task", which is also any other's.
     fn of(state: &AppState, role: &str) -> Self {
         let preferences = state.preferences.lock().unwrap();
-        Self {
-            agent: set(preferences.default_backend(role)),
-            model: set(preferences.default_model(role)),
-            effort: set(preferences.default_effort(role)),
-            mode: set(preferences.default_agent_mode(role)),
-            level: PermissionLevel::parse(preferences.default_permission(role)).unwrap_or_default(),
-        }
+        Self(for_threads(&preferences, role).clone())
     }
 
     /// The agent named here, else the default one.
     fn agent(&self, registry: &Registry) -> String {
-        let named = self.agent.clone().filter(|id| is_usable(registry, id));
+        let named = self.0.agent.clone().filter(|id| is_usable(registry, id));
         named.unwrap_or_else(|| registry.default_selection().0)
     }
 
     /// `pick`, and these where it has nothing. They're the named agent's; with
     /// none named they go with whichever answers.
     fn fill(self, registry: &Registry, agent: String, pick: ThreadPick) -> Selection {
-        let applies = self.agent.as_ref().is_none_or(|id| *id == agent);
+        let Self(set_for_all) = self;
+        let applies = set_for_all.agent.as_ref().is_none_or(|id| *id == agent);
         let default = |value: Option<String>| value.filter(|_| applies);
         let picked = |value: Option<String>| value.and_then(|value| set(&value));
         let last_used = || Some(registry.get(&agent)?.remembered_model().to_string());
         Selection {
             model: picked(pick.model)
-                .or_else(|| default(self.model))
+                .or_else(|| default(set_for_all.model))
                 .or_else(last_used)
                 .unwrap_or_default(),
-            effort: picked(pick.effort).or_else(|| default(self.effort)),
-            mode: picked(pick.mode).or_else(|| default(self.mode)),
-            level: pick.permission.and_then(list::level).unwrap_or(self.level),
+            effort: picked(pick.effort).or_else(|| default(set_for_all.effort)),
+            mode: picked(pick.mode).or_else(|| default(set_for_all.mode)),
+            level: [pick.permission, set_for_all.permission]
+                .into_iter()
+                .find_map(|permission| permission.and_then(list::level))
+                .unwrap_or_default(),
             agent,
         }
     }
@@ -112,7 +105,7 @@ pub(crate) fn of_row(state: &AppState, row: &ThreadSummary) -> Selection {
 /// project's last thread.
 pub(crate) fn for_new(state: &AppState, project_id: Option<&str>, pick: ThreadPick) -> Selection {
     let defaults = Defaults::of(state, "task");
-    let last = match &defaults.agent {
+    let last = match &defaults.0.agent {
         Some(_) => None,
         None => last_pick(state, project_id),
     };
@@ -129,9 +122,9 @@ pub(crate) fn for_new(state: &AppState, project_id: Option<&str>, pick: ThreadPi
     };
     let pick = ThreadPick {
         agent: None,
-        model: or_last(pick.model, &defaults.model, last.model),
-        effort: or_last(pick.effort, &defaults.effort, last.effort),
-        mode: or_last(pick.mode, &defaults.mode, last.mode),
+        model: or_last(pick.model, &defaults.0.model, last.model),
+        effort: or_last(pick.effort, &defaults.0.effort, last.effort),
+        mode: or_last(pick.mode, &defaults.0.mode, last.mode),
         permission: pick.permission,
     };
     defaults.fill(&registry, agent, pick)
@@ -145,7 +138,7 @@ fn last_pick(state: &AppState, project_id: Option<&str>) -> Option<ThreadPick> {
 /// with whatever Settings > Threads has for side threads. `None` when they have
 /// an agent of their own there, which `of_row` finds.
 pub(crate) fn for_side(state: &AppState, main: &ThreadSummary) -> Option<ThreadPick> {
-    let defaults = Defaults::of(state, "side");
+    let Defaults(defaults) = Defaults::of(state, "side");
     if defaults.agent.is_some() {
         return None;
     }
@@ -223,10 +216,11 @@ mod tests {
 
         {
             let mut preferences = state.preferences.lock().unwrap();
-            preferences.task_thread_default_backend = "copilot".into();
-            preferences.task_thread_default_model = "gpt".into();
-            preferences.task_thread_default_effort = "high".into();
-            preferences.task_thread_default_permission = "full-access".into();
+            preferences.task_threads = ThreadPick {
+                effort: Some("high".into()),
+                permission: Some(Permission::FullAccess),
+                ..picked("copilot", "gpt")
+            };
         }
         let now = of_row(&state, &row);
         assert_eq!((now.agent.as_str(), now.model.as_str()), ("copilot", "gpt"));
@@ -274,8 +268,8 @@ mod tests {
         assert_eq!(elsewhere.agent, "claude");
 
         // The settings go first, and the last thread has the rest.
-        let set = |change: fn(&mut crate::preferences::Preferences)| {
-            change(&mut state.preferences.lock().unwrap());
+        let set = |change: fn(&mut ThreadPick)| {
+            change(&mut state.preferences.lock().unwrap().task_threads);
         };
         let last = ThreadPick {
             effort: Some("low".into()),
@@ -283,11 +277,11 @@ mod tests {
         };
         thread(&state, "t1", last);
         assert_eq!(new(ThreadPick::default()).effort.as_deref(), Some("low"));
-        set(|p| p.task_thread_default_effort = "high".into());
+        set(|p| p.effort = Some("high".into()));
         let now = new(ThreadPick::default());
         assert_eq!((now.agent.as_str(), now.model.as_str()), ("copilot", "gpt"));
         assert_eq!(now.effort.as_deref(), Some("high"));
-        set(|p| p.task_thread_default_backend = "ollama".into());
+        set(|p| p.agent = Some("ollama".into()));
         assert_eq!(new(ThreadPick::default()).agent, "ollama");
     }
 
@@ -303,11 +297,7 @@ mod tests {
         let side = for_side(&state, &main).unwrap();
         assert_eq!(side.agent.as_deref(), Some("copilot"));
         assert_eq!((side.model, side.effort.as_deref()), (None, Some("high")));
-        state
-            .preferences
-            .lock()
-            .unwrap()
-            .side_thread_default_backend = "ollama".into();
+        state.preferences.lock().unwrap().side_threads.agent = Some("ollama".into());
         assert_eq!(for_side(&state, &main), None);
     }
 }

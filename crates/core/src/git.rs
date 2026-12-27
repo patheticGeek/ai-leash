@@ -338,8 +338,8 @@ pub(crate) fn worktree_changes(worktree: &Path) -> Result<WorktreeChanges, Strin
     })
 }
 
-/// `git worktree remove` (`--force` past uncommitted changes). Whoever ran in
-/// it is in the main checkout from then on.
+/// `git worktree remove` (`--force` past uncommitted changes), once what runs in
+/// it was stopped. Whoever ran in it is in the main checkout from then on.
 pub(crate) fn remove_worktree(
     state: &AppState,
     root: &Path,
@@ -352,6 +352,11 @@ pub(crate) fn remove_worktree(
         args.push("--force");
     }
     args.push(worktree_str);
+    // Git refuses to then, and what runs there goes on.
+    let has_changes = || run_git(worktree, &["status", "--porcelain"]).is_ok_and(|s| !s.is_empty());
+    if force || !has_changes() {
+        checkouts::stop_all_in(state, worktree);
+    }
     let paths = checkouts::paths_of(state, worktree);
     run_git(root, &args)?;
     for path in paths {

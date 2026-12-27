@@ -15,6 +15,7 @@ const { useAppStore } = await import("./index");
 const { shownCheckout } = await import("./projectSlice");
 const { bootProjects } = await import("../data/projects");
 const { bootThreads, getThread } = await import("../data/threads");
+const { drafts } = await import("../data/drafts");
 const { queryClient } = await import("../lib/queryClient");
 const { qk } = await import("../data/keys");
 queryClient.setQueryData(qk.preferences, {});
@@ -104,5 +105,57 @@ describe("a new thread's worktree", () => {
     worktrees = worktrees.filter((w) => w.isPrimary);
     await useAppStore.getState().startNewThread(A.rootPath);
     expect(useAppStore.getState().draft?.worktreePath).toBeNull();
+  });
+});
+
+describe("a new worktree for a new thread", () => {
+  const newWorktree = { branch: "brave-otter", base: "main" };
+  const kept = () => drafts.read({ projectId: A.id }).newWorktree;
+  const methods = () => request.mock.calls.map(([method]) => method);
+
+  beforeEach(async () => {
+    storage.clear();
+    drafts.forget({ projectId: A.id });
+    hostHas([A, B], {});
+    useAppStore.setState({ draft: null, rememberedDraftWorktree: null });
+    await useAppStore.getState().startNewThread(A.rootPath);
+    useAppStore.getState().setDraftWorktree(WT);
+    request.mockClear();
+    useAppStore.getState().setDraftNewWorktree(newWorktree);
+  });
+
+  it("isn't made before the thread starts, and stays with the draft", async () => {
+    expect(kept()).toEqual(newWorktree);
+    // The one there was makes way.
+    expect(shown()?.path).toBe(A.rootPath);
+    await useAppStore.getState().startNewThread(B.rootPath);
+    await useAppStore.getState().startNewThread(A.rootPath);
+    expect(kept()).toEqual(newWorktree);
+    expect(methods()).not.toContain("git.create_worktree");
+    expect(methods()).not.toContain("threads.start");
+  });
+
+  it("is made by the host as the thread starts", async () => {
+    await useAppStore.getState().startDraft(null);
+    expect(askedFor("threads.start")).toMatchObject([
+      { projectId: A.id, newWorktree, worktreePath: undefined },
+    ]);
+    expect(methods()).not.toContain("git.create_worktree");
+    expect(kept()).toBeUndefined();
+  });
+
+  it("is the draft's again if the thread can't be made", async () => {
+    request.mockRejectedValueOnce(new Error("That branch is taken"));
+    await expect(useAppStore.getState().startDraft(null)).rejects.toThrow(
+      "That branch is taken",
+    );
+    expect(kept()).toEqual(newWorktree);
+    expect(useAppStore.getState().draft).not.toBeNull();
+  });
+
+  it("makes way for one that's there", () => {
+    useAppStore.getState().setDraftWorktree(WT);
+    expect(kept()).toBeUndefined();
+    expect(shown()?.path).toBe(WT);
   });
 });

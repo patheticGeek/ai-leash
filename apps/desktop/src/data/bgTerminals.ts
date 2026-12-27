@@ -1,50 +1,44 @@
-import type { BgTerminalSummary } from "@ai-leash/core/types";
-import { useQuery } from "@tanstack/react-query";
-import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
-import { useTauriEvent } from "../lib/useTauriEvent";
+import type { BackgroundTerminal } from "@ai-leash/core/types";
+import { host } from "../lib/host";
+import { followed, useFollowed } from "./followed";
 import { qk } from "./keys";
 
-const NONE: BgTerminalSummary[] = [];
+// The background terminals agents started in a thread (its sub-agents' too),
+// latest first, as the host tells of them.
+const BG_TERMINALS = followed<string, BackgroundTerminal[]>({
+  key: qk.bgTerminals,
+  follow: (threadId, set, fail) =>
+    host.subscribe(
+      "background_terminals",
+      { threadId },
+      {
+        onState: ({ terminals }) => set(terminals),
+        onEvents: (events) => {
+          for (const event of events) {
+            if (event.type === "changed") set(event.terminals);
+          }
+        },
+        onError: fail,
+      },
+    ),
+});
 
-// The background terminals agents started in `ownerId`'s thread (its
-// sub-agents' too), newest first — the running banner above the
-// composer and each terminal's output tab read this. Kept live by
-// `useBgTerminalsListener` (mounted once in `App.tsx`).
-export function useBgTerminalsQuery(ownerId: string | null) {
-  const query = useQuery({
-    queryKey: qk.bgTerminals(ownerId ?? ""),
-    queryFn: () => api.listBgTerminals(ownerId ?? ""),
-    enabled: !!ownerId,
-  });
-  return {
-    terminals: query.data ?? NONE,
-    isLoading: !!ownerId && query.isPending,
-    error: query.error,
-    refetch: query.refetch,
-  };
+const NONE: BackgroundTerminal[] = [];
+
+// The running banner above the composer and each terminal's output tab read
+// this.
+export function useBgTerminals(ownerId: string | null): BackgroundTerminal[] {
+  const owners = ownerId === null ? [] : [ownerId];
+  const [told] = useFollowed(BG_TERMINALS, owners);
+  return told?.value ?? NONE;
 }
 
 // What the UI calls a background terminal: the short title the agent gave
 // it, else its command.
-export function bgTerminalName(t: BgTerminalSummary): string {
+export function bgTerminalName(t: BackgroundTerminal): string {
   return t.title ?? t.command;
 }
 
-export function useBgTerminals(ownerId: string | null): BgTerminalSummary[] {
-  return useBgTerminalsQuery(ownerId).terminals;
-}
-
-// `bg-terminal://changed` names the owner whose list changed: a terminal
-// started, ended, was stopped or removed, also as its thread was cleared or
-// deleted.
-export function useBgTerminalsListener() {
-  useTauriEvent<{ ownerId: string; threadId: string; terminalId: string }>(
-    "bg-terminal://changed",
-    (payload) => {
-      void queryClient.invalidateQueries({
-        queryKey: qk.bgTerminals(payload.ownerId),
-      });
-    },
-  );
+export async function stopBgTerminal(terminalId: string): Promise<void> {
+  await host.request("terminals.stop", { terminalId });
 }

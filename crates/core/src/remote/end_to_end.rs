@@ -7,6 +7,7 @@ use crate::app_context::tests::{test_context, TestContext};
 use crate::commands::SubAgentLink;
 use crate::notifications::{on_turn_end, Target, TurnOutcome};
 use crate::prompts::answer_question;
+use crate::test_support::follow;
 use crate::tools::permissions::request_permission_with_reason;
 use agent_client_protocol::v1::schema::ElicitationAction;
 use ai_leash_protocol::prompts::{PermissionKind, QuestionAnswer};
@@ -65,9 +66,18 @@ impl TestPhone {
     }
 }
 
-async fn set(t: &TestContext, patch: Value) -> RemoteStatus {
-    let patch = serde_json::from_value(patch).unwrap();
-    set_remote_settings(&t.ctx, patch).await.unwrap()
+fn set(t: &TestContext, patch: Value) -> Connectivity {
+    update(&t.ctx, serde_json::from_value(patch).unwrap()).unwrap();
+    now(t)
+}
+
+fn now(t: &TestContext) -> Connectivity {
+    connectivity(&t.ctx.state)
+}
+
+/// Allows the phone that waits.
+fn allow(t: &TestContext) {
+    answer(&t.ctx, &now(t).requests[0].id, true).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -83,15 +93,14 @@ async fn a_phone_pairs_answers_and_is_removed() {
     crate::notifications::set_focused(&t.ctx.state, false);
     init(&t.ctx, "1.2.3".into());
     // Not discoverable: a test announces nothing on the network.
-    let on = set(&t, json!({ "enabled": true })).await;
-    assert_eq!((on.error, on.discoverable), (None, false));
+    let on = set(&t, json!({ "isEnabled": true }));
+    assert_eq!((on.error, on.is_discoverable), (None, false));
 
     // A new phone waits for the user, who hears of it.
     let mut phone = TestPhone::connect(&t, None).await;
     phone.hear("pair_pending").await;
     assert_eq!(t.notifications.take()[0].opens, Target::Connectivity);
-    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    allow(&t);
     let welcome = phone.hear("welcome").await;
     assert_eq!(welcome["host"]["version"], "1.2.3");
     let token = welcome["token"].as_str().unwrap().to_string();
@@ -122,7 +131,7 @@ async fn a_phone_pairs_answers_and_is_removed() {
         false,
     );
     assert_eq!(phone.hear("turn_finished").await["error"], "No disk space");
-    set(&t, json!({ "sendFailed": false })).await;
+    set(&t, json!({ "sends": { "failed": false } }));
     on_turn_end(&t.ctx, "t1", TurnOutcome::Failed("Not told".into()), false);
     on_turn_end(&t.ctx, "t1", TurnOutcome::Completed, false);
     assert_eq!(phone.hear("turn_finished").await["outcome"], "completed");
@@ -132,7 +141,7 @@ async fn a_phone_pairs_answers_and_is_removed() {
     drop(phone);
     let gone = async {
         loop {
-            let status = get_remote_status(&t.ctx).await.unwrap();
+            let status = now(&t);
             if !status.phones[0].is_connected && status.phones[0].last_seen_at > 1 {
                 break status;
             }
@@ -148,7 +157,7 @@ async fn a_phone_pairs_answers_and_is_removed() {
     phone.hear("snapshot").await;
 
     let id = gone.phones[0].id.clone();
-    revoke_phone(&t.ctx, id).await.unwrap();
+    revoke(&t.ctx, &id).unwrap();
     assert_eq!(phone.hear("refused").await["reason"], "not_paired");
     let mut phone = TestPhone::connect(&t, Some(&token)).await;
     assert_eq!(phone.hear("refused").await["reason"], "not_paired");
@@ -160,27 +169,26 @@ fn let_find(t: &TestContext) {
     t.ctx.state.remote.settings.lock().unwrap().discoverable = true;
 }
 
-async fn is_found(t: &TestContext) -> bool {
-    get_remote_status(&t.ctx).await.unwrap().discoverable
+fn is_found(t: &TestContext) -> bool {
+    now(t).is_discoverable
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn being_found_ends_once_a_phone_is_allowed_or_connects() {
     let t = test_context();
     init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
+    set(&t, json!({ "isEnabled": true }));
 
     let_find(&t);
     let mut phone = TestPhone::connect(&t, None).await;
     phone.hear("pair_pending").await;
-    assert!(is_found(&t).await);
-    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-    t.events.take();
-    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
-    // By the time Settings reads the status again.
-    assert!(!is_found(&t).await);
-    let changed = ("remote://changed".to_string(), Value::Null);
-    assert!(t.events.take().contains(&changed));
+    assert!(is_found(&t));
+    let mut heard = follow(&t.ctx, Caller::Window, "connectivity", json!({}));
+    assert_eq!(heard.next().await.0["isDiscoverable"], true);
+    allow(&t);
+    let told = heard.until(|_| true).await;
+    assert_eq!(told["connectivity"]["isDiscoverable"], false);
+    assert_eq!(told["connectivity"]["requests"], json!([]));
     let first = phone.hear("welcome").await["token"].take();
 
     // One that's still paired gets in without asking, though it lost its token.
@@ -188,15 +196,15 @@ async fn being_found_ends_once_a_phone_is_allowed_or_connects() {
     let mut again = TestPhone::connect(&t, None).await;
     let second = again.hear("welcome").await["token"].take();
     assert_ne!(first, second);
-    assert!(!is_found(&t).await);
-    let status = get_remote_status(&t.ctx).await.unwrap();
+    assert!(!is_found(&t));
+    let status = now(&t);
     assert!(status.requests.is_empty());
     assert_eq!(status.phones.len(), 1);
 
     let_find(&t);
     let mut again = TestPhone::connect(&t, second.as_str()).await;
     again.hear("welcome").await;
-    assert!(!is_found(&t).await);
+    assert!(!is_found(&t));
     stop(&t.ctx.state);
 }
 
@@ -219,7 +227,7 @@ async fn older_and_newer_phones_work() {
     db::save_message(&t.ctx.state.db, "t1", "/code/studio", &message);
     db::record_sub_agent_started(&t.ctx.state.db, "sub", "t1", "Look around", "m", None);
     init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
+    set(&t, json!({ "isEnabled": true }));
 
     let today = include_str!("../../../protocol/fixtures/client.json");
     let older = include_str!("../../../protocol/fixtures/older/client.json");
@@ -230,8 +238,7 @@ async fn older_and_newer_phones_work() {
         // The first has to be allowed; it's the same phone after that.
         if heard.is_empty() {
             phone.hear("pair_pending").await;
-            let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-            answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+            allow(&t);
         }
         let welcome = phone.hear("welcome").await;
         assert_eq!(
@@ -264,7 +271,7 @@ async fn older_and_newer_phones_work() {
 async fn a_phone_with_no_version_in_common_is_told_which_app_to_update() {
     let t = test_context();
     init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
+    set(&t, json!({ "isEnabled": true }));
     for (min, max, reason) in [(8, 9, "desktop_too_old"), (0, 0, "phone_too_old")] {
         let mut hello = hello_of(include_str!("../../../protocol/fixtures/client.json"));
         hello["minProtocol"] = json!(min);
@@ -277,7 +284,7 @@ async fn a_phone_with_no_version_in_common_is_told_which_app_to_update() {
             .unwrap()
             .starts_with("Update AI Leash on "));
         // The user isn't bothered with it.
-        assert!(get_remote_status(&t.ctx).await.unwrap().requests.is_empty());
+        assert!(now(&t).requests.is_empty());
     }
     stop(&t.ctx.state);
 }
@@ -297,11 +304,10 @@ async fn a_sub_agents_question_is_asked_in_its_owners_thread_on_both_sides() {
     db::record_sub_agent_started(&t.ctx.state.db, "sub", "t1", "Look around", "m", None);
     let _link = SubAgentLink::new(&t.ctx.state, "t1", "sub");
     init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
+    set(&t, json!({ "isEnabled": true }));
     let mut phone = TestPhone::connect(&t, None).await;
     phone.hear("pair_pending").await;
-    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    allow(&t);
     let threads = phone.hear("snapshot").await["threads"].take();
 
     let open = || t.ctx.state.prompts.list();

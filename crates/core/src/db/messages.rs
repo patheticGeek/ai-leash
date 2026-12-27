@@ -534,8 +534,8 @@ pub fn results_of(db: &Db, thread_id: &str, message_id: i64) -> Vec<(ItemId, Str
     .unwrap_or_default()
 }
 
-/// Every attachment id any message (or queued message) still references — what
-/// `attachments::sweep` must keep.
+/// Every attachment id any message, queued message or draft still references —
+/// what `attachments::sweep` must keep.
 pub fn referenced_attachment_ids(db: &Db) -> std::collections::HashSet<String> {
     let conn = db.0.lock().unwrap();
     let Ok(mut stmt) =
@@ -554,6 +554,7 @@ pub fn referenced_attachment_ids(db: &Db) -> std::collections::HashSet<String> {
         // A queued message's files aren't on a message yet, but are still
         // wanted (#122).
         .chain(super::queued_messages::queued_attachment_ids(&conn))
+        .chain(super::drafts::draft_attachment_ids(&conn))
         .collect()
 }
 

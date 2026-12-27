@@ -1,8 +1,10 @@
-import type { Amount, TurnModel, TurnReport } from "../types/generated/host.ts";
 import type {
+  Amount,
   OwnerUsage,
+  TurnModel,
+  TurnReport,
   UsageTotals,
-} from "../types/generated/threadEvents.ts";
+} from "../types/generated/host.ts";
 
 // Words for what the usage ledger reported (`thread/usage.rs`): a turn's
 // figures for its footer and a thread's spend for the nav panel's hover card.
@@ -71,7 +73,7 @@ export function spendFigures(totals: UsageTotals | null): string[] {
 }
 
 // A thread's spend for its nav panel hover card's Cost section
-// (`db::owner_usage`): the thread's own, its sub-agents' and its side threads',
+// (`usage.of_thread`): the thread's own, its sub-agents' and its side threads',
 // three parts that don't overlap. "" for a line with nothing reported.
 export function ownerSpendLines(usage: OwnerUsage | null): {
   thread: string;

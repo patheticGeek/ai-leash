@@ -14,6 +14,7 @@ use crate::thread_context::ThreadContext;
 use crate::tools::guidance;
 use agent_client_protocol::v1::schema::{ContentBlock, McpServer, TextContent};
 use ai_leash_protocol::transcript as wire;
+use ai_leash_protocol::window::MessageDirection;
 use serde_json::json;
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
@@ -392,7 +393,7 @@ async fn run_acp_session(
                 emit_acp_debug(
                     &ctx,
                     &thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "connection/error",
                     json!({ "message": format!("ACP: {e}") }),
                 );
@@ -410,7 +411,7 @@ async fn run_acp_session(
             emit_acp_debug(
                 &ctx,
                 &thread_id,
-                "received",
+                MessageDirection::Received,
                 "connection/error",
                 json!({ "message": message }),
             );
@@ -422,7 +423,7 @@ async fn run_acp_session(
     emit_acp_debug(
         &ctx,
         &thread_id,
-        "sent",
+        MessageDirection::Sent,
         "connection/start",
         json!({ "launchCommand": launch_command }),
     );
@@ -451,7 +452,7 @@ async fn run_acp_session(
             emit_acp_debug(
                 &ctx,
                 &thread_id,
-                "sent",
+                MessageDirection::Sent,
                 "connection/fallback_v1",
                 json!({ "launchCommand": launch_command }),
             );
@@ -468,14 +469,20 @@ async fn run_acp_session(
         emit_acp_debug(
             &ctx,
             &thread_id,
-            "received",
+            MessageDirection::Received,
             "connection/error",
             json!({ "message": message }),
         );
         live::failed(&ctx.state, &thread_id, message);
     }
 
-    emit_acp_debug(&ctx, &thread_id, "received", "connection/closed", json!({}));
+    emit_acp_debug(
+        &ctx,
+        &thread_id,
+        MessageDirection::Received,
+        "connection/closed",
+        json!({}),
+    );
     cancel_questions(&ctx, &thread_id);
     remove_if_still_current(&ctx, &thread_id, &launch_command);
 }
@@ -632,7 +639,7 @@ pub(super) fn end_turn(
             emit_acp_debug(
                 ctx,
                 thread_id,
-                "received",
+                MessageDirection::Received,
                 "session/prompt/error",
                 json!({ "message": message }),
             );
@@ -690,7 +697,7 @@ pub(super) async fn apply_configs<F, Fut>(
         emit_acp_debug(
             ctx,
             thread_id,
-            "sent",
+            MessageDirection::Sent,
             kind.debug_method(),
             json!({ "value": value }),
         );
@@ -705,7 +712,7 @@ pub(super) async fn apply_configs<F, Fut>(
                 emit_acp_debug(
                     ctx,
                     thread_id,
-                    "received",
+                    MessageDirection::Received,
                     &format!("{}/response", kind.debug_method()),
                     debug,
                 );
@@ -717,7 +724,7 @@ pub(super) async fn apply_configs<F, Fut>(
                 emit_acp_debug(
                     ctx,
                     thread_id,
-                    "received",
+                    MessageDirection::Received,
                     &format!("{}/error", kind.debug_method()),
                     json!({ "message": format_acp_error(&e) }),
                 );

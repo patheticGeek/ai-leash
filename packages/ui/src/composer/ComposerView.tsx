@@ -116,7 +116,7 @@ const DEFAULT_KEYS: ComposerKeyHints = { send: "↵", queue: "⌃↵" };
 
 // Files attached to the message.
 export interface ComposerAttachments {
-  items: Attachment[];
+  items: readonly Attachment[];
   // Still being copied in: nothing sends until they're there.
   pending?: readonly PendingAttachment[];
   // Files from outside the app are over the dock.

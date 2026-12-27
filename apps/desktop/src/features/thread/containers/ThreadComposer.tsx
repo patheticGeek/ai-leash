@@ -13,6 +13,7 @@ import {
 } from "@ai-leash/ui/thread";
 import { useEffect, useRef, useState } from "react";
 import { useSeesImages } from "@/data/agents";
+import { giveBack } from "@/data/drafts";
 import { usePreference } from "@/data/preferences";
 import {
   readReviewComments,
@@ -21,6 +22,7 @@ import {
 } from "@/data/review";
 import { addPrefill } from "@/lib/newThreadHints";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
+import { useDraftCheckout } from "@/lib/useDraftCheckout";
 import { host } from "../../../lib/host";
 import { api } from "../../../lib/tauriApi";
 import {
@@ -33,10 +35,9 @@ import ReviewDrawer from "../../review/ReviewDrawer";
 import { useAttachments } from "../hooks/useAttachments";
 import { useComposerFocusRequest } from "../hooks/useComposerFocusRequest";
 import { useMentionPicker } from "../hooks/useMentionPicker";
-import { useReturnedDraft } from "../hooks/useReturnedDraft";
 import type { ThreadControls } from "../hooks/useThread";
+import { useThreadDraft } from "../hooks/useThreadDraft";
 import { useThreadDropTarget } from "../hooks/useThreadDropTarget";
-import { useThreadInput } from "../hooks/useThreadInput";
 import { useThreadPrompts } from "../hooks/useThreadPrompts";
 import { useThreadStreamField } from "../hooks/useThreadStream";
 import CheckoutBar, { type CheckoutBarProps } from "./CheckoutBar";
@@ -137,8 +138,8 @@ export default function ThreadComposer({
   const transcriptWidth = usePreference("transcriptWidth");
   const composerMaxRows = usePreference("composerMaxRows");
   const dockRef = useRef<HTMLDivElement>(null);
-  const { input, setInput, setInputValue, prependInput, textareaRef } =
-    useThreadInput(threadId);
+  const box = useThreadDraft(threadId);
+  const { input, setInput, setInputValue, textareaRef } = box;
   // Quoted transcript text: in at the caret as a Markdown quote, then the
   // caret after it, ready for the reply.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new quote object
@@ -159,13 +160,7 @@ export default function ThreadComposer({
   const prompts = useThreadPrompts(threadId, onError);
   // Files attached in the box — pasted, dropped anywhere on the dock, or
   // picked with the attach button.
-  const attach = useAttachments(dockRef, onError, session.imagesRefused);
-  // From a send, it goes to the draft that was sent: another thread, or another
-  // box of this one, can be here by the time the host says no.
-  const giveBack = useReturnedDraft(threadId, ({ text, attachments }) => {
-    prependInput(text);
-    attach.restore(attachments);
-  });
+  const attach = useAttachments(box, dockRef, onError, session.imagesRefused);
   // "/help" shows a banner above the composer rather than adding an entry
   // to the transcript — closed by its own dismiss button or, more usually,
   // implicitly by sending the next message (see the top of `send()`).
@@ -177,7 +172,7 @@ export default function ThreadComposer({
   useFollowedReview(threadId);
   const reviewComments = useReviewComments(threadId);
   const projectId = useAppStore((s) => s.projectId) ?? undefined;
-  const worktreePath = useAppStore((s) => s.draft?.worktreePath) ?? undefined;
+  const worktreePath = useDraftCheckout().worktreePath ?? undefined;
 
   const { options, isReady } = session;
   const canCompact = options?.canCompact ?? false;
@@ -236,12 +231,13 @@ export default function ThreadComposer({
     return name && localCommands.some((c) => c.name === name) ? name : null;
   }
 
-  // Hands over what's in the box, or puts it back if the host doesn't take it.
+  // Hands over what's in the box, or puts it back if the host doesn't take it:
+  // in the box it was sent from, as another can be here by then.
   async function submit(text: string, isLater = false) {
     setInputValue("");
     const attachments = attach.take();
     if (await onSubmit(text, attachments, isLater)) return;
-    giveBack({ text, attachments });
+    giveBack(box.of, { text, attachments });
   }
 
   async function send() {
@@ -260,7 +256,7 @@ export default function ThreadComposer({
       if (sending) return;
       setInputValue("");
       if (!(await onRunShell(bangMatch[1]))) {
-        giveBack({ text: input, attachments: [] });
+        giveBack(box.of, { text: input, attachments: [] });
       }
       return;
     }
@@ -269,7 +265,7 @@ export default function ThreadComposer({
       await runLocalCommand(local);
       return;
     }
-    const hasAttachments = attach.attachments.length > 0;
+    const hasAttachments = box.attachments.length > 0;
     if ((!text && !hasAttachments) || sending || !isReady) return;
     // Still copying one in: send once it's there.
     if (attach.pending.length > 0) return;
@@ -288,7 +284,7 @@ export default function ThreadComposer({
       await runLocalCommand(local);
       return;
     }
-    if ((!text && attach.attachments.length === 0) || attach.pending.length > 0)
+    if ((!text && box.attachments.length === 0) || attach.pending.length > 0)
       return;
     await submit(text, sending);
   }
@@ -316,7 +312,7 @@ export default function ThreadComposer({
     const text = formatReview(comments, note);
     const review = { commentIds: comments.map((c) => c.id), note };
     if (await onSubmit(text, attachments, false, review)) return;
-    giveBack({ text: note, attachments });
+    giveBack(box.of, { text: note, attachments });
   }
 
   // An explicit stop means "I don't want this to keep going": the host holds
@@ -342,7 +338,7 @@ export default function ThreadComposer({
   }
 
   const usedTokens = usage ? usage.promptTokens + usage.completionTokens : null;
-  const hasImages = attach.attachments.some((a) => a.kind === "image");
+  const hasImages = box.attachments.some((a) => a.kind === "image");
   const model = options?.model ?? "";
   const agent = options?.agent;
   // An agent program says so itself (`imagesRefused`).
@@ -381,7 +377,7 @@ export default function ThreadComposer({
       threadDrop={threadDrop}
       todo={todo}
       attachments={{
-        items: attach.attachments,
+        items: box.attachments,
         pending: attach.pending,
         isDragOver: attach.isDragOver,
         imagesUnsupportedReason: session.imagesRefused,

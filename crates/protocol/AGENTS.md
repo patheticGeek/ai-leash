@@ -6,11 +6,10 @@ The shapes that cross a boundary:
   runs the threads, for the desktop's window and, once phones move to it, for
   them. How to add one is in `crates/AGENTS.md`, "The host API";
 - **protocol 1** (`remote.rs`): what the desktop and the released phone apps say
-  to each other today;
-- the events the backend sends its own window (`usage.rs`, `prompts.rs`), which the host API replaces group by group.
+  to each other today.
 
 The window ships with its backend, so what only the window gets can change
-freely: the events, and the registry's `Local` lines. **A phone doesn't**: it's
+freely: the registry's `Local` lines. **A phone doesn't**: it's
 updated apart from the desktop, so everything else has to work between builds
 some versions apart, whichever is the older. These are the rules for that.
 

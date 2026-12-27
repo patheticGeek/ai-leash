@@ -1,53 +1,60 @@
+import type { FoundThread, SubAgent } from "@ai-leash/core/types";
 import { type SubAgentJob, subAgentJob } from "@ai-leash/core/workspace";
-import {
-  type UseQueryResult,
-  useQueries,
-  useQuery,
-} from "@tanstack/react-query";
 import { host } from "../lib/host";
 import { queryClient } from "../lib/queryClient";
-import { useTauriEvent } from "../lib/useTauriEvent";
-import { useAppStore } from "../store";
+import { followed, useFollowed } from "./followed";
 import { qk } from "./keys";
 import { useFoundThread } from "./threads";
 
-async function listSubAgents(threadId: string): Promise<SubAgentJob[]> {
-  const { subAgents } = await host.request("threads.sub_agents", { threadId });
-  return subAgents.map(subAgentJob);
-}
+// The sub-agents a thread started, latest first, as the host tells of them.
+export const SUB_AGENTS = followed<string, SubAgentJob[]>({
+  key: qk.subAgents,
+  follow(threadId, set, fail) {
+    const take = (subAgents: SubAgent[]) => {
+      // One's own tab shows it, too (`useSubAgent`).
+      for (const subAgent of subAgents) {
+        const key = qk.foundThread(subAgent.id);
+        queryClient.setQueryData<FoundThread>(key, { subAgent });
+      }
+      set(subAgents.map(subAgentJob));
+    };
+    return host.subscribe(
+      "sub_agents",
+      { threadId },
+      {
+        onState: ({ subAgents }) => take(subAgents),
+        onEvents: (events) => {
+          for (const event of events) {
+            if (event.type === "changed") take(event.subAgents);
+          }
+        },
+        onError: fail,
+      },
+    );
+  },
+});
 
 const NONE: SubAgentJob[] = [];
 
-// Every sub-agent `ownerId` spawned, newest first — its running banner and
-// transcript rows read this. Kept live by `useSubAgentsListener` (mounted
-// once in `App.tsx`), never by per-sub-agent listeners.
+// Every sub-agent `ownerId` spawned: its running banner and transcript rows
+// read this.
 export function useSubAgents(ownerId: string | null): SubAgentJob[] {
-  const { data } = useQuery({
-    queryKey: qk.subAgents(ownerId ?? ""),
-    queryFn: () => listSubAgents(ownerId ?? ""),
-    enabled: !!ownerId,
-  });
-  return data ?? NONE;
+  const owners = ownerId === null ? [] : [ownerId];
+  const [told] = useFollowed(SUB_AGENTS, owners);
+  return told?.value ?? NONE;
 }
 
-const combineSubAgents = (queries: UseQueryResult<SubAgentJob[]>[]) => ({
-  jobs: queries.flatMap((q) => q.data ?? NONE),
-  isLoading: queries.some((q) => q.isPending),
-  error: queries.find((q) => q.error)?.error ?? null,
-  refetch: () => Promise.all(queries.map((q) => q.refetch())),
-});
-
 // Several threads' sub-agents in one list: the open thread's and its side
-// threads' (`useShownSubAgents`), with the queries' state for the Sub-agents
-// tab's loading and error states. No owners (a new thread) is never "loading".
+// threads' (`useShownSubAgents`), with how that stands for the Sub-agents tab's
+// loading and error states. No owners (a new thread) is never "loading".
 export function useSubAgentsOf(ownerIds: readonly string[]) {
-  return useQueries({
-    queries: ownerIds.map((id) => ({
-      queryKey: qk.subAgents(id),
-      queryFn: () => listSubAgents(id),
-    })),
-    combine: combineSubAgents,
-  });
+  const all = useFollowed(SUB_AGENTS, ownerIds);
+  return {
+    jobs: all.flatMap(({ value }) => value ?? NONE),
+    isLoading: all.some(({ value, error }) => !value && !error),
+    error: all.find(({ error }) => error)?.error,
+    refetch: () => ownerIds.forEach(SUB_AGENTS.retry),
+  };
 }
 
 // One sub-agent by its own id, whoever spawned it. Undefined until it has
@@ -55,22 +62,4 @@ export function useSubAgentsOf(ownerIds: readonly string[]) {
 export function useSubAgent(subThreadId: string): SubAgentJob | undefined {
   const agent = useFoundThread(subThreadId)?.subAgent;
   return agent && subAgentJob(agent);
-}
-
-// Carries ids in its payload, so one always-mounted listener covers every
-// thread. It fires when a sub-agent starts, when it finishes and when it's
-// deleted, also with its thread or as that is cleared.
-export function useSubAgentsListener() {
-  useTauriEvent<{ threadId: string; ownerId: string; lifecycle: string }>(
-    "sub_agent://lifecycle",
-    ({ threadId, ownerId, lifecycle }) => {
-      void queryClient.invalidateQueries({ queryKey: qk.subAgents(ownerId) });
-      void queryClient.invalidateQueries({
-        queryKey: qk.foundThread(threadId),
-      });
-      if (lifecycle === "deleted") {
-        useAppStore.getState().closeThreadTabs(threadId);
-      }
-    },
-  );
 }
