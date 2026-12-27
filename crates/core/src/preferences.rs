@@ -104,7 +104,7 @@ pub struct Preferences {
     /// with a snapshot. An id with no snapshot is ignored by the frontend.
     pub sidebar_usage_agents: Option<Vec<String>>,
     /// Settings > Files: glob patterns the file-tree watcher ignores (see
-    /// `commands::exclude_matcher`). Defaults to VS Code's own
+    /// `watch::exclude_matcher`). Defaults to VS Code's own
     /// `files.watcherExclude` default (VS Code 1.147).
     pub watcher_exclude: Vec<String>,
     /// Settings > Thread > Notifications (`notifications.rs`): the master
@@ -363,7 +363,7 @@ fn update(ctx: &AppContext, patch: serde_json::Value) -> Result<Updated, String>
     let mut current = ctx.state.preferences.lock().unwrap();
     let next = current.merged(patch)?;
     for pattern in &next.watcher_exclude {
-        crate::commands::exclude_glob(pattern)
+        crate::watch::exclude_glob(pattern)
             .map_err(|e| format!("{pattern} isn't a valid glob pattern: {e}"))?;
     }
     save_preferences_to_disk(&ctx.paths, &next)?;
@@ -381,7 +381,7 @@ pub fn get_preferences(ctx: &AppContext) -> PreferencesSnapshot {
 
 /// Applies a partial update (`update`) and returns the full, clamped result
 /// so the caller's cache can't drift from what was actually stored. A
-/// changed `watcherExclude` rebuilds the file-tree watcher.
+/// changed `watcherExclude` watches the checkouts anew.
 pub fn set_preferences(ctx: &AppContext, patch: serde_json::Value) -> Result<Preferences, String> {
     let mut names = patch.as_object().into_iter().flat_map(|patch| patch.keys());
     let is_for_threads = names.any(|name| name.contains("ThreadDefault"));
@@ -390,7 +390,7 @@ pub fn set_preferences(ctx: &AppContext, patch: serde_json::Value) -> Result<Pre
         crate::thread::composer::all_changed(ctx);
     }
     if updated.exclude_changed {
-        crate::commands::restart_fs_watcher(ctx);
+        crate::watch::begin_anew(&ctx.state);
     }
     Ok(updated.preferences)
 }

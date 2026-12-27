@@ -16,6 +16,9 @@ pub struct Project {
     /// has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
+    /// The branch that's checked out there. Left out: none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     /// All of its threads, those too that are done, and its board's own: what
     /// goes with it. Left out when none.
     #[serde(default, skip_serializing_if = "is_zero")]

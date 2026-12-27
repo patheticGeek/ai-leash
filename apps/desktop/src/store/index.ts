@@ -5,7 +5,6 @@ import { type NavPanelSlice, navPanelSlice } from "./navPanelSlice";
 import { type PanelSlice, panelSlice } from "./panelSlice";
 import { type PermissionSlice, permissionSlice } from "./permissionSlice";
 import { type ProjectSlice, projectSlice } from "./projectSlice";
-import { type ReviewSlice, reviewSlice } from "./reviewSlice";
 import { type SelectionSlice, selectionSlice } from "./selectionSlice";
 import { type ThreadSlice, threadSlice } from "./threadSlice";
 
@@ -16,8 +15,7 @@ export type AppStore = ProjectSlice &
   PanelSlice &
   ThreadSlice &
   DebugSlice &
-  NavPanelSlice &
-  ReviewSlice;
+  NavPanelSlice;
 
 export const useAppStore = create<AppStore>()((...a) => ({
   ...projectSlice(...a),
@@ -28,7 +26,6 @@ export const useAppStore = create<AppStore>()((...a) => ({
   ...threadSlice(...a),
   ...debugSlice(...a),
   ...navPanelSlice(...a),
-  ...reviewSlice(...a),
 }));
 
 export type { AcpDebugEvent } from "./debugSlice";
@@ -58,6 +55,5 @@ export {
 // Re-exported so every existing `from "../store"` (or `from "./store"`)
 // import site keeps working unchanged — this module is the same public API
 // `src/store.ts` used to export directly, just backed by slices now.
-export { reviewCommentsFor } from "./reviewSlice";
 export type { PickChange } from "./selectionSlice";
 export { currentPick, threadReady, withChange } from "./selectionSlice";

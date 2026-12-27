@@ -157,7 +157,7 @@ impl Hub {
         wanted.extend(also.map(str::to_string));
 
         let all = db::list_all_threads(&state.db);
-        let listed = projects::list(&state.db);
+        let listed = projects::list(state);
         let mut rows: Vec<ThreadSummary> = all
             .into_iter()
             .filter(|t| wanted.contains(&t.id) || (!t.done && !is_unused_board(t)))
@@ -333,6 +333,11 @@ pub fn on_projects_changed(state: &AppState) {
     let _ = state.remote.hub.changes.send(Change::Threads);
 }
 
+/// A task or its number may be another now, which its thread's row says.
+pub fn on_board_changed(state: &AppState) {
+    let _ = state.remote.hub.changes.send(Change::Threads);
+}
+
 /// Something that may show in the list of threads changed.
 pub fn on_threads_changed(state: &AppState) {
     let _ = state.remote.hub.changes.send(Change::Threads);
@@ -384,10 +389,7 @@ impl EventSink for PhoneSink {
 
 /// What `event` changes for the phones. Most events are nothing to them.
 fn change(event: &str) -> Option<Change> {
-    let is_in_the_list = matches!(
-        event,
-        "board://changed" | "sub_agent://lifecycle" | "bg-terminal://changed"
-    );
+    let is_in_the_list = matches!(event, "sub_agent://lifecycle" | "bg-terminal://changed");
     is_in_the_list.then_some(Change::Threads)
 }
 
@@ -576,7 +578,9 @@ mod tests {
     fn what_happens_reaches_the_hub() {
         let t = crate::app_context::tests::test_context();
         let _ = t.ctx.emit("run://changed", json!({ "text": "Hi" }));
-        let _ = t.ctx.emit("board://changed", json!({ "projectId": "p1" }));
+        let _ = t
+            .ctx
+            .emit("sub_agent://lifecycle", json!({ "threadId": "t1" }));
         let request = json!({
             "id": "r1", "threadId": "t1", "ownerThreadId": null, "kind": "shell",
             "title": "Run shell command", "detail": "ls",

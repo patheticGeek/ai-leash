@@ -131,8 +131,10 @@ describe.each(SCENES.map((s) => [s.id, s] as const))("%s", (_, scene) => {
   it("edits files the project has", () => {
     for (const { meta, state } of Object.values(end.threads)) {
       // Throws for an `old_string` that isn't in the file.
-      const { files } = diffOf(state.entries, checkoutOf(meta.id).path);
-      for (const file of files) expect(file.additions).toBeGreaterThan(0);
+      const changes = diffOf(state.entries, checkoutOf(meta.id).path);
+      for (const { file } of changes) {
+        expect(file.additions).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -144,12 +146,13 @@ describe.each(SCENES.map((s) => [s.id, s] as const))("%s", (_, scene) => {
       const { path, startLine, endLine = startLine } = step.action;
       const id = step.thread ?? scene.thread.id;
       const { entries } = sceneStateAt(scene, step.at, EPOCH).threads[id].state;
-      const checkout = checkoutOf(id).path;
-      const file = diffOf(entries, checkout).files.find(
-        (f) => f.path === `${checkout}/${path}`,
+      const changed = diffOf(entries, checkoutOf(id).path).find(
+        ({ file }) => file.path === path,
       );
       const target = { startLine, endLine, snippet: "" };
-      expect(rowsOfComment(diffRows(file?.hunks ?? []), target)).not.toBeNull();
+      expect(
+        rowsOfComment(diffRows(changed?.hunks ?? []), target),
+      ).not.toBeNull();
     }
   });
 

@@ -338,6 +338,15 @@ export async function openSideThread(
   return thread;
 }
 
+/** Opens the thread of a project's board, making it if it isn't there. */
+export async function openBoardThread(projectId: string): Promise<Thread> {
+  const thread = await askForThread(() =>
+    host.request("board.open_thread", { projectId }),
+  );
+  if (!thread) throw new Error("This project was just removed.");
+  return thread;
+}
+
 /** Marks a thread as done or not, which can need the user's word for what
  * finishing its task loses. */
 export const setThreadDone = (

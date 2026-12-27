@@ -1,8 +1,4 @@
-import type {
-  GitFileChange,
-  GitFileStatus,
-  GitStatus,
-} from "../types/index.ts";
+import type { ChangedFile, FileChange } from "../types/index.ts";
 
 // How a row shows its change: a letter in a status-role tone (see
 // `docs/design-guide.md`, Colour).
@@ -14,28 +10,25 @@ export interface GitMarker {
   tone: GitTone;
 }
 
-const MARKERS: Record<
-  GitFileChange,
-  Omit<GitMarker, "label"> & { name: string }
-> = {
-  modified: { letter: "M", name: "Modified", tone: "warning" },
-  added: { letter: "A", name: "Added", tone: "success" },
-  untracked: { letter: "U", name: "Untracked", tone: "success" },
-  deleted: { letter: "D", name: "Deleted", tone: "error" },
-  renamed: { letter: "R", name: "Renamed", tone: "success" },
-  conflicted: { letter: "C", name: "Conflicted", tone: "error" },
-};
+const MARKERS: Record<FileChange, Omit<GitMarker, "label"> & { name: string }> =
+  {
+    modified: { letter: "M", name: "Modified", tone: "warning" },
+    added: { letter: "A", name: "Added", tone: "success" },
+    untracked: { letter: "U", name: "Untracked", tone: "success" },
+    deleted: { letter: "D", name: "Deleted", tone: "error" },
+    renamed: { letter: "R", name: "Renamed", tone: "success" },
+    conflicted: { letter: "C", name: "Conflicted", tone: "error" },
+    // A newer host's.
+    unknown: { letter: "?", name: "Changed", tone: "warning" },
+  };
 
 // Which tone wins when a folder holds several kinds of change.
 const TONE_RANK: Record<GitTone, number> = { success: 0, warning: 1, error: 2 };
 
-export function gitMarker(
-  entry: Pick<GitFileStatus, "change" | "isStaged">,
-): GitMarker {
-  const { letter, name, tone } = MARKERS[entry.change];
-  const staged =
-    entry.isStaged && entry.change !== "added" && entry.change !== "renamed";
-  return { letter, tone, label: staged ? `${name} (staged)` : name };
+export function gitMarker(change: FileChange, isStaged = false): GitMarker {
+  const { letter, name, tone } = MARKERS[change];
+  const isSaid = isStaged && change !== "added" && change !== "renamed";
+  return { letter, tone, label: isSaid ? `${name} (staged)` : name };
 }
 
 function parentOf(path: string): string | null {
@@ -45,7 +38,7 @@ function parentOf(path: string): string | null {
 
 export interface GitStatusIndex {
   // The path's own change, or the untracked folder it is (or sits in).
-  fileStatus(path: string): GitFileStatus | null;
+  marker(path: string): GitMarker | null;
   // The strongest tone of the changes a folder holds, however deep (error
   // over warning over success), or null when it holds none: its dot in a
   // collapsed tree.
@@ -54,18 +47,12 @@ export interface GitStatusIndex {
   isIgnored(path: string): boolean;
 }
 
-const EMPTY_INDEX: GitStatusIndex = {
-  fileStatus: () => null,
-  folderTone: () => null,
-  isIgnored: () => false,
-};
-
-export function indexGitStatus(
-  status: GitStatus | null | undefined,
-): GitStatusIndex {
-  if (!status) return EMPTY_INDEX;
-  const byPath = new Map<string, GitFileStatus>();
-  const untrackedDirs = new Map<string, GitFileStatus>();
+// What git says of a checkout's files, to look up by their path in it.
+export function indexGitStatus(files: readonly ChangedFile[]): GitStatusIndex {
+  const byPath = new Map<string, GitMarker>();
+  const untrackedDirs = new Map<string, GitMarker>();
+  const ignored = new Set<string>();
+  const ignoredDirs = new Set<string>();
   const folderTones = new Map<string, GitTone>();
   // Raise a folder's tone to `tone` if that's stronger; false when it
   // already was at least that strong (so its parents are too).
@@ -75,25 +62,18 @@ export function indexGitStatus(
     folderTones.set(dir, tone);
     return true;
   };
-  for (const file of status.files) {
-    const { tone } = MARKERS[file.change];
-    if (file.isDir) {
-      untrackedDirs.set(file.path, file);
-      raise(file.path, tone);
-    } else {
-      byPath.set(file.path, file);
+  for (const { path, change, isDir, isIgnored, isStaged } of files) {
+    if (isIgnored) (isDir ? ignoredDirs : ignored).add(path);
+    if (!change) continue;
+    const marker = gitMarker(change, isStaged);
+    (isDir ? untrackedDirs : byPath).set(path, marker);
+    if (isDir) raise(path, marker.tone);
+    for (let dir = parentOf(path); dir; dir = parentOf(dir)) {
+      if (!raise(dir, marker.tone)) break;
     }
-    for (let dir = parentOf(file.path); dir; dir = parentOf(dir)) {
-      if (!raise(dir, tone)) break;
-    }
-  }
-  const ignored = new Set<string>();
-  const ignoredDirs = new Set<string>();
-  for (const entry of status.ignored) {
-    (entry.isDir ? ignoredDirs : ignored).add(entry.path);
   }
   return {
-    fileStatus(path) {
+    marker(path) {
       const own = byPath.get(path);
       if (own) return own;
       if (untrackedDirs.size === 0) return null;

@@ -240,7 +240,7 @@ mod tests {
         let root = project(&[]);
         let path = root.to_str().unwrap().to_string();
         db::add_projects(t.ctx.db(), &[path]);
-        let icon = || crate::projects::list(t.ctx.db()).remove(0).icon_path;
+        let icon = || crate::projects::list(&t.ctx.state).remove(0).icon_path;
 
         refresh_all(&t.ctx);
         assert_eq!(icon(), None);

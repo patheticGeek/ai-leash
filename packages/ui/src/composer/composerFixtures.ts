@@ -107,12 +107,12 @@ export const toolbar: ComposerToolbarProps = {
 
 export const branches: GitBranch[] = [
   { name: "main", isCurrent: true },
-  { name: "fix/login", isCurrent: false },
-  { name: "ui/composer", isCurrent: false },
+  { name: "fix/login" },
+  { name: "ui/composer" },
 ];
 
 export const worktrees: GitWorktree[] = [
   { path: "/repo", branch: "main", isPrimary: true },
-  { path: "/repo.worktrees/fix-login", branch: "fix/login", isPrimary: false },
-  { path: "/repo.worktrees/spike", branch: "spike", isPrimary: false },
+  { path: "/repo.worktrees/fix-login", branch: "fix/login" },
+  { path: "/repo.worktrees/spike", branch: "spike" },
 ];

@@ -252,6 +252,7 @@ fn move_live_state(state: &AppState, thread_id: &str, root: &str) {
         // Folders touched in the home directory say nothing about the
         // project.
         state.touched_dirs.lock().unwrap().remove(id);
+        crate::checkouts::moved(state, id);
         crate::thread::reconnect_after_turn(state, id);
     }
 }

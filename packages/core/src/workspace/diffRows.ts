@@ -1,5 +1,8 @@
-import type { GitDiffHunk } from "../types/index.ts";
-import type { CommentAnchor, ReviewComment } from "./reviewComments.ts";
+import type {
+  ReviewAnchor,
+  ReviewComment,
+  ReviewHunk,
+} from "../types/index.ts";
 
 // A file's diff as rows, one per line shown (each hunk's `@@` line, then its
 // lines), so a review comment can be left on some and found again.
@@ -18,12 +21,26 @@ export interface DiffRow {
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)/;
 
-export function diffCode(hunks: readonly GitDiffHunk[]): string {
+/** A file's hunks from the pages they came in: one that a page ended in the
+ * middle of is whole again. */
+export function joinHunks(
+  pages: readonly (readonly ReviewHunk[])[],
+): ReviewHunk[] {
+  const whole: ReviewHunk[] = [];
+  for (const { header, text, isContinued } of pages.flat()) {
+    const last = whole.at(-1);
+    if (isContinued && last) last.text += `\n${text}`;
+    else whole.push({ header, text });
+  }
+  return whole;
+}
+
+export function diffCode(hunks: readonly ReviewHunk[]): string {
   return hunks.map((h) => `${h.header}\n${h.text}`).join("\n");
 }
 
 // In step with `diffCode`'s lines.
-export function diffRows(hunks: readonly GitDiffHunk[]): DiffRow[] {
+export function diffRows(hunks: readonly ReviewHunk[]): DiffRow[] {
   return hunks.flatMap(({ header, text }, hunk): DiffRow[] => {
     const start = HUNK_HEADER.exec(header);
     let oldLine = Number(start?.[1] ?? 1);
@@ -85,7 +102,7 @@ export function targetOfRows(
 export function rowsOfComment(
   rows: readonly DiffRow[],
   target: CommentTarget,
-  anchor: Pick<CommentAnchor, "startLine" | "endLine"> = target,
+  anchor: ReviewAnchor = target,
 ): { first: number; last: number } | null {
   if (!target.isRemoved) {
     let first = -1;

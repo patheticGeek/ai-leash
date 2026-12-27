@@ -1,27 +1,25 @@
 import { useEffect } from "react";
 import { useModelsRefresh } from "../data/agents";
 import { useBgTerminalsListener } from "../data/bgTerminals";
-import { useBoardListener } from "../data/board";
+import { followBoardSummaries } from "../data/board";
 import { useSubAgentsListener } from "../data/subAgents";
 import { useUsageListener } from "../data/usage";
 import { useActionEvents } from "../features/actions/useActions";
 import { useBrowserEvents } from "../features/browser/useBrowserEvents";
 import { useConnectRequests } from "../features/notifications/useConnectRequests";
 import { useNotifications } from "../features/notifications/useNotifications";
-import { useGitStatusInvalidator } from "../features/side-panel/tabs/gitStatus";
 import { useAgentOpenFile } from "../features/side-panel/tabs/useAgentOpenFile";
-import { useFsChangeInvalidator } from "../features/side-panel/tabs/useFsDir";
-import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
+import { useActiveCheckout } from "../lib/useActiveCheckout";
 import { followHostChanges } from "../store/hostChanges";
 import { followPrompts } from "../store/prompts";
+import { useFollowedCheckout } from "../store/shownCheckout";
 
 // Every app-wide listener, in a component of its own that renders nothing: what
 // they subscribe to (the thread list, …) re-renders this, not the whole shell.
 export default function GlobalSubscriptions() {
-  // Always on regardless of which nav panel tab is open — see its comment for
-  // why this can't just live inside `FileTree`.
-  useFsChangeInvalidator();
-  useGitStatusInvalidator();
+  // Always on, whichever tab is open: what the tabs read stays there while
+  // they're closed.
+  useFollowedCheckout(useActiveCheckout());
   // Always on — the agent's `open_file` tool, for whichever thread
   // made the call (see its comment).
   useAgentOpenFile();
@@ -30,9 +28,8 @@ export default function GlobalSubscriptions() {
   useEffect(followHostChanges, []);
   // Always on — any thread can ask for a permission or have a question.
   useEffect(followPrompts, []);
-  // Always on — keeps every open board and the nav panel's board counts live
-  // off `board://changed`.
-  useBoardListener();
+  // Always on — the palette and the nav panel's cards have every board's counts.
+  useEffect(followBoardSummaries, []);
   // Always on — keeps every open sub-agent list live off `sub_agent://lifecycle`.
   useSubAgentsListener();
   // Always on — keeps every thread's spend (hover card, Sub-agents tab) and
@@ -42,9 +39,6 @@ export default function GlobalSubscriptions() {
   // Always on — keeps every checkout's Actions list live off `run://status`
   // and `action://defs-changed` (see `useActions.ts`); nothing polls it.
   useActionEvents();
-  // Always on — watches every known project's git `HEAD`, not just the
-  // ones with a branch label mounted (see its comment).
-  useGitBranchWatchers();
   // Always on — a new model shows in every picker.
   useModelsRefresh();
   // Always on — reports the threads on screen for desktop notifications and

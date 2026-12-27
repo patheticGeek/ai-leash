@@ -1,11 +1,11 @@
 import { STATUS_LABELS } from "@ai-leash/core/board";
 import { folderName, taskLabel } from "@ai-leash/core/text";
 import type {
-  Epic,
-  Task,
-  TaskAgentSettings,
+  BoardEpic,
+  BoardTask,
   TaskPatch,
   Thread,
+  ThreadPick,
 } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -75,7 +75,7 @@ function ThreadState({
   onStop,
   onOpenThread,
 }: {
-  task: Task;
+  task: BoardTask;
   thread: TaskThread | null;
   sharedCheckout: boolean;
   isStarting: boolean;
@@ -342,11 +342,11 @@ function DescriptionField({
 }
 
 export interface TaskDetailsDialogProps {
-  // The task as it is now; null closes the window.
-  task: Task | null;
+  // The task as it is now, whole (`board.task`); null closes the window.
+  task: BoardTask | null;
   onClose: () => void;
   projectRoot: string;
-  epics: Epic[];
+  epics: BoardEpic[];
   // The project isn't a git repository: its tasks share its one checkout.
   sharedCheckout: boolean;
   // Its thread; null until it's started.
@@ -363,8 +363,8 @@ export interface TaskDetailsDialogProps {
   // The model, effort and permission rows (`TaskAgentFields`), whose
   // options are the app's; shown until it starts.
   renderAgentFields: (
-    agent: TaskAgentSettings,
-    onChange: (agent: TaskAgentSettings) => void,
+    pick: ThreadPick,
+    onChange: (pick: ThreadPick) => void,
   ) => ReactNode;
 }
 
@@ -502,7 +502,7 @@ export default function TaskDetailsDialog({
             )}
             <DescriptionField
               key={task.id}
-              description={task.description}
+              description={task.description ?? ""}
               onSave={(description) => save({ description })}
               onDirtyChange={setDescriptionDirty}
             />
@@ -526,7 +526,7 @@ export default function TaskDetailsDialog({
                 <TaskAgentSummary agent={thread.agent} />
               ) : (
                 <>
-                  {renderAgentFields(task.agent, (agent) => save({ agent }))}
+                  {renderAgentFields(task.pick ?? {}, (pick) => save({ pick }))}
                   <Text type="supporting" color="secondary">
                     Unset values use Settings &gt; Threads &gt; Task thread
                     defaults.
@@ -554,7 +554,7 @@ export default function TaskDetailsDialog({
                     color="primary"
                   />
                 </MetadataListItem>
-                {task.startedAt !== null && (
+                {task.startedAt !== undefined && (
                   <MetadataListItem label="Started">
                     <Timestamp
                       value={task.startedAt}
@@ -564,7 +564,7 @@ export default function TaskDetailsDialog({
                     />
                   </MetadataListItem>
                 )}
-                {task.completedAt !== null && (
+                {task.completedAt !== undefined && (
                   <MetadataListItem label="Finished">
                     <Timestamp
                       value={task.completedAt}

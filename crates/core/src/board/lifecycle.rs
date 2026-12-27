@@ -10,27 +10,29 @@
 //! Finishing (moving it to Done) removes that worktree — the branch stays —
 //! after checking nothing would be lost with it.
 
-use super::{emit_board_changed, emit_board_changed_for};
+use super::{changed, find_task, permission_mode};
 use crate::app_context::AppContext;
 use crate::backend::registry::{self, BackendConfig};
-use crate::db::{self, AgentDefaults, Task};
+use crate::db::{self, AgentDefaults, DonePlace, Task};
 use crate::git::{self, WorktreeChanges};
-use crate::state::{blocking, ThreadRoot};
+use crate::host::{blocking, Answer, Caller, Handle};
+use crate::state::ThreadRoot;
 use crate::thread::list;
 use crate::tools::PermissionLevel;
-use serde::{Deserialize, Serialize};
+use ai_leash_protocol::board::{FinishTaskParams, StartTaskParams};
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::registry::*;
+use ai_leash_protocol::threads::{FinishConfirmation, SetDoneResult, ThreadResult};
 use std::path::PathBuf;
 use uuid::Uuid;
 
 /// How to start a task. Everything is optional; what's left out comes from
 /// the task's settings, then Settings > Thread > Task thread, then the app's
 /// default backend and its remembered model.
-#[derive(Deserialize, Default, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Debug, Clone)]
 pub struct StartOptions {
     pub backend_id: Option<String>,
     pub model: Option<String>,
-    #[serde(alias = "thinking")]
     pub effort: Option<String>,
     pub agent_mode: Option<String>,
     /// AI Leash's own tools' permission level (`tools::PermissionLevel`'s
@@ -38,8 +40,7 @@ pub struct StartOptions {
     pub permission_level: Option<String>,
     /// The project thread's own `start_task` started it, so its thread reports
     /// back there when it's done — see `Task::started_by_project`. Never
-    /// from the frontend: whatever the user starts is theirs.
-    #[serde(skip)]
+    /// from a client: whatever the user starts is theirs.
     pub by_project_thread: bool,
 }
 
@@ -293,7 +294,7 @@ pub(crate) fn start(
     );
     let task = db::move_task(&state.db, task_id, "in_progress", None)?;
     list::changed(ctx, &thread_id);
-    emit_board_changed(ctx, &project_root, Some(task_id), "started");
+    changed(ctx, &task.project_id);
 
     let epic = task
         .epic_id
@@ -315,27 +316,37 @@ pub(crate) fn start(
 }
 
 /// `finish`'s result: done, or what removing the worktree would lose.
-#[derive(Serialize)]
-#[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum FinishOutcome {
-    Done {
-        task: Box<Task>,
-    },
-    #[serde(rename_all = "camelCase")]
-    NeedsConfirmation {
-        changes: WorktreeChanges,
-    },
+    Done { task: Box<Task> },
+    NeedsConfirmation { changes: WorktreeChanges },
 }
 
-/// Moves `task_id` to Done (before `before_task_id`, or at the end). If its
-/// thread has a worktree, that's removed — unless it has uncommitted changes
+impl FinishOutcome {
+    /// What a client hears of it, who asked for `task`.
+    pub fn answer(self, task: Task) -> SetDoneResult {
+        match self {
+            Self::Done { .. } => SetDoneResult::Changed,
+            Self::NeedsConfirmation { changes } => SetDoneResult::NeedsConfirmation {
+                confirmation: FinishConfirmation {
+                    task_id: task.id,
+                    task_number: task.number,
+                    task_title: task.title,
+                    uncommitted: changes.uncommitted,
+                    unmerged_commits: changes.unmerged_commits,
+                },
+            },
+        }
+    }
+}
+
+/// Moves `task_id` to its `place` in Done. If its thread has a worktree, that's removed — unless it has uncommitted changes
 /// or commits no other branch has, in which case nothing happens and those
 /// come back for the caller to confirm (`force`). Its thread is stopped,
 /// marked done, and moved to the primary checkout so it can still be read.
 pub(crate) async fn finish(
     ctx: &AppContext,
     task_id: &str,
-    before_task_id: Option<&str>,
+    place: DonePlace<'_>,
     force: bool,
     expected_thread: Option<&str>,
 ) -> Result<FinishOutcome, String> {
@@ -347,6 +358,7 @@ pub(crate) async fn finish(
     if expected_thread.is_some() && thread.as_deref() != expected_thread {
         return Err("the task's thread has changed".into());
     }
+    db::check_done_place(&state.db, &task, place)?;
     let worktree = thread
         .as_deref()
         .and_then(|id| db::thread_worktree(&state.db, id))
@@ -373,33 +385,59 @@ pub(crate) async fn finish(
             state.thread_roots.lock().unwrap().remove(id);
         }
     }
-    let task = db::finish_task_records(&state.db, task_id, before_task_id, expected_thread)?;
+    let task = db::finish_task_records(&state.db, task_id, place, expected_thread)?;
     if let Some(id) = &thread {
         list::changed(ctx, id);
     }
-    emit_board_changed_for(ctx, &task.project_id, Some(task_id), "finished");
+    changed(ctx, &task.project_id);
     Ok(FinishOutcome::Done {
         task: Box::new(task),
     })
 }
 
-/// Runs off the main thread: starting a task runs `git worktree add`.
-pub async fn start_task(
-    ctx: &AppContext,
-    task_id: String,
-    options: StartOptions,
-) -> Result<String, String> {
-    let ctx = ctx.clone();
-    blocking(move || start(&ctx, &task_id, options)).await
+impl Handle for BoardStartTask {
+    async fn handle(ctx: &AppContext, _: &Caller, p: StartTaskParams) -> Answer<ThreadResult> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            find_task(&ctx.state, &p.task_id)?;
+            let pick = p.pick.unwrap_or_default();
+            let options = StartOptions {
+                permission_level: permission_mode(&pick)?,
+                backend_id: pick.agent,
+                model: pick.model,
+                effort: pick.effort,
+                agent_mode: pick.mode,
+                by_project_thread: false,
+            };
+            let id = start(&ctx, &p.task_id, options)?;
+            Ok(ThreadResult {
+                thread: list::get(&ctx.state, &id)?,
+            })
+        })
+        .await
+    }
 }
 
-pub async fn finish_task(
-    ctx: &AppContext,
-    task_id: String,
-    before_task_id: Option<String>,
-    force: bool,
-) -> Result<FinishOutcome, String> {
-    finish(ctx, &task_id, before_task_id.as_deref(), force, None).await
+impl Handle for BoardFinishTask {
+    async fn handle(ctx: &AppContext, _: &Caller, p: FinishTaskParams) -> Answer<SetDoneResult> {
+        let (task_ctx, id) = (ctx.clone(), p.task_id);
+        let task = blocking(move || find_task(&task_ctx.state, &id)).await?;
+        let confirmed = p.confirmed_task_id;
+        if confirmed.as_ref().is_some_and(|id| *id != task.id) {
+            let other = "That's another task than the one that was agreed to.";
+            return Err(HostError::invalid_params(other));
+        }
+        // Asked for again, as the answer got lost.
+        if task.status == "done" {
+            return Ok(SetDoneResult::Changed);
+        }
+        let place = DonePlace {
+            before: p.before_task_id.as_deref(),
+            epic: p.epic_id.as_ref().map(Option::as_deref),
+        };
+        let finished = finish(ctx, &task.id, place, confirmed.is_some(), None);
+        Ok(finished.await?.answer(task))
+    }
 }
 
 #[cfg(test)]

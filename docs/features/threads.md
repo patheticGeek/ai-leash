@@ -2303,6 +2303,18 @@ the code as it was when you commented.
 
 Send review waits for the agent's current turn to finish, like Send.
 
+Under the hood, AI Leash keeps the comments in its database
+(`db/review_comments.rs`), so every window or device that shows the thread has
+the same ones (the topic `review_comments`). `review.rs` works out where their
+lines are now, and says so again when a commented file changes. Sending a review
+is `threads.send` with the comments' `commentIds` and the overall note: the host
+writes the message from the comments it has, all of each, as a phone may only
+have been shown the beginning of a long one (`isCut`, which it can't edit
+either). They're gone in the same step that queues the message. If one of them
+was sent or deleted elsewhere in the meantime, nothing is sent, so no comment
+goes out twice; nor does one that's gone come back when a client says again that
+it was left.
+
 ## Retry or regenerate
 
 Use **Retry** on the last message when a response was incomplete, incorrect,

@@ -222,17 +222,29 @@ function Diff({ demo }: { demo: Demo }) {
   const [source, setSource] = useState<DiffSourceKind>("uncommitted");
   const { thread } = demo;
   const { path } = checkoutOf(thread.meta.id);
+  const changes = diffOf(thread.state.entries, path);
+  // The script opens files too, one after the other.
+  const [openPaths, setOpenPaths] = useState<ReadonlySet<string>>(new Set());
+  const [lastShown, setLastShown] = useState<string | null>(null);
+  if (thread.diffPath !== lastShown) {
+    setLastShown(thread.diffPath);
+    if (thread.diffPath) setOpenPaths(new Set(openPaths).add(thread.diffPath));
+  }
   return (
     <DiffPanel
-      checkoutPath={path}
       source={source}
       onSourceChange={setSource}
-      diff={diffOf(thread.state.entries, path)}
+      diff={{ base: "main", files: changes.map(({ file }) => file) }}
       onRetry={nothing}
+      openPaths={openPaths}
+      onOpenPathsChange={setOpenPaths}
+      hunksOf={({ path }) => ({
+        status: "ready",
+        hunks: changes.find(({ file }) => file.path === path)?.hunks ?? [],
+      })}
       canOpenFile={() => false}
       onOpenFile={nothing}
       review={reviewOf(demo, thread)}
-      shownPath={thread.diffPath && `${path}/${thread.diffPath}`}
     />
   );
 }

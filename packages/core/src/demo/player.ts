@@ -18,13 +18,12 @@ import {
   EMPTY_THREAD_STATE,
   type ThreadState,
 } from "../transcript/threadState.ts";
-import type { PermissionRequest } from "../types/generated/host.ts";
+import type {
+  PermissionRequest,
+  ReviewComment,
+} from "../types/generated/host.ts";
 import type { ElicitationRequestPayload } from "../types/threads.ts";
-import {
-  type AnchoredComment,
-  formatReview,
-  reviewMentions,
-} from "../workspace/reviewComments.ts";
+import { formatReview, reviewMentions } from "../workspace/reviewComments.ts";
 import {
   DEFAULT_CPS,
   DEFAULT_DRAG_MS,
@@ -284,19 +283,15 @@ function sendMessage(
 // with them.
 function reviewMessage({ comments, composer }: DemoThreadState) {
   const anchored = comments.map(
-    ({ path, startLine, endLine, body }, i): AnchoredComment => ({
-      comment: {
-        id: String(i),
-        path,
-        startLine,
-        endLine,
-        body,
-        snippet: "",
-        createdAt: 0,
-      },
-      anchor: { startLine, endLine, outdated: false },
-      code: "",
-      relPath: path,
+    ({ path, startLine, endLine, body }, i): ReviewComment => ({
+      id: String(i),
+      path,
+      startLine,
+      endLine,
+      body,
+      snippet: "",
+      createdAtMs: 0,
+      anchor: { startLine, endLine },
     }),
   );
   return {

@@ -5,7 +5,7 @@
 
 import { STATUS_LABELS } from "@ai-leash/core/board";
 import { formatDateTime, threadLabel } from "@ai-leash/core/text";
-import type { OwnerUsage, Task, Thread } from "@ai-leash/core/types";
+import type { BoardTask, OwnerUsage, Thread } from "@ai-leash/core/types";
 import type { ThreadActivity } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import {
@@ -27,7 +27,7 @@ export interface ThreadHoverCardProps {
   // Its own spend, its sub-agents' and its side threads'.
   usage?: OwnerUsage | null;
   // The board task it was started for.
-  task?: Pick<Task, "status" | "size" | "priority"> | null;
+  task?: Pick<BoardTask, "status" | "size" | "priority"> | null;
 }
 
 function workspaceName(thread: Thread): string {

@@ -10,12 +10,13 @@
 mod connection;
 mod feed;
 mod page;
+pub mod paging;
 mod topics;
 
 pub use connection::Connection;
 pub use feed::Join;
 pub use page::Page;
-pub use topics::{Follow, Topics};
+pub use topics::{Follow, Held, Topics};
 
 use crate::app_context::AppContext;
 use ai_leash_protocol::envelope::{ErrorCode, HostError, Request};

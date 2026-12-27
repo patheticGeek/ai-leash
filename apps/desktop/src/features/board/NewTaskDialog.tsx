@@ -1,15 +1,15 @@
-import { resolveAgent } from "@ai-leash/core/board";
 import { folderName, taskLabel } from "@ai-leash/core/text";
-import type { Epic, NewTask, TaskStatus } from "@ai-leash/core/types";
+import type { BoardEpic, NewTask, TaskStatus } from "@ai-leash/core/types";
 import { NewTaskDialog as NewTaskDialogView } from "@ai-leash/ui/board";
-import { api } from "../../lib/tauriApi";
+import { startTask } from "../../data/board";
+import { host } from "../../lib/host";
 import { TaskAgentFields } from "./AgentFields";
-import { startTaskWith } from "./startTaskWith";
 
 // Creates a task, and starts it with "Start it right away".
 export default function NewTaskDialog({
   open,
   onOpenChange,
+  projectId,
   projectRoot,
   epics,
   status,
@@ -19,8 +19,10 @@ export default function NewTaskDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // Undefined until the window has the project.
+  projectId: string | undefined;
   projectRoot: string;
-  epics: Epic[];
+  epics: BoardEpic[];
   status?: TaskStatus;
   epicId?: string | null;
   sharedCheckout: boolean;
@@ -29,10 +31,14 @@ export default function NewTaskDialog({
   onStartFailed: (message: string) => void;
 }) {
   async function create(fields: NewTask, startNow: boolean) {
-    const task = await api.createTask(projectRoot, fields);
+    if (projectId === undefined) return;
+    const { task } = await host.request("board.create_task", {
+      projectId,
+      ...fields,
+    });
     onOpenChange(false);
     if (startNow) {
-      startTaskWith(task, resolveAgent(task.agent)).catch((err) =>
+      startTask(task.id).catch((err) =>
         onStartFailed(`${taskLabel(task.number)} was created: ${err}`),
       );
     }
@@ -48,8 +54,8 @@ export default function NewTaskDialog({
       epicId={epicId}
       sharedCheckout={sharedCheckout}
       onCreate={create}
-      renderAgentFields={(agent, onChange) => (
-        <TaskAgentFields value={agent} onChange={onChange} />
+      renderAgentFields={(pick, onChange) => (
+        <TaskAgentFields value={pick} onChange={onChange} />
       )}
     />
   );

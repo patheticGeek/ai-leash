@@ -1,44 +1,23 @@
 import { describe, expect, it } from "vitest";
-import type { Task, TaskStatus } from "../types/board.ts";
-import {
-  columnTasks,
-  effortForSize,
-  placeTask,
-  resolveAgent,
-} from "./board.ts";
+import type { BoardTask, TaskStatus } from "../types/index.ts";
+import { columnTasks, effortForSize, placeTask } from "./board.ts";
 
-function task(id: string, status: TaskStatus, position: number): Task {
-  return {
-    id,
-    projectId: "p",
-    epicId: null,
-    number: 1,
-    title: id,
-    description: "",
-    status,
-    priority: "medium",
-    size: null,
-    position,
-    threadId: null,
-    startedByProject: false,
-    createdAt: 0,
-    updatedAt: 0,
-    startedAt: null,
-    completedAt: null,
-    agent: {},
-  };
-}
+const task = (id: string, status: TaskStatus): BoardTask => ({
+  id,
+  number: 1,
+  title: id,
+  status,
+  priority: "medium",
+  createdAt: 0,
+  updatedAt: 0,
+});
 
-const TASKS = [
-  task("b", "todo", 2048),
-  task("a", "todo", 1024),
-  task("c", "review", 1024),
-];
-const ids = (tasks: Task[], status: TaskStatus) =>
+const TASKS = [task("a", "todo"), task("c", "review"), task("b", "todo")];
+const ids = (tasks: BoardTask[], status: TaskStatus) =>
   columnTasks(tasks, status).map((t) => t.id);
 
 describe("placeTask", () => {
-  it("puts a card before another, in a column in position order", () => {
+  it("puts a card before another, in a column in the board's order", () => {
     expect(ids(TASKS, "todo")).toEqual(["a", "b"]);
     const moved = placeTask(TASKS, "c", "todo", "b");
     expect(ids(moved, "todo")).toEqual(["a", "c", "b"]);
@@ -54,15 +33,9 @@ describe("placeTask", () => {
     expect(ids(placeTask(TASKS, "b", "todo", "a"), "todo")).toEqual(["b", "a"]);
     expect(ids(placeTask(TASKS, "a", "done", null), "done")).toEqual(["a"]);
   });
-});
 
-it("resolveAgent starts a task on its own settings, unset parts null", () => {
-  expect(resolveAgent({ modelBackendId: "claude", effort: "high" })).toEqual({
-    backendId: "claude",
-    model: null,
-    effort: "high",
-    agentMode: null,
-    permissionMode: null,
+  it("leaves the board alone for a task that's gone", () => {
+    expect(placeTask(TASKS, "gone", "todo", null)).toEqual(TASKS);
   });
 });
 
@@ -70,5 +43,5 @@ it("effortForSize gives a bigger task more effort", () => {
   expect(effortForSize("s")).toBe("low");
   expect(effortForSize("m")).toBe("medium");
   expect(effortForSize("xl")).toBe("high");
-  expect(effortForSize(null)).toBeNull();
+  expect(effortForSize(undefined)).toBeUndefined();
 });

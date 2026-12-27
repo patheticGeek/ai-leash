@@ -1,5 +1,5 @@
-// The shapes of a project's workspace: projects, files, git, terminals,
-// background terminals and Actions, and the app's update and font lists.
+// The shapes of what runs in a project's workspace: terminals, background
+// terminals and Actions, and the app's update and font lists.
 
 export interface PtySpawned {
   id: string;
@@ -21,66 +21,6 @@ export interface TerminalStatus {
   cwd: string | null;
 }
 
-export interface DirEntryInfo {
-  name: string;
-  path: string;
-  isDir: boolean;
-  // The side panel can open it: a folder, a text file, an image or a PDF
-  // (`commands.rs`'s `can_view_file`).
-  canOpen: boolean;
-}
-
-// `git_status.rs`'s `FileChange`: the most significant kind of change only.
-export type GitFileChange =
-  | "modified"
-  | "added"
-  | "untracked"
-  | "deleted"
-  | "renamed"
-  | "conflicted";
-
-export interface GitFileStatus {
-  path: string;
-  change: GitFileChange;
-  isStaged: boolean;
-  isDir: boolean;
-  origPath: string | null;
-}
-
-export interface GitStatus {
-  files: GitFileStatus[];
-  ignored: { path: string; isDir: boolean }[];
-}
-
-// What the Diff tab compares (`git_diff.rs`'s `DiffSource`). Tagged, so a
-// later source (the last turn's edits) can carry its own fields.
-export type GitDiffSource = { kind: "uncommitted" } | { kind: "branch" };
-
-export interface GitDiffHunk {
-  header: string;
-  // Lines with their " "/"+"/"-" prefix.
-  text: string;
-}
-
-export interface GitDiffFile {
-  path: string;
-  origPath: string | null;
-  change: GitFileChange;
-  additions: number;
-  deletions: number;
-  isBinary: boolean;
-  isTooLarge: boolean;
-  // Uncommitted only: whether the change is in the index.
-  staging: "staged" | "unstaged" | "partly" | null;
-  hunks: GitDiffHunk[];
-}
-
-export interface GitDiff {
-  files: GitDiffFile[];
-  // Branch only: the ref the merge base was taken with.
-  base: string | null;
-}
-
 export interface FontFamilyInfo {
   family: string;
   monospaced: boolean;
@@ -89,17 +29,6 @@ export interface FontFamilyInfo {
 export interface UpdateInfo {
   version: string;
   url: string;
-}
-
-export interface GitBranch {
-  name: string;
-  isCurrent: boolean;
-}
-
-export interface GitWorktree {
-  path: string;
-  branch: string | null;
-  isPrimary: boolean;
 }
 
 // A run's output from byte `offset` on (`data` is base64) — the payload of

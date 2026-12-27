@@ -1,4 +1,4 @@
-import type { AgentDefaults, TaskAgentSettings } from "@ai-leash/core/types";
+import type { ThreadPick } from "@ai-leash/core/types";
 import { isUsable } from "@ai-leash/core/workspace";
 import {
   type AgentChoice,
@@ -14,9 +14,12 @@ import { useAgentConfigs, useDefaultAgent } from "../../data/agentSettings";
 import { useAgents } from "../../data/agents";
 import { usePreference } from "../../data/preferences";
 import { modelRows, optionKey, parseOptionKey } from "../../lib/agentOptions";
-import { isPermissionMode } from "../../store";
+import { isPermissionMode, levelOf, permissionOf } from "../../store";
 
 const SETTINGS_DEFAULT = "__settings_default__";
+
+const permissionNamed = (level: string | null) =>
+  isPermissionMode(level) ? permissionOf(level) : undefined;
 
 // The agents a task can run on, the one Settings > Threads > Task thread falls
 // back to, and what each offers.
@@ -46,51 +49,48 @@ export function StartAgentFields({
   value,
   onChange,
 }: {
-  value: AgentDefaults;
-  onChange: (value: AgentDefaults) => void;
+  value: ThreadPick;
+  onChange: (value: ThreadPick) => void;
 }) {
   const { configs, fallbackId, offeredBy } = useTaskAgents();
-  const config = configs.find((c) => c.id === (value.backendId ?? fallbackId));
+  const config = configs.find((c) => c.id === (value.agent ?? fallbackId));
   const offered = offeredBy(config?.id);
   const modes = offered?.mode?.options;
   const effortOptions = offered?.effort?.options ?? [];
   const inherited = "Default";
-  const unsetLabel = !value.backendId
+  const unsetLabel = !value.agent
     ? inherited
     : config?.kind === "acp"
       ? "Agent default"
       : "Default";
-  const set = (patch: Partial<AgentDefaults>) =>
-    onChange({ ...value, ...patch });
+  const set = (patch: ThreadPick) => onChange({ ...value, ...patch });
 
   const model: AgentChoice | AgentModelText =
     config?.kind === "openai_compatible"
       ? {
           text: value.model ?? "",
-          placeholder: !value.backendId
-            ? inherited
-            : config.model || "Model id",
-          onTextChange: (text) => set({ model: text || null }),
+          placeholder: !value.agent ? inherited : config.model || "Model id",
+          onTextChange: (text) => set({ model: text || undefined }),
         }
       : {
           value: value.model,
           unsetLabel,
           options: offered?.models ?? [],
           isDisabled: !config,
-          onChange: (picked) => set({ model: picked }),
+          onChange: (picked) => set({ model: picked ?? undefined }),
         };
 
   return (
     <StartAgentFieldsView
       agent={{
-        value: value.backendId,
+        value: value.agent,
         unsetLabel: inherited,
         options: configs
-          .filter((c) => isUsable(c) || c.id === value.backendId)
+          .filter((c) => isUsable(c) || c.id === value.agent)
           .map((c) => ({ value: c.id, name: c.name })),
         // Another agent's model, effort level and mode don't carry over.
-        onChange: (backendId) =>
-          set({ backendId, model: null, effort: null, agentMode: null }),
+        onChange: (agent) =>
+          onChange({ agent: agent ?? undefined, permission: value.permission }),
       }}
       model={model}
       effort={{
@@ -98,25 +98,24 @@ export function StartAgentFields({
         unsetLabel,
         options: effortOptions,
         isDisabled: !config || effortOptions.length === 0,
-        onChange: (effort) => set({ effort }),
+        onChange: (effort) => set({ effort: effort ?? undefined }),
       }}
       permission={
         modes
           ? {
-              value: value.agentMode,
+              value: value.mode,
               unsetLabel,
               options: modes.map((m) => ({ value: m.value, name: m.name })),
-              onChange: (agentMode) => set({ agentMode }),
+              onChange: (mode) => set({ mode: mode ?? undefined }),
             }
           : {
-              value: value.permissionMode,
+              value: levelOf(value.permission),
               unsetLabel: inherited,
               options: PERMISSION_LEVEL_OPTIONS.map((o) => ({
                 value: o.value,
                 name: o.label,
               })),
-              onChange: (level) =>
-                set({ permissionMode: isPermissionMode(level) ? level : null }),
+              onChange: (level) => set({ permission: permissionNamed(level) }),
             }
       }
     />
@@ -129,28 +128,20 @@ export function TaskAgentFields({
   value,
   onChange,
 }: {
-  value: TaskAgentSettings;
-  onChange: (value: TaskAgentSettings) => void;
+  value: ThreadPick;
+  onChange: (value: ThreadPick) => void;
 }) {
   const { configs, isConfigured, fallbackId, rows, offeredBy } =
     useTaskAgents();
   const taskThreadModel = usePreference("taskThreadDefaultModel");
-  const backendId = value.modelBackendId ?? fallbackId;
+  const backendId = value.agent ?? fallbackId;
   const offered = offeredBy(backendId);
   const modes = offered?.mode?.options;
 
-  const set = (patch: Partial<TaskAgentSettings>) =>
-    onChange({
-      modelBackendId: value.modelBackendId ?? null,
-      model: value.model ?? null,
-      effort: value.effort ?? null,
-      agentMode: value.agentMode ?? null,
-      permissionMode: value.permissionMode ?? null,
-      ...patch,
-    });
+  const set = (patch: ThreadPick) => onChange({ ...value, ...patch });
 
-  const modelKey = value.modelBackendId
-    ? optionKey(value.modelBackendId, value.model ?? null)
+  const modelKey = value.agent
+    ? optionKey(value.agent, value.model ?? null)
     : value.model
       ? optionKey(fallbackId, value.model)
       : SETTINGS_DEFAULT;
@@ -174,19 +165,19 @@ export function TaskAgentFields({
       ? "Settings default"
       : (rows.find((o) => o.key === modelKey)?.label ??
         value.model ??
-        configs.find((c) => c.id === value.modelBackendId)?.name ??
-        value.modelBackendId ??
+        configs.find((c) => c.id === value.agent)?.name ??
+        value.agent ??
         "Settings default");
 
   function selectModel(key: string) {
     const [id, model] =
       key === SETTINGS_DEFAULT ? [null, null] : parseOptionKey(key);
     set({
-      modelBackendId: id,
-      model,
+      agent: id ?? undefined,
+      model: model ?? undefined,
       // Another agent's effort level and mode don't carry over.
       ...((id ?? fallbackId) !== backendId
-        ? { effort: null, agentMode: null }
+        ? { effort: undefined, mode: undefined }
         : {}),
     });
   }
@@ -207,7 +198,7 @@ export function TaskAgentFields({
         ],
         value: value.effort ?? SETTINGS_DEFAULT,
         onSelect: (effort) =>
-          set({ effort: effort === SETTINGS_DEFAULT ? null : effort }),
+          set({ effort: effort === SETTINGS_DEFAULT ? undefined : effort }),
       }}
       permission={{
         options: [
@@ -225,13 +216,13 @@ export function TaskAgentFields({
             : PERMISSION_LEVEL_OPTIONS),
         ],
         value:
-          (modes ? value.agentMode : value.permissionMode) ?? SETTINGS_DEFAULT,
-        isWarning: !modes && value.permissionMode === "full-access",
+          (modes ? value.mode : levelOf(value.permission)) ?? SETTINGS_DEFAULT,
+        isWarning: !modes && value.permission === "full_access",
         onSelect: (picked) => {
           if (modes) {
-            set({ agentMode: picked === SETTINGS_DEFAULT ? null : picked });
+            set({ mode: picked === SETTINGS_DEFAULT ? undefined : picked });
           } else {
-            set({ permissionMode: isPermissionMode(picked) ? picked : null });
+            set({ permission: permissionNamed(picked) });
           }
         },
       }}

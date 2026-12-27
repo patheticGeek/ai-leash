@@ -445,6 +445,17 @@ header row pins flush to its top edge and carries the gutter inside it.
 Collapsed lanes are stored in `LS_KEYS.boardCollapsedLanes` as
 `projectRoot` + lane key (the epic id, or `none`).
 
+The board and the counts in the nav panel's cards and the command palette
+come from the host ([one host API](../plans/unified-host-api.md)), in
+`crates/core/src/board/mod.rs`. The topic `board` has a project's tasks in
+their columns' order, its epics and its settings, and tells all of it again
+when any of it changes, by whoever: the window, an agent or another client.
+The topic `boards` has every project's counts. In the window,
+`data/board.ts` keeps both in the query cache. A board leaves out its tasks'
+descriptions and picked agents, which can be long: `board.task` has them, and
+the task window asks for that task again whenever its board changes. A dropped
+card is in its new place at once, and goes back if the host refuses.
+
 Drag and drop is still dnd-kit (`PointerSensor` with a 6px threshold, so
 a click still opens the card; `closestCorners`; one `SortableContext`
 per column or lane cell). Its `KeyboardSensor` starts on Space only, since
@@ -489,10 +500,10 @@ started — built from the Astryx `DialogFormDialog` block with the
 rail with a divider, and `LayoutFooter`. The field row is label-less
 `Selector`s (status with its column's `StatusDot`, the priority `Badge`,
 size, the epic `Token`). `NewTaskDialog.tsx` is the empty, editable
-state; `TaskDetailsDialog.tsx` the other two, saving each change with
-`update_task`. Each view takes data and callbacks; the file of the same
-name in the desktop app's `features/board/` is the container that calls
-the backend. Its "Its thread" card reads the thread's live state from
+state; `TaskDetailsDialog.tsx` the other two, saving each change as it's
+made. Each view takes data and callbacks; the file of the same
+name in the desktop app's `features/board/` is the container that asks
+the host. Its "Its thread" card reads the thread's live state from
 its row (`useFoundThread`), stops it with `threads.stop`, and shows its agent's last
 reply as it's written (`useThreadStream`).
 

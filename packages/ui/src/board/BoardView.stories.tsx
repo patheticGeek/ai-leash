@@ -1,5 +1,5 @@
-import { placeTask } from "@ai-leash/core/board";
-import type { Board, TaskStatus } from "@ai-leash/core/types";
+import { type BoardColumn, placeTask } from "@ai-leash/core/board";
+import type { Board } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -35,7 +35,7 @@ function StoryBoard({
   initial?: Board;
   prefs?: Partial<BoardViewPrefs>;
   isNarrow?: boolean;
-  visibleStatus?: TaskStatus;
+  visibleStatus?: BoardColumn;
 }) {
   const [board, setBoard] = useState(initial);
   const [prefs, setPrefs] = useState({ ...PREFS, ...initialPrefs });
@@ -70,7 +70,9 @@ function StoryBoard({
             setBoard((b) => ({
               ...b,
               tasks: placeTask(b.tasks, task.id, status, beforeId).map((t) =>
-                t.id === task.id && epicId !== undefined ? { ...t, epicId } : t,
+                t.id === task.id && epicId !== undefined
+                  ? { ...t, epicId: epicId ?? undefined }
+                  : t,
               ),
             }));
           }}

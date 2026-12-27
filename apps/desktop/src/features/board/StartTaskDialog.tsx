@@ -1,24 +1,24 @@
-import type { AgentDefaults, Task } from "@ai-leash/core/types";
+import type { BoardTask, ThreadPick } from "@ai-leash/core/types";
 import { StartTaskDialog as StartTaskDialogView } from "@ai-leash/ui/board";
+import { startTask } from "../../data/board";
 import { useAppStore } from "../../store";
 import { StartAgentFields } from "./AgentFields";
-import { startTaskWith } from "./startTaskWith";
 
 // Starts a task with the agent picked there. Opened by a card's Start.
 export default function StartTaskDialog({
   task,
   onClose,
 }: {
-  task: Task | null;
+  task: BoardTask | null;
   onClose: () => void;
 }) {
   const openThread = useAppStore((s) => s.openThread);
 
-  async function start(agent: AgentDefaults, openAfter: boolean) {
+  async function start(pick: ThreadPick, openAfter: boolean) {
     if (!task) return;
-    const threadId = await startTaskWith(task, agent);
+    const thread = await startTask(task.id, pick);
     onClose();
-    if (openAfter) await openThread(threadId);
+    if (openAfter) await openThread(thread.id);
   }
 
   return (
@@ -26,8 +26,8 @@ export default function StartTaskDialog({
       task={task}
       onClose={onClose}
       onStart={start}
-      renderAgentFields={(agent, onChange) => (
-        <StartAgentFields value={agent} onChange={onChange} />
+      renderAgentFields={(pick, onChange) => (
+        <StartAgentFields value={pick} onChange={onChange} />
       )}
     />
   );

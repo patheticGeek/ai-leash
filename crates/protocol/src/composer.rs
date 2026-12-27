@@ -153,12 +153,20 @@ pub struct SendParams {
     pub thread_id: String,
     /// The client's own: a new UUID. The same one again is the same message.
     pub client_id: String,
-    /// `@path` and `@thread:<start of an id>` in it are mentions.
+    /// `@path` and `@thread:<start of an id>` in it are mentions. With
+    /// `commentIds` it's what is said besides, if anything.
     pub text: String,
     /// The ids of files that were uploaded, or attached on the computer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
     pub attachments: Vec<String>,
+    /// The review comments that go along: the host writes them into the
+    /// message, before `text`. They're gone once it's sent or queued.
+    /// `not_found`, and nothing is sent, when one is gone already: somebody else
+    /// sent it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
+    pub comment_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

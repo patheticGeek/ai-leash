@@ -1,9 +1,9 @@
 // The project's board, with the visitor's own moves on top of the scene's.
 
-import { placeTask } from "@ai-leash/core/board";
+import { type BoardColumn, placeTask } from "@ai-leash/core/board";
 import type { DemoStep } from "@ai-leash/core/demo";
 import { isTurnRunning } from "@ai-leash/core/transcript";
-import type { Board, TaskStatus } from "@ai-leash/core/types";
+import type { Board } from "@ai-leash/core/types";
 import { BoardView, type BoardViewPrefs } from "@ai-leash/ui/board";
 import { useState } from "react";
 import { boardOf, startsTask, turnStartedAt } from "./sceneData";
@@ -23,7 +23,7 @@ const PREFS: BoardViewPrefs = {
 const SCROLL_LEAD = 1500;
 
 // The column a step takes a card to.
-function columnOf(step: DemoStep): TaskStatus | null {
+function columnOf(step: DemoStep): BoardColumn | null {
   if (step.kind !== "user") return null;
   if (step.action.type === "start_task") return "in_progress";
   return step.action.type === "move_card" ? step.action.to : null;
@@ -33,7 +33,9 @@ function withMoves(board: Board, moves: readonly BoardMove[]): Board {
   let { tasks } = board;
   for (const { taskId, status, beforeId, epicId } of moves) {
     tasks = placeTask(tasks, taskId, status, beforeId).map((t) =>
-      t.id === taskId && epicId !== undefined ? { ...t, epicId } : t,
+      t.id === taskId && epicId !== undefined
+        ? { ...t, epicId: epicId ?? undefined }
+        : t,
     );
   }
   return { ...board, tasks };

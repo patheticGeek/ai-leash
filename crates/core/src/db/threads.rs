@@ -9,6 +9,7 @@ use super::projects::{ensure_project_connection, project_id_for};
 use super::{now, Db};
 use ai_leash_protocol::threads::{DoneCount, PickParams};
 use rusqlite::{params, Connection};
+use std::path::Path;
 
 /// A thread's row, with what else is saved of it.
 #[derive(Clone)]
@@ -33,9 +34,8 @@ pub struct ThreadSummary {
     /// The thread's own worktree path, if it was started in one
     /// instead of the primary checkout — see `set_thread_worktree`.
     /// Never a branch name: what's checked out at this path can change from
-    /// outside the app, so clients always read the true current
-    /// branch live (see `git::watch_git_branch`) instead of trusting a
-    /// stored value.
+    /// outside the app, so clients are always told the current one (see
+    /// `git_heads.rs`) instead of a stored value.
     pub worktree_path: Option<String>,
     /// The id of the agent picked for this thread (`BackendConfig::id`).
     pub backend: Option<String>,
@@ -606,6 +606,36 @@ pub fn thread_worktree(db: &Db, thread_id: &str) -> Option<String> {
     .flatten()
 }
 
+/// Every worktree that a thread runs in, as it's saved.
+pub fn thread_worktrees(db: &Db) -> Vec<String> {
+    let conn = db.reader();
+    conn.prepare("SELECT DISTINCT worktree_path FROM threads WHERE worktree_path IS NOT NULL")
+        .and_then(|mut stmt| stmt.query_map([], |row| row.get(0))?.collect())
+        .unwrap_or_default()
+}
+
+/// Whether one of the project's threads runs in the worktree at `path`.
+pub fn has_thread_in(db: &Db, project_id: &str, path: &str) -> bool {
+    let conn = db.reader();
+    conn.query_row(
+        "SELECT 1 FROM threads WHERE project_id = ?1 AND worktree_path = ?2 LIMIT 1",
+        params![project_id, path],
+        |_| Ok(()),
+    )
+    .is_ok()
+}
+
+/// The threads that run in the worktree in `folder`.
+pub fn threads_in_worktree(db: &Db, folder: &Path) -> Vec<String> {
+    let conn = db.reader();
+    conn.prepare("SELECT id FROM threads WHERE worktree_path = ?1")
+        .and_then(|mut stmt| {
+            stmt.query_map(params![folder.to_string_lossy()], |row| row.get(0))?
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Whether `thread_id` already has a `threads` row.
 #[cfg(test)]
 pub fn thread_exists(db: &Db, thread_id: &str) -> bool {
@@ -736,6 +766,7 @@ fn wipe_rows_keeping_ledger(conn: &Connection, id: &str, include_row: bool, keep
         super::tasks::unlink_thread(conn, id);
         super::terminals::delete_thread_terminals(conn, id);
         super::queued_messages::delete_thread_queue(conn, id);
+        super::review_comments::delete_thread_comments(conn, id);
     }
     // Cleared or deleted, a thread's ledger rows stay for the period and
     // project totals (Settings > Usage), but no longer count as the thread's.
@@ -1002,6 +1033,7 @@ mod tests {
                 model: "m",
                 effort: None,
                 agent_mode: None,
+                comments: &[],
             },
         )
         .unwrap();

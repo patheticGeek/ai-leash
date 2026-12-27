@@ -146,14 +146,14 @@ pub(crate) mod tests {
     fn emits_payloads_as_json_in_order() {
         let t = test_context();
         t.ctx
-            .emit("board://changed", json!({ "projectRoot": "/p" }))
+            .emit("run://changed", json!({ "projectRoot": "/p" }))
             .unwrap();
-        t.ctx.emit("board://changed", ()).unwrap();
+        t.ctx.emit("run://changed", ()).unwrap();
         assert_eq!(
             t.events.take(),
             [
-                ("board://changed".into(), json!({ "projectRoot": "/p" })),
-                ("board://changed".into(), json!(null)),
+                ("run://changed".into(), json!({ "projectRoot": "/p" })),
+                ("run://changed".into(), json!(null)),
             ]
         );
         assert!(t.events.take().is_empty());

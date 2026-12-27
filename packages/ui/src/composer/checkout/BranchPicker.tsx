@@ -3,12 +3,12 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Popover } from "@astryxdesign/core/Popover";
 import { GitBranch as GitBranchIcon } from "lucide-react";
 import { useState } from "react";
+import { useAsyncAction } from "../../primitives/useAsyncAction";
 import { baseBranchOf } from "./baseBranch";
 import { CreatePanel, NewBranchFields } from "./CreatePanel";
 import PickerList from "./PickerList";
 import PickerTrigger from "./PickerTrigger";
 import { PICKER_WIDTH } from "./pickerWidth";
-import { useAsyncAction } from "./useAsyncAction";
 
 export interface BranchPickerProps {
   // The checked-out branch; null when detached.

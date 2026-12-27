@@ -1,17 +1,16 @@
-import type { GitBranch } from "@ai-leash/core/types";
+import type { CheckoutRef, GitBranch } from "@ai-leash/core/types";
 import { useState } from "react";
-import { api } from "@/lib/tauriApi";
+import { listBranches } from "@/data/git";
 
-// The branches of the repo at `root`, for one of the checkout pickers: listed
-// by `refresh`, which it calls each time it opens (they can change outside
-// the app, so a stale list from the last open would be wrong).
-export function useGitBranches(root: string) {
+// The branches one of the checkout pickers offers: listed by `refresh`, which
+// it calls each time it opens (they can change outside the app, so a stale
+// list from the last open would be wrong).
+export function useGitBranches(checkout: CheckoutRef) {
   const [branches, setBranches] = useState<GitBranch[]>([]);
   return {
     branches,
     refresh: () => {
-      api
-        .listGitBranches(root)
+      listBranches(checkout)
         .then(setBranches)
         .catch(() => setBranches([]));
     },

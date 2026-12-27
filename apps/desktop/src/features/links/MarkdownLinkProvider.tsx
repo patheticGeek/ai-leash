@@ -4,7 +4,7 @@ import { useToast } from "@ai-leash/ui/primitives";
 import type { ReactNode } from "react";
 import { routeLink } from "../../lib/markdownLinks";
 import { api } from "../../lib/tauriApi";
-import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
+import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { useAppStore } from "../../store";
 
 function nameOf(path: string): string {
@@ -23,8 +23,7 @@ function nameOf(path: string): string {
 // re-renders this, not the shell (`children` keep their elements).
 export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
   const host = useUiHost();
-  const checkoutPath = useActiveCheckoutPath();
-  const threadId = useAppStore((s) => s.activeThreadId);
+  const checkoutPath = useActiveCheckout()?.path ?? null;
   const openFile = useAppStore((s) => s.openFile);
   const openPreviewTab = useAppStore((s) => s.openPreviewTab);
   const showToast = useToast();
@@ -64,7 +63,7 @@ export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
         confirmExternal(route.path);
         return true;
       case "preview":
-        openPreviewTab({ path: route.path, threadId });
+        openPreviewTab({ path: route.path });
         return true;
       case "file":
         openPath(route.path, route.lines);

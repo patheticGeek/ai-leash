@@ -5,6 +5,7 @@
 //! thread being open, and after a restart. Order is `position`, lowest first
 //! (ties by id); the head is the next to go.
 
+use super::review_comments::{take_review_comments, SavedComment};
 use super::{now, Db};
 use crate::attachments::Attachment;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -54,6 +55,8 @@ pub struct NewQueuedMessage<'a> {
     pub model: &'a str,
     pub effort: Option<&'a str>,
     pub agent_mode: Option<&'a str>,
+    /// The review comments that `text` has. They go when it's stored.
+    pub comments: &'a [SavedComment],
 }
 
 const COLUMNS: &str =
@@ -135,25 +138,40 @@ pub enum Enqueued {
     Queued(i64),
     /// That client's message is there already.
     Known,
+    /// Nothing is stored: a comment in it is gone, or says something else.
+    Outdated,
 }
 
-/// Appends a message to the back of `thread_id`'s queue. An error: it isn't
-/// saved.
+/// Appends a message to the back of `thread_id`'s queue and takes its comments
+/// out, both or neither. An error: it isn't saved.
 pub fn enqueue_message(
     db: &Db,
     thread_id: &str,
     message: NewQueuedMessage,
 ) -> Result<Enqueued, String> {
-    let conn = db.0.lock().unwrap();
+    let mut conn = db.0.lock().unwrap();
+    enqueue(&mut conn, thread_id, message).map_err(|e| e.to_string())
+}
+
+fn enqueue(
+    conn: &mut Connection,
+    thread_id: &str,
+    message: NewQueuedMessage,
+) -> rusqlite::Result<Enqueued> {
+    // What isn't committed didn't happen.
+    let tx = conn.transaction()?;
     let client_id = message.client_id;
-    if client_id.is_some_and(|id| has_message_of(&conn, thread_id, id)) {
+    if client_id.is_some_and(|id| has_message_of(&tx, thread_id, id)) {
         return Ok(Enqueued::Known);
     }
-    let position = edge_position(&conn, thread_id, true).map_or(0, |p| p + 1);
+    if !take_review_comments(&tx, thread_id, message.comments)? {
+        return Ok(Enqueued::Outdated);
+    }
+    let position = edge_position(&tx, thread_id, true).map_or(0, |p| p + 1);
     let attachments = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(message.attachments).ok())
         .flatten();
-    conn.execute(
+    tx.execute(
         "INSERT INTO queued_messages
          (thread_id, position, text, attachments, backend_id, model, effort, agent_mode, client_id,
           created_at)
@@ -170,9 +188,10 @@ pub fn enqueue_message(
             client_id,
             now()
         ],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(Enqueued::Queued(conn.last_insert_rowid()))
+    )?;
+    let id = tx.last_insert_rowid();
+    tx.commit()?;
+    Ok(Enqueued::Queued(id))
 }
 
 /// Changes the text of a message in `thread_id`'s queue. Whether it's there.
@@ -299,6 +318,7 @@ mod tests {
                 model: "opus",
                 effort: Some("high"),
                 agent_mode: None,
+                comments: &[],
             },
         );
         match queued.unwrap() {
@@ -372,6 +392,17 @@ mod tests {
     #[test]
     fn one_that_cant_be_saved_is_an_error() {
         let db = temp_db();
+        let comment = SavedComment {
+            id: "r1".into(),
+            path: "/code/a.ts".into(),
+            start_line: 1,
+            end_line: 1,
+            snippet: "one".into(),
+            body: "Why?".into(),
+            is_removed: false,
+            created_at_ms: 1,
+        };
+        crate::db::add_review_comment(&db, "a", &comment).unwrap();
         let drop = "DROP TABLE queued_messages";
         db.0.lock().unwrap().execute_batch(drop).unwrap();
         let message = NewQueuedMessage {
@@ -382,8 +413,11 @@ mod tests {
             model: "",
             effort: None,
             agent_mode: None,
+            comments: std::slice::from_ref(&comment),
         };
         assert!(enqueue_message(&db, "a", message).is_err());
+        // Its comments are still to be sent.
+        assert_eq!(crate::db::list_review_comments(&db, "a"), [comment]);
     }
 
     #[test]
@@ -410,6 +444,7 @@ mod tests {
                 model: "",
                 effort: None,
                 agent_mode: None,
+                comments: &[],
             },
         )
         .unwrap();

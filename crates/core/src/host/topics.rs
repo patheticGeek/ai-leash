@@ -21,6 +21,16 @@ pub trait Follow: Topic {
         String::new()
     }
 
+    /// What's kept for as long as somebody follows, such as a watcher. Asked for
+    /// each time before the state is read, and the one before is let go after
+    /// that.
+    fn hold(
+        _ctx: &AppContext,
+        _params: &Self::Params,
+    ) -> impl Future<Output = Answer<Held>> + Send {
+        std::future::ready(Ok(None))
+    }
+
     fn state(
         ctx: &AppContext,
         caller: &Caller,
@@ -40,6 +50,9 @@ pub trait Follow: Topic {
         Some(event)
     }
 }
+
+/// Whatever it is, dropping it ends it.
+pub type Held = Option<Box<dyn Any + Send>>;
 
 /// A `Feed` of some topic's.
 type Follower = Weak<dyn Any + Send + Sync>;

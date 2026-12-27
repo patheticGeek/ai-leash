@@ -46,23 +46,26 @@ export const qk = {
   // fetches.
   composer: (params: ComposerParams) =>
     ["thread", params.threadId ?? null, "composer", params] as const,
-  // One project's board — tasks, epics and settings (`data/board.ts`). Under
-  // `boardOf(projectRoot)` so a `board://changed` for that project
-  // invalidates both the recent-Done and the full-Done variants.
-  boardOf: (projectRoot: string) => ["board", projectRoot] as const,
-  board: (projectRoot: string, includeOlderDone: boolean) =>
-    ["board", projectRoot, includeOlderDone] as const,
-  // Per-column counts for every project's board — the nav panel's Project
-  // boards rows.
+  // One project's board, with and without its older done tasks, as the host
+  // tells of it (`data/board.ts`), which nothing fetches.
+  boardOf: (projectId: string) => ["board", projectId] as const,
+  board: (projectId: string, includeOlderDone: boolean) =>
+    ["board", projectId, includeOlderDone] as const,
+  // One task, with what its board leaves out of it.
+  tasks: ["board-task"] as const,
+  task: (taskId: string) => ["board-task", taskId] as const,
+  // Per-column counts of every project's board, which nothing fetches either.
   boardSummaries: ["board-summaries"] as const,
-  // Prefix of every `fsDir` key — for predicate-based invalidation.
-  fsDirs: ["fs-dir"] as const,
-  // The path slot is always a real absolute path (the checkout root listing
-  // uses `checkoutPath` itself) so `fs://changed` payloads can match it.
-  fsDir: (checkoutPath: string, path?: string) =>
-    ["fs-dir", checkoutPath, path ?? checkoutPath] as const,
-  // The Files tab's search results. Not under `fsDirs`: `fs://changed`
-  // names directories, and a search spans the whole checkout.
+  // A checkout as the host last told of it (`store/shownCheckout.ts`), which
+  // nothing fetches.
+  checkout: (checkoutPath: string) => ["checkout", checkoutPath] as const,
+  // What's in a checkout's folders, each by its path from there on ("" is the
+  // checkout itself), as the host tells which changed.
+  folders: (checkoutPath: string) => ["folder", checkoutPath] as const,
+  folder: (checkoutPath: string, folder: string) =>
+    ["folder", checkoutPath, folder] as const,
+  // The Files tab's search results. Not under `folders`: a search spans the
+  // whole checkout.
   fileSearch: (checkoutPath: string, query: string) =>
     ["file-search", checkoutPath, query] as const,
   // A project's icon as a `data:` URL (`useProjectIcon`), by its id and the
@@ -72,21 +75,21 @@ export const qk = {
   // The `@` picker's files (`useMentionPicker`).
   mentionFiles: (checkout: CheckoutRef, query: string) =>
     ["mention-files", checkout, query] as const,
-  gitBranch: (path: string) => ["git-branch", path] as const,
-  // Prefix of every `gitStatus` key — a turn ending refreshes them all.
-  gitStatuses: ["git-status"] as const,
-  // The Files tab's per-file git status (`git_status`).
-  gitStatus: (checkoutPath: string) => ["git-status", checkoutPath] as const,
-  // The Diff tab's diffs, every source of one checkout under one prefix so
-  // the git-status triggers refresh them together.
-  gitDiffs: ["git-diff"] as const,
-  gitDiffsOf: (checkoutPath: string) => ["git-diff", checkoutPath] as const,
-  gitDiff: (checkoutPath: string, source: string) =>
-    ["git-diff", checkoutPath, source] as const,
-  // A commented file's text, to place its comments in the diff; under the same
-  // prefix, so both are read again together.
-  gitDiffText: (checkoutPath: string, path: string) =>
-    ["git-diff", checkoutPath, "text", path] as const,
+  // What git says of a checkout, which is read again together.
+  git: (checkoutPath: string) => ["git", checkoutPath] as const,
+  // The Files tab's markers.
+  changes: (checkoutPath: string) => ["git", checkoutPath, "changes"] as const,
+  // The Diff tab's files, without their lines.
+  reviewFiles: (checkoutPath: string, source: string) =>
+    ["git", checkoutPath, "review", source] as const,
+  // One's lines, each version of them by what comes after this
+  // (`useReviewLines`).
+  reviewLines: (checkoutPath: string, source: string, path: string) =>
+    ["review-lines", checkoutPath, source, path] as const,
+  // A thread's draft review comments (`data/review.ts`), which nothing
+  // fetches.
+  reviewComments: (threadId: string) =>
+    ["thread", threadId, "review-comments"] as const,
   preferences: ["preferences"] as const,
   // Every project row in the database with its `lastOpenedAt` — the
   // nav panel's recency (`data/projects.ts`).

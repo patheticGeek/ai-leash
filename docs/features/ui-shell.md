@@ -550,15 +550,26 @@ of matching files, each with the folder it is in, while the box has text.
 Files ignored by git (and `node_modules`, `target`, `dist`, `.git`) are left
 out, and the list stops at 200 matches. Clear the box to return to the tree.
 
-The tree's file watcher (`commands.rs`'s `build_fs_watcher`) is `notify`
+The tree is read a folder at a time (`files.list`), and the window follows the
+topic `checkout` of the checkout on screen (`store/shownCheckout.ts`) to know
+when to read again. The host watches a checkout's files for as long as somebody
+follows it (`watch.rs`), once however many do, so another client can show
+another checkout at the same time. The home folder, where a thread without a
+project runs, isn't watched: it's too large.
+
+**What a phone sees of the files** depends on its access. One that may only read
+sees the names of files git ignores, such as `.env`, but the host doesn't tell it
+what's in them (`files.rs`, `check_open`). That goes by git alone: **in a project
+that isn't a git repository nothing counts as ignored**, whatever a `.gitignore`
+there says, so a phone that may only read can read every file in it.
+
+The watcher is `notify`
 behind `notify-debouncer-full` at its defaults: changes are delivered once a
 path has been quiet for 500 ms, only creates, removes and modifications
 count (opening or reading a file doesn't), and the two halves of a rename
-arrive together. Each delivered batch becomes at most one tree refresh
-(`fs://changed`, the folders whose listings changed) and one git status
-refresh (`git://status_changed`). The branch labels' `HEAD` watcher
-(`git.rs`'s `watch_git_branch`, `git://branch_changed`) is debounced the
-same way. Before a batch reaches the frontend, `WatchFilter` drops noise:
+arrive together. Each delivered batch becomes at most one `files` event (the
+folders whose files changed) and one `git` event. Before that, `WatchFilter`
+drops noise:
 
 - **Settings > Files > Excluded from watching** (`watcherExclude`): glob
   patterns, one per line, with VS Code's `files.watcherExclude` semantics.
@@ -575,6 +586,11 @@ same way. Before a batch reaches the frontend, `WatchFilter` drops noise:
 What's left under a `.git` refreshes the git status (throttled) rather
 than the tree. Listing, searching, reading and saving files all run off
 the app's main OS thread, so a slow disk or a big checkout never freezes the window.
+
+The branch labels don't need any of this. Which branch each project and
+worktree has checked out is on the project's and the thread's row (`branch`).
+The host reads it from git's own files and has one watcher for all of them,
+debounced the same way (`git_heads.rs`).
 
 #### Git status
 
@@ -607,9 +623,9 @@ markers. They stay up to date on their own: when files change on disk,
 after you stage, commit or switch branches (in the app's terminal or
 anywhere else), and when an agent's turn ends.
 
-Under the hood each refresh is a single `git status --porcelain=v2 -z
---ignored=matching` for the whole checkout (`git_status.rs`), run off the
-app's main OS thread and throttled to at most one every half second while files keep
+Under the hood each refresh is one `files.changes`: a single `git status
+--porcelain=v2 -z --ignored=matching` for the whole checkout (`git_status.rs`),
+run off the app's main OS thread and throttled to at most one every half second while files keep
 changing, never one per file. It runs with `--no-optional-locks` so it never
 writes `.git/index` itself, which the file watcher would otherwise see as
 another change. A task worktree's git dir lives in the main repository's
@@ -661,13 +677,17 @@ The diff refreshes on its own at the same moments as the **Files** tab's git
 status: files changing, git operations and a turn ending. Your last choice
 of comparison is remembered.
 
-Under the hood (`git_diff.rs`) each refresh runs a few `git diff` processes
-for the whole checkout, never one per file: `--numstat -z` for the exact
+Under the hood each refresh is one `review.files`, which has the files and
+their counts. It runs a few `git diff` processes for the whole checkout, never
+one per file (`git_diff.rs`): `--numstat -z` for the exact
 paths and counts and a plain patch for the hunks, zipped together in order,
 with `--relative` so a checkout inside a bigger repo sees only its own
 files. Untracked files are read directly (up to 512 KB each, 300 files) and
-shown as all-added. The comparison is a tagged `DiffSource`, so a later
-"last turn's edits" option is one more variant.
+shown as all-added. A file's hunks come when you open it (`review.file`). Each
+file has a `version`, which changes with its diff: the host answers from the
+diff it read for the list while that's still the one asked for, and an open file
+that didn't change isn't read again. The comparison is a `ReviewSource`, so a
+later "last turn's edits" option is one more value.
 
 ### File editor
 

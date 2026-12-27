@@ -9,7 +9,7 @@
 use super::events::{AgentSwitchEvent, PlanEvent};
 use crate::attachments::{self, AttachmentKind};
 use crate::db::{self, Db, PersistedMessage};
-use crate::remote::MAX_MESSAGE_BYTES;
+use crate::host::paging::{size, MAX_BYTES};
 use crate::tools::ToolCall;
 use ai_leash_protocol::transcript as wire;
 use ai_leash_protocol::transcript::{
@@ -22,10 +22,6 @@ use std::collections::{HashMap, VecDeque};
 /// Messages in a page: as many as Slack's `conversations.history` gives by
 /// default.
 pub(super) const PAGE: usize = 100;
-
-/// The most a phone gets in one go. Half a message, so there's always room for
-/// what goes around it.
-pub(super) const MAX_BYTES: usize = MAX_MESSAGE_BYTES / 2;
 
 /// The most that each thing beside a page's items takes for a phone: the two
 /// plans and the info. With the items that's at most seven eighths of a message.
@@ -391,10 +387,6 @@ pub fn attachment(file: attachments::Attachment) -> wire::Attachment {
     }
 }
 
-fn size(value: &impl Serialize) -> usize {
-    serde_json::to_string(value).map_or(0, |text| text.len())
-}
-
 /// `item` as a phone gets it: with its longest texts cut until it's no more
 /// than `MAX_BYTES`.
 pub(super) fn cut(item: ThreadItem) -> ThreadItem {
@@ -722,7 +714,7 @@ mod tests {
         // One that wouldn't by itself is cut, wherever its text is.
         let mut call = calling(1, &["write"]);
         call.tool_calls.as_mut().unwrap()[0].function.arguments =
-            json!({ "path": "a.rs", "content": "é\0".repeat(MAX_MESSAGE_BYTES) });
+            json!({ "path": "a.rs", "content": "é\0".repeat(MAX_BYTES * 2) });
         let page = whole(vec![call]).page(None, true);
         assert!(page.items[0].is_cut && size(&page.items) <= MAX_BYTES);
         let ThreadEntry::Tool { call, .. } = &page.items[0].entry else {

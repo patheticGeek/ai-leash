@@ -69,6 +69,20 @@ export function useProjectRootOf(
   return data ?? null;
 }
 
+/** The branch that's checked out where a thread runs: its worktree's, or else
+ * its project's. */
+export function useBranchOf(
+  thread: Pick<Thread, "projectId" | "worktreePath" | "branch"> | undefined,
+): string | null {
+  const { data } = useQuery({
+    ...LIST,
+    select: (projects) =>
+      projects.find((p) => p.id === thread?.projectId)?.branch ?? null,
+  });
+  const branch = thread?.worktreePath === undefined ? data : thread.branch;
+  return branch ?? null;
+}
+
 // A project's icon as a `data:` URL, or null while it has none (or hasn't
 // loaded). Which file it is comes with the project (`iconPath`, found when it's
 // added, and looked for again once per start); the image itself is read once

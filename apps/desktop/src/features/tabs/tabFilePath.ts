@@ -1,4 +1,4 @@
-import { relativePath } from "@ai-leash/core/workspace";
+import { pathIn } from "../../lib/checkoutPaths";
 import { resolvePath } from "../../lib/markdownLinks";
 import type { WorkspaceTab } from "../../store";
 
@@ -17,5 +17,5 @@ export function tabFilePath(
   const root = resolvePath("/", checkoutPath);
   const shown = tab.trail?.pages[tab.trail.at];
   const path = shown ? `${root}${shown.path}` : tab.path;
-  return relativePath(resolvePath(root, path), root);
+  return pathIn(root, resolvePath(root, path));
 }

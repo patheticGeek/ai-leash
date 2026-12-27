@@ -1,6 +1,10 @@
-import { STATUS_LABELS, TASK_STATUSES } from "@ai-leash/core/board";
+import {
+  type BoardColumn,
+  STATUS_LABELS,
+  TASK_STATUSES,
+} from "@ai-leash/core/board";
 import { taskLabel } from "@ai-leash/core/text";
-import type { Epic, Task, TaskStatus } from "@ai-leash/core/types";
+import type { BoardEpic, BoardTask } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Icon, useIcon } from "@astryxdesign/core/Icon";
@@ -72,20 +76,21 @@ function Elapsed({ startedAtMs }: { startedAtMs: number }) {
 }
 
 export interface TaskCardHandlers {
-  onOpen: (task: Task) => void;
-  onStart: (task: Task) => void;
-  onOpenThread: (task: Task) => void;
+  onOpen: (task: BoardTask) => void;
+  onStart: (task: BoardTask) => void;
+  onOpenThread: (task: BoardTask) => void;
   // "Mention in thread": its thread's `@thread:` token into the message box.
-  onMentionThread: (task: Task) => void;
-  onMove: (task: Task, status: TaskStatus) => void;
+  onMentionThread: (task: BoardTask) => void;
+  onMove: (task: BoardTask, status: BoardColumn) => void;
 }
 
-const isStartable = (task: Task) => !task.threadId && task.status !== "done";
+const isStartable = (task: BoardTask) =>
+  !task.threadId && task.status !== "done";
 
 // Everything a card can do, for its menu. Start and Open its thread are also
 // buttons on the card, which `CardAction` draws where the card has always
 // had them, so they aren't `isInline` here.
-function cardActions(task: Task, handlers: TaskCardHandlers): RowAction[] {
+function cardActions(task: BoardTask, handlers: TaskCardHandlers): RowAction[] {
   return [
     {
       id: "open",
@@ -145,7 +150,7 @@ function CardAction({
   workingSince,
   isRevealed,
 }: {
-  task: Task;
+  task: BoardTask;
   handlers?: TaskCardHandlers;
   isWorking: boolean;
   workingSince: number | null;
@@ -210,8 +215,8 @@ const TaskCardBody = memo(function TaskCardBody({
   more,
   isRevealed = false,
 }: {
-  task: Task;
-  epic: Epic | undefined;
+  task: BoardTask;
+  epic: BoardEpic | undefined;
   // Off in epic swimlanes, where the lane already names it.
   showEpic: boolean;
   handlers?: TaskCardHandlers;
@@ -259,8 +264,8 @@ const TaskCardBody = memo(function TaskCardBody({
 const MENU_LABEL = "Task actions";
 
 export interface FloatingTaskCardProps {
-  task: Task;
-  epic: Epic | undefined;
+  task: BoardTask;
+  epic: BoardEpic | undefined;
   showEpic: boolean;
   isWorking?: boolean;
   workingSince?: number | null;
@@ -305,8 +310,8 @@ export function FloatingTaskCard({
 }
 
 export interface TaskCardProps {
-  task: Task;
-  epic: Epic | undefined;
+  task: BoardTask;
+  epic: BoardEpic | undefined;
   // The swimlane it sits in (an epic id, "none", or "all" when the board
   // isn't grouped): dropping it in another lane changes its epic.
   lane: string;
@@ -319,7 +324,8 @@ export interface TaskCardProps {
   handlers: TaskCardHandlers;
 }
 
-const cardLabel = (task: Task) => `${taskLabel(task.number)}: ${task.title}`;
+const cardLabel = (task: BoardTask) =>
+  `${taskLabel(task.number)}: ${task.title}`;
 
 // What the sortable slot hands its card.
 interface CardDrag {

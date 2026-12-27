@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBinaryFileError, isSvgFile, mediaTypeFor } from "./fileKinds";
+import { isSvgFile, mediaTypeFor } from "./fileKinds";
 
 describe("mediaTypeFor", () => {
   it("finds images and PDFs by extension, any case", () => {
@@ -17,9 +17,4 @@ describe("mediaTypeFor", () => {
     expect(mediaTypeFor("/r/.png")).toBeNull();
     expect(isSvgFile("/r/logo.SVG")).toBe(true);
   });
-});
-
-it("recognises the binary-file error", () => {
-  expect(isBinaryFileError("binary file")).toBe(true);
-  expect(isBinaryFileError(new Error("No such file"))).toBe(false);
 });

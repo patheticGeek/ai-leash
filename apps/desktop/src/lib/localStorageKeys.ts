@@ -48,9 +48,9 @@ export const LS_KEYS = {
   threadDraftPrefix: "ai-leash:chatDraft:",
   // The text in the unsent new-thread composer, which has no thread id yet.
   newThreadDraft: "ai-leash:newThreadDraft",
-  // Draft review comments on file lines, keyed by thread id — see
-  // `store/reviewSlice.ts`.
-  reviewComments: "ai-leash:reviewComments",
+  // The draft review comments up to 0.2, by thread id: only read once, by
+  // `importOldReviewComments` (`data/review.ts`), which hands them to the host.
+  oldReviewComments: "ai-leash:reviewComments",
   // Per-thread side-area and centre-area open-tab (`WorkspaceTab`)
   // state, keyed by thread id — see `panelSlice.ts`'s
   // `persistActiveThreadTabState`. Only ever written for threads that

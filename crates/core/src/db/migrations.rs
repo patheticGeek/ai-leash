@@ -45,6 +45,7 @@ const MIGRATIONS: &[Migration] = &[
     v26_project_list,
     v27_thread_items,
     v28_queued_client_id,
+    v29_review_comments,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -620,6 +621,12 @@ fn v27_thread_items(conn: &Connection) {
 /// twice, as an answer can get lost, is still one.
 fn v28_queued_client_id(conn: &Connection) {
     add_column_if_missing(conn, "queued_messages", "client_id", "TEXT");
+}
+
+/// The comments of a review, which the window kept itself before.
+fn v29_review_comments(conn: &Connection) {
+    conn.execute_batch(super::review_comments::SCHEMA)
+        .expect("failed to add review comments");
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see

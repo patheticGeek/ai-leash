@@ -1,4 +1,4 @@
-import type { TerminalStatus } from "@ai-leash/core/types";
+import type { CheckoutRef, TerminalStatus } from "@ai-leash/core/types";
 import { terminalColors } from "@ai-leash/ui/panels";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -110,6 +110,7 @@ function createSession(
   tabId: string,
   container: HTMLElement,
   threadId: string | null,
+  checkout: CheckoutRef,
   initialCommand: string | undefined,
 ): TerminalSession {
   const term = new Terminal({
@@ -295,6 +296,7 @@ function createSession(
     const spawnSize = `${term.cols}x${term.rows}`;
     const spawned = await api.terminalSpawn(
       threadId,
+      checkout,
       term.cols,
       term.rows,
       tabId,
@@ -420,18 +422,25 @@ function startSaver() {
   });
 }
 
-/** Shows tab `tabId`'s terminal in `container`, starting its shell the first
- * time. The returned detach keeps the shell running. */
+/** Shows tab `tabId`'s terminal in `container`, starting its shell in
+ * `checkout` the first time. The returned detach keeps the shell running. */
 export function attachTerminalSession(
   tabId: string,
   container: HTMLElement,
   threadId: string | null,
+  checkout: CheckoutRef,
   initialCommand: string | undefined,
 ): () => void {
   let session = sessions.get(tabId);
   if (!session) {
     startSaver();
-    session = createSession(tabId, container, threadId, initialCommand);
+    session = createSession(
+      tabId,
+      container,
+      threadId,
+      checkout,
+      initialCommand,
+    );
     sessions.set(tabId, session);
   } else if (session.term.element) {
     container.appendChild(session.term.element);

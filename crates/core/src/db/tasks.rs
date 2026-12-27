@@ -20,6 +20,7 @@
 
 use super::projects::{ensure_project_connection, existing_project_id};
 use super::{now, Db};
+use ai_leash_protocol::board::BoardSummary;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -89,8 +90,7 @@ impl AgentDefaults {
     }
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Task {
     pub id: String,
     pub project_id: String,
@@ -144,43 +144,27 @@ fn task_from_row(row: &Row) -> rusqlite::Result<Task> {
 
 /// A field-by-field change to a task. `None` leaves a field alone; for the
 /// nullable fields, `Some(None)` clears it.
-#[derive(Deserialize, Default, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Debug, Clone)]
 pub struct TaskPatch {
     pub title: Option<String>,
     pub description: Option<String>,
     pub status: Option<String>,
     pub priority: Option<String>,
-    #[serde(default, deserialize_with = "double_option")]
     pub size: Option<Option<String>>,
-    #[serde(default, deserialize_with = "double_option")]
     pub epic_id: Option<Option<String>>,
     /// Replaces the task's agent defaults as a whole.
     pub agent: Option<AgentDefaults>,
 }
 
-/// Tells "field absent" (`None`, via `#[serde(default)]`) apart from
-/// "field explicitly null" (`Some(None)`).
-fn double_option<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    Option::<T>::deserialize(deserializer).map(Some)
-}
-
 /// What `create_task` needs; everything but the title has a default.
-#[derive(Deserialize, Default, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Debug, Clone)]
 pub struct NewTask {
     pub title: String,
-    #[serde(default)]
     pub description: String,
     pub status: Option<String>,
     pub priority: Option<String>,
     pub size: Option<String>,
     pub epic_id: Option<String>,
-    #[serde(default)]
     pub agent: AgentDefaults,
 }
 
@@ -351,46 +335,31 @@ pub fn count_done_tasks(db: &Db, project_root: &str) -> i64 {
     .unwrap_or(0)
 }
 
-/// How many tasks one project has in each column — the nav panel's Project
-/// boards rows show the in-progress and review counts.
-#[derive(Serialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct BoardSummary {
-    pub project_root: String,
-    pub backlog: i64,
-    pub todo: i64,
-    pub in_progress: i64,
-    pub review: i64,
-    pub done: i64,
-}
-
-/// A `BoardSummary` for every project that has any tasks.
+/// Every project that has any tasks, by its folder.
 pub fn board_summaries(db: &Db) -> Vec<BoardSummary> {
     let conn = db.reader();
     let Ok(mut stmt) = conn.prepare(
-        "SELECT p.root_path, t.status, count(*) FROM tasks t
+        "SELECT p.id, t.status, count(*) FROM tasks t
          JOIN projects p ON p.id = t.project_id
          GROUP BY p.root_path, t.status",
     ) else {
         return vec![];
     };
-    let rows: Vec<(String, String, i64)> = stmt
+    let rows: Vec<(String, String, usize)> = stmt
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .map(|rows| rows.filter_map(Result::ok).collect())
         .unwrap_or_default();
     let mut summaries: Vec<BoardSummary> = Vec::new();
-    for (root, status, count) in rows {
-        let index = match summaries.iter().position(|s| s.project_root == root) {
-            Some(index) => index,
-            None => {
-                summaries.push(BoardSummary {
-                    project_root: root,
-                    ..Default::default()
-                });
-                summaries.len() - 1
-            }
+    for (project_id, status, count) in rows {
+        if summaries.last().is_none_or(|s| s.project_id != project_id) {
+            summaries.push(BoardSummary {
+                project_id,
+                ..Default::default()
+            });
+        }
+        let Some(summary) = summaries.last_mut() else {
+            continue;
         };
-        let summary = &mut summaries[index];
         match status.as_str() {
             "backlog" => summary.backlog = count,
             "todo" => summary.todo = count,
@@ -465,10 +434,35 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
 }
 
 /// Applies `patch`. A status change appends the task to the end of its new
-/// column; use `move_task` to put it somewhere specific.
+/// column; use `change_task` to put it somewhere specific.
 pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, String> {
-    let conn = db.0.lock().unwrap();
-    let current = get_task_connection(&conn, task_id).ok_or("no such task")?;
+    change_task(db, task_id, patch, None)
+}
+
+/// Applies `patch`, and puts the task just before `place` in its column, or at
+/// the end for `Some(None)`. All of it, or nothing.
+pub fn change_task(
+    db: &Db,
+    task_id: &str,
+    patch: TaskPatch,
+    place: Option<Option<&str>>,
+) -> Result<Task, String> {
+    let mut conn = db.0.lock().unwrap();
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut task = update_task_connection(&tx, task_id, patch)?;
+    if let Some(before_id) = place {
+        task = move_task_connection(&tx, task_id, &task.status, before_id)?;
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(task)
+}
+
+fn update_task_connection(
+    conn: &Connection,
+    task_id: &str,
+    patch: TaskPatch,
+) -> Result<Task, String> {
+    let current = get_task_connection(conn, task_id).ok_or("no such task")?;
     let agent = patch
         .agent
         .clone()
@@ -484,7 +478,7 @@ pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, Str
         check(size, TASK_SIZES, "size")?;
     }
     if let Some(Some(epic_id)) = &patch.epic_id {
-        check_epic(&conn, &current.project_id, epic_id)?;
+        check_epic(conn, &current.project_id, epic_id)?;
     }
     let title = match patch.title.as_deref().map(str::trim) {
         Some("") => return Err("a task needs a title".into()),
@@ -495,7 +489,7 @@ pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, Str
     let position = if status == current.status {
         current.position
     } else {
-        end_of_column(&conn, &current.project_id, &status)
+        end_of_column(conn, &current.project_id, &status)
     };
     let ts = now();
     conn.execute(
@@ -519,7 +513,7 @@ pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, Str
     )
     .map_err(|e| e.to_string())?;
     if status != current.status {
-        status_timestamps(&conn, task_id, &status, ts)?;
+        status_timestamps(conn, task_id, &status, ts)?;
     }
     if let Some(agent) = agent {
         conn.execute(
@@ -528,7 +522,7 @@ pub fn update_task(db: &Db, task_id: &str, patch: TaskPatch) -> Result<Task, Str
         )
         .map_err(|e| e.to_string())?;
     }
-    get_task_connection(&conn, task_id).ok_or_else(|| "no such task".into())
+    get_task_connection(conn, task_id).ok_or_else(|| "no such task".into())
 }
 
 /// Every position in one column, renumbered evenly in their current order.
@@ -627,11 +621,30 @@ fn move_task_connection(
     get_task_connection(conn, task_id).ok_or_else(|| "no such task".into())
 }
 
+/// Where on the board a task goes that's done.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DonePlace<'a> {
+    /// The done task that it goes before, or else at the column's end.
+    pub before: Option<&'a str>,
+    /// Another epic, or `Some(None)`: none.
+    pub epic: Option<Option<&'a str>>,
+}
+
+/// Whether `task` can go there: once its worktree is removed it's too late to
+/// refuse.
+pub fn check_done_place(db: &Db, task: &Task, place: DonePlace) -> Result<(), String> {
+    let conn = db.reader();
+    if let Some(Some(epic_id)) = place.epic {
+        check_epic(&conn, &task.project_id, epic_id)?;
+    }
+    neighbours(&conn, &task.project_id, "done", &task.id, place.before).map(drop)
+}
+
 /// Complete the task and its linked thread in one database commit.
 pub fn finish_task_records(
     db: &Db,
     task_id: &str,
-    before_id: Option<&str>,
+    place: DonePlace,
     expected_thread: Option<&str>,
 ) -> Result<Task, String> {
     let mut conn = db.0.lock().unwrap();
@@ -640,7 +653,14 @@ pub fn finish_task_records(
     if expected_thread.is_some() && current.thread_id.as_deref() != expected_thread {
         return Err("the task's thread has changed".into());
     }
-    let task = move_task_connection(&tx, task_id, "done", before_id)?;
+    if let Some(epic_id) = place.epic {
+        let patch = TaskPatch {
+            epic_id: Some(epic_id.map(str::to_string)),
+            ..Default::default()
+        };
+        update_task_connection(&tx, task_id, patch)?;
+    }
+    let task = move_task_connection(&tx, task_id, "done", place.before)?;
     if let Some(id) = &task.thread_id {
         let changed = tx
             .execute("UPDATE threads SET done = 1 WHERE id = ?1", params![id])
@@ -923,12 +943,19 @@ mod tests {
         assert!(super::super::set_thread_done(&db, "thread", true).is_err());
         assert!(!super::super::get_thread(&db, "thread").unwrap().done);
 
-        assert!(finish_task_records(&db, &task.id, None, Some("different")).is_err());
-        assert!(finish_task_records(&db, &task.id, Some("missing"), Some("thread")).is_err());
+        assert!(
+            finish_task_records(&db, &task.id, DonePlace::default(), Some("different")).is_err()
+        );
+        let missing = DonePlace {
+            before: Some("missing"),
+            epic: Some(None),
+        };
+        assert!(finish_task_records(&db, &task.id, missing, Some("thread")).is_err());
         assert_eq!(get_task(&db, &task.id).unwrap().status, "review");
         assert!(!super::super::get_thread(&db, "thread").unwrap().done);
 
-        let done = finish_task_records(&db, &task.id, None, Some("thread")).unwrap();
+        let done =
+            finish_task_records(&db, &task.id, DonePlace::default(), Some("thread")).unwrap();
         assert_eq!(done.status, "done");
         assert!(done.completed_at.is_some());
         assert!(super::super::get_thread(&db, "thread").unwrap().done);
@@ -961,7 +988,7 @@ mod tests {
             )
             .unwrap();
         }
-        assert!(finish_task_records(&db, &task.id, None, Some("thread")).is_err());
+        assert!(finish_task_records(&db, &task.id, DonePlace::default(), Some("thread")).is_err());
         let task = get_task(&db, &task.id).unwrap();
         assert_eq!(task.status, "todo");
         assert!(task.completed_at.is_none());
@@ -989,7 +1016,7 @@ mod tests {
     }
 
     #[test]
-    fn update_task_distinguishes_absent_from_null() {
+    fn update_task_leaves_what_isnt_given_and_clears_what_is() {
         let db = temp_db();
         let epic = create_epic(
             &db,
@@ -1011,15 +1038,46 @@ mod tests {
         )
         .unwrap();
 
-        let patch: TaskPatch = serde_json::from_str(r#"{"title":"renamed"}"#).unwrap();
+        let patch = TaskPatch {
+            title: Some("renamed".into()),
+            ..Default::default()
+        };
         let a = update_task(&db, &a.id, patch).unwrap();
         assert_eq!(a.title, "renamed");
         assert_eq!(a.size.as_deref(), Some("m"));
         assert_eq!(a.epic_id.as_deref(), Some(epic.id.as_str()));
 
-        let patch: TaskPatch = serde_json::from_str(r#"{"size":null,"epicId":null}"#).unwrap();
+        let patch = TaskPatch {
+            size: Some(None),
+            epic_id: Some(None),
+            ..Default::default()
+        };
         let a = update_task(&db, &a.id, patch).unwrap();
         assert_eq!((a.size, a.epic_id), (None, None));
+    }
+
+    #[test]
+    fn a_change_and_a_place_are_one() {
+        let db = temp_db();
+        let [a, b, c] = ["a", "b", "c"].map(|t| create_task(&db, "/proj", new(t)).unwrap());
+        let to = |status: &str| TaskPatch {
+            title: Some("moved".into()),
+            status: Some(status.into()),
+            ..Default::default()
+        };
+        let before = |id| Some(Some(id));
+        change_task(&db, &c.id, to("todo"), before(&*b.id)).unwrap();
+        assert_eq!(column(&db, "todo"), ["a", "moved", "b"]);
+        change_task(&db, &c.id, TaskPatch::default(), Some(None)).unwrap();
+        assert_eq!(column(&db, "todo"), ["a", "b", "moved"]);
+        // Without a place it stays, or goes to the end of another column.
+        change_task(&db, &a.id, to("todo"), None).unwrap();
+        assert_eq!(column(&db, "todo"), ["moved", "b", "moved"]);
+
+        // One it can't go before takes the rest back, too.
+        assert!(change_task(&db, &b.id, to("review"), before(&*a.id)).is_err());
+        assert_eq!(column(&db, "todo"), ["moved", "b", "moved"]);
+        assert!(column(&db, "review").is_empty());
     }
 
     #[test]
@@ -1113,10 +1171,9 @@ mod tests {
         create_task(&db, "/other", new("c")).unwrap();
         move_task(&db, &a.id, "review", None).unwrap();
 
-        let mut summaries = board_summaries(&db);
-        summaries.sort_by(|x, y| x.project_root.cmp(&y.project_root));
+        let summaries = board_summaries(&db);
         assert_eq!(summaries.len(), 2);
-        assert_eq!(summaries[1].project_root, "/proj");
+        assert_eq!(summaries[1].project_id, a.project_id);
         assert_eq!((summaries[1].todo, summaries[1].review), (1, 1));
         assert_eq!(summaries[0].todo, 1);
     }
@@ -1174,10 +1231,16 @@ mod tests {
         assert_eq!(a.agent.model_backend_id.as_deref(), Some("provider"));
         assert_eq!(a.agent.model, None, "blank values are dropped");
 
-        let patch: TaskPatch = serde_json::from_str(r#"{"title":"b"}"#).unwrap();
+        let patch = TaskPatch {
+            title: Some("b".into()),
+            ..Default::default()
+        };
         let a = update_task(&db, &a.id, patch).unwrap();
         assert_eq!(a.agent.effort.as_deref(), Some("high"), "untouched");
-        let patch: TaskPatch = serde_json::from_str(r#"{"agent":{}}"#).unwrap();
+        let patch = TaskPatch {
+            agent: Some(AgentDefaults::default()),
+            ..Default::default()
+        };
         assert!(update_task(&db, &a.id, patch).unwrap().agent.is_empty());
     }
 

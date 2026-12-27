@@ -2,23 +2,11 @@ import type {
   ActionSummary,
   Attachment,
   BgTerminalSummary,
-  Board,
-  BoardSummary,
   BrowserBounds,
   BrowserHistoryAction,
   BrowserState,
-  DirEntryInfo,
-  Epic,
-  EpicPatch,
-  FinishTaskOutcome,
+  CheckoutRef,
   FontFamilyInfo,
-  GitBranch,
-  GitDiff,
-  GitDiffSource,
-  GitStatus,
-  GitWorktree,
-  NewEpic,
-  NewTask,
   OwnerUsage,
   Preferences,
   PreferencesSnapshot,
@@ -28,114 +16,33 @@ import type {
   RunSnapshot,
   SendToPhones,
   SpendRow,
-  StartTaskOptions,
-  Task,
-  TaskPatch,
-  TaskStatus,
   UpdateInfo,
 } from "@ai-leash/core/types";
 import { invoke } from "@tauri-apps/api/core";
 
 export const api = {
-  listGitBranches: (rootPath: string) =>
-    invoke<GitBranch[]>("list_git_branches", { rootPath }),
-  listGitWorktrees: (rootPath: string) =>
-    invoke<GitWorktree[]>("list_git_worktrees", { rootPath }),
-  getCurrentGitBranch: (rootPath: string) =>
-    invoke<string | null>("get_current_git_branch", { rootPath }),
-  // `baseBranch: null` attaches the worktree to an existing branch;
-  // non-null creates `branch` fresh off `baseBranch` instead.
-  createGitWorktree: (
-    rootPath: string,
-    branch: string,
-    baseBranch: string | null,
-  ) => invoke<string>("create_git_worktree", { rootPath, branch, baseBranch }),
-  // `force: true` retries past "uncommitted changes" the plain form refuses.
-  deleteGitWorktree: (rootPath: string, worktreePath: string, force: boolean) =>
-    invoke<void>("delete_git_worktree", { rootPath, worktreePath, force }),
-  // `force: true` retries past "not fully merged" the plain form refuses.
-  deleteGitBranch: (rootPath: string, branch: string, force: boolean) =>
-    invoke<void>("delete_git_branch", { rootPath, branch, force }),
-  // Switches what's checked out at `worktreePath` — an existing `branch`
-  // (`baseBranch: null`), or `branch` created fresh off `baseBranch`. Safe
-  // at any point in a thread's life, not just before its first
-  // message — see `git.rs`'s doc comment.
-  checkoutGitBranch: (
-    worktreePath: string,
-    branch: string,
-    baseBranch: string | null,
-  ) =>
-    invoke<void>("checkout_git_branch", { worktreePath, branch, baseBranch }),
-  // Starts watching `rootPath`'s current branch live — pair with a
-  // `listen("git://branch_changed", ...)` subscription filtering on this
-  // same path. A no-op if already watching it.
-  watchGitBranch: (rootPath: string) =>
-    invoke<void>("watch_git_branch", { rootPath }),
-  // Scoped to the checkout path itself, not a thread id — see
-  // `commands.rs`'s `list_dir` doc comment.
-  listDir: (checkoutPath: string, path?: string) =>
-    invoke<DirEntryInfo[]>("list_dir", { checkoutPath, path }),
-  openCheckoutFolder: (checkoutPath: string) =>
-    invoke<void>("open_checkout_folder", { checkoutPath }),
-  revealCheckoutEntry: (checkoutPath: string, path: string) =>
-    invoke<void>("reveal_checkout_entry", { checkoutPath, path }),
-  // The Files tab's edits (`fs_ops.rs`), each scoped to the checkout and
-  // resolving to the new path. A name clash rejects with a message starting
-  // `FS_EXISTS_ERROR`.
-  createFile: (checkoutPath: string, parent: string, name: string) =>
-    invoke<string>("create_file", { checkoutPath, parent, name }),
-  createDir: (checkoutPath: string, parent: string, name: string) =>
-    invoke<string>("create_dir", { checkoutPath, parent, name }),
-  renamePath: (
-    checkoutPath: string,
-    path: string,
-    newName: string,
-    replace = false,
-  ) => invoke<string>("rename_path", { checkoutPath, path, newName, replace }),
-  // `replace`: on a clash, trash what's there and take its place.
-  movePath: (
-    checkoutPath: string,
-    path: string,
-    destDir: string,
-    replace = false,
-  ) => invoke<string>("move_path", { checkoutPath, path, destDir, replace }),
-  // To the OS trash.
-  deletePaths: (checkoutPath: string, paths: string[]) =>
-    invoke<void>("delete_paths", { checkoutPath, paths }),
-  // Files whose checkout-relative path holds every word of `query` —
-  // gitignore-aware, capped (see `commands.rs`'s `search_files`).
-  searchFiles: (checkoutPath: string, query: string) =>
-    invoke<DirEntryInfo[]>("search_files", { checkoutPath, query }),
-  // One `git status` of the checkout, absolute paths (`git_status.rs`);
-  // `null` outside a git repo.
-  gitStatus: (checkoutPath: string) =>
-    invoke<GitStatus | null>("git_status", { checkoutPath }),
-  // The Diff tab's per-file diff (`git_diff.rs`); `null` outside a repo.
-  gitDiff: (checkoutPath: string, source: GitDiffSource) =>
-    invoke<GitDiff | null>("git_diff", { checkoutPath, source }),
-  // The composer's `@` picker: files and folders fuzzy-matching `query`,
-  // best first, paths relative to the checkout.
-  // `threadId` null: the checkout currently shown (a new thread's).
-  readFileText: (threadId: string | null, path: string) =>
-    invoke<string>("read_file_text", { threadId, path }),
+  // Shows a checkout, or something in it, in the file manager.
+  openCheckoutFolder: (checkout: CheckoutRef) =>
+    invoke<void>("open_checkout_folder", { checkout }),
+  revealCheckoutEntry: (checkout: CheckoutRef, path: string) =>
+    invoke<void>("reveal_checkout_entry", { checkout, path }),
   // An address for an `.html` file and what it links to
   // (`crates/core/src/project_pages.rs`).
-  openProjectPage: (threadId: string | null, path: string) =>
+  openProjectPage: (checkout: CheckoutRef, path: string) =>
     invoke<{ origin: string; path: string }>("open_project_page", {
-      threadId,
+      checkout,
       path,
     }),
   // The full path of the file behind an address on such a page.
   findProjectPageFile: (origin: string, path: string) =>
     invoke<string>("find_project_page_file", { origin, path }),
-  // An image's or PDF's bytes (`MediaFileTab`), confined like the text read.
-  readFileBytes: (threadId: string | null, path: string) =>
-    invoke<ArrayBuffer>("read_file_bytes", { threadId, path }),
+  // An image's or PDF's bytes (`MediaFileTab`) as they are, which the host
+  // API's `files.bytes` has only as text.
+  readFileBytes: (checkout: CheckoutRef, path: string) =>
+    invoke<ArrayBuffer>("read_file_bytes", { checkout, path }),
   // Hands a checkout file to the OS's default app for its type.
-  openFileExternally: (threadId: string | null, path: string) =>
-    invoke<void>("open_file_externally", { threadId, path }),
-  writeFileText: (threadId: string | null, path: string, contents: string) =>
-    invoke<void>("write_file_text", { threadId, path, contents }),
+  openFileExternally: (checkout: CheckoutRef, path: string) =>
+    invoke<void>("open_file_externally", { checkout, path }),
   // Anywhere on disk — only for a path the user picked in a Save dialog.
   saveTextFileAs: (path: string, contents: string) =>
     invoke<void>("save_text_file_as", { path, contents }),
@@ -149,19 +56,24 @@ export const api = {
   // The threads on screen, so the backend doesn't notify about them.
   setVisibleThreads: (ids: string[]) =>
     invoke<void>("set_visible_threads", { ids }),
-  // Opens in whichever checkout `threadId`'s thread is pinned to
-  // (primary or worktree), or with none (a new thread) the checkout
-  // currently shown — see `pty.rs`'s doc comment.
+  // A shell in `checkout`, for a thread (null for a new one).
   // `terminalId` (the tab's id) keeps its output across app restarts; a
   // tab that had saved output gets it back in `restored` (see
   // `terminals.rs`).
   terminalSpawn: (
     threadId: string | null,
+    checkout: CheckoutRef,
     cols: number,
     rows: number,
     terminalId?: string,
   ) =>
-    invoke<PtySpawned>("terminal_spawn", { threadId, cols, rows, terminalId }),
+    invoke<PtySpawned>("terminal_spawn", {
+      threadId,
+      checkout,
+      cols,
+      rows,
+      terminalId,
+    }),
   terminalSaveOutput: (terminalId: string, output: string) =>
     invoke<void>("terminal_save_output", { terminalId, output }),
   terminalSetTitle: (terminalId: string, title: string) =>
@@ -174,35 +86,6 @@ export const api = {
   terminalResize: (id: string, cols: number, rows: number) =>
     invoke<void>("terminal_resize", { id, cols, rows }),
   terminalKill: (id: string) => invoke<void>("terminal_kill", { id }),
-  getBoard: (projectRoot: string, includeOlderDone: boolean) =>
-    invoke<Board>("get_board", { projectRoot, includeOlderDone }),
-  listBoardSummaries: () => invoke<BoardSummary[]>("list_board_summaries"),
-  // The project's board thread id, created on first use.
-  openProjectThread: (projectRoot: string) =>
-    invoke<string>("open_project_thread", { projectRoot }),
-  createTask: (projectRoot: string, task: NewTask) =>
-    invoke<Task>("create_task", { projectRoot, task }),
-  updateTask: (taskId: string, patch: TaskPatch) =>
-    invoke<Task>("update_task", { taskId, patch }),
-  // Into `status`, just before `beforeTaskId` (null: the end of the column).
-  moveTask: (taskId: string, status: TaskStatus, beforeTaskId: string | null) =>
-    invoke<Task>("move_task", { taskId, status, beforeTaskId }),
-  deleteTask: (taskId: string) => invoke<void>("delete_task", { taskId }),
-  // Gives the task its own worktree (git projects) and thread, and sends the
-  // task as its first message. Resolves to the thread's id.
-  startTask: (taskId: string, options: StartTaskOptions) =>
-    invoke<string>("start_task", { taskId, options }),
-  // Moves the task to Done and removes its worktree — or, without `force`,
-  // reports what that would lose instead of doing anything.
-  finishTask: (taskId: string, beforeTaskId: string | null, force: boolean) =>
-    invoke<FinishTaskOutcome>("finish_task", { taskId, beforeTaskId, force }),
-  createEpic: (projectRoot: string, epic: NewEpic) =>
-    invoke<Epic>("create_epic", { projectRoot, epic }),
-  updateEpic: (epicId: string, patch: EpicPatch) =>
-    invoke<Epic>("update_epic", { epicId, patch }),
-  deleteEpic: (epicId: string) => invoke<void>("delete_epic", { epicId }),
-  setParallelMainCheckoutTasks: (projectRoot: string, allowed: boolean) =>
-    invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
   // Every turn total recorded in [from, to) (Unix seconds), deleted and
   // cleared threads' too (`db::usage_report`), for Settings > Usage.
   getUsageReport: (from: number, to: number) =>
@@ -320,6 +203,3 @@ export const api = {
   browserClose: (tabId: string) => invoke<void>("browser_close", { tabId }),
   browserClearData: () => invoke<void>("browser_clear_data"),
 };
-
-/** What `fs_ops.rs` prefixes the error of a name clash with. */
-export const FS_EXISTS_ERROR = "already exists";

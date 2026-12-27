@@ -1,10 +1,8 @@
-import type { GitDiffFile } from "@ai-leash/core/types";
+import type { ReviewComment, ReviewHunk } from "@ai-leash/core/types";
 import {
-  type CommentAnchor,
   type CommentTarget,
   diffCode,
   diffRows,
-  type ReviewComment,
   rowsOfComment,
   targetOfRows,
 } from "@ai-leash/core/workspace";
@@ -51,15 +49,18 @@ const styles = stylex.create({
   }),
 });
 
-// Draft review comments on the diff's lines; the app keeps them.
+// Draft review comments on the diff's lines; the host keeps them.
 export interface DiffReview {
   // Ctrl/⌘+Enter, as this platform writes it.
   saveKeys: string;
-  // Each with where its lines are in the file now (a removed line's stay as
-  // they were).
-  comments: readonly { comment: ReviewComment; anchor: CommentAnchor }[];
-  onAdd: (path: string, target: CommentTarget, body: string) => void;
-  onEdit: (id: string, body: string) => void;
+  comments: readonly ReviewComment[];
+  // Both reject with why it couldn't be saved.
+  onAdd: (
+    path: string,
+    target: CommentTarget,
+    body: string,
+  ) => Promise<void> | void;
+  onEdit: (id: string, body: string) => Promise<void> | void;
   onDelete: (id: string) => void;
   // A new comment the app is writing, its text so far (the web demo's
   // script). One a person starts is the view's own.
@@ -96,14 +97,17 @@ function rowAt(area: HTMLElement, clientY: number) {
 // that line or dragged for a range. A comment sits under its lines, between
 // two code blocks that scroll sideways as one.
 export function DiffLines({
-  file,
+  path,
+  hunks,
   review,
 }: {
-  file: GitDiffFile;
+  // The file's.
+  path: string;
+  hunks: readonly ReviewHunk[];
   review?: DiffReview;
 }) {
-  const rows = diffRows(file.hunks);
-  const lines = diffCode(file.hunks).split("\n");
+  const rows = diffRows(hunks);
+  const lines = diffCode(hunks).split("\n");
   const areaRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<ReturnType<typeof rowAt>>(null);
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
@@ -117,7 +121,7 @@ export function DiffLines({
         data-first-row={first}
         code={lines.slice(first, end).join("\n")}
         isDiff
-        path={file.path}
+        path={path}
         highlightLines={highlighted
           .filter((row) => row >= first && row < end)
           .map((row) => row - first + 1)}
@@ -141,11 +145,12 @@ export function DiffLines({
 
   // Each comment, after the row it goes under.
   const threads: { key: string; after: number; node: ReactNode }[] = [];
-  for (const { comment, anchor } of review.comments) {
-    if (comment.path !== file.path) continue;
+  for (const comment of review.comments) {
+    if (comment.path !== path) continue;
+    const { anchor } = comment;
     const at = rowsOfComment(rows, comment, anchor);
     if (!at) continue;
-    if (!anchor.outdated) highlight(at);
+    if (!anchor.isOutdated) highlight(at);
     threads.push({
       key: comment.id,
       after: at.last,
@@ -155,7 +160,7 @@ export function DiffLines({
           startLine={anchor.startLine}
           endLine={anchor.endLine}
           isRemoved={comment.isRemoved}
-          isOutdated={anchor.outdated}
+          isOutdated={anchor.isOutdated}
           body={comment.body}
           onSave={(body) => review.onEdit(comment.id, body)}
           onDelete={() => review.onDelete(comment.id)}
@@ -163,7 +168,7 @@ export function DiffLines({
       ),
     });
   }
-  const written = review.draft?.path === file.path ? review.draft : null;
+  const written = review.draft?.path === path ? review.draft : null;
   if (written) {
     const { target, body, onCancel } = written;
     const at = rowsOfComment(rows, target);
@@ -178,7 +183,7 @@ export function DiffLines({
           endLine={target.endLine}
           isRemoved={target.isRemoved}
           draft={body}
-          onSave={(next) => review.onAdd(file.path, target, next)}
+          onSave={(next) => review.onAdd(path, target, next)}
           onCancel={onCancel}
         />
       ),
@@ -198,8 +203,8 @@ export function DiffLines({
           startLine={draft.startLine}
           endLine={draft.endLine}
           isRemoved={draft.isRemoved}
-          onSave={(body) => {
-            review.onAdd(file.path, draft, body);
+          onSave={async (body) => {
+            await review.onAdd(path, draft, body);
             setDraft(null);
           }}
           onCancel={() => setDraft(null)}

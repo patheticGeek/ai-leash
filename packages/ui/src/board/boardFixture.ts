@@ -3,8 +3,8 @@
 
 import type {
   Board,
-  Epic,
-  Task,
+  BoardEpic,
+  BoardTask,
   TaskStatus,
   Thread,
 } from "@ai-leash/core/types";
@@ -12,53 +12,29 @@ import type { TaskThread } from "./TaskDetailsDialog";
 
 const NOW = 1_766_000_000;
 
-function epic(id: string, title: string, color: string, position: number) {
-  return {
-    id,
-    projectId: "p1",
-    title,
-    description: "",
-    color,
-    position,
-    archived: false,
-    createdAt: NOW,
-    updatedAt: NOW,
-  } satisfies Epic;
-}
-
 function task(
   number: number,
   title: string,
   status: TaskStatus,
-  rest: Partial<Task> = {},
-): Task {
+  rest: Partial<BoardTask> = {},
+): BoardTask {
   return {
     id: `t${number}`,
-    projectId: "p1",
-    epicId: null,
     number,
     title,
-    description: "",
     status,
     priority: "medium",
-    size: null,
-    position: number * 1024,
-    threadId: null,
-    startedByProject: false,
     createdAt: NOW,
     updatedAt: NOW,
-    startedAt: null,
-    completedAt: null,
-    agent: {},
     ...rest,
   };
 }
 
 export const WORKING_THREAD = "thread-5";
 
-export const EPICS: Epic[] = [
-  epic("e1", "Shared UI package", "#a855f7", 1024),
-  epic("e2", "Keyboard everywhere", "#14b8a6", 2048),
+export const EPICS: BoardEpic[] = [
+  { id: "e1", title: "Shared UI package", color: "#a855f7" },
+  { id: "e2", title: "Keyboard everywhere", color: "#14b8a6" },
 ];
 
 export const BOARD: Board = {
@@ -96,7 +72,6 @@ export const BOARD: Board = {
     }),
   ],
   doneCount: 14,
-  parallelMainCheckoutTasks: false,
 };
 
 // A started task's thread, mid-turn.
@@ -113,7 +88,7 @@ export const THREAD = {
   },
 } satisfies Partial<TaskThread>;
 
-export function threadOf(task: Task): TaskThread {
+export function threadOf(task: BoardTask): TaskThread {
   return {
     ...THREAD,
     summary: {

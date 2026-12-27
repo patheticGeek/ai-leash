@@ -12,6 +12,7 @@ import { bootAgentSettings } from "./data/agentSettings";
 import { bootAgents } from "./data/agents";
 import { bootPreferences } from "./data/preferences";
 import { bootProjects } from "./data/projects";
+import { importOldReviewComments } from "./data/review";
 import { bootThreads } from "./data/threads";
 import { installCrashReporting } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
@@ -32,6 +33,8 @@ await Promise.all([
   bootProjects(),
   bootThreads(),
 ]);
+// What can't be handed over is tried again next time.
+importOldReviewComments().catch(console.error);
 installFontPreferences();
 // Thread's common code languages, so its first code blocks are highlighted
 // (@ai-leash/ui's `codeHighlight.ts`).

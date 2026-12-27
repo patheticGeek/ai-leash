@@ -1,9 +1,15 @@
 import {
+  type BoardColumn,
   columnTasks,
   STATUS_LABELS,
   TASK_STATUSES,
 } from "@ai-leash/core/board";
-import type { Board, Epic, Task, TaskStatus } from "@ai-leash/core/types";
+import type {
+  Board,
+  BoardEpic,
+  BoardTask,
+  TaskStatus,
+} from "@ai-leash/core/types";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -210,7 +216,7 @@ const styles = stylex.create({
 });
 
 const COLUMN_META: Record<
-  TaskStatus,
+  BoardColumn,
   { tooltip: string; emptyTitle: string; emptyIcon: LucideIcon }
 > = {
   backlog: {
@@ -257,7 +263,7 @@ export interface BoardViewPrefs {
 
 // Where a card was moved to.
 export interface TaskMove {
-  status: TaskStatus;
+  status: BoardColumn;
   // The card it lands before; null for the column's end.
   beforeId: string | null;
   // Its new epic (null: none), only when it was dropped in another swimlane.
@@ -288,12 +294,12 @@ export interface BoardViewProps {
   // A failed move or start, above the columns.
   error?: { title: string; message: string } | null;
   onDismissError?: () => void;
-  onOpenTask: (task: Task) => void;
-  onStartTask: (task: Task) => void;
+  onOpenTask: (task: BoardTask) => void;
+  onStartTask: (task: BoardTask) => void;
   onOpenThread: (threadId: string) => void;
   onMentionThread: (threadId: string) => void;
-  onMoveTask: (task: Task, move: TaskMove) => void;
-  onNewTask: (at: { status: TaskStatus; epicId: string | null }) => void;
+  onMoveTask: (task: BoardTask, move: TaskMove) => void;
+  onNewTask: (at: { status: BoardColumn; epicId: string | null }) => void;
   onOpenEpics: () => void;
   // Left out: no board settings button.
   onOpenSettings?: () => void;
@@ -301,7 +307,7 @@ export interface BoardViewProps {
   // Scrolls the board sideways, by whole columns, to show this one, whenever
   // it changes (the web demo, where a card is about to move there). Not with
   // swimlanes.
-  visibleStatus?: TaskStatus;
+  visibleStatus?: BoardColumn;
 }
 
 // A swimlane: every task (`epicId` undefined, the ungrouped board), one
@@ -309,7 +315,7 @@ export interface BoardViewProps {
 interface Lane {
   key: string;
   epicId: string | null | undefined;
-  epic?: Epic;
+  epic?: BoardEpic;
   label: string;
 }
 
@@ -322,7 +328,7 @@ function ColumnHeader({
   onAdd,
   onCollapse,
 }: {
-  status: TaskStatus;
+  status: BoardColumn;
   count: number;
   onAdd: () => void;
   // Done only: folds the column back into its strip.
@@ -448,9 +454,9 @@ function CardList({
   footer,
 }: {
   lane: string;
-  status: TaskStatus;
-  tasks: Task[];
-  epicsById: Map<string, Epic>;
+  status: BoardColumn;
+  tasks: BoardTask[];
+  epicsById: Map<string, BoardEpic>;
   showEpic: boolean;
   workingThreads: BoardViewProps["workingThreads"];
   columnProps: BoardColumnProps;
@@ -578,7 +584,7 @@ export default function BoardView({
   // `showDone` is whether the Done column is expanded.
   const { showDone: isDoneExpanded, groupByEpic, includeOlderDone } = prefs;
   const [pickedEpic, setPickedEpic] = useState<string | null>(null);
-  const [dragging, setDragging] = useState<Task | null>(null);
+  const [dragging, setDragging] = useState<BoardTask | null>(null);
   const [keyboardDrag] = useState(createKeyboardDrag);
   const sensors = useSensors(
     // A small threshold, so a click still opens the card.
@@ -608,13 +614,13 @@ export default function BoardView({
     !board ||
     prefs.epicFilter === ALL_EPICS ||
     prefs.epicFilter === NO_EPIC ||
-    (filterEpic && (!filterEpic.archived || pickedEpic === filterEpic.id))
+    (filterEpic && (!filterEpic.isArchived || pickedEpic === filterEpic.id))
       ? prefs.epicFilter
       : ALL_EPICS;
   // Every column renders (Done collapsed or not); these are the ones whose
   // cards show.
   const statuses = TASK_STATUSES;
-  const shownStatuses = isDoneExpanded
+  const shownStatuses: readonly TaskStatus[] = isDoneExpanded
     ? TASK_STATUSES
     : TASK_STATUSES.filter((s) => s !== "done");
 
@@ -622,7 +628,7 @@ export default function BoardView({
     epicFilter === ALL_EPICS
       ? true
       : epicFilter === NO_EPIC
-        ? t.epicId === null
+        ? !t.epicId
         : t.epicId === epicFilter,
   );
   const filterEpicId =
@@ -633,7 +639,7 @@ export default function BoardView({
         ...epics
           .filter(
             (e) =>
-              (!e.archived || filtered.some((t) => t.epicId === e.id)) &&
+              (!e.isArchived || filtered.some((t) => t.epicId === e.id)) &&
               (epicFilter === ALL_EPICS || epicFilter === e.id),
           )
           .map((e) => ({ key: e.id, epicId: e.id, epic: e, label: e.title })),
@@ -646,7 +652,7 @@ export default function BoardView({
   const laneTasks = (lane: Lane) =>
     lane.epicId === undefined
       ? filtered
-      : filtered.filter((t) => t.epicId === lane.epicId);
+      : filtered.filter((t) => (t.epicId ?? null) === lane.epicId);
   // Grouped, a lane with no visible cards (after the epic filter; collapsed
   // Done shows none) is hidden; a Done cell offering only "Load older"
   // doesn't count.
@@ -786,6 +792,8 @@ export default function BoardView({
     const task = tasks.find((t) => t.id === active.id);
     const data = dropData(over);
     if (!task || !over || !data || over.id === active.id) return;
+    const { status } = data;
+    if (status === "unknown") return;
     // The swimlanes' header-row Done strip drops into Done without
     // changing the card's epic, like the ungrouped board.
     const lane =
@@ -793,15 +801,15 @@ export default function BoardView({
       (data.lane === ALL_EPICS ? WHOLE_BOARD : undefined);
     if (!lane) return;
     const beforeId = dropBefore(
-      columnTasks(laneTasks(lane), data.status),
+      columnTasks(laneTasks(lane), status),
       task.id,
       data.type === "task" ? String(over.id) : null,
     );
     if (beforeId === undefined) return;
     onMoveTask(task, {
-      status: data.status,
+      status,
       beforeId,
-      ...(lane.epicId !== undefined && lane.epicId !== task.epicId
+      ...(lane.epicId !== undefined && lane.epicId !== (task.epicId ?? null)
         ? { epicId: lane.epicId }
         : {}),
     });

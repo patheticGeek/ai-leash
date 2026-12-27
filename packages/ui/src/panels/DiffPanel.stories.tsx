@@ -1,4 +1,8 @@
-import type { GitDiff } from "@ai-leash/core/types";
+import type {
+  ReviewComment,
+  ReviewFiles,
+  ReviewHunk,
+} from "@ai-leash/core/types";
 import type { DiffSourceKind } from "@ai-leash/core/workspace";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -6,102 +10,101 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { expect, fireEvent, waitFor } from "storybook/test";
-import type { DiffReview } from "./DiffLines";
-import { DiffPanel, NoDiffPanel } from "./DiffPanel";
+import { type DiffHunks, DiffPanel, NoDiffPanel } from "./DiffPanel";
 
 const styles = stylex.create({
   panel: { width: "26rem", height: "24rem" },
 });
 
-const file = {
-  origPath: null,
-  isBinary: false,
-  isTooLarge: false,
-  staging: "unstaged" as const,
-};
-
-const DIFF: GitDiff = {
+const DIFF: ReviewFiles = {
   base: "origin/master",
   files: [
     {
-      ...file,
-      path: "/r/src/login.ts",
+      path: "src/login.ts",
       change: "modified",
       additions: 2,
       deletions: 1,
-      hunks: [
-        {
-          header: "@@ -1,2 +1,3 @@",
-          text: ' import { go } from "./router";\n-go("/");\n+const next = "/home";\n+go(next);',
-        },
-      ],
+      staging: "unstaged",
+      version: "1",
     },
     {
-      ...file,
-      path: "/r/logo.png",
+      path: "logo.png",
       change: "deleted",
       additions: 0,
       deletions: 0,
       isBinary: true,
-      hunks: [],
+      staging: "unstaged",
+      version: "1",
     },
   ],
 };
+const HUNKS: ReviewHunk[] = [
+  {
+    header: "@@ -1,2 +1,3 @@",
+    text: ' import { go } from "./router";\n-go("/");\n+const next = "/home";\n+go(next);',
+  },
+];
 
-const anchor = (line: number) => ({
-  startLine: line,
-  endLine: line,
-  outdated: false,
-});
 const comment = {
-  path: "/r/src/login.ts",
+  path: "src/login.ts",
   startLine: 2,
   endLine: 2,
-  createdAt: 0,
+  createdAtMs: 0,
+  anchor: { startLine: 2, endLine: 2 },
 };
-const COMMENTS: DiffReview["comments"] = [
+const COMMENTS: ReviewComment[] = [
+  { ...comment, id: "new", snippet: "", body: "Name it better." },
   {
-    comment: { ...comment, id: "new", snippet: "", body: "Name it better." },
-    anchor: anchor(2),
-  },
-  {
-    comment: {
-      ...comment,
-      id: "old",
-      snippet: 'go("/");',
-      body: "Why drop this?",
-      isRemoved: true,
-    },
-    anchor: anchor(2),
+    ...comment,
+    id: "old",
+    snippet: 'go("/");',
+    body: "Why drop this?",
+    isRemoved: true,
   },
 ];
 
 function Demo({
   diff,
+  lines = "ready",
   comments,
   draft,
-  shownPath,
+  open = [],
 }: {
-  diff: GitDiff | null | undefined;
-  comments?: DiffReview["comments"];
+  diff: ReviewFiles | undefined;
+  // How far an open file's lines are.
+  lines?: DiffHunks["status"];
+  comments?: ReviewComment[];
   // The text of a comment the app is writing on line 2.
   draft?: string;
-  shownPath?: string;
+  open?: string[];
 }) {
   const [source, setSource] = useState<DiffSourceKind>("uncommitted");
+  const [openPaths, setOpenPaths] = useState<ReadonlySet<string>>(
+    new Set(open),
+  );
   const [last, setLast] = useState("none");
+  const hunks: Record<DiffHunks["status"], DiffHunks> = {
+    pending: { status: "pending" },
+    error: {
+      status: "error",
+      error: "git isn't there.",
+      onRetry: () => setLast("retry"),
+    },
+    ready: { status: "ready", hunks: HUNKS },
+  };
   return (
     <VStack gap={2}>
       <VStack xstyle={styles.panel}>
         <DiffPanel
-          checkoutPath="/r"
           source={source}
           onSourceChange={setSource}
           diff={diff}
           onRetry={() => setLast("retry")}
+          openPaths={openPaths}
+          onOpenPathsChange={setOpenPaths}
+          hunksOf={() => hunks[lines]}
           canOpenFile={() => true}
           onOpenFile={(path) => setLast(`open ${path}`)}
-          shownPath={shownPath}
           review={
             comments && {
               saveKeys: "⌃↵",
@@ -116,7 +119,7 @@ function Demo({
                 draft === undefined
                   ? null
                   : {
-                      path: "/r/src/login.ts",
+                      path: "src/login.ts",
                       target: { startLine: 2, endLine: 2, snippet: "" },
                       body: draft,
                       onCancel: () => setLast("cancel"),
@@ -168,7 +171,7 @@ export const Keyboard: Story = {
     );
     await userEvent.keyboard("{Enter}");
     await expect(
-      canvas.getByText("Last: open /r/src/login.ts"),
+      canvas.getByText("Last: open src/login.ts"),
     ).toBeInTheDocument();
   },
 };
@@ -212,10 +215,9 @@ export const Comments: Story = {
   },
 };
 
-// The web demo's script opens a file and writes a comment; anyone can take it
-// over.
+// The web demo's script writes a comment; anyone can take it over.
 export const WrittenByTheApp: Story = {
-  args: { comments: [], draft: "Name it", shownPath: "/r/src/login.ts" },
+  args: { comments: [], draft: "Name it", open: ["src/login.ts"] },
   play: async ({ canvas, userEvent }) => {
     await expect(
       canvas.getByRole("treeitem", { name: /login\.ts/ }),
@@ -230,12 +232,27 @@ export const WrittenByTheApp: Story = {
 };
 
 export const NotARepository: Story = {
-  args: { diff: null },
+  args: { diff: { files: [], isNotARepository: true } },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Not a git repository")).toBeInTheDocument();
   },
 };
 
 export const Loading: Story = { args: { diff: undefined } };
+
+// Its lines are read once a file is open.
+export const LoadingLines: Story = {
+  args: { lines: "pending", open: ["src/login.ts"] },
+};
+
+export const LinesFailed: Story = {
+  args: { lines: "error", open: ["src/login.ts", "logo.png"] },
+  play: async ({ canvas, userEvent }) => {
+    // Nothing is read of a binary one.
+    await expect(canvas.getByText("Binary file, not shown.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(canvas.getByText("Last: retry")).toBeInTheDocument();
+  },
+};
 
 export const NoCheckout: Story = { render: () => <NoDiffPanel /> };

@@ -1,8 +1,9 @@
 // What every part of the workspace is given: the scene as it stands, what
 // the visitor has changed on top of it, and what they can do.
 
+import type { BoardColumn } from "@ai-leash/core/board";
 import type { DemoStep, DemoThreadState } from "@ai-leash/core/demo";
-import type { ReviewComment } from "@ai-leash/core/workspace";
+import type { ReviewComment } from "@ai-leash/core/types";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { Director, DirectorState } from "../playback/director";
@@ -11,7 +12,7 @@ import { PROJECT_THREAD } from "./project";
 
 export interface BoardMove {
   taskId: string;
-  status: "backlog" | "todo" | "in_progress" | "review" | "done";
+  status: BoardColumn;
   beforeId: string | null;
   // Undefined: its epic stays.
   epicId?: string | null;

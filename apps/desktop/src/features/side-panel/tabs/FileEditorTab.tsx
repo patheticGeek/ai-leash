@@ -1,13 +1,10 @@
-import {
-  anchorComment,
-  linesOf,
-  type ReviewComment,
-} from "@ai-leash/core/workspace";
+import { anchorComment, linesOf } from "@ai-leash/core/workspace";
 import { CommentThread, FileEditorFrame } from "@ai-leash/ui/panels";
 import {
   isMarkdownFile,
   languageForFile,
   markdownWithFences,
+  useToast,
 } from "@ai-leash/ui/primitives";
 import {
   Annotation,
@@ -19,11 +16,19 @@ import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePreference } from "../../../data/preferences";
+import {
+  addReviewComment,
+  deleteReviewComment,
+  editReviewComment,
+  useReviewComments,
+} from "../../../data/review";
+import { pathIn } from "../../../lib/checkoutPaths";
 import { codeTheme, markdownTheme } from "../../../lib/codeTheme";
 import { isSvgFile } from "../../../lib/fileKinds";
 import { folderOf, isHtmlFile } from "../../../lib/markdownLinks";
 import { formatShortcut } from "../../../lib/shortcuts";
-import { reviewCommentsFor, useAppStore } from "../../../store";
+import { useActiveCheckout } from "../../../lib/useActiveCheckout";
+import { useAppStore } from "../../../store";
 import type { FileViewMode } from "../../../store/projectSlice";
 import {
   type CommentThreadHosts,
@@ -72,14 +77,14 @@ export default function FileEditorTab({ path }: { path: string }) {
   const openFiles = useAppStore((s) => s.openFiles);
   const updateContent = useAppStore((s) => s.updateContent);
   const saveFile = useAppStore((s) => s.saveFile);
+  const discardEdits = useAppStore((s) => s.discardEdits);
   const openPreviewTab = useAppStore((s) => s.openPreviewTab);
   // Review comments (`features/review/`) belong to the thread the
   // file is open in; a new thread has none until its first message.
   const threadId = useAppStore((s) => s.activeThreadId);
-  const allComments = useAppStore((s) => reviewCommentsFor(s, threadId));
-  const addReviewComment = useAppStore((s) => s.addReviewComment);
-  const editReviewComment = useAppStore((s) => s.editReviewComment);
-  const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
+  const allComments = useReviewComments(threadId);
+  const checkoutPath = useActiveCheckout()?.path ?? "";
+  const showToast = useToast();
   const canComment = threadId !== null;
   // Lines picked in the gutter for a comment not yet written.
   const [picked, setPicked] = useState<{ from: number; to: number } | null>(
@@ -122,27 +127,29 @@ export default function FileEditorTab({ path }: { path: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const activeFile = openFiles.find((f) => f.path === path);
+  // As the comments have it. The host knows where the links in it lead.
+  const reviewPath = activeFile?.hostPath ?? pathIn(checkoutPath, path);
   // A restored tab mounts before its file's content has been read in.
   const loaded = !!activeFile;
   const content = activeFile?.content;
 
-  // This file's comments where they sit in its current text.
+  // This file's comments where they sit in its current text, saved or not.
   const comments = useMemo(
     () =>
       allComments
-        .filter((c) => c.path === path && !c.isRemoved)
+        .filter((c) => c.path === reviewPath && !c.isRemoved)
         .map((comment) => ({
           comment,
           anchor: anchorComment(comment, content ?? ""),
         })),
-    [allComments, path, content],
+    [allComments, reviewPath, content],
   );
   const commentThreads: CommentThreadSpec[] = comments.map(
     ({ comment, anchor }) => ({
       id: comment.id,
       startLine: anchor.startLine,
       endLine: anchor.endLine,
-      isHighlighted: !anchor.outdated,
+      isHighlighted: !anchor.isOutdated,
     }),
   );
   if (picked) {
@@ -301,18 +308,19 @@ export default function FileEditorTab({ path }: { path: string }) {
 
   if (!activeFile) return null;
 
-  function addComment(body: string) {
+  const orSayWhy = (done: Promise<void>) =>
+    void done.catch((e) => showToast({ type: "error", body: String(e) }));
+
+  async function addComment(body: string) {
     if (!threadId || !picked || content === undefined) return;
-    const comment: ReviewComment = {
-      id: crypto.randomUUID(),
-      path,
+    await addReviewComment({
+      threadId,
+      path: reviewPath,
       startLine: picked.from,
       endLine: picked.to,
       snippet: linesOf(content, picked.from, picked.to),
       body,
-      createdAt: Date.now(),
-    };
-    addReviewComment(threadId, comment);
+    });
     setPicked(null);
   }
 
@@ -339,9 +347,9 @@ export default function FileEditorTab({ path }: { path: string }) {
         startLine={anchor.startLine}
         endLine={anchor.endLine}
         body={comment.body}
-        isOutdated={anchor.outdated}
+        isOutdated={anchor.isOutdated}
         onSave={(body) => editReviewComment(threadId, comment.id, body)}
-        onDelete={() => deleteReviewComment(threadId, comment.id)}
+        onDelete={() => orSayWhy(deleteReviewComment(threadId, comment.id))}
       />
     );
   }
@@ -355,13 +363,16 @@ export default function FileEditorTab({ path }: { path: string }) {
       onModeChange={switchView}
       // An HTML file's preview is a tab of its own, in the side panel.
       onOpenPreview={
-        isHtmlFile(path) ? () => openPreviewTab({ path, threadId }) : undefined
+        isHtmlFile(path) ? () => openPreviewTab({ path }) : undefined
       }
       // Its relative links resolve against the file's own folder.
       linkBase={folderOf(activeFile.path)}
       width={transcriptWidth}
       isDeleted={!!activeFile.deleted}
-      onSave={() => void saveFile(path)}
+      hasChanged={activeFile.otherVersion !== undefined}
+      onSave={() => orSayWhy(saveFile(path))}
+      onOverwrite={() => orSayWhy(saveFile(path, true))}
+      onDiscard={() => orSayWhy(discardEdits(path))}
       editorRef={containerRef}
       previewRef={previewRef}
     >

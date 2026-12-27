@@ -23,7 +23,8 @@ vi.mock("../data/threadStreams", () => ({
 const { useAppStore } = await import("./index");
 const { bootProjects } = await import("../data/projects");
 const { bootThreads } = await import("../data/threads");
-const { threadCheckoutPath } = await import("./threadSlice");
+const { checkoutOfDraft, checkoutOfThread } = await import("../data/checkouts");
+const { shownCheckout } = await import("./projectSlice");
 const { queryClient } = await import("../lib/queryClient");
 const { qk } = await import("../data/keys");
 queryClient.setQueryData(qk.preferences, {});
@@ -46,8 +47,19 @@ describe("threads with no project", () => {
   });
 
   it("run in the home folder", () => {
-    expect(threadCheckoutPath(loose)).toBe("/home/me");
-    expect(threadCheckoutPath({ projectId: old.id })).toBe(old.rootPath);
+    expect(checkoutOfThread(loose)).toEqual({ ref: {}, path: "/home/me" });
+    expect(checkoutOfThread({ projectId: old.id })).toEqual({
+      ref: { projectId: old.id },
+      path: old.rootPath,
+    });
+  });
+
+  it("aren't those whose project isn't known yet", () => {
+    expect(checkoutOfThread({ projectId: "new" })).toBeNull();
+    for (const worktreePath of [null, "/code/new.worktrees/a"]) {
+      const draft = { projectRoot: "/code/new", worktreePath };
+      expect(checkoutOfDraft(draft)).toBeNull();
+    }
   });
 
   it("start as a new thread with no project, opening none", async () => {
@@ -58,7 +70,7 @@ describe("threads with no project", () => {
       projectId: null,
     });
     expect(askedFor("projects.open")).toEqual([]);
-    expect(askedFor("window.show_checkout")).toEqual([{}]);
+    expect(shownCheckout(useAppStore.getState())?.path).toBe("/home/me");
     const id = await useAppStore.getState().startDraft(null);
     expect(askedFor("threads.start")).toEqual([{ threadId: id, pick: {} }]);
   });
@@ -71,6 +83,6 @@ describe("threads with no project", () => {
       projectId: null,
     });
     expect(askedFor("projects.open")).toEqual([]);
-    expect(askedFor("window.show_checkout")).toEqual([{ threadId: "loose" }]);
+    expect(shownCheckout(useAppStore.getState())?.path).toBe("/home/me");
   });
 });

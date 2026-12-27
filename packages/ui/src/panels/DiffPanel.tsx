@@ -1,10 +1,9 @@
-import type { GitDiff, GitDiffFile } from "@ai-leash/core/types";
+import type { ReviewFile, ReviewFiles, ReviewHunk } from "@ai-leash/core/types";
 import {
   DIFF_SOURCES,
   type DiffSourceKind,
   gitMarker,
   isDiffSourceKind,
-  splitPath,
 } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -12,6 +11,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Item } from "@astryxdesign/core/Item";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
@@ -27,7 +27,7 @@ import {
   FileDiff,
   FolderX,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import MetaText from "../primitives/MetaText";
 import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
@@ -64,26 +64,32 @@ const styles = stylex.create({
   selectable: { userSelect: "text", WebkitUserSelect: "text" },
 });
 
+// A file's lines, which are read once it's open.
+export type DiffHunks =
+  | { status: "pending" }
+  | { status: "error"; error: unknown; onRetry: () => void }
+  | { status: "ready"; hunks: readonly ReviewHunk[] };
+
 export interface DiffPanelProps {
-  checkoutPath: string;
   // What's picked, and what `diff` is of (they differ while a pick's list
   // renders behind it).
   source: DiffSourceKind;
   shownSource?: DiffSourceKind;
   onSourceChange: (source: DiffSourceKind) => void;
-  // Undefined while it loads; null when the checkout isn't a git repository.
-  diff: GitDiff | null | undefined;
+  // Undefined while it loads.
+  diff: Pick<ReviewFiles, "files" | "base" | "isNotARepository"> | undefined;
   error?: unknown;
   onRetry: () => void;
+  // The files whose lines are shown, by path, and those lines.
+  openPaths: ReadonlySet<string>;
+  onOpenPathsChange: (paths: ReadonlySet<string>) => void;
+  hunksOf: (file: ReviewFile) => DiffHunks;
   // False for a file no tab can show; a deleted one is never offered.
-  canOpenFile: (file: GitDiffFile) => boolean;
-  onOpenFile: (path: string, name: string) => void;
+  canOpenFile: (file: ReviewFile) => boolean;
+  onOpenFile: (path: string) => void;
   // Comments on its lines; without it (no thread to send them to) there are
   // none.
   review?: DiffReview;
-  // Opens this file (its absolute path) whenever it changes (the web demo's
-  // script).
-  shownPath?: string | null;
 }
 
 // The side panel's Diff tab: what changed in a checkout, against the base
@@ -91,41 +97,31 @@ export interface DiffPanelProps {
 // is a tree to the keyboard: ↑ ↓ move between files, Enter, → and ← open and
 // close one, and "Open file" is in the row's menu.
 export function DiffPanel({
-  checkoutPath,
   source,
   shownSource = source,
   onSourceChange,
   diff,
   error,
   onRetry,
+  openPaths,
+  onOpenPathsChange,
+  hunksOf,
   canOpenFile,
   onOpenFile,
   review,
-  shownPath = null,
 }: DiffPanelProps) {
   const files = diff?.files ?? [];
-  // Files start closed (a closed file mounts no code block, so a big diff
-  // stays cheap); this holds the ones opened, one by one or all at once.
-  // Cleared when the source changes.
-  const [openPaths, setOpenPaths] = useState<ReadonlySet<string>>(new Set());
-  const [lastShown, setLastShown] = useState<string | null>(null);
-  if (shownPath !== lastShown) {
-    setLastShown(shownPath);
-    if (shownPath) setOpenPaths((prev) => new Set(prev).add(shownPath));
-  }
-  const isOpen = (file: GitDiffFile) => openPaths.has(file.path);
   // Collapse all while any file is open; expand all only once none is.
-  const isAnyOpen = files.some(isOpen);
+  const isAnyOpen = files.some((file) => openPaths.has(file.path));
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);
 
-  const setOpen = (path: string, open: boolean) =>
-    setOpenPaths((prev) => {
-      const next = new Set(prev);
-      if (open) next.add(path);
-      else next.delete(path);
-      return next;
-    });
+  const setOpen = (path: string, open: boolean) => {
+    const next = new Set(openPaths);
+    if (open) next.add(path);
+    else next.delete(path);
+    onOpenPathsChange(next);
+  };
 
   let body: ReactNode;
   if (error != null) {
@@ -138,7 +134,7 @@ export function DiffPanel({
     );
   } else if (diff === undefined) {
     body = <PanelSkeletonRows />;
-  } else if (diff === null) {
+  } else if (diff.isNotARepository) {
     body = (
       <PanelEmptyState
         icon={FolderX}
@@ -161,9 +157,9 @@ export function DiffPanel({
     body = (
       <DiffFiles
         files={files}
-        checkoutPath={checkoutPath}
         openPaths={openPaths}
         onOpenChange={setOpen}
+        hunksOf={hunksOf}
         canOpenFile={canOpenFile}
         onOpenFile={onOpenFile}
         review={review}
@@ -189,7 +185,7 @@ export function DiffPanel({
                 value={source}
                 onChange={(v) => {
                   if (!isDiffSourceKind(v)) return;
-                  setOpenPaths(new Set());
+                  onOpenPathsChange(new Set());
                   onSourceChange(v);
                 }}
                 options={DIFF_SOURCES.map(({ value, label }) => ({
@@ -230,7 +226,7 @@ export function DiffPanel({
                       />
                     }
                     onClick={() =>
-                      setOpenPaths(
+                      onOpenPathsChange(
                         new Set(isAnyOpen ? [] : files.map((f) => f.path)),
                       )
                     }
@@ -263,19 +259,19 @@ export function NoDiffPanel() {
 
 function DiffFiles({
   files,
-  checkoutPath,
   openPaths,
   onOpenChange,
+  hunksOf,
   canOpenFile,
   onOpenFile,
   review,
 }: {
-  files: readonly GitDiffFile[];
-  checkoutPath: string;
+  files: readonly ReviewFile[];
   openPaths: ReadonlySet<string>;
   onOpenChange: (path: string, isOpen: boolean) => void;
-  canOpenFile: (file: GitDiffFile) => boolean;
-  onOpenFile: (path: string, name: string) => void;
+  hunksOf: DiffPanelProps["hunksOf"];
+  canOpenFile: DiffPanelProps["canOpenFile"];
+  onOpenFile: DiffPanelProps["onOpenFile"];
   review?: DiffReview;
 }) {
   const list = useRowList({
@@ -295,7 +291,6 @@ function DiffFiles({
             <VStack xstyle={[styles.row, isOpen && styles.stickyRow]}>
               <FileRow
                 file={file}
-                checkoutPath={checkoutPath}
                 isOpen={isOpen}
                 rowProps={(label, hasMenu) =>
                   list.getRowProps(file.path, {
@@ -309,13 +304,15 @@ function DiffFiles({
                 onToggle={() => onOpenChange(file.path, !isOpen)}
                 onOpenFile={
                   file.change !== "deleted" && canOpenFile(file)
-                    ? (name) => onOpenFile(file.path, name)
+                    ? () => onOpenFile(file.path)
                     : undefined
                 }
               />
             </VStack>
             {/* Mounted only while open: a closed file costs nothing. */}
-            {isOpen && <FileHunks file={file} review={review} />}
+            {isOpen && (
+              <FileHunks file={file} lines={hunksOf(file)} review={review} />
+            )}
           </VStack>
         );
       })}
@@ -329,34 +326,27 @@ function DiffFiles({
 // chevron. "Open file" shows beside it on hover or focus.
 function FileRow({
   file,
-  checkoutPath,
   isOpen,
   rowProps,
   onToggle,
   onOpenFile,
 }: {
-  file: GitDiffFile;
-  checkoutPath: string;
+  file: ReviewFile;
   isOpen: boolean;
   rowProps: (
     label: string,
     hasMenu: boolean,
   ) => ReturnType<UseRowListReturn["getRowProps"]>;
   onToggle: () => void;
-  onOpenFile?: (name: string) => void;
+  onOpenFile?: () => void;
 }) {
-  const marker = gitMarker({
-    change: file.change,
-    isStaged: file.staging === "staged",
-  });
+  const { path, origPath } = file;
+  const marker = gitMarker(file.change, file.staging === "staged");
   const markerLabel =
     file.staging === "partly"
       ? `${marker.label} (partly staged)`
       : marker.label;
-  const { name, rel } = splitPath(checkoutPath, file.path);
-  const fullPath = file.origPath
-    ? `${rel} (from ${splitPath(checkoutPath, file.origPath).rel})`
-    : rel;
+  const fullPath = origPath ? `${path} (from ${origPath})` : path;
   const actions: RowAction[] = onOpenFile
     ? [
         {
@@ -364,16 +354,16 @@ function FileRow({
           label: "Open file",
           icon: ExternalLink,
           isInline: true,
-          onSelect: () => onOpenFile(name),
+          onSelect: onOpenFile,
         },
       ]
     : [];
   return (
-    <RowFrame rowId={file.path} menuLabel="File options" actions={actions}>
+    <RowFrame rowId={path} menuLabel="File options" actions={actions}>
       {({ actions: buttons, revealProps }) => (
         <Item
           {...revealProps}
-          {...rowProps(rel, actions.length > 0)}
+          {...rowProps(path, actions.length > 0)}
           density="compact"
           xstyle={rowFocusStyles.ring}
           onClick={onToggle}
@@ -391,7 +381,7 @@ function FileRow({
           }
           label={
             <Tooltip content={fullPath} hasHoverIndication={false}>
-              <Text maxLines={1}>{rel}</Text>
+              <Text maxLines={1}>{path}</Text>
             </Tooltip>
           }
           endContent={
@@ -433,15 +423,32 @@ function Counts({
 // An open file's diff, or why there's none.
 function FileHunks({
   file,
+  lines,
   review,
 }: {
-  file: GitDiffFile;
+  file: ReviewFile;
+  lines: DiffHunks;
   review?: DiffReview;
 }) {
+  const hunks = lines.status === "ready" ? lines.hunks : [];
   let note: string | null = null;
   if (file.isBinary) note = "Binary file, not shown.";
   else if (file.isTooLarge) note = "Too large to show here.";
-  else if (file.hunks.length === 0) note = "No line changes (mode only).";
+  else if (lines.status === "error") {
+    return (
+      <PanelErrorState
+        title="Couldn't read its changes"
+        error={lines.error}
+        onRetry={lines.onRetry}
+      />
+    );
+  } else if (lines.status === "pending") {
+    return (
+      <VStack paddingInline={3} paddingBlockEnd={2}>
+        <Skeleton width="100%" height={12} />
+      </VStack>
+    );
+  } else if (hunks.length === 0) note = "No line changes (mode only).";
   return (
     <VStack
       gap={1}
@@ -454,7 +461,7 @@ function FileHunks({
           {note}
         </Text>
       ) : (
-        <DiffLines file={file} review={review} />
+        <DiffLines path={file.path} hunks={hunks} review={review} />
       )}
     </VStack>
   );

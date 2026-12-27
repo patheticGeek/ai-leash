@@ -1,7 +1,7 @@
 // How the side panel shows a file, by its name: images and PDFs in a viewer
 // (`MediaFileTab`), everything else in the editor — which shows a "Binary
 // file" state instead when the file turns out not to be text
-// (`read_file_text`'s `BINARY_FILE_ERROR`). SVG is text: the editor gives it
+// (`FileText.isNotText`). SVG is text: the editor gives it
 // an image Preview beside its Source, like Markdown.
 
 export type MediaKind = "image" | "pdf";
@@ -36,12 +36,4 @@ export function mediaTypeFor(
 
 export function isSvgFile(path: string): boolean {
   return extensionOf(path) === "svg";
-}
-
-// `commands.rs`'s `BINARY_FILE_ERROR`.
-const BINARY_FILE_ERROR = "binary file";
-
-/** Whether `read_file_text` refused the file for not being text. */
-export function isBinaryFileError(error: unknown): boolean {
-  return String(error) === BINARY_FILE_ERROR;
 }

@@ -255,7 +255,13 @@ async fn load<T: Follow>(
     params: T::Params,
     feed: Arc<Feed<T>>,
 ) -> HostError {
+    let mut _held = None;
     loop {
+        // The new one is there before the old one goes.
+        _held = match T::hold(&ctx, &params).await {
+            Ok(held) => held,
+            Err(error) => return error,
+        };
         match T::state(&ctx, &caller, &params).await {
             Ok(state) => feed.start(state),
             Err(error) => return error,

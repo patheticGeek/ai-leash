@@ -12,7 +12,8 @@
             "name": "shop",
             "lastOpenedAt": 1766700000,
             "iconPath": "public/favicon.svg",
-            "threadCount": 12
+            "threadCount": 12,
+            "branch": "main"
           }
         ]
       }
@@ -450,7 +451,8 @@
             "updatedAt": 1766700100,
             "runningSubAgents": 2,
             "runningTerminals": 1,
-            "waitingFor": "permission"
+            "waitingFor": "permission",
+            "branch": "task/12-cart"
           },
           {
             "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
@@ -906,6 +908,280 @@
           ],
           "defaultAgent": "claude"
         }
+      }
+    ]
+  },
+  "board": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "includeOlderDone": true
+      },
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "states": [
+      {
+        "tasks": [
+          {
+            "id": "task-1",
+            "number": 12,
+            "title": "Split the cart from the checkout",
+            "status": "in_progress",
+            "priority": "high",
+            "size": "m",
+            "epicId": "e-1",
+            "threadId": "t-1",
+            "createdAt": 1766600000,
+            "updatedAt": 1766700000,
+            "startedAt": 1766650000
+          },
+          {
+            "id": "task-2",
+            "number": 13,
+            "title": "Fix the build",
+            "status": "todo",
+            "priority": "medium",
+            "createdAt": 1766600000,
+            "updatedAt": 1766600000
+          },
+          {
+            "id": "task-3",
+            "number": 3,
+            "title": "Write the readme",
+            "status": "done",
+            "priority": "medium",
+            "createdAt": 1766600000,
+            "updatedAt": 1766600000,
+            "completedAt": 1766700000
+          }
+        ],
+        "epics": [
+          {
+            "id": "e-1",
+            "title": "Checkout",
+            "description": "Everything on the way to paying.",
+            "color": "#a855f7",
+            "isArchived": true
+          },
+          {
+            "id": "e-2",
+            "title": "Search",
+            "color": "#22c55e"
+          }
+        ],
+        "doneCount": 31,
+        "isCut": true,
+        "isSharedCheckout": true,
+        "parallelMainCheckoutTasks": true
+      },
+      {
+        "tasks": [],
+        "epics": [],
+        "doneCount": 0
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "board": {
+          "tasks": [
+            {
+              "id": "task-1",
+              "number": 12,
+              "title": "Split the cart from the checkout",
+              "status": "in_progress",
+              "priority": "high",
+              "size": "m",
+              "epicId": "e-1",
+              "threadId": "t-1",
+              "createdAt": 1766600000,
+              "updatedAt": 1766700000,
+              "startedAt": 1766650000
+            },
+            {
+              "id": "task-2",
+              "number": 13,
+              "title": "Fix the build",
+              "status": "todo",
+              "priority": "medium",
+              "createdAt": 1766600000,
+              "updatedAt": 1766600000
+            },
+            {
+              "id": "task-3",
+              "number": 3,
+              "title": "Write the readme",
+              "status": "done",
+              "priority": "medium",
+              "createdAt": 1766600000,
+              "updatedAt": 1766600000,
+              "completedAt": 1766700000
+            }
+          ],
+          "epics": [
+            {
+              "id": "e-1",
+              "title": "Checkout",
+              "description": "Everything on the way to paying.",
+              "color": "#a855f7",
+              "isArchived": true
+            },
+            {
+              "id": "e-2",
+              "title": "Search",
+              "color": "#22c55e"
+            }
+          ],
+          "doneCount": 31,
+          "isSharedCheckout": true,
+          "parallelMainCheckoutTasks": true
+        }
+      }
+    ]
+  },
+  "boards": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "boards": [
+          {
+            "projectId": "p-shop",
+            "backlog": 4,
+            "todo": 2,
+            "inProgress": 1,
+            "review": 0,
+            "done": 31
+          }
+        ]
+      },
+      {
+        "boards": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "boards": [
+          {
+            "projectId": "p-shop",
+            "backlog": 4,
+            "todo": 2,
+            "inProgress": 1,
+            "review": 0,
+            "done": 31
+          }
+        ]
+      }
+    ]
+  },
+  "checkout": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop"
+      },
+      {}
+    ],
+    "states": [
+      {
+        "path": "/home/me/code/shop",
+        "branch": "main"
+      },
+      {
+        "path": "/home/me",
+        "isNotARepository": true
+      }
+    ],
+    "events": [
+      {
+        "type": "files",
+        "folders": [
+          "",
+          "src"
+        ]
+      },
+      {
+        "type": "files"
+      },
+      {
+        "type": "git",
+        "checkout": {
+          "path": "/home/me/code/shop",
+          "branch": "main"
+        }
+      }
+    ]
+  },
+  "review_comments": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "states": [
+      {
+        "comments": [
+          {
+            "id": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+            "path": "src/cart.ts",
+            "startLine": 3,
+            "endLine": 4,
+            "snippet": "let total = 0;\ntotal += tax;",
+            "body": "Why twice?",
+            "isCut": true,
+            "isSnippetCut": true,
+            "createdAtMs": 1766700100000,
+            "anchor": {
+              "startLine": 5,
+              "endLine": 6
+            }
+          },
+          {
+            "id": "d1b9e4cf-2c3d-4e4f-9a5b-6c7d8e9f0a12",
+            "path": "src/cart.ts",
+            "startLine": 9,
+            "endLine": 9,
+            "snippet": "old();",
+            "body": "Keep this",
+            "isRemoved": true,
+            "createdAtMs": 1766700200000,
+            "anchor": {
+              "startLine": 9,
+              "endLine": 9,
+              "isOutdated": true
+            }
+          }
+        ]
+      },
+      {
+        "comments": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "comments": [
+          {
+            "id": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+            "path": "src/cart.ts",
+            "startLine": 3,
+            "endLine": 4,
+            "snippet": "let total = 0;\ntotal += tax;",
+            "body": "Why twice?",
+            "isCut": true,
+            "createdAtMs": 1766700100000,
+            "anchor": {
+              "startLine": 5,
+              "endLine": 6
+            }
+          }
+        ]
       }
     ]
   }

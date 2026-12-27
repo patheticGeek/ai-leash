@@ -1,4 +1,4 @@
-import type { Epic, EpicPatch } from "@ai-leash/core/types";
+import type { BoardEpic, EpicPatch } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -114,7 +114,7 @@ function EpicRow({
   onDelete,
   focusRow,
 }: {
-  epic: Epic;
+  epic: BoardEpic;
   rowProps: RowProps;
   onUpdate: (patch: EpicPatch) => void;
   onDelete: () => void;
@@ -130,12 +130,12 @@ function EpicRow({
   const buttons = [
     {
       id: "archive",
-      label: epic.archived ? "Unarchive" : "Archive",
-      tooltip: epic.archived
+      label: epic.isArchived ? "Unarchive" : "Archive",
+      tooltip: epic.isArchived
         ? "Unarchive"
         : "Archive (can't be picked for new tasks)",
-      icon: epic.archived ? ArchiveRestore : Archive,
-      onSelect: () => onUpdate({ archived: !epic.archived }),
+      icon: epic.isArchived ? ArchiveRestore : Archive,
+      onSelect: () => onUpdate({ isArchived: !epic.isArchived }),
     },
     {
       id: "delete",
@@ -211,7 +211,7 @@ function EpicRow({
               onDone={focusRow}
             />
           </StackItem>
-          {epic.archived && (
+          {epic.isArchived && (
             <Text type="supporting" color="secondary">
               Archived
             </Text>
@@ -239,7 +239,7 @@ function EpicRow({
 export interface EpicsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  epics: Epic[];
+  epics: BoardEpic[];
   // Resolves once it's added, which empties the field.
   onCreate: (title: string) => Promise<void>;
   onUpdate: (epicId: string, patch: EpicPatch) => void;

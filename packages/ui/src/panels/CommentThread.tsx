@@ -9,13 +9,15 @@ import * as stylex from "@stylexjs/stylex";
 import { Pencil, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import Markdown from "../primitives/Markdown";
+import { useAsyncAction } from "../primitives/useAsyncAction";
 
 const styles = stylex.create({
   actions: { flexShrink: 0 },
 });
 
 // The box for writing a comment: a new one under the picked lines, or an
-// existing one being edited. Ctrl/Cmd+Enter saves, Escape cancels.
+// existing one being edited. Ctrl/Cmd+Enter saves, Escape cancels. What
+// couldn't be saved stays in it, with why.
 function CommentForm({
   initial,
   saveLabel,
@@ -26,18 +28,20 @@ function CommentForm({
   initial: string;
   saveLabel: string;
   saveKeys: string;
-  onSave: (body: string) => void;
+  onSave: (body: string) => Promise<void> | void;
   onCancel: () => void;
 }) {
   // What it starts with, until it's typed in.
   const [edited, setBody] = useState<string | null>(null);
   const body = edited ?? initial;
-  const canSave = body.trim().length > 0;
+  const { pending, error, run } = useAsyncAction();
+  const canSave = body.trim().length > 0 && !pending;
+  const save = () => void run(async () => onSave(body.trim()));
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSave) {
       e.preventDefault();
-      onSave(body.trim());
+      save();
     } else if (e.key === "Escape") {
       e.preventDefault();
       onCancel();
@@ -55,6 +59,7 @@ function CommentForm({
         rows={3}
         size="sm"
         hasAutoFocus
+        status={error ? { type: "error", message: error } : undefined}
       />
       <HStack gap={2} hAlign="end">
         <Button variant="ghost" size="sm" label="Cancel" onClick={onCancel} />
@@ -63,7 +68,7 @@ function CommentForm({
           size="sm"
           label={saveLabel}
           isDisabled={!canSave}
-          onClick={() => onSave(body.trim())}
+          onClick={save}
           tooltip={saveKeys}
         />
       </HStack>
@@ -97,7 +102,8 @@ export function CommentThread({
   isOutdated?: boolean;
   // On lines the change removed (the Diff tab), numbered as they were.
   isRemoved?: boolean;
-  onSave: (body: string) => void;
+  // Rejects with why it couldn't be saved.
+  onSave: (body: string) => Promise<void> | void;
   // A new comment's Cancel.
   onCancel?: () => void;
   onDelete?: () => void;
@@ -145,8 +151,8 @@ export function CommentThread({
             initial={body ?? draft}
             saveKeys={saveKeys}
             saveLabel={body === undefined ? "Comment" : "Save"}
-            onSave={(next) => {
-              onSave(next);
+            onSave={async (next) => {
+              await onSave(next);
               setIsEditing(false);
             }}
             onCancel={() =>

@@ -9,7 +9,8 @@
 //! out: `content_security_policy` allows its own origin and nothing else, and
 //! the app's own page (`index.html`) refuses to let a frame go anywhere else.
 
-use crate::{app_context::AppContext, commands, state::blocking};
+use crate::{app_context::AppContext, checkouts, commands, state::blocking};
+use ai_leash_protocol::checkouts::CheckoutRef;
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -65,17 +66,16 @@ pub struct ProjectPage {
     pub path: String,
 }
 
-/// Gives the HTML file at `path` in `thread_id`'s checkout an address.
+/// Gives the HTML file at `path` in a checkout an address.
 pub async fn open_project_page(
     ctx: &AppContext,
-    thread_id: Option<String>,
+    at: CheckoutRef,
     path: String,
 ) -> Result<ProjectPage, String> {
+    let root = checkouts::folder(ctx, at).await?;
     let state = ctx.state.clone();
     blocking(move || {
-        let root = commands::get_thread_or_view_root(&state, thread_id.as_deref())?
-            .canonicalize()
-            .map_err(|e| e.to_string())?;
+        let root = root.canonicalize().map_err(|e| e.to_string())?;
         let file = commands::resolve_within_root(&root, &path)?;
         // Said here, where the tab can show it, not by the page.
         std::fs::File::open(&file).map_err(|e| e.to_string())?;

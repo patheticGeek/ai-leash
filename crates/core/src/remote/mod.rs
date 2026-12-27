@@ -21,8 +21,8 @@ mod pairing;
 mod server;
 
 pub use hub::{
-    on_projects_changed, on_prompt_asked, on_prompt_resolved, on_threads_changed, on_turn_changed,
-    on_turn_finished, PhoneSink,
+    on_board_changed, on_projects_changed, on_prompt_asked, on_prompt_resolved, on_threads_changed,
+    on_turn_changed, on_turn_finished, PhoneSink,
 };
 pub(crate) use server::MAX_MESSAGE_BYTES;
 

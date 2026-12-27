@@ -13,7 +13,7 @@ export { CommentThread } from "./CommentThread";
 export type { DebugEvent, DebugEventsPanelProps } from "./DebugEventsPanel";
 export { DebugEventsPanel } from "./DebugEventsPanel";
 export type { DiffReview } from "./DiffLines";
-export type { DiffPanelProps } from "./DiffPanel";
+export type { DiffHunks, DiffPanelProps } from "./DiffPanel";
 export { DiffPanel, NoDiffPanel } from "./DiffPanel";
 export type {
   DeleteThreadDialogProps,

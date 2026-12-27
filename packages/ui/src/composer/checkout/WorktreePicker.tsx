@@ -14,12 +14,12 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { FolderGit2, FolderPlus } from "lucide-react";
 import { useState } from "react";
+import { useAsyncAction } from "../../primitives/useAsyncAction";
 import { baseBranchOf } from "./baseBranch";
 import { CreatePanel, NewBranchFields } from "./CreatePanel";
 import PickerList from "./PickerList";
 import PickerTrigger from "./PickerTrigger";
 import { PICKER_WIDTH } from "./pickerWidth";
-import { useAsyncAction } from "./useAsyncAction";
 import { worktreeLabel } from "./worktreeLabel";
 
 const styles = stylex.create({
@@ -100,9 +100,7 @@ export default function WorktreePicker({
 
   // A branch already checked out in another worktree can't be attached to
   // a new one too — git refuses ("already checked out").
-  const usedBranches = new Set(
-    worktrees.map((w) => w.branch).filter((b): b is string => !!b),
-  );
+  const usedBranches = new Set(worktrees.flatMap((w) => w.branch ?? []));
   const availableBranches = branches.filter((b) => !usedBranches.has(b.name));
 
   function showList() {
@@ -171,11 +169,11 @@ export default function WorktreePicker({
               rows={worktrees.map((w) => ({
                 id: w.path,
                 label: worktreeLabel(w),
-                description: w.branch ?? undefined,
+                description: w.branch,
                 searchText: `${worktreeLabel(w)} ${w.branch ?? ""}`,
                 isCurrent: w === active,
                 onSelect: () => {
-                  onSelect(pathOf(w), w.isPrimary);
+                  onSelect(pathOf(w), w.isPrimary ?? false);
                   closePopover(false);
                 },
                 onDelete:
