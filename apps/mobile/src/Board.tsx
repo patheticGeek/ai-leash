@@ -12,13 +12,17 @@ import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
 import { boardAccess, projectNameOfBoard } from "./boardAccess";
 import { connectAgain, connectionOf } from "./connection";
+import { mentionInDraft } from "./drafts";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { prepareNewTask } from "./newTaskDraft";
 import { useBoard } from "./useBoard";
 import { useBoardView } from "./useBoardView";
+import { useDiffTool } from "./useDiff";
+import { filesTool } from "./useFiles";
 import { useFinishTask } from "./useFinishTask";
+import { useGitTool } from "./useGit";
 import type { ComputerLists } from "./useLists";
 import {
   type BoardScreenRef,
@@ -135,6 +139,8 @@ export function Board({
     setIsWorking(false);
   }
 
+  const diff = useDiffTool(computer, current, { projectId }, sheet === "tools");
+  const git = useGitTool(computer, current, { projectId }, sheet === "tools");
   const epics = useEpicActions(computer, projectId);
   const canWrite =
     current.methods !== null &&
@@ -180,18 +186,16 @@ export function Board({
         canWrite && (projectThread || !cannotChange)
           ? (threadId) =>
               withProjectThread((id) => {
-                drafts.change({ threadId: id }, (draft) => ({
-                  ...draft,
-                  text: `${[draft.text.trimEnd(), threadMentionText(threadId)]
-                    .filter(Boolean)
-                    .join(" ")} `,
-                }));
+                mentionInDraft(drafts, id, threadMentionText(threadId));
                 openThread(id);
               })
           : undefined
       }
       onMove={onMove}
       onOpenProjectThread={() => withProjectThread(openThread)}
+      git={git}
+      diff={diff}
+      files={filesTool(current, { projectId })}
       starting={{
         ...starting,
         onStart: () =>

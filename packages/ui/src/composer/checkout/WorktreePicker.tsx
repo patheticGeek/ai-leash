@@ -14,7 +14,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { FolderGit2, FolderPlus } from "lucide-react";
 import { useState } from "react";
-import { useAsyncAction } from "../../primitives/useAsyncAction";
+import { reasonOf, useAsyncAction } from "../../primitives/useAsyncAction";
 import { baseBranchOf } from "./baseBranch";
 import { CreatePanel, NewBranchFields } from "./CreatePanel";
 import PickerList from "./PickerList";
@@ -146,7 +146,7 @@ export default function WorktreePicker({
       } catch (e) {
         showToast({
           type: "error",
-          body: `Couldn't create the worktree: ${String(e)}`,
+          body: `Couldn't create the worktree: ${reasonOf(e)}`,
         });
         throw e;
       }

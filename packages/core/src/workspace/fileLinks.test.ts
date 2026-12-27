@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  fileOfLink,
   folderOf,
   isFileHref,
   parseLineAnchor,
   resolvePath,
   routeLink,
-} from "./markdownLinks";
+} from "./fileLinks.ts";
 
 describe("isFileHref", () => {
   it.each([
@@ -176,5 +177,23 @@ describe("routeLink", () => {
       kind: "outside",
       path: "D:/q/a.md",
     });
+  });
+});
+
+describe("fileOfLink", () => {
+  it.each([
+    [
+      "src/a.ts#L3",
+      "",
+      { path: "src/a.ts", lines: { startLine: 3, endLine: 3 } },
+    ],
+    ["../b%20c.md", "docs/more", { path: "docs/b c.md" }],
+    ["/home/sam/shop/a.ts", "docs", { path: "/home/sam/shop/a.ts" }],
+    ["file:///home/sam/a.ts", "", { path: "/home/sam/a.ts" }],
+    ["https://example.com", "", null],
+    ["#top", "docs", null],
+    [".", "", null],
+  ])("%s in %j", (href, folder, file) => {
+    expect(fileOfLink(href, folder)).toEqual(file);
   });
 });

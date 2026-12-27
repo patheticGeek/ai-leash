@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSvgFile, mediaTypeFor } from "./fileKinds";
+import { isSvgFile, mediaTypeFor } from "./fileKinds.ts";
 
 describe("mediaTypeFor", () => {
   it("finds images and PDFs by extension, any case", () => {

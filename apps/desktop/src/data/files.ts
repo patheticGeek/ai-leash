@@ -1,4 +1,4 @@
-import { everyPage } from "@ai-leash/core/host";
+import { readChanges, readFolder } from "@ai-leash/client/files";
 import type {
   CheckoutRef,
   FileText,
@@ -21,16 +21,7 @@ import { qk } from "./keys";
 export const folderQuery = ({ ref, path }: ShownCheckout, folder: string) =>
   queryOptions<FolderEntry[]>({
     queryKey: qk.folder(path, folder),
-    queryFn: async () => {
-      const pages = await everyPage((cursor) =>
-        host.request("files.list", {
-          checkout: ref,
-          path: folder || undefined,
-          cursor,
-        }),
-      );
-      return pages.flatMap((page) => page.entries);
-    },
+    queryFn: () => readFolder(host, ref, folder),
   });
 
 /** The files whose path has every word of `query`. */
@@ -48,12 +39,7 @@ export const searchQuery = ({ ref, path }: ShownCheckout, query: string) =>
 export const changesQuery = ({ ref, path }: ShownCheckout) =>
   queryOptions({
     queryKey: qk.changes(path),
-    queryFn: async () => {
-      const pages = await everyPage((cursor) =>
-        host.request("files.changes", { checkout: ref, cursor }),
-      );
-      return indexGitStatus(pages.flatMap((page) => page.files));
-    },
+    queryFn: async () => indexGitStatus(await readChanges(host, ref)),
   });
 
 // As many as it had at first, each as it was by then: a file that's written all

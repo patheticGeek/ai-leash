@@ -71,3 +71,15 @@ export function forgetDrafts(drafts: Drafts, computerId: string) {
     }
   }
 }
+
+/** Adds `token` to the end of what's written to a thread. */
+export function mentionInDraft(
+  drafts: Drafts,
+  threadId: string,
+  token: string,
+) {
+  drafts.change({ threadId }, (draft) => ({
+    ...draft,
+    text: `${[draft.text.trimEnd(), token].filter(Boolean).join(" ")} `,
+  }));
+}

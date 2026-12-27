@@ -732,14 +732,14 @@ const isThread = () =>
   eventually(() => expect(window.location.hash).toMatch(/^#thread/));
 /** What's asked of the demo's computer from here on. `failing`: the first time,
  * that one fails. */
-function watchRequests(failing?: string) {
+function watchRequests(failing?: string, why = new Error("No room")) {
   const { host } = hosts("demo");
   const request = host.request.bind(host);
   let hasFailed = false;
   return vi.spyOn(host, "request").mockImplementation((method, params) => {
     if (method !== failing || hasFailed) return request(method, params);
     hasFailed = true;
-    return Promise.reject(new Error("No room"));
+    return Promise.reject(why);
   });
 }
 
@@ -909,6 +909,377 @@ it("mentions a task's thread to the project thread", async () => {
   await isThread();
   await sees("Project thread");
   await eventually(() => expect(box()?.value).toMatch(/^@thread:\S+ $/));
+});
+
+const openDiff = async () => {
+  // The screen's hash changes before it's there.
+  await eventually(() =>
+    expect(page.querySelector('[aria-label="Tools"]')).not.toBeNull(),
+  );
+  await press("Tools");
+  await eventually(() => expect(dialog()?.textContent).toContain("Diff"));
+  await tap("Diff", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#diff/));
+};
+/** A line's number: `row` counts the open file's from its first `@@`. */
+const tapNumber = (row: number) =>
+  act(async () => {
+    const number = page.querySelector<HTMLElement>(`[data-diff-row="${row}"]`);
+    if (!number) throw new Error(`No line ${row} in: ${text()}`);
+    number.click();
+  });
+const comment = async (row: number, words: string) => {
+  await tapNumber(row);
+  const written = page.querySelector<HTMLTextAreaElement>(
+    'textarea[placeholder^="Leave a comment"]',
+  );
+  await type(words, written);
+  await press("Comment");
+  await sees(words);
+};
+
+it("shows what changed in a thread's checkout, and sends comments on it", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openDiff();
+  await sees("1 file");
+  await tap("src/upload/upload.test.ts", page);
+  await sees("await sleep(50);");
+  await comment(3, "Say how long it may take.");
+  expect(text()).toContain("Comment on line 22");
+  await comment(2, "Where else is this?");
+  expect(text()).toContain("Comment on removed line 22");
+  await press("Delete comment");
+  await eventually(() => expect(text()).toContain("Send review (1)"));
+
+  // They wait in the thread too, and lead back to their file.
+  await press("Back");
+  await isThread();
+  await sees("Send review (1)");
+  await act(async () =>
+    [...page.querySelectorAll<HTMLElement>("button")]
+      .find((b) => b.textContent?.startsWith("src/upload/upload.test.ts:22"))
+      ?.click(),
+  );
+  await sees("await sleep(50);");
+  await type("Thanks");
+  await press("Send review (1)");
+
+  await isThread();
+  await sees("Code review: 1 comment");
+  expect(text()).toContain("Thanks");
+  expect(text()).not.toContain("Send review");
+  expect(box()?.value).toBe("");
+});
+
+it("keeps a comment that couldn't be left, and the review that couldn't go", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openDiff();
+  await tap("src/upload/upload.test.ts", page);
+  await sees("await sleep(50);");
+  const failing = watchRequests("review.add_comment");
+  await tapNumber(3);
+  const written = () =>
+    page.querySelector<HTMLTextAreaElement>(
+      'textarea[placeholder^="Leave a comment"]',
+    );
+  await type("Say how long it may take.", written());
+  await press("Comment");
+  await sees("No room");
+  expect(written()?.value).toBe("Say how long it may take.");
+  await press("Comment");
+  await eventually(() => expect(written()).toBeNull());
+
+  // A deleted one comes back when the computer says no.
+  failing.mockRestore();
+  const undeleted = watchRequests("review.delete_comments");
+  await press("Delete comment");
+  await sees("No room");
+  expect(text()).toContain("Say how long it may take.");
+
+  // Someone else sent it meanwhile, and this phone hasn't heard.
+  undeleted.mockRestore();
+  const gone = { code: "not_found", message: "Gone." } as const;
+  watchRequests("threads.send", new HostCallError(gone));
+  await type("Thanks", page.querySelector("textarea"));
+  await press("Send review (1)");
+  await sees("were sent or deleted meanwhile");
+  expect(page.querySelector("textarea")?.value).toBe("Thanks");
+  expect(text()).toContain("Send review (1)");
+});
+
+it("shows a board's own checkout, in the demo as it was committed", async () => {
+  await openBoard();
+  await openDiff();
+  await sees("The working tree matches the last commit.");
+  await press("Back");
+  await hasCards(["Speed up the checkout page"]);
+});
+
+it("reads the comments of a computer it may only read", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openDiff();
+  await tap("src/upload/upload.test.ts", page);
+  await sees("await sleep(50);");
+  await comment(3, "Say how long it may take.");
+  const on = (changes: Partial<ComputerLink>) =>
+    show({
+      computers: [computer({ id: "demo", ...changes })],
+      currentId: "demo",
+    });
+  await on({ name: "laptop", access: { level: "read" } });
+  await sees("This phone can only read. Give it Read & write on laptop");
+  expect(text()).toContain("Say how long it may take.");
+  expect(text()).not.toContain("Send review");
+  await tapNumber(2);
+  expect(page.querySelector("textarea")).toBeNull();
+  await on({ name: "laptop", methods: ["threads.send"], topics: [] });
+  await sees("Update AI Leash on laptop to see what changed from here.");
+});
+
+const openFiles = async () => {
+  await eventually(() =>
+    expect(page.querySelector('[aria-label="Tools"]')).not.toBeNull(),
+  );
+  await press("Tools");
+  await eventually(() => expect(dialog()?.textContent).toContain("Files"));
+  await tap("Files", dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#files/));
+};
+const tapFile = async (name: string) => {
+  await eventually(() =>
+    expect(page.querySelector(`[data-row-label="${name}"]`)).toBeTruthy(),
+  );
+  await tap(name, page);
+};
+
+it("looks through a thread's checkout, and Back keeps the place", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openFiles();
+  await tapFile("src");
+  await tapFile("upload");
+  await tapFile("upload.test.ts");
+  await sees("toHaveLength(3)");
+  expect(text()).toContain("src/upload · modified");
+  await press("Show its diff");
+  await eventually(() => expect(window.location.hash).toMatch(/^#diff/));
+  await press("Back");
+  await sees("src/upload · modified");
+
+  await press("Mention in thread");
+  await press("Back");
+  await sees("upload.test.ts");
+  await press("Back");
+  await isThread();
+  await eventually(() =>
+    expect(box()?.value).toBe("@src/upload/upload.test.ts "),
+  );
+});
+
+it("comments on a file's line, and shows a page as it reads", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openFiles();
+  await tapFile("README.md");
+  await sees("The shop: a gallery, a cart and a checkout.");
+  // A link in it leads on.
+  const link = [...page.querySelectorAll<HTMLElement>("a")].find(
+    (a) => a.textContent === "build",
+  );
+  await act(async () => link?.click());
+  await eventually(() => expect(window.location.hash).toContain("build.ts"));
+  await eventually(() =>
+    expect(page.querySelector('[data-diff-row="0"]')).toBeTruthy(),
+  );
+  await comment(1, "Is this still needed?");
+  expect(text()).toContain("Comment on line 2");
+  await press("Back");
+  await press("Back");
+  await press("Back");
+  await isThread();
+  await sees("Send review (1)");
+});
+
+it("opens the file an agent links to, at its lines", async () => {
+  await tap("Speed up the checkout page");
+  await isThread();
+  await sees("The checkout page feels slow.");
+  await wait(5000);
+  const link = [...page.querySelectorAll<HTMLElement>("a")].find(
+    (a) => a.textContent === "Item.tsx",
+  );
+  await act(async () => link?.click());
+  await eventually(() =>
+    expect(window.location.hash).toMatch(/^#file\?.*Item\.tsx&lines=10-18$/),
+  );
+  await eventually(() =>
+    expect(page.querySelector('[data-diff-row="9"]')).toBeTruthy(),
+  );
+});
+
+it("opens what git ignores only with Read & write", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openFiles();
+  await tapFile(".env");
+  await sees("SHOP_NAME");
+  // Changed on the computer while one looks, which refuses then.
+  const why = "Give this phone Read & write on the computer.";
+  let level: "read" | "read_write" = "read_write";
+  const { host } = hosts("demo");
+  const request = host.request.bind(host);
+  vi.spyOn(host, "request").mockImplementation((method, params) => {
+    const isEnv = "path" in params && params.path === ".env";
+    return level === "read" && isEnv && method === "files.text"
+      ? Promise.reject(new HostCallError({ code: "not_allowed", message: why }))
+      : request(method, params);
+  });
+  const allow = async (next: typeof level) => {
+    level = next;
+    const changed = { ...demo(), access: { level } };
+    await show({ computers: [changed], currentId: "demo" });
+  };
+  await allow("read");
+  await sees(".env is locked");
+  expect(text()).toContain(why);
+  expect(text()).not.toContain("SHOP_NAME");
+  await press("Back");
+  // It's still listed, and the others open.
+  await sees(".env");
+  await tapFile("package.json");
+  await sees('"private": true');
+  await press("Back");
+  await tapFile(".env");
+  await sees(".env is locked");
+  await allow("read_write");
+  await sees("SHOP_NAME");
+});
+
+it("has no files of a computer that's too old", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openFiles();
+  await show({
+    computers: [
+      computer({
+        id: "demo",
+        name: "laptop",
+        methods: ["threads.send"],
+        topics: [],
+      }),
+    ],
+    currentId: "demo",
+  });
+  await sees("Update AI Leash on laptop to see its files from here.");
+});
+
+const openGit = async (row: string) => {
+  await eventually(() =>
+    expect(page.querySelector('[aria-label="Tools"]')).not.toBeNull(),
+  );
+  await press("Tools");
+  await eventually(() => expect(dialog()?.textContent).toContain(row));
+  await tap(row, dialog() as HTMLElement);
+  await eventually(() => expect(window.location.hash).toMatch(/^#git/));
+};
+/** The rows, which of them is checked, and what's under each. */
+const gitRows = () =>
+  [...page.querySelectorAll<HTMLElement>("[data-row-label]")].map((row) =>
+    [
+      row.getAttribute("aria-selected") === "true" ? "✓" : "",
+      row.dataset.rowLabel,
+    ].join(""),
+  );
+
+it("switches a thread's branch, and says why it can't", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openGit("Branches");
+  await eventually(() =>
+    expect(gitRows()).toEqual([
+      "✓task/9-flaky-upload-test",
+      "main",
+      "task/12-speed-up-checkout",
+      "new-gallery",
+      "old-prices",
+    ]),
+  );
+  expect(text()).toContain("Checked out in Main checkout");
+  await tap("old-prices", page);
+  await eventually(() => expect(gitRows()[0]).toBe("✓old-prices"));
+  const why = new HostCallError({
+    code: "failed",
+    message: "Commit your changes first.",
+  });
+  watchRequests("git.switch", why);
+  await tap("new-gallery", page);
+  await sees("Commit your changes first.");
+  await press("Back");
+  await isThread();
+  await press("Tools");
+  await eventually(() =>
+    expect(dialog()?.textContent).toContain("Worktree · old-prices"),
+  );
+});
+
+it("deletes a branch, by force once git refuses", async () => {
+  await openBoard();
+  await openGit("Branches and worktrees");
+  await eventually(() => expect(gitRows()).toContain("new-gallery"));
+  await press("Delete new-gallery");
+  await eventually(() =>
+    expect(dialog()?.textContent).toContain("This can't be undone."),
+  );
+  await press("Delete", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(dialog()?.textContent).toContain("is not fully merged"),
+  );
+  await press("Force delete", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await eventually(() => expect(gitRows()).not.toContain("new-gallery"));
+  expect(window.location.hash).toMatch(/^#git\?project=demo-studio$/);
+});
+
+it("makes a worktree, and starts a thread there", async () => {
+  await press("New thread");
+  await sees("Main checkout");
+  await openPicker("Main checkout · main");
+  await press("Branches and worktrees", dialog() as HTMLElement);
+  await eventually(() => expect(gitRows()).toContain("old-prices"));
+  await press("Worktrees");
+  await press("New worktree…");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await press("Existing branch", dialog() as HTMLElement);
+  await press("Create", dialog() as HTMLElement);
+  await eventually(() => expect(gitRows()).toContain("new-gallery"));
+  await eventually(() => expect(dialog()).toBeNull());
+  await tap("new-gallery", page);
+  // Back at the message, which goes there.
+  await eventually(() => expect(window.location.hash).toBe("#new-thread"));
+  await sees("new-gallery · new-gallery");
+});
+
+it("only shows the branches to a phone that may only read", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await openGit("Branches");
+  await eventually(() => expect(gitRows()).toHaveLength(5));
+  const asked = watchRequests();
+  await show({
+    computers: [
+      computer({ id: "demo", name: "laptop", access: { level: "read" } }),
+    ],
+    currentId: "demo",
+  });
+  await sees("This phone can only read. Give it Read & write on laptop");
+  await tap("old-prices", page);
+  expect(asked.mock.calls.map(([method]) => method)).not.toContain(
+    "git.switch",
+  );
+  expect(text()).not.toContain("New branch");
 });
 
 // What only a phone can do: computers that aren't the demo.

@@ -4,7 +4,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { expect, fireEvent, waitFor } from "storybook/test";
-import { type FileEntry, FilesPanel } from "./FilesPanel";
+import { FilesPanel } from "./FilesPanel";
+import type { FileEntry } from "./fileRows";
 
 const styles = stylex.create({
   panel: { width: "20rem", height: "28rem" },

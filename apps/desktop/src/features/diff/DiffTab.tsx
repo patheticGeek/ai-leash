@@ -2,6 +2,7 @@ import type { ReviewFile } from "@ai-leash/core/types";
 import {
   type DiffSourceKind,
   isDiffSourceKind,
+  mediaTypeFor,
 } from "@ai-leash/core/workspace";
 import { DiffPanel, type DiffReview, NoDiffPanel } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
@@ -17,7 +18,6 @@ import {
   useReviewLines,
 } from "../../data/review";
 import { wholePath } from "../../lib/checkoutPaths";
-import { mediaTypeFor } from "../../lib/fileKinds";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { baseName } from "../../lib/rebasePath";
 import { formatShortcut } from "../../lib/shortcuts";

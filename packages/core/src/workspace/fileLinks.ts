@@ -94,7 +94,36 @@ export function routeLink(
   href: string,
   { base, root }: { base: string; root: string },
 ): LinkRoute {
-  if (!isFileHref(href)) return { kind: "external" };
+  const link = readFileHref(href);
+  if (!link) return { kind: "external" };
+  const rootPath = resolvePath("/", root);
+  const path = resolvePath(resolvePath(rootPath, base), link.path);
+  if (!isInside(rootPath, path)) return { kind: "outside", path };
+  if (isHtmlFile(path)) return { kind: "preview", path };
+  return { kind: "file", ...link, path };
+}
+
+/** The file a link in a checkout far away goes to, whose folder nobody here
+ * knows: from the checkout on, or whole if the link is. `folder` is the one
+ * relative links resolve against, "" for the checkout's own. Null: it's no
+ * link to a file. */
+export function fileOfLink(
+  href: string,
+  folder: string,
+): { path: string; lines?: LineRange } | null {
+  const link = readFileHref(href);
+  if (!link) return null;
+  const path = isAbsolute(link.path)
+    ? resolvePath("/", link.path)
+    : resolvePath(`/${folder}`, link.path).slice(1);
+  return path ? { ...link, path } : null;
+}
+
+/** The path in a link to a file, as it's written, and the lines it's about. */
+function readFileHref(
+  href: string,
+): { path: string; lines?: LineRange } | null {
+  if (!isFileHref(href)) return null;
   let rest = href;
   if (/^file:/i.test(rest)) {
     // file:///abs/path, file://localhost/abs/path; file:///C:/x on Windows.
@@ -106,13 +135,9 @@ export function routeLink(
   if (hashAt >= 0) rest = rest.slice(0, hashAt);
   const queryAt = rest.indexOf("?");
   if (queryAt >= 0) rest = rest.slice(0, queryAt);
-  if (!rest) return { kind: "external" };
-  const rootPath = resolvePath("/", root);
-  const path = resolvePath(resolvePath(rootPath, base), decode(rest));
-  if (!isInside(rootPath, path)) return { kind: "outside", path };
-  if (isHtmlFile(path)) return { kind: "preview", path };
+  if (!rest) return null;
   const lines = parseLineAnchor(hash);
-  return lines ? { kind: "file", path, lines } : { kind: "file", path };
+  return { path: decode(rest), ...(lines ? { lines } : {}) };
 }
 
 /** The folder `path` is in (`/a/b.md` → `/a`). */

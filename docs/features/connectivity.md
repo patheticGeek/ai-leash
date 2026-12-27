@@ -75,19 +75,24 @@ You choose that for each phone, under **Paired devices**:
 
 | Access | The phone can |
 |---|---|
-| **Read** | see your projects, threads, boards, files, diffs and what's in terminals, and, unless you switched them off, the permission requests and questions that wait, and answer those. It changes nothing else, and doesn't get what's in files that git ignores |
-| **Read & write** | also send messages, resume a thread after a usage limit, rename, finish and delete threads, start agents and tasks, change boards, files and settings, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
+| **Read** | see your projects, threads, boards, files, diffs, branches, worktrees and what's in terminals, and, unless you switched them off, the permission requests and questions that wait, and answer those. It changes nothing else, and doesn't get what's in files that git ignores |
+| **Read & write** | also send messages, resume a thread after a usage limit, rename, finish and delete threads, start agents and tasks, change boards, files, branches, worktrees and settings, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
 
 The phone app has no screens yet for most of this. On **Read** it lists the projects and
 threads, shows what's in a thread, notifies you and answers. Of what **Read & write**
 adds, it has [writing in a thread](./mobile.md#writing-in-a-thread), `!command`
 included, [starting one](./mobile.md#starting-a-thread), also in a new worktree,
 [renaming, finishing and deleting them](./mobile.md#what-you-can-do-to-a-thread),
-[resuming one](./mobile.md#usage-limits) after a usage limit, and
-[the board](./mobile.md#a-projects-board) so far. Finishing a task there removes its worktree, as here.
+[resuming one](./mobile.md#usage-limits) after a usage limit,
+[the board](./mobile.md#a-projects-board),
+[commenting on changes and files](./mobile.md#what-changed) and
+[switching branches and managing worktrees](./mobile.md#branches-and-worktrees) so far;
+looking at [a checkout's files](./mobile.md#files) needs only **Read**. Finishing a task there removes its worktree, as here.
 
 A thread that's started on the phone appears in this window's nav panel. The window
 stays on what you're looking at.
+
+Comments on a checkout's changes are the same ones here and on the phone.
 
 **Send to phones** is about what a phone is told by itself. A thread it opens
 shows everything in it, also with **Questions and permission requests** off: only

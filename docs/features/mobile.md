@@ -128,6 +128,10 @@ the phone in its **Settings > Connectivity**.
   [write in it](#writing-in-a-thread) with **Read & write**.
 - **Starts threads** with **Read & write**, in any project the computer has
   ([below](#starting-a-thread)).
+- **Shows what changed** in a thread's or a project's checkout, and lets you comment on
+  it with **Read & write** ([below](#what-changed)).
+- **Switches branches** and manages worktrees with **Read & write**
+  ([below](#branches-and-worktrees)).
 - **Renames, finishes and deletes threads** with **Read & write**, and opens side
   threads ([below](#what-you-can-do-to-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
@@ -290,7 +294,9 @@ changed in the thread from then on.
 **Review** or **Done**. Only a title is needed. **Start it right away** starts it too.
 What you've typed stays on the phone until you create it.
 
-**Tools** has the **project thread**, to plan work and start tasks by talking to an agent.
+**Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
+the project's [branches and worktrees](#branches-and-worktrees), and the [diff](#what-changed)
+and the [files](#files) of its main checkout.
 **Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
 the project thread waits for you, the board says so.
 
@@ -298,6 +304,95 @@ Every phone that's allowed to connect can look at the boards and tasks. On **Rea
 them can be changed, and the board says where to give the phone **Read & write**. With an
 AI Leash on the computer that's too old for it, the board says what to update.
 Whether tasks of a project without git may run side by side is set on the computer.
+
+## What changed
+
+**Diff**, under **Tools** in a thread, shows what changed in the thread's checkout, file by
+file, as the computer's [Diff tab](./ui-shell.md#diff) does. A board has it too, for the
+project's main checkout. **Tools** says how much changed before you open it.
+
+- At the top you pick **Uncommitted changes** or **Branch changes**. Your last choice is
+  kept on the phone.
+- Tap a file to open it in place, and again to close it. Its row stays at the top while
+  you scroll through it. The button in the bar opens or closes all of them.
+- Long lines scroll sideways, a file at a time. The line numbers stay, and hold a line to
+  select its text.
+- Binary files and those with very large changes are listed, but not shown.
+- It's read again as files change, while you look at it. **Refresh** does it at any time.
+
+**Comments** are the same ones as on the computer: what you leave on one shows on the
+other. With **Read & write**:
+
+- Tap a line's number to comment on it. For several lines, hold the number until it lights
+  up, then drag. A removed line can have a comment too.
+- They're drafts until you send them. **Send review**, at the bottom, posts all of them as one
+  message, with a note of yours if you like, and takes you to the thread. While a turn runs
+  it's **Queue review**, and waits for that. The message is the
+  [same as the computer's](./threads.md#send-a-code-review).
+- They wait above the thread's message box too. Tap one to see its lines, or send them from
+  there: what's in the box is the note, here and there.
+- Comments on a project's main checkout go to its project thread, which is made with the first one.
+
+If a comment can't be saved, its box stays open with what you wrote and says why. If someone
+sent the comments on the computer a moment ago, nothing is sent twice.
+
+On **Read** you can look at the changes and the comments, but not write any. With an AI Leash
+on the computer that's too old for it, **Tools** says what to update.
+
+## Files
+
+**Files**, under **Tools** in a thread, has the files of the thread's checkout, to look at. A
+board has those of the project's main checkout. They can't be changed from the phone.
+
+- Folders open in place. Colours and letters say what git does on the computer's
+  [Files tab](./ui-shell.md#files): **M** is modified, and what git ignores is grey.
+- **Search files** finds files by any part of their path.
+- Tap a file to open it. Code has its line numbers and scrolls sideways. Markdown and SVG
+  open as a **Preview**, with **Source** beside it. Images and PDFs have buttons to zoom.
+- A long file is shown a page at a time, up to 3,000 lines each, with the arrows at the
+  bottom for the others. For an image or a PDF you see how much of it has arrived; leaving
+  the file stops that.
+- Other files that aren't text are listed, but not shown.
+- **Back** leads to the folders as you left them.
+
+**A file named in a thread** opens here too: tap a link to it, or a mention. If the link has
+line numbers, the file opens at those lines and marks them. So does a link in a Markdown preview.
+In a thread without a project they do nothing.
+
+From an open file:
+
+- **Show its diff** opens [what changed](#what-changed) in it, if something did.
+- **Mention in thread** puts it in the thread's message box, and you stay where you are. In
+  the list it's in the menu of a file or folder: hold it.
+- Tap a line's number to comment on it. These are the same comments as those on a diff,
+  and go the same way.
+
+The last two need **Read & write**. Looking at files doesn't, except for those git ignores, such as
+`.env`, build output and local settings: a phone on **Read** has them in the list, but they're
+locked, and say to give the phone **Read & write**. The same goes for their lines in a diff
+or a comment. In a project that doesn't use git nothing is ignored, so all of it opens.
+With an AI Leash on the computer that's too old for this, **Tools** says what to update.
+
+## Branches and worktrees
+
+**Tools** says what's checked out: **Branches** in a thread, for the thread's checkout, and
+**Branches and worktrees** on a board, for the project. It does what the pickers under the
+computer's [message box](./ui-shell.md#worktree-and-branch) do.
+
+- Tap a **branch** to switch to it, or **New branch…** to make one off another and switch
+  to that. When git refuses, for example because uncommitted changes would be overwritten,
+  you see why, and nothing changed.
+- A branch that's checked out in another worktree says where. It can't be switched to
+  or deleted.
+- A board also has the project's **worktrees**. Tap one to start a thread there, or make one
+  with **New worktree…**, for a new branch or one that isn't checked out. A thread stays in the
+  checkout it was started in.
+- The bin deletes a branch or a worktree, once you confirm. If git refuses because something would be
+  lost, such as uncommitted changes or commits that aren't merged, it says so and
+  you can **Force delete**. The main checkout, and the branch that's checked out, can't be deleted.
+
+On **Read** you can look at all of it, but not change it. With an AI Leash on the computer
+that's too old for this, **Tools** says what to update.
 
 ## Starting a thread
 
@@ -309,9 +404,9 @@ press **Send**. The rest is picked already, and each has a button to change it:
   others on the computer.
 - **Where it works**: the main checkout, as at first on the computer. You can also pick
   a worktree there is, or **New worktree**, for a new branch or one that isn't
-  checked out. A new worktree is made when you send. To have the main
-  checkout on another branch, switch it on the computer. A project
-  that doesn't use git has no such button.
+  checked out. A new worktree is made when you send. **Branches and worktrees**
+  leads to [all of them](#branches-and-worktrees), also to have the main checkout on
+  another branch. A project that doesn't use git has no such button.
 - **Who answers**: the agent, model, effort, and mode or permission that a new thread in
   that project would have on the computer. What you pick here is for this thread.
 
@@ -388,7 +483,8 @@ lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
 rename, finish and delete its threads as well, and have one that reached the usage limit
-resume; that lasts until you leave the demo.
+resume. Two of its threads have changed files, to comment on, and its projects have files to open and
+branches and worktrees to change. All of that lasts until you leave the demo.
 
 ## Releases
 
@@ -472,6 +568,25 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   task is the topic `composer`, asked for a task: the computer works it out, as a phone
   can't read the settings it comes from. A new task that isn't created yet is kept on
   the phone (`newTaskDraft.ts`).
+- **What changed in a checkout is `review.files` and `review.file`,** read again as the topic
+  `checkout` says that something may be different. The list and a file's lines come a page
+  at a time, which `packages/client` puts together (`review/`, the window's too). Comments
+  are the topic `review_comments` and `review.add_comment`, `edit_comment` and
+  `delete_comments`; `threads.send` with `commentIds` sends them, and the computer writes
+  the message. A comment too long for the phone comes cut (`isCut`), and can't be edited
+  there. `Diff.tsx` is the screen's container, with `useDiff.ts` and `useReview.ts`, the
+  message box's too.
+- **A checkout's files are `files.list`, `files.search`, `files.changes`, `files.text` and
+  `files.bytes`,** read again as the topic `checkout` says. A folder and the changes come a
+  page at a time (`files/` in `packages/client`, the window's too), a text a page of lines,
+  and an image or a PDF in pieces, which aren't sent again while the file stays as it was.
+  A file git ignores is refused to a phone that may only read. `Files.tsx` and `File.tsx`
+  are the screens' containers, with `useFiles.ts` and `useFile.ts`; `FileLinks.tsx` opens a
+  link or a mention in a thread.
+- **Branches and worktrees are `git.branches`, `git.worktrees`, `git.switch`,
+  `git.create_worktree`, `git.delete_worktree` and `git.delete_branch`,** read again as the
+  topic `checkout` says. Deleting is forced only after git refused (`failed`, with its
+  words). `Git.tsx` is the screen's container, with `useGit.ts`.
 - **Answers go by `prompts.answer_permission` and `prompts.answer_question`**, or by the
   messages above to a computer without those. An error `not_found` means that somebody
   answered already, perhaps this phone a moment ago: it says nothing then. What waits
@@ -559,7 +674,7 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **A thread's** and a board's diff, files, Actions and terminals under **Tools**.
-- **Switching the main checkout's branch**, and adding a project.
+- **A thread's** and a board's Actions and terminals under **Tools**.
+- **Adding a project.**
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

@@ -477,3 +477,24 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **The phone doesn't follow `boards`:** no screen of it shows the counts.
 - **A start's picks go on top of what's set for the task,** as in the window. So the phone offers "Use the Settings defaults" on a card's Start only when nothing is set for the task.
 - **What's written of a new task stays on the phone** (`newTaskDraft.ts`): the host's drafts are a message box's.
+
+### phase-3 as built
+
+**Diff and comments (Task 188).** `review.files`, `review.file`, `review.add_comment`, `edit_comment` and `delete_comments`, `threads.send` with `commentIds`, and the topics `review_comments` and `checkout`, in place of the phone's own `review.*` messages. Nothing new in the host API.
+
+- **`packages/client` has `readReviewFiles` and `readReviewLines`** (`review/`), which the window uses too, and the `CHECKOUT` and `REVIEW_COMMENTS` topic readers.
+- **The diff is read again as the `checkout` topic tells of changes,** so there's no need to wait for a turn to end.
+
+**Files (Task 189).** `files.list`, `files.search`, `files.changes`, `files.text` and `files.bytes` in place of the phone's own file messages. Nothing new in the host API.
+
+- **`packages/client` has `readFolder`, `readChanges` and `readFileBytes`** (`files/`); the window uses the first two.
+- **`files.bytes` says the file's `version`,** so a phone that has it asks no further when the checkout changes.
+- **A file git ignores is refused with `not_allowed`** to a read-only phone, which the file's screen says as such.
+- **What kind a file is and where a link leads** are in `@ai-leash/core/workspace` (`fileKinds`, `fileLinks`), for both apps.
+
+**Git (Task 190).** `git.branches`, `git.worktrees`, `git.switch`, `git.create_worktree`, `git.delete_worktree` and `git.delete_branch` in place of the phone's own git messages and its `HostApi` group. Nothing new in the host API.
+
+- **The lists are read again as the `checkout` topic tells of changes,** so a branch switched on the computer shows.
+- **What git refuses is `failed` with its words,** which is what offers **Force delete**; anything else is an error like any other.
+- **The window keeps its own `git.*` calls** (`data/git.ts`); the pickers share `reasonOf` (`primitives/useAsyncAction`).
+

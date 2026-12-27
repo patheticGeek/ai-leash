@@ -15,9 +15,13 @@ import {
 import { useCallback, useEffect } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
+import { FileLinks } from "./FileLinks";
 import type { ComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
+import { useDiffTool } from "./useDiff";
+import { filesTool, whyNoFiles } from "./useFiles";
+import { useGitTool } from "./useGit";
 import type { ComputerLists } from "./useLists";
 import { useQuotas } from "./useQuotas";
 import {
@@ -120,6 +124,7 @@ export function Thread({
     thread,
     stream,
     isOn: open !== null && current.methods !== null && !cannotWrite,
+    canReview: supports(current, "review_comments"),
     sheet,
     onSheetChange,
   });
@@ -135,55 +140,78 @@ export function Thread({
     current,
     threadId,
   );
+  const checkout = { threadId };
+  // A side thread has none of its checkout's tools, as on the desktop.
+  const hasTools = !!thread?.projectId && thread.mainThreadId === undefined;
+  const gitTool = useGitTool(computer, current, checkout, sheet === "tools");
+  const diffTool = useDiffTool(computer, current, checkout, sheet === "tools");
   const quotas = useQuotas(computer, current);
 
+  // One that belongs to another is in the same checkout.
+  const parent = all.threads.find((t) => t.id === parentId);
+  const canOpenFiles =
+    (thread ?? parent)?.projectId !== undefined &&
+    supports(current, "files.text") &&
+    current.methods !== null;
+
   return (
-    <ThreadScreen
-      connection={connectionOf(current)}
-      open={open}
-      entries={stream.entries}
-      historyLoaded={stream.isLoaded}
-      historyError={stream.loadError}
-      onReloadHistory={stream.reload}
-      older={stream.older}
-      // Nobody waits for a sub-agent but its thread.
-      isSending={open?.kind === "sub-agent" ? isTurnRunning(stream) : isSending}
-      runningSince={runningSince === undefined ? null : runningSince * 1000}
-      errors={stream.errors}
-      onDismissError={(id) => streams.dismissErrors(threadId, id)}
-      rateLimit={rateLimit ?? null}
-      limitActions={limitActions}
-      // Once is enough.
-      cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
-      usage={
-        usage
-          ? {
-              usedTokens: usage.promptTokens + usage.completionTokens,
-              contextLength:
-                usage.contextLength ?? writing?.options?.contextLength ?? null,
-            }
-          : null
-      }
-      quotas={quotas}
-      lists={all}
-      subAgents={own ?? NONE}
-      sideThreads={all.threads
-        .filter((t) => t.mainThreadId === threadId)
-        .sort((a, b) => b.updatedAt - a.updatedAt)}
-      prompts={current.prompts.filter((p) => isAbout(p, threadId))}
-      // Set in here only while they're kept from phones.
-      keptPrompt={current.threads.find((t) => t.id === threadId)?.waitingFor}
-      {...answers}
-      writing={writing}
-      cannotWrite={cannotWrite ?? undefined}
-      actions={actions}
-      sheet={sheet}
-      onSheetChange={onSheetChange}
-      onOpenThread={goTo}
-      onOpenRelated={goTo}
-      onBack={goBack}
-      onRetry={link.retryNow}
-      onConnect={() => connectAgain(link, current)}
-    />
+    <FileLinks of={canOpenFiles && !whyNoFiles(current) ? checkout : null}>
+      <ThreadScreen
+        connection={connectionOf(current)}
+        open={open}
+        entries={stream.entries}
+        historyLoaded={stream.isLoaded}
+        historyError={stream.loadError}
+        onReloadHistory={stream.reload}
+        older={stream.older}
+        // Nobody waits for a sub-agent but its thread.
+        isSending={
+          open?.kind === "sub-agent" ? isTurnRunning(stream) : isSending
+        }
+        runningSince={runningSince === undefined ? null : runningSince * 1000}
+        errors={stream.errors}
+        onDismissError={(id) => streams.dismissErrors(threadId, id)}
+        rateLimit={rateLimit ?? null}
+        limitActions={limitActions}
+        // Once is enough.
+        cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
+        usage={
+          usage
+            ? {
+                usedTokens: usage.promptTokens + usage.completionTokens,
+                contextLength:
+                  usage.contextLength ??
+                  writing?.options?.contextLength ??
+                  null,
+              }
+            : null
+        }
+        quotas={quotas}
+        // One that belongs to another has that one's.
+        git={hasTools ? gitTool : null}
+        diff={hasTools ? diffTool : null}
+        files={hasTools ? filesTool(current, checkout) : null}
+        canOpenFiles={canOpenFiles}
+        lists={all}
+        subAgents={own ?? NONE}
+        sideThreads={all.threads
+          .filter((t) => t.mainThreadId === threadId)
+          .sort((a, b) => b.updatedAt - a.updatedAt)}
+        prompts={current.prompts.filter((p) => isAbout(p, threadId))}
+        // Set in here only while they're kept from phones.
+        keptPrompt={current.threads.find((t) => t.id === threadId)?.waitingFor}
+        {...answers}
+        writing={writing}
+        cannotWrite={cannotWrite ?? undefined}
+        actions={actions}
+        sheet={sheet}
+        onSheetChange={onSheetChange}
+        onOpenThread={goTo}
+        onOpenRelated={goTo}
+        onBack={goBack}
+        onRetry={link.retryNow}
+        onConnect={() => connectAgain(link, current)}
+      />
+    </FileLinks>
   );
 }

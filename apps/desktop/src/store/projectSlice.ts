@@ -1,4 +1,5 @@
 import type { CheckoutRef } from "@ai-leash/core/types";
+import { mediaTypeFor } from "@ai-leash/core/workspace";
 import type { StateCreator, StoreApi } from "zustand";
 import {
   checkoutOfDraft,
@@ -10,7 +11,6 @@ import { readText } from "../data/files";
 import { addProject } from "../data/projects";
 import { getThread } from "../data/threads";
 import { pathIn } from "../lib/checkoutPaths";
-import { mediaTypeFor } from "../lib/fileKinds";
 import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import {
@@ -25,7 +25,7 @@ import { panelTabIdFor, type WorkspaceTab } from "./panelSlice";
 
 // What a file tab holds: text for the editor, or a file it shows another
 // way — an image or PDF in a viewer (`MediaFileTab`, which reads the bytes
-// itself) or a binary file it doesn't open (`lib/fileKinds.ts`).
+// itself) or a binary file it doesn't open (`fileKinds.ts` in `@ai-leash/core/workspace`).
 export type OpenFileKind = "text" | "media" | "binary";
 
 interface OpenFile {

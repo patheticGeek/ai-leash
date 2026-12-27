@@ -1,4 +1,4 @@
-import { everyPage } from "@ai-leash/core/host";
+import { readReviewFiles, readReviewLines } from "@ai-leash/client/review";
 import type { ImportedComment } from "@ai-leash/core/host-local";
 import type {
   AddCommentParams,
@@ -6,9 +6,8 @@ import type {
   ReviewFile,
   ReviewFiles,
   ReviewHunk,
-  ReviewLines,
 } from "@ai-leash/core/types";
-import { type DiffSourceKind, joinHunks } from "@ai-leash/core/workspace";
+import type { DiffSourceKind } from "@ai-leash/core/workspace";
 import type { DiffHunks } from "@ai-leash/ui/panels";
 import {
   queryOptions,
@@ -34,35 +33,8 @@ export const reviewFilesQuery = (
 ) =>
   queryOptions<ReviewFiles>({
     queryKey: qk.reviewFiles(path, source),
-    queryFn: async () => {
-      const pages = await everyPage((cursor) =>
-        host.request("review.files", { checkout: ref, source, cursor }),
-      );
-      return { ...pages[0], files: pages.flatMap((page) => page.files) };
-    },
+    queryFn: () => readReviewFiles(host, ref, source),
   });
-
-async function readLines(
-  { ref }: ShownCheckout,
-  source: DiffSourceKind,
-  { path, origPath, version }: ReviewFile,
-): Promise<ReviewHunk[]> {
-  let pages: ReviewLines[];
-  do {
-    pages = await everyPage((cursor) =>
-      host.request("review.file", {
-        checkout: ref,
-        source,
-        path,
-        origPath,
-        version,
-        cursor,
-      }),
-    );
-    // Written while it was read: once more.
-  } while (pages.some(({ file }) => file.version !== pages[0]?.file.version));
-  return joinHunks(pages.map((page) => page.hunks));
-}
 
 // What a file's lines were in the version read last, to show until the next
 // one's are there.
@@ -92,7 +64,7 @@ export function useReviewLines(
         ...qk.reviewLines(checkout.path, source, file.path),
         file.version,
       ],
-      queryFn: () => readLines(checkout, source, file),
+      queryFn: () => readReviewLines(host, checkout.ref, source, file),
       placeholderData: () => linesBefore(checkout.path, source, file.path),
       // The file may have changed since the list of them was read.
       staleTime: 0,

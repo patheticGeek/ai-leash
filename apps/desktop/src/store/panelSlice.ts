@@ -1,11 +1,10 @@
+import { isHtmlFile, isSvgFile } from "@ai-leash/core/workspace";
 import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
 import { deleteThread, getThread } from "../data/threads";
 import { closeBrowserPage } from "../lib/browserPages";
-import { isSvgFile } from "../lib/fileKinds";
 import { host } from "../lib/host";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
-import { isHtmlFile } from "../lib/markdownLinks";
 import type { PageTrail } from "../lib/pageTrail";
 import {
   persistResizableWidth,
