@@ -120,8 +120,6 @@ function sendsLabel(sends: SendsToPhones): string {
 
 export interface MobileSettingsScreenProps {
   computers: readonly MobileComputer[];
-  // The one Home shows.
-  homeId: string;
   // Of those, the one whose settings show: picking another leaves Home alone.
   computer: MobileComputer;
   onShowComputer: (id: string) => void;
@@ -170,7 +168,6 @@ export interface MobileSettingsScreenProps {
 
 export function MobileSettingsScreen({
   computers,
-  homeId,
   computer,
   onShowComputer,
   onAddComputer,
@@ -215,7 +212,6 @@ export function MobileSettingsScreen({
         <PhoneSection title="Computer">
           <SettingsComputerCard
             computer={computer}
-            homeId={homeId}
             onOpen={() => onSheetChange("computer")}
           />
           {cannotWrite && <PhoneNote>{cannotWrite}</PhoneNote>}
@@ -378,7 +374,6 @@ export function MobileSettingsScreen({
         onClose={() => onSheetChange(null)}
         computers={computers}
         shownId={id}
-        homeId={homeId}
         onShow={onShowComputer}
         onRemove={onRemove}
         onAdd={onAddComputer}

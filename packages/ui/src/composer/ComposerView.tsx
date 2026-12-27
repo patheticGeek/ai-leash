@@ -133,7 +133,7 @@ export interface ComposerAttachments {
   onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
 }
 
-// Messages that go out one per turn, once the running one ends.
+// Messages that go out once the running turn ends.
 export interface ComposerQueue {
   messages: readonly QueuedMessage[];
   // Queues what's in the box (the Queue button, Ctrl+Enter while a turn runs).

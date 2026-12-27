@@ -1792,15 +1792,16 @@ the stop takes effect.
 
 You can prepare another request while a turn is running. Select **Queue** to
 place it after the current turn (or press **Ctrl+Enter**). Queued messages
-show as chips in a drawer at the top of the message box and are sent in
-order, one per turn. Each chip has **Send now** and **×** (remove). Hover a
+show as chips in a drawer at the top of the message box and are
+[sent together](#send-stop-and-queue-messages) when the turn ends. Each chip
+has **Send now** and **×** (remove). Hover a
 chip for the whole message. Click the drawer's handle to collapse it to a
 summary (**2 Queued messages**) and the summary to open it again, as with
 the attachments and review comments drawers.
 
 The queue belongs to the thread and is kept by the backend, not the
 thread on screen. Switching to another thread, the board or Settings keeps it,
-and when the thread's turn ends its next message goes out even if you
+and when the thread's turn ends what's queued goes out even if you
 are looking at something else. This works the same for plain threads, task
 threads and the project thread, on native and external agents. Each message
 goes with the agent, model and effort that were picked when you queued
@@ -1808,22 +1809,32 @@ it, and carries its attachments. The agent's mode, like AI Leash's permission le
 is the one the thread has when the message goes: a stricter one you picked since
 holds for it too, and an approved plan doesn't put it back in plan mode.
 
-- **Stop** keeps the queue but doesn't send the next message when that turn
+- **What's queued goes as one message**, in one turn, as in Claude Code's own
+  terminal app: the texts in order, a blank line between them, with all their
+  attachments. The thread shows it as one message of yours.
+- **Another pick waits.** A message queued with another agent, model, effort or
+  mode than the one before it ends that message: it and what follows it go when
+  the next turn ends.
+- **A slash command goes by itself**, since the agent would take any text after
+  it as part of the command.
+- **Stop** keeps the queue but doesn't send it when that turn
   ends. What's queued waits for **Send now** or the next turn end.
 - **A failed turn** holds the queue too: one that ends in an error, a
   [usage limit](#usage-limits) included, or a message that couldn't be sent.
-  What's queued would mostly only fail the same way, one after the other. It
-  goes on when you press **Send now** or send another message (which goes
-  first), or when a later turn of the thread ends without failing, such as the
-  one a usage limit's automatic resume starts. A command or `/compact` that
-  finishes meanwhile doesn't send it.
-- **Send now** on an idle thread sends the message at once. While a turn is
-  running, it stops that turn and sends the message as soon as it has
-  stopped, however it ends, ahead of the rest of the queue. It doesn't wait
-  for the turn to finish: you asked for it now, and waiting would make it the same as
-  moving it to the front.
-- **Sending after Stop**, while the stopped turn is still ending, queues the
-  message. It goes as soon as that turn has ended, before what Stop holds back.
+  What's queued would mostly only fail the same way. It goes on when you press
+  **Send now** or send another message, or when a later turn of the thread ends
+  without failing, such as the one a usage limit's automatic resume starts. A
+  command or `/compact` that finishes meanwhile doesn't send it.
+- **Send now** on an idle thread sends at once. While a turn is running, it
+  stops that turn and sends as soon as it has stopped, however it ends. It
+  doesn't wait for the turn to finish: you asked for it now, and waiting would
+  make it the same as moving it to the front. On the first chip it sends what
+  would go together anyway; on a later one, that message goes first and by
+  itself.
+- **Sending a message while the queue is held** (after **Stop**, a failure or a
+  restart) sends it together with what's held, in the order you wrote them. If
+  they can't all go as one message, the new one goes first, by itself. While a
+  stopped turn is still ending, it goes as soon as that turn has ended.
 - **After a restart** the queue is still there. Nothing is sent on launch
   (the turn it was waiting on ended when the app quit); it goes after that
   thread's next turn ends, or with **Send now**.
@@ -1834,7 +1845,8 @@ holds for it too, and an approved plan doesn't put it back in plan mode.
   start is a new thread again.
 - **A failed send** (the agent was turned off or deleted, an attachment is
   gone, the agent process died) puts the message back at the head of the
-  queue. Its chip shows an alert icon and its tooltip says why. A turn that
+  queue. Its chip shows an alert icon and its tooltip says why; messages that
+  were going together all go back, as they were. A turn that
   fails once it's running already saved the message, so that error shows in
   the thread as usual and the message isn't queued again. The same goes for an
   agent that can't be started once it has the message. Each holds the rest of the
@@ -1850,18 +1862,20 @@ which could have changed meanwhile. `queue.edit`, `queue.remove`, `queue.move` a
 `queue.send_now` change what waits, and the topic `composer` has the thread's whole
 queue, told again after every change. Every turn end, native (`agent_loop`) or ACP
 (`acp::process`), goes through `board::messaging::on_turn_end`, which first
-asks the queue to send its head. The user's queued message goes before board
+asks the queue to send what's next. The user's queued messages go before board
 messages waiting for that thread; those wait for the next turn end.
 `/compact`, `/clear`, **Retry** and `!commands` don't go through the queue. They
 claim the thread while they run, so nothing is sent meanwhile, and the queue goes on
 when they're done.
 
-No message is sent twice: the head is taken off the table in one step under
-the DB lock, and `QueueGate` lets only one message per thread be on
+No message is sent twice: what goes is taken off the table in one step under
+the DB lock, and `QueueGate` lets only one send per thread be on
 its way at a time, from when it's taken until its turn starts
 (`thread::turn_started`). Any other trigger in between does nothing. The client
 makes each message's id (`clientId`), so one that's sent again, because the answer
-got lost, is the same message. `threads.stop` marks the thread held, so the stopped
+got lost, is the same message. A message that went with others is saved with all
+their ids (`messages.joined_client_ids`; the item in the thread has the last
+one's). `threads.stop` marks the thread held, so the stopped
 turn's end sends nothing. A failure marks it too (`thread::turn_ended` for a turn,
 native and ACP alike), and that mark stays until one of the above clears it. Send
 now on a busy thread moves the message to the head and stops the turn without

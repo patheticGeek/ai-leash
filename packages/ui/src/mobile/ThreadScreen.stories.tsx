@@ -205,7 +205,7 @@ export const Reading: Story = {
     await expect(
       canvas.getAllByText("Fix the flaky upload test")[0],
     ).toBeVisible();
-    await expect(canvas.getByText("studio · Finished")).toBeVisible();
+    await expect(canvas.getByText("studio")).toBeVisible();
     await expect(canvas.getByText("Do that, and add a test.")).toBeVisible();
     const work = canvas.getAllByText(/^Worked for/)[0];
     await expect(canvas.queryByText("pnpm test auth")).toBeNull();

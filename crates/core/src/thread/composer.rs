@@ -1217,33 +1217,83 @@ pub(crate) mod tests {
             let queue = queue::list(&t.ctx.state, &thread).into_iter();
             queue.map(|message| message.text).collect::<Vec<_>>()
         };
-        let turn_goes_well = || {
-            turn_started(&t.ctx, &thread, false);
-            turn_ended(&t.ctx, &thread, TurnOutcome::Done, None);
+        let turn_ends = |outcome| {
+            turn_ended(&t.ctx, &thread, outcome, None);
             crate::board::messaging::on_turn_end(&t.ctx, &thread);
         };
         turn_started(&t.ctx, &thread, false);
-        for text in ["one", "two", "three", "four"] {
+        for text in ["one", "two", "three"] {
             send(text).await;
+        }
+        turn_ends(TurnOutcome::Failed);
+        went(&[]).await;
+        assert_eq!(waiting(), ["one", "two", "three"]);
+
+        let three = queue::list(&t.ctx.state, &thread)[2].id;
+        let which = json!({ "threadId": thread, "messageId": three });
+        ask(&t, "queue.send_now", which).await.unwrap();
+        went(&["three"]).await;
+        assert_eq!(waiting(), ["one", "two"]);
+
+        send("four").await;
+        went(&["three", "one\n\ntwo\n\nfour"]).await;
+        assert!(waiting().is_empty());
+
+        turn_started(&t.ctx, &thread, false);
+        for text in ["five", "six"] {
+            send(text).await;
+        }
+        turn_ends(TurnOutcome::Failed);
+        went(&["three", "one\n\ntwo\n\nfour"]).await;
+        turn_started(&t.ctx, &thread, false);
+        turn_ends(TurnOutcome::Done);
+        went(&["three", "one\n\ntwo\n\nfour", "five\n\nsix"]).await;
+        assert!(waiting().is_empty());
+    }
+
+    /// In the thread they're one message, with all the files, and each is
+    /// still known by its own id.
+    #[tokio::test]
+    async fn queued_messages_go_as_one_with_their_files() {
+        let t = test_context();
+        let thread = thread(&t).await;
+        let root = attachments::root(&t.ctx.paths);
+        let file = |name: &str| {
+            let bytes = name.as_bytes().to_vec();
+            attachments::stage_bytes(&root, name, bytes).unwrap().id
+        };
+        let messages = [
+            json!({ "text": "one", "attachments": [file("a.txt"), file("b.txt")] }),
+            json!({ "text": "", "attachments": [file("c.txt")] }),
+            json!({ "text": "two" }),
+        ];
+        let messages = messages.map(|mut message| {
+            message["threadId"] = json!(thread);
+            message["clientId"] = json!(id());
+            message
+        });
+        turn_started(&t.ctx, &thread, false);
+        for message in &messages {
+            ask(&t, "threads.send", message.clone()).await.unwrap();
         }
         turn_ended(&t.ctx, &thread, TurnOutcome::Done, None);
         crate::board::messaging::on_turn_end(&t.ctx, &thread);
-        went(&["one"]).await;
-        assert_eq!(waiting(), ["two", "three", "four"]);
+        wait_until(|| !said(&t, &thread).is_empty() && is_idle(&t, &thread)).await;
 
-        let three = queue::list(&t.ctx.state, &thread)[1].id;
-        let which = json!({ "threadId": thread, "messageId": three });
-        ask(&t, "queue.send_now", which).await.unwrap();
-        went(&["one", "three"]).await;
-        assert_eq!(waiting(), ["two", "four"]);
-
-        send("five").await;
-        went(&["one", "three", "five"]).await;
-        assert_eq!(waiting(), ["two", "four"]);
-
-        turn_goes_well();
-        went(&["one", "three", "five", "two"]).await;
-        assert_eq!(waiting(), ["four"]);
+        assert_eq!(said(&t, &thread), ["one\n\ntwo"]);
+        let mut saved = db::load_messages(t.ctx.db(), &thread).into_iter();
+        let saved = saved.find(|m| m.role == "user").unwrap();
+        let names = saved.attachments.iter().map(|file| file.name.as_str());
+        assert_eq!(names.collect::<Vec<_>>(), ["a.txt", "b.txt", "c.txt"]);
+        // The last one's, which its client may still show as on its way.
+        assert_eq!(saved.client_id.as_deref(), messages[2]["clientId"].as_str());
+        // Only the database knows by now, as after a restart.
+        t.ctx.state.message_queue.forget_what_went();
+        for message in &messages {
+            ask(&t, "threads.send", message.clone()).await.unwrap();
+        }
+        assert!(queue::list(&t.ctx.state, &thread).is_empty());
+        assert_eq!(said(&t, &thread), ["one\n\ntwo"]);
     }
 
     /// A message whose agent can't start never gets to its turn. The next one

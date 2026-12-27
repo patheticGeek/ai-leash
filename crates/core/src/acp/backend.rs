@@ -101,7 +101,7 @@ impl Backend for AcpBackend {
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
-        client_id: Option<&'a str>,
+        client_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let sender = self.connect_with_picks(ctx, thread_id);
@@ -145,10 +145,7 @@ impl Backend for AcpBackend {
                     // `acp::attachments`).
                     attachments,
                 },
-                Beside {
-                    client_id,
-                    ..Default::default()
-                },
+                Beside::of_clients(client_ids),
             );
             let (done_tx, done_rx) = oneshot::channel();
             // Only the queue sends here.
@@ -399,7 +396,7 @@ mod tests {
         let backend = picked(&t.ctx, "big", "ask");
         let sending = tokio::spawn(async move {
             let message = "Go on".to_string();
-            backend.send(&ctx, "t1", message, vec![], None).await
+            backend.send(&ctx, "t1", message, vec![], &[]).await
         });
         assert_eq!(picks(sent.recv().await), ["big", "ask"]);
         let Some(AcpCommand::Prompt(text, ..)) = sent.recv().await else {

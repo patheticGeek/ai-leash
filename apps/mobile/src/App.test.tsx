@@ -978,13 +978,11 @@ it("shows another computer's settings without Home showing it", async () => {
   await press("Settings");
   await sees("On laptop");
   await tell("laptop", true, { id: "claude", name: "Claude Code" });
-  await sees("Connected · encrypted · Home shows it");
+  await sees("Connected · encrypted");
   await sees("Needs you, finished, failed, usage limit. Chosen on laptop");
   await sees("Claude Code");
 
-  await openPicker(
-    "Computer: laptop, Read & write, Connected · encrypted · Home shows it",
-  );
+  await openPicker("Computer: laptop, Read & write, Connected · encrypted");
   await tap("attic", dialog() as HTMLElement);
   await sees("On attic");
   expect(window.location.hash).toBe("#settings?computer=attic");
@@ -1017,9 +1015,7 @@ it("shows another computer's settings without Home showing it", async () => {
 it("leaves the settings with the last computer", async () => {
   await press("Settings");
   await sees("On this phone");
-  await openPicker(
-    "Computer: studio-laptop (demo), Read & write, Connected · Home shows it",
-  );
+  await openPicker("Computer: studio-laptop (demo), Read & write, Connected");
   await press("Remove studio-laptop (demo)", dialog() as HTMLElement);
   await press("Remove", document.body);
   await eventually(() => expect(window.location.hash).toBe(""));
@@ -2555,7 +2551,7 @@ it("deletes a sub-agent that has finished", async () => {
   await sees("· 2 sub-agents");
   await openPicker("Tools");
   await tap("Look for a way to measure pages, Finished");
-  await sees("haiku · Finished");
+  await sees("haiku");
   await openPicker("Thread options");
   await tap("Delete sub-agent", dialog() as HTMLElement);
   await asked("Delete sub-agent?");

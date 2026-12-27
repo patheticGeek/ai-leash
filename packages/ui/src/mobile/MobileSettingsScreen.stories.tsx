@@ -47,7 +47,6 @@ const meta = {
   component: MobileSettingsScreen,
   args: {
     computers: [laptop, attic],
-    homeId: laptop.id,
     computer: laptop,
     onShowComputer: fn(),
     onAddComputer: fn(),
@@ -90,7 +89,7 @@ type Story = StoryObj<typeof meta>;
 /** As the app has it: each computer with what's its own, and Home's left alone. */
 function WithComputers(props: MobileSettingsScreenProps) {
   const [computers, setComputers] = useState(props.computers);
-  const [shownId, setShownId] = useState(props.homeId);
+  const [shownId, setShownId] = useState(props.computer.id);
   const [sheet, onSheetChange] = useSheets(props.sheet, props.onSheetChange);
   const shown = computers.find((c) => c.id === shownId) ?? computers[0];
   const isAttic = shown.id === attic.id;
@@ -131,7 +130,7 @@ export const AnotherComputer: Story = {
     await userEvent.tab();
     await expect(
       await card(
-        /^Computer: studio-laptop, Read & write, Connected · encrypted · Home shows it$/,
+        /^Computer: studio-laptop, Read & write, Connected · encrypted$/,
       ),
     ).toHaveFocus();
     await expect(
@@ -160,12 +159,6 @@ export const AnotherComputer: Story = {
     await expect(killer).not.toBeChecked();
     await userEvent.click(killer);
     await expect(args.onTakeoverChange).toHaveBeenCalledWith("attic", true);
-    await userEvent.click(await card(/^Computer: attic-server/));
-    await expect(
-      within(rowOf(await sheetNamed("Computer"), "studio-laptop")).getByText(
-        /Home shows it$/,
-      ),
-    ).toBeVisible();
   },
 };
 

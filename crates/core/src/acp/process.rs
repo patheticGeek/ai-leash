@@ -1014,8 +1014,9 @@ mod tests {
     async fn only_a_queued_messages_own_turn_lets_the_next_one_go() {
         let t = crate::app_context::tests::test_context();
         let (ctx, state) = (&t.ctx, &t.ctx.state);
-        for text in ["one", "two", "three"] {
-            crate::thread::queue::tests::queue(state, "t1", text);
+        // For another agent each, so that each goes by itself.
+        for (agent, text) in [("claude", "one"), ("copilot", "two"), ("claude", "three")] {
+            crate::thread::queue::tests::queue_for(state, "t1", agent, text);
         }
         let waiting = || {
             let queue = db::list_queued_messages(&state.db, "t1").into_iter();
@@ -1042,8 +1043,8 @@ mod tests {
         let t = crate::app_context::tests::test_context();
         let (ctx, state) = (&t.ctx, &t.ctx.state);
         let mut sent = super::super::rate_limit::tests::connected(state, "t1");
-        for text in ["one", "two"] {
-            crate::thread::queue::tests::queue(state, "t1", text);
+        for (agent, text) in [("claude", "one"), ("copilot", "two")] {
+            crate::thread::queue::tests::queue_for(state, "t1", agent, text);
         }
         let waiting = || {
             let queue = db::list_queued_messages(&state.db, "t1").into_iter();

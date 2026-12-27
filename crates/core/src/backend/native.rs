@@ -38,7 +38,7 @@ impl Backend for NativeBackend {
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
-        client_id: Option<&'a str>,
+        client_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let state = &ctx.state;
@@ -64,10 +64,7 @@ impl Backend for NativeBackend {
                     // provider turns them into its own content parts (#74).
                     attachments,
                 },
-                Beside {
-                    client_id,
-                    ..Default::default()
-                },
+                Beside::of_clients(client_ids),
             );
             thread::run_turn(ctx, thread_id, self, false).await
         })

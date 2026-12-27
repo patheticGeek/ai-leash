@@ -1,5 +1,5 @@
 //! `queued_messages` table access — the messages a user queued in a
-//! thread while its turn was running, sent one per turn by
+//! thread while its turn was running, sent by
 //! `thread::queue`. Each row keeps the files attached to it and the agent,
 //! model, effort and mode it was queued with, so it can be sent without the
 //! thread being open, and after a restart. Order is `position`, lowest first
@@ -124,7 +124,9 @@ pub fn has_message_of_client(db: &Db, thread_id: &str, client_id: &str) -> bool 
 fn has_message_of(conn: &Connection, thread_id: &str, client_id: &str) -> bool {
     conn.query_row(
         "SELECT 1 FROM queued_messages WHERE thread_id = ?1 AND client_id = ?2
-         UNION ALL SELECT 1 FROM messages WHERE thread_id = ?1 AND client_id = ?2",
+         UNION ALL SELECT 1 FROM messages WHERE thread_id = ?1 AND client_id = ?2
+         UNION ALL SELECT 1 FROM messages, json_each(messages.joined_client_ids) AS joined
+             WHERE messages.thread_id = ?1 AND joined.value = ?2",
         params![thread_id, client_id],
         |_| Ok(()),
     )
@@ -232,23 +234,37 @@ pub fn move_queued_message(db: &Db, id: i64, index: usize) -> Option<String> {
     Some(thread)
 }
 
-/// Takes the head off `thread_id`'s queue, in one step under the
-/// connection lock — so a message can only ever be taken, and sent, once.
-pub fn take_queued_message(db: &Db, thread_id: &str) -> Option<QueuedMessage> {
+/// Takes messages off the head of `thread_id`'s queue, as many as `count` says
+/// of it, in one step under the connection lock — so a message can only ever be
+/// taken, and sent, once.
+pub fn take_queued_messages(
+    db: &Db,
+    thread_id: &str,
+    count: impl FnOnce(&[QueuedMessage]) -> usize,
+) -> Vec<QueuedMessage> {
     let conn = db.0.lock().unwrap();
-    let head = list_conn(&conn, thread_id).into_iter().next()?;
-    let _ = conn.execute(
-        "DELETE FROM queued_messages WHERE id = ?1",
-        params![head.id],
-    );
-    Some(head)
+    let mut queue = list_conn(&conn, thread_id);
+    queue.truncate(count(&queue));
+    for message in &queue {
+        let _ = conn.execute(
+            "DELETE FROM queued_messages WHERE id = ?1",
+            params![message.id],
+        );
+    }
+    queue
 }
 
-/// Puts a message whose send failed back at the head of its queue, with
-/// why.
-pub fn requeue_at_head(db: &Db, message: &QueuedMessage, error: &str) {
+/// Puts messages whose send failed back at the head of their queue, in their
+/// order, each with why.
+pub fn requeue_at_head(db: &Db, messages: &[QueuedMessage], error: &str) {
     let conn = db.0.lock().unwrap();
-    let position = edge_position(&conn, &message.thread_id, false).map_or(0, |p| p - 1);
+    for message in messages.iter().rev() {
+        requeue(&conn, message, error);
+    }
+}
+
+fn requeue(conn: &Connection, message: &QueuedMessage, error: &str) {
+    let position = edge_position(conn, &message.thread_id, false).map_or(0, |p| p - 1);
     let attachments = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(&message.attachments).ok())
         .flatten();
@@ -327,6 +343,10 @@ mod tests {
         }
     }
 
+    fn take_head(db: &Db, thread: &str) -> Option<QueuedMessage> {
+        take_queued_messages(db, thread, |queue| queue.len().min(1)).pop()
+    }
+
     fn texts(db: &Db, thread: &str) -> Vec<String> {
         list_queued_messages(db, thread)
             .into_iter()
@@ -353,9 +373,9 @@ mod tests {
         let db = temp_db();
         queue(&db, "a", "one");
         queue(&db, "a", "two");
-        assert_eq!(take_queued_message(&db, "a").unwrap().text, "one");
-        assert_eq!(take_queued_message(&db, "a").unwrap().text, "two");
-        assert!(take_queued_message(&db, "a").is_none());
+        assert_eq!(take_head(&db, "a").unwrap().text, "one");
+        assert_eq!(take_head(&db, "a").unwrap().text, "two");
+        assert!(take_head(&db, "a").is_none());
     }
 
     #[test]
@@ -379,14 +399,17 @@ mod tests {
     #[test]
     fn a_failed_send_goes_back_to_the_head_with_its_error() {
         let db = temp_db();
-        queue(&db, "a", "one");
-        queue(&db, "a", "two");
-        let taken = take_queued_message(&db, "a").unwrap();
+        for text in ["one", "two", "three"] {
+            queue(&db, "a", text);
+        }
+        let taken = take_queued_messages(&db, "a", |_| 2);
+        assert_eq!(texts(&db, "a"), ["three"]);
         requeue_at_head(&db, &taken, "agent is off");
+        assert_eq!(texts(&db, "a"), ["one", "two", "three"]);
         let queue = list_queued_messages(&db, "a");
-        assert_eq!(queue[0].text, "one");
-        assert_eq!(queue[0].error.as_deref(), Some("agent is off"));
-        assert_eq!(queue[1].text, "two");
+        let errors = queue.iter().map(|m| m.error.as_deref());
+        let off = Some("agent is off");
+        assert_eq!(errors.collect::<Vec<_>>(), [off, off, None]);
     }
 
     #[test]

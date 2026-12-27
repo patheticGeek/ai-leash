@@ -787,7 +787,8 @@ pub(crate) mod tests {
         .await;
         let mut window = Follower::new(&t, window()).await;
         let mut phone = Follower::new(&t, phone()).await;
-        let sent = native.send(&t.ctx, THREAD, "Hi".into(), vec![], Some("mine"));
+        let mine = ["mine".to_string()];
+        let sent = native.send(&t.ctx, THREAD, "Hi".into(), vec![], &mine);
         sent.await.unwrap();
 
         window.agrees(&t, self::window()).await;
@@ -821,7 +822,7 @@ pub(crate) mod tests {
         open_thread(&t);
         let mut window = Follower::new(&t, window()).await;
         let native = model(vec![(401, vec![])]).await;
-        let sent = native.send(&t.ctx, THREAD, "Hi".into(), vec![], None);
+        let sent = native.send(&t.ctx, THREAD, "Hi".into(), vec![], &[]);
         let error = sent.await.unwrap_err();
         window.agrees(&t, self::window()).await;
         assert_eq!(window.errors(), [error]);

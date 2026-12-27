@@ -61,7 +61,7 @@ pub use projects::{
 };
 pub use queued_messages::{
     edit_queued_message, enqueue_message, has_message_of_client, list_queued_messages,
-    move_queued_message, remove_queued_message, requeue_at_head, take_queued_message, Enqueued,
+    move_queued_message, remove_queued_message, requeue_at_head, take_queued_messages, Enqueued,
     NewQueuedMessage, QueuedMessage,
 };
 pub use quota::{quotas, save_quota};
