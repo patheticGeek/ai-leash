@@ -1,3 +1,4 @@
+import { everyPage } from "@ai-leash/core/host";
 import type {
   AgentQuota,
   OwnerUsage,
@@ -16,7 +17,6 @@ import {
 import { host } from "../lib/host";
 import { queryClient } from "../lib/queryClient";
 import { qk } from "./keys";
-import { everyPage } from "./pages";
 
 const NO_QUOTAS: AgentQuota[] = [];
 const NO_ROWS: SpendRow[] = [];

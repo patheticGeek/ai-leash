@@ -22,7 +22,13 @@ use uuid::Uuid;
 
 /// By their id.
 #[derive(Default)]
-pub struct Uploads(Mutex<HashMap<String, Arc<Mutex<Upload>>>>);
+pub struct Uploads(Mutex<HashMap<String, Sent>>);
+
+struct Sent {
+    /// The phone it comes from. `None`: the window.
+    phone: Option<String>,
+    upload: Arc<Mutex<Upload>>,
+}
 
 struct Upload {
     /// Among the attachments, whose sweep takes one that's never finished.
@@ -84,12 +90,36 @@ impl Upload {
 
 impl Uploads {
     fn find(&self, id: &str) -> Answer<Arc<Mutex<Upload>>> {
-        let upload = self.0.lock().unwrap().get(id).cloned();
+        let uploads = self.0.lock().unwrap();
+        let upload = uploads.get(id).map(|sent| sent.upload.clone());
         upload.ok_or_else(|| HostError::not_found("Attach that file again."))
     }
 }
 
-fn start(ctx: &AppContext, p: StartUploadParams) -> Answer<StartedUpload> {
+/// A phone is gone, and may not come back for what isn't whole yet: it sends
+/// that anew if it does. The rest can be in a draft of its.
+pub fn drop_unfinished(ctx: &AppContext, phone_id: &str) {
+    let uploads = ctx.state.uploads.0.lock().unwrap();
+    // Not what it begins once it's back.
+    let theirs: Vec<_> = uploads
+        .iter()
+        .filter(|(_, sent)| sent.phone.as_deref() == Some(phone_id))
+        .map(|(id, sent)| (id.clone(), sent.upload.clone()))
+        .collect();
+    drop(uploads);
+    let state = ctx.state.clone();
+    ctx.spawn_blocking(move || {
+        for (id, upload) in theirs {
+            let upload = upload.lock().unwrap();
+            if upload.attachment.is_none() {
+                state.uploads.0.lock().unwrap().remove(&id);
+                let _ = fs::remove_dir_all(&upload.dir);
+            }
+        }
+    });
+}
+
+fn start(ctx: &AppContext, caller: &Caller, p: StartUploadParams) -> Answer<StartedUpload> {
     let upload_id = Uuid::new_v4().to_string();
     let upload = Upload {
         dir: attachments::root(&ctx.paths).join(&upload_id),
@@ -100,8 +130,15 @@ fn start(ctx: &AppContext, p: StartUploadParams) -> Answer<StartedUpload> {
     };
     let made = fs::create_dir_all(&upload.dir).and_then(|()| fs::File::create(upload.file()));
     made.map_err(|e| format!("Couldn't save {}: {e}", upload.name))?;
+    let sent = Sent {
+        phone: match caller {
+            Caller::Phone { id, .. } => Some(id.clone()),
+            Caller::Window => None,
+        },
+        upload: Arc::new(Mutex::new(upload)),
+    };
     let mut uploads = ctx.state.uploads.0.lock().unwrap();
-    uploads.insert(upload_id.clone(), Arc::new(Mutex::new(upload)));
+    uploads.insert(upload_id.clone(), sent);
     Ok(StartedUpload { upload_id })
 }
 
@@ -128,7 +165,7 @@ fn discard(ctx: &AppContext, p: DiscardUploadParams) -> Answer<Empty> {
     let upload = ctx.state.uploads.0.lock().unwrap().remove(&p.id);
     let id = match upload {
         None => p.id,
-        Some(upload) => {
+        Some(Sent { upload, .. }) => {
             let upload = upload.lock().unwrap();
             let Some(attachment) = &upload.attachment else {
                 let _ = fs::remove_dir_all(&upload.dir);
@@ -155,8 +192,18 @@ macro_rules! handle {
     )*};
 }
 
+impl Handle for UploadsStart {
+    async fn handle(
+        ctx: &AppContext,
+        caller: &Caller,
+        p: StartUploadParams,
+    ) -> Answer<StartedUpload> {
+        let (ctx, caller) = (ctx.clone(), caller.clone());
+        blocking(move || start(&ctx, &caller, p)).await
+    }
+}
+
 handle! {
-    UploadsStart(StartUploadParams) -> StartedUpload = start;
     UploadsPiece(UploadPieceParams) -> Empty = add;
     UploadsFinish(UploadParams) -> UploadedFile = finish;
     UploadsDiscard(DiscardUploadParams) -> Empty = discard;
@@ -166,12 +213,18 @@ handle! {
 mod tests {
     use super::*;
     use crate::app_context::tests::{test_context, TestContext};
+    use crate::test_support::phone;
     use ai_leash_protocol::envelope::ErrorCode;
+    use ai_leash_protocol::host::Access;
 
     fn begin(t: &TestContext, name: &str, size: usize) -> String {
+        begin_as(t, &Caller::Window, name, size)
+    }
+
+    fn begin_as(t: &TestContext, caller: &Caller, name: &str, size: usize) -> String {
         let name = name.to_string();
         let size = size as u64;
-        let started = start(&t.ctx, StartUploadParams { name, size });
+        let started = start(&t.ctx, caller, StartUploadParams { name, size });
         started.unwrap().upload_id
     }
 
@@ -232,5 +285,29 @@ mod tests {
         drop_it(&t, &huge);
         let left = fs::read_dir(attachments::root(&t.ctx.paths)).unwrap();
         assert_eq!(left.count(), 0);
+    }
+    #[tokio::test]
+    async fn a_phone_thats_gone_leaves_only_whats_whole() {
+        let t = test_context();
+        let phone = phone(Access::ReadWrite);
+        let whole = begin_as(&t, &phone, "notes.txt", 5);
+        piece(&t, &whole, 0, b"hello").unwrap();
+        let file = end(&t, &whole).unwrap();
+        let part = begin_as(&t, &phone, "photo.jpg", 9);
+        piece(&t, &part, 0, b"half").unwrap();
+        let windows = begin(&t, "plan.md", 9);
+
+        drop_unfinished(&t.ctx, "p1");
+        let left = || {
+            let dir = fs::read_dir(attachments::root(&t.ctx.paths)).unwrap();
+            dir.count()
+        };
+        while left() > 2 {
+            tokio::task::yield_now().await;
+        }
+        let gone = piece(&t, &part, 4, b"rest!").unwrap_err();
+        assert_eq!(gone.code, ErrorCode::NotFound);
+        assert_eq!(end(&t, &whole).unwrap(), file);
+        piece(&t, &windows, 0, b"still").unwrap();
     }
 }

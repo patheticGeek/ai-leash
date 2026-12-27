@@ -123,7 +123,13 @@ the phone in its **Settings > Connectivity**.
   sub-agent or background terminal of its does, though its own turn is over.
   **Idle** is one that hasn't run since AI Leash was
   started on the computer, or that you stopped.
-  Reading a thread on the phone isn't possible yet.
+- **Shows a thread** as it goes on, when you tap it
+  ([below](#reading-a-thread)), and lets you
+  [write in it](#writing-in-a-thread) with **Read & write**.
+- **Starts threads** with **Read & write**, in any project the computer has
+  ([below](#starting-a-thread)).
+- **Renames, finishes and deletes threads** with **Read & write**, and opens side
+  threads ([below](#what-you-can-do-to-a-thread)).
 - **Notifies you** when an agent finishes, fails (with what went wrong), reaches
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
@@ -152,6 +158,153 @@ It has the sections, order and names of the computer's
 The projects have the nav panel's names and order: the five you opened last are
 listed, the rest under **More projects**. What you choose and fold is kept on
 the phone, for all your computers, and doesn't change the computer's nav panel.
+
+Threads you marked as done are at the bottom, folded into **Done** with how many
+there are. Tap it for the latest five, and **Show all** for the rest, which load as you
+scroll. Open one to read it or write in it, or hold it and tap **Mark as not done** to
+have it back among the others.
+
+At the bottom, **Search** finds a thread by its title, task number or project, also
+one that's done or that the filter leaves out, and **New thread** starts one. The **+** beside a
+project starts one there. Hold a thread for what
+you can [do to it](#what-you-can-do-to-a-thread).
+
+## Reading a thread
+
+Tap a thread to read it. It looks as on the computer: your messages on the
+right, each finished turn's work folded into one **Worked for** row, tables, code and
+charts in the replies. Code that's too wide scrolls sideways. While a turn runs
+you see it happen, and the view follows the end until you scroll up.
+
+It opens at the end. What's before that loads as you scroll up. Without a
+connection you keep what was loaded, and what you missed is there once it's back.
+
+A **permission request** or **question** of the thread, or of one of its
+sub-agents, is at the bottom until somebody answers it, here or on the computer.
+You can scroll through the thread meanwhile.
+
+**Tools** in the top bar has the thread's **sub-agents** and **side threads**. Tap one
+to read it the same way. A sub-agent's name in the transcript opens it too, and
+so does the name of another thread in the list. While sub-agents run, or have stopped at a
+usage limit, a line at the bottom says how many.
+
+Images and files in a thread are only named: they stay on the computer.
+
+Every phone that's allowed to connect can read threads, also one on
+**Read**. It takes a recent AI Leash on the
+computer; without one, the thread says what to update.
+
+### Usage limits
+
+When a turn stops at its agent's [usage limit](./threads.md#usage-limits), the thread
+says so above the message box, with when it resets. Usually the computer already has it
+resume by itself then, also without the phone: it counts down, and with **Read & write**
+**Don't resume** calls that off. If the computer asks each time instead, you can answer here:
+
+- **Yes, resume automatically** has the turn go on once the limit resets.
+- **No** leaves the turn as it is.
+
+**Already reset** resumes it now, for a limit that was lifted early. Other threads that wait on
+the same agent and were to resume go on too.
+
+A sub-agent that stopped at one says when it resets, under **Tools** and in its own thread. Its
+thread has it go on. If it doesn't have to, **Dismiss its usage limit** is under its **⋮**.
+
+**How much is used** of the context, and of the agent's own limits as it last said, is
+under the button that sums up who answers. On **Read** it's under **Tools**, for each of the
+computer's agents. Not every agent reports its limits.
+
+## Writing in a thread
+
+With **Read & write** the thread has the message box of the computer's
+[thread](./threads.md) at the bottom. On **Read** it says where to change that
+instead, and with an AI Leash on the computer that's too old for it, that you
+should update it. A sub-agent has no message box: only its thread writes to it.
+
+- **Send** sends. **Enter** starts a new line, except while the list of `/` or `@`
+  is open: there it picks the first one.
+- **While a turn runs**, **Queue** is beside **Stop**. What you queue goes once
+  the turn has ended by itself, one message per turn. It's listed above the box: its
+  arrow sends it now, which ends the turn that runs, and the cross removes it.
+  Tap one to edit it, or to send it **Earlier** or **Later**. It's the same queue
+  as on the computer, and it goes on without the phone.
+- **One button** sums up who answers: the model, effort, and mode or permission.
+  It opens all of them, how full the context is and how much is used of the agent's
+  [limits](#usage-limits). What you pick also counts on
+  the computer, for that thread. **Model** lists those of every agent that's set
+  up there.
+- **The paperclip** has **Take a photo**, attaches **Photos** or **Files on this phone**,
+  or puts in an `@` to mention a file or thread. You see how far a file is on its way, and can send
+  once it's there. The computer's own
+  [limits](./threads.md#attach-images-and-files) hold: 64 MB for an image, 5 MB for a
+  GIF, 50 MB for other files, and only the first 1 MB of text is kept. The phone adds
+  none, and doesn't ask before it uses mobile data. If the connection is lost
+  meanwhile, the file is sent again from the start once it's back.
+- **Take a photo** opens the phone's camera app, so AI Leash needs no camera permission.
+  The photo goes only to the computer: it isn't added to the phone's gallery.
+- **`/`** lists the commands of the thread's agent, and `/clear`, `/model`, `/help` and
+  `/compact`. **`!command`** runs a command in the thread's folder right away,
+  without asking.
+- **What you've typed** is the thread's [draft](./threads.md): it's in the
+  computer's message box too, and what you typed there is here. Without a connection it
+  stays on the phone, also when the app is closed, and the computer gets it later.
+  If a message couldn't be sent, it's back in the box. If the connection was lost while
+  it was being sent, the phone asks again once it's back. When it can't know
+  whether the message arrived, it says so.
+
+An agent that isn't running is started when you tap the box: only then does it say
+which commands it has.
+
+## Starting a thread
+
+**New thread** opens on the message box: write what the agent should work on and
+press **Send**. The rest is picked already, and each has a button to change it:
+
+- **The project**: the one whose **+** you tapped, or else that of the thread you
+  looked at last. The list has the projects the computer has, and **No project**. Add
+  others on the computer.
+- **Where it works**: the main checkout, as at first on the computer. You can also pick
+  a worktree there is, or **New worktree**, for a new branch or one that isn't
+  checked out. A new worktree is made when you send. To have the main
+  checkout on another branch, switch it on the computer. A project
+  that doesn't use git has no such button.
+- **Who answers**: the agent, model, effort, and mode or permission that a new thread in
+  that project would have on the computer. What you pick here is for this thread.
+
+Above the box is what the agent starts with, and a hint, as on the computer's
+[new thread](./threads.md) screen. Attachments, `@`, `/` and `!command` work as in any thread.
+
+Once it's there, the thread opens and you see it work. The computer lists it too, but
+doesn't open it. If it can't start, the phone says why and keeps your message. If the
+connection was lost meanwhile, send it again: it's never started twice.
+
+What you've written is the draft of the project's next thread, as on the computer, and
+is there too. What you've picked stays on the phone until you send it. On **Read**, or
+with an AI Leash on the computer that's too old for it, the screen says what to change.
+
+## What you can do to a thread
+
+Hold a thread in the list, or tap **⋮** in its own top bar. With **Read & write** you
+can:
+
+- **Rename** it. A name you give stays: the agent no longer changes it.
+- Open a **New side thread**, to ask something that doesn't get into the thread. It's
+  under the thread's **Tools** from then on.
+- **Change agent or model**, **Compact** it or **Clear history**. The last two wait
+  for the turn that runs.
+- **Mark as done**, which moves it to [**Done**](#the-list) at the bottom of the list. **Undo**
+  takes that back for a few seconds, and **Mark as not done** at any time. A thread with a task
+  finishes the task too, and removes its worktree, so there's no **Undo**. If uncommitted
+  changes or unmerged commits would be left behind, the phone asks first, as the computer does.
+- **Delete** it, for good, after you confirm. What runs in it is stopped.
+
+A sub-agent can only be deleted, once it has finished, or have its
+[usage limit](#usage-limits) dismissed: open it from **Tools** and tap
+its **⋮**. A side thread has all but **New side thread** and **Mark as done**. A project's own
+thread can't be renamed, finished or deleted, as on the computer.
+
+It all counts on the computer at once. On **Read**, or with an AI Leash on the computer
+that's too old for it, the menu says what to change.
 
 ## Distraction killer
 
@@ -187,7 +340,11 @@ still allows: elsewhere you get a notification. The settings then say so.
 **Try the demo** on the first screen connects to a made-up computer. The
 buttons under **Demo** in the settings have it ask for permission, ask a question,
 finish or fail a turn, reach the usage limit or lose the connection. They act after 8 seconds, so you can
-lock the phone or open another app first.
+lock the phone or open another app first. Its threads can be read, and the ones
+that run go on while you look. You can write in them too: a made-up reply
+comes, and files you attach stay on the phone. So does a thread you start. You can
+rename, finish and delete its threads as well, and have one that reached the usage limit
+resume; that lasts until you leave the demo.
 
 ## Releases
 
@@ -259,9 +416,21 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   more than 4 minutes after it first did. Then it says that there's no answer.
 - **The page follows only what's looked at** (`hostTransport.ts`): nothing while it's
   hidden. When it's shown again, and on each new connection, a topic starts over.
+- **The list and the threads are the computer's topics**: `threads` and `projects`, then
+  `thread` for the open one and `sub_agents` for those it started. Until the computer
+  has told them, and from one that's too old to, the list is what `snapshot` and
+  `thread` say (`pushedLists` in core makes the same shapes of it).
+- **Answers go by `prompts.answer_permission` and `prompts.answer_question`**, or by the
+  messages above to a computer without those. An error `not_found` means that somebody
+  answered already, perhaps this phone a moment ago: it says nothing then. What waits
+  is always what `prompt` told, so **Send to phones** counts here too.
 - **A slow phone only slows itself.** Each topic has a queue of its own on the
   computer, and nothing more is sent before the last of it is written. What waits
   is joined, and a topic that falls far behind starts over with its state.
+- **A photo is taken by the phone's camera app** (`takePhoto` in `HostLinkPlugin.kt`), into
+  the app's cache (`Photos.kt`). The page reads it from there, in pieces, and has it
+  removed. From then on it's a file like any other (`uploads.*`). In a browser, the demo
+  opens the file picker instead.
 
 **Encryption.** The WebSocket is `wss://`, with a certificate the computer made
 itself. Its SHA-256 is all the phone looks at (`CertificatePin.kt`), and keeps from
@@ -338,4 +507,7 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **Reading a thread** on the phone.
+- **A thread's** diff, files, Actions and terminals under **Tools**.
+- **Switching the main checkout's branch**, and adding a project.
+- **Opening a thread from its notification**: that opens the app on its computer.
+- **Images** in a thread.

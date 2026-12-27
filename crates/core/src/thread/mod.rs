@@ -7,6 +7,7 @@ pub(crate) mod history;
 pub(crate) mod list;
 pub mod live;
 pub mod queue;
+mod search;
 pub(crate) mod selection;
 mod start;
 mod sub_agents;

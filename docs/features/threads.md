@@ -2175,7 +2175,8 @@ original path and size.
 Each attachment is one of three kinds, decided from its bytes:
 
 - **Image** (PNG, JPEG, WebP, GIF): an image over 2048 px on its long edge or
-  over 5 MB is downscaled and re-encoded until it fits 5 MB. A GIF is never
+  over 5 MB is downscaled and re-encoded until it fits 5 MB, and a photo its
+  camera stored sideways is turned upright then. A GIF is never
   re-encoded, so one over 5 MB is refused.
 - **Text**: anything that decodes as UTF-8, such as source, logs, Markdown,
   JSON or CSV. Only the first 1 MB is kept, and the chip turns yellow with a
@@ -2248,7 +2249,8 @@ commands of the window's own; the
 latter takes the raw file as the request body, with the name in an
 `x-attachment-name` header. A client elsewhere sends a file in pieces instead
 (`uploads.start`, `piece` and `finish`, `crates/core/src/uploads.rs`), and gets the
-same attachment. `uploads.discard` drops one that won't be sent. An attachment says
+same attachment. `uploads.discard` drops one that won't be sent, and what a phone
+hasn't sent whole goes once it has no connection any more. An attachment says
 if it was changed on the way in (`isDownscaled`, `isTruncated`). `threads.send` takes
 the ids, loads the files and passes them to `Backend::send`. They're stored with the user message as
 `ThreadMessage::attachments`, in the `messages.attachments` JSON column, and
@@ -2634,7 +2636,10 @@ instead. The limit ends when a message goes out — your own, a wake from the
 project thread, or the automatic resume — or when a turn completes.
 
 The banner shows in every thread but a sub-agent: normal threads, the project
-thread and board task threads, each with its own timer.
+thread and board task threads, each with its own timer. A
+[phone](./mobile.md#usage-limits) shows it too, and with **Read & write** has the same
+buttons. Resuming starts the thread's agent if it doesn't run (`go_on` in
+`acp/rate_limit.rs`), as nobody may have the thread open here.
 
 ## Connection status and errors
 

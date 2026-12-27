@@ -1,7 +1,7 @@
 import {
   type AnswerablePrompt,
+  type Lists,
   promptThreadId,
-  type RemoteThread,
 } from "@ai-leash/core/remote";
 import type { ElicitationAnswer } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -15,16 +15,15 @@ import PermissionPrompt from "../thread/PermissionPrompt";
 import { TouchPromptsContext } from "../thread/promptContext";
 import type { MobileConnection } from "./computers";
 import { MobileScreen } from "./MobileScreen";
-import { threadName } from "./threadRows";
+import { projectNameOf, threadName } from "./threadRows";
 
 const styles = stylex.create({
   centre: { minHeight: "100%" },
   prompt: { width: "100%" },
 });
 
-export interface TakeoverScreenProps {
+export interface TakeoverScreenProps extends Lists {
   connection: MobileConnection;
-  threads: readonly RemoteThread[];
   // One is shown at a time, the first, with the computer and thread it's from.
   // The rest only count, and can be other computers'.
   prompts: readonly AnswerablePrompt[];
@@ -39,6 +38,7 @@ export interface TakeoverScreenProps {
 // come from above them.
 export function TakeoverScreen({
   connection,
+  projects,
   threads,
   prompts,
   onAnswerPermission,
@@ -48,6 +48,7 @@ export function TakeoverScreen({
   const prompt = prompts[0];
   if (!prompt) return null;
   const thread = threads.find((t) => t.id === promptThreadId(prompt));
+  const projectName = thread && projectNameOf(thread, projects);
   return (
     <MobileScreen
       title="An agent needs you"
@@ -63,10 +64,10 @@ export function TakeoverScreen({
       <Center xstyle={styles.centre}>
         <VStack gap={4} maxWidth={560} xstyle={styles.prompt}>
           <VStack gap={0.5}>
-            <Text size="lg">{threadName(thread)}</Text>
-            {thread?.projectName && (
+            <Text size="lg">{threadName(thread, projects)}</Text>
+            {projectName && (
               <Text type="supporting" color="secondary">
-                {thread.projectName}
+                {projectName}
               </Text>
             )}
           </VStack>

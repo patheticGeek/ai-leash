@@ -1,3 +1,4 @@
+import { pickHint } from "@ai-leash/core/new-thread";
 import { isUsable } from "@ai-leash/core/workspace";
 import { NewThreadHero as NewThreadHeroView } from "@ai-leash/ui/composer";
 import { useState } from "react";
@@ -8,7 +9,7 @@ import { usePreference } from "@/data/preferences";
 import { useProjects } from "@/data/projects";
 import { getThreads } from "@/data/threads";
 import AgentSetupCard from "@/features/settings/AgentSetupCard";
-import { type HintAction, offeredHints, pickHint } from "@/lib/newThreadHints";
+import { type HintAction, offeredHints } from "@/lib/newThreadHints";
 import { useAppStore } from "@/store";
 
 // The new-thread screen's heading. Picking a project starts a fresh draft

@@ -5,6 +5,9 @@
       "protocol": 1,
       "minProtocol": 1,
       "features": ["projects", "thread_counts", "send_to_phones"],
+      "methods": ["threads.page", "threads.find", "threads.send", "threads.stop", "threads.retry", "threads.run_command", "threads.clear", "threads.compact", "threads.connect", "threads.pick", "queue.edit", "queue.remove", "queue.move", "queue.send_now", "composer.mentionable_threads", "composer.mentionable_files", "uploads.start", "uploads.piece", "uploads.finish", "uploads.discard", "agents.refresh_models", "drafts.save", "threads.start", "git.worktrees", "git.branches", "files.changes", "composer.starting_context", "threads.rename", "threads.set_done", "threads.delete", "threads.open_side", "usage.resume_at_reset", "usage.resume_now", "usage.dismiss_limit", "usage.forget_limit"],
+      "topics": ["projects", "threads", "sub_agents", "thread", "agents", "composer", "draft", "usage"],
+      "access": { "level": "read_write" },
       "host": {
         "id": "demo",
         "name": "studio-laptop (demo)",

@@ -297,7 +297,6 @@ Left for the next phases:
 Left for the next phases:
 
 - **`host-4`:** preferences as a topic, which ends `readPreferencesAgain` in `data/agentSettings.ts`. Quota and usage limits (`get_quota_snapshots`, `clear_rate_limit` and the rest) are still commands, in `commands/acp.rs`.
-- **`phase-*`:** dropping a phone's unfinished uploads when its connection ends.
 
 ### host-3 as built
 
@@ -432,3 +431,39 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **Two codes are the transport's own**: `not_connected` (it wasn't sent) and `no_answer` (it was, and may have been done). A method or topic the computer hasn't got is `unknown_method` or `unknown_topic`, without asking.
 - **A subscription has a new id on each connection** and each time the page is shown, so nothing still under way is taken for the new one's.
 - **No screen uses it yet, and the demo has nothing of the host API.** Phase-1's thread screen is the first to need both.
+
+### phase-1 as built
+
+**Reading a thread (Task 182).** The topics `threads`, `projects`, `thread` and `sub_agents`, and `threads.page`, in place of the phone's own `threads.history`, `threads.status`, `threads.related` and topic per thread. Its translation of a transcript is gone, on both sides.
+
+- **`packages/client/topics` keeps what a computer tells of a topic** (`createTopicStore`, `useTopic`): the phone's `data/followed.ts`, as it has no React Query. What's kept of a topic is what core makes of it (`knownThreads`), as on the desktop.
+- **The phone's views take the host's own `Thread` and `SubAgent`.** Protocol 1's threads are made into them (`pushedLists` in core/remote), for the takeover, and for the list until a computer has told of its topics or when it's too old to.
+- **Side threads come from the list** (`mainThreadId`). Protocol 1 never told of them.
+- **What waits for the user still comes from protocol 1's `prompt`,** so the switch for it (Settings > Connectivity) counts in a thread as well. The answer is `prompts.answer_*`, and `not_found` means that it's done.
+- **The demo has a host API of its own, in the page** (`apps/mobile/src/link/demoHost.ts`), a `Transport` like the others. What its agents do is a script, played by the same code as the web demo's (`scriptEvents` in core/demo).
+- **Images are only named,** as before: `UiHost.assetUrl` is null on the phone. `files.bytes` could bring them.
+
+**Writing in a thread (Task 183).** The topics `composer`, `agents` and `draft`; `threads.send`, `stop`, `retry`, `run_command`, `clear`, `compact`, `connect` and `pick`, `queue.*`, `uploads.*`, `composer.mentionable_*`, `agents.refresh_models` and `drafts.save`, in place of the phone's own `compose.*`. Nothing new in the host API.
+
+- **A phone's unfinished uploads go when it has no connection any more** (`uploads::drop_unfinished`). Not when it's still there over another one, as after a short loss: then it goes on where it was. Else a piece is answered with `not_found`, and `uploadFile` sends the file from the start. The sweep at startup stays, for what's left after a crash.
+- **`packages/client/compose` is what a message box needs of a host.** The desktop has its drafts from there, and whether the user waits for a turn (`useUserTurn`). What's being typed (`mentionQueryAt`, `shellCommandIn` and the like) is in core/text, for both.
+- **A draft is the host's,** so the phone keeps only a copy of its own, as the window does. The old phone's drafts stayed on the phone.
+
+**Starting a thread (Task 184).** `threads.start`, the topic `composer` with a `projectId` and `pick`, `git.worktrees`, `git.branches`, `files.changes` (for how many files aren't committed) and `composer.starting_context`, in place of the phone's own `new_thread.*`. Nothing new in the host API.
+
+- **What's written is the project's draft,** which the window shows too. The old phone had one new thread per computer: now each project has its own, and picking another project takes the text along unless there's a draft there, as in the window.
+- **What's picked stays on the phone** (`newThreadSettings.ts`), with the id the thread was sent as until the answer is there.
+- **The hints and branch names are in `@ai-leash/core/new-thread`,** for both apps, and `everyPage` in core/host.
+
+**What's done to a thread (Task 185).** `threads.rename`, `set_done`, `open_side`, `delete`, `clear` and `compact`, in place of the phone's own `thread_actions.*`, and the topic `threads` with `threads.list` and `find` in place of its `threads.done` and `done_threads`.
+
+- **New: `threads.search`** (`Read`, `crates/core/src/thread/search.rs`): every thread, done or not, whose title, project or task has the words, by the matching the rest of the app has. The phone asks it for the done threads that aren't loaded and ranks what comes with the ones it has. The window can use it too. It takes the same `filter` as `threads.list`.
+- **A name the user gives stays** (`threads.is_renamed`, migration 33), from the window as from a phone. Clearing the thread gives the name back to the agent.
+- **`createThreadLoader` in `packages/client/topics`** is for both apps: the pages of done threads, one that's looked up, and what a search finds.
+- **A side thread is listed as soon as it's opened,** so the phone's screen for one that isn't there yet is gone.
+
+**Usage limits (Task 186).** `usage.resume_at_reset`, `resume_now`, `dismiss_limit` and `forget_limit`, and the topic `usage` in place of the phone's own `usage.quota`, so what's used is up to date while one looks. Nothing new in the host API.
+
+- **Resuming starts the thread's agent first,** whoever asks (`go_on` in `acp/rate_limit.rs`). A resume waits for a connection, and only the window made one, by opening the thread.
+
+**Taking a photo (Task 198).** Native, as it was: the plugin's `take_photo`, `read_photo` and `discard_photo`. The photo goes to the computer by `uploads.*`, like any other file. The host stack turns photos upright already. Nothing new in the host API.

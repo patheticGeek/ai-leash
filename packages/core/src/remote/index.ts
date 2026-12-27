@@ -3,6 +3,8 @@
 
 export type { ParsedAddress } from "./address.ts";
 export { parseHostAddress } from "./address.ts";
+export type { ListedProject, Lists } from "./lists.ts";
+export { pushedLists } from "./lists.ts";
 export type {
   ClientMessage,
   HostMessage,

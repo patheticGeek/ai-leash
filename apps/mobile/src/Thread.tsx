@@ -1,0 +1,189 @@
+import { useThreadStream } from "@ai-leash/client/threads";
+import { SUB_AGENTS, useTopic } from "@ai-leash/client/topics";
+import {
+  promptThreadId,
+  type RemotePrompt,
+  supports,
+} from "@ai-leash/core/remote";
+import { isTurnRunning } from "@ai-leash/core/transcript";
+import type { SubAgent } from "@ai-leash/core/types";
+import {
+  type OpenThread,
+  ThreadScreen,
+  type ThreadSheet,
+} from "@ai-leash/ui/mobile";
+import { useCallback, useEffect } from "react";
+import { whyNot } from "./access";
+import { connectAgain, connectionOf, useAnswers } from "./connection";
+import type { ComputerHosts } from "./link/computerHosts";
+import type { ComputerLink, HostLink } from "./link/hostLink";
+import { rememberProject } from "./newThreadSettings";
+import type { ComputerLists } from "./useLists";
+import { useQuotas } from "./useQuotas";
+import {
+  goBack,
+  openScreen,
+  replaceScreen,
+  type ThreadScreenRef,
+  useSheet,
+} from "./useScreen";
+import { useThreadActions } from "./useThreadActions";
+import { useUsageLimit } from "./useUsageLimit";
+import { useWriting } from "./useWriting";
+
+const isAbout = (prompt: RemotePrompt, threadId: string) =>
+  prompt.request.threadId === threadId || promptThreadId(prompt) === threadId;
+
+const NONE: SubAgent[] = [];
+
+/** One thread of the computer the app is on. Key it by its id. */
+export function Thread({
+  link,
+  hosts,
+  current,
+  lists: { all, toldAt },
+  screen: { threadId, parentId, sheet },
+}: {
+  link: HostLink;
+  hosts: ComputerHosts;
+  current: ComputerLink;
+  lists: ComputerLists;
+  screen: ThreadScreenRef;
+}) {
+  const computer = hosts(current.id);
+  const { streams, topics, loader } = computer;
+  const stream = useThreadStream(streams, threadId);
+  const { runningSince, rateLimit, usage } = stream.info;
+  const answers = useAnswers(link, hosts, current);
+
+  const canFollow = supports(current, "sub_agents");
+  const subAgentsOf = (id: string | null) =>
+    canFollow && id ? { threadId: id } : null;
+  const own = useTopic(topics, SUB_AGENTS, subAgentsOf(threadId)).value;
+  const siblings = useTopic(topics, SUB_AGENTS, subAgentsOf(parentId)).value;
+
+  const thread = all.threads.find((t) => t.id === threadId);
+  const subAgent = siblings?.find((s) => s.id === threadId);
+
+  // A done one from further on, which the computer only tells of when asked.
+  const isMissing =
+    !thread &&
+    !parentId &&
+    current.phase === "connected" &&
+    supports(current, "threads.find");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once more after a new connection (`toldAt`)
+  useEffect(() => {
+    // What's in it says why, if it isn't there.
+    if (isMissing) loader.find(threadId).catch(() => {});
+  }, [loader, isMissing, threadId, toldAt]);
+
+  const goTo = (id: string) => {
+    const next = {
+      threadId: id,
+      parentId: own?.some((s) => s.id === id) ? threadId : null,
+      sheet: null,
+    };
+    if (sheet) replaceScreen(next);
+    else openScreen(next);
+  };
+
+  const openSheet = useCallback(
+    (next: ThreadSheet) => {
+      const screen = { threadId, parentId, sheet: next };
+      // What the menu leads to takes its place.
+      if (sheet === "menu" || sheet === "finish") replaceScreen(screen);
+      else openScreen(screen);
+    },
+    [threadId, parentId, sheet],
+  );
+  const onSheetChange = useSheet(sheet, openSheet);
+
+  // What a new thread is for next.
+  const projectId = thread?.projectId;
+  useEffect(() => {
+    if (projectId) rememberProject(current.id, projectId);
+  }, [current.id, projectId]);
+
+  const open: OpenThread | null = thread
+    ? { kind: "thread", thread }
+    : subAgent
+      ? { kind: "sub-agent", subAgent }
+      : null;
+  const cannotWrite =
+    open?.kind === "sub-agent"
+      ? "Only its thread writes to it."
+      : whyNot(current, "threads.send", "write");
+  const { writing, isSending } = useWriting({
+    link,
+    computer,
+    threadId,
+    thread,
+    stream,
+    isOn: open !== null && current.methods !== null && !cannotWrite,
+    sheet,
+    onSheetChange,
+  });
+  const actions = useThreadActions({
+    computer,
+    current,
+    thread: open,
+    sheet,
+    canCompact: writing?.options?.canCompact === true,
+  });
+  const { limitActions, cannotResume } = useUsageLimit(
+    computer,
+    current,
+    threadId,
+  );
+  const quotas = useQuotas(computer, current);
+
+  return (
+    <ThreadScreen
+      connection={connectionOf(current)}
+      open={open}
+      entries={stream.entries}
+      historyLoaded={stream.isLoaded}
+      historyError={stream.loadError}
+      onReloadHistory={stream.reload}
+      older={stream.older}
+      // Nobody waits for a sub-agent but its thread.
+      isSending={open?.kind === "sub-agent" ? isTurnRunning(stream) : isSending}
+      runningSince={runningSince === undefined ? null : runningSince * 1000}
+      errors={stream.errors}
+      onDismissError={(id) => streams.dismissErrors(threadId, id)}
+      rateLimit={rateLimit ?? null}
+      limitActions={limitActions}
+      // Once is enough.
+      cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
+      usage={
+        usage
+          ? {
+              usedTokens: usage.promptTokens + usage.completionTokens,
+              contextLength:
+                usage.contextLength ?? writing?.options?.contextLength ?? null,
+            }
+          : null
+      }
+      quotas={quotas}
+      lists={all}
+      subAgents={own ?? NONE}
+      sideThreads={all.threads
+        .filter((t) => t.mainThreadId === threadId)
+        .sort((a, b) => b.updatedAt - a.updatedAt)}
+      prompts={current.prompts.filter((p) => isAbout(p, threadId))}
+      // Set in here only while they're kept from phones.
+      keptPrompt={current.threads.find((t) => t.id === threadId)?.waitingFor}
+      {...answers}
+      writing={writing}
+      cannotWrite={cannotWrite ?? undefined}
+      actions={actions}
+      sheet={sheet}
+      onSheetChange={onSheetChange}
+      onOpenThread={goTo}
+      onOpenRelated={goTo}
+      onBack={goBack}
+      onRetry={link.retryNow}
+      onConnect={() => connectAgain(link, current)}
+    />
+  );
+}

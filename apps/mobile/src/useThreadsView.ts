@@ -6,6 +6,7 @@ import { useState } from "react";
 interface Stored extends ThreadsView {
   /** By id, which no two computers share. */
   collapsedProjects: string[];
+  isDoneOpen: boolean;
 }
 
 const KEY = "threads-view";
@@ -14,6 +15,7 @@ const DEFAULT: Stored = {
   layout: "project",
   taskThreads: "all",
   collapsedProjects: [],
+  isDoneOpen: false,
 };
 
 function load(): Stored {
@@ -31,7 +33,7 @@ export function useThreadsView() {
     localStorage.setItem(KEY, JSON.stringify(next));
     setStored(next);
   };
-  const { collapsedProjects, ...view } = stored;
+  const { collapsedProjects, isDoneOpen, ...view } = stored;
   return {
     view,
     onViewChange: (next: ThreadsView) => change(next),
@@ -40,5 +42,7 @@ export function useThreadsView() {
       const others = collapsedProjects.filter((p) => p !== id);
       change({ collapsedProjects: isCollapsed ? [...others, id] : others });
     },
+    isDoneOpen,
+    onDoneOpenChange: (isOpen: boolean) => change({ isDoneOpen: isOpen }),
   };
 }

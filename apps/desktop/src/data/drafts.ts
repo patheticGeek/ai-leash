@@ -1,13 +1,14 @@
 import {
+  giveBack as giveBackTo,
+  useDraft as useDraftOf,
+} from "@ai-leash/client/compose";
+import {
   createDrafts,
   type DraftContent,
-  draftKeyOf,
-  draftOfKey,
   importDraft,
   isEmptyDraft,
 } from "@ai-leash/core/host";
 import type { DraftOf } from "@ai-leash/core/types";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
 
@@ -25,27 +26,13 @@ export const drafts = createDrafts({
 
 /** A message box's draft, as it's written here or elsewhere. */
 export function useDraft(of: DraftOf): DraftContent {
-  const key = draftKeyOf(of);
-  // The same for as long as it's the same box, whatever `of` is made of.
-  const box = useMemo(() => draftOfKey(key), [key]);
-  useEffect(() => drafts.follow(box), [box]);
-  const subscribe = useMemo(
-    () => (listener: () => void) => drafts.subscribe(box, listener),
-    [box],
-  );
-  return useSyncExternalStore(subscribe, () => drafts.read(box));
+  return useDraftOf(drafts, of);
 }
 
 /** Puts what couldn't be sent back in the box it was written in, before what
  * was typed there since. */
 export function giveBack(of: DraftOf, returned: DraftContent) {
-  if (isEmptyDraft(returned)) return;
-  const { text, attachments } = returned;
-  drafts.change(of, (typed) => ({
-    ...typed,
-    text: [text, typed.text].filter(Boolean).join("\n\n"),
-    attachments: [...attachments, ...typed.attachments],
-  }));
+  giveBackTo(drafts, of, returned);
 }
 
 /** Gives the host what the last run couldn't, and from here on saves what's

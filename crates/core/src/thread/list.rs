@@ -115,7 +115,7 @@ pub(crate) fn get(state: &AppState, id: &str) -> Answer<Thread> {
     Ok(thread(state, row))
 }
 
-fn threads(state: &AppState, rows: Vec<ThreadSummary>) -> Vec<Thread> {
+pub(super) fn threads(state: &AppState, rows: Vec<ThreadSummary>) -> Vec<Thread> {
     let around = Around::load(state);
     let rows = rows.into_iter();
     rows.map(|row| thread_of(state, row, &around)).collect()
@@ -251,11 +251,11 @@ pub fn running_under_threads(state: &AppState) -> HashMap<String, RunningUnder> 
 
 /// Where a page of done threads ends, as a cursor: the next begins after that
 /// thread, whether it's still there or not.
-fn cursor(last: &ThreadSummary) -> String {
-    format!("{}.{}", last.updated_at, last.id)
+pub(super) fn cursor(updated_at: i64, id: &str) -> String {
+    format!("{updated_at}.{id}")
 }
 
-fn read_cursor(cursor: &str) -> Answer<(i64, &str)> {
+pub(super) fn read_cursor(cursor: &str) -> Answer<(i64, &str)> {
     let read = cursor.split_once('.');
     read.and_then(|(at, id)| Some((at.parse().ok()?, id)))
         .ok_or_else(|| HostError::invalid_params("That's no cursor of the thread list."))
@@ -275,7 +275,8 @@ fn list(state: &AppState, p: &ThreadListParams) -> Answer<ThreadList> {
     };
     let has_more = page.len() > PAGE;
     page.truncate(PAGE);
-    let next_cursor = page.last().filter(|_| has_more).map(cursor);
+    let last = page.last().filter(|_| has_more);
+    let next_cursor = last.map(|t| cursor(t.updated_at, &t.id));
     rows.extend(page);
     Ok(ThreadList {
         threads: threads(state, rows),

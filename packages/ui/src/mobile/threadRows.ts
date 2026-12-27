@@ -1,10 +1,10 @@
 import {
+  type Lists,
   promptThreadId,
-  type RemoteProject,
   type RemotePrompt,
-  type RemoteThread,
 } from "@ai-leash/core/remote";
-import { taskLabel, threadTitle } from "@ai-leash/core/text";
+import { fuzzyFilter, taskLabel, threadTitle } from "@ai-leash/core/text";
+import type { Thread } from "@ai-leash/core/types";
 import {
   type NavLayout,
   type NavTaskThreads,
@@ -25,18 +25,25 @@ import {
   Timer,
 } from "lucide-react";
 
+/** Undefined for a thread without one. */
+export const projectNameOf = (
+  { projectId }: Pick<Thread, "projectId">,
+  projects: Lists["projects"],
+): string | undefined => projects.find((p) => p.id === projectId)?.name;
+
 /** As the desktop's notifications name a thread. */
-export function threadName(thread: RemoteThread | undefined): string {
+export function threadName(
+  thread: Thread | undefined,
+  projects: Lists["projects"],
+): string {
   if (!thread) return "New thread";
-  const title = thread.title || thread.projectName || "New thread";
-  return thread.taskNumber === null
+  const title = thread.title || projectNameOf(thread, projects) || "New thread";
+  return thread.taskNumber === undefined
     ? title
     : `${taskLabel(thread.taskNumber)}: ${title}`;
 }
 
-export type ThreadStatus =
-  | NonNullable<RemoteThread["waitingFor"]>
-  | RemoteThread["state"];
+export type ThreadStatus = NonNullable<Thread["waitingFor"]> | Thread["state"];
 
 export const THREAD_STATUS: Record<
   ThreadStatus,
@@ -76,23 +83,28 @@ export interface ThreadRow {
   title: string;
   status: ThreadStatus;
   projectName: string;
+  taskNumber: number | null;
   /** What `status` says of its work, for the nav panel's own timer. */
   activity: ThreadActivity;
   lastReplyAt: number | null;
+  isDone: boolean;
   /** How many run under it. */
   subAgents: number;
   terminals: number;
 }
 
 function threadRow(
-  thread: RemoteThread,
+  thread: Thread,
+  projects: Lists["projects"],
   waitingFor: RemotePrompt["kind"] | undefined,
 ): ThreadRow {
-  const { runningSubAgents = 0, runningTerminals = 0 } = thread;
+  const { runningSince, runningSubAgents = 0, runningTerminals = 0 } = thread;
+  // How it is in a newer desktop's words says nothing here.
+  const state = thread.state === "unknown" ? "idle" : thread.state;
   const activity: ThreadActivity = {
     startedAtMs:
-      thread.state === "running" && thread.runningSince !== null
-        ? thread.runningSince * 1000
+      state === "running" && runningSince !== undefined
+        ? runningSince * 1000
         : null,
     runningUnder: runningSummary({
       subAgents: runningSubAgents,
@@ -103,10 +115,12 @@ function threadRow(
   return {
     id: thread.id,
     title: thread.isBoard ? "Board" : threadTitle(thread),
-    status: waitingFor ?? (threadWork(activity) ? "running" : thread.state),
-    projectName: thread.projectName ?? "No project",
+    status: waitingFor ?? (threadWork(activity) ? "running" : state),
+    projectName: projectNameOf(thread, projects) ?? "No project",
+    taskNumber: thread.taskNumber ?? null,
     activity,
-    lastReplyAt: thread.lastReplyAt,
+    lastReplyAt: thread.lastReplyAt ?? null,
+    isDone: thread.isDone === true,
     subAgents: runningSubAgents,
     terminals: runningTerminals,
   };
@@ -133,35 +147,36 @@ export interface ThreadLists {
   projects: ProjectRow[];
   /** Behind "More projects". */
   moreProjects: ProjectRow[];
+  /** The Done group's, of every project: as many as were loaded. */
+  done: ThreadRow[];
 }
+
+/** Those with every word of `query` in their title, task or project, the best
+ * match first; all of them without one. */
+export const findThreads = (threads: readonly ThreadRow[], query: string) =>
+  fuzzyFilter(query, threads, ({ title, projectName, taskNumber }) => [
+    title,
+    projectName,
+    ...(taskNumber === null ? [] : [taskLabel(taskNumber)]),
+  ]);
 
 /** The nav panel's lists, by its own rules. */
 export function threadLists(
-  {
-    projects,
-    threads,
-    prompts,
-  }: {
-    projects: readonly RemoteProject[];
-    threads: readonly RemoteThread[];
-    prompts: readonly RemotePrompt[];
-  },
+  { projects, threads, prompts }: Lists & { prompts: readonly RemotePrompt[] },
   { layout, taskThreads }: ThreadsView,
 ): ThreadLists {
   const asked = new Map(prompts.map((p) => [promptThreadId(p), p.kind]));
   const lists = navLists(
     threads.map((thread) => ({
-      projectId: thread.projectId ?? undefined,
-      isBoard: thread.isBoard,
-      taskId: thread.taskNumber === null ? undefined : `${thread.taskNumber}`,
-      // Of those, the phone hears only while they run or wait.
-      isDone: false,
-      updatedAt: thread.updatedAt,
-      row: threadRow(thread, asked.get(thread.id) ?? thread.waitingFor),
+      ...thread,
+      row: threadRow(
+        thread,
+        projects,
+        asked.get(thread.id) ?? thread.waitingFor,
+      ),
     })),
     projects,
     taskThreads,
-    (_, { row }) => row.projectName,
   );
   const lastOpened = new Map(projects.map((p) => [p.id, p.lastOpenedAt]));
   // The computer's open project needs no telling: it was opened last.
@@ -178,5 +193,6 @@ export function threadLists(
     ),
     projects: split.visible.map(projectRow),
     moreProjects: split.more.map(projectRow),
+    done: lists.doneThreads.map((t) => t.row),
   };
 }

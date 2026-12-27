@@ -58,7 +58,7 @@ describe("createStaticUiHost", () => {
     vi.spyOn(Date, "now").mockReturnValue(42);
     expect(host.now()).toBe(42);
     expect(host.openLink("docs/a.md", null)).toBe(false);
-    expect(host.assetUrl("/tmp/a.png")).toBe("/tmp/a.png");
+    expect(host.assetUrl?.("/tmp/a.png")).toBe("/tmp/a.png");
   });
 
   it("replaces only the ports it's given", () => {

@@ -8,4 +8,5 @@ export * from "./player.ts";
 export * from "./record.ts";
 export * from "./scenario.ts";
 export type * from "./script.ts";
+export { messageEvents, scriptEvents } from "./script.ts";
 export * from "./scrub.ts";

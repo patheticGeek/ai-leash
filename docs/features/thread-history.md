@@ -100,6 +100,9 @@ AI Leash gives threads a title based on the beginning of your first
 message. Some agents can provide a more specific title. The title helps you
 recognize the thread in the nav panel; it does not change the transcript.
 
+A name you give a thread stays, whatever the agent would call it, until you
+clear the thread.
+
 When you are finished with a thread, mark it **Done** to move it into
 the **Done** group, pinned to the bottom of the nav panel just above
 Settings (on the icon rail too). The group says how many there are and loads

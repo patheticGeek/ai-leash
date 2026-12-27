@@ -104,6 +104,47 @@ export function pickedMentionsIn(text: string): string[] {
   return [...seen];
 }
 
+// The `@query` being typed right before `caret`, if any, and where its `@` is.
+export function mentionQueryAt(
+  text: string,
+  caret: number,
+): { query: string; start: number } | null {
+  const query = /(^|\s)@([^\s"@]*)$/.exec(text.slice(0, caret))?.[2];
+  return query === undefined
+    ? null
+    : { query, start: caret - query.length - 1 };
+}
+
+// `mention` in the place of the `@query` that begins at `start` and what's left
+// of its word after `caret`, and where the caret goes.
+export function placeMention(
+  text: string,
+  start: number,
+  caret: number,
+  mention: string,
+): { text: string; caret: number } {
+  const token = `${mention} `;
+  const after = text.slice(caret).replace(/^\S*/, "").replace(/^ /, "");
+  return {
+    text: text.slice(0, start) + token + after,
+    caret: start + token.length,
+  };
+}
+
+// The picked mention (a file's or a thread's) that ends right at `caret`,
+// which Backspace takes out whole.
+export function pickedMentionBefore(
+  text: string,
+  caret: number,
+): { start: number; end: number } | null {
+  const span = mentionSpans(text).find(
+    (s) =>
+      s.end === caret &&
+      (isPickedMention(s.path) || isPickedThreadMention(s.path)),
+  );
+  return span ?? null;
+}
+
 // "Mention in thread" from the file tree: the composer that's mounted (the
 // latest to subscribe) inserts the path.
 type Listener = (path: string) => void;

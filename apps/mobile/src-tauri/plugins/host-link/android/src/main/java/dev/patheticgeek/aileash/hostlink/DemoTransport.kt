@@ -8,7 +8,8 @@ import org.json.JSONObject
  * A made-up computer, to try the app without one: it says what
  * `assets/demo-host.json` says, in the real messages, so all that's above it
  * runs as it would. The browser build plays the same file
- * (`apps/mobile/src/link/browserLink.ts`). It has nothing of the host API.
+ * (`apps/mobile/src/link/browserLink.ts`). The host API of this computer is the
+ * page's own (`demoHost.ts` there): none of its messages come here.
  */
 internal class DemoTransport(
   context: Context,

@@ -14,6 +14,7 @@ import {
   type HostMessage,
   parseHostAddress,
   promptThreadId,
+  pushedLists,
   type RemotePrompt,
   type RemoteThread,
   supports,
@@ -46,6 +47,47 @@ const permission: RemotePrompt = {
 
 const play = (...messages: HostMessage[]) =>
   messages.reduce(applyHostMessage, EMPTY_REMOTE_STATE);
+
+describe("pushedLists", () => {
+  it("has the host API's threads and projects", () => {
+    const loose: RemoteThread = {
+      ...thread,
+      id: "b",
+      title: null,
+      projectId: null,
+      projectName: null,
+      taskNumber: null,
+      state: "idle",
+      runningSince: null,
+      runningSubAgents: 1,
+    };
+    const projects = [{ id: "p", name: "studio", lastOpenedAt: 90 }];
+    const lists = pushedLists({ projects, threads: [thread, loose] });
+    expect(lists.projects).toEqual(projects);
+    expect(lists.threads).toEqual([
+      {
+        id: "a",
+        title: "Fix the build",
+        projectId: "p",
+        taskId: "3",
+        taskNumber: 3,
+        state: "running",
+        runningSince: 100,
+        updatedAt: 100,
+      },
+      { id: "b", state: "idle", runningSubAgents: 1, updatedAt: 100 },
+    ]);
+  });
+
+  it("has the projects only a thread knows of", () => {
+    const later = { ...thread, id: "b", updatedAt: 200 };
+    const { projects } = pushedLists({
+      projects: [],
+      threads: [later, thread],
+    });
+    expect(projects).toEqual([{ id: "p", name: "studio", lastOpenedAt: 200 }]);
+  });
+});
 
 describe("applyHostMessage", () => {
   const snapshot: HostMessage = {

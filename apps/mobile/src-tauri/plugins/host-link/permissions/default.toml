@@ -1,7 +1,7 @@
 "$schema" = "schemas/schema.json"
 
 [default]
-description = "Everything the app's screens need: the links' state, answering prompts, the takeover."
+description = "Everything the app's screens need: the links' state, answering prompts, taking a photo, the takeover."
 permissions = [
     "allow-register-listener",
     "allow-remove-listener",
@@ -20,6 +20,9 @@ permissions = [
     "allow-request-access",
     "allow-open-system-setting",
     "allow-open-url",
+    "allow-take-photo",
+    "allow-read-photo",
+    "allow-discard-photo",
     "allow-open-takeover",
     "allow-close-takeover",
     "allow-retry-now",

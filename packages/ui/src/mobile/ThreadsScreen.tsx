@@ -1,36 +1,58 @@
 import type { UpdateNotice } from "@ai-leash/core/releases";
-import type {
-  RemoteProject,
-  RemotePrompt,
-  RemoteThread,
-} from "@ai-leash/core/remote";
+import type { Lists, RemotePrompt } from "@ai-leash/core/remote";
+import type { Thread } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { HStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, MessagesSquare, Settings } from "lucide-react";
-import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
+import {
+  ChevronDown,
+  MessagesSquare,
+  Search,
+  Settings,
+  SquarePen,
+} from "lucide-react";
+import {
+  PanelEmptyState,
+  PanelErrorState,
+  PanelSkeletonRows,
+} from "../panels/PanelStates";
 import { DevBadge, UpdateBanner } from "./AppUpdate";
 import { ComputersSheet } from "./ComputersSheet";
-import {
-  connectionLabel,
-  type MobileComputer,
-  type MobileConnection,
-} from "./computers";
+import { ConnectionBanner } from "./ConnectionBanner";
+import { connectionLabel, type MobileComputer } from "./computers";
 import { MobileScreen } from "./MobileScreen";
+import { SearchSheet } from "./SearchSheet";
+import { type ThreadActionsProps, ThreadActionsSheets } from "./ThreadActions";
 import { ThreadLists, type ThreadListsProps } from "./ThreadLists";
+import type { ThreadActionSheet } from "./threadActionSheets";
 import { threadLists } from "./threadRows";
 
 const styles = stylex.create({
   // A long name is cut short, never the state next to it.
   name: { minWidth: 0 },
   state: { flexShrink: 0 },
+  fill: { width: "100%" },
 });
 
-export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
+export interface ThreadSearch {
+  query: string;
+  onQueryChange: (query: string) => void;
+  // Those the computer found for it, done ones that weren't loaded too, and
+  // maybe others: they're ranked with the rest here.
+  found: readonly Thread[];
+  // More of those are on their way.
+  isLoading: boolean;
+  // Why some that match may not be there.
+  note?: string;
+}
+
+export interface ThreadsScreenProps
+  extends Omit<ThreadListsProps, "lists" | "onNewThread">,
+    Lists {
   computers: readonly MobileComputer[];
   // The one whose threads these are.
   current: MobileComputer;
@@ -39,11 +61,24 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   onComputersOpenChange: (isOpen: boolean) => void;
   onSelectComputer: (id: string) => void;
   onAddComputer: () => void;
-  projects: readonly RemoteProject[];
-  threads: readonly RemoteThread[];
   prompts: readonly RemotePrompt[];
+  // In the project, or wherever the last one was.
+  onNewThread: (projectId?: string) => void;
+  isSearchOpen: boolean;
+  onSearchOpenChange: (isOpen: boolean) => void;
+  // The thread whose menu is open, and which of its steps.
+  menuThread: Thread | null;
+  menuSheet: ThreadActionSheet | null;
+  onMenuSheetChange: (sheet: ThreadActionSheet | null) => void;
+  actions: ThreadActionsProps;
+  // One that was searched for.
+  onOpenFound: (id: string) => void;
+  search: ThreadSearch;
   onOpenSettings: () => void;
   onRetry: () => void;
+  // Why the computer doesn't tell of its projects and threads, if it doesn't.
+  listError?: string;
+  onRetryList: () => void;
   // Once it's offline.
   onConnect: () => void;
   // When the app is behind enough for a banner.
@@ -53,16 +88,7 @@ export interface ThreadsScreenProps extends Omit<ThreadListsProps, "lists"> {
   isDevBuild?: boolean;
 }
 
-function offlineTitle({ hostName, outdated }: MobileConnection): string {
-  switch (outdated) {
-    case "phone":
-      return "Update AI Leash on your phone";
-    case "computer":
-      return "Update AI Leash on your computer";
-    default:
-      return `Not connected to ${hostName}`;
-  }
-}
+const LIST_FAILED = "Couldn't load your threads";
 
 // The phone's main screen: one computer's projects and threads, and how each
 // one is.
@@ -76,8 +102,19 @@ export function ThreadsScreen({
   projects,
   threads,
   prompts,
+  onNewThread,
+  isSearchOpen,
+  onSearchOpenChange,
+  menuThread,
+  menuSheet,
+  onMenuSheetChange,
+  actions,
+  onOpenFound,
+  search,
   onOpenSettings,
   onRetry,
+  listError,
+  onRetryList,
   onConnect,
   update,
   onUpdate,
@@ -85,6 +122,21 @@ export function ThreadsScreen({
   ...listProps
 }: ThreadsScreenProps) {
   const { connection } = current;
+  const hasAny = projects.length + threads.length + listProps.done.count > 0;
+  // Whatever the filter leaves out.
+  const everyThread = { layout: "flat", taskThreads: "all" } as const;
+  const listed = new Set(threads.map((t) => t.id));
+  const others = search.found.filter((t) => !listed.has(t.id));
+  const every =
+    isSearchOpen &&
+    threadLists(
+      { projects, threads: [...threads, ...others], prompts },
+      everyThread,
+    );
+  // Without any words, those that aren't done are enough to go through.
+  const searchable = every
+    ? [...every.threads, ...(search.query.trim() ? every.done : [])]
+    : [];
   return (
     <MobileScreen
       title={connection.hostName}
@@ -110,6 +162,29 @@ export function ThreadsScreen({
         </HStack>
       }
       padding={0}
+      footer={
+        <HStack gap={2}>
+          <Button
+            variant="ghost"
+            size="lg"
+            label="Search"
+            aria-haspopup="dialog"
+            aria-expanded={isSearchOpen}
+            icon={<Icon icon={Search} />}
+            onClick={() => onSearchOpenChange(true)}
+          />
+          <StackItem size="fill">
+            <Button
+              variant="primary"
+              size="lg"
+              label="New thread"
+              icon={<Icon icon={SquarePen} />}
+              xstyle={styles.fill}
+              onClick={() => onNewThread()}
+            />
+          </StackItem>
+        </HStack>
+      }
       end={
         <HStack gap={1} align="center">
           {isDevBuild && <DevBadge />}
@@ -126,54 +201,39 @@ export function ThreadsScreen({
       {update && onUpdate && (
         <UpdateBanner notice={update} onUpdate={onUpdate} />
       )}
-      {connection.phase === "retrying" && (
+      <ConnectionBanner
+        connection={connection}
+        onRetry={onRetry}
+        onConnect={onConnect}
+      />
+      {/* Over what was told before, if anything was. */}
+      {listError !== undefined && hasAny && (
         <Banner
           status="error"
           container="section"
-          title={`Can't reach ${connection.hostName}`}
-          description={connection.detail}
+          title={LIST_FAILED}
+          description={listError}
           endContent={
             <Button
               variant="secondary"
               size="sm"
-              label="Retry now"
-              onClick={onRetry}
+              label="Try again"
+              onClick={onRetryList}
             />
           }
         />
       )}
-      {connection.phase === "pairing" && (
-        <Banner
-          status="info"
-          container="section"
-          title={`Waiting for ${connection.hostName} to accept`}
-          description="Allow this phone on your computer, in Settings > Connectivity."
-        />
-      )}
-      {connection.phase === "offline" && (
-        <Banner
-          status="warning"
-          container="section"
-          title={offlineTitle(connection)}
-          description={
-            connection.outdated
-              ? `This version doesn't work with the one on ${connection.outdated === "phone" ? connection.hostName : "your phone"}.`
-              : connection.detail
-          }
-          endContent={
-            <Button
-              variant="secondary"
-              size="sm"
-              label={connection.outdated ? "Try again" : "Connect"}
-              onClick={onConnect}
-            />
-          }
-        />
-      )}
-      {projects.length + threads.length > 0 ? (
+      {hasAny ? (
         <ThreadLists
           lists={threadLists({ projects, threads, prompts }, listProps.view)}
+          onNewThread={onNewThread}
           {...listProps}
+        />
+      ) : listError !== undefined ? (
+        <PanelErrorState
+          title={LIST_FAILED}
+          error={listError}
+          onRetry={onRetryList}
         />
       ) : connection.phase === "connecting" ? (
         <PanelSkeletonRows />
@@ -181,9 +241,22 @@ export function ThreadsScreen({
         <PanelEmptyState
           icon={MessagesSquare}
           title="No threads yet"
-          description="Threads you start on your computer show up here."
+          description="Start one here or on your computer."
         />
       )}
+      <SearchSheet
+        isOpen={isSearchOpen}
+        onOpenChange={onSearchOpenChange}
+        {...search}
+        threads={searchable}
+        onOpenThread={onOpenFound}
+      />
+      <ThreadActionsSheets
+        {...actions}
+        thread={menuThread && { kind: "thread", thread: menuThread }}
+        sheet={menuSheet}
+        onSheetChange={onMenuSheetChange}
+      />
       <ComputersSheet
         isOpen={isComputersOpen}
         onOpenChange={onComputersOpenChange}

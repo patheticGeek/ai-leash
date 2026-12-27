@@ -8,6 +8,7 @@ import {
   type HostMessage,
 } from "@ai-leash/core/remote";
 import demoHost from "../../src-tauri/plugins/host-link/android/src/main/assets/demo-host.json";
+import { pickFiles } from "../pickFiles";
 import type { ComputerLink, DemoEvent, HostLink, LinkState } from "./hostLink";
 
 type ScriptEvent = keyof typeof demoHost;
@@ -180,7 +181,7 @@ export function createBrowserLink(): HostLink {
         ),
       );
     },
-    // The demo has nothing of the host API.
+    // The demo's host API is in the page (`demoHost`).
     onMessage: () => () => {},
     setTakeover: async (_computerId, isTakeoverOn) => {
       setDemo({ isTakeoverOn });
@@ -191,6 +192,9 @@ export function createBrowserLink(): HostLink {
     cancelTakeoverAsk: async () => {},
     requestAccess: async () => {},
     openSystemSetting: async () => {},
+    // One that's there already stands in for it.
+    takePhoto: async () =>
+      (await pickFiles({ accept: "image/*", isMultiple: false }))[0] ?? null,
     openTakeover,
     closeTakeover: async () => {
       if (window.location.hash === "#takeover") window.history.back();

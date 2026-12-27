@@ -1,21 +1,18 @@
+import { createThreadLoader } from "@ai-leash/client/topics";
 import { threadIdsForHandle } from "@ai-leash/core/text";
 import type {
   FoundThread,
   SetDoneResult,
   StartThreadParams,
   Thread,
-  ThreadList,
   ThreadsEvent,
 } from "@ai-leash/core/types";
 import {
-  isToldAnew,
   type KnownThreads,
   knownThreads,
   listedThreads,
   NO_THREADS,
-  withAnswer,
   withThread,
-  withThreadPage,
   withThreadsEvents,
 } from "@ai-leash/core/workspace";
 import {
@@ -195,63 +192,18 @@ function onEvents(events: ThreadsEvent[]): void {
   }
 }
 
-let loadingDone: Promise<ThreadList> | null = null;
-
-async function loadDonePage(cursor: string): Promise<ThreadList> {
-  const asked = known();
-  const page = await host.request("threads.list", { cursor });
-  setKnown(withThreadPage(known(), asked, page));
-  return page;
-}
+const loader = createThreadLoader(host, {
+  read: known,
+  update: (change) => setKnown(change(known())),
+});
 
 /** Loads the next page of done threads, if there's one, and those after it
  * until they have one that `isShown`. */
-export async function loadDoneThreads(
-  isShown: (thread: Thread) => boolean,
-): Promise<void> {
-  for (;;) {
-    const cursor = known().nextCursor;
-    if (cursor === null) return;
-    loadingDone ??= loadDonePage(cursor).finally(() => {
-      loadingDone = null;
-    });
-    const { threads } = await loadingDone;
-    // As they are now. Without it they have no place, and it's asked again.
-    const { byId, nextCursor } = known();
-    if (nextCursor === cursor) continue;
-    const isLoaded = ({ id }: Thread) => {
-      const thread = byId.get(id);
-      return thread !== undefined && isShown(thread);
-    };
-    if (threads.some(isLoaded)) return;
-  }
-}
-
-// Has the host's answer of one thread known here, and returns that thread as it
-// is now: undefined if it's gone meanwhile, or the answer has none.
-async function askForThread(
-  ask: () => Promise<{ thread?: Thread }>,
-): Promise<Thread | undefined> {
-  for (;;) {
-    const asked = known();
-    const { thread } = await ask();
-    if (isToldAnew(known(), asked)) continue;
-    if (thread) setKnown(withAnswer(known(), asked, [thread]));
-    return thread && getThread(thread.id);
-  }
-}
+export const loadDoneThreads = loader.loadDone;
 
 /** The thread or sub-agent of an id, or of an id's start as `@thread:` has it;
  * neither when there's none, or more than one. */
-export async function findThread(handle: string): Promise<FoundThread> {
-  let subAgent: FoundThread["subAgent"];
-  const thread = await askForThread(async () => {
-    const found = await host.request("threads.find", { handle });
-    subAgent = found.subAgent;
-    return found;
-  });
-  return thread ? { thread } : { subAgent };
-}
+export const findThread = loader.find;
 
 export const foundThreadQuery = (handle: string) => {
   const queryKey = qk.foundThread(handle);
@@ -354,7 +306,7 @@ export async function openSideThread(
   sideThreadId: string,
 ): Promise<Thread> {
   const params = { threadId: mainThreadId, sideThreadId };
-  const thread = await askForThread(() =>
+  const thread = await loader.answered(() =>
     host.request("threads.open_side", params),
   );
   if (!thread) throw new Error("This side thread was just deleted.");
@@ -363,7 +315,7 @@ export async function openSideThread(
 
 /** Opens the thread of a project's board, making it if it isn't there. */
 export async function openBoardThread(projectId: string): Promise<Thread> {
-  const thread = await askForThread(() =>
+  const thread = await loader.answered(() =>
     host.request("board.open_thread", { projectId }),
   );
   if (!thread) throw new Error("This project was just removed.");

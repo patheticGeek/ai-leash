@@ -822,6 +822,12 @@ export type FoundThread = { thread?: Thread,
  */
 subAgent?: SubAgent, };
 
+export type FoundThreads = { threads: Array<Thread>, 
+/**
+ * Left out: there are no more.
+ */
+nextCursor?: string, };
+
 /**
  * The host's message. The types are a topic's own where the host writes one.
  */
@@ -1536,6 +1542,21 @@ export type SearchFilesParams = { checkout: CheckoutRef,
  * Words, which all have to be in the path.
  */
 query: string, };
+
+export type SearchThreadsParams = { 
+/**
+ * Words, which all have to be in a thread's title, the name of its project
+ * or its task's ("Task 12"), letters left out or not. None: every thread.
+ */
+query: string, 
+/**
+ * The `nextCursor` of the page before this one. Left out: from the start.
+ */
+cursor?: string, 
+/**
+ * Which of the threads with those words. Left out: all of them.
+ */
+filter?: ThreadFilter, };
 
 export type SeesImages = { 
 /**
@@ -2426,6 +2447,11 @@ export type HostMethods = {
    */
   "threads.find": { params: FindThreadParams; result: FoundThread };
   /**
+   * Those of a list, done ones too, that have the words that are searched
+   * for, the latest first.
+   */
+  "threads.search": { params: SearchThreadsParams; result: FoundThreads };
+  /**
    * The items before the ones a client has. Those it has don't change by
    * it: the topic `thread` tells of these, too, once they do.
    */
@@ -2766,7 +2792,7 @@ export type HostMethods = {
   "usage.report": { params: UsageReportParams; result: UsageReport };
   /**
    * Has a thread that waits for its usage limit go on by itself once that
-   * resets.
+   * resets. Its agent is started for that, if it doesn't run.
    */
   "usage.resume_at_reset": { params: ThreadParams; result: Empty };
   /**
@@ -2884,6 +2910,7 @@ export const METHOD_ACCESS = {
   "projects.icon": "read",
   "threads.list": "read",
   "threads.find": "read",
+  "threads.search": "read",
   "threads.page": "read",
   "threads.start": "read_write",
   "threads.open_side": "read_write",

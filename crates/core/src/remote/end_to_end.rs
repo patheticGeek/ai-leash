@@ -4,6 +4,7 @@
 use super::*;
 use crate::acp::elicitation::ask;
 use crate::app_context::tests::{test_context, TestContext};
+use crate::attachments;
 use crate::commands::SubAgentLink;
 use crate::notifications::{on_turn_end, Target, TurnOutcome};
 use crate::prompts::answer_question;
@@ -608,6 +609,23 @@ async fn a_phone_that_lost_its_connection_can_ask_again() {
     let board = json!({ "projectId": project });
     let mut board = follow(&t.ctx, Caller::Window, "board", board);
     assert_eq!(board.next().await.0["tasks"].as_array().unwrap().len(), 1);
+
+    // What it was sending goes with it.
+    let (mut phone, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", token.as_str()).await;
+    phone.hear("welcome").await;
+    let photo = json!({ "name": "photo.jpg", "size": 9 });
+    let send = json!({
+        "type": "request", "id": "r2", "method": "uploads.start", "params": photo,
+    });
+    phone.say(send).await;
+    let started = phone.hear("response").await;
+    let id = started["result"]["uploadId"].as_str().unwrap();
+    let part = attachments::root(&t.ctx.paths).join(id);
+    assert!(part.exists());
+    drop(phone);
+    while part.exists() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     stop(&t.ctx.state);
 }
 

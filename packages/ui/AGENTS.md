@@ -80,9 +80,17 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
                   useNavPanelCollapse), and UiRoot, what an app renders
                   inside: host, ErrorBoundary, theme, toasts' layer
 src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
-                  ThreadsScreen, ComputersSheet, TakeoverScreen,
-                  MobileSettingsScreen, on
-                  MobileScreen's frame; ThreadLists (the nav panel for a
+                  ThreadsScreen, ComputersSheet, ThreadScreen (a transcript
+                  over its MessageBox or what the thread waits for) and its
+                  sheets (ThreadToolsSheet, MessageOptionsSheet, ModelsSheet,
+                  AttachSheet, QueuedMessageSheet), NewThreadScreen (the
+                  message first) and its ProjectSheet and CheckoutSheet,
+                  SearchSheet; ThreadActionsSheets (the menu of what can be
+                  done to a thread, for the list and ThreadScreen) and
+                  useThreadDoneToast; MessageSheets are those both message boxes open;
+                  TakeoverScreen, MobileSettingsScreen, on
+                  MobileScreen's frame; UsageParts (context and limits, for a
+                  sheet); ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
                   TouchPromptsContext (thread/promptContext.ts)

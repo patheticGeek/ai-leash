@@ -49,6 +49,8 @@ const MIGRATIONS: &[Migration] = &[
     v30_drafts,
     v31_draft_worktrees,
     v32_phone_access,
+    v33_renamed_threads,
+    v34_forget_pairings,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -650,6 +652,20 @@ fn v32_phone_access(conn: &Connection) {
     add_column_if_missing(conn, "paired_phones", name, kind);
 }
 
+/// The user named the thread (`db::rename_thread`): its agent no longer does.
+fn v33_renamed_threads(conn: &Connection) {
+    if has_table(conn, "threads") {
+        add_column_if_missing(conn, "threads", "is_renamed", "INTEGER NOT NULL DEFAULT 0");
+    }
+}
+
+/// Every phone paired until now said its token unencrypted, for anyone on the
+/// network to read. So none of them counts, and each asks again.
+fn v34_forget_pairings(conn: &Connection) {
+    conn.execute("DELETE FROM paired_phones", [])
+        .expect("failed to forget the paired phones");
+}
+
 /// The thread rename: the chat unit is a *thread* everywhere now (see
 /// `docs/features/threads.md`), so the schema says so too. `conversations`
 /// becomes `threads`; every `conversation_id` (and `owner_`/`from_`
@@ -1124,6 +1140,22 @@ mod tests {
             )
             .unwrap();
         assert_eq!(phone, ("read".into(), 2));
+    }
+
+    #[test]
+    fn v34_forgets_every_pairing() {
+        let conn = Connection::open_in_memory().unwrap();
+        v25_paired_phones(&conn);
+        conn.execute_batch(
+            "INSERT INTO paired_phones (id, name, token_hash, paired_at, last_seen_at)
+                 VALUES ('p1', 'Pixel', 'hash', 1, 2);",
+        )
+        .unwrap();
+        v34_forget_pairings(&conn);
+        let phones: i64 = conn
+            .query_row("SELECT count(*) FROM paired_phones", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(phones, 0);
     }
 
     #[test]

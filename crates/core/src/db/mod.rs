@@ -98,11 +98,12 @@ pub use threads::{
     attach_thread_to_project, clear_thread, count_done_threads, create_handoff_thread,
     create_thread, delete_thread, ensure_project_thread, finish_handoff_thread, get_listed_thread,
     get_thread, has_thread_in, is_deleted, last_picked_thread, list_active_threads,
-    list_all_threads, list_done_threads, list_mention_threads, list_project_threads,
-    list_sub_agent_threads, mark_deleted, note_turn_backend, pick_for_thread, set_thread_backend,
-    set_thread_done, set_thread_mode, set_thread_permission_mode, set_thread_title,
-    set_thread_worktree, thread_role, thread_worktree, thread_worktrees, threads_by_handle,
-    threads_in_worktree, Narrowed, ThreadSummary,
+    list_all_threads, list_done_threads, list_mention_threads, list_narrowed_threads,
+    list_project_threads, list_sub_agent_threads, mark_deleted, note_turn_backend, pick_for_thread,
+    rename_thread, set_agent_title, set_thread_backend, set_thread_done, set_thread_mode,
+    set_thread_permission_mode, set_thread_title, set_thread_worktree, thread_role,
+    thread_worktree, thread_worktrees, threads_by_handle, threads_in_worktree, Narrowed,
+    ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, AI_CREDITS,

@@ -278,7 +278,7 @@ impl Handle for ThreadsRename {
             }
             let refusal = "That can't be renamed.";
             let row = thread_with(&ctx.state, &p.thread_id, &["", "side"], refusal)?;
-            db::set_thread_title(ctx.db(), &row.id, Some(title));
+            db::rename_thread(ctx.db(), &row.id, title);
             changed(&ctx, &row.id);
             Ok(Empty {})
         })

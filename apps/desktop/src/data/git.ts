@@ -1,6 +1,6 @@
+import { everyPage } from "@ai-leash/core/host";
 import type { CheckoutRef, GitBranch, GitWorktree } from "@ai-leash/core/types";
 import { host } from "../lib/host";
-import { everyPage } from "./pages";
 
 /** The branches that can be checked out there: none outside a repository. */
 export async function listBranches(

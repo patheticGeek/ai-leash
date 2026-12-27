@@ -90,41 +90,52 @@ export interface StaticThread extends Omit<ThreadSource, "status"> {
   recipient?: string;
 }
 
+function findIn(
+  threads: readonly StaticThread[],
+  target: ThreadTarget,
+): StaticThread | undefined {
+  switch (target.kind) {
+    case "id":
+      return threads.find((t) => t.id === target.id);
+    case "handle": {
+      const ids = threadIdsForHandle(
+        target.handle,
+        threads.map((t) => t.id),
+      );
+      return ids.length === 1
+        ? threads.find((t) => t.id === ids[0])
+        : undefined;
+    }
+    case "recipient":
+      return threads.find(
+        (t) => t.recipient === target.to.trim().toLowerCase(),
+      );
+  }
+}
+
+/** What a `ResolveThread` draws for `target`, out of a list. */
+export function resolveFrom(
+  threads: readonly StaticThread[],
+  target: ThreadTarget,
+): ResolvedThread | null {
+  const thread = findIn(threads, target);
+  if (thread) return { id: thread.id, source: { ...thread, status: "found" } };
+  if (target.kind !== "id") return null;
+  const source = { label: "another thread", status: "deleted" } as const;
+  return { id: target.id, source };
+}
+
 /** A `ResolveThread` over a fixed list, for stories and the web demo. Make
  * it once, not per render: it's a component. */
 export function staticThreads(
   threads: readonly StaticThread[],
 ): ComponentType<ResolveThreadProps> {
-  const find = (target: ThreadTarget): StaticThread | undefined => {
-    switch (target.kind) {
-      case "id":
-        return threads.find((t) => t.id === target.id);
-      case "handle": {
-        const ids = threadIdsForHandle(
-          target.handle,
-          threads.map((t) => t.id),
-        );
-        return ids.length === 1
-          ? threads.find((t) => t.id === ids[0])
-          : undefined;
-      }
-      case "recipient":
-        return threads.find(
-          (t) => t.recipient === target.to.trim().toLowerCase(),
-        );
-    }
-  };
   return function StaticThreadResolver({ target, children }) {
-    const thread = find(target);
-    const resolved: ResolvedThread | null = thread
-      ? { id: thread.id, source: { ...thread, status: "found" } }
-      : target.kind === "id"
-        ? {
-            id: target.id,
-            source: { label: "another thread", status: "deleted" },
-          }
-        : null;
-    return createElement(Fragment, null, children(resolved));
+    return createElement(
+      Fragment,
+      null,
+      children(resolveFrom(threads, target)),
+    );
   };
 }
 
