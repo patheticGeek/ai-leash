@@ -1,4 +1,3 @@
-import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
@@ -109,10 +108,11 @@ export function HtmlFilePanel({
         }
         endContent={
           <>
-            <Button
+            <IconButton
               variant="ghost"
               size="sm"
               label="View source"
+              tooltip="View source"
               icon={<Code size={13} />}
               onClick={onViewSource}
             />
