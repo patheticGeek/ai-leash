@@ -59,6 +59,7 @@ import {
   goBack,
   goBackFrom,
   openScreen,
+  openThread,
   type ProjectMenuRef,
   replaceScreen,
   replaceUnderSheet,
@@ -109,6 +110,7 @@ export function App({
   });
   // Put off until the app opens again.
   const [isReminderPutOff, setIsReminderPutOff] = useState(false);
+  useNotifiedThread(link, role === "main" ? state : null);
   if (!state) return null;
   const isTakeover = role === "takeover" || screen === "takeover";
   const { notice } = update;
@@ -156,6 +158,19 @@ export function App({
       />
     </>
   );
+}
+
+/** Opens the thread a notification was tapped for, once its computer is the one
+ * shown. */
+function useNotifiedThread(link: HostLink, state: LinkState | null) {
+  const asked = state?.threadToOpen;
+  const threadId =
+    asked && asked.computerId === state?.currentId ? asked.threadId : null;
+  useEffect(() => {
+    if (!threadId) return;
+    link.threadOpened();
+    openThread(threadId);
+  }, [link, threadId]);
 }
 
 interface UpdateProps {

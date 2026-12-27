@@ -137,6 +137,12 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun threadOpened(invoke: Invoke) = onMain(invoke) {
+    Links.threadOpened()
+    invoke.resolve()
+  }
+
+  @Command
   fun showComputer(invoke: Invoke) = onMain(invoke) {
     Links.show(invoke.parseArgs(ComputerArgs::class.java).computerId)
     invoke.resolve()

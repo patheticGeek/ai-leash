@@ -631,6 +631,18 @@ it("asks for what the distraction killer needs, one after another", async () => 
   expect(cancelTakeoverAsk).toHaveBeenCalled();
 });
 
+it("opens the thread a notification was tapped for, once", async () => {
+  const threadOpened = vi.fn(async () => {});
+  const tapped = { computerId: "demo", threadId: "demo-checkout" };
+  await show({ threadToOpen: tapped }, { threadOpened });
+  await act(() =>
+    vi.waitFor(() =>
+      expect(window.location.hash).toBe("#thread?id=demo-checkout"),
+    ),
+  );
+  expect(threadOpened).toHaveBeenCalledOnce();
+});
+
 it("comes back after losing the connection", async () => {
   await act(() => link.runDemoEvent("drop", 0));
   await wait(0);

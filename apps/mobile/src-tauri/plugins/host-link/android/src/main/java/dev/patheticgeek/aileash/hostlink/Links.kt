@@ -154,6 +154,27 @@ internal object Links {
   /** @return whether it went out */
   fun send(id: String, message: JSONObject) = links[id]?.send(message) == true
 
+  /** What the user wrote in a thread's notification. */
+  fun reply(id: String, threadId: String, title: String, text: String) {
+    val link = links[id]
+    // The computer was removed: nothing left to answer.
+    if (link == null) Notifications.cancelTurnEnd(app, id, threadId)
+    else link.reply(threadId, title, text)
+  }
+
+  /** The thread a notification was tapped for, until the page has opened it. */
+  private var threadToOpen: JSONObject? = null
+
+  fun openThread(computerId: String, threadId: String) {
+    threadToOpen = JSONObject().put("computerId", computerId).put("threadId", threadId)
+    changed()
+  }
+
+  fun threadOpened() {
+    threadToOpen = null
+    changed()
+  }
+
   fun playDemo(event: String, delayMs: Long) {
     links[Computer.DEMO_ID]?.playDemo(event, delayMs)
   }
@@ -221,6 +242,7 @@ internal object Links {
     .put("adding", adding?.state() ?: JSONObject.NULL)
     .put("isTakeoverPaused", store.isTakeoverPaused)
     .put("isTakeoverAsked", askedTakeover != null)
+    .put("threadToOpen", threadToOpen ?: JSONObject.NULL)
     .put("found", Discovery.found())
     .put("access", Access.state(app))
 

@@ -86,6 +86,7 @@ export function createNativeLink(): HostLink {
     connect: (address) => call("connect", { address }),
     connectDemo: () => call("connect_demo"),
     cancelAdding: () => call("cancel_adding"),
+    threadOpened: () => call("thread_opened"),
     removeComputer: (computerId) => call("remove_computer", { computerId }),
     showComputer: (computerId) => call("show_computer", { computerId }),
     retryNow: () => call("retry_now"),

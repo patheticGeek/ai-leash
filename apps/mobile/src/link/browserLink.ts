@@ -38,6 +38,7 @@ const NONE: LinkState = {
   adding: null,
   isTakeoverPaused: false,
   isTakeoverAsked: false,
+  threadToOpen: null,
   found: [],
   access: {
     notifications: true,
@@ -156,6 +157,8 @@ export function createBrowserLink(): HostLink {
       open();
     },
     cancelAdding: async () => set({ adding: null }),
+    // No notifications to tap.
+    threadOpened: async () => set({ threadToOpen: null }),
     removeComputer: async () => {
       attempt++;
       set(NONE);

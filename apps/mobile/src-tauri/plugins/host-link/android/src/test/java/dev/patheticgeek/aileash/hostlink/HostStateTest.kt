@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,6 +47,27 @@ class HostStateTest {
     play("host")
     state.clear()
     assertEquals(JSONObject.NULL, names("topics"))
+  }
+
+  @Test
+  fun sendingTakesReadAndWrite() {
+    fun welcome(level: String, vararg methods: String) = state.apply(
+      JSONObject()
+        .put("type", "welcome")
+        .put("methods", JSONArray(methods.toList()))
+        .put("access", JSONObject().put("level", level)),
+    )
+    assertNull(state.canSend)
+    welcome("read", "threads.send")
+    assertEquals(false, state.canSend)
+    welcome("read_write", "threads.stop")
+    assertEquals(false, state.canSend)
+    welcome("read_write", "threads.send")
+    assertEquals(true, state.canSend)
+    state.apply(JSONObject().put("type", "access").put("access", JSONObject().put("level", "read")))
+    assertEquals(false, state.canSend)
+    state.clear()
+    assertNull(state.canSend)
   }
 
   @Test

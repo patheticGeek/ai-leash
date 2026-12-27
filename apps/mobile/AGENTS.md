@@ -66,6 +66,8 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
                     per process
   Protocol          which versions of the messages it speaks
   HostState         what a computer said, message by message
+  Replies           what was written in a notification, until the computer has
+                    answered: the only requests the service makes itself
   Computer, LinkStore   what the phone remembers of each computer
   DeviceId          what it names itself to one: a secret, never shown or logged
   LinkService       the foreground service that keeps the process up

@@ -118,7 +118,6 @@ switch, or **Add a computer** for another. An installed and a development build
 on the same computer count as two.
 
 Notifications come from all of them and say which computer they're from.
-Tapping one opens the app on that computer.
 
 [The settings](#settings-of-the-phone) have what's set for each computer, and remove one.
 
@@ -149,7 +148,12 @@ Tapping one opens the app on that computer.
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
   one sent at all, use **Send to phones** in the computer's **Settings >
-  Connectivity**.
+  Connectivity**. Tapping one opens that thread.
+- **Takes a reply in the notification** of a finished turn, with **Read &
+  write**: **Reply** sends what you write to the thread as your next message,
+  without opening the app, and the notification then shows it. If it can't be
+  sent, the notification says why, with what you wrote. A question's
+  notification has no **Reply**: answer it in the app.
 - **Stays connected in the background.** While it does, Android shows one silent
   notification: "Connected to 2 computers", or "Disconnected" with the time of
   the next try if that's a while off. It stays the same notification however
@@ -681,6 +685,10 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   covered end with that.
 - **The service passes `response` and `event` on to the page unread.** With no screen
   open there's nobody to follow anything.
+- **A reply from a notification is a `threads.send` of the service's own**
+  (`Replies.kt`), the one request it asks and reads the `response` to. Without a
+  connection it tries to connect, and gives up after a minute, as the page does.
+  One that got no answer is asked again under the same `id`.
 - **A phone can ask again.** After a lost connection it can't tell whether its request
   got through. It sends the same `id` again, and hears what came of the first one. The
   computer remembers what changed something for 5 minutes after it's done. What was
@@ -820,4 +828,3 @@ address moves it instead of listing it twice.
 
 - **A thread's** and a board's Actions and terminals under **Tools**.
 - **Adding a project.**
-- **Opening a thread from its notification**: that opens the app on its computer.

@@ -81,7 +81,8 @@ You choose that for each phone, under **Paired devices**:
 The phone app has no screens yet for most of this. On **Read** it lists the projects and
 threads, shows what's in a thread, notifies you and answers. Of what **Read & write**
 adds, it has [writing in a thread](./mobile.md#writing-in-a-thread), `!command`
-included, [starting one](./mobile.md#starting-a-thread), also in a new worktree,
+included and also from a notification,
+[starting one](./mobile.md#starting-a-thread), also in a new worktree,
 [renaming, finishing and deleting them](./mobile.md#what-you-can-do-to-a-thread),
 [resuming one](./mobile.md#usage-limits) after a usage limit,
 [the board](./mobile.md#a-projects-board),
