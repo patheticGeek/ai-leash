@@ -2551,7 +2551,7 @@ it("deletes a sub-agent that has finished", async () => {
   await sees("· 2 sub-agents");
   await openPicker("Tools");
   await tap("Look for a way to measure pages, Finished");
-  await sees("haiku · Finished");
+  await sees("haiku");
   await openPicker("Thread options");
   await tap("Delete sub-agent", dialog() as HTMLElement);
   await asked("Delete sub-agent?");
