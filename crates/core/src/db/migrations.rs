@@ -43,6 +43,7 @@ const MIGRATIONS: &[Migration] = &[
     v24_turn_model_details,
     v25_paired_phones,
     v26_project_list,
+    v27_thread_items,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -601,6 +602,17 @@ fn v25_paired_phones(conn: &Connection) {
 /// (`data/projects.ts`). Guarded, so it stays safe to renumber.
 fn v26_project_list(conn: &Connection) {
     add_column_if_missing(conn, "projects", "list_position", "INTEGER");
+}
+
+/// What a thread's items need saved (`thread::transcript`): the call a result
+/// answers, what its sender calls a message (`db::Beside`), and the call that
+/// started a sub-agent. Guarded, so it stays safe to renumber.
+fn v27_thread_items(conn: &Connection) {
+    add_column_if_missing(conn, "messages", "client_id", "TEXT");
+    add_column_if_missing(conn, "messages", "answers_message_id", "INTEGER");
+    add_column_if_missing(conn, "messages", "answers_part", "INTEGER");
+    add_column_if_missing(conn, "threads", "started_by_message_id", "INTEGER");
+    add_column_if_missing(conn, "threads", "started_by_part", "INTEGER");
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see

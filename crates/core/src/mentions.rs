@@ -217,6 +217,15 @@ pub fn strip_trailer(content: &str) -> &str {
     end.map_or(content, |i| &content[..i])
 }
 
+/// The paths a stored message's trailer names; empty without one.
+pub fn paths(content: &str) -> Vec<String> {
+    content
+        .split_once(MENTIONS_OPEN)
+        .and_then(|(_, rest)| rest.split_once("'>"))
+        .and_then(|(paths, _)| serde_json::from_str(paths).ok())
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

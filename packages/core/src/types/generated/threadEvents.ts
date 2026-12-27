@@ -4,128 +4,6 @@
 // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
 
 /**
- * `thread://{id}/tool_call`: a tool call started. `name` is the title the
- * row shows: a native tool's name, or an ACP agent's own title for the
- * call ("Read src/a.rs").
- */
-export type ToolCallEvent = { id: string | null, name: string, arguments: unknown, 
-/**
- * ACP's tool kind (`read`, `edit`, `execute`, …); `null` for native
- * tools, whose `name` says what they are.
- */
-kind: string | null, 
-/**
- * The files the call is about (ACP `locations`), absolute.
- */
-locations: Array<string>, };
-
-/**
- * `thread://{id}/tool_call_update`: an ACP agent told us more about a call
- * it already started (a proper title, its input, where it works). Only
- * what changed is set.
- */
-export type ToolCallUpdateEvent = { id: string, name?: string, arguments?: unknown, kind?: string, locations?: Array<string>, };
-
-/**
- * `thread://{id}/tool_result`: a call finished. A result starting `Error:`
- * is a failure.
- */
-export type ToolResultEvent = { id: string | null, result: string, };
-
-/**
- * `thread://{id}/tool_output`: what a call still running has output so
- * far, whole each time (an ACP agent's streamed tool content). Not
- * stored: its `tool_result` replaces it.
- */
-export type ToolOutputEvent = { id: string, output: string, };
-
-/**
- * `thread://{id}/plan`: the agent's plan changed. `plan: null` removes it.
- * Also what a `plan` transcript row holds (as JSON), so a reload shows
- * the same.
- */
-export type PlanEvent = { planId: string, plan: Plan | null, };
-
-/**
- * `thread://{id}/compaction`: the thread's context was compacted (an
- * agent's own compaction, or the native `/compact`). `summary` is what
- * the agent kept in place of the earlier thread, when it says.
- * `compactionId` is the agent's id for it: a later event with the same id
- * replaces the entry (a summary that came after the compaction finished);
- * `null` for the native `/compact`. A `compaction` transcript row holds
- * the summary as its content (empty when there is none).
- */
-export type CompactionEvent = { compactionId: string | null, summary: string | null, };
-
-/**
- * `thread://{id}/agent_switch`: the thread's next turn runs on another
- * agent than its last one (`thread::agent_switch`). Also what an
- * `agent_switch` transcript row holds (as JSON), so a reload shows the
- * same divider; `handoff` changes on that row as the history is handed
- * over, and the event is sent again with it.
- */
-export type AgentSwitchEvent = { from: AgentSide, to: AgentSide, 
-/**
- * How the new agent got the earlier thread, once known.
- */
-handoff?: Handoff, 
-/**
- * The handoff note the previous agent wrote (`handedOff`), as the new
- * agent got it: the transcript shows it on request.
- */
-note?: string, 
-/**
- * Why no handoff note could be had (`failed`): the previous agent's
- * error, shown on hover.
- */
-error?: string, };
-
-/**
- * One side of an agent switch: the agent's name and its model's, as they
- * were then.
- */
-export type AgentSide = { agent: string, model?: string, };
-
-/**
- * How the earlier thread reached the new agent: `seeded`, imported into
- * its new session; `generating` while the previous agent writes a handoff
- * note for it, then `handedOff`; `failed` when neither worked, so the new
- * agent starts without it.
- */
-export type Handoff = "seeded" | "generating" | "handedOff" | "failed";
-
-/**
- * A plan, in one of its two kinds.
- */
-export type Plan = { "kind": "items", entries: Array<PlanItem>, } | { "kind": "text", text: string, approval: PlanApproval | null, };
-
-export type PlanItem = { content: string, status: PlanItemStatus, };
-
-export type PlanItemStatus = "pending" | "in_progress" | "completed" | "cancelled";
-
-export type PlanApproval = "pending" | "approved" | "rejected";
-
-/**
- * `thread://{id}/usage` (and `get_context_usage`).
- */
-export type ContextUsage = { promptTokens: number, completionTokens: number, 
-/**
- * The context window it's measured against, when the backend reports
- * one (ACP does; the native loop leaves it to the model list).
- */
-contextLength?: number, 
-/**
- * The session's cumulative cost so far, when an ACP agent reports one
- * (`usage_update.cost`). An estimate from the agent, in its currency.
- */
-cost?: UsageCost, };
-
-/**
- * ACP `usage_update.cost`: a cumulative amount in an ISO 4217 currency.
- */
-export type UsageCost = { amount: number, currency: string, };
-
-/**
  * Token counts by dimension, as ACP counts them: `input` includes the
  * cached tokens and `output` the reasoning ones. A dimension nobody
  * reported is left out, never zero.
@@ -139,61 +17,6 @@ export type TokenCounts = { input?: number, output?: number, reasoning?: number,
  * of ours: `premium_requests`, `ai_credits`.
  */
 export type UsageAmount = { amount: number, unit: string, };
-
-/**
- * `thread://{id}/turn_report`: what one ACP turn added up to, from what the
- * agent reported. Only what was reported: `costs` lists the units that
- * came in, `permissionDenials` is absent when nothing counted them.
- */
-export type TurnReport = { tokens: TokenCounts, costs: Array<UsageAmount>, permissionDenials?: number, compactions: number, 
-/**
- * The model that replied, with what the turn picked
- * (`db::thread_turns`): the transcript names it when it isn't the
- * thread's current selection.
- */
-model?: TurnModel, };
-
-/**
- * The model that replied to a turn, as its agent reported it, and what
- * the turn had picked.
- */
-export type TurnModel = { 
-/**
- * Its id ("claude-sonnet-5.5").
- */
-id: string, 
-/**
- * Its name, when the agent gives or lists one ("Claude Sonnet 5.5").
- */
-name?: string, 
-/**
- * Who served it ("GitHub Copilot", "Anthropic", …).
- */
-provider?: string, 
-/**
- * The effort it ran at, after any choice of the agent's own.
- */
-effort?: string, 
-/**
- * The agent's own Auto picked it.
- */
-auto: boolean, 
-/**
- * The agent the turn ran on, by its name then.
- */
-agent?: string, 
-/**
- * The model the turn picked, by name when known ("Auto", "Opus").
- */
-picked?: string, 
-/**
- * The pick's ids: its value and the concrete model it stands for.
- */
-pickedIds: Array<string>, 
-/**
- * The effort the turn picked, if any (none: the agent's default).
- */
-pickedEffort?: string, };
 
 /**
  * Turns added up (`get_owner_usage`), each dimension and unit on its own.
@@ -313,13 +136,6 @@ status?: string,
 primary: boolean, };
 
 /**
- * `thread://{id}/rate_limit` (and `get_rate_limit_resume`): the agent's
- * usage limit, whichever agent it is. `message` is the agent's own words
- * for it (they name the limit), `reset_at` epoch millis.
- */
-export type RateLimitResume = { message: string, resetAt: number, armed: boolean, };
-
-/**
  * `permission://request`: a tool call waiting on the user.
  */
 export type PermissionRequest = { id: string, 
@@ -335,8 +151,7 @@ threadId: string,
  * sub-agent — a sub-agent has no textarea of its own, so its request is
  * shown above (and glows the nav panel row of) this thread instead.
  * Resolved here, backend-side, because the frontend can't reliably: it
- * only hears a thread's `sub_agent_start` while that thread
- * is the one mounted.
+ * only follows the threads that are open.
  */
 ownerThreadId: string | null, kind: PermissionKind, title: string, detail: string, 
 /**

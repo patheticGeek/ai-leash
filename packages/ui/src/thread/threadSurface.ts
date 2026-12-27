@@ -1,5 +1,6 @@
 import { threadIdsForHandle } from "@ai-leash/core/text";
-import type { SubAgentSummary } from "@ai-leash/core/types";
+import type { SubAgent } from "@ai-leash/core/types";
+import type { SubAgentJob } from "@ai-leash/core/workspace";
 import {
   type ComponentType,
   createContext,
@@ -65,7 +66,8 @@ export interface ThreadSurface {
   ResolveThread: ComponentType<ResolveThreadProps>;
   onOpenThread?: (id: string) => void;
   /** The sub-agents this thread started. */
-  subAgents: readonly Pick<SubAgentSummary, "id" | "description" | "status">[];
+  subAgents: readonly (Pick<SubAgent, "id" | "description"> &
+    Pick<SubAgentJob, "status">)[];
   onOpenSubAgent?: (id: string, description: string) => void;
   /** The folder `@path` mentions are relative to; they open through the
    * host's `openPath`. Null: they're just shown. */

@@ -493,9 +493,8 @@ state; `TaskDetailsDialog.tsx` the other two, saving each change with
 `update_task`. Each view takes data and callbacks; the file of the same
 name in the desktop app's `features/board/` is the container that calls
 the backend. Its "Its thread" card reads the thread's live state from
-`useGenerating`, stops it with `cancel_prompt`, and shows the last
-assistant message from `load_thread_history` (its own
-`qk.taskLastReply` query, refetched when a turn ends).
+its row (`useFoundThread`), stops it with `cancel_prompt`, and shows its agent's last
+reply as it's written (`useThreadStream`).
 
 `AgentFields.tsx` renders start-time agent pickers (`StartAgentFields`) as
 a `MetadataList` of label-less ghost `Selector`s. In the task window

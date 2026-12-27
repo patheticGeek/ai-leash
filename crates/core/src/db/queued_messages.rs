@@ -7,8 +7,9 @@
 
 use super::{now, Db};
 use crate::attachments::Attachment;
+use crate::thread::transcript;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 pub(super) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS queued_messages (
@@ -35,6 +36,7 @@ pub struct QueuedMessage {
     pub id: i64,
     pub thread_id: String,
     pub text: String,
+    #[serde(serialize_with = "as_clients_know_them")]
     pub attachments: Vec<Attachment>,
     pub backend_id: String,
     pub model: String,
@@ -42,6 +44,13 @@ pub struct QueuedMessage {
     pub agent_mode: Option<String>,
     /// Why its last send failed — set when it was put back at the head.
     pub error: Option<String>,
+}
+
+fn as_clients_know_them<S: Serializer>(
+    files: &[Attachment],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(files.iter().cloned().map(transcript::attachment))
 }
 
 /// What `enqueue` stores.

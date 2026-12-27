@@ -1,6 +1,6 @@
 // Plays a `DemoScenario`: applies each scene's steps at their time, the
-// events through the same `applyThreadEvent` the desktop app uses, and
-// hands every new state to `onState` for the demo's views to show.
+// events as the host would tell them (`script.ts`), and hands every new state
+// to `onState` for the demo's views to show.
 //
 // Pure: no timers of its own. The caller passes a `DemoClock` (the
 // browser's `performance.now` and `setTimeout`, or a fake one in tests).
@@ -13,22 +13,13 @@ import {
   splitThreadMentionTokens,
   threadIdsForHandle,
 } from "../text/threadMentionTokens.ts";
-import type { PanelEntry } from "../transcript/panelEntry.ts";
-import type { Entry } from "../transcript/threadEntries.ts";
+import type { ItemOf } from "../transcript/threadEntries.ts";
 import {
-  applySubAgentEvent,
-  applyThreadEvent,
   EMPTY_THREAD_STATE,
-  isSubAgentEvent,
-  subAgentPromptEntry,
   type ThreadState,
-  userEntry,
-} from "../transcript/threadEvents.ts";
+} from "../transcript/threadState.ts";
 import type { PermissionRequest } from "../types/generated/threadEvents.ts";
-import type {
-  Attachment,
-  ElicitationRequestPayload,
-} from "../types/threads.ts";
+import type { ElicitationRequestPayload } from "../types/threads.ts";
 import {
   type AnchoredComment,
   formatReview,
@@ -46,6 +37,7 @@ import {
   sceneDuration,
   type UserAction,
 } from "./scenario.ts";
+import { play, playMessage } from "./script.ts";
 
 export interface DemoClock {
   // Milliseconds, from any fixed origin.
@@ -67,9 +59,6 @@ export interface DemoThreadState {
   state: ThreadState;
   // What the composer shows: typed so far, not sent yet.
   composer: string;
-  // A turn is running: from a send (or a message the backend sent) until
-  // its `done` or `error`.
-  running: boolean;
   // The last finished turn's "Worked for" row is open.
   isWorkOpen: boolean;
   // The last agent switch's handoff note is open.
@@ -84,8 +73,8 @@ export interface DemoThreadState {
 export interface SceneState {
   // The scene's thread and its side threads, by id.
   threads: Record<string, DemoThreadState>;
-  // Sub-agents' transcripts, by `subThreadId`.
-  subAgents: Record<string, Entry[]>;
+  // The sub-agents' threads, by id.
+  subAgents: Record<string, ThreadState>;
   // The prompts waiting on the user, until a step answers them.
   permission: PermissionRequest | null;
   elicitation: ElicitationRequestPayload | null;
@@ -143,7 +132,6 @@ function initialState(scene: DemoScene): Built {
       meta,
       state: EMPTY_THREAD_STATE,
       composer: "",
-      running: false,
       isWorkOpen: false,
       isHandoffOpen: false,
       diffPath: null,
@@ -250,30 +238,6 @@ function mentionedThreads(
   );
 }
 
-const TURN_STARTS = new Set(["user_message", "agent_message", "turn_start"]);
-const TURN_ENDS = new Set(["done", "error"]);
-
-// The turn that just ended with its time on it, where a saved transcript has
-// it: on its last reply, or on what opened it when it had none.
-function timeTurn(entries: PanelEntry[], now: number): PanelEntry[] {
-  let reply = -1;
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i];
-    if (e.kind === "text" && e.role === "assistant") {
-      if (reply < 0) reply = i;
-    } else if (e.kind === "text" || e.kind === "turn_start") {
-      const durationSeconds = Math.round((now - e.time) / 1000);
-      const at = reply < 0 ? i : reply;
-      return entries.map((entry, index) =>
-        index === at && (entry.kind === "text" || entry.kind === "turn_start")
-          ? { ...entry, durationSeconds }
-          : entry,
-      );
-    }
-  }
-  return entries;
-}
-
 function moveCard(
   board: DemoCard[],
   action: Extract<UserAction, { type: "move_card" }>,
@@ -299,20 +263,20 @@ function moveCard(
 function sendMessage(
   built: Built,
   id: string,
-  text: string,
+  { text, ...rest }: Omit<ItemOf<"user">, "type" | "id" | "at">,
   now: number,
-  attachments?: Attachment[],
   composer = "",
 ): Built {
-  const entry = {
-    ...userEntry(text, now, attachments),
-    threads: mentionedThreads(built.scene, id, text),
+  const threads = mentionedThreads(built.scene, id, text);
+  const message = {
+    text,
+    ...(threads.length > 0 ? { threads } : {}),
+    ...rest,
   };
   return withThread(built, id, (thread) => ({
     ...thread,
     composer,
-    running: true,
-    state: { ...thread.state, entries: [...thread.state.entries, entry] },
+    state: playMessage(thread.state, message, now),
   }));
 }
 
@@ -337,7 +301,7 @@ function reviewMessage({ comments, composer }: DemoThreadState) {
   );
   return {
     text: formatReview(anchored, composer),
-    mentions: reviewMentions(anchored),
+    files: reviewMentions(anchored),
   };
 }
 
@@ -360,59 +324,35 @@ function applyStep(
         scene: { ...built.scene, elicitation: event.payload },
       };
     }
+    const { subAgents } = built.scene;
+    const withSubAgent = (built: Built, id: string, state: ThreadState) => ({
+      ...built,
+      scene: {
+        ...built.scene,
+        subAgents: { ...built.scene.subAgents, [id]: state },
+      },
+    });
     if (!built.scene.threads[id]) {
-      // A sub-agent's own stream (`parseScenario` checked it's one).
-      if (!isSubAgentEvent(event)) return built;
-      const prev = built.scene.subAgents[id] ?? [];
-      return {
-        ...built,
-        scene: {
-          ...built.scene,
-          subAgents: {
-            ...built.scene.subAgents,
-            [id]: applySubAgentEvent(prev, event, now),
-          },
-        },
-      };
+      // A sub-agent's own (`parseScenario` checked it's one).
+      const state = subAgents[id] ?? EMPTY_THREAD_STATE;
+      return withSubAgent(built, id, play(state, event, now));
     }
-    let next = withThread(built, id, (thread) => ({
+    const next = withThread(built, id, (thread) => ({
       ...thread,
       meta:
-        event.type === "title" && event.payload !== null
+        event.type === "title"
           ? { ...thread.meta, title: event.payload }
           : thread.meta,
-      state: applyThreadEvent(thread.state, event, now),
-      running: TURN_STARTS.has(event.type)
-        ? true
-        : TURN_ENDS.has(event.type)
-          ? false
-          : thread.running,
+      state: play(thread.state, event, now),
     }));
-    if (TURN_ENDS.has(event.type)) {
-      next = withThread(next, id, (thread) => ({
-        ...thread,
-        state: {
-          ...thread.state,
-          entries: timeTurn(thread.state.entries, now),
-        },
-      }));
-    }
-    // A sub-agent's thread starts with its prompt, as the desktop seeds it.
-    if (event.type === "sub_agent_start") {
-      next = {
-        ...next,
-        scene: {
-          ...next.scene,
-          subAgents: {
-            ...next.scene.subAgents,
-            [event.payload.subThreadId]: [
-              subAgentPromptEntry(event.payload, now),
-            ],
-          },
-        },
-      };
-    }
-    return next;
+    if (event.type !== "sub_agent_start") return next;
+    // Its thread starts with its prompt.
+    const { threadId, prompt: text } = event.payload;
+    return withSubAgent(
+      next,
+      threadId,
+      playMessage(EMPTY_THREAD_STATE, { text }, now),
+    );
   }
 
   const action = step.action;
@@ -436,7 +376,9 @@ function applyStep(
     case "send": {
       const finished = finishInput(built, id);
       const text = finished.scene.threads[id].composer;
-      return sendMessage(finished, id, text, now, action.attachments);
+      const { attachments } = action;
+      const message = { text, ...(attachments ? { attachments } : {}) };
+      return sendMessage(finished, id, message, now);
     }
     case "mention_thread": {
       const finished = finishInput(built, id);
@@ -456,9 +398,8 @@ function applyStep(
       const sent = sendMessage(
         built,
         id,
-        action.message,
+        { text: action.message },
         now,
-        undefined,
         built.scene.threads[id].composer,
       );
       return {
@@ -494,23 +435,15 @@ function applyStep(
           ? [...thread.comments, thread.comment]
           : thread.comments,
       }));
-    case "send_review":
-      return withThread(finishInput(built, id), id, (thread) => {
-        const { text, mentions } = reviewMessage(thread);
-        return {
-          ...thread,
-          composer: "",
-          comments: [],
-          running: true,
-          state: {
-            ...thread.state,
-            entries: [
-              ...thread.state.entries,
-              { ...userEntry(text, now), mentions },
-            ],
-          },
-        };
-      });
+    case "send_review": {
+      const finished = finishInput(built, id);
+      const thread = finished.scene.threads[id];
+      return withThread(
+        sendMessage(finished, id, reviewMessage(thread), now),
+        id,
+        (thread) => ({ ...thread, comments: [] }),
+      );
+    }
     case "open_work":
       return withThread(built, id, (thread) => ({
         ...thread,

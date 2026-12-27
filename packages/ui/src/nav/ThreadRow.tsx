@@ -17,7 +17,7 @@
 // `NavPanel` passes is therefore a primitive or stable.
 
 import { threadTitle } from "@ai-leash/core/text";
-import type { ThreadSummary } from "@ai-leash/core/types";
+import type { Thread } from "@ai-leash/core/types";
 import { hasThreadStatus, type ThreadActivity } from "@ai-leash/core/workspace";
 import { Item } from "@astryxdesign/core/Item";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
@@ -68,18 +68,18 @@ export interface NavRowPosition {
 }
 
 export interface ThreadRowProps extends NavRowPosition {
-  thread: ThreadSummary;
+  thread: Thread;
   projectName: string;
   // The flat layout's second line, project · branch.
   hasProjectLine?: boolean;
   isSelected: boolean;
   isDone?: boolean;
   onOpen: (id: string) => void;
-  onDelete: (thread: ThreadSummary) => void;
+  onDelete: (thread: Thread) => void;
   onDoneChange: (id: string, isDone: boolean) => void;
   onMention: (id: string) => void;
   // The app's own additions to the menu, before Delete.
-  moreActions?: (thread: ThreadSummary) => readonly RowAction[];
+  moreActions?: (thread: Thread) => readonly RowAction[];
 
   // What the app knows live, which its container for the row adds.
   activity?: ThreadActivity;

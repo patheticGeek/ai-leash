@@ -3,20 +3,17 @@
 //! app's lifetime (never on disk). Both backends report it here (native:
 //! `agent_loop`, ACP: `acp/events.rs`'s `UsageUpdate`), so a thread that isn't
 //! on screen (a background task thread, a queued send) still has a figure when
-//! it's opened: the composer reads it with `get_context_usage` on mount and
-//! then follows `thread://{id}/usage`.
+//! it's opened. It's part of the thread's info (`live.rs`).
 //!
 //! Also re-exports the shapes of what the usage ledger (`db::usage_ledger`, filled by
-//! `acp::ledger`) reports: a turn's figures (`TurnReport`, on
-//! `thread://{id}/turn_report` and with the turn's opening message on load)
-//! and what a thread and its side threads and sub-agents add up to
-//! (`UsageTotals`, in `get_owner_usage`).
+//! `acp::ledger`) reports: what a thread and its side threads and sub-agents
+//! add up to (`UsageTotals`, in `get_owner_usage`).
 
 use crate::app_context::AppContext;
 use crate::state::blocking;
+use ai_leash_protocol::transcript::ContextUsage;
 pub use ai_leash_protocol::usage::{
-    ContextUsage, QuotaMeterView, QuotaPoolView, QuotaSnapshot, TokenCounts, TurnModel, TurnReport,
-    UsageAmount, UsageCost, UsageTotals,
+    QuotaMeterView, QuotaPoolView, QuotaSnapshot, TokenCounts, UsageAmount, UsageTotals,
 };
 
 /// Tells the views that add up threads' usage (a thread's hover card, its
@@ -47,32 +44,22 @@ pub async fn get_usage_report(
     blocking(move || Ok(crate::db::usage_report(ctx.db(), from, to))).await
 }
 
-fn emit(ctx: &AppContext, thread_id: &str, usage: Option<&ContextUsage>) {
-    let _ = ctx.emit(&format!("thread://{thread_id}/usage"), usage);
-}
-
 /// Stores `usage` as `thread_id`'s latest figure and tells its thread.
 pub fn record(ctx: &AppContext, thread_id: &str, usage: ContextUsage) {
-    emit(ctx, thread_id, Some(&usage));
-    ctx.state
-        .context_usage
-        .lock()
-        .unwrap()
-        .insert(thread_id.to_string(), usage);
+    let state = &ctx.state;
+    let mut all = state.context_usage.lock().unwrap();
+    all.insert(thread_id.to_string(), usage);
+    drop(all);
+    super::live::info_changed(state, thread_id);
 }
 
 /// Drops `thread_id`'s figure (cleared or deleted) and tells its thread,
 /// which hides the indicator until the next turn reports one.
 pub fn forget(ctx: &AppContext, thread_id: &str) {
-    if ctx
-        .state
-        .context_usage
-        .lock()
-        .unwrap()
-        .remove(thread_id)
-        .is_some()
-    {
-        emit(ctx, thread_id, None);
+    let state = &ctx.state;
+    let had = state.context_usage.lock().unwrap().remove(thread_id);
+    if had.is_some() {
+        super::live::info_changed(state, thread_id);
     }
     // Its ledger rows no longer count as the thread's
     // (`db::clear_thread`).
@@ -83,25 +70,12 @@ pub fn forget(ctx: &AppContext, thread_id: &str) {
 /// was measured against may not: keep the count, drop the stale size (the
 /// composer falls back to the model's own) until the agent reports again.
 pub fn forget_context_length(ctx: &AppContext, thread_id: &str) {
-    let updated = {
-        let mut all = ctx.state.context_usage.lock().unwrap();
-        all.get_mut(thread_id).and_then(|u| {
-            u.context_length.take()?;
-            Some(u.clone())
-        })
+    let state = &ctx.state;
+    let had = {
+        let mut all = state.context_usage.lock().unwrap();
+        all.get_mut(thread_id).and_then(|u| u.context_length.take())
     };
-    if let Some(usage) = updated {
-        emit(ctx, thread_id, Some(&usage));
+    if had.is_some() {
+        super::live::info_changed(state, thread_id);
     }
-}
-
-/// `thread_id`'s latest context usage, if any turn has reported one since
-/// the app started (and it hasn't been cleared since).
-pub fn get_context_usage(ctx: &AppContext, thread_id: String) -> Option<ContextUsage> {
-    ctx.state
-        .context_usage
-        .lock()
-        .unwrap()
-        .get(&thread_id)
-        .cloned()
 }

@@ -35,25 +35,15 @@ export function useBgTerminals(ownerId: string | null): BgTerminalSummary[] {
   return useBgTerminalsQuery(ownerId).terminals;
 }
 
-// `bg-terminal://changed` names the owner whose list changed (a terminal
-// started, ended, was stopped or removed); clearing or deleting a thread ends
-// and forgets its terminals.
+// `bg-terminal://changed` names the owner whose list changed: a terminal
+// started, ended, was stopped or removed, also as its thread was cleared or
+// deleted.
 export function useBgTerminalsListener() {
   useTauriEvent<{ ownerId: string; threadId: string; terminalId: string }>(
     "bg-terminal://changed",
     (payload) => {
       void queryClient.invalidateQueries({
         queryKey: qk.bgTerminals(payload.ownerId),
-      });
-      void queryClient.invalidateQueries({ queryKey: qk.runningUnderThreads });
-    },
-  );
-  useTauriEvent<{ threadId: string; reason: string }>(
-    "thread://changed",
-    (payload) => {
-      if (payload.reason !== "cleared" && payload.reason !== "deleted") return;
-      void queryClient.invalidateQueries({
-        queryKey: qk.bgTerminals(payload.threadId),
       });
     },
   );

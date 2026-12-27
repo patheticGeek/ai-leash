@@ -16,7 +16,7 @@ use crate::backend::registry::{self, BackendConfig};
 use crate::db::{self, AgentDefaults, Task};
 use crate::git::{self, WorktreeChanges};
 use crate::state::{blocking, ThreadRoot};
-use crate::thread::history::emit_thread_changed;
+use crate::thread::list;
 use crate::tools::{set_level, PermissionLevel};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -300,7 +300,7 @@ pub(crate) fn start(
         options.by_project_thread,
     );
     let task = db::move_task(&state.db, task_id, "in_progress", None)?;
-    emit_thread_changed(ctx, &thread_id, "created");
+    list::changed(ctx, &thread_id);
     emit_board_changed(ctx, &project_root, Some(task_id), "started");
 
     let epic = task
@@ -316,9 +316,8 @@ pub(crate) fn start(
     let task_ctx = ctx.clone();
     let id = thread_id.clone();
     ctx.spawn(async move {
-        let _ = task_ctx.emit(&format!("thread://{id}/user_message"), &prompt);
         // A failure shows on the thread's own error event.
-        let _ = backend.send(&task_ctx, &id, prompt, Vec::new()).await;
+        let _ = backend.send(&task_ctx, &id, prompt, Vec::new(), None).await;
     });
     Ok(thread_id)
 }
@@ -384,7 +383,7 @@ pub(crate) async fn finish(
     }
     let task = db::finish_task_records(&state.db, task_id, before_task_id, expected_thread)?;
     if let Some(id) = &thread {
-        emit_thread_changed(ctx, id, "done");
+        list::changed(ctx, id);
     }
     emit_board_changed_for(ctx, &task.project_id, Some(task_id), "finished");
     Ok(FinishOutcome::Done {

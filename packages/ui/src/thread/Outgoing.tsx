@@ -1,4 +1,4 @@
-import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import { isToolError, type ToolEntry } from "@ai-leash/core/transcript";
 import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Bot, Send } from "lucide-react";
@@ -8,8 +8,6 @@ import MessageLine from "./MessageLine";
 import { SubAgentName } from "./SubAgentResult";
 import { ThreadSurfaceContext } from "./threadSurface";
 import { argString } from "./toolArgs";
-
-type ToolEntry = Extract<PanelEntry, { kind: "tool" }>;
 
 // A `send_message` this thread's agent made, as a `MessageLine` on the left:
 // "Message to" and the recipient ("project", "Task 12") linking to its
@@ -35,7 +33,7 @@ export function OutgoingMessage({ entry }: { entry: ToolEntry }) {
             ) : undefined
           }
           content={argString(entry.args, "message") ?? ""}
-          persistKey={`sent:${entry.callId}`}
+          persistKey={`sent:${entry.id}`}
         />
       )}
     </ResolveThread>
@@ -73,7 +71,7 @@ export function MessagedSubAgent({ entry }: { entry: ToolEntry }) {
         failed ? <Token label="Not sent" size="sm" color="red" /> : undefined
       }
       content={argString(entry.args, "message") ?? ""}
-      persistKey={`messaged-sub-agent:${entry.callId}`}
+      persistKey={`messaged-sub-agent:${entry.id}`}
     />
   );
 }
@@ -99,8 +97,8 @@ function spawnedJobs(args: unknown): SpawnedJob[] {
 // it started: "Sub-agent started · <job>" (or "not started", if the call
 // failed), the job linking to its transcript tab; opening the line shows
 // the job it was given. How it went is its result's line, later. Which
-// sub-agent a job became is the call's live `subAgents` (in order), or,
-// once reloaded, the one of this thread's sub-agents with its description.
+// sub-agent a job became is the call's `subAgents` (in order), or, for a call
+// saved without them, the one of this thread's sub-agents with its description.
 export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
   const { subAgents } = useContext(ThreadSurfaceContext);
   const jobs = spawnedJobs(entry.args);
@@ -111,14 +109,14 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
     <VStack width="100%">
       {jobs.map((job, i) => {
         const id =
-          entry.subAgents?.[i]?.subThreadId ??
+          entry.subAgents?.[i]?.threadId ??
           subAgents.find(
             (s) => s.description === job.description && !claimed.has(s.id),
           )?.id;
         if (id) claimed.add(id);
         return (
           <MessageLine
-            key={id ?? `${entry.callId}:${i}`}
+            key={id ?? `${entry.id}:${i}`}
             isOutgoing
             icon={Bot}
             label={
@@ -126,7 +124,7 @@ export function SpawnedSubAgents({ entry }: { entry: ToolEntry }) {
             }
             sender={<SubAgentName id={id} description={job.description} />}
             content={job.prompt}
-            persistKey={`spawned:${entry.callId}:${i}`}
+            persistKey={`spawned:${entry.id}:${i}`}
           />
         );
       })}

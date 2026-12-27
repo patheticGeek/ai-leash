@@ -44,9 +44,9 @@ export const AllDone: Story = {
   args: {
     todo: {
       planId: "todos",
-      entries: [
-        { content: "Read the code", status: "completed" },
-        { content: "Fix it", status: "completed" },
+      items: [
+        { text: "Read the code", status: "completed" },
+        { text: "Fix it", status: "completed" },
       ],
     },
   },

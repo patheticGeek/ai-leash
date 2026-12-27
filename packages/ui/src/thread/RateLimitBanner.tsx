@@ -1,20 +1,15 @@
 import { formatClockTime } from "@ai-leash/core/text";
-import type { RateLimitResume } from "@ai-leash/core/types";
+import type { RateLimit } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { useEffect, useState } from "react";
 import { useUiHost } from "../host";
 
-// The agent's usage limit: its own words for it (they name the limit) and
-// when it resets.
-export type RateLimit = Pick<RateLimitResume, "message" | "resetAt">;
-
 interface RateLimitBannerProps {
   rateLimit: RateLimit;
-  autoResumeArmed: boolean;
   onArmAutoResume: () => void;
-  /** The limit reset before `resetAt` (the user had it lifted): resume now. */
+  /** The limit reset before `resetsAt` (the user had it lifted): resume now. */
   onAlreadyReset: () => void;
   onDismiss: () => void;
 }
@@ -32,22 +27,23 @@ function formatCountdown(ms: number): string {
 // An agent's usage limit, whichever agent hit it: a warning `Banner` in the
 // composer's stack (it needs a decision). The title is generic; the agent's
 // own message, which names the limit ("You've hit your 5-hour limit"),
-// leads the question. Once auto-resume is armed it counts down to the
+// leads the question. Once the turn resumes by itself it counts down to the
 // reset, ticking every second; before that it only re-renders when the
 // reset time passes.
 export default function RateLimitBanner({
   rateLimit,
-  autoResumeArmed,
   onArmAutoResume,
   onAlreadyReset,
   onDismiss,
 }: RateLimitBannerProps) {
   const { now: hostNow } = useUiHost();
   const [now, setNow] = useState(hostNow);
+  const isResuming = rateLimit.isAutoResuming ?? false;
+  const resetAt = rateLimit.resetsAt * 1000;
   useEffect(() => {
-    const delay = rateLimit.resetAt - hostNow();
+    const delay = resetAt - hostNow();
     if (delay <= 0) return;
-    if (autoResumeArmed) {
+    if (isResuming) {
       const timer = setInterval(() => setNow(hostNow()), 1000);
       return () => clearInterval(timer);
     }
@@ -56,9 +52,9 @@ export default function RateLimitBanner({
       Math.min(delay, 2 ** 31 - 1),
     );
     return () => clearTimeout(timer);
-  }, [rateLimit.resetAt, autoResumeArmed, hostNow]);
-  const alreadyReset = rateLimit.resetAt <= now;
-  const resetsAt = formatClockTime(rateLimit.resetAt);
+  }, [resetAt, isResuming, hostNow]);
+  const alreadyReset = resetAt <= now;
+  const resetsAt = formatClockTime(resetAt);
   const name = "Usage limit";
   const said = rateLimit.message.trim().replace(/[.\s]+$/, "");
 
@@ -72,7 +68,7 @@ export default function RateLimitBanner({
     />
   );
 
-  if (autoResumeArmed) {
+  if (isResuming) {
     return (
       <Banner
         status="warning"
@@ -80,7 +76,7 @@ export default function RateLimitBanner({
         title={
           alreadyReset
             ? `${name} reset · resuming now`
-            : `${name} reached · resuming in ${formatCountdown(rateLimit.resetAt - now)}`
+            : `${name} reached · resuming in ${formatCountdown(resetAt - now)}`
         }
         description={
           alreadyReset

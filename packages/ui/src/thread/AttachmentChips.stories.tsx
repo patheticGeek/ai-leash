@@ -15,7 +15,7 @@ const shot = attachment({
   kind: "image",
   name: "shot.png",
   mime: "image/png",
-  storedPath: "/data/attachments/shot.png",
+  path: "/data/attachments/shot.png",
   width: 1280,
   height: 720,
 });
@@ -91,7 +91,7 @@ export const NothingToOpen: Story = {
     onOpenFile: undefined,
     attachments: [
       notes,
-      attachment({ id: "big", name: "big.log", truncated: true }),
+      attachment({ id: "big", name: "big.log", isTruncated: true }),
     ],
   },
   play: async ({ canvas }) => {

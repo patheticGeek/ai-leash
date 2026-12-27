@@ -7,7 +7,7 @@ import type {
   Epic,
   GitBranch,
   GitWorktree,
-  ThreadSummary,
+  Thread,
 } from "@ai-leash/core/types";
 import type { PickerOption } from "@ai-leash/ui/composer";
 import { type StaticThread, staticThreads } from "@ai-leash/ui/thread";
@@ -23,26 +23,16 @@ function thread(
   id: string,
   title: string,
   repliedMinutesAgo: number,
-  more: Partial<ThreadSummary> = {},
-): ThreadSummary {
+  more: Partial<Thread> = {},
+): Thread {
   const at = EPOCH_SECONDS - repliedMinutesAgo * 60;
   return {
     id,
     projectId: PROJECT,
-    projectRoot: ROOT,
     title,
+    state: "idle",
     updatedAt: at,
     lastReplyAt: at,
-    done: false,
-    worktreePath: null,
-    backend: null,
-    model: null,
-    effort: null,
-    agentMode: null,
-    permissionMode: null,
-    role: null,
-    taskId: null,
-    taskNumber: null,
     ...more,
   };
 }
@@ -52,7 +42,7 @@ function taskThread(
   title: string,
   repliedMinutesAgo: number,
   branch: string,
-  more: Partial<ThreadSummary> = {},
+  more: Partial<Thread> = {},
 ) {
   return thread(`task-${number}`, title, repliedMinutesAgo, {
     taskId: `t${number}`,
@@ -63,48 +53,48 @@ function taskThread(
 }
 
 // The nav panel's rows, in its order.
-export const THREADS: readonly ThreadSummary[] = [
+export const THREADS: readonly Thread[] = [
   thread("b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914", "Autosave in the editor", 2, {
-    backend: "copilot",
+    pick: { agent: "copilot" },
   }),
   taskThread(1, "Polish the welcome flow", 2, "welcome-flow"),
   taskThread(2, "Review onboarding accessibility", 9, "onboarding-a11y"),
   thread("3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483", "How drafts should save", 14, {
-    backend: "claude",
+    pick: { agent: "claude" },
   }),
-  thread("suggest", "Better project search", 1, { backend: "claude" }),
+  thread("suggest", "Better project search", 1, { pick: { agent: "claude" } }),
   thread("release", "Prepare the release checklist", 26),
   thread(
     "e05d83b6-27f1-4a9c-8b40-d91c3f6a2e75",
     "Design the empty Projects page",
     48,
-    { backend: "claude" },
+    { pick: { agent: "claude" } },
   ),
-  thread("recent", "Sort projects by last opened", 55, { backend: "claude" }),
+  thread("recent", "Sort projects by last opened", 55, {
+    pick: { agent: "claude" },
+  }),
   thread("explore", "Explore the codebase", 190),
 ];
 // Threads a scene starts: listed there from their first message on.
-export const STARTED_THREADS: readonly ThreadSummary[] = [
+export const STARTED_THREADS: readonly Thread[] = [
   taskThread(4, "Add keyboard shortcuts", 0, "keyboard-shortcuts"),
 ];
-export const LOOSE_THREADS: readonly ThreadSummary[] = [
+export const LOOSE_THREADS: readonly Thread[] = [
   thread("compare", "Compare agent workflows", 60 * 22, {
-    projectId: null,
-    projectRoot: null,
+    projectId: undefined,
   }),
   thread("weekend", "Ideas for a weekend project", 60 * 49, {
-    projectId: null,
-    projectRoot: null,
+    projectId: undefined,
   }),
 ];
-export const DONE_THREADS: readonly ThreadSummary[] = [
+export const DONE_THREADS: readonly Thread[] = [
   taskThread(7, "Choose the type scale", 60 * 27, "type-scale", {
-    done: true,
-    worktreePath: null,
+    isDone: true,
+    worktreePath: undefined,
   }),
 ];
 
-export function threadById(id: string): ThreadSummary | undefined {
+export function threadById(id: string): Thread | undefined {
   return [
     ...THREADS,
     ...STARTED_THREADS,

@@ -7,8 +7,7 @@ The shapes that cross a boundary:
   them. How to add one is in `crates/AGENTS.md`, "The host API";
 - **protocol 1** (`remote.rs`): what the desktop and the released phone apps say
   to each other today;
-- the events the backend sends its own window (`thread_events.rs`, `usage.rs`,
-  `prompts.rs`), which the host API replaces group by group.
+- the events the backend sends its own window (`usage.rs`, `prompts.rs`), which the host API replaces group by group.
 
 The window ships with its backend, so what only the window gets can change
 freely: the events, and the registry's `Local` lines. **A phone doesn't**: it's

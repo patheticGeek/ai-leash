@@ -168,6 +168,11 @@ pub fn get_project(db: &Db, project_id: &str) -> Option<ProjectSummary> {
         .next()
 }
 
+/// The folder of the project opened last.
+pub fn last_opened_project(db: &Db) -> Option<String> {
+    list_projects(db).into_iter().next().map(|p| p.root_path)
+}
+
 /// Lists them after those that are, in this order. One that's listed stays
 /// where it is.
 pub fn add_projects(db: &Db, root_paths: &[String]) {

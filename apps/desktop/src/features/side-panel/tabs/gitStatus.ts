@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { qk } from "../../../data/keys";
+import { listenToThreads } from "../../../data/threads";
 import { api } from "../../../lib/tauriApi";
 import { useTauriEvent } from "../../../lib/useTauriEvent";
 
@@ -22,7 +23,7 @@ const REFRESH_DELAY_MS = 500;
 // like `useFsChangeInvalidator`: a file change under the checkout
 // (`fs://changed`, already debounced by the backend), a stage or commit in a
 // worktree's git dir outside it (`git://status_changed`), `HEAD` moving
-// (`git://branch_changed`), and any turn ending (`thread://generating`). Each
+// (`git://branch_changed`), and any turn ending (its thread's row). Each
 // checkout's refresh is throttled to one per `REFRESH_DELAY_MS`, trailing,
 // so the last change in a burst is always picked up.
 export function useGitStatusInvalidator() {
@@ -75,9 +76,21 @@ export function useGitStatusInvalidator() {
   useTauriEvent<string>("git://branch_changed", (path) => {
     if (cachedCheckouts().includes(path)) schedule(path);
   });
-  useTauriEvent<{ active: boolean }>("thread://generating", ({ active }) => {
-    if (!active) for (const checkout of cachedCheckouts()) schedule(checkout);
+  const refreshAll = useRef(() => {});
+  useEffect(() => {
+    refreshAll.current = () => cachedCheckouts().forEach(schedule);
   });
+  useEffect(
+    () =>
+      listenToThreads({
+        onChanged: ({ runningSince }, before) => {
+          const hasEnded =
+            before?.runningSince !== undefined && runningSince === undefined;
+          if (hasEnded) refreshAll.current();
+        },
+      }),
+    [],
+  );
 }
 
 export function isWithin(path: string, root: string): boolean {

@@ -5,7 +5,8 @@ export const boardRowId = (path: string) => `board:${path}`;
 export const MORE_PROJECTS_ROW = "more-projects";
 export const DONE_ROW = "done";
 export const MORE_DONE_ROW = "more-done";
+export const FOLD_DONE_ROW = "fold-done";
 
-// How many done threads show until "Show all", so a long backlog doesn't
-// fill the open Done group.
+// How many done threads show until the user asks for more, so a long backlog
+// doesn't fill the open Done group.
 export const VISIBLE_DONE = 5;

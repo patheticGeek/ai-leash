@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "Distraction killer",
   "scenes": [
     {
@@ -95,13 +95,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "d1",
+              "callId": "d1",
               "name": "Read CHANGELOG.md",
               "arguments": {
                 "file_path": "CHANGELOG.md"
               },
-              "kind": "read",
-              "locations": []
+              "kind": "read"
             }
           }
         },
@@ -111,7 +110,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "d1",
+              "callId": "d1",
               "result": "## Unreleased\n\n- New welcome screen\n- Search ignores case\n- Fixed: the editor lost its scroll position"
             }
           }
@@ -136,13 +135,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "d2",
+              "callId": "d2",
               "name": "pnpm test && pnpm build",
               "arguments": {
                 "command": "pnpm test && pnpm build"
               },
-              "kind": "execute",
-              "locations": []
+              "kind": "execute"
             }
           }
         },
@@ -183,7 +181,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "d2",
+              "callId": "d2",
               "result": " Test Files  14 passed (14)\n      Tests  96 passed (96)\n\n✓ built in 2.41s"
             }
           }
@@ -290,15 +288,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "d3",
+              "callId": "d3",
               "name": "Edit package.json",
               "arguments": {
                 "file_path": "package.json",
                 "old_string": "\"version\": \"1.2.4\"",
                 "new_string": "\"version\": \"1.3.0\""
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -315,7 +312,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "d3",
+              "callId": "d3",
               "result": "Edited package.json"
             }
           }

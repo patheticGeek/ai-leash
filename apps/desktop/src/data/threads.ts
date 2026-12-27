@@ -1,197 +1,351 @@
-import type { ThreadSummary } from "@ai-leash/core/types";
+import { threadIdsForHandle } from "@ai-leash/core/text";
+import type {
+  CreateThreadParams,
+  FoundThread,
+  SetDoneResult,
+  Thread,
+  ThreadList,
+  ThreadsEvent,
+} from "@ai-leash/core/types";
 import {
-  type UseQueryResult,
-  useQueries,
+  isToldAnew,
+  type KnownThreads,
+  knownThreads,
+  listedThreads,
+  NO_THREADS,
+  withAnswer,
+  withThread,
+  withThreadPage,
+  withThreadsEvents,
+} from "@ai-leash/core/workspace";
+import {
+  keepPreviousData,
+  queryOptions,
+  skipToken,
   useQuery,
 } from "@tanstack/react-query";
+import { host } from "../lib/host";
 import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
-import { useTauriEvent } from "../lib/useTauriEvent";
 import { qk } from "./keys";
 
-export type { ThreadSummary };
+// The host's threads, which it tells this window of whenever one changes
+// (`bootThreads`): nothing here fetches them, but for the pages of done ones
+// (`loadDoneThreads`) and one that's looked up (`findThread`).
+const KNOWN = queryOptions<KnownThreads>({
+  queryKey: qk.threads,
+  queryFn: skipToken,
+  gcTime: Number.POSITIVE_INFINITY,
+});
 
-// Every top-level thread across every known project — the nav panel's
-// own scope. Kept live by `useThreadsListener` (mounted once in
-// `App.tsx`, like `useGeneratingListener`/`useFsChangeInvalidator`) reacting
-// to the backend's `thread://changed` event; nothing else invalidates
-// or refetches this query. Inherits the global 30s `staleTime`
-// (`queryClient.ts`) rather than `Infinity` — not every write path has a
-// live signal yet (a turn's own `save_message` upsert rides `thread://
-// generating`'s `active: true` as a proxy, not its own event; see
-// `PLAN.md`'s cache-lifetime note).
-export function useThreads(): ThreadSummary[] {
-  const { data } = useQuery({
-    queryKey: qk.threads,
-    queryFn: listThreads,
-  });
-  return data ?? [];
+function known(): KnownThreads {
+  return queryClient.getQueryData<KnownThreads>(qk.threads) ?? NO_THREADS;
 }
 
-// The threads the composer's `@` picker offers in thread `threadId`: its
-// project's top-level threads and its own side threads, never itself
-// (`list_mention_threads`). Kept live with the list by `useThreadsListener`.
-// A new thread has no id to ask with yet: it gets the threads of
-// `projectRoot` (null: those without a project) from the list.
-export function useMentionThreads(
-  threadId: string | null,
-  projectRoot: string | null,
-  enabled: boolean,
-): ThreadSummary[] {
-  const threads = useThreads();
-  const { data } = useQuery({
-    queryKey: qk.mentionThreads(threadId ?? ""),
-    queryFn: () => api.listMentionThreads(threadId ?? ""),
-    enabled: enabled && !!threadId,
-  });
-  if (!threadId) return threads.filter((t) => t.projectRoot === projectRoot);
-  return data ?? [];
+function setKnown(threads: KnownThreads): void {
+  queryClient.setQueryData(qk.threads, threads);
 }
 
-// One thread's row by id, hidden or not, for a thread the list leaves out
-// (a side thread, for its tab's title). Kept live with the list by
-// `useThreadsListener` and a turn's end (`useGeneratingListener`).
+const NONE: Thread[] = [];
+const NO_IDS: string[] = [];
+
+/** Every thread for a list: those that aren't done, and the done ones loaded
+ * so far. */
+export function useThreads(): Thread[] {
+  return useQuery({ ...KNOWN, select: listedThreads }).data ?? NONE;
+}
+
+/** The same, for code outside React. */
+export const getThreads = (): Thread[] => listedThreads(known());
+
+/** One thread's row, listed or not: a side thread's too. Undefined for one the
+ * host didn't tell of, which `useFoundThread` looks up. */
 export function useThreadRow(
-  threadId: string | null | undefined,
-): ThreadSummary | null | undefined {
+  id: string | null | undefined,
+): Thread | undefined {
   const { data } = useQuery({
-    queryKey: qk.threadRow(threadId ?? ""),
-    queryFn: () => api.getThread(threadId ?? ""),
-    enabled: !!threadId,
+    ...KNOWN,
+    select: ({ byId }) => (id ? byId.get(id) : undefined),
   });
   return data;
 }
 
-const combineRows = (queries: UseQueryResult<ThreadSummary | null>[]) =>
-  queries.map((q) => q.data);
+export const getThread = (id: string): Thread | undefined =>
+  known().byId.get(id);
 
-// `useThreadRow` for several threads, in `threadIds`' order.
+/** Of the threads known here, the ids a handle (`@thread:<handle>`) can mean. */
+export function useIdsForHandle(handle: string): string[] {
+  const { data } = useQuery({
+    ...KNOWN,
+    select: ({ byId }) => threadIdsForHandle(handle, [...byId.keys()]),
+  });
+  return data ?? NO_IDS;
+}
+
+/** `useThreadRow` for several threads, in `ids`' order. */
 export function useThreadRows(
-  threadIds: readonly string[],
-): (ThreadSummary | null | undefined)[] {
-  return useQueries({
-    queries: threadIds.map((id) => ({
-      queryKey: qk.threadRow(id),
-      queryFn: () => api.getThread(id),
-    })),
-    combine: combineRows,
+  ids: readonly string[],
+): readonly (Thread | undefined)[] {
+  const { data } = useQuery({
+    ...KNOWN,
+    select: ({ byId }) => ids.map((id) => byId.get(id)),
+  });
+  return data ?? NONE;
+}
+
+/** When a thread's turn started (epoch ms), while one runs. */
+export const runningSinceMs = (thread: Thread | undefined): number | null =>
+  thread?.runningSince === undefined ? null : thread.runningSince * 1000;
+
+const NOBODY: Record<string, number> = {};
+
+/** Of these threads, those with a turn running, each with when it started. */
+export function useWorkingThreads(
+  ids: readonly string[],
+): Record<string, number> {
+  const { data } = useQuery({
+    ...KNOWN,
+    select: ({ byId }) =>
+      Object.fromEntries(
+        ids.flatMap((id) => {
+          const since = runningSinceMs(byId.get(id));
+          return since === null ? [] : [[id, since] as const];
+        }),
+      ),
+  });
+  return data ?? NOBODY;
+}
+
+/** How many threads are done, whether they're loaded or not. */
+export function useDoneThreads() {
+  const { data = NO_THREADS } = useQuery(KNOWN);
+  return { ...data.done, hasMore: data.nextCursor !== null };
+}
+
+/** Where a thread without a project runs, on the host. */
+export const getHomePath = (): string => known().homePath;
+
+interface ThreadsListener {
+  onChanged?: (thread: Thread, before: Thread | undefined) => void;
+  onRemoved?: (threadId: string) => void;
+  // The host told the list from the start. One it doesn't have may be gone,
+  // or done long ago.
+  onToldAnew?: () => void;
+}
+const listeners = new Set<ThreadsListener>();
+
+/** Hears of each change once it can be read here. */
+export function listenToThreads(listener: ThreadsListener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Follows the threads for as long as the page is there. Resolves once they
+ * are. */
+export async function bootThreads(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    host.subscribe(
+      "threads",
+      {},
+      {
+        onState: (list) => {
+          const before = known();
+          let next = knownThreads(list, before);
+          // The host doesn't have these yet.
+          for (const id of making.keys()) {
+            const row = before.byId.get(id);
+            if (row && !next.byId.has(id)) next = withThread(next, row);
+          }
+          setKnown(next);
+          resolve();
+          for (const { onChanged, onToldAnew } of listeners) {
+            for (const [id, row] of next.byId) {
+              onChanged?.(row, before.byId.get(id));
+            }
+            onToldAnew?.();
+          }
+        },
+        onEvents,
+        // The window is still good for the rest.
+        onError: (error) => {
+          console.error(error);
+          resolve();
+        },
+      },
+    );
   });
 }
 
-// Whether the list has loaded at least once, so a thread missing from
-// it is gone (deleted) rather than not fetched yet.
-export function useThreadsLoaded(): boolean {
-  const { isSuccess } = useQuery({
-    queryKey: qk.threads,
-    queryFn: listThreads,
+function onEvents(events: ThreadsEvent[]): void {
+  const { byId } = known();
+  setKnown(withThreadsEvents(known(), events));
+  const latest = new Map<string, Thread>();
+  for (const event of events) {
+    if (event.type === "changed") {
+      const { thread } = event;
+      const before = latest.get(thread.id) ?? byId.get(thread.id);
+      latest.set(thread.id, thread);
+      for (const { onChanged } of listeners) onChanged?.(thread, before);
+    } else if (event.type === "removed") {
+      // Whoever looked it up asks again.
+      void queryClient.invalidateQueries({
+        queryKey: qk.foundThread(event.threadId),
+      });
+      for (const { onRemoved } of listeners) onRemoved?.(event.threadId);
+    }
+  }
+}
+
+let loadingDone: Promise<ThreadList> | null = null;
+
+async function loadDonePage(cursor: string): Promise<ThreadList> {
+  const asked = known();
+  const page = await host.request("threads.list", { cursor });
+  setKnown(withThreadPage(known(), asked, page));
+  return page;
+}
+
+/** Loads the next page of done threads, if there's one, and those after it
+ * until they have one that `isShown`. */
+export async function loadDoneThreads(
+  isShown: (thread: Thread) => boolean,
+): Promise<void> {
+  for (;;) {
+    const cursor = known().nextCursor;
+    if (cursor === null) return;
+    loadingDone ??= loadDonePage(cursor).finally(() => {
+      loadingDone = null;
+    });
+    const { threads } = await loadingDone;
+    // As they are now. Without it they have no place, and it's asked again.
+    const { byId, nextCursor } = known();
+    if (nextCursor === cursor) continue;
+    const isLoaded = ({ id }: Thread) => {
+      const thread = byId.get(id);
+      return thread !== undefined && isShown(thread);
+    };
+    if (threads.some(isLoaded)) return;
+  }
+}
+
+// Has the host's answer of one thread known here, and returns that thread as it
+// is now: undefined if it's gone meanwhile, or the answer has none.
+async function askForThread(
+  ask: () => Promise<{ thread?: Thread }>,
+): Promise<Thread | undefined> {
+  for (;;) {
+    const asked = known();
+    const { thread } = await ask();
+    if (isToldAnew(known(), asked)) continue;
+    if (thread) setKnown(withAnswer(known(), asked, [thread]));
+    return thread && getThread(thread.id);
+  }
+}
+
+/** The thread or sub-agent of an id, or of an id's start as `@thread:` has it;
+ * neither when there's none, or more than one. */
+export async function findThread(handle: string): Promise<FoundThread> {
+  let subAgent: FoundThread["subAgent"];
+  const thread = await askForThread(async () => {
+    const found = await host.request("threads.find", { handle });
+    subAgent = found.subAgent;
+    return found;
   });
-  return isSuccess;
+  return thread ? { thread } : { subAgent };
 }
 
-// Selects one thread out of the same list query — never a second
-// fetch (see PLAN.md's Phase 3 note on why there's no separate
-// `["thread", id]` key yet).
-export function useThreadSummary(
-  id: string | null | undefined,
-): ThreadSummary | undefined {
-  const threads = useThreads();
-  return id ? threads.find((c) => c.id === id) : undefined;
-}
-
-// For code outside React (`threadSlice.ts`'s actions are plain
-// functions, not hooks) that needs the current list synchronously. Falls
-// back to `[]` rather than throwing (unlike `preferences.ts`'s
-// `getPreferences`) — this query isn't seeded before first render the way
-// preferences are, so reading it early is an expected, harmless case here.
-export function getThreads(): ThreadSummary[] {
-  return queryClient.getQueryData<ThreadSummary[]>(qk.threads) ?? [];
-}
-
-// Non-React equivalent of a mutation's optimistic `setQueryData` —
-// `threadSlice.ts`'s actions call this directly instead of Zustand's
-// `set()` for the fields that moved here.
-export function setThreads(
-  updater: (prev: ThreadSummary[]) => ThreadSummary[],
-): void {
-  queryClient.setQueryData<ThreadSummary[]>(qk.threads, (old) =>
-    updater(old ?? []),
-  );
-}
-
-// Awaits a real fetch and returns the resolved list — `threadSlice.ts`'s
-// `loadAllThreads`/`initializeStartupThread` need this synchronously
-// (deciding which project to restore, etc.), not just a query subscription.
-// Shares the in-flight request with anything else already fetching this key.
-export function fetchThreads(): Promise<ThreadSummary[]> {
-  return queryClient.fetchQuery({
-    queryKey: qk.threads,
-    queryFn: listThreads,
+/** `findThread` for what's on screen, asking only for one that isn't known.
+ * Undefined until it's answered. */
+export function useFoundThread(
+  handle: string | null | undefined,
+): FoundThread | undefined {
+  const row = useThreadRow(handle);
+  const { data } = useQuery({
+    queryKey: qk.foundThread(handle ?? ""),
+    queryFn: () => findThread(handle ?? ""),
+    enabled: !!handle && !row,
   });
+  // As it is now: it can have changed since it was found, or be gone.
+  const foundRow = useThreadRow(data?.thread?.id);
+  if (row) return { thread: row };
+  if (!data?.thread) return data;
+  return foundRow ? { thread: foundRow } : {};
 }
 
-// Like `fetchThreads`, but always goes to the backend — for a caller
-// that just created a row there and needs to see it.
-export function refreshThreads(): Promise<ThreadSummary[]> {
-  return queryClient.fetchQuery({
-    queryKey: qk.threads,
-    queryFn: listThreads,
+/** The threads the composer's `@` picker offers in a thread, or in a new one
+ * of this project: asked for each time it opens. */
+export function useMentionThreads(
+  threadId: string | null,
+  projectId: string | undefined,
+  isOpen: boolean,
+): Thread[] {
+  const params = threadId ? { threadId } : { projectId };
+  const { data } = useQuery({
+    queryKey: qk.mentionThreads(params),
+    queryFn: () => host.request("composer.mentionable_threads", params),
+    enabled: isOpen,
     staleTime: 0,
+    placeholderData: keepPreviousData,
   });
+  return data?.threads ?? NONE;
 }
 
-// Rows inserted client-side ahead of the backend having them
-// (`insertThread`, for a thread's first send). A refetch — any
-// `thread://changed` invalidation — can land between that insert and
-// the first `save_message` creating the real row; without this the new
-// thread would drop out of the nav panel until the next refetch. Each entry is
-// dropped as soon as a fetch returns its id (or it's deleted). Merging here
-// rather than `cancelQueries` before the insert: a cancelled fetch reverts
-// the cache asynchronously, which would wipe the insert anyway.
-const pendingInserts = new Map<string, ThreadSummary>();
+// Threads that are listed here already while the host still makes them.
+const making = new Map<string, Promise<unknown>>();
 
-async function listThreads(): Promise<ThreadSummary[]> {
-  const rows = await api.listThreads();
-  for (const row of rows) pendingInserts.delete(row.id);
-  return pendingInserts.size ? [...pendingInserts.values(), ...rows] : rows;
-}
-
-// Adds a thread the backend doesn't have yet — see `pendingInserts`.
-export function insertThread(row: ThreadSummary): void {
-  pendingInserts.set(row.id, row);
-  setThreads((prev) =>
-    prev.some((c) => c.id === row.id) ? prev : [row, ...prev],
+/** Makes a thread. It's listed at once, before the host has it: ask for
+ * anything in it only once `threadMade` says so. If it can't be made, it's
+ * gone from the list again. */
+export function createThread(params: CreateThreadParams): void {
+  const { threadId: id, ...row } = params;
+  setKnown(
+    withThread(known(), {
+      ...row,
+      id,
+      state: "idle",
+      updatedAt: Math.floor(Date.now() / 1000),
+    }),
   );
-}
-
-export function removeThread(id: string): void {
-  pendingInserts.delete(id);
-  setThreads((prev) => prev.filter((c) => c.id !== id));
-}
-
-// The one way to change a single listed thread in place.
-export function patchThread(
-  id: string,
-  patch: (c: ThreadSummary) => ThreadSummary,
-): void {
-  setThreads((prev) =>
-    prev.some((c) => c.id === id)
-      ? prev.map((c) => (c.id === id ? patch(c) : c))
-      : prev,
-  );
-}
-
-// One shared `thread://changed` listener for the whole app — see
-// `useGeneratingListener`'s doc comment (`generatingQuery.ts`) for why one
-// always-mounted listener beats a per-thread one (the exact bug class
-// the thread stream's two old sub-agent fixes were about). `reason` isn't
-// consulted yet: every reason invalidates the whole list, since the payload
-// carries no new value to `setQueryData` with — Phase 3b starts patching
-// specific fields once mutations go through one shared helper.
-export function useThreadsListener() {
-  useTauriEvent<{ threadId: string; reason: string }>(
-    "thread://changed",
+  const made = host.request("threads.create", params);
+  making.set(id, made);
+  made.then(
+    () => making.delete(id),
+    // `threadMade` says what's wrong.
     () => {
-      void queryClient.invalidateQueries({ queryKey: qk.threadsAll });
+      making.delete(id);
+      const gone: ThreadsEvent = { type: "removed", threadId: id };
+      setKnown(withThreadsEvents(known(), [gone]));
     },
   );
+}
+
+/** Resolves when the host has the thread, and rejects if it can't be made. */
+export async function threadMade(id: string): Promise<void> {
+  await making.get(id);
+}
+
+/** Opens a side thread of `mainThreadId`, making it if it isn't there. */
+export async function openSideThread(
+  mainThreadId: string,
+  sideThreadId: string,
+): Promise<Thread> {
+  const params = { threadId: mainThreadId, sideThreadId };
+  const thread = await askForThread(() =>
+    host.request("threads.open_side", params),
+  );
+  if (!thread) throw new Error("This side thread was just deleted.");
+  return thread;
+}
+
+/** Marks a thread as done or not, which can need the user's word for what
+ * finishing its task loses. */
+export const setThreadDone = (
+  threadId: string,
+  isDone: boolean,
+  confirmedTaskId?: string,
+): Promise<SetDoneResult> =>
+  host.request("threads.set_done", { threadId, isDone, confirmedTaskId });
+
+/** Deletes a thread or a sub-agent, with everything that's its own. */
+export async function deleteThread(threadId: string): Promise<void> {
+  await host.request("threads.delete", { threadId });
 }

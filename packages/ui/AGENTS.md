@@ -238,8 +238,9 @@ nothing from the list.
 `ThreadTranscript` draws a transcript from data alone: a `ThreadState`'s
 `entries` (`@ai-leash/core/transcript`), whether a turn runs (`sending`),
 and the user's `width` and `collapseFinishedTurns`. It groups the entries
-itself. `turnDurations` and `replyStartedAt` fall back to what the entries
-say; `useTurnDurations` also times turns that finish while on screen.
+itself, and names every row, fold and copy button by an entry's `id`, never
+its place in the list: older pages come in above (`older`), and what's on
+screen stays as it is.
 
 What its rows reach in the app around them is one prop, `surface`
 (`ThreadSurface`): looking up a thread they name (`ResolveThread`, a

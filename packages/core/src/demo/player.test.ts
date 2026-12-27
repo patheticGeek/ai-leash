@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isTurnRunning } from "../transcript/threadState.ts";
 import {
   createScenarioPlayer,
   type DemoClock,
@@ -60,7 +61,7 @@ function scene(id: string, steps: DemoStep[], extra: Partial<DemoScene> = {}) {
 }
 
 const SCENARIO: DemoScenario = {
-  version: 1,
+  version: 2,
   title: "Demo",
   scenes: [
     scene("one", [
@@ -118,7 +119,7 @@ describe("createScenarioPlayer", () => {
     expect(thread().composer).toBe("Hi!");
     advance(50);
     expect(thread().composer).toBe("");
-    expect(thread().running).toBe(true);
+    expect(isTurnRunning(thread().state)).toBe(true);
     expect(text()).toEqual(["user:Hi!"]);
   });
 
@@ -134,10 +135,14 @@ describe("createScenarioPlayer", () => {
     const end = states.findLast((s) => s.sceneId === "one");
     const thread = end?.scene.threads["one-thread"];
     expect(end?.position).toBe(700);
-    expect(thread?.running).toBe(false);
+    expect(thread && isTurnRunning(thread.state)).toBe(false);
     // The entries' times count from the epoch.
     expect(thread?.state.entries[1]).toMatchObject({ time: 1_000_500 });
-    expect(thread?.state.turnEndedAt).toBe(1_000_700);
+    expect(thread?.state.info.lastTurn).toEqual({
+      id: 1_000_700,
+      outcome: "done",
+      endedAt: 1_000.7,
+    });
   });
 
   it("moves on to the next scene, and ends after the last", () => {
@@ -273,7 +278,7 @@ describe("createScenarioPlayer", () => {
 });
 
 describe("a scene's turns", () => {
-  it("keep their time once over, on the reply or on what opened them", () => {
+  it("keep their time once over, on what opened them", () => {
     const user = (at: number, content: string): DemoStep => ({
       at,
       kind: "event",
@@ -294,11 +299,11 @@ describe("a scene's turns", () => {
     ]);
     const seconds = (t: number) =>
       sceneStateAt(timed, t, 100_000).threads["timed-thread"].state.entries.map(
-        (e) => e.kind === "text" && e.durationSeconds,
+        (e) => e.kind === "text" && e.turn?.seconds,
       );
-    expect(seconds(0)).toEqual([undefined, 40]);
-    expect(seconds(1_000)).toEqual([undefined, 40, undefined]);
-    expect(seconds(4_000)).toEqual([undefined, 40, 3]);
+    expect(seconds(0)).toEqual([40, undefined]);
+    expect(seconds(1_000)).toEqual([40, undefined, undefined]);
+    expect(seconds(4_000)).toEqual([40, undefined, 3]);
   });
 });
 
@@ -362,13 +367,7 @@ describe("a scene's user actions", () => {
         kind: "event",
         event: {
           type: "tool_call",
-          payload: {
-            id: "c",
-            name: "spawn_sub_agent",
-            arguments: {},
-            kind: null,
-            locations: [],
-          },
+          payload: { callId: "c", name: "spawn_sub_agent", arguments: {} },
         },
       },
       {
@@ -378,11 +377,10 @@ describe("a scene's user actions", () => {
           type: "sub_agent_start",
           payload: {
             callId: "c",
-            subThreadId: "sub",
+            threadId: "sub",
             description: "Look",
             prompt: "Find it",
             model: "m",
-            effort: null,
           },
         },
       },
@@ -425,8 +423,11 @@ describe("a scene's user actions", () => {
   it("follow a sub-agent's thread and the agent's own title", () => {
     const at95 = sceneStateAt(base, 95);
     expect(
-      at95.subAgents.sub.map((e) => e.kind === "text" && e.content),
+      at95.subAgents.sub.entries.map((e) => e.kind === "text" && e.content),
     ).toEqual(["Find it", "Found"]);
+    expect(at95.threads["s-thread"].state.entries).toMatchObject([
+      { subAgents: [{ threadId: "sub", description: "Look" }] },
+    ]);
     expect(at95.threads["s-thread"].meta.title).toBe("Renamed");
   });
 });
@@ -473,7 +474,7 @@ describe("mentioning a thread", () => {
 
   it("shows each change of the drag as it plays", () => {
     const { player, advance, last } = start({
-      version: 1,
+      version: 2,
       title: "Mention",
       scenes: [mentions],
     });
@@ -497,7 +498,7 @@ describe("mentioning a thread", () => {
   it("sends a picked choice as the user's message", () => {
     const picked = at(700);
     expect(picked.picked).toEqual({ thread: "m-thread", message: "Go with A" });
-    expect(picked.threads["m-thread"].running).toBe(true);
+    expect(isTurnRunning(picked.threads["m-thread"].state)).toBe(true);
     expect(picked.threads["m-thread"].state.entries.at(-1)).toMatchObject({
       role: "user",
       content: "Go with A",
@@ -573,7 +574,7 @@ describe("reviewing a thread's work", () => {
     const sent = at(800);
     expect(sent.comments).toEqual([]);
     expect(sent.composer).toBe("");
-    expect(sent.running).toBe(true);
+    expect(isTurnRunning(sent.state)).toBe(true);
     expect(sent.state.entries).toMatchObject([
       {
         role: "user",

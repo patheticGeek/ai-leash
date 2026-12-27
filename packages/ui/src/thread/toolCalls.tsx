@@ -3,6 +3,7 @@ import {
   type PanelEntry,
   type QuestionCall,
   questionCall,
+  type ToolEntry,
 } from "@ai-leash/core/transcript";
 import type { Plan } from "@ai-leash/core/types";
 import type { ChatToolCallItem } from "@astryxdesign/core/Chat";
@@ -79,8 +80,6 @@ function jsonTarget(args: unknown): string | undefined {
   return json.length > TARGET_MAX ? `${json.slice(0, TARGET_MAX)}…` : json;
 }
 
-type ToolEntry = Extract<PanelEntry, { kind: "tool" }>;
-
 // The files a call is about: an ACP call's `locations`, a native tool's
 // `path` argument.
 function filesOf(entry: ToolEntry): string[] {
@@ -109,9 +108,10 @@ function htmlFileOf(entry: ToolEntry): string | undefined {
 // proposal stands.
 function planTarget(plan: Plan): string {
   if (plan.kind === "items") {
-    const done = plan.entries.filter((e) => e.status === "completed").length;
-    return `${done} of ${plan.entries.length} done`;
+    const done = plan.items.filter((e) => e.status === "completed").length;
+    return `${done} of ${plan.items.length} done`;
   }
+  if (plan.kind !== "text") return "";
   if (plan.approval === "pending") return "Waiting for approval";
   if (plan.approval === "approved") return "Approved";
   if (plan.approval === "rejected") return "Rejected";
@@ -125,17 +125,11 @@ function questionTarget({ questions }: QuestionCall): string {
     : `${questions.length} questions`;
 }
 
-// One thinking or tool entry as a `ThreadToolCalls` row. `isLast` — whether
-// it's the transcript's last entry — is what makes an unfinished thought
-// "Thinking…" rather than a thought the stream simply never closed.
-export function toolCallFor(
-  entry: PanelEntry,
-  index: number,
-  isLast: boolean,
-): ChatToolCallItem | null {
-  const key = String(index);
+// One thinking or tool entry as a `ThreadToolCalls` row.
+export function toolCallFor(entry: PanelEntry): ChatToolCallItem | null {
+  const key = entry.id;
   if (entry.kind === "thinking") {
-    const thinking = !entry.done && isLast;
+    const thinking = !entry.done;
     return {
       key,
       name: thinking ? "Thinking…" : "Thought",
@@ -160,11 +154,10 @@ export function toolCallFor(
       resultDetail: body ? <Markdown content={body} /> : undefined,
     };
   }
-  // The agent's plan (`thread://{id}/plan`), where its status line used to
-  // be: the checklist or proposal as its detail.
+  // The agent's plan: the checklist or proposal as its detail.
   if (entry.kind === "plan") {
     const { plan } = entry;
-    const approval = plan.kind === "text" ? plan.approval : null;
+    const approval = plan.kind === "text" ? plan.approval : undefined;
     return {
       key,
       name: "Plan",

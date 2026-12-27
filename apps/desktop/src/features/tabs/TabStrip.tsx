@@ -17,8 +17,8 @@ import { AtSign, Pencil, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useBgTerminals } from "@/data/bgTerminals";
 import { useThreadAttention } from "@/data/threadAttention";
+import { useThreadRow } from "@/data/threads";
 import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
-import { useGenerating } from "../../lib/generatingQuery";
 import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
 import {
   planRequestFor,
@@ -91,9 +91,10 @@ function SortableTab({
     (s) => tab.kind === "plan" && planRequestFor(s, s.activeThreadId) !== null,
   );
   // A side thread's own turn (its thread isn't the strip's).
-  const isSideRunning = useGenerating(
-    tab.kind === "sidethread" ? (tab.sideThreadId ?? "") : "",
-  ).active;
+  const sideRow = useThreadRow(
+    tab.kind === "sidethread" ? tab.sideThreadId : null,
+  );
+  const isSideRunning = sideRow?.runningSince !== undefined;
 
   // The selected tab's own content already shows the prompt. With the tab
   // chooser over the content, the strip has no selected tab.
@@ -175,11 +176,8 @@ export default function TabStrip({
   const closeTab = useAppStore((s) => s.closeTab);
   const openFiles = useAppStore((s) => s.openFiles);
   const activeThreadId = useAppStore((s) => s.activeThreadId);
-  // Backend-driven per-thread activity — the primary tab is covered by the
-  // always-mounted `useGeneratingListener` (`App.tsx`), `useShownSubAgents`
-  // covers sub-agent tabs (no `generating` event of its own; `status` is
-  // already tracked for the Sub-agents tab).
-  const primaryGenerating = useGenerating(activeThreadId ?? "").active;
+  const isThreadRunning =
+    useThreadRow(activeThreadId)?.runningSince !== undefined;
   // In a project's board view the primary tab is the Board, and the thread
   // that runs is its project thread tab.
   const isBoard = useIsBoardView();
@@ -193,7 +191,7 @@ export default function TabStrip({
 
   function isRunning(tab: WorkspaceTab): boolean {
     if (tab.kind === (isBoard ? "projectthread" : "primary")) {
-      return primaryGenerating;
+      return isThreadRunning;
     }
     return (
       tab.kind === "subagent" &&

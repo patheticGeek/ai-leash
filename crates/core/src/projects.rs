@@ -13,7 +13,7 @@ use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::projects::*;
 use ai_leash_protocol::registry::*;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -98,10 +98,10 @@ fn find_icon(ctx: &AppContext, root: &str) {
     }
 }
 
-fn check_folder(root: &str) -> Answer<PathBuf> {
-    let path = PathBuf::from(root);
+fn check_folder(root: &str) -> Answer<()> {
+    let path = Path::new(root);
     if path.is_absolute() && path.is_dir() {
-        return Ok(path);
+        return Ok(());
     }
     Err(HostError::not_found(format!("There's no folder {root}.")))
 }
@@ -148,20 +148,14 @@ impl Handle for ProjectsImport {
 }
 
 impl Handle for ProjectsOpen {
-    async fn handle(ctx: &AppContext, caller: &Caller, p: ProjectParams) -> Answer<Empty> {
+    async fn handle(ctx: &AppContext, _: &Caller, p: ProjectParams) -> Answer<Empty> {
         let ctx = ctx.clone();
-        let is_window = *caller == Caller::Window;
         blocking(move || {
             let root = find(ctx.db(), &p.project_id)?.root_path;
-            let folder = check_folder(&root)?;
+            check_folder(&root)?;
             db::touch_project(ctx.db(), &root);
             find_icon(&ctx, &root);
             list_changed(&ctx);
-            // What a thread without a row yet works in, which only the window
-            // has (`commands::get_thread_root`).
-            if is_window {
-                *ctx.state.project_root.lock().unwrap() = Some(folder);
-            }
             // The first project of the process is the earliest point ACP
             // catalog discovery has a folder to connect in: see
             // `AppState::acp_catalog_refresh_started`.
@@ -221,11 +215,9 @@ impl Handle for ProjectsRemove {
         .await?;
         // Each waits for its turn to stop, so all at once.
         let deleted = threads
-            .into_iter()
-            .map(|id| crate::thread::history::delete_thread(&ctx, id));
-        for done in futures::future::join_all(deleted).await {
-            done?;
-        }
+            .iter()
+            .map(|id| crate::thread::actions::delete(&ctx, id));
+        futures::future::join_all(deleted).await;
         blocking(move || {
             crate::board::forget_project(&ctx, &row.root_path);
             db::unlist_project(ctx.db(), &row.id);

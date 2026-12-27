@@ -221,7 +221,8 @@ impl Connection {
     }
 
     fn follow<T: Follow>(&self, id: String, params: T::Params) {
-        let feed = Arc::new(Feed::<T>::new(id.clone(), self.line.waiting.clone()));
+        let waiting = self.line.waiting.clone();
+        let feed = Arc::new(Feed::<T>::new(id.clone(), self.caller.clone(), waiting));
         // Before the state is read (`Follow`).
         let topics = &self.ctx.state.topics;
         topics.follow::<T>(T::stream(&params), &feed);

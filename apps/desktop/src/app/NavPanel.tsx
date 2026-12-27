@@ -1,6 +1,8 @@
 import type {
   ElicitationRequestPayload,
   PermissionRequestPayload,
+  Project,
+  Thread,
   UpdateInfo,
 } from "@ai-leash/core/types";
 import {
@@ -16,30 +18,33 @@ import { Clapperboard } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import UsageNavPanelCards from "@/features/usage/UsageNavPanelCards";
 import { usePreference, useSetPreferences } from "../data/preferences";
-import { useProjectFolders, useProjectLastOpened } from "../data/projects";
-import { useThreads } from "../data/threads";
+import { projectAt, useProjects } from "../data/projects";
+import {
+  deleteThread,
+  loadDoneThreads,
+  setThreadDone,
+  useDoneThreads,
+  useThreads,
+} from "../data/threads";
 import { useFinishTask } from "../features/board/useFinishTask";
 import { useExportDemoScenario } from "../features/debug/useExportDemoScenario";
 import { useMentionThread } from "../features/thread/hooks/useMentionThread";
 import { BUILD_LABEL } from "../lib/buildChannel";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "../lib/shortcuts";
 import { api } from "../lib/tauriApi";
-import { type ThreadSummary, useAppStore } from "../store";
+import { useAppStore } from "../store";
 import DeleteThreadDialog from "./DeleteThreadDialog";
 import { LiveBoardRow, LiveProjectRow, LiveThreadRow } from "./navRows";
 import { pickAndAddProject, startNewThread } from "./projectActions";
 import RemoveProjectDialog from "./RemoveProjectDialog";
 
-const NO_THREADS: ThreadSummary[] = [];
+const NO_THREADS: Thread[] = [];
 
 const NAV_SHORTCUTS = {
   search: kbdKeys(SHORTCUTS.palette.keys),
   newThread: formatShortcut(SHORTCUTS.newThread.keys),
   collapse: formatShortcut(SHORTCUTS.toggleNavPanel.keys),
 };
-
-const basename = (path: string) =>
-  path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 // The nav panel's container: which projects and threads `NavPanel`
 // (`@ai-leash/ui/nav`) lists and in what order, and what its rows' actions
@@ -50,20 +55,15 @@ export default function NavPanel() {
   // switch is done (`switchingTo`).
   const activeThreadId = useAppStore((s) => s.switchingTo ?? s.activeThreadId);
   const allThreads = useThreads();
-  const knownProjects = useProjectFolders();
+  const knownProjects = useProjects();
+  const done = useDoneThreads();
   const openThreadById = useAppStore((s) => s.openThread);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
   const taskThreads = usePreference("sidebarTaskThreads");
   const layout = usePreference("sidebarLayout");
   const setPreferences = useSetPreferences();
-  const deleteThread = useAppStore((s) => s.deleteThread);
-  const [pendingDelete, setPendingDelete] = useState<ThreadSummary | null>(
-    null,
-  );
-  const [pendingRemove, setPendingRemove] = useState<NavListProject | null>(
-    null,
-  );
-  const setThreadDone = useAppStore((s) => s.setThreadDone);
+  const [pendingDelete, setPendingDelete] = useState<Thread | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<Project | null>(null);
   const { finishThread, dialog: finishDialog } = useFinishTask();
   const setSettingsModalOpen = useAppStore((s) => s.setSettingsModalOpen);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
@@ -79,8 +79,7 @@ export default function NavPanel() {
   const resolvePendingElicitation = useAppStore(
     (s) => s.resolvePendingElicitation,
   );
-  const projectRoot = useAppStore((s) => s.projectRoot);
-  const lastOpened = useProjectLastOpened();
+  const projectId = useAppStore((s) => s.projectId);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
 
   useEffect(() => {
@@ -98,8 +97,8 @@ export default function NavPanel() {
   }, []);
 
   // One global event carrying its own `threadId` (see
-  // `tools::request_permission`), same shape as `thread://generating` — so
-  // this only needs one listener each, not one per known thread.
+  // `tools::request_permission`), so this only needs one listener each, not
+  // one per known thread.
   // Still lives here rather than e.g. `App.tsx` so it's colocated with the
   // other always-mounted, cross-thread state this component already
   // owns.
@@ -133,12 +132,11 @@ export default function NavPanel() {
   // The lists the nav panel shows, worked out once per change to what they're
   // made of rather than on every render (a hover, a menu opening).
   const lists = useMemo(
-    () => navLists(allThreads, knownProjects, taskThreads, basename),
+    () => navLists(allThreads, knownProjects, taskThreads),
     [allThreads, taskThreads, knownProjects],
   );
   const {
     doneThreads,
-    projects,
     openByProject,
     flatThreads,
     looseThreads,
@@ -146,13 +144,20 @@ export default function NavPanel() {
   } = lists;
   // All but the five most recently opened projects sit behind "More
   // projects".
-  const split = navProjectSplit(lists, lastOpened, projectRoot);
-  const navProject = (p: NavListProject): NavProject => ({
-    path: p.path,
-    name: p.name,
-    threadId: boardThreads.get(p.path)?.id,
-    threads: openByProject.get(p.path) ?? NO_THREADS,
+  const known = new Map(knownProjects.map((p) => [p.id, p]));
+  const lastOpened = new Map(knownProjects.map((p) => [p.id, p.lastOpenedAt]));
+  const split = navProjectSplit(lists, lastOpened, projectId);
+  const navProject = ({ id, name }: NavListProject): NavProject => ({
+    id,
+    path: known.get(id)?.rootPath ?? "",
+    name,
+    threadId: boardThreads.get(id)?.id,
+    threads: openByProject.get(id) ?? NO_THREADS,
   });
+  const isHidden = (t: Thread) =>
+    taskThreads === "hide" && t.taskId !== undefined;
+  const doneCount =
+    taskThreads === "hide" ? done.count - done.taskCount : done.count;
 
   // Stable row callbacks for the memoized rows; `finishThread` is read
   // through a ref since it isn't stable.
@@ -164,26 +169,16 @@ export default function NavPanel() {
     (id: string) => void openThreadById(id),
     [openThreadById],
   );
-  const changeDone = useCallback(
-    (id: string, isDone: boolean) => {
-      if (isDone) void finishRef.current(id);
-      else void setThreadDone(id, false);
-    },
-    [setThreadDone],
-  );
+  const changeDone = useCallback((id: string, isDone: boolean) => {
+    if (isDone) void finishRef.current(id);
+    else void setThreadDone(id, false);
+  }, []);
   const openBoard = useCallback(
     (path: string) => void openProjectBoard(path),
     [openProjectBoard],
   );
-  const projectsRef = useRef(projects);
-  useEffect(() => {
-    projectsRef.current = projects;
-  });
   const askToRemove = useCallback(
-    (path: string) =>
-      setPendingRemove(
-        projectsRef.current.find((p) => p.path === path) ?? null,
-      ),
+    (path: string) => setPendingRemove(projectAt(path) ?? null),
     [],
   );
   const mentionThread = useMentionThread();
@@ -192,7 +187,7 @@ export default function NavPanel() {
   const moreThreadActions = useMemo(
     () =>
       exportDemo
-        ? (thread: ThreadSummary): RowAction[] => [
+        ? (thread: Thread): RowAction[] => [
             {
               id: "export-demo",
               label: "Export as demo scenario…",
@@ -228,6 +223,12 @@ export default function NavPanel() {
       onRemoveProject={askToRemove}
       threads={layout === "flat" ? flatThreads : looseThreads}
       doneThreads={doneThreads}
+      doneCount={doneCount}
+      onLoadMoreDone={
+        done.hasMore
+          ? () => void loadDoneThreads((t) => !isHidden(t))
+          : undefined
+      }
       isDoneOpen={isDoneOpen}
       onDoneOpenChange={setDoneOpen}
       onOpenThread={openThread}

@@ -16,7 +16,6 @@ const meta = {
   component: ThreadBanners,
   args: {
     rateLimit: null,
-    autoResumeArmed: false,
     onArmAutoResume: fn(),
     onAlreadyReset: fn(),
     onDismissRateLimit: fn(),
@@ -42,9 +41,15 @@ type Story = StoryObj<typeof meta>;
 export const Notices: Story = {
   args: {
     notices: {
-      threadError: "The provider closed the connection.",
-      onDismissThreadError: fn(),
-      onContinue: fn(),
+      errors: [
+        { id: "1", message: "Failed to set effort: Unknown effort" },
+        {
+          id: "2",
+          message: "The provider closed the connection.",
+          onContinue: fn(),
+        },
+      ],
+      onDismissError: fn(),
       acpRestoreFailed: "Session not found",
       onRetryAcpSession: fn(),
       acpHistoryTruncated: true,
@@ -53,8 +58,15 @@ export const Notices: Story = {
     noVisionModel: "llama3.2",
   },
   play: async ({ args, canvas, userEvent }) => {
+    const [effort, connection] = args.notices?.errors ?? [];
+    await expect(canvas.getByText(effort.message)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Continue" }));
-    await expect(args.notices?.onContinue).toHaveBeenCalled();
+    await expect(connection.onContinue).toHaveBeenCalled();
+    await userEvent.click(
+      canvas.getAllByRole("button", { name: "Dismiss" })[0],
+    );
+    await expect(args.notices?.onDismissError).toHaveBeenCalledWith(effort.id);
+    await expect(canvas.getByText(connection.message)).toBeVisible();
     await userEvent.click(
       canvas.getByRole("button", { name: "Start a new agent session" }),
     );
@@ -67,7 +79,7 @@ export const RateLimited: Story = {
   args: {
     rateLimit: {
       message: "You've hit your 5-hour limit.",
-      resetAt: NOW + 3_600_000,
+      resetsAt: (NOW + 3_600_000) / 1000,
     },
   },
   play: async ({ args, canvas, userEvent }) => {
@@ -88,7 +100,7 @@ export const RateLimited: Story = {
 // Past its time there's nothing to say early: only "Yes, continue".
 export const RateLimitReset: Story = {
   args: {
-    rateLimit: { message: "", resetAt: NOW - 60_000 },
+    rateLimit: { message: "", resetsAt: (NOW - 60_000) / 1000 },
   },
   play: async ({ canvas }) => {
     await expect(
@@ -103,8 +115,11 @@ export const RateLimitReset: Story = {
 // The countdown reads the host's clock.
 export const ResumingAutomatically: Story = {
   args: {
-    rateLimit: { message: "", resetAt: NOW + 3_600_000 },
-    autoResumeArmed: true,
+    rateLimit: {
+      message: "",
+      resetsAt: (NOW + 3_600_000) / 1000,
+      isAutoResuming: true,
+    },
   },
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(

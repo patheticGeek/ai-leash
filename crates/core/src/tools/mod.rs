@@ -29,7 +29,7 @@ pub(crate) use permissions::{
 };
 pub use schema::tool_definitions;
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ToolCall {
     #[serde(default)]
     pub id: Option<String>,
@@ -43,7 +43,7 @@ pub struct ToolCall {
     pub locations: Vec<String>,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ToolCallFunction {
     pub name: String,
     #[serde(default)]

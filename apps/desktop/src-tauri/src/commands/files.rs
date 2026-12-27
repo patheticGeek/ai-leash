@@ -5,7 +5,6 @@ use super::{open, reveal};
 use ai_leash_core::{
     app_context::AppContext,
     commands::{self, DetectedAgentCli, DirEntryInfo},
-    context::StartingContext,
     fs_ops,
     mentions::{self, MentionCandidate},
     project_pages::{self, ProjectPage},
@@ -16,26 +15,6 @@ use tauri::{ipc::Response, AppHandle, State};
 #[tauri::command]
 pub fn detect_agent_clis() -> Vec<DetectedAgentCli> {
     commands::detect_agent_clis()
-}
-
-#[tauri::command]
-pub fn get_threads_root() -> String {
-    commands::get_threads_root()
-}
-
-#[tauri::command]
-pub fn set_view_root(ctx: State<'_, AppContext>, cwd: String) -> Result<(), String> {
-    commands::set_view_root(&ctx, cwd)
-}
-
-#[tauri::command]
-pub async fn set_thread_root(
-    ctx: State<'_, AppContext>,
-    thread_id: String,
-    project_root: String,
-    cwd: String,
-) -> Result<(), String> {
-    commands::set_thread_root(&ctx, thread_id, project_root, cwd).await
 }
 
 #[tauri::command]
@@ -99,14 +78,6 @@ pub async fn save_text_file_as(path: String, contents: String) -> Result<(), Str
 #[tauri::command]
 pub async fn open_in_ide(command: String, path: String) -> Result<(), String> {
     commands::open_in_ide(command, path).await
-}
-
-#[tauri::command]
-pub async fn get_starting_context(
-    ctx: State<'_, AppContext>,
-    checkout_path: Option<String>,
-) -> Result<StartingContext, String> {
-    commands::get_starting_context(&ctx, checkout_path).await
 }
 
 #[tauri::command]

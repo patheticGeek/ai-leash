@@ -1,8 +1,8 @@
 //! How ACP `session/update`s map onto our transcript, kept free of Tauri so
 //! it can be tested against update sequences in the agents' own shapes.
 //! `TurnMapper` turns each update, v1 (`map_with`) or v2 (`map_v2`, in
-//! `v2.rs`), into the same `Effect`s; `events.rs` applies them (DB rows and
-//! the frontend's `thread::events` payloads). Protocol rules only:
+//! `v2.rs`), into the same `Effect`s; `events.rs` applies them (DB rows, and
+//! telling of them). Protocol rules only:
 //!
 //! - **Message boundaries follow `messageId`.** A chunk whose `messageId`
 //!   differs from the open run's starts a new message ("A change in
@@ -28,14 +28,13 @@
 //! What a v1 agent needs beyond the protocol is in `v1_workarounds.rs`, the
 //! one place that knows how particular agents behave.
 
-use crate::thread::events::{
-    CompactionEvent, Plan, PlanEvent, PlanItem, PlanItemStatus, ToolCallEvent, ToolCallUpdateEvent,
-};
+use crate::thread::events::{CompactionEvent, PlanEvent, ToolCallEvent, ToolCallUpdateEvent};
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     CompactionStatus, ContentBlock, ContentChunk, EmbeddedResourceResource, ImageContent,
     PlanEntryStatus, SessionUpdate, ToolCall, ToolCallContent, ToolCallStatus, ToolCallUpdate,
 };
+use ai_leash_protocol::transcript::{Plan, PlanItem, PlanItemStatus};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -209,10 +208,6 @@ impl TurnMapper {
         self.plan_rows.insert(plan_id.to_string(), row);
     }
 
-    pub(super) fn forget_plan_row(&mut self, plan_id: &str) {
-        self.plan_rows.remove(plan_id);
-    }
-
     /// The row written for compaction `id`, if any.
     pub(super) fn compaction_row(&self, id: &str) -> Option<i64> {
         self.compaction_rows.get(id).copied()
@@ -256,7 +251,7 @@ impl TurnMapper {
         }
         let summary = c.summary.trim();
         let event = CompactionEvent {
-            compaction_id: Some(id.to_string()),
+            compaction_id: id.to_string(),
             summary: (!summary.is_empty()).then(|| summary.to_string()),
         };
         self.open_run = None;
@@ -288,11 +283,11 @@ impl TurnMapper {
             SessionUpdate::ToolCallUpdate(update) => self.tool_call_update(update, terminal_text),
             // v1 has one plan per session, a to-do list; an empty one clears it.
             SessionUpdate::Plan(plan) => {
-                let entries: Vec<PlanItem> = plan
+                let items: Vec<PlanItem> = plan
                     .entries
                     .iter()
                     .map(|e| PlanItem {
-                        content: e.content.clone(),
+                        text: e.content.clone(),
                         status: match e.status {
                             PlanEntryStatus::InProgress => PlanItemStatus::InProgress,
                             PlanEntryStatus::Completed => PlanItemStatus::Completed,
@@ -300,7 +295,7 @@ impl TurnMapper {
                         },
                     })
                     .collect();
-                let plan = (!entries.is_empty()).then_some(Plan::Items { entries });
+                let plan = (!items.is_empty()).then_some(Plan::Items { items });
                 self.plan(V1_PLAN_ID, plan)
             }
             SessionUpdate::CompactionUpdate(update) => self.compaction(
@@ -422,7 +417,7 @@ impl TurnMapper {
         }
         self.open_run = None;
         let mut effects = vec![Effect::ToolCall(ToolCallEvent {
-            id: Some(id.clone()),
+            id: id.clone(),
             name: call.title.clone(),
             arguments: call.raw_input.clone().unwrap_or(Value::Null),
             kind: wire_name(&call.kind),
@@ -636,8 +631,7 @@ pub(super) mod tests {
                 }
                 Effect::ToolCall(call) => {
                     rows.push(("tool_call".into(), call.name));
-                    self.calls
-                        .insert(call.id.unwrap_or_default(), rows.len() - 1);
+                    self.calls.insert(call.id, rows.len() - 1);
                     self.open = None;
                 }
                 Effect::ToolUpdate(update) => {
@@ -842,20 +836,20 @@ pub(super) mod tests {
                 Effect::Plan(PlanEvent {
                     plan_id: "plan".into(),
                     plan: Some(Plan::Items {
-                        entries: vec![
+                        items: vec![
                             PlanItem {
-                                content: "Read".into(),
+                                text: "Read".into(),
                                 status: PlanItemStatus::Completed
                             },
                             PlanItem {
-                                content: "Fix".into(),
+                                text: "Fix".into(),
                                 status: PlanItemStatus::InProgress
                             },
                         ]
                     }),
                 }),
                 Effect::ToolCall(ToolCallEvent {
-                    id: Some("c1".into()),
+                    id: "c1".into(),
                     name: "Read a.rs".into(),
                     arguments: Value::Null,
                     kind: Some("read".into()),

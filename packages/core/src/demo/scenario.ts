@@ -1,29 +1,25 @@
 // A demo scenario: recorded threads to replay in the web demo, scene by
 // scene. A scene is one thread (plus any side threads and a board) and a
-// timeline of steps: the backend's own `thread://` events (`ThreadEvent`,
-// applied by the same `applyThreadEvent` the desktop app uses) and the user
-// actions a real thread has between them (typing, sending, answering a
-// permission prompt, moving a card). Scenarios start as real threads
-// exported from the desktop app in debug mode (`scenarioFromMessages`),
-// trimmed by hand. See `docs/plans/ui-package.md`, decision 4.
+// timeline of steps: what the agent does (`ScriptEvent`, played as a host
+// would tell it, `script.ts`) and the user actions a real thread has between
+// them (typing, sending, answering a permission prompt, moving a card).
+// Scenarios start as real threads exported from the desktop app in debug mode
+// (`scenarioFromThread`), trimmed by hand. See `docs/plans/ui-package.md`,
+// decision 4.
 //
-// The format is versioned: `version` is 1, and a change that old files
-// can't be read with bumps it.
+// The format is versioned: a change that old files can't be read with bumps
+// `SCENARIO_VERSION`.
 
-import {
-  SUB_AGENT_EVENT_TYPES,
-  THREAD_EVENT_TYPES,
-  type ThreadEvent,
-} from "../transcript/index.ts";
 import type { TaskPriority, TaskSize, TaskStatus } from "../types/board.ts";
+import type { Attachment } from "../types/generated/host.ts";
 import type { PermissionRequest } from "../types/generated/threadEvents.ts";
 import type {
-  Attachment,
   ElicitationAnswer,
   ElicitationRequestPayload,
 } from "../types/threads.ts";
+import type { ScriptEvent, ScriptEventType } from "./script.ts";
 
-export const SCENARIO_VERSION = 1;
+export const SCENARIO_VERSION = 2;
 
 export interface DemoScenario {
   version: typeof SCENARIO_VERSION;
@@ -74,14 +70,14 @@ export interface DemoCard {
   thread?: string;
 }
 
-// Things the app shows that aren't a thread's `thread://` events: a
-// permission prompt (`permission://request`) and a form the agent wants
-// filled in (`elicitation://request`).
+// Things the app shows that aren't in a thread: a permission prompt
+// (`permission://request`) and a form the agent wants filled in
+// (`elicitation://request`).
 export type DemoPromptEvent =
   | { type: "permission_request"; payload: PermissionRequest }
   | { type: "elicitation_request"; payload: ElicitationRequestPayload };
 
-export type DemoEvent = ThreadEvent | DemoPromptEvent;
+export type DemoEvent = ScriptEvent | DemoPromptEvent;
 
 export type UserAction =
   // Types `text` into the thread's composer, `cps` characters a second.
@@ -148,7 +144,7 @@ export type UserActionType = UserAction["type"];
 // `at`: ms from the scene's start; negative for what happened before it, which
 // the scene opens on (a turn already under way, with its real age). `thread`: which thread it's for, by id:
 // the scene's own (the default), a side thread, or (for an event) a
-// sub-agent's, by the `subThreadId` its `sub_agent_start` gave it.
+// sub-agent's, by the `threadId` its `sub_agent_start` gave it.
 export type DemoStep =
   | { at: number; kind: "event"; event: DemoEvent; thread?: string }
   | { at: number; kind: "user"; action: UserAction; thread?: string };
@@ -217,66 +213,45 @@ const TASK_PRIORITIES: readonly TaskPriority[] = [
 
 const TASK_SIZES: readonly TaskSize[] = ["xs", "s", "m", "l", "xl"];
 
-const PROMPT_EVENT_TYPES = ["permission_request", "elicitation_request"];
-
 // What each event's payload must look like, as far as replaying it needs:
 // its kind, and an object's required fields.
-type FieldKind =
-  | "string"
-  | "number"
-  | "boolean"
-  | "object"
-  | "array"
-  | "string|null"
-  | "present";
+type FieldKind = "string" | "number" | "boolean" | "object" | "present";
 type PayloadShape =
   | "string"
   | "null"
-  | "boolean"
-  | "string|null"
-  | "string|object"
   | "object|null"
   | { [field: string]: FieldKind };
 
 const PAYLOADS: Record<DemoEvent["type"], PayloadShape> = {
-  system_prompt: "string|null",
   thinking: "string",
   chunk: "string",
   message_break: "null",
   status: "string",
-  compaction: { compactionId: "string|null", summary: "string|null" },
-  agent_switch: { from: "object", to: "object" },
-  turn_start: "null",
   attachment: { id: "string", kind: "string", name: "string" },
-  tool_call: {
-    id: "string|null",
-    name: "string",
-    arguments: "present",
-    kind: "string|null",
-    locations: "array",
+  tool_call: { callId: "string", name: "string", arguments: "present" },
+  tool_call_update: { callId: "string" },
+  tool_output: { callId: "string", output: "string" },
+  tool_result: { callId: "string", result: "string" },
+  sub_agent_start: {
+    callId: "string",
+    threadId: "string",
+    description: "string",
+    prompt: "string",
+    model: "string",
   },
-  tool_result: { id: "string|null", result: "string" },
-  tool_call_update: { id: "string" },
-  tool_output: { id: "string", output: "string" },
-  plan: { planId: "string", plan: "present" },
-  usage: "object|null",
-  turn_report: { tokens: "object", costs: "array", compactions: "number" },
+  plan: { planId: "string" },
+  compaction: {},
+  agent_switch: { from: "object", to: "object" },
+  usage: { promptTokens: "number", completionTokens: "number" },
+  user_message: "string",
+  agent_message: { fromThreadId: "string", text: "string" },
+  turn_start: "null",
+  turn_report: {},
   done: "null",
   error: "string",
   rate_limit: "object|null",
-  user_message: "string|object",
-  agent_message: { from: "string", content: "string" },
-  board_note: { from: "string", content: "string" },
-  acp_session_restore_failed: "string",
-  acp_history_truncated: "boolean",
-  title: "string|null",
-  agent_mode: "string",
-  sub_agent_start: {
-    callId: "string|null",
-    subThreadId: "string",
-    description: "string",
-    prompt: "string",
-  },
+  note: { fromThreadId: "string", text: "string" },
+  title: "string",
   permission_request: {
     id: "string",
     threadId: "string",
@@ -313,7 +288,23 @@ const USER_ACTION_TYPES: readonly UserActionType[] = [
   "close_palette",
 ];
 
-const SUB_AGENT_TYPES = new Set<string>(SUB_AGENT_EVENT_TYPES);
+// What a sub-agent's own thread shows. Its prompt starts it, as
+// `sub_agent_start` says.
+const SUB_AGENT_TYPES = new Set<string>([
+  "thinking",
+  "chunk",
+  "message_break",
+  "status",
+  "tool_call",
+  "tool_call_update",
+  "tool_output",
+  "tool_result",
+  "plan",
+  "compaction",
+  // What its parent sent it to continue it (`message_sub_agent`).
+  "user_message",
+  "done",
+] satisfies ScriptEventType[]);
 
 function isObject(v: unknown): v is Json {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -329,12 +320,8 @@ function fieldMatches(v: unknown, kind: FieldKind): boolean {
   switch (kind) {
     case "present":
       return v !== undefined;
-    case "array":
-      return Array.isArray(v);
     case "object":
       return isObject(v);
-    case "string|null":
-      return v === null || typeof v === "string";
     default:
       return typeof v === kind;
   }
@@ -439,13 +426,7 @@ function event(v: unknown, path: string): DemoEvent {
     throw new ScenarioError(path, `expected an object, got ${shown(v)}`);
   }
   const type = v.type;
-  if (
-    typeof type !== "string" ||
-    !(
-      (THREAD_EVENT_TYPES as readonly string[]).includes(type) ||
-      PROMPT_EVENT_TYPES.includes(type)
-    )
-  ) {
+  if (typeof type !== "string" || !Object.hasOwn(PAYLOADS, type)) {
     throw new ScenarioError(
       `${path}.type`,
       `unknown event type ${shown(type)}`,
@@ -678,7 +659,7 @@ function scene(v: unknown, path: string): DemoScene {
     if (!isObject(s) || !isObject(s.event)) continue;
     const e = s.event;
     if (e.type === "sub_agent_start" && isObject(e.payload)) {
-      subAgents.add(String(e.payload.subThreadId));
+      subAgents.add(String(e.payload.threadId));
     }
   }
   const steps = (v.steps as unknown[]).map((s, i): DemoStep => {

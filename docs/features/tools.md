@@ -197,9 +197,8 @@ app (`mcp_bridge::server`), which answers it without needing a live ACP
 session. It updates the rows (`db::attach_thread_to_project`) and
 `AppState::thread_roots`, queues the reconnect
 (`thread::reconnect_after_turn`, run when `thread::set_generating` marks the
-turn done), and emits `thread://attached` (and
-`thread://changed`), which `threadSlice.handleThreadAttached`
-handles. It needs no approval: it changes no files, and the guidance has
+turn done), and has the thread's row told anew. A window that has the thread open
+goes along to its project (`store/hostChanges.ts`). It needs no approval: it changes no files, and the guidance has
 the agent ask you first.
 
 ### Read the main thread, from a side thread

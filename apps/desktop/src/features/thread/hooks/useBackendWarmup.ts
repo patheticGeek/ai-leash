@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { threadReady } from "../../../store";
 import type { ThreadBackend } from "../threadBackend";
 
 // Connects a backend that supports it (`caps.warmup` — an ACP agent's
 // subprocess) as soon as it's picked for this thread, rather than
 // waiting for the first message — see `Backend::warm`'s doc comment. This
 // is what lets a `session/load` resume failure surface (as
-// `acp_session_restore_failed`, kept by `threadStreams.ts`) before there's a
+// `ThreadInfo.sessionLost`) before there's a
 // typed message a send could strand: the composer clears the input as soon as
 // it sends.
 //
@@ -42,7 +43,9 @@ export function useBackendWarmup(
       return;
     }
     warmed.current = { backend, threadId, nonce };
-    backend.warm(threadId).catch(() => {});
+    threadReady(threadId)
+      .then(() => backend.warm(threadId))
+      .catch(() => {});
   }, [backend, threadId, nonce]);
 
   return { reconnect: () => setNonce((n) => n + 1) };

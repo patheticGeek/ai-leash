@@ -69,7 +69,7 @@ pub fn terminal_spawn(
     let state = &ctx.state;
     let dir = match &thread_id {
         Some(id) => commands::get_thread_cwd(state, id),
-        None => commands::get_view_root(state),
+        None => Ok(commands::get_view_root(state)),
     };
     if let Ok(dir) = dir {
         cmd.cwd(dir);

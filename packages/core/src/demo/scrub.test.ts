@@ -76,7 +76,7 @@ describe("scrubValue", () => {
 describe("scrubScenario", () => {
   it("scrubs what's shown, never the structure", () => {
     const scenario: DemoScenario = {
-      version: 1,
+      version: 2,
       title: "ada's demo",
       scenes: [
         {

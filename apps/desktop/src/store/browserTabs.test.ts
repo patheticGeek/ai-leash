@@ -1,5 +1,5 @@
-import type { ThreadSummary } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { hostHas, threadRow } from "../lib/fakeHost";
 
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
@@ -10,24 +10,10 @@ vi.stubGlobal("localStorage", {
 
 const closeBrowserPage = vi.fn();
 vi.mock("../lib/browserPages", () => ({ closeBrowserPage }));
-vi.mock("../lib/tauriApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../lib/tauriApi")>();
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      setViewRoot: vi.fn(() => Promise.resolve()),
-      getThreadsRoot: vi.fn(() => Promise.resolve("/home")),
-    },
-  };
-});
-
-vi.mock("../data/projects", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../data/projects")>()),
-  removeProject: vi.fn(() => Promise.resolve()),
-}));
+vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const { useAppStore } = await import("./index");
+const { bootThreads } = await import("../data/threads");
 const { qk } = await import("../data/keys");
 const { queryClient } = await import("../lib/queryClient");
 const { flushTabStateWrites, PRIMARY_THREAD_TAB } = await import(
@@ -40,13 +26,11 @@ const browserIds = () =>
     .panelTabs.filter((t) => t.kind === "browser")
     .map((t) => t.id);
 
+await bootThreads();
 beforeEach(() => {
   closeBrowserPage.mockClear();
   storage.clear();
-  queryClient.setQueryData(qk.threads, [
-    { id: "main" },
-    { id: "other" },
-  ] as ThreadSummary[]);
+  hostHas([], { threads: [threadRow("main"), threadRow("other")] });
   queryClient.setQueryData(qk.preferences, {});
   useAppStore.setState({
     activeThreadId: "main",
@@ -108,11 +92,11 @@ describe("browser tabs", () => {
     expect(closeBrowserPage).toHaveBeenCalledWith(id);
   });
 
-  it("ends an unsent new thread's pages with its project", async () => {
+  it("ends an unsent new thread's pages with its project", () => {
     useAppStore.setState({ activeThreadId: null });
     store().openPanelTab("browser");
     const [id] = browserIds();
-    await store().removeProject("/p");
+    store().leaveProject();
     expect(closeBrowserPage).toHaveBeenCalledWith(id);
   });
 

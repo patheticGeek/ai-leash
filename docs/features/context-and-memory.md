@@ -96,7 +96,7 @@ isn't a project, so no `AGENTS.md`, project memory or `.skills` there is
 read, and its Actions and board tools are left out (asked for anyway, they
 say the thread has no project). The memory tools take only the `global`
 scope. The new-thread screen's **The agent starts with** row lists the
-same. In code, `ThreadContext::has_project` (false when the row's
+same (`composer.starting_context`). In code, `ThreadContext::has_project` (false when the row's
 `project_root` is empty) gates `context::build_system_prompt`, the native
 tool list (`tools::schema`) and the bridge's (`mcp_bridge::client`).
 

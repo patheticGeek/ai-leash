@@ -5,7 +5,9 @@ use crate::backend::{Backend, BackgroundResult, NativeBackend};
 use crate::db;
 use crate::provider::EFFORT_LEVELS;
 use crate::state::{AcpAgentCatalogEntry, AppState};
+use crate::thread;
 use crate::tools::{level_of, map_level, set_level, PermissionLevel};
+use ai_leash_protocol::transcript::ItemId;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::atomic::AtomicBool;
@@ -392,32 +394,19 @@ pub(super) fn spawn_sub_agent(
         );
         db::save_sub_agent_runtime(&state.db, &sub_thread_id, &saved);
         emit_agent_lifecycle(ctx, &sub_thread_id, thread_id, "running");
-        let _ = ctx.emit(
-            &format!("thread://{thread_id}/sub_agent_start"),
-            json!({
-                "callId": call_id,
-                "subThreadId": sub_thread_id,
-                "description": description,
-                "prompt": prompt,
-                "model": display_model,
-                "effort": display_effort,
-            }),
-        );
+        // The transcript shows it on the call that started it. An external
+        // agent doesn't say which call that is: see `link_spawned`.
+        let call = call_id.and_then(|id| db::find_call(&state.db, thread_id, id));
+        if let Some(call) = call {
+            db::set_started_by(&state.db, &sub_thread_id, call);
+            thread::live::item_saved(state, thread_id, call);
+        }
         specs.push((description, prompt, sub_thread_id, link));
     }
 
     // Every sub-agent runs fully detached (`run_in_background`) — this call
     // never waits on any of them.
-    let count = specs.len();
-    let labels: Vec<String> = specs
-        .iter()
-        .map(|(d, _, id, _)| {
-            format!(
-                "\"{d}\" (sub_agent \"{}\")",
-                crate::board::messaging::handle(id)
-            )
-        })
-        .collect();
+    let result = spawned(specs.iter().map(|(d, _, id, _)| (d.as_str(), id.as_str())));
 
     for (description, prompt, sub_thread_id, link) in specs {
         let runtime = SubAgentRuntime {
@@ -440,10 +429,37 @@ pub(super) fn spawn_sub_agent(
         );
     }
 
-    Ok(format!(
-        "Spawned {count} sub-agent(s): {}. Results will be appended to this thread as each finishes — no need to call list_sub_agents or read_sub_agent to check, just continue or stop here and wait. To follow one up later, pass its sub_agent to message_sub_agent.",
+    Ok(result)
+}
+
+/// In every result of `spawn_sub_agent`, before the sub-agents it started.
+const SPAWNED: &str = " sub-agent(s): ";
+
+/// What `spawn_sub_agent` returns, for these sub-agents (description, id).
+pub(crate) fn spawned<'a>(sub_agents: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+    let labels = Vec::from_iter(sub_agents.map(|(description, id)| {
+        let handle = crate::board::messaging::handle(id);
+        format!("\"{description}\" (sub_agent \"{handle}\")")
+    }));
+    format!(
+        "Spawned {}{SPAWNED}{}. Results will be appended to this thread as each finishes — no need to call list_sub_agents or read_sub_agent to check, just continue or stop here and wait. To follow one up later, pass its sub_agent to message_sub_agent.",
+        labels.len(),
         labels.join(", ")
-    ))
+    )
+}
+
+/// Records which sub-agents an external agent's `call` started, before its
+/// `result` is saved. The agent reaches `spawn_sub_agent` over the bridge,
+/// which isn't told the call's id, but the result names the sub-agents.
+pub(crate) fn link_spawned(state: &AppState, thread_id: &str, call: ItemId, result: &str) {
+    if !result.contains(SPAWNED) {
+        return;
+    }
+    for id in db::unlinked_sub_agents(&state.db, thread_id) {
+        if result.contains(crate::board::messaging::handle(&id)) {
+            db::set_started_by(&state.db, &id, call);
+        }
+    }
 }
 
 /// What a sub-agent runs on, and the backend of the parent its results go
@@ -582,14 +598,12 @@ pub fn interrupt_orphaned_sub_agents(state: &AppState) {
             continue;
         };
         let result = interrupted_result(&sub.id);
-        let (_, call, output) = crate::thread::background_result_messages(
+        let call = thread::background_result_call(
             "sub_agent_result",
             json!({ "sub_thread_id": sub.id, "description": sub.description }),
-            &result,
         );
-        for message in [call, output] {
-            db::save_message(&state.db, &parent.id, &parent.project_root, &message);
-        }
+        let call = thread::push_call(state, &parent.id, call);
+        thread::push_result(state, &parent.id, call, result.clone());
         crate::board::messaging::note_for_acp_agent(
             state,
             &parent,
@@ -730,8 +744,6 @@ pub(super) fn message_sub_agent(
     let link = crate::commands::SubAgentLink::new(state, thread_id, given);
     db::record_sub_agent_resumed(&state.db, given);
     emit_agent_lifecycle(ctx, given, thread_id, "running");
-    // The run saves the message (`Backend::run_task`) but doesn't emit it.
-    let _ = ctx.emit(&format!("thread://{given}/user_message"), message);
     run_in_background(
         ctx,
         thread_id,
@@ -748,11 +760,14 @@ pub(super) fn message_sub_agent(
 
 /// Tells the frontend a sub-agent's `lifecycle` changed — one global event
 /// with ids in the payload (see `src/data/subAgents.ts`'s listener, which
-/// refetches `ownerId`'s sub-agent list), rather than per-sub-agent
-/// `thread://{id}/done`/`error` listeners the frontend can only register after
-/// `sub_agent_start` arrives, and so can miss for a sub-agent that finishes
-/// near-instantly.
-fn emit_agent_lifecycle(ctx: &AppContext, thread_id: &str, owner_id: &str, lifecycle: &str) {
+/// refetches `ownerId`'s sub-agent list). Its owner's row has how many run.
+pub(crate) fn emit_agent_lifecycle(
+    ctx: &AppContext,
+    thread_id: &str,
+    owner_id: &str,
+    lifecycle: &str,
+) {
+    crate::thread::list::tell(&ctx.state, owner_id);
     let _ = ctx.emit(
         "sub_agent://lifecycle",
         json!({
@@ -959,6 +974,7 @@ mod tests {
             _: &'a str,
             _: String,
             _: Vec<crate::attachments::Attachment>,
+            _: Option<&'a str>,
         ) -> crate::backend::BoxFuture<'a, Result<(), String>> {
             unreachable!()
         }
@@ -991,7 +1007,7 @@ mod tests {
     }
 
     #[test]
-    fn a_follow_up_is_sent_to_the_sub_agents_open_transcript() {
+    fn a_running_sub_agent_takes_no_follow_up() {
         let t = crate::app_context::tests::test_context();
         let state = &t.ctx.state;
         db::record_sub_agent_started(&state.db, "sub", "owner", "do it", "", None);
@@ -1003,21 +1019,9 @@ mod tests {
             },
         );
         let args = json!({ "sub_agent": "sub", "message": " And the tests? " });
-        let sent = |events: Vec<(String, Value)>| {
-            events
-                .into_iter()
-                .filter(|(name, _)| name == "thread://sub/user_message")
-                .map(|(_, payload)| payload)
-                .collect::<Vec<_>>()
-        };
-
-        // Still running, it takes no message, so none shows.
         assert!(message_sub_agent(&t.ctx, "owner", &args).is_err());
-        assert!(sent(t.events.take()).is_empty());
-
         db::record_sub_agent_finished(&state.db, "sub", "done");
         message_sub_agent(&t.ctx, "owner", &args).unwrap();
-        assert_eq!(sent(t.events.take()), [json!("And the tests?")]);
     }
 
     #[test]

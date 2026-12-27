@@ -1,8 +1,8 @@
-import type { AcpCommandInfo } from "@ai-leash/core/types";
+import type { AcpCommandInfo, RateLimit } from "@ai-leash/core/types";
 import type { ReactNode } from "react";
 import HelpBanner from "./HelpBanner";
 import NoVisionBanner from "./NoVisionBanner";
-import RateLimitBanner, { type RateLimit } from "./RateLimitBanner";
+import RateLimitBanner from "./RateLimitBanner";
 import TranscriptNotices, {
   type TranscriptNoticesProps,
 } from "./TranscriptNotices";
@@ -11,7 +11,6 @@ export interface ThreadBannersProps {
   // The thread's own notices; omitted for one without them.
   notices?: TranscriptNoticesProps;
   rateLimit: RateLimit | null;
-  autoResumeArmed: boolean;
   onArmAutoResume: () => void;
   onAlreadyReset: () => void;
   onDismissRateLimit: () => void;
@@ -37,7 +36,6 @@ export interface ThreadBannersProps {
 export default function ThreadBanners({
   notices,
   rateLimit,
-  autoResumeArmed,
   onArmAutoResume,
   onAlreadyReset,
   onDismissRateLimit,
@@ -55,7 +53,6 @@ export default function ThreadBanners({
       {rateLimit && (
         <RateLimitBanner
           rateLimit={rateLimit}
-          autoResumeArmed={autoResumeArmed}
           onArmAutoResume={onArmAutoResume}
           onAlreadyReset={onAlreadyReset}
           onDismiss={onDismissRateLimit}

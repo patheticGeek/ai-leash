@@ -2,7 +2,7 @@
 // text over one WebSocket. The desktop's side is `crates/core/src/remote/`, and
 // `crates/protocol/src/remote.rs` mirrors these; the phone's demo plays them
 // from a script. The shapes inside are the desktop's
-// own (`PermissionRequest`, `ElicitationRequest`, `ThreadEvent`).
+// own (`PermissionRequest`, `ElicitationRequest`).
 //
 // The handshake's answer has the desktop's `RemoteHost.id` in the header
 // `X-AI-Leash-Id`. The phone opens with `hello`; the desktop answers `welcome` and a
@@ -17,7 +17,6 @@
 // apps is in `crates/protocol/AGENTS.md`; `crates/protocol/fixtures/` has one
 // of each, which the tests of all three sides read.
 
-import type { ThreadEvent } from "../transcript/index.ts";
 import type {
   ElicitationAnswer,
   ElicitationRequestPayload,
@@ -168,8 +167,8 @@ export type HostMessage =
       /** Epoch seconds. */
       resetsAt?: number;
     }
-  // For a thread the phone subscribed to: its transcript, live. Not used yet.
-  | { type: "thread_event"; threadId: string; event: ThreadEvent };
+  // For a thread the phone subscribed to. Never sent.
+  | { type: "thread_event"; threadId: string; event: unknown };
 
 /** The phone to the desktop. */
 export type ClientMessage =

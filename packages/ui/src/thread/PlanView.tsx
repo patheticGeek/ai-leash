@@ -35,11 +35,18 @@ const styles = stylex.create({
   secondary: { color: colorVars["--color-text-secondary"] },
 });
 
+const PLAIN = {
+  icon: ClipboardList,
+  color: "secondary",
+  label: "Plan",
+  tone: "secondary",
+} as const;
+
 // Where the proposal stands, in the status colours: amber while it waits on
 // you, green once approved, red once rejected; a plan that asks nothing is
 // just "Plan".
 const STATUS: Record<
-  "pending" | "approved" | "rejected" | "none",
+  Exclude<PlanProposal["approval"], undefined> | "none",
   {
     icon: LucideIcon;
     color: IconColor;
@@ -65,12 +72,8 @@ const STATUS: Record<
     label: "Rejected",
     tone: "error",
   },
-  none: {
-    icon: ClipboardList,
-    color: "secondary",
-    label: "Plan",
-    tone: "secondary",
-  },
+  none: PLAIN,
+  unknown: PLAIN,
 };
 
 // The side panel's Plan tab: the thread's plan-mode

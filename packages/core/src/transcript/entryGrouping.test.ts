@@ -13,38 +13,49 @@ import {
   isTerminalExit,
   placeMessageInOpenWork,
   toRows,
-  turnReportPlacement,
+  turnFigurePlacement,
   visibleFinalChunks,
 } from "./entryGrouping.ts";
-import type { PanelEntry } from "./panelEntry.ts";
+import type { PanelEntry, TurnFigures } from "./panelEntry.ts";
 
-const user = (content = "hi"): PanelEntry => ({
+// Every entry gets an id of its own; `numbered` is for the tests that read
+// them.
+let lastId = 0;
+const id = () => `e${++lastId}`;
+const numbered = (entries: PanelEntry[]): PanelEntry[] =>
+  entries.map((entry, i) => ({ ...entry, id: String(i) }));
+
+const user = (content = "hi", turn?: TurnFigures): PanelEntry => ({
   kind: "text",
+  id: id(),
+  ...(turn ? { turn } : {}),
   role: "user",
   content,
   time: 0,
 });
 const reply = (content = "done"): PanelEntry => ({
   kind: "text",
+  id: id(),
   role: "assistant",
   content,
   time: 0,
 });
 const tool = (name = "read_file"): PanelEntry => ({
   kind: "tool",
-  callId: name,
+  id: id(),
   name,
   args: {},
 });
 const done = (name = "read_file"): PanelEntry => ({
   kind: "tool",
-  callId: name,
+  id: id(),
   name,
   args: {},
   result: "ok",
 });
 const thinking = (): PanelEntry => ({
   kind: "thinking",
+  id: id(),
   content: "hmm",
   done: true,
 });
@@ -110,9 +121,10 @@ describe("hiddenSteps", () => {
 
 describe("toRows", () => {
   it("keeps the assistant row's key while its turn grows and folds", () => {
-    const entries: PanelEntry[] = [user()];
+    const all = numbered([user(), tool(), tool(), tool(), reply()]);
+    const entries = all.slice(0, 1);
     const keys: string[] = [];
-    for (const entry of [tool(), tool(), tool(), reply()]) {
+    for (const entry of all.slice(1)) {
       entries.push(entry);
       keys.push(toRows(entries, groupEntries(entries, true, true))[1].key);
     }
@@ -124,7 +136,14 @@ describe("toRows", () => {
   });
 
   it("starts a new assistant row after each user message", () => {
-    const entries = [user(), tool(), reply(), user(), tool(), reply()];
+    const entries = numbered([
+      user(),
+      tool(),
+      reply(),
+      user(),
+      tool(),
+      reply(),
+    ]);
     const rows = toRows(entries, groupEntries(entries, false, true));
     expect(rows.map((r) => [r.kind, r.key])).toEqual([
       ["user", "0"],
@@ -317,7 +336,7 @@ describe("the turn still running", () => {
   });
 
   it("keeps its row's key when it began with something sent", () => {
-    const entries = [user(), tool("spawn_sub_agent"), done(), tool()];
+    const entries = numbered([user(), tool("spawn_sub_agent"), done(), tool()]);
     const items = groupEntries(entries, true, true);
     expect(items[1]).toMatchObject({ kind: "work", indices: [2] });
     expect(toRows(entries, items)[1].key).toBe("1");
@@ -337,7 +356,7 @@ describe("the turn still running", () => {
   });
 
   it("shows one message when a compaction splits it", () => {
-    const compaction: PanelEntry = { kind: "compaction", time: 0 };
+    const compaction: PanelEntry = { kind: "compaction", id: id(), time: 0 };
     const entries = [user(), reply("one"), done(), compaction, done()];
     // nothing said since: the message from before it is still the latest
     expect(groupEntries(entries, true, true)).toContainEqual({
@@ -369,10 +388,16 @@ describe("the turn still running", () => {
   });
 
   it("puts the message back among the steps once they're open", () => {
-    const entries = [user(), done(), reply("looking"), done(), tool("a")];
+    const entries = numbered([
+      user(),
+      done(),
+      reply("looking"),
+      done(),
+      tool("a"),
+    ]);
     const items = groupEntries(entries, true, true);
     expect(placeMessageInOpenWork(entries, items, new Set())).toBe(items);
-    expect(placeMessageInOpenWork(entries, items, new Set([1]))).toEqual([
+    expect(placeMessageInOpenWork(entries, items, new Set(["1"]))).toEqual([
       { kind: "single", index: 0 },
       {
         kind: "work",
@@ -386,11 +411,11 @@ describe("the turn still running", () => {
   });
 
   it("puts it right under open steps that all came before it", () => {
-    const entries = [user(), done(), reply("looking"), tool("a")];
+    const entries = numbered([user(), done(), reply("looking"), tool("a")]);
     const items = groupEntries(entries, true, true);
     const [first, work, running, message] = items;
     expect(message).toEqual({ kind: "single", index: 2 });
-    expect(placeMessageInOpenWork(entries, items, new Set([1]))).toEqual([
+    expect(placeMessageInOpenWork(entries, items, new Set(["1"]))).toEqual([
       first,
       work,
       message,
@@ -437,8 +462,16 @@ describe("visibleFinalChunks", () => {
 });
 
 describe("a turn the agent started on its own", () => {
-  const turnStart = (): PanelEntry => ({ kind: "turn_start", time: 0 });
-  const status = (): PanelEntry => ({ kind: "status", content: "done" });
+  const turnStart = (): PanelEntry => ({
+    kind: "turn_start",
+    id: id(),
+    time: 0,
+  });
+  const status = (): PanelEntry => ({
+    kind: "status",
+    id: id(),
+    content: "done",
+  });
 
   it("folds apart from the turn before, each with its own reply", () => {
     // you · [run in background] started · "Background task completed" ·
@@ -489,7 +522,7 @@ describe("a turn the agent started on its own", () => {
   });
 
   it("is a row of its own, with the status that set it off", () => {
-    const entries = [
+    const entries = numbered([
       user(),
       tool(),
       reply("started"),
@@ -497,7 +530,7 @@ describe("a turn the agent started on its own", () => {
       turnStart(),
       tool(),
       reply("done"),
-    ];
+    ]);
     const rows = toRows(entries, groupEntries(entries, false, true));
     expect(rows.map((row) => [row.kind, row.key])).toEqual([
       ["user", "0"],
@@ -507,7 +540,13 @@ describe("a turn the agent started on its own", () => {
   });
 
   it("leaves no empty row for one that came to nothing", () => {
-    const entries = [user(), reply("hi"), turnStart(), turnStart(), reply("x")];
+    const entries = numbered([
+      user(),
+      reply("hi"),
+      turnStart(),
+      turnStart(),
+      reply("x"),
+    ]);
     const keys = (e: PanelEntry[]) =>
       toRows(e, groupEntries(e, true, true)).map((row) => row.key);
     expect(keys(entries)).toEqual(["0", "1", "3"]);
@@ -517,10 +556,14 @@ describe("a turn the agent started on its own", () => {
 });
 
 describe("a turn a background result starts", () => {
-  const turnStart = (): PanelEntry => ({ kind: "turn_start", time: 0 });
+  const turnStart = (): PanelEntry => ({
+    kind: "turn_start",
+    id: id(),
+    time: 0,
+  });
   const exited = (name = "terminal_exited"): PanelEntry => ({
     kind: "tool",
-    callId: "exit",
+    id: id(),
     name,
     args: { id: "t1", command: "pnpm build" },
     result: "Terminal `t1` (`pnpm build`): exited with code 0",
@@ -596,6 +639,7 @@ describe("a turn a background result starts", () => {
 describe("compactions", () => {
   const compaction = (): PanelEntry => ({
     kind: "compaction",
+    id: id(),
     summary: "Earlier: set up the repo.",
     time: 0,
   });
@@ -635,24 +679,19 @@ describe("compactions", () => {
   });
 });
 
-describe("turnReportPlacement", () => {
-  const report = {
-    tokens: {},
-    costs: [{ amount: 0.5, unit: "USD" }],
-    compactions: 0,
-  };
-  const place = (entries: PanelEntry[]) => {
-    const items = groupEntries(entries, false, true);
-    return turnReportPlacement(
+describe("turnFigurePlacement", () => {
+  const report = { costs: [{ amount: 0.5, unit: "USD" }] };
+  const turn = { report, seconds: 12 };
+  const place = (entries: PanelEntry[], collapse = true) =>
+    turnFigurePlacement(
       entries,
       visibleFinalChunks(entries, false),
-      items,
+      groupEntries(entries, false, collapse),
     );
-  };
 
-  it("puts a turn's figures in its closing reply's footer", () => {
-    const entries: PanelEntry[] = [
-      { ...user(), report } as PanelEntry,
+  it("puts a turn's report in its last reply's footer, its time on its fold", () => {
+    const entries = [
+      user("first", turn),
       tool(),
       reply("first"),
       tool("edit"),
@@ -661,21 +700,25 @@ describe("turnReportPlacement", () => {
       reply("unreported"),
     ];
     const { footers, works } = place(entries);
-    expect([...footers.entries()]).toEqual([[4, report]]);
-    expect(works.size).toBe(0);
+    expect([...footers]).toEqual([[4, { report }]]);
+    expect([...works]).toEqual([[1, { seconds: 12 }]]);
+    // With nothing folded, the footer has both.
+    const open = place(entries, false);
+    expect([...open.footers]).toEqual([[4, turn]]);
+    expect(open.works.size).toBe(0);
   });
 
   it("falls back to the Worked row when the turn has no reply", () => {
     const entries: PanelEntry[] = [
       reply("before"),
-      { kind: "turn_start", time: 0, report } as PanelEntry,
+      { kind: "turn_start", id: id(), time: 0, turn },
       thinking(),
       tool(),
       user("next"),
     ];
     const { footers, works } = place(entries);
     expect(footers.size).toBe(0);
-    expect([...works.entries()]).toEqual([[2, { opener: 1, report }]]);
+    expect([...works]).toEqual([[2, turn]]);
   });
 });
 
@@ -702,7 +745,7 @@ describe("a finished turn with no reply", () => {
       user(),
       thinking(),
       tool(),
-      { kind: "status", content: "Cancelled" },
+      { kind: "status", id: id(), content: "Cancelled" },
     ];
     expect(groupEntries(entries, false, true)).toEqual([
       { kind: "single", index: 0 },
@@ -711,11 +754,11 @@ describe("a finished turn with no reply", () => {
   });
 
   it("puts its time and figures on its last Worked for row", () => {
-    const report = { tokens: {}, costs: [], compactions: 1 };
+    const turn = { report: { compactions: 1 }, seconds: 3 };
     const entries: PanelEntry[] = [
-      { ...user(), report } as PanelEntry,
+      user("hi", turn),
       tool(),
-      { kind: "compaction", time: 0 } as PanelEntry,
+      { kind: "compaction", id: id(), time: 0 },
       tool("edit"),
     ];
     const items = groupEntries(entries, false, true);
@@ -725,12 +768,12 @@ describe("a finished turn with no reply", () => {
       { kind: "single", index: 2 },
       { kind: "work", indices: [3], replyIndex: null },
     ]);
-    const { footers, works } = turnReportPlacement(
+    const { footers, works } = turnFigurePlacement(
       entries,
       visibleFinalChunks(entries, false),
       items,
     );
     expect(footers.size).toBe(0);
-    expect([...works.entries()]).toEqual([[3, { opener: 0, report }]]);
+    expect([...works]).toEqual([[3, turn]]);
   });
 });

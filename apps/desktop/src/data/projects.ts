@@ -1,5 +1,4 @@
-import type { Project } from "@ai-leash/core/types";
-import type { NavListProject } from "@ai-leash/core/workspace";
+import type { Project, Thread } from "@ai-leash/core/types";
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
@@ -17,8 +16,17 @@ const LIST = queryOptions<Project[]>({
 
 const NO_PROJECTS: Project[] = [];
 
+const listeners = new Set<() => void>();
+
+/** Hears of each change once it can be read here. */
+export function listenToProjects(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 function setProjects(projects: Project[]): void {
   queryClient.setQueryData(qk.projects, projects);
+  for (const listener of listeners) listener();
 }
 
 /** For code outside React. */
@@ -26,24 +34,9 @@ export function getProjects(): Project[] {
   return queryClient.getQueryData<Project[]>(qk.projects) ?? NO_PROJECTS;
 }
 
-// Each `select` is module-level so React Query keeps what it made.
-const folders = (projects: Project[]): NavListProject[] =>
-  projects.map(({ rootPath, name }) => ({ path: rootPath, name }));
-const lastOpened = (projects: Project[]) =>
-  new Map(projects.map((p) => [p.rootPath, p.lastOpenedAt]));
-
-const NO_FOLDERS: NavListProject[] = [];
-const NEVER_OPENED = new Map<string, number>();
-
-/** The projects in the user's order, by folder, as the views take them. */
-export function useProjectFolders(): NavListProject[] {
-  return useQuery({ ...LIST, select: folders }).data ?? NO_FOLDERS;
-}
-
-/** When each was last opened, by folder: which ones the nav panel shows
- * directly (`splitNavPanelProjects`). */
-export function useProjectLastOpened(): Map<string, number> {
-  return useQuery({ ...LIST, select: lastOpened }).data ?? NEVER_OPENED;
+/** The projects in the user's order. */
+export function useProjects(): Project[] {
+  return useQuery(LIST).data ?? NO_PROJECTS;
 }
 
 export function useProject(rootPath: string | undefined): Project | undefined {
@@ -52,6 +45,28 @@ export function useProject(rootPath: string | undefined): Project | undefined {
     select: (projects) => projects.find((p) => p.rootPath === rootPath),
   });
   return data;
+}
+
+export const projectAt = (rootPath: string): Project | undefined =>
+  getProjects().find((p) => p.rootPath === rootPath);
+
+const rootIn = (projects: Project[], id: string | undefined): string | null =>
+  projects.find((p) => p.id === id)?.rootPath ?? null;
+
+/** The folder of a thread's project, or null for one without a project. */
+export const projectRootOf = ({
+  projectId,
+}: Pick<Thread, "projectId">): string | null =>
+  rootIn(getProjects(), projectId);
+
+export function useProjectRootOf(
+  thread: Pick<Thread, "projectId"> | undefined,
+): string | null {
+  const { data } = useQuery({
+    ...LIST,
+    select: (projects) => rootIn(projects, thread?.projectId),
+  });
+  return data ?? null;
 }
 
 // A project's icon as a `data:` URL, or null while it has none (or hasn't
@@ -107,28 +122,25 @@ export async function bootProjects(): Promise<void> {
 async function importOldProjects(): Promise<void> {
   const old = localStorageJson.read<unknown>(LS_KEYS.oldRecentProjects, []);
   if (Array.isArray(old) && old.length > 0) {
-    const rootPaths = old.map(({ path }: NavListProject) => path);
+    const rootPaths = old.map(({ path }: { path: string }) => path);
     await host.request("projects.import", { rootPaths });
   }
   localStorage.removeItem(LS_KEYS.oldRecentProjects);
 }
 
-/** Adds a folder as a project, unless it is one. Returns its id. */
-export async function addProject(rootPath: string): Promise<string> {
+/** Adds a folder as a project, unless it is one. */
+export async function addProject(rootPath: string): Promise<Project> {
   const { project } = await host.request("projects.add", { rootPath });
-  return project.id;
+  return project;
 }
 
-/** Makes a folder's project the one opened last. Returns its id. */
-export async function openProject(rootPath: string): Promise<string> {
-  const known = getProjects().find((p) => p.rootPath === rootPath);
-  const projectId = known?.id ?? (await addProject(rootPath));
+/** Makes a project the one opened last. The list has it by then, even if it's
+ * new. */
+export async function openProject(projectId: string): Promise<void> {
   await host.request("projects.open", { projectId });
-  return projectId;
 }
 
-/** Takes a folder's project out of AI Leash, with its board and threads. */
-export async function removeProject(rootPath: string): Promise<void> {
-  const project = getProjects().find((p) => p.rootPath === rootPath);
-  if (project) await host.request("projects.remove", { projectId: project.id });
+/** Takes a project out of AI Leash, with its board and threads. */
+export async function removeProject(projectId: string): Promise<void> {
+  await host.request("projects.remove", { projectId });
 }

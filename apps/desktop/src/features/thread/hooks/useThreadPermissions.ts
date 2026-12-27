@@ -1,14 +1,16 @@
 import { useEffect } from "react";
 import { getPreferences } from "../../../data/preferences";
-import { getThreads } from "../../../data/threads";
+import { threadMade, useThreadRow } from "../../../data/threads";
 import { api } from "../../../lib/tauriApi";
 import {
+  levelOf,
   permissionsForThread,
   planRequestFor,
   useAppStore,
+  withChange,
 } from "../../../store";
-import { isOpenSideThread } from "../../../store/panelSlice";
 import type { PermissionMode } from "../../../store/permissionSlice";
+import { threadRole } from "./useThread";
 
 // This thread's permission level plus whichever permission request
 // (its own or a spawned sub-agent's) is currently waiting on an answer.
@@ -26,21 +28,16 @@ export function useThreadPermissions(
   // restore it after an app restart. A still-unsent new thread (`threadId`
   // null) keeps its pick in `draft.permissionMode` and tells the backend
   // nothing until its first message (`promoteDraft` carries it over).
-  const permissionMode = useAppStore(
-    (s) =>
-      (threadId ? s.permissionMode[threadId] : s.draft?.permissionMode) ??
-      (() => {
-        const role = threadId
-          ? getThreads().find((thread) => thread.id === threadId)?.role
-          : null;
-        const preferences = getPreferences();
-        return role === "project"
-          ? preferences.projectThreadDefaultPermission
-          : role === "side" || (threadId && isOpenSideThread(s, threadId))
-            ? preferences.sideThreadDefaultPermission
-            : preferences.taskThreadDefaultPermission;
-      })(),
+  const row = useThreadRow(threadId);
+  const change = useAppStore((s) =>
+    threadId ? s.pickChanges[threadId] : undefined,
   );
+  const draftLevel = useAppStore((s) => s.draft?.permissionMode);
+  const picked = threadId
+    ? levelOf(withChange(row?.pick, change).permission)
+    : draftLevel;
+  const permissionMode =
+    picked ?? getPreferences()[`${threadRole(row)}ThreadDefaultPermission`];
   const setPermissionMode = useAppStore((s) => s.setPermissionMode);
   const setDraftPermissionMode = useAppStore((s) => s.setDraftPermissionMode);
   // While the agent's own modes are in charge, a saved Full access must not
@@ -52,7 +49,9 @@ export function useThreadPermissions(
   useEffect(() => {
     if (!threadId) return;
     if (agentModes) {
-      void api.setPermissionMode(threadId, "", "ask-first", false);
+      threadMade(threadId)
+        .then(() => api.setPermissionMode(threadId, "ask-first"))
+        .catch(() => {});
     } else {
       setPermissionMode(threadId, permissionMode);
     }
@@ -62,8 +61,7 @@ export function useThreadPermissions(
   // spawned) has one pending — see `permissionForThread` — other than a
   // plan approval its Plan tab answers (`planRequestFor`). Global listeners
   // that populate `pendingPermissions` live in `NavPanel.tsx`, always mounted
-  // regardless of which project is currently open, same pattern as
-  // `useGeneratingListener`.
+  // regardless of which project is currently open.
   const pendingPermissions = useAppStore((s) => s.pendingPermissions);
   const planRequestId = useAppStore(
     (s) => planRequestFor(s, threadId)?.id ?? null,

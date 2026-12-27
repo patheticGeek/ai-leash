@@ -6,7 +6,7 @@ use crate::envelope::*;
 use crate::generated::{config, shared_types};
 use crate::host::{Access, Method, Topic};
 use crate::registry::*;
-use crate::ts_check::Types;
+use crate::ts_check::{Key, Types};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{from_str, from_value, json, to_value, Value};
 use std::collections::BTreeSet;
@@ -29,8 +29,15 @@ enum To {
     Client,
 }
 
-/// Checks the examples of a type, and that there are enough.
-fn check<T: DeserializeOwned + Serialize + TS>(of: &str, examples: &Value, to: To) {
+/// What the examples of one method or topic have shown of its types.
+struct Checked {
+    of: String,
+    ty: String,
+    seen: BTreeSet<Key>,
+}
+
+/// Checks the examples of a type.
+fn check<T: DeserializeOwned + Serialize + TS>(of: &str, examples: &Value, to: To) -> Checked {
     let types = Types::new(shared_types());
     let ty = types.parse(&T::name(&config()));
     let read = |value: &Value| from_value::<T>(value.clone()).map_err(|e| e.to_string());
@@ -61,8 +68,6 @@ fn check<T: DeserializeOwned + Serialize + TS>(of: &str, examples: &Value, to: T
             read(&with).unwrap_or_else(|e| panic!("{of} can't get more keys at {object:?}: {e}"));
         }
     }
-    let unseen = types.unseen(&ty, &seen);
-    assert!(unseen.is_empty(), "no example of {of} has {unseen:?}");
     let closed = types.closed(&ty);
     assert!(
         closed.is_empty(),
@@ -71,6 +76,22 @@ fn check<T: DeserializeOwned + Serialize + TS>(of: &str, examples: &Value, to: T
     if to == To::Client {
         let null = types.nullable(&ty);
         assert!(null.is_empty(), "{of} has null for what's absent: {null:?}");
+    }
+    Checked {
+        of: of.to_string(),
+        ty: T::name(&config()),
+        seen,
+    }
+}
+
+/// That there are enough examples: every key was in one. A type that several
+/// have needs it once.
+fn nothing_is_unseen(checked: &[Checked]) {
+    let types = Types::new(shared_types());
+    let seen = checked.iter().flat_map(|one| one.seen.clone()).collect();
+    for Checked { of, ty, .. } in checked {
+        let unseen = types.unseen(&types.parse(ty), &seen);
+        assert!(unseen.is_empty(), "no example of {of} has {unseen:?}");
     }
 }
 
@@ -81,7 +102,14 @@ fn remove(value: &mut Value, pointer: &str) {
 }
 
 #[test]
-fn every_method_keeps_the_rule() {
+fn every_method_and_topic_keeps_the_rule() {
+    let mut checked = check_methods();
+    checked.extend(check_topics());
+    nothing_is_unseen(&checked);
+}
+
+fn check_methods() -> Vec<Checked> {
+    let mut checked = Vec::new();
     let examples: Value = from_str(METHODS).unwrap();
     let mut shared = Vec::new();
     macro_rules! check_methods {
@@ -91,18 +119,19 @@ fn every_method_keeps_the_rule() {
                 let of = &examples[name];
                 type Params = <$method as Method>::Params;
                 type Answer = <$method as Method>::Result;
-                check::<Params>(&format!("{name}'s params"), &of["params"], To::Host);
-                check::<Answer>(&format!("{name}'s result"), &of["results"], To::Client);
+                checked.push(check::<Params>(&format!("{name}'s params"), &of["params"], To::Host));
+                checked.push(check::<Answer>(&format!("{name}'s result"), &of["results"], To::Client));
                 shared.push(name);
             }
         )*};
     }
     for_each_method!(check_methods);
     assert_eq!(keys(&examples), BTreeSet::from_iter(shared));
+    checked
 }
 
-#[test]
-fn every_topic_keeps_the_rule() {
+fn check_topics() -> Vec<Checked> {
+    let mut checked = Vec::new();
     let examples: Value = from_str(TOPICS).unwrap();
     let mut shared = Vec::new();
     macro_rules! check_topics {
@@ -113,15 +142,16 @@ fn every_topic_keeps_the_rule() {
                 type Params = <$topic as Topic>::Params;
                 type State = <$topic as Topic>::State;
                 type Event = <$topic as Topic>::Event;
-                check::<Params>(&format!("{name}'s params"), &of["params"], To::Host);
-                check::<State>(&format!("{name}'s state"), &of["states"], To::Client);
-                check::<Event>(&format!("{name}'s events"), &of["events"], To::Client);
+                checked.push(check::<Params>(&format!("{name}'s params"), &of["params"], To::Host));
+                checked.push(check::<State>(&format!("{name}'s state"), &of["states"], To::Client));
+                checked.push(check::<Event>(&format!("{name}'s events"), &of["events"], To::Client));
                 shared.push(name);
             }
         )*};
     }
     for_each_topic!(check_topics);
     assert_eq!(keys(&examples), BTreeSet::from_iter(shared));
+    checked
 }
 
 fn keys(value: &Value) -> BTreeSet<&str> {
@@ -132,7 +162,8 @@ fn keys(value: &Value) -> BTreeSet<&str> {
 #[test]
 fn the_envelope_keeps_the_rule() {
     let examples: Value = from_str(ENVELOPE).unwrap();
-    check::<FromHost>("the host's messages", &examples["fromHost"], To::Client);
+    let from_host = check::<FromHost>("the host's messages", &examples["fromHost"], To::Client);
+    nothing_is_unseen(&[from_host]);
 
     // No client reads these, so there's no TypeScript type to compare with.
     let mut kinds = BTreeSet::new();

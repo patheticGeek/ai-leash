@@ -18,6 +18,7 @@ use super::process::{
     TurnEnd,
 };
 use crate::db;
+use crate::thread::live;
 use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
@@ -290,7 +291,7 @@ pub(super) async fn drive(
             // silently starting this agent blank, or synthesizing a fake
             // context block it never actually saw, we tell the user their
             // earlier messages won't be visible to it (see
-            // `thread://{thread_id}/acp_history_truncated` below).
+            // `ThreadInfo::is_history_hidden`).
             let is_fresh_session = stored_agent_session_id.is_none();
 
             // A new session's id, saved once it's sent its first prompt
@@ -351,10 +352,7 @@ pub(super) async fn drive(
                         // still has it.
                         let state = &ctx.state;
                         db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
-                        let _ = ctx.emit(
-                            &format!("thread://{thread_id}/acp_session_restore_failed"),
-                            format_acp_error(&e),
-                        );
+                        live::session_lost(state, &thread_id, Some(format_acp_error(&e)));
                         return Ok(());
                     }
                 }
@@ -411,7 +409,14 @@ pub(super) async fn drive(
 
             while let Some(cmd) = commands.next().await {
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
-                    AcpCommand::Prompt(text, files, thread_mentions, attachments, done_tx) => {
+                    AcpCommand::Prompt(
+                        text,
+                        files,
+                        thread_mentions,
+                        attachments,
+                        done_tx,
+                        prompt_for,
+                    ) => {
                         // The first prompt after a switch to an agent that
                         // couldn't take the thread as history carries the
                         // previous agent's handoff note.
@@ -443,7 +448,7 @@ pub(super) async fn drive(
                                 &id,
                             );
                         }
-                        begin_turn(&ctx, &thread_id, &current_segment, &mapper);
+                        begin_turn(&ctx, &thread_id, &current_segment, &mapper, prompt_for);
 
                         // Registered for the duration of this one request so
                         // `backend::cancel` can wake the `select!` below

@@ -101,7 +101,8 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
 - Set `duration` a few seconds past the last step, to hold the end. The next
   scene starts in the same tick.
 - Finish everything: every tool call has a result, every turn a `done`. The
-  test checks.
+  test checks. It also has a snapshot of every scene's transcripts at its end:
+  update it (`vitest -u`) only for a change you meant.
 - An `edit_file`'s `old_string` must be in `workspace/files.ts` as the
   earlier edits left it, and a new thread, epic or worktree goes into
   `workspace/project.ts`.
@@ -116,9 +117,11 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
   shortly before each `start_task` or `move_card` (`BoardPane.tsx`). At
   1440px, the width the website frames, check that no column is cut off at
   the left.
-- `resetAt` is absolute. Count it from `EPOCH`, well past the scene's end.
-- A sub-agent is `sub_agent_start`, its own events with `thread` set to its
-  id, and a `sub_agent_result` call in the parent, which is when it's done.
+- `resetsAt` is absolute, in epoch seconds. Count it from `EPOCH`, well past
+  the scene's end.
+- A sub-agent is `sub_agent_start` (its `callId` is the call that started it),
+  its own events with `thread` set to its id, ending in a `done`, and a
+  `sub_agent_result` call in the parent, which is when it's done.
 - A thread that another mentions (`mention_thread`) is one of the scene's
   `sideThreads`, its id starts with eight hex digits (its handle), and it's in
   `THREADS` and `NAMED_THREADS` in `workspace/project.ts`. The drag needs its
@@ -133,7 +136,7 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
   message after it needs an `agent_switch` event just after its `send`, as the
   backend adds: `handoff: "seeded"` for Claude Code, Copilot and the native
   agent, which take the thread's history; for any other agent `generating`,
-  then the event again as `handedOff` with the `note`, which `open_handoff`
+  then the event again as `handed_off` with the `note`, which `open_handoff`
   shows.
 - `open_phone` puts a phone over the corner of the workspace (the middle on a
   narrow page), on a feed of made-up videos that `scroll_phone` swipes on. While

@@ -1,86 +1,69 @@
 import { describe, expect, it } from "vitest";
-import type { PersistedMessage, PlanEvent, PlanItem } from "../types/index.ts";
+import type { Plan, PlanItem, ThreadItem } from "../types/generated/host.ts";
 import {
-  applyPlanEvent,
+  applyPlan,
   isPlanTabRequest,
   NO_PLANS,
-  plansFromMessages,
   shownProposal,
   showsTodoList,
+  type ThreadPlans,
   todoProgress,
   todoSummary,
 } from "./threadPlans.ts";
 
 const items = (...statuses: PlanItem["status"][]): PlanItem[] =>
-  statuses.map((status, i) => ({ content: `Step ${i + 1}`, status }));
+  statuses.map((status, i) => ({ text: `Step ${i + 1}`, status }));
 
-const todoEvent = (entries: PlanItem[]): PlanEvent => ({
-  planId: "todos",
-  plan: { kind: "items", entries },
+const item = (planId: string, plan?: Plan): ThreadItem => ({
+  type: "plan",
+  id: { messageId: 1, part: 0 },
+  at: 0,
+  planId,
+  ...(plan ? { plan } : {}),
 });
 
-const proposalEvent = (
+const todo = (items: PlanItem[]) => item("todos", { kind: "items", items });
+
+const proposal = (
   text: string,
-  approval: "pending" | "approved" | "rejected" | null,
-): PlanEvent => ({ planId: "plan", plan: { kind: "text", text, approval } });
+  approval?: "pending" | "approved" | "rejected",
+) => item("plan", { kind: "text", text, ...(approval ? { approval } : {}) });
 
-function row(event: PlanEvent, id: number): PersistedMessage {
-  return {
-    id,
-    role: "plan",
-    content: JSON.stringify(event),
-    toolCalls: null,
-    createdAt: id,
-    durationSeconds: null,
-    attachments: [],
-    fromThreadId: null,
-    notice: null,
-    turnReport: null,
-  } as PersistedMessage;
-}
+const plansOf = (...items: ThreadItem[]): ThreadPlans =>
+  items.reduce(applyPlan, NO_PLANS);
 
-describe("applyPlanEvent", () => {
+describe("applyPlan", () => {
   it("keeps the to-do list and the proposal apart, each updated in place", () => {
-    let plans = applyPlanEvent(NO_PLANS, todoEvent(items("in_progress")));
-    plans = applyPlanEvent(plans, proposalEvent("# Plan", "pending"));
-    plans = applyPlanEvent(plans, todoEvent(items("completed", "pending")));
-    expect(plans.todo?.entries).toEqual(items("completed", "pending"));
+    const plans = plansOf(
+      todo(items("in_progress")),
+      proposal("# Plan", "pending"),
+      todo(items("completed", "pending")),
+    );
+    expect(plans.todo?.items).toEqual(items("completed", "pending"));
     expect(plans.proposal).toEqual({
       planId: "plan",
       text: "# Plan",
       approval: "pending",
     });
-    plans = applyPlanEvent(plans, proposalEvent("# Plan", "approved"));
-    expect(plans.proposal?.approval).toBe("approved");
+    const next = applyPlan(plans, proposal("# Plan", "approved"));
+    expect(next.proposal?.approval).toBe("approved");
   });
 
   it("clears only the plan a removal names, and an empty list is none", () => {
-    let plans = applyPlanEvent(NO_PLANS, todoEvent(items("pending")));
-    plans = applyPlanEvent(plans, proposalEvent("# Plan", null));
-    const removed = applyPlanEvent(plans, { planId: "todos", plan: null });
+    const plans = plansOf(todo(items("pending")), proposal("# Plan"));
+    const removed = applyPlan(plans, item("todos"));
     expect(removed.todo).toBeNull();
-    expect(removed.proposal).not.toBeNull();
+    expect(removed.proposal).toEqual({ planId: "plan", text: "# Plan" });
     // A removal of something it doesn't have changes nothing.
-    expect(applyPlanEvent(removed, { planId: "todos", plan: null })).toBe(
-      removed,
-    );
-    expect(applyPlanEvent(plans, todoEvent([])).todo).toBeNull();
+    expect(applyPlan(removed, item("todos"))).toBe(removed);
+    expect(applyPlan(plans, todo([])).todo).toBeNull();
   });
-});
 
-describe("plansFromMessages", () => {
-  it("replays a saved transcript's plan rows, removals included", () => {
-    const messages = [
-      row(todoEvent(items("pending", "pending")), 1),
-      { ...row(proposalEvent("# Plan", "approved"), 2) },
-      { ...row(proposalEvent("x", null), 3), role: "assistant" },
-      row({ planId: "todos", plan: null }, 4),
-      { ...row(proposalEvent("x", null), 5), content: "not json" },
-    ];
-    expect(plansFromMessages(messages)).toEqual({
-      todo: null,
-      proposal: { planId: "plan", text: "# Plan", approval: "approved" },
-    });
+  it("minds only plans it knows", () => {
+    const plans = plansOf(todo(items("pending")));
+    expect(applyPlan(plans, item("todos", { kind: "unknown" }))).toBe(plans);
+    const reply = { ...item("todos"), type: "reply", text: "Hi" } as ThreadItem;
+    expect(applyPlan(plans, reply)).toBe(plans);
   });
 });
 
@@ -91,17 +74,17 @@ describe("the to-do bar", () => {
     );
     expect(progress.done).toBe(2);
     expect(progress.total).toBe(5);
-    expect(progress.current?.content).toBe("Step 4");
+    expect(progress.current?.text).toBe("Step 4");
     expect(todoSummary(progress)).toBe("2 of 5 done");
     // Nothing in progress: the next one to do.
-    expect(todoProgress(items("completed", "pending")).current?.content).toBe(
+    expect(todoProgress(items("completed", "pending")).current?.text).toBe(
       "Step 2",
     );
     expect(todoProgress(items("completed", "cancelled")).current).toBeNull();
   });
 
   it("stays while there's work left or the turn runs, and goes after", () => {
-    const todo = (entries: PlanItem[]) => ({ planId: "todos", entries });
+    const todo = (items: PlanItem[]) => ({ planId: "todos", items });
     expect(showsTodoList(null, true)).toBe(false);
     expect(showsTodoList(todo([]), true)).toBe(false);
     expect(showsTodoList(todo(items("pending")), false)).toBe(true);
@@ -130,7 +113,7 @@ describe("plan approvals", () => {
   });
 
   it("show the agent's proposal, else the request's own text", () => {
-    const plans = applyPlanEvent(NO_PLANS, proposalEvent("# Plan", "pending"));
+    const plans = plansOf(proposal("# Plan", "pending"));
     expect(shownProposal(plans, request)?.text).toBe("# Plan");
     expect(shownProposal(NO_PLANS, request)).toEqual({
       planId: "",
@@ -139,7 +122,7 @@ describe("plan approvals", () => {
     });
     expect(shownProposal(NO_PLANS, null)).toBeNull();
     // Asked again about a plan it already sent: waiting again.
-    const answered = applyPlanEvent(NO_PLANS, proposalEvent("# P", "rejected"));
+    const answered = plansOf(proposal("# P", "rejected"));
     expect(shownProposal(answered, request)?.approval).toBe("pending");
     expect(shownProposal(answered, null)?.approval).toBe("rejected");
   });

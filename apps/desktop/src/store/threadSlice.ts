@@ -1,24 +1,24 @@
+import type { CheckoutRef, Thread } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
 import { getPreferences } from "../data/preferences";
-import { getProjects, openProject } from "../data/projects";
 import {
-  forgetPrefetchedThreadHistory,
-  needsHistoryPrefetch,
-  PRESS_REUSE_MS,
-  prefetchThreadHistory,
-} from "../data/threadHistory";
+  getProjects,
+  openProject,
+  projectAt,
+  projectRootOf,
+} from "../data/projects";
+import { loadThreadStream } from "../data/threadStreams";
 import {
-  fetchThreads,
+  createThread,
+  findThread,
+  getHomePath,
+  getThread,
   getThreads,
-  insertThread,
-  patchThread,
-  refreshThreads,
-  removeThread,
 } from "../data/threads";
+import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
 import { api } from "../lib/tauriApi";
 import { threadDraftKey } from "../lib/threadDraft";
-import { getThreadsRoot, loadThreadsRoot } from "../lib/threadsRoot";
 import type { AppStore } from "./index";
 import type { WorkspaceTab } from "./panelSlice";
 import {
@@ -28,30 +28,28 @@ import {
 } from "./panelSlice";
 import type { PermissionMode } from "./permissionSlice";
 import { readOpenFile } from "./projectSlice";
-import type { ThreadBackendSelection } from "./selectionSlice";
-
-// The canonical shape now lives in `lib/tauriApi.ts` (the wire type) and is
-// re-exported via `data/threads.ts` — this file only owns the actions
-// around it, not the type itself. Re-exported here too so existing imports
-// (`store/index.ts`, `selectionSlice.ts`, `permissionSlice.ts`) don't all need a
-// new import path.
-export type { ThreadSummary } from "../data/threads";
-
-import type { ThreadSummary } from "../data/threads";
+import {
+  lastSelection,
+  pickOf,
+  type ThreadBackendSelection,
+} from "./selectionSlice";
 
 // The resolved checkout a thread runs in — a worktree, or the
-// project's primary checkout when there isn't one, or the threads folder
-// (`getThreadsRoot`) for a thread with no project. Backend state that's
+// project's primary checkout when there isn't one, or the home folder
+// for a thread with no project. Backend state that's
 // scoped per-checkout rather than per-thread (see `actions.rs`'s
 // `run_key`) should key off this, not off a thread/thread id:
 // multiple threads routinely share a checkout (every brand-new
 // thread defaults to the primary root), and nothing keeps that data
 // in sync across sessions on its own.
-export function threadCheckoutPath(
-  c: Pick<ThreadSummary, "worktreePath" | "projectRoot">,
-): string {
-  return c.worktreePath ?? c.projectRoot ?? getThreadsRoot();
-}
+export const threadCheckoutPath = (
+  thread: Pick<Thread, "worktreePath" | "projectId">,
+): string => thread.worktreePath ?? projectRootOf(thread) ?? getHomePath();
+
+// Points the file tree, and the file and terminal commands without a thread,
+// at a checkout.
+const showCheckout = (checkout: CheckoutRef) =>
+  host.request("window.show_checkout", checkout);
 
 // A "new thread" that hasn't sent its first message yet: what it will start
 // with once it does. Lives only here, in memory — it has no id, no row, and
@@ -67,9 +65,9 @@ export interface NewThreadDraft {
   permissionMode: PermissionMode | null;
 }
 
-function nowSeconds(): number {
-  return Math.floor(Date.now() / 1000);
-}
+// See `ThreadSlice.rememberedDraftWorktree`.
+const rememberedWorktree = ({ projectRoot, worktreePath }: NewThreadDraft) =>
+  worktreePath && projectRoot !== null ? { projectRoot, worktreePath } : null;
 
 // How many recently opened threads stay mounted (`keptThreads`),
 // boards included. Each holds its transcript's on-screen rows (it's
@@ -88,16 +86,17 @@ export const KEPT_THREADS = 5;
 // nothing ever renders from it.
 let latestSwitchToken = 0;
 
+// A thread the host didn't tell of, such as one that was done long ago.
+const findListed = async (id: string) => (await findThread(id)).thread;
+
 export interface ThreadSlice {
   // The thread currently shown in the center pane — null while a new
   // thread (`draft`) is shown instead, or before any project is known. A
   // new thread gets its id only when its first message is sent
   // (`promoteDraft`).
   //
-  // The list itself (`threads`) is no longer Zustand state — see
-  // `data/threads.ts`'s `useThreads()`/`getThreads()` —
-  // this slice keeps only what's genuinely per-thread UI state, plus the
-  // actions that drive both.
+  // The threads themselves are the host's (`data/threads.ts`): this slice
+  // keeps only which of them this window shows, and how.
   activeThreadId: string | null;
   // The new thread being shown, if that's what's shown — see
   // `NewThreadDraft`.
@@ -127,10 +126,6 @@ export interface ThreadSlice {
   // thread that just got its id (it stays on the per-switch primary thread
   // until it's opened again).
   keptThreads: string[];
-  // The checkout each known thread is currently pinned to — mirrors
-  // `threads[*].worktreePath`, set ahead of the row itself landing.
-  checkoutPathByThread: Record<string, string>;
-  loadAllThreads: () => Promise<void>;
   initializeStartupThread: () => Promise<void>;
   openThread: (id: string) => Promise<void>;
   // Opens `projectRoot`'s board — its board thread, created on first use.
@@ -139,31 +134,24 @@ export interface ThreadSlice {
   startNewThread: (projectRoot: string | null) => Promise<void>;
   // A new thread with no project (New thread with none open, or "No project" in its picker).
   startNewProjectlessThread: () => Promise<void>;
-  // An agent tied projectless thread `threadId` to `projectRoot`
-  // (`attach_to_project`, the `thread://attached` event): moves its row, and if
-  // it's the thread shown, makes its project the open one.
-  handleThreadAttached: (attached: {
-    threadId: string;
-    projectRoot: string;
-    projectId: string;
-  }) => Promise<void>;
+  // The shown thread's checkout is another now, by someone else's doing: an
+  // agent tied it to a project (`attach_to_project`), or its worktree went with
+  // its finished task.
+  followCheckout: (thread: Thread, before: Thread) => Promise<void>;
+  // The open project is gone, taken out here or by another client: shows none.
+  leaveProject: () => void;
   setDraftSelection: (selection: ThreadBackendSelection) => void;
   setDraftPermissionMode: (mode: PermissionMode) => void;
-  setDraftWorktree: (worktreePath: string | null) => void;
+  setDraftWorktree: (worktreePath: string | null) => Promise<void>;
   // Turns the shown new thread into a real thread as its first
   // message is sent: mints its id, carries the draft's picks over to it and
   // lists it. Returns the id, or null if no new thread is shown.
   promoteDraft: () => string | null;
-  markThreadStarted: (
-    id: string,
-    projectRoot: string | null,
-    worktreePath?: string | null,
-  ) => void;
-  touchThreadActivity: (id: string) => void;
-  setThreadTitle: (id: string, title: string | null) => void;
-  setThreadDone: (id: string, done: boolean) => Promise<void>;
-  deleteThread: (id: string) => Promise<void>;
-  // The window's half of `deleteThread`, for a thread that's gone.
+  // The other way round, for one that couldn't be made: `draft` is shown again,
+  // as it was. False if something else is shown by now.
+  returnToDraft: (id: string, draft: NewThreadDraft) => boolean;
+  // Drops what this window kept of a thread that's gone, here or for another
+  // client, and shows a new one if it was open.
   forgetThread: (id: string) => void;
 }
 
@@ -177,85 +165,54 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   viewEpoch: 0,
   switchingTo: null,
   keptThreads: [],
-  checkoutPathByThread: {},
-
-  // Backend is the source of truth (SQLite, kept indefinitely) — a plain
-  // fetch is safe here (no merge-with-optimistic-rows dance needed): this
-  // only ever runs once, from `initializeStartupThread` at boot, before
-  // anything could have optimistically inserted a still-unsent thread
-  // (`markThreadStarted`).
-  loadAllThreads: async () => {
-    const rows = await fetchThreads();
-    get().hydrateThreadBackendFromRows(rows);
-    get().hydratePermissionModeFromRows(rows);
-  },
 
   // Restores the last active thread when it still exists; otherwise
   // sets up the last-used project as a fresh "new thread".
   initializeStartupThread: async () => {
-    await Promise.all([get().loadAllThreads(), loadThreadsRoot()]);
-    const threads = getThreads();
+    await get().importOldPicks();
     const lastActiveId = localStorage.getItem(LS_KEYS.lastActiveThread);
-    if (lastActiveId && threads.some((c) => c.id === lastActiveId)) {
-      await get().openThread(lastActiveId);
-      return;
-    }
     if (lastActiveId) {
+      const found = getThread(lastActiveId) ?? (await findListed(lastActiveId));
+      if (found) {
+        await get().openThread(lastActiveId);
+        return;
+      }
       localStorage.removeItem(LS_KEYS.lastActiveThread);
     }
-    const projects = getProjects();
-    const lastThread = [...threads].sort(
-      (a, b) => b.updatedAt - a.updatedAt,
-    )[0];
+    const [lastThread] = getThreads().sort((a, b) => b.updatedAt - a.updatedAt);
     // The last thread had no project: a new thread, again with none.
-    if (lastThread && lastThread.projectRoot === null) {
+    if (lastThread && lastThread.projectId === undefined) {
       await get().startNewProjectlessThread();
       return;
     }
-    const lastProjectRoot =
-      lastThread?.projectRoot ?? projects[projects.length - 1]?.rootPath;
-    if (!projects.some((p) => p.rootPath === lastProjectRoot)) return;
+    const lastProjectRoot = lastThread
+      ? projectRootOf(lastThread)
+      : getProjects().at(-1)?.rootPath;
+    if (!lastProjectRoot) return;
     // Its folder may be gone: then the window opens on no project.
     await get()
       .startNewThread(lastProjectRoot)
       .catch(() => {});
   },
 
-  // Switches to an already-listed thread — sets the backend's global
-  // project root (see the module doc on why this must happen: messages are
-  // stamped with whichever project root is currently open, not one stored
-  // per-thread), then swaps panel/thread-tab state exactly like the old
-  // `openProject` did, just keyed by thread id instead of project path.
+  // Switches to a thread of its own (not a side thread or a sub-agent): has
+  // the host point the window at its checkout, then swaps
+  // panel/thread-tab state.
   openThread: async (id) => {
-    const thread = getThreads().find((c) => c.id === id);
-    if (!thread) return;
-    // A thread created in Rust after startup (a started board task)
-    // hasn't had its backend/permission picks loaded yet. A no-op for any
-    // already known.
-    get().hydrateThreadBackendFromRows([thread]);
-    get().hydratePermissionModeFromRows([thread]);
-    const { projectRoot } = thread;
-    const checkoutPath = threadCheckoutPath(thread);
     const token = ++latestSwitchToken;
-    set({ switchingTo: id });
-    // The three round trips run together. The transcript is loaded
-    // alongside the others rather than after the switch, so it's ready the
-    // moment `ThreadView` mounts — see `data/threadHistory.ts`. A
-    // failure just leaves its thread stream (`threadStreams.ts`) to load it
-    // itself, as it does for any other open.
-    let projectId: string | null;
+    const known = getThread(id);
+    if (known) set({ switchingTo: id });
+    const thread = known ?? (await findListed(id));
+    if (!thread || token !== latestSwitchToken) return;
+    // The three round trips run together. The thread is followed from here
+    // rather than from after the switch, so its transcript is there the
+    // moment `ThreadView` mounts (`loadThreadStream`).
     try {
-      [projectId] = await Promise.all([
-        // A projectless thread has no project to open; the last one opened
-        // stays the global root in Rust, which nothing of this thread reads.
-        projectRoot === null ? null : openProject(projectRoot),
-        // Restores this thread's own checkout (primary or worktree) —
-        // separate from the global `project_root` above, which only drives
-        // the file tree / terminal's "focused" project. See `BranchBar`.
-        api.setThreadRoot(id, projectRoot, checkoutPath),
-        needsHistoryPrefetch(id)
-          ? prefetchThreadHistory(id, PRESS_REUSE_MS).catch(() => {})
-          : null,
+      await Promise.all([
+        // A projectless thread has no project to open.
+        thread.projectId === undefined ? null : openProject(thread.projectId),
+        showCheckout({ threadId: id }),
+        loadThreadStream(id),
       ]);
     } catch (e) {
       if (token === latestSwitchToken) set({ switchingTo: null });
@@ -264,11 +221,9 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     // A newer switch (another click, or `startNewThread`) started
     // while this one was awaiting the backend round trip — let it win
     // instead of overwriting whatever it already committed.
-    if (token !== latestSwitchToken) {
-      forgetPrefetchedThreadHistory(id);
-      return;
-    }
+    if (token !== latestSwitchToken) return;
 
+    const projectRoot = projectRootOf(thread);
     // Read fresh, not before the `await` above — otherwise this could be
     // stamping a panel-state snapshot for a `prevThreadId` that's already
     // stale by the time it's actually written.
@@ -283,10 +238,9 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       panel: get().panelStateByThread[id],
       thread: get().threadTabsByThread[id],
     };
-    const { panel: restored, thread: restoredThread } =
-      thread.role === "project"
-        ? withProjectThreadTab(saved.panel, saved.thread)
-        : saved;
+    const { panel: restored, thread: restoredThread } = thread.isBoard
+      ? withProjectThreadTab(saved.panel, saved.thread)
+      : saved;
     const restoredActiveFile = [
       restored?.panelTabs.find((t) => t.id === restored.activePanelTabId),
       restoredThread?.threadTabs.find(
@@ -297,11 +251,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     set((s) => {
       const panelStateByThread = { ...s.panelStateByThread };
       const threadTabsByThread = { ...s.threadTabsByThread };
-      const checkoutPathByThread = {
-        ...s.checkoutPathByThread,
-        [id]: checkoutPath,
-      };
-      if (prevThreadId && getThreads().some((c) => c.id === prevThreadId)) {
+      if (prevThreadId && getThread(prevThreadId)) {
         panelStateByThread[prevThreadId] = {
           panelTabs: prevPanelTabs,
           activePanelTabId: prevActivePanelTabId,
@@ -315,7 +265,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       }
       return {
         projectRoot,
-        projectId,
+        projectId: thread.projectId ?? null,
         activeThreadId: id,
         rememberedDraftWorktree:
           s.rememberedDraftWorktree?.projectRoot === projectRoot
@@ -328,7 +278,6 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
         ),
         draft: null,
         viewEpoch: s.viewEpoch + 1,
-        checkoutPathByThread,
         openFiles: [],
         activePath: restoredActiveFile?.path ?? null,
         panelTabs: restored?.panelTabs ?? [],
@@ -367,11 +316,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   },
 
   openProjectBoard: async (projectRoot) => {
-    const id = await api.openProjectThread(projectRoot);
-    if (!getThreads().some((c) => c.id === id)) {
-      await refreshThreads();
-    }
-    await get().openThread(id);
+    await get().openThread(await api.openProjectThread(projectRoot));
   },
 
   // Shows a new thread for `projectRoot` — nothing is created for it (see
@@ -383,15 +328,18 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   // `ThreadView`/`useThread` mount and read it via their lazy
   // `useState` initializers.
   startNewThread: async (projectRoot) => {
-    const prior = [...getThreads()]
-      .filter((c) => c.projectRoot === projectRoot)
-      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    const project = projectRoot === null ? null : projectAt(projectRoot);
+    if (project === undefined) throw new Error("That project is gone.");
+    const projectId = project?.id;
+    const token = ++latestSwitchToken;
     // Settings > Threads's task and other-thread defaults come first; the last thread's
     // picks only fill what they leave unset. Permission is always theirs.
     const p = getPreferences();
-    const carried = prior ? get().backendByThread[prior.id] : undefined;
+    const carried = p.taskThreadDefaultBackend
+      ? null
+      : await lastSelection(projectId).catch(() => null);
     let selection: ThreadBackendSelection | null = null;
-    if (!p.taskThreadDefaultBackend && carried) {
+    if (carried) {
       selection = {
         ...carried,
         model: p.taskThreadDefaultModel || carried.model,
@@ -399,9 +347,8 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
         agentMode: p.taskThreadDefaultAgentMode || carried.agentMode,
       };
     }
-    const token = ++latestSwitchToken;
-    const projectId =
-      projectRoot === null ? null : await openProject(projectRoot);
+    if (token !== latestSwitchToken) return;
+    if (projectId !== undefined) await openProject(projectId);
     // The worktree the last unsent new thread in this project picked, if
     // it still exists (see `rememberedDraftWorktree`).
     const remembered = get().rememberedDraftWorktree;
@@ -420,9 +367,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       selection,
       permissionMode: null,
     };
-    await api.setViewRoot(
-      worktreePath ?? projectRoot ?? (await loadThreadsRoot()),
-    );
+    await showCheckout({ projectId, worktreePath: worktreePath ?? undefined });
     // See `openThread`'s identical guard — a newer switch already won.
     if (token !== latestSwitchToken) return;
 
@@ -435,7 +380,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     set((s) => {
       const panelStateByThread = { ...s.panelStateByThread };
       const threadTabsByThread = { ...s.threadTabsByThread };
-      if (prevThreadId && getThreads().some((c) => c.id === prevThreadId)) {
+      if (prevThreadId && getThread(prevThreadId)) {
         panelStateByThread[prevThreadId] = {
           panelTabs: prevPanelTabs,
           activePanelTabId: prevActivePanelTabId,
@@ -449,14 +394,11 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       }
       return {
         projectRoot,
-        projectId,
+        projectId: projectId ?? null,
         activeThreadId: null,
         switchingTo: null,
         draft,
-        rememberedDraftWorktree:
-          worktreePath && projectRoot !== null
-            ? { projectRoot, worktreePath }
-            : null,
+        rememberedDraftWorktree: rememberedWorktree(draft),
         viewEpoch: s.viewEpoch + 1,
         openFiles: [],
         activePath: null,
@@ -477,27 +419,44 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
 
   startNewProjectlessThread: () => get().startNewThread(null),
 
-  handleThreadAttached: async ({ threadId, projectRoot }) => {
-    // Moves the row in the nav panel now rather than on the refetch.
-    patchThread(threadId, (c) => ({
-      ...c,
-      projectRoot,
-      worktreePath: null,
-    }));
+  followCheckout: async (thread, before) => {
+    // What's open from a worktree that's gone goes with it.
+    if (thread.worktreePath !== before.worktreePath) {
+      await get().openThread(thread.id);
+      return;
+    }
+    if (thread.projectId === before.projectId) return;
+    // The same folder tree, so its turn and its tabs are left alone.
+    if (thread.projectId !== undefined) await openProject(thread.projectId);
+    if (get().activeThreadId !== thread.id) return;
+    await showCheckout({ threadId: thread.id });
+    if (get().activeThreadId !== thread.id) return;
+    set({
+      projectRoot: projectRootOf(thread),
+      projectId: thread.projectId ?? null,
+    });
+  },
+
+  leaveProject: () => {
+    // Nothing that's still on its way there may land after this.
+    latestSwitchToken++;
+    // An unsent new thread of the project goes too, with its tabs.
+    endTabs([...get().panelTabs, ...get().threadTabs]);
     set((s) => ({
-      checkoutPathByThread: {
-        ...s.checkoutPathByThread,
-        [threadId]: projectRoot,
-      },
+      rememberedDraftWorktree: null,
+      projectRoot: null,
+      projectId: null,
+      activeThreadId: null,
+      switchingTo: null,
+      draft: null,
+      viewEpoch: s.viewEpoch + 1,
+      openFiles: [],
+      activePath: null,
+      panelTabs: [],
+      activePanelTabId: null,
+      threadTabs: [PRIMARY_THREAD_TAB],
+      activeThreadTabId: "primary",
     }));
-    await refreshThreads();
-    if (get().activeThreadId !== threadId) return;
-    const projectId = await openProject(projectRoot);
-    // Rust already moved the thread's checkout; this points the file tree
-    // and terminal at it too. Same cwd, so its connection is left alone.
-    await api.setThreadRoot(threadId, projectRoot, projectRoot);
-    if (get().activeThreadId !== threadId) return;
-    set({ projectRoot, projectId });
   },
 
   setDraftSelection: (selection) =>
@@ -506,146 +465,66 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   setDraftPermissionMode: (permissionMode) =>
     set((s) => (s.draft ? { draft: { ...s.draft, permissionMode } } : s)),
 
-  setDraftWorktree: (worktreePath) =>
+  setDraftWorktree: async (worktreePath) => {
+    const token = latestSwitchToken;
+    await showCheckout({
+      projectId: get().projectId ?? undefined,
+      worktreePath: worktreePath ?? undefined,
+    });
+    // Something else was opened meanwhile.
+    if (token !== latestSwitchToken) return;
     set((s) => {
       if (!s.draft) return s;
-      const { projectRoot } = s.draft;
-      return {
-        draft: { ...s.draft, worktreePath },
-        rememberedDraftWorktree:
-          worktreePath && projectRoot !== null
-            ? { projectRoot, worktreePath }
-            : null,
-      };
-    }),
+      const draft = { ...s.draft, worktreePath };
+      return { draft, rememberedDraftWorktree: rememberedWorktree(draft) };
+    });
+  },
 
   promoteDraft: () => {
     const { draft } = get();
     if (!draft) return null;
     const id = crypto.randomUUID();
-    set((s) => ({
-      activeThreadId: id,
-      draft: null,
-      rememberedDraftWorktree: null,
-      backendByThread: draft.selection
-        ? { ...s.backendByThread, [id]: draft.selection }
-        : s.backendByThread,
-      permissionMode: draft.permissionMode
-        ? { ...s.permissionMode, [id]: draft.permissionMode }
-        : s.permissionMode,
-    }));
-    get().markThreadStarted(id, draft.projectRoot, draft.worktreePath);
-    return id;
-  },
-
-  // Optimistic insert the moment a new thread's first message is actually
-  // sent (via `promoteDraft`, before the backend round trip) — this is what
-  // lists it in the nav panel without waiting on anything async. No-op if
-  // already present.
-  markThreadStarted: (id, projectRoot, worktreePath = null) => {
-    const alreadyListed = getThreads().some((c) => c.id === id);
-    if (!alreadyListed) {
-      const { projectRoot: currentRoot, projectId: currentProjectId } = get();
-      insertThread({
-        id,
-        projectRoot,
-        // Mirrors what the backend stamps this row with (see
-        // `db::upsert_thread`'s `ensure_project_connection`) —
-        // the id of the project this thread was started in, which is
-        // the open one. Left null (until the next
-        // `loadAllThreads` reconciles it) in the unexpected case
-        // where it isn't, rather than guessing a wrong id.
-        projectId: currentRoot === projectRoot ? currentProjectId : null,
-        title: null,
-        updatedAt: nowSeconds(),
-        lastReplyAt: null,
-        done: false,
-        // Not yet known — this placeholder row is only for the nav panel
-        // list; `backendByThread`/`permissionMode` (seeded from the
-        // draft by `promoteDraft`) are what everything else actually reads.
-        backend: null,
-        model: null,
-        effort: null,
-        agentMode: null,
-        permissionMode: null,
-        role: null,
-        taskId: null,
-        taskNumber: null,
-        worktreePath,
-      });
-      set((s) => ({
-        checkoutPathByThread: {
-          ...s.checkoutPathByThread,
-          [id]: worktreePath ?? projectRoot ?? getThreadsRoot(),
-        },
-      }));
-    }
+    createThread({
+      threadId: id,
+      projectId:
+        draft.projectRoot === null
+          ? undefined
+          : projectAt(draft.projectRoot)?.id,
+      worktreePath: draft.worktreePath ?? undefined,
+      pick: pickOf(draft.selection, draft.permissionMode),
+    });
+    set({ activeThreadId: id, draft: null, rememberedDraftWorktree: null });
     // Catches any tabs opened while this was still a new thread —
     // `persistActiveThreadTabState` skipped them until now, since there
     // was no id to save them under.
     get().persistActiveThreadTabState();
-    if (get().activeThreadId === id) {
-      localStorage.setItem(LS_KEYS.lastActiveThread, id);
-    }
-    // This thread just became real — persist the picks it carried
-    // over from its draft. Only on the transition itself: an
-    // already-listed thread is a no-op above.
-    if (!alreadyListed) {
-      const backend = get().backendByThread[id];
-      if (backend) get().setThreadBackend(id, backend);
-      const mode = get().permissionMode[id];
-      if (mode) get().setPermissionMode(id, mode);
-    }
+    localStorage.setItem(LS_KEYS.lastActiveThread, id);
+    return id;
   },
 
-  touchThreadActivity: (id) =>
-    patchThread(id, (c) => ({ ...c, updatedAt: nowSeconds() })),
-
-  setThreadTitle: (id, title) => patchThread(id, (c) => ({ ...c, title })),
-
-  // Reopening is optimistic. Completion waits for the backend so a task
-  // thread cannot appear done before its task is finished.
-  setThreadDone: async (id, done) => {
-    const before = getThreads().find((c) => c.id === id)?.done;
-    if (!done) patchThread(id, (c) => ({ ...c, done }));
-    try {
-      const result = await api.setThreadDone(id, done);
-      if (result.outcome === "needsConfirmation") {
-        throw new Error("Finishing this task requires worktree confirmation");
-      }
-      if (done) patchThread(id, (c) => ({ ...c, done }));
-    } catch (e) {
-      if (before !== undefined) {
-        patchThread(id, (c) => ({ ...c, done: before }));
-      }
-      throw e;
+  returnToDraft: (id, draft) => {
+    const isShown = get().activeThreadId === id;
+    if (isShown) {
+      set((s) => {
+        // Its tabs stay, and are the draft's.
+        const { [id]: _, ...panelStateByThread } = s.panelStateByThread;
+        const { [id]: __, ...threadTabsByThread } = s.threadTabsByThread;
+        return {
+          activeThreadId: null,
+          draft,
+          rememberedDraftWorktree: rememberedWorktree(draft),
+          panelStateByThread,
+          threadTabsByThread,
+        };
+      });
     }
-  },
-
-  // Removes a thread for good — the backend cascades its own
-  // messages/title/backend/permission-mode/ACP-session rows *and* every
-  // sub-agent it spawned (sub-agents are scoped to whichever thread
-  // spawned them — see `db::delete_thread`'s doc comment).
-  deleteThread: async (id) => {
-    const thread = getThreads().find((c) => c.id === id);
-    await api.deleteThread(id);
     get().forgetThread(id);
-    if (get().activeThreadId === id && thread) {
-      await get().startNewThread(thread.projectRoot);
-    }
+    return isShown;
   },
 
-  // Mirrors that on the frontend: drops the now-stale in-memory entries in
-  // `backendByThread`/`permissionMode` and panel-/thread-tab state (both
-  // in-memory and its disk-persisted entry) this id will never use again,
-  // its thread draft and draft review comments, and any sub-agent bookkeeping (cached list/
-  // `subAgentThreads`/their
-  // `threadTabs`) via the same `clearSubAgentJobsForOwner` action `/clear`
-  // already uses.
   forgetThread: (id) => {
-    get().clearSubAgentJobsForOwner(id);
-    get().forgetThreadBackend(id);
-    get().forgetPermissionMode(id);
+    // A side thread's tab, or a sub-agent's.
+    get().closeThreadTabs(id);
     get().forgetThreadPanelState(id);
     get().clearReviewComments(id);
     try {
@@ -653,14 +532,14 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     } catch {
       // Best-effort, same as the draft read/write sites in ThreadView.tsx.
     }
-    removeThread(id);
     if (localStorage.getItem(LS_KEYS.lastActiveThread) === id) {
       localStorage.removeItem(LS_KEYS.lastActiveThread);
     }
-    set((s) => {
-      const checkoutPathByThread = { ...s.checkoutPathByThread };
-      delete checkoutPathByThread[id];
-      return { checkoutPathByThread };
-    });
+    if (get().activeThreadId !== id) return;
+    // Its project may be gone with it, which the host tells next
+    // (`leaveProject`).
+    void get()
+      .startNewThread(get().projectRoot)
+      .catch(() => {});
   },
 });

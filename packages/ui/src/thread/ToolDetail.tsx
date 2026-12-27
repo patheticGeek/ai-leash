@@ -130,6 +130,7 @@ const ITEM_ICON: Record<
   in_progress: { icon: CircleDot, color: "accent" },
   completed: { icon: CircleCheck, color: "success" },
   cancelled: { icon: CircleSlash, color: "tertiary" },
+  unknown: { icon: Circle, color: "tertiary" },
 };
 
 // A checklist item's status, as its icon.
@@ -142,13 +143,14 @@ export function PlanItemIcon({ status }: { status: PlanItemStatus }) {
 // status as the icon, or the proposal's text.
 export function PlanDetail({ plan }: { plan: Plan }) {
   if (plan.kind === "text") return <Markdown content={plan.text} />;
+  if (plan.kind !== "items") return null;
   return (
     <List density="compact" edge="flush">
-      {plan.entries.map((item, i) => (
+      {plan.items.map((item, i) => (
         <ListItem
           // biome-ignore lint/suspicious/noArrayIndexKey: items have no id, and a list is replaced whole
           key={i}
-          label={item.content}
+          label={item.text}
           startContent={<PlanItemIcon status={item.status} />}
         />
       ))}

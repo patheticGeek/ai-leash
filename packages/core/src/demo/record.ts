@@ -1,27 +1,26 @@
 // A saved thread as a demo scenario: the desktop app's "Export as demo
-// scenario" (debug mode) reads a thread's persisted messages and turns
-// them back into the events and user actions that made them, with times.
+// scenario" (debug mode) reads all of a thread's items and turns them back into
+// the events and user actions that made them, with times.
 //
-// The messages keep only when each was written (`createdAt`, in whole
-// seconds), not when each chunk or tool call arrived, so the times are
-// made up from those by one rule:
+// They keep only when each message was written (`at`, in whole seconds), not
+// when each chunk or tool call arrived, so the times are made up from those by
+// one rule:
 //
 // - Each message gets a slot: the time since the message before it
 //   (messages written in the same second share it evenly), at least
 //   `MIN_SLOT_MS` and at most `MAX_SLOT_MS`, so a long wait or a slow tool
 //   doesn't stall the demo.
 // - A message's events are spread evenly across its slot, ending at its
-//   end: a reply streams in pieces of a few words, then its tool calls.
+//   end: a reply streams in pieces of a few words, then its tool calls, whose
+//   results come first in the next slot.
 // - A user's message is typed instead (`DEFAULT_CPS` characters a second,
 //   faster for a long one so it takes at most `MAX_TYPING_MS`), then sent.
 //
 // What isn't saved isn't replayed: live tool output, usage, the system
 // prompt, and a sub-agent's own thread (only the call that started it).
 
-import { splitMentions } from "../text/mentions.ts";
-import type { ThreadEvent } from "../transcript/threadEvents.ts";
-import type { PlanEvent } from "../types/generated/threadEvents.ts";
-import type { PersistedMessage } from "../types/threads.ts";
+import type { ItemOf } from "../transcript/threadEntries.ts";
+import type { ThreadItem, TurnReport } from "../types/generated/host.ts";
 import {
   DEFAULT_CPS,
   type DemoScenario,
@@ -31,6 +30,7 @@ import {
   typingMs,
   type UserAction,
 } from "./scenario.ts";
+import type { ScriptEvent } from "./script.ts";
 
 export const MIN_SLOT_MS = 400;
 export const MAX_SLOT_MS = 4000;
@@ -39,22 +39,6 @@ export const MAX_TYPING_MS = 4000;
 const USER_PAUSE_MS = 300;
 // A reply streams in at most this many pieces.
 const MAX_PIECES = 40;
-
-// The tool calls a background result is saved as; their turn opens with a
-// `turn_start` (as `messagesToEntries` adds for older transcripts).
-const BACKGROUND_RESULT_TOOLS = new Set([
-  "sub_agent_result",
-  "terminal_exited",
-]);
-
-function isBackgroundResult(message: PersistedMessage | undefined): boolean {
-  return (
-    message?.role === "assistant" &&
-    (message.toolCalls ?? []).some((c) =>
-      BACKGROUND_RESULT_TOOLS.has(c.function.name),
-    )
-  );
-}
 
 // `text` in pieces of a few words, whitespace kept, for streaming.
 export function streamPieces(text: string): string[] {
@@ -67,29 +51,33 @@ export function streamPieces(text: string): string[] {
   return pieces;
 }
 
+// The items of each message, in order.
+function messagesOf(items: readonly ThreadItem[]): ThreadItem[][] {
+  const messages: ThreadItem[][] = [];
+  for (const item of items) {
+    const last = messages.at(-1);
+    if (last?.[0].id.messageId === item.id.messageId) last.push(item);
+    else messages.push([item]);
+  }
+  return messages;
+}
+
 // When each message was written, in ms: messages written in the same
 // second spread evenly across it.
-function writtenAt(messages: PersistedMessage[]): number[] {
+function writtenAt(messages: ThreadItem[][]): number[] {
+  const seconds = messages.map(([{ at }]) => at);
   const out: number[] = [];
   let i = 0;
-  while (i < messages.length) {
+  while (i < seconds.length) {
     let j = i;
-    while (
-      j < messages.length &&
-      messages[j].createdAt === messages[i].createdAt
-    )
-      j++;
+    while (j < seconds.length && seconds[j] === seconds[i]) j++;
     for (let k = i; k < j; k++) {
-      out.push(messages[i].createdAt * 1000 + ((k - i) * 1000) / (j - i));
+      out.push(seconds[i] * 1000 + ((k - i) * 1000) / (j - i));
     }
     i = j;
   }
   return out;
 }
-
-type Emitted =
-  | { kind: "event"; event: ThreadEvent }
-  | { kind: "user"; action: UserAction };
 
 export interface RecordOptions {
   // The scenario's title; the thread's own by default.
@@ -98,210 +86,157 @@ export interface RecordOptions {
   sceneId?: string;
 }
 
-// `messages` (a thread's, as `load_thread_history` returns them) as
-// a one-scene scenario about `thread`.
-export function scenarioFromMessages(
-  messages: PersistedMessage[],
+// `items` (all of a thread's) as a one-scene scenario about `thread`.
+export function scenarioFromThread(
+  items: readonly ThreadItem[],
   thread: DemoThreadMeta,
   options: RecordOptions = {},
 ): DemoScenario {
-  const steps: DemoStep[] = [];
+  const messages = messagesOf(items);
   const written = writtenAt(messages);
+  const steps: DemoStep[] = [];
   let cursor = 0;
-  // The last event that added to the transcript, to know when the next
-  // message needs a `message_break` to stay a message of its own.
-  let lastEntry: string | null = null;
-  // Calls still waiting on their result, oldest first: a `tool` message
-  // answers the earliest (as `messagesToEntries` matches them).
-  const pending: string[] = [];
-  let turnOpen = false;
-  let report: PersistedMessage["turnReport"] = null;
+  // The last item, to know when the next needs a `message_break` to stay a
+  // message of its own.
+  let last: ThreadItem | undefined;
+  // The results of the calls so far.
+  let results: ScriptEvent[] = [];
+  let isTurnOpen = false;
+  let report: TurnReport | undefined;
 
-  const push = (at: number, item: Emitted) => {
-    steps.push(
-      item.kind === "event"
-        ? { at: Math.round(at), kind: "event", event: item.event }
-        : { at: Math.round(at), kind: "user", action: item.action },
-    );
-    if (item.kind === "event" && item.event.type !== "done") {
-      lastEntry = item.event.type;
-    }
-  };
-  // `items` spread evenly over the `slot` ms after the cursor.
-  const spread = (slot: number, items: Emitted[]) => {
-    items.forEach((item, k) => {
-      push(cursor + (slot * (k + 1)) / items.length, item);
+  // `events` spread evenly over the `slot` ms after the cursor.
+  const spread = (slot: number, events: ScriptEvent[]) => {
+    events.forEach((event, k) => {
+      const at = Math.round(cursor + (slot * (k + 1)) / events.length);
+      steps.push({ at, kind: "event", event });
     });
     cursor += slot;
   };
-  const event = (e: ThreadEvent): Emitted => ({ kind: "event", event: e });
-  const endTurn = (): Emitted[] => {
-    if (!turnOpen) return [];
-    turnOpen = false;
-    const out: Emitted[] = [];
-    if (report) out.push(event({ type: "turn_report", payload: report }));
-    report = null;
-    out.push(event({ type: "done", payload: null }));
-    return out;
+  const takeResults = () => {
+    const taken = results;
+    results = [];
+    return taken;
+  };
+  const endTurn = (): ScriptEvent[] => {
+    const events = takeResults();
+    if (isTurnOpen) {
+      if (report) events.push({ type: "turn_report", payload: report });
+      events.push({ type: "done", payload: null });
+    }
+    isTurnOpen = false;
+    report = undefined;
+    return events;
+  };
+  const close = () => {
+    const closing = endTurn();
+    if (closing.length > 0) spread(MIN_SLOT_MS, closing);
+  };
+  const sendMessage = ({ text, attachments }: ItemOf<"user">) => {
+    close();
+    const cps = Math.max(
+      DEFAULT_CPS,
+      Math.ceil((text.length * 1000) / MAX_TYPING_MS),
+    );
+    const typing: UserAction = { type: "type", text, cps };
+    steps.push({
+      at: Math.round(cursor + USER_PAUSE_MS),
+      kind: "user",
+      action: typing,
+    });
+    cursor += USER_PAUSE_MS + typingMs(typing) + USER_PAUSE_MS;
+    steps.push({
+      at: Math.round(cursor),
+      kind: "user",
+      action: { type: "send", ...(attachments ? { attachments } : {}) },
+    });
+  };
+  const write = (
+    { type }: ThreadItem,
+    event: "thinking" | "chunk",
+    text: string,
+  ): ScriptEvent[] => [
+    ...(last?.type === type
+      ? [{ type: "message_break", payload: null } as const]
+      : []),
+    ...streamPieces(text).map((payload) => ({ type: event, payload })),
+  ];
+  // What made `item`, a user's own message aside.
+  const eventsOf = (item: ThreadItem): ScriptEvent[] => {
+    switch (item.type) {
+      case "user": {
+        const { fromThreadId = "", text } = item;
+        return [
+          ...endTurn(),
+          { type: "agent_message", payload: { fromThreadId, text } },
+        ];
+      }
+      case "turn_start":
+        return [...endTurn(), { type: "turn_start", payload: null }];
+      case "thinking":
+        return write(item, "thinking", item.text);
+      case "reply":
+        return [
+          ...write(item, "chunk", item.text),
+          ...(item.attachments ?? []).map((payload) => ({
+            type: "attachment" as const,
+            payload,
+          })),
+        ];
+      case "tool": {
+        const { messageId, part } = item.id;
+        const callId = item.call.callId ?? `call-${messageId}-${part}`;
+        if (item.result !== undefined) {
+          const { result } = item;
+          results.push({ type: "tool_result", payload: { callId, result } });
+        }
+        return [{ type: "tool_call", payload: { ...item.call, callId } }];
+      }
+      case "status":
+        return [{ type: "status", payload: item.text }];
+      case "note": {
+        const { fromThreadId = "", text } = item;
+        return [{ type: "note", payload: { fromThreadId, text } }];
+      }
+      case "plan": {
+        const { planId, plan } = item;
+        return [{ type: "plan", payload: { planId, ...(plan && { plan }) } }];
+      }
+      case "compaction": {
+        const { summary } = item;
+        return [
+          { type: "compaction", payload: { ...(summary && { summary }) } },
+        ];
+      }
+      case "agent_switch": {
+        const { type: _, id, at, isCut, ...payload } = item;
+        return [{ type: "agent_switch", payload }];
+      }
+      default:
+        return [];
+    }
   };
 
   messages.forEach((message, i) => {
     const gap = i === 0 ? MIN_SLOT_MS : written[i] - written[i - 1];
     const slot = Math.min(MAX_SLOT_MS, Math.max(MIN_SLOT_MS, gap));
-
-    if (message.role === "user" && !message.fromThreadId) {
-      const closing = endTurn();
-      if (closing.length > 0) spread(MIN_SLOT_MS, closing);
-      // What was typed: the stored copy's mention trailer isn't.
-      const { text } = splitMentions(message.content);
-      const cps = Math.max(
-        DEFAULT_CPS,
-        Math.ceil((text.length * 1000) / MAX_TYPING_MS),
-      );
-      const typing: UserAction = { type: "type", text, cps };
-      push(cursor + USER_PAUSE_MS, { kind: "user", action: typing });
-      cursor += USER_PAUSE_MS + typingMs(typing) + USER_PAUSE_MS;
-      push(cursor, {
-        kind: "user",
-        action: message.attachments?.length
-          ? { type: "send", attachments: message.attachments }
-          : { type: "send" },
-      });
-      lastEntry = "user_message";
-      turnOpen = true;
-      report = message.turnReport;
-      return;
-    }
-
-    const items: Emitted[] = [];
-    switch (message.role) {
-      case "user":
-        // Another thread's message (`board::messaging`): it starts a turn.
-        items.push(...endTurn());
-        items.push(
-          event({
-            type: "agent_message",
-            payload: {
-              from: message.fromThreadId ?? "",
-              content: message.content,
-            },
-          }),
-        );
-        turnOpen = true;
-        report = message.turnReport;
-        break;
-      case "event":
-        items.push(
-          event({
-            type: "board_note",
-            payload: {
-              from: message.fromThreadId ?? "",
-              content: message.content,
-              notice: message.notice,
-            },
-          }),
-        );
-        break;
-      case "status":
-        items.push(event({ type: "status", payload: message.content }));
-        break;
-      case "turn_start":
-        items.push(...endTurn());
-        items.push(event({ type: "turn_start", payload: null }));
-        turnOpen = true;
-        report = message.turnReport;
-        break;
-      case "compaction":
-        items.push(
-          event({
-            type: "compaction",
-            payload: {
-              compactionId: null,
-              summary: message.content.trim() ? message.content : null,
-            },
-          }),
-        );
-        break;
-      case "plan":
-        try {
-          items.push(
-            event({
-              type: "plan",
-              payload: JSON.parse(message.content) as PlanEvent,
-            }),
-          );
-        } catch {
-          // A row that isn't a plan event shows nothing.
-        }
-        break;
-      case "thinking":
-        if (!message.content) break;
-        if (lastEntry === "thinking") {
-          items.push(event({ type: "message_break", payload: null }));
-        }
-        for (const piece of streamPieces(message.content)) {
-          items.push(event({ type: "thinking", payload: piece }));
-        }
-        break;
-      case "assistant": {
-        const calls = message.toolCalls ?? [];
-        if (
-          isBackgroundResult(message) &&
-          lastEntry !== "turn_start" &&
-          // Results that came in together share one turn: each is a call and
-          // its `tool` row.
-          !isBackgroundResult(messages[i - 2])
-        ) {
-          items.push(...endTurn());
-          items.push(event({ type: "turn_start", payload: null }));
-          turnOpen = true;
-        }
-        if (message.content || message.attachments?.length) {
-          if (lastEntry === "chunk" || lastEntry === "attachment") {
-            items.push(event({ type: "message_break", payload: null }));
-          }
-          for (const piece of streamPieces(message.content)) {
-            items.push(event({ type: "chunk", payload: piece }));
-          }
-          for (const attachment of message.attachments ?? []) {
-            items.push(event({ type: "attachment", payload: attachment }));
-          }
-        }
-        calls.forEach((call, k) => {
-          const id = call.id ?? `call-${message.id}-${k}`;
-          pending.push(id);
-          items.push(
-            event({
-              type: "tool_call",
-              payload: {
-                id,
-                name: call.function.name,
-                arguments: call.function.arguments,
-                kind: call.kind ?? null,
-                locations: call.locations ?? [],
-              },
-            }),
-          );
-        });
-        break;
+    const [first] = message;
+    if (first.type === "user" && !first.fromThreadId) {
+      sendMessage(first);
+      last = first;
+    } else {
+      const events = takeResults();
+      for (const item of message) {
+        events.push(...eventsOf(item));
+        last = item;
       }
-      case "tool": {
-        const id = pending.shift();
-        if (id !== undefined) {
-          items.push(
-            event({
-              type: "tool_result",
-              payload: { id, result: message.content },
-            }),
-          );
-        }
-        break;
-      }
+      if (events.length > 0) spread(slot, events);
     }
-    if (items.length > 0) spread(slot, items);
+    if (first.type === "user" || first.type === "turn_start") {
+      isTurnOpen = true;
+      report = first.report;
+    }
   });
-  const closing = endTurn();
-  if (closing.length > 0) spread(MIN_SLOT_MS, closing);
+  close();
 
   return {
     version: SCENARIO_VERSION,

@@ -1,3 +1,4 @@
+import type { PendingMessage } from "@ai-leash/core/transcript";
 import type { Attachment, BackendConfig } from "@ai-leash/core/types";
 import { isUsable } from "@ai-leash/core/workspace";
 import {
@@ -21,11 +22,7 @@ export interface ThreadBackend {
   // its own loop, and one still offered) and the backend exists and is
   // switched on.
   ready: boolean;
-  send(
-    threadId: string,
-    message: string,
-    attachments: Attachment[],
-  ): Promise<void>;
+  send(threadId: string, message: PendingMessage): Promise<void>;
   // Puts a message in the thread's queue, to go with this backend's
   // current picks when a turn ends (`thread/queue.rs`).
   queue(
@@ -35,8 +32,8 @@ export interface ThreadBackend {
   ): Promise<void>;
   // Only when `caps.retry`.
   retry(threadId: string): Promise<void>;
-  // Only when `caps.compaction`; resolves to the summary.
-  compact(threadId: string): Promise<string>;
+  // Only when `caps.compaction`.
+  compact(threadId: string): Promise<void>;
   // Only when `caps.warmup`.
   warm(threadId: string): Promise<void>;
 }
@@ -67,15 +64,16 @@ export function createThreadBackend(
       isUsable(config) &&
       modelOffered &&
       (caps.ownsAgentLoop || !!model),
-    send: (threadId, message, attachments) =>
+    send: (threadId, { text, attachments, clientId }) =>
       api.sendPrompt(
         threadId,
         id,
         model,
         effort,
         agentMode,
-        message,
+        text,
         attachments.map((a) => a.id),
+        clientId,
       ),
     queue: (threadId, message, attachments) =>
       api.queueMessage(

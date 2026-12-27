@@ -1,6 +1,11 @@
-import type { ThreadSummary } from "@ai-leash/core/types";
-import type { SubAgentJob } from "@ai-leash/core/workspace";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  askedFor,
+  hostHas,
+  projectRow,
+  request,
+  threadRow,
+} from "../lib/fakeHost";
 
 // The store's slices read and write tab state through localStorage.
 const storage = new Map<string, string>();
@@ -10,35 +15,14 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => storage.delete(k),
 });
 
-const deleteThread = vi.fn(() => Promise.resolve());
-const setThreadRoot = vi.fn(() => Promise.resolve());
-vi.mock("../lib/tauriApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../lib/tauriApi")>();
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      deleteThread,
-      setThreadRoot,
-      setThreadBackend: vi.fn(() => Promise.resolve()),
-      setPermissionMode: vi.fn(() => Promise.resolve()),
-    },
-  };
-});
-vi.mock("../data/threadHistory", () => ({
-  PRESS_REUSE_MS: 1000,
-  needsHistoryPrefetch: () => true,
-  forgetPrefetchedThreadHistory: vi.fn(),
-  prefetchThreadHistory: vi.fn(() => Promise.resolve()),
-}));
-
-vi.mock("../data/projects", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../data/projects")>()),
-  openProject: () => Promise.resolve("project"),
+vi.mock("../lib/host", () => import("../lib/fakeHost"));
+vi.mock("../data/threadStreams", () => ({
+  loadThreadStream: () => Promise.resolve(),
 }));
 
 const { useAppStore } = await import("./index");
-const { getSubAgents, setSubAgents } = await import("../data/subAgents");
+const { bootProjects } = await import("../data/projects");
+const { bootThreads } = await import("../data/threads");
 const { KEPT_THREADS } = await import("./threadSlice");
 const {
   PRIMARY_THREAD_TAB,
@@ -49,9 +33,11 @@ const {
   withProjectThreadTab,
 } = await import("./panelSlice");
 
+await Promise.all([bootProjects(), bootThreads()]);
+
 describe("side thread tabs", () => {
   beforeEach(() => {
-    deleteThread.mockClear();
+    request.mockClear();
     useAppStore.setState({
       activeThreadId: "main",
       panelTabs: [],
@@ -127,44 +113,48 @@ describe("side thread tabs", () => {
     const tab = useAppStore.getState().panelTabs[0];
     useAppStore.getState().closeTab(tab.id);
     expect(useAppStore.getState().panelTabs).toEqual([]);
-    expect(deleteThread).toHaveBeenCalledWith(tab.sideThreadId);
+    expect(askedFor("threads.delete")).toEqual([
+      { threadId: tab.sideThreadId },
+    ]);
   });
 
-  describe("with sub-agents of its own", () => {
-    const job = (subThreadId: string, ownerThreadId: string) =>
-      ({ subThreadId, ownerThreadId }) as SubAgentJob;
-    const openSubAgents = () =>
-      useAppStore
-        .getState()
-        .threadTabs.filter((t) => t.kind === "subagent")
-        .map((t) => t.subThreadId);
-    let side: string;
+  it("is opened by its id where there's one already", () => {
+    const { openPanelTab } = useAppStore.getState();
+    openPanelTab("sidethread", { sideThreadId: "s1" });
+    expect(useAppStore.getState()).toMatchObject({
+      panelTabs: [{ threadId: "main", sideThreadId: "s1" }],
+      activePanelTabId: "sidethread:s1",
+    });
+  });
 
-    beforeEach(() => {
-      const s = useAppStore.getState();
-      s.openPanelTab("sidethread");
-      [side] = sideThreadIdsOf(useAppStore.getState());
-      setSubAgents("main", () => [job("of-main", "main")]);
-      setSubAgents(side, () => [job("of-side", side)]);
-      s.openThreadTab("of-main", "a");
-      s.openThreadTab("of-side", "b");
+  it("closes the tab of one that's gone, on screen or not", () => {
+    const s = useAppStore.getState();
+    s.openPanelTab("sidethread");
+    const [side] = sideThreadIdsOf(useAppStore.getState());
+    s.openThreadTab("sub", "a");
+    const sub = useAppStore
+      .getState()
+      .threadTabs.filter((t) => t.kind === "subagent");
+    useAppStore.setState({
+      threadTabsByThread: {
+        other: {
+          threadTabs: [PRIMARY_THREAD_TAB, ...sub],
+          activeThreadTabId: sub[0].id,
+        },
+      },
     });
 
-    it("closes their tabs with the side thread's", () => {
-      useAppStore.getState().closeTab(`sidethread:${side}`);
-      expect(openSubAgents()).toEqual(["of-main"]);
-      expect(getSubAgents(side)).toEqual([]);
+    s.closeThreadTabs(side);
+    expect(useAppStore.getState().panelTabs).toEqual([]);
+    expect(useAppStore.getState().threadTabs).toHaveLength(2);
+    s.closeThreadTabs("sub");
+    expect(useAppStore.getState().threadTabs).toEqual([PRIMARY_THREAD_TAB]);
+    expect(useAppStore.getState().threadTabsByThread.other).toEqual({
+      threadTabs: [PRIMARY_THREAD_TAB],
+      activeThreadTabId: "primary",
     });
-
-    it("closes their tabs when the side thread is cleared", () => {
-      useAppStore.getState().clearSubAgentJobsForOwner(side);
-      expect(openSubAgents()).toEqual(["of-main"]);
-    });
-
-    it("keeps their tabs when the main thread is cleared", () => {
-      useAppStore.getState().clearSubAgentJobsForOwner("main");
-      expect(openSubAgents()).toEqual(["of-side"]);
-    });
+    // The host said so: it isn't asked for.
+    expect(askedFor("threads.delete")).toEqual([]);
   });
 });
 
@@ -204,18 +194,16 @@ describe("a project's thread tab", () => {
   });
 });
 
-const { setThreads } = await import("../data/threads");
 const { LS_KEYS, rightPanelWidthStorageKey } = await import(
   "../lib/localStorageKeys"
 );
 const { readPersistedResizableWidth } = await import("../lib/resizableStorage");
 
 describe("the primary tab", () => {
-  const row = (id: string, role: string | null) =>
-    ({ id, role }) as unknown as ThreadSummary;
-
   beforeEach(() => {
-    setThreads(() => [row("thread", null), row("board", "project")]);
+    hostHas([], {
+      threads: [threadRow("thread"), threadRow("board", { isBoard: true })],
+    });
     useAppStore.setState({
       panelTabs: [],
       activePanelTabId: null,
@@ -225,19 +213,14 @@ describe("the primary tab", () => {
   });
 
   describe("per-thread panel state", () => {
-    const thread = (id: string) =>
-      ({
-        id,
-        projectRoot: "/project",
-        worktreePath: null,
-        updatedAt: 1,
-        lastReplyAt: null,
-        role: null,
-      }) as unknown as ThreadSummary;
+    const project = projectRow("shop");
+    const thread = (id: string) => threadRow(id, { projectId: project.id });
 
     beforeEach(() => {
       storage.clear();
-      setThreads(() => [thread("thread"), thread("other"), thread("new")]);
+      hostHas([project], {
+        threads: [thread("thread"), thread("other"), thread("new")],
+      });
       useAppStore.setState({
         activeThreadId: "thread",
         sidePanelOpen: true,
@@ -260,17 +243,19 @@ describe("the primary tab", () => {
           },
         },
       });
-      setThreadRoot.mockClear();
+      request.mockClear();
     });
 
     it("keeps the most recently opened threads, boards too, newest first", async () => {
-      setThreads(() => [
-        thread("thread"),
-        thread("other"),
-        thread("new"),
-        { ...thread("board"), role: "project" },
-        ...Array.from({ length: KEPT_THREADS }, (_, i) => thread(`c${i}`)),
-      ]);
+      hostHas([project], {
+        threads: [
+          thread("thread"),
+          thread("other"),
+          thread("new"),
+          { ...thread("board"), isBoard: true },
+          ...Array.from({ length: KEPT_THREADS }, (_, i) => thread(`c${i}`)),
+        ],
+      });
       useAppStore.setState({ keptThreads: [] });
       const open = useAppStore.getState().openThread;
       await open("other");
@@ -305,10 +290,10 @@ describe("the primary tab", () => {
 
     it("lets a newer switch win over an older one still waiting", async () => {
       let release = () => {};
-      setThreadRoot.mockImplementationOnce(
+      request.mockImplementationOnce(
         () =>
-          new Promise<void>((resolve) => {
-            release = resolve;
+          new Promise((resolve) => {
+            release = () => resolve({});
           }),
       );
       const first = useAppStore.getState().openThread("other");

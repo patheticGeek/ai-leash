@@ -95,7 +95,7 @@ export function Palette({
       label: threadLabel(t),
       group: "Threads",
       icon: MessagesSquare,
-      hint: t.projectRoot ? PROJECT : "No project",
+      hint: t.projectId ? PROJECT : "No project",
       searchText: t.taskNumber ? taskSearchText(t.taskNumber) : undefined,
       onSelect: () => openThread(t.id),
     })),

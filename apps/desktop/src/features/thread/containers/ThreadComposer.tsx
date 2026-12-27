@@ -4,7 +4,7 @@ import {
   localCommandsFor,
   rememberMention,
 } from "@ai-leash/core/text";
-import type { Attachment } from "@ai-leash/core/types";
+import type { Attachment, ContextUsage, RateLimit } from "@ai-leash/core/types";
 import {
   type AnchoredComment,
   anchorComment,
@@ -15,7 +15,6 @@ import {
 } from "@ai-leash/core/workspace";
 import { ComposerView, PERMISSION_LEVEL_OPTIONS } from "@ai-leash/ui/composer";
 import {
-  type RateLimit,
   ThreadBanners,
   type TranscriptNoticesProps,
 } from "@ai-leash/ui/thread";
@@ -58,10 +57,9 @@ interface ThreadComposerProps {
   // composer's toolbar renders it and `sending` readiness depends on it.
   session: ThreadControls;
   sending: boolean;
-  usage: { prompt: number; completion: number; contextLength?: number } | null;
+  usage: ContextUsage | undefined;
   rateLimit: {
     rateLimit: RateLimit | null;
-    autoResumeArmed: boolean;
     onArmAutoResume: () => void;
     onAlreadyReset: () => void;
     onDismiss: () => void;
@@ -82,8 +80,9 @@ interface ThreadComposerProps {
   // (talk to the backend, rewrite the transcript) is `ThreadView`'s.
   // `attachments`: the files attached in the box (`useAttachments`),
   // already staged.
-  onSubmit: (text: string, attachments: Attachment[]) => Promise<void>;
-  onRunShell: (command: string) => Promise<void>;
+  // Both say whether it went out: if not, the box gets it back.
+  onSubmit: (text: string, attachments: Attachment[]) => Promise<boolean>;
+  onRunShell: (command: string) => Promise<boolean>;
   onCommand: (name: string) => Promise<void>;
   // Resolves to false if the user backed out of stopping.
   onStop: () => Promise<boolean>;
@@ -133,7 +132,7 @@ export default function ThreadComposer({
   const transcriptWidth = usePreference("transcriptWidth");
   const composerMaxRows = usePreference("composerMaxRows");
   const dockRef = useRef<HTMLDivElement>(null);
-  const { input, setInput, setInputValue, textareaRef } =
+  const { input, setInput, setInputValue, restoreInput, textareaRef } =
     useThreadInput(threadId);
   // Quoted transcript text: in at the caret as a Markdown quote, then the
   // caret after it, ready for the reply.
@@ -182,7 +181,7 @@ export default function ThreadComposer({
   const reviewComments = useAppStore((s) => reviewCommentsFor(s, threadId));
   const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
   const checkoutPath = useActiveCheckoutPath();
-  const projectRoot = useAppStore((s) => s.projectRoot);
+  const projectId = useAppStore((s) => s.projectId);
 
   const { backend, model } = session;
   const backendReady = backend.ready;
@@ -199,7 +198,7 @@ export default function ThreadComposer({
     textareaRef,
     useActiveCheckoutPath(),
     threadId,
-    projectRoot,
+    projectId ?? undefined,
   );
   // A new-thread hint put text in the box, after anything already typed there:
   // focus with the caret at the end, where `@thread:` opens its menu.
@@ -247,6 +246,12 @@ export default function ThreadComposer({
     return name && localCommands.some((c) => c.name === name) ? name : null;
   }
 
+  async function submit(text: string, attachments: Attachment[]) {
+    if (await onSubmit(text, attachments)) return;
+    restoreInput(text);
+    attach.restore(attachments);
+  }
+
   async function send() {
     setHelpOpen(false);
     // A leading space before "!" (" !foo") escapes out of shell mode — for
@@ -262,7 +267,7 @@ export default function ThreadComposer({
     if (bangMatch) {
       if (sending) return;
       setInputValue("");
-      await onRunShell(bangMatch[1]);
+      if (!(await onRunShell(bangMatch[1]))) restoreInput(input);
       return;
     }
     const local = localCommandIn(text);
@@ -275,8 +280,7 @@ export default function ThreadComposer({
     // Still copying one in: send once it's there.
     if (attach.pending.length > 0) return;
     setInputValue("");
-    const attachments = attach.take();
-    await onSubmit(text, attachments);
+    await submit(text, attach.take());
   }
 
   // Appends the current input to the back of the queue, delivered in order
@@ -298,7 +302,7 @@ export default function ThreadComposer({
     // The turn may have ended meanwhile, and the queue only flushes when it
     // does.
     if (sendingRef.current && threadId) queue.enqueue(text, attachments);
-    else await onSubmit(text, attachments);
+    else await submit(text, attachments);
   }
 
   // "Send review": every draft comment, re-anchored in its file's current
@@ -371,7 +375,7 @@ export default function ThreadComposer({
     mention.syncCaret(value);
   }
 
-  const usedTokens = usage ? usage.prompt + usage.completion : null;
+  const usedTokens = usage ? usage.promptTokens + usage.completionTokens : null;
   const hasImages = attach.attachments.some((a) => a.kind === "image");
   const vision = useModelVision(
     backend.kind === "acp" ? "" : backend.id,
@@ -491,7 +495,6 @@ export default function ThreadComposer({
           running={<RunningBanner threadId={threadId} />}
           notices={notices}
           rateLimit={rateLimit.rateLimit}
-          autoResumeArmed={rateLimit.autoResumeArmed}
           onArmAutoResume={rateLimit.onArmAutoResume}
           onAlreadyReset={rateLimit.onAlreadyReset}
           onDismissRateLimit={rateLimit.onDismiss}

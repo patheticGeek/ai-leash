@@ -1,4 +1,4 @@
-import { useThreadSummary } from "../../data/threads";
+import { useThreadRow } from "../../data/threads";
 import { useAppStore } from "../../store";
 
 // Whether the open thread is a project's board thread, which shows as
@@ -6,5 +6,5 @@ import { useAppStore } from "../../store";
 // checkout bar. See `ProjectBoardView`.
 export function useIsBoardView(): boolean {
   const activeThreadId = useAppStore((s) => s.activeThreadId);
-  return useThreadSummary(activeThreadId)?.role === "project";
+  return useThreadRow(activeThreadId)?.isBoard === true;
 }

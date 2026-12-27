@@ -1,4 +1,4 @@
-import type { PanelEntry } from "@ai-leash/core/transcript";
+import type { ToolEntry } from "@ai-leash/core/transcript";
 import { Text } from "@astryxdesign/core/Text";
 import { SquareTerminal } from "lucide-react";
 import MessageLine from "./MessageLine";
@@ -10,11 +10,7 @@ import { argString } from "./toolArgs";
 // right like a sub-agent's result (`SubAgentResult`): outside any activity
 // group or Worked-for fold, "Terminal finished" (failed, stopped) and its
 // title or command; its status and last output show once it's opened.
-export default function TerminalExit({
-  entry,
-}: {
-  entry: Extract<PanelEntry, { kind: "tool" }>;
-}) {
+export default function TerminalExit({ entry }: { entry: ToolEntry }) {
   const name =
     argString(entry.args, "title") ??
     argString(entry.args, "command") ??
@@ -30,7 +26,7 @@ export default function TerminalExit({
         </Text>
       }
       content={terminalExitContent(entry.result ?? "")}
-      persistKey={`terminal-exit:${entry.callId}`}
+      persistKey={`terminal-exit:${entry.id}`}
     />
   );
 }

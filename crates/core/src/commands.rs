@@ -1,9 +1,15 @@
 use crate::app_context::AppContext;
 use crate::backend::presets;
+use crate::checkouts;
 use crate::db;
+use crate::host::{self, Answer, Caller, Handle};
 use crate::platform::NoWindow;
 use crate::state::FsWatcher;
 use crate::state::{blocking, AppState, ThreadRoot};
+use ai_leash_protocol::checkouts::CheckoutRef;
+use ai_leash_protocol::composer::StartingContext;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::registry::{ComposerStartingContext, WindowShowCheckout};
 use notify::RecursiveMode;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -68,15 +74,6 @@ pub fn resolve_within_root(root: &Path, requested: &str) -> Result<PathBuf, Stri
     Ok(canonical)
 }
 
-pub fn get_root_path(state: &AppState) -> Result<PathBuf, String> {
-    state
-        .project_root
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| "no project open".to_string())
-}
-
 /// The thread a running sub-agent works for (see
 /// `AppState::sub_agent_parents`); none for any other thread. What a
 /// sub-agent asks the user is shown there.
@@ -139,37 +136,22 @@ pub fn threads_root() -> PathBuf {
     dirs::home_dir().unwrap_or_else(std::env::temp_dir)
 }
 
-/// `threads_root` for the frontend: the checkout a projectless thread shows.
-pub fn get_threads_root() -> String {
-    threads_root().display().to_string()
-}
-
-/// Resolves `thread_id`'s own checkout. A thread that never called
-/// `set_thread_root` this run (a thread reached from Rust before
-/// anyone opened it: a rate-limit auto-resume, a queued message, a task
-/// thread) falls back to its saved row — its own project and worktree, or
-/// `threads_root` for a projectless thread — never to whatever project happens
-/// to be open. Only a thread with no row yet uses the global
-/// `project_root`.
+/// Resolves `thread_id`'s own checkout: the one it was given in this run, else
+/// its saved row's — its own project and worktree, or `threads_root` for a
+/// projectless thread.
 pub fn get_thread_root(state: &AppState, thread_id: &str) -> Result<ThreadRootInfo, String> {
     let key = top_level_thread_id(state, thread_id);
-    if let Some(root) = state.thread_roots.lock().unwrap().get(&key) {
-        return Ok(ThreadRootInfo {
-            cwd: root.cwd.clone(),
-            project_root: root.project_root.clone(),
-        });
-    }
-    if let Some(row) = db::get_thread(&state.db, &key) {
-        let root = ThreadRoot::for_row(&row.project_root, row.worktree_path.as_deref());
-        return Ok(ThreadRootInfo {
-            cwd: root.cwd,
-            project_root: root.project_root,
-        });
-    }
-    let root = get_root_path(state)?;
+    let known = state.thread_roots.lock().unwrap().get(&key).cloned();
+    let root = match known {
+        Some(root) => root,
+        None => {
+            let row = db::get_thread(&state.db, &key).ok_or("That thread is gone.")?;
+            ThreadRoot::for_row(&row.project_root, row.worktree_path.as_deref())
+        }
+    };
     Ok(ThreadRootInfo {
-        cwd: root.clone(),
-        project_root: root,
+        cwd: root.cwd,
+        project_root: root.project_root,
     })
 }
 
@@ -179,16 +161,14 @@ pub fn get_thread_cwd(state: &AppState, thread_id: &str) -> Result<PathBuf, Stri
     Ok(get_thread_root(state, thread_id)?.cwd)
 }
 
-/// The checkout currently shown (see `AppState::view_root`), falling back
-/// to the global `project_root` before anything has set one.
-pub fn get_view_root(state: &AppState) -> Result<PathBuf, String> {
-    if let Some(root) = state.view_root.lock().unwrap().clone() {
-        return Ok(root);
-    }
-    get_root_path(state)
+/// The checkout the window shows (see `AppState::view_root`); before it shows
+/// any, where a thread without a project runs.
+pub fn get_view_root(state: &AppState) -> PathBuf {
+    let shown = state.view_root.lock().unwrap().clone();
+    shown.unwrap_or_else(threads_root)
 }
 
-/// `thread_id`'s checkout, or the one currently shown when there's no
+/// `thread_id`'s checkout, or the one the window shows when there's no
 /// thread — the file editor and terminal in a still-unsent new thread.
 pub(crate) fn get_thread_or_view_root(
     state: &AppState,
@@ -196,7 +176,7 @@ pub(crate) fn get_thread_or_view_root(
 ) -> Result<PathBuf, String> {
     match thread_id {
         Some(id) => get_thread_cwd(state, id),
-        None => get_view_root(state),
+        None => Ok(get_view_root(state)),
     }
 }
 
@@ -209,88 +189,20 @@ fn resolve_in_thread(
     resolve_within_root(&get_thread_or_view_root(state, thread_id)?, path)
 }
 
-/// Shows `cwd` — points the file-tree watcher at it and makes it what
-/// thread-less file/terminal commands resolve against — without any
-/// thread behind it: how a still-unsent new thread (which has no
-/// thread id yet) picks its checkout. Nothing is persisted.
-pub fn set_view_root(ctx: &AppContext, cwd: String) -> Result<(), String> {
-    let cwd_path = PathBuf::from(&cwd);
-    if !cwd_path.is_dir() {
-        return Err("not a directory".into());
+/// Points the file-tree watcher there, and makes it what file and terminal
+/// commands without a thread resolve against: how a still-unsent new thread
+/// (which has no thread id yet) shows the checkout it picked. Nothing is saved.
+impl Handle for WindowShowCheckout {
+    async fn handle(ctx: &AppContext, _: &Caller, at: CheckoutRef) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        host::blocking(move || {
+            let cwd = checkouts::resolve(&ctx.state, &at)?.cwd;
+            watch_checkout(&ctx, &cwd);
+            *ctx.state.view_root.lock().unwrap() = Some(cwd);
+            Ok(Empty {})
+        })
+        .await
     }
-    watch_checkout(ctx, &cwd_path);
-    *ctx.state.view_root.lock().unwrap() = Some(cwd_path);
-    Ok(())
-}
-
-/// Locks in `thread_id`'s checkout — called when a new thread's first
-/// message is sent (with whichever checkout it had picked, before that send
-/// can start an ACP subprocess against the wrong cwd), or an
-/// already-started thread is reopened (restoring whatever was
-/// persisted). Idempotent: only drops an already-warmed ACP subprocess for
-/// this thread if `cwd` is *actually* changing — reopening a thread
-/// that's already generating in the background must not kill that live
-/// connection just because it was reopened with its own, unchanged,
-/// already-correct root.
-///
-/// Only `worktree_path` is ever persisted (`cwd` when it differs from
-/// `project_root`, else `None`) — never a branch name, which can drift out
-/// from under the app at any time (see `git.rs`'s module doc). A new thread
-/// never calls this before its first message (it uses `set_view_root`), so
-/// this always belongs to a real thread.
-///
-/// Also (re)points the file-tree/editor watcher at `cwd` — see
-/// `start_fs_watcher`'s doc comment. Every call site represents this
-/// thread becoming (or staying) the one currently shown, so this is
-/// unconditional, not gated behind the ACP-session `changed` check below:
-/// reopening an already-focused thread with its own unchanged root
-/// still means "the file tree should be looking at this cwd right now."
-pub async fn set_thread_root(
-    ctx: &AppContext,
-    thread_id: String,
-    project_root: String,
-    cwd: String,
-) -> Result<(), String> {
-    let ctx = ctx.clone();
-    blocking(move || set_thread_root_blocking(&ctx, thread_id, project_root, cwd)).await
-}
-
-fn set_thread_root_blocking(
-    ctx: &AppContext,
-    thread_id: String,
-    project_root: String,
-    cwd: String,
-) -> Result<(), String> {
-    // A projectless thread (empty `project_root`) always runs in `threads_root`,
-    // whatever `cwd` says.
-    let cwd_path = if project_root.is_empty() {
-        threads_root()
-    } else {
-        PathBuf::from(&cwd)
-    };
-    if !cwd_path.is_dir() {
-        return Err("not a directory".into());
-    }
-    watch_checkout(ctx, &cwd_path);
-    let state = &ctx.state;
-    *state.view_root.lock().unwrap() = Some(cwd_path.clone());
-    let project_root_path = PathBuf::from(&project_root);
-    let mut roots = state.thread_roots.lock().unwrap();
-    let changed = roots.get(&thread_id).is_some_and(|r| r.cwd != cwd_path);
-    roots.insert(
-        thread_id.clone(),
-        ThreadRoot {
-            project_root: project_root_path,
-            cwd: cwd_path,
-        },
-    );
-    drop(roots);
-    if changed {
-        crate::backend::disconnect(state, &thread_id);
-    }
-    let worktree_path = (!project_root.is_empty() && cwd != project_root).then_some(cwd.as_str());
-    db::set_thread_worktree(&state.db, &thread_id, &project_root, worktree_path);
-    Ok(())
 }
 
 /// Watches a checkout recursively and tells the frontend to refresh the
@@ -303,9 +215,8 @@ fn set_thread_root_blocking(
 /// changes when an entry is added/removed/renamed underneath it, not at the
 /// entry's own path) as the event payload, so the frontend can invalidate
 /// just those cached directory listings instead of every open one across
-/// every project. Replacing `state.fs_watcher` (on the next call — see
-/// `set_thread_root`/`set_view_root`, the callers: one runs right
-/// after `projects.open` whenever a thread or new thread becomes
+/// every project. Replacing `state.fs_watcher` (on the next
+/// `window.show_checkout`, whenever a thread or new thread becomes
 /// active, pointed at its own cwd rather than the plain project root) drops the old
 /// watcher and its background thread exits on its own once the channel
 /// closes.
@@ -855,21 +766,18 @@ pub async fn open_in_ide(command: String, path: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// The new-thread screen's "starts with" row for the checkout a fresh
-/// thread would run in (primary or a worktree) — see
-/// `context::starting_context`. `None` for a projectless new thread.
-pub async fn get_starting_context(
-    ctx: &AppContext,
-    checkout_path: Option<String>,
-) -> Result<crate::context::StartingContext, String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        Ok(crate::context::starting_context(
-            &ctx.paths,
-            checkout_path.as_deref().map(Path::new),
-        ))
-    })
-    .await
+impl Handle for ComposerStartingContext {
+    async fn handle(ctx: &AppContext, _: &Caller, at: CheckoutRef) -> Answer<StartingContext> {
+        let ctx = ctx.clone();
+        host::blocking(move || {
+            let root = checkouts::resolve(&ctx.state, &at)?;
+            // The home folder's own files aren't a project's.
+            let has_project = !root.project_root.as_os_str().is_empty();
+            let root = has_project.then_some(root.cwd.as_path());
+            Ok(crate::context::starting_context(&ctx.paths, root))
+        })
+        .await
+    }
 }
 
 /// Whether `thread_id` belongs to a project — false for a projectless thread
@@ -892,7 +800,7 @@ mod tests {
         let (open, saved) = (base.join("open"), base.join("saved"));
         std::fs::create_dir_all(&open).unwrap();
         std::fs::create_dir_all(&saved).unwrap();
-        *state.project_root.lock().unwrap() = Some(open.clone());
+        crate::db::touch_project(&state.db, &open.display().to_string());
         let message = crate::thread::ChatMessage {
             role: "user".into(),
             content: "hi".into(),
@@ -906,8 +814,7 @@ mod tests {
         assert_eq!((root.cwd, root.project_root), (saved.clone(), saved));
         let loose = super::get_thread_root(&state, "loose").unwrap();
         assert_eq!(loose.cwd, super::threads_root());
-        // No row yet: the open project.
-        assert_eq!(super::get_thread_root(&state, "new").unwrap().cwd, open);
+        assert!(super::get_thread_root(&state, "new").is_err());
         std::fs::remove_dir_all(base).unwrap();
     }
     use crate::preferences::Preferences;

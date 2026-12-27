@@ -43,7 +43,7 @@ const HELLO_WITHIN: Duration = Duration::from_secs(10);
 /// How long a phone waits for the user to allow or deny it.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
 /// Far more than an answer's text; a stranger can't make us hold more.
-const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
 type Socket = WebSocketStream<TcpStream>;
 

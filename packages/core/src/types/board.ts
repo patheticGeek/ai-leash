@@ -128,7 +128,3 @@ export interface WorktreeChanges {
 export type FinishTaskOutcome =
   | { outcome: "done"; task: Task }
   | { outcome: "needsConfirmation"; changes: WorktreeChanges };
-
-export type ThreadDoneOutcome =
-  | { outcome: "done"; task: Task | null }
-  | { outcome: "needsConfirmation"; task: Task; changes: WorktreeChanges };

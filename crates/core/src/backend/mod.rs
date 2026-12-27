@@ -70,15 +70,17 @@ pub trait Backend: Send + Sync {
     fn warm(&self, _ctx: &AppContext, _session_id: &str) {}
 
     /// Runs the user's `message` on `thread_id`, with the files the user
-    /// attached to it (`crate::attachments`, stored on the message). Resolves
-    /// once the turn has finished (native) or been handed to the agent
-    /// (ACP) — either way its output streams on `thread://{thread_id}/...`.
+    /// attached to it (`crate::attachments`, stored on the message).
+    /// `client_id`: what the client that sent it calls it, saved with it, so
+    /// that client knows it when it's told of it. Resolves once the turn has
+    /// finished (native) or been handed to the agent (ACP).
     fn send<'a>(
         &'a self,
         ctx: &'a AppContext,
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
+        client_id: Option<&'a str>,
     ) -> BoxFuture<'a, Result<(), String>>;
 
     /// Takes a turn on what's already been added to `thread_id`'s history —
@@ -115,13 +117,13 @@ pub trait Backend: Send + Sync {
         Box::pin(async { Err("This agent can't retry a turn.".to_string()) })
     }
 
-    /// Summarizes `thread_id`'s transcript and replaces it with the summary,
-    /// resolving to the summary. Only when `capabilities().compaction`.
+    /// Summarizes `thread_id`'s transcript and replaces it with the summary.
+    /// Only when `capabilities().compaction`.
     fn compact<'a>(
         &'a self,
         _ctx: &'a AppContext,
         _session_id: &'a str,
-    ) -> BoxFuture<'a, Result<String, String>> {
+    ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async { Err("This agent can't compact a thread.".to_string()) })
     }
 

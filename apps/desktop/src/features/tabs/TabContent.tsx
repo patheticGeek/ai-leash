@@ -10,7 +10,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { useThreads } from "../../data/threads";
+import { useProjects } from "../../data/projects";
+import { useThreadRows } from "../../data/threads";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import {
   PRIMARY_THREAD_TAB,
@@ -123,11 +124,13 @@ function useKeptThreads() {
   const panelTabs = useAppStore((s) => s.panelTabs);
   const savedThread = useAppStore((s) => s.threadTabsByThread);
   const savedPanel = useAppStore((s) => s.panelStateByThread);
-  const threads = useThreads();
-  const kept = keptIds.flatMap((id): KeptThreadParts[] => {
-    const thread = threads.find((c) => c.id === id);
+  const rows = useThreadRows(keptIds);
+  const projects = useProjects();
+  const kept = keptIds.flatMap((id, i): KeptThreadParts[] => {
+    const thread = rows[i];
     if (!thread) return [];
-    const isBoard = thread.role === "project";
+    const isBoard = thread.isBoard === true;
+    const project = projects.find((p) => p.id === thread.projectId);
     let tabs: TabState = { threadTabs, panelTabs };
     if (id !== activeThreadId) {
       const saved = { panel: savedPanel[id], thread: savedThread[id] };
@@ -148,7 +151,7 @@ function useKeptThreads() {
     return [
       {
         id,
-        projectRoot: thread.projectRoot,
+        projectRoot: project?.rootPath ?? null,
         isBoard,
         areas: {
           primary: areaOf("primary") ?? "center",

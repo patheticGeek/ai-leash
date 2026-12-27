@@ -23,12 +23,6 @@ const WINDOW_ONLY: &str = "
 /// What moves to the host API, or goes, by the phase that does it
 /// (`docs/plans/unified-host-api.md`, "Branches"). Never add to these.
 const TO_MOVE: &str = "
-    host-1:
-    delete_sub_agent delete_thread find_sub_agent get_starting_context get_sub_agent get_thread
-    get_thread_title get_threads_root list_mention_threads list_running_under_threads
-    list_sub_agents list_threads load_thread_history open_side_thread set_message_duration
-    set_thread_backend set_thread_done set_thread_root set_thread_title set_view_root
-
     host-2:
     cancel_prompt clear_thread compact_thread discard_attachment edit_queued_message
     list_queued_messages move_queued_message queue_message remove_queued_message retry_last
@@ -54,8 +48,8 @@ const TO_MOVE: &str = "
     update_action
     list_bg_terminals stop_bg_terminal terminal_close terminal_kill terminal_resize
     terminal_set_title terminal_spawn terminal_write
-    arm_rate_limit_resume clear_rate_limit dismiss_rate_limit_resume get_context_usage
-    get_owner_usage get_quota_snapshots get_rate_limit_resume get_usage_report
+    arm_rate_limit_resume clear_rate_limit dismiss_rate_limit_resume get_owner_usage
+    get_quota_snapshots get_usage_report
     resume_rate_limit_now
     get_preferences set_preferences
 ";

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "Switch agents",
   "scenes": [
     {
@@ -60,13 +60,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "name": "Read src/projects/sort.ts",
               "arguments": {
                 "file_path": "src/projects/sort.ts"
               },
-              "kind": "read",
-              "locations": []
+              "kind": "read"
             }
           }
         },
@@ -76,7 +75,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "result": "import type { Project } from \"../projects\";\n\nexport function sortProjects(projects: Project[]) {\n  return projects.toSorted((a, b) => a.name.localeCompare(b.name));\n}\n"
             }
           }
@@ -87,15 +86,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "name": "Edit src/projects/sort.ts",
               "arguments": {
                 "file_path": "src/projects/sort.ts",
                 "old_string": "(a, b) => a.name.localeCompare(b.name)",
                 "new_string": "(a, b) => b.openedAt - a.openedAt"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -105,7 +103,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "result": "Edited src/projects/sort.ts"
             }
           }
@@ -320,15 +318,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "p1",
+              "callId": "p1",
               "name": "Edit src/projects/sort.ts",
               "arguments": {
                 "path": "src/projects/sort.ts",
                 "old_string": "(a, b) => b.openedAt - a.openedAt",
                 "new_string": "\n    (a, b) =>\n      Number(b.pinned) - Number(a.pinned) || b.openedAt - a.openedAt,\n  "
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -338,7 +335,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "p1",
+              "callId": "p1",
               "result": "Edited src/projects/sort.ts"
             }
           }
@@ -479,7 +476,7 @@
               "to": {
                 "agent": "Antigravity"
               },
-              "handoff": "handedOff",
+              "handoff": "handed_off",
               "note": "**Goal:** the Projects page shows pinned projects first, then the last opened.\n\n**Done**\n- Claude Code changed `sortProjects` in `src/projects/sort.ts` from by name to by `openedAt`, newest first.\n- I put `pinned` projects ahead of the rest. Each group keeps that order.\n\n**Next:** nothing covers this order with a test yet. Tests run with `pnpm test`."
             }
           }
@@ -538,14 +535,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "g1",
+              "callId": "g1",
               "name": "Create src/projects/sort.test.ts",
               "arguments": {
                 "path": "src/projects/sort.test.ts",
                 "content": "import { expect, it } from \"vitest\";\nimport { sortProjects } from \"./sort\";\n\nconst projects = [\n  { name: \"Field notes\", pinned: false, openedAt: 3 },\n  { name: \"Reading list\", pinned: true, openedAt: 1 },\n  { name: \"Notebook\", pinned: false, openedAt: 4 },\n  { name: \"Travel\", pinned: true, openedAt: 2 },\n];\n\nit(\"puts pinned projects first, each group newest first\", () => {\n  expect(sortProjects(projects).map((p) => p.name)).toEqual([\n    \"Travel\",\n    \"Reading list\",\n    \"Notebook\",\n    \"Field notes\",\n  ]);\n});\n"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -555,7 +551,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "g1",
+              "callId": "g1",
               "result": "Created src/projects/sort.test.ts"
             }
           }
@@ -566,13 +562,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "g2",
+              "callId": "g2",
               "name": "pnpm test sort",
               "arguments": {
                 "command": "pnpm test sort"
               },
-              "kind": "execute",
-              "locations": []
+              "kind": "execute"
             }
           }
         },
@@ -582,7 +577,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "g2",
+              "callId": "g2",
               "result": " ✓ src/projects/sort.test.ts (1 test) 6ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n"
             }
           }

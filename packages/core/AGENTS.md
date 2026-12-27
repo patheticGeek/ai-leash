@@ -35,9 +35,10 @@ src/types/        the shapes of the app's data
   workspace.ts    projects, files, git, terminals, Actions
   preferences.ts  the Rust-owned preferences
   browser.ts      the Browser tab's page state
-src/transcript/   a thread's transcript as data: the event/message reducer
-                  (threadEntries), a whole `thread://` event applied to a
-                  thread's state (threadEvents: applyThreadEvent), its
+src/transcript/   a thread's transcript as data: an open thread as the host
+                  tells of it (threadState: openedThread,
+                  applyThreadEvents), what each item shows as
+                  (threadEntries: entryOf), its
                   current plans (threadPlans), turn and activity grouping
                   (entryGrouping), an agent's question with its answer, read
                   back from the saved call (questions), PanelEntry, usage
@@ -51,9 +52,10 @@ src/workspace/    what the side panel, Settings and the bars show, as data:
                   what runs under a thread (runningItems), Action and
                   terminal states, git markers, the Diff tab's sources
                   (diffModel), review comments, quota, spend, `isUsable`,
-                  the preferences' bounds, the nav panel's lists
+                  the preferences' bounds, the threads as the host told
+                  of them (threadList), the nav panel's lists
                   (navLists) and what a thread in them does
-                  (threadActivity); the phone's list uses both
+                  (threadActivity); the phone's list uses the last two
 src/host/         the host API's client (createHostClient): typed requests and
                   topics over whatever `Transport` the app has
 src/remote/       how the phone app talks to a desktop: the messages, the state
@@ -62,7 +64,8 @@ src/releases/     the newest desktop or phone release in GitHub's list, its file
                   and the visitor's platform: the website's download page and
                   the phone app's About
 src/demo/         the web demo's recorded threads: the scenario format and
-                  parseScenario (scenario), the player (player), a saved
+                  parseScenario (scenario), what happens in a thread and
+                  how a host would tell it (script), the player (player), a saved
                   thread as a scenario (record) and its scrubber (scrub)
 ```
 
@@ -74,29 +77,28 @@ pnpm --filter @ai-leash/core typecheck   # tsc --noEmit
 pnpm --filter @ai-leash/core test        # vitest run
 ```
 
-### Thread events: `applyThreadEvent`
+### An open thread: `ThreadState`
 
-`transcript/threadEvents.ts` is the one place a thread's `thread://{id}/<type>`
-events change its state. `ThreadEvent` is a union of them all, `{ type,
-payload }`, with `type` the event's name and `payload` its body
-(`ThreadEventPayloads` maps one to the other; `THREAD_EVENT_TYPES` lists
-them). `applyThreadEvent(state, event, now)` returns the new `ThreadState`
-(entries, plans, usage, error, …); `now` stamps what it adds, so a replay is
-deterministic. It is two halves, `applyEntriesEvent` and
-`threadStateChanges`, because the desktop (`features/thread/threadStreams.ts`)
-batches the entries per frame and applies the rest at once; a sub-agent's
-own stream takes `applySubAgentEvent` over `SUB_AGENT_EVENT_TYPES`. A new
-`thread://` event goes into the union and these functions, not into a
-listener in an app.
+`transcript/threadState.ts` is the one place where what the host tells of a
+thread (the topic `thread`: `ThreadSnapshot`, then `ThreadEvent`s) becomes what
+the views show. `openedThread(state, snapshot)` takes the thread as it's told in
+full, and `applyThreadEvents(state, events)` what happened since. It returns
+null when some of it is missing: subscribe again. Both keep the thread's items in
+order of their ids and make `entries` (`PanelEntry`s) of them with one function,
+`entryOf`, whether an item was read back or is still being written; an entry
+that didn't change stays the same object. `withOlderItems` puts a page of
+`threads.page` before them, and `withPending` shows what the user just sent until
+it's saved. Something new in a thread is a new kind of `ThreadItem`, with a case
+in `entryOf`, not a listener in an app.
 
 ### Demo scenarios: `@ai-leash/core/demo`
 
 The web demo (`apps/demo`) replays threads in one format, which the desktop
 app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
 
-- `DemoScenario` (`scenario.ts`, `version: 1`): scenes, each a thread
+- `DemoScenario` (`scenario.ts`, `version: 2`): scenes, each a thread
   (`DemoThreadMeta`), optional side threads and board cards, and steps
-  `{ at, kind: "event", event }` (a `ThreadEvent`, or a
+  `{ at, kind: "event", event }` (a `ScriptEvent`, or a
   `permission_request`/`elicitation_request` prompt) or `{ at, kind:
   "user", action }` (`UserAction`: `type`, `send`, `mention_thread` (a drag
   onto the composer, which takes its `ms`), `pick_choice`, `open_thread`, `answer_permission`,
@@ -114,6 +116,10 @@ app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
   changes, the message being `formatReview`'s; `open_phone` puts the user on
   their phone, on a feed that `scroll_phone` swipes on. A step's optional `thread`
   routes it to a side thread or a sub-agent. A change old files can't be read with bumps `version`.
+- `ScriptEvent` (`script.ts`): what happens in a thread, in words that can be
+  written by hand (`chunk`, `tool_call`, `done`, …), with no item ids. `play`
+  turns each into the `ThreadEvent`s a host would tell and applies those, so the
+  demo shows threads through the app's own reducer.
 - `parseScenario(json)`: a hand-written guard that throws a
   `ScenarioError` naming the path (`scenes[0].steps[3].event.type: …`) and
   returns the steps sorted by `at`.
@@ -123,7 +129,7 @@ app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
   timers: the caller passes a `DemoClock` (`now()` and `schedule(fn, ms)`
   returning a cancel). `sceneStateAt(scene, ms)` is the same state without
   a player.
-- `scenarioFromMessages` (`record.ts`) turns a saved thread into a scene,
+- `scenarioFromThread` (`record.ts`) turns a thread's items into a scene,
   with the timing rule its header documents; `scrubScenario` (`scrub.ts`)
   takes the user's home folder, username and paths outside the project
   out of it.
@@ -133,8 +139,8 @@ app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
 Consumers import only through the `exports` map in `package.json`:
 
 ```ts
-import type { Task, PersistedMessage } from "@ai-leash/core/types";
-import { messagesToEntries, groupEntries } from "@ai-leash/core/transcript";
+import type { Task, ThreadItem } from "@ai-leash/core/types";
+import { entryOf, groupEntries } from "@ai-leash/core/transcript";
 import { taskLabel, splitInlineMentions } from "@ai-leash/core/text";
 import { columnTasks, placeTask } from "@ai-leash/core/board";
 import { createScenarioPlayer, parseScenario } from "@ai-leash/core/demo";
@@ -180,16 +186,15 @@ split out the pure part and leave the rest in the app (as `slashCommands.ts`
 here and the React `ThreadCommandsContext` in ui are split).
 
 Core is also type-checked as part of each app that imports it, with that
-app's `lib` setting: the desktop app's is `ES2020`, so newer built-ins
-(`Object.groupBy`, `Array.prototype.toSorted`…) fail there until its `lib`
-is raised.
+app's `lib` setting: the desktop app's is `ES2023`, so newer built-ins
+(`Object.groupBy`…) fail there until its `lib` is raised.
 
 ## Generated types
 
 `src/types/generated/` is generated by ts-rs from the Rust types in
-`crates/protocol`: `threadEvents.ts` (a thread's events), and `host.ts` and
-`hostLocal.ts` (the host API's methods and topics, `crates/AGENTS.md`, "The host
-API"). Don't edit it by hand: change the Rust type, then run
+`crates/protocol`: `host.ts` and `hostLocal.ts` (the host API's methods and
+topics, `crates/AGENTS.md`, "The host API"), and `threadEvents.ts` (the events
+the window gets that aren't there yet). Don't edit it by hand: change the Rust type, then run
 
 ```bash
 UPDATE_TS_TYPES=1 cargo test generated_types_are_current

@@ -1,0 +1,232 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`agent > leaves the transcripts it always has 1`] = `
+{
+  "sub-a11y": [
+    "2.0 text user 191 "Review the welcome screen in src/components/Welcome.tsx for "",
+    "4.0 text assistant 64 "I'll read the component, then check it as a keyboard user wo"",
+    "6.1 tool Read Welcome.tsx "interface WelcomeProps {"",
+    "8.1 tool grep "focus-visible" src/styles "No matches."",
+    "10.0 text assistant 318 "The welcome screen is close. Two things to change:"",
+  ],
+  "task-1": [
+    "2.0 text user 115 "Polish the welcome screen and make the first-run flow easier"",
+    "4.0 thinking 135 "The first screen has two buttons of the same weight. One sho"",
+    "6.0 text assistant 128 "I'll simplify the welcome screen and keep the setup action c"",
+    "8.1 tool spawn_sub_agent "Spawned 1 sub-agent(s): Accessibility review. Results will b" sub-a11y",
+    "10.1 tool read_file "interface WelcomeProps {"",
+    "12.1 tool read_file ".welcome button {"",
+    "14.1 tool edit_file "Edited src/components/Welcome.tsx"",
+    "16.1 tool edit_file "Edited src/styles/welcome.css"",
+    "18.1 tool write_file "Wrote 566 bytes to src/components/Welcome.test.tsx"",
+    "20.0 text assistant 127 "The new layout is in place: one clear **Set up your workspac"",
+    "22.1 tool shell " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow"",
+    "24.0 text assistant 77 "All 3 tests pass. I'll work in the accessibility review as s"",
+    "26.0 turn_start 5",
+    "28.1 tool sub_agent_result "The welcome screen is close. Two things to change:"",
+    "30.0 text assistant 72 "The review found one gap: the tour link has no visible focus"",
+    "32.1 tool edit_file "Edited src/styles/welcome.css"",
+    "34.0 text assistant 383 "The welcome flow is ready for you to look at:"",
+  ],
+}
+`;
+
+exports[`auto-resume > leaves the transcripts it always has 1`] = `
+{
+  "release": [
+    "2.0 text user 79 "Prepare the release checklist and verify the onboarding chan"",
+    "4.0 text assistant 116 "I'll review the changed files, check the onboarding flow, an"",
+    "6.0 plan completed completed completed in_progress",
+    "8.1 tool Read CHANGELOG.md "## Unreleased"",
+    "10.1 tool Read src/components/Welcome.tsx "interface WelcomeProps {"",
+    "12.1 tool Write docs/release-checklist.md "Wrote docs/release-checklist.md"",
+    "14.0 text assistant 114 "The checklist is taking shape. The welcome flow is verified,"",
+  ],
+}
+`;
+
+exports[`board > leaves the transcripts it always has 1`] = `
+{
+  "studio-project": [
+    "2.0 text user 77 "How are Tasks 1 and 2 doing? I'd like both in review today. "",
+    "4.0 text assistant 70 "Both are in progress. I'll ask them where they are, then sta"",
+    "6.1 tool send_message "Sent to Task 1."",
+    "8.1 tool send_message "Sent to Task 2."",
+    "10.1 tool start_task "Started Task 4 (Add keyboard shortcuts): it has its own thre"",
+    "12.0 text assistant 85 "**Task 4** has started, and I've asked the other two. Their "",
+    "14.0 text user from task-2 161 "Task 2 is ready for review."",
+    "16.0 text assistant 106 "Task 2 is done and in **Review**: contrast and focus order a"",
+    "18.0 text user from task-1 150 "Task 1 is ready for review."",
+    "20.0 text assistant 213 "Both are in **Review** now, ready for you:"",
+  ],
+  "task-1": [
+    "2.0 text user from studio-project 109 "Polish the welcome screen and make the first-run flow easier"",
+    "4.1 tool edit_file "Edited src/components/Welcome.tsx"",
+    "6.0 text assistant 64 "The new layout is in place. I'm checking the first-run flow "",
+    "8.1 tool shell " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow"",
+    "10.1 tool update_task "Updated: Task 1 [review] high · M · Onboarding — Polish the "",
+    "12.1 tool send_message "Sent to the project thread."",
+    "14.0 text assistant 48 "The welcome flow is ready and waiting in Review."",
+  ],
+  "task-2": [
+    "2.0 text user from studio-project 106 "Review the onboarding screens for accessibility and fix what"",
+    "4.1 tool edit_file "Edited src/styles/onboarding.css"",
+    "6.0 text assistant 39 "Contrast is fixed. Now the focus order."",
+    "8.1 tool shell " Test Files  2 passed (2)"",
+    "10.1 tool update_task "Updated: Task 2 [review] medium · S · Onboarding — Review on"",
+    "12.1 tool send_message "Sent to the project thread."",
+    "14.0 text assistant 59 "The accessibility review is finished and waiting in Review."",
+  ],
+  "task-4": [
+    "2.0 text user 112 "Work on Task 4 from this project's board: Add keyboard short"",
+    "4.0 text assistant 82 "I'll start with the shortcuts people will reach for: new pro"",
+    "6.1 tool write_file "Wrote 89 bytes to src/shortcuts.ts"",
+    "8.0 text assistant 36 "Those three are in. Now their tests."",
+    "10.1 tool write_file "Wrote 219 bytes to src/shortcuts.test.ts"",
+    "12.0 text assistant 116 "New project, search and save have shortcuts now. Shall I add"",
+  ],
+}
+`;
+
+exports[`connected-threads > leaves the transcripts it always has 1`] = `
+{
+  "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483": [
+    "2.0 text user 63 "Work out how the editor should save drafts. Don't build it y"",
+    "4.0 text assistant 208 "Here's what I'd do:"",
+    "6.0 text user from b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914 211 "Autosave is in, the way you decided: 800 ms after the last k"",
+    "8.1 tool mcp__ai-leash__send_message "Sent to thread \\"Autosave in the editor\\". It answers with sen"",
+    "10.0 text assistant 103 "Good catch. A draft should never depend on waiting, so I tol"",
+  ],
+  "b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914": [
+    "2.0 text user 53 "Where does the editor keep text that isn't saved yet?"",
+    "4.1 tool Read src/editor/Editor.tsx "export function Editor({ doc }: EditorProps) {"",
+    "6.0 text assistant 83 "Only in \`Editor\`'s own state, so closing the tab loses it. T"",
+    "8.0 text user 76 "Take what Claude Code decided in @thread:3f9c2a71 and build "",
+    "10.1 tool ai-leash: read_thread "Thread \`3f9c2a71\`: \\"How drafts should save\\""",
+    "12.0 text assistant 158 "Claude Code settled on three things: save 800 ms after the l"",
+    "14.1 tool Create src/editor/useAutosave.ts "Created src/editor/useAutosave.ts"",
+    "16.1 tool Edit src/editor/Editor.tsx "Edited src/editor/Editor.tsx"",
+    "18.1 tool Create src/editor/useAutosave.test.ts "Created src/editor/useAutosave.test.ts"",
+    "20.1 tool pnpm test autosave " ✓ src/editor/useAutosave.test.ts (1 test) 38ms"",
+    "22.1 tool ai-leash: send_message "Sent to thread \\"How drafts should save\\". It answers with sen"",
+    "24.0 text assistant 148 "Autosave works, and its test passes. I built it the way @thr"",
+    "26.0 text user from 3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483 69 "Yes, also save when the tab closes. Everything else stays as"",
+    "28.1 tool Edit src/editor/useAutosave.ts "Edited src/editor/useAutosave.ts"",
+    "30.0 text assistant 38 "It saves when the tab closes now, too."",
+  ],
+}
+`;
+
+exports[`distraction-killer > leaves the transcripts it always has 1`] = `
+{
+  "release": [
+    "2.0 text user 86 "Get the next release ready: run the checks, then set the ver"",
+    "4.0 text assistant 70 "I'll see what changed, then run the checks before I touch th"",
+    "6.1 tool Read CHANGELOG.md "## Unreleased"",
+    "8.1 tool pnpm test && pnpm build " Test Files  14 passed (14)"",
+    "10.0 text assistant 67 "All 96 tests pass and the app builds. One thing is yours to "",
+    "12.1 tool Edit package.json "Edited package.json"",
+    "14.0 text assistant 106 "Version 1.3.0 is ready to release. The tests pass, the app b"",
+  ],
+}
+`;
+
+exports[`mockups > leaves the transcripts it always has 1`] = `
+{
+  "e05d83b6-27f1-4a9c-8b40-d91c3f6a2e75": [
+    "2.0 text user 77 "The Projects page is blank until you make one. Mock up two d"",
+    "4.0 text assistant 5703 "Two directions, both live. Try the buttons."",
+    "6.0 text user 15 "Build Starters."",
+    "8.0 text assistant 80 "Starters it is. I'll make it a component and show it when th"",
+    "10.1 tool Write src/projects/EmptyProjects.tsx "Created src/projects/EmptyProjects.tsx"",
+    "12.1 tool Edit src/projects/Projects.tsx "Edited src/projects/Projects.tsx"",
+    "14.0 text assistant 138 "The Projects page now opens on **Starters** until there's a "",
+  ],
+}
+`;
+
+exports[`palette > leaves the transcripts it always has 1`] = `
+{
+  "sub-a11y": [
+    "2.0 text user 191 "Review the welcome screen in src/components/Welcome.tsx for "",
+  ],
+  "task-1": [
+    "2.0 text user 115 "Polish the welcome screen and make the first-run flow easier"",
+    "4.0 text assistant 126 "I'll simplify the welcome screen and keep the setup action c"",
+    "6.1 tool spawn_sub_agent "Spawned 1 sub-agent(s): Accessibility review. Results will b" sub-a11y",
+    "8.1 tool edit_file "Edited src/components/Welcome.tsx"",
+    "10.1 tool edit_file "Edited src/styles/welcome.css"",
+    "12.1 tool write_file "Wrote 566 bytes to src/components/Welcome.test.tsx"",
+    "14.1 tool shell " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow"",
+    "16.0 text assistant 108 "The new layout is in place and all 3 tests pass. I'll work i"",
+  ],
+}
+`;
+
+exports[`review > leaves the transcripts it always has 1`] = `
+{
+  "suggest": [
+    "2.0 text user 112 "The search box only finds projects when the case matches. Ig"",
+    "4.1 tool Read src/search/suggest.ts "import type { Project } from \\"../projects\\";"",
+    "6.1 tool Edit src/search/suggest.ts "Edited src/search/suggest.ts"",
+    "8.1 tool Write src/search/suggest.test.ts "Created src/search/suggest.test.ts"",
+    "10.1 tool pnpm test suggest " ✓ src/search/suggest.test.ts (2 tests) 9ms"",
+    "12.0 text assistant 241 "Search now ignores case and suggests the projects you opened"",
+    "14.0 text user 287 "Code review: 2 comments. Please address each one. The files "",
+    "16.0 text assistant 70 "Both make sense. I'll raise the limit and rank by how the na"",
+    "18.1 tool Edit src/search/suggest.ts "Edited src/search/suggest.ts"",
+    "20.1 tool Edit src/search/suggest.ts "Edited src/search/suggest.ts"",
+    "22.1 tool pnpm test suggest " ✓ src/search/suggest.test.ts (2 tests) 8ms"",
+    "24.0 text assistant 170 "Both comments are in:"",
+  ],
+}
+`;
+
+exports[`side-thread > leaves the transcripts it always has 1`] = `
+{
+  "side-1": [
+    "2.0 text user 98 "> the accessibility review is running in parallel"",
+    "4.0 text assistant 301 "Three things on this screen:"",
+  ],
+  "sub-a11y": [
+    "2.0 text user 191 "Review the welcome screen in src/components/Welcome.tsx for "",
+    "4.0 text assistant 64 "I'll read the component, then check it as a keyboard user wo"",
+    "6.1 tool Read Welcome.tsx "interface WelcomeProps {"",
+    "8.1 tool grep "focus-visible" src/styles "No matches."",
+  ],
+  "task-1": [
+    "2.0 text user 115 "Polish the welcome screen and make the first-run flow easier"",
+    "4.0 text assistant 126 "I'll simplify the welcome screen and keep the setup action c"",
+    "6.1 tool spawn_sub_agent "Spawned 1 sub-agent(s): Accessibility review. Results will b" sub-a11y",
+    "8.1 tool edit_file "Edited src/components/Welcome.tsx"",
+    "10.1 tool edit_file "Edited src/styles/welcome.css"",
+    "12.1 tool write_file "Wrote 566 bytes to src/components/Welcome.test.tsx"",
+    "14.0 text assistant 118 "The updated layout is in place. I'm checking the copy and st"",
+    "16.1 tool shell " Test Files  14 passed (14)"",
+    "18.0 text assistant 69 "Every test passes. I'll finish once the accessibility review"",
+  ],
+}
+`;
+
+exports[`switch-agents > leaves the transcripts it always has 1`] = `
+{
+  "recent": [
+    "2.0 text user 52 "Sort the Projects page by last opened, newest first."",
+    "4.0 text assistant 44 "I'll find where the page sorts its projects."",
+    "6.1 tool Read src/projects/sort.ts "import type { Project } from \\"../projects\\";"",
+    "8.1 tool Edit src/projects/sort.ts "Edited src/projects/sort.ts"",
+    "10.0 text assistant 99 "The Projects page now opens with the one you used last. Pinn"",
+    "11.0 agent_switch Claude Code GitHub Copilot seeded null",
+    "12.0 text user 32 "Keep pinned projects at the top."",
+    "14.0 text assistant 110 "Claude Code sorted these by last opened. I'll put pinned pro"",
+    "16.1 tool Edit src/projects/sort.ts "Edited src/projects/sort.ts"",
+    "18.0 text assistant 72 "Pinned projects now lead. Below them, the last opened still "",
+    "19.0 agent_switch GitHub Copilot Antigravity handed_off "**Goal:** the Projects page shows pinned projects first, the"",
+    "20.0 text user 26 "Add a test for that order."",
+    "22.0 text assistant 85 "From the note, two things need covering: pinned projects fir"",
+    "24.1 tool Create src/projects/sort.test.ts "Created src/projects/sort.test.ts"",
+    "26.1 tool pnpm test sort " ✓ src/projects/sort.test.ts (1 test) 6ms"",
+    "28.0 text assistant 40 "The order now has a test, and it passes."",
+  ],
+}
+`;

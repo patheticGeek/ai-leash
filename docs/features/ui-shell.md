@@ -113,9 +113,9 @@ project. The listed projects keep their usual order (the order
 you added them), so moving between them never reshuffles the list. The
 recency is each project's last-opened time in the database
 (`projects.last_opened_at`); the rule is `splitNavPanelProjects` in
-`packages/core`. **More projects** (and the Done group's **Show
-all** / **Show less**, are a size smaller than the rows so they don't read as
-another project). The app remembers which groups you folded, including after a
+`packages/core`. **More projects** and the Done group's **Show
+all**, **Show more** and **Show less** are a size smaller than the rows so they don't read as
+another project. The app remembers which groups you folded, including after a
 restart. The active entry is highlighted.
 
 The project list itself is kept by the backend, in the database: the folders
@@ -208,7 +208,8 @@ away, and works like any thread there from the agent's next turn.
 
 Threads that you have marked as done move into the **Done** group at
 the bottom of the nav panel, which starts folded and shows how many there are.
-Click it to open it and see the most recent ones (**Show all** lists the rest), and use a
+Click it to open it and see the most recent ones (**Show all** lists the rest; with
+more than a hundred, **Show more** loads them a page at a time), and use a
 thread's menu to mark it as not done. A done row is the same row as an
 open one — the same title, hover card and reply age — only quieter, and always one line.
 
@@ -300,15 +301,15 @@ instead, so the thread doesn't look finished; its hover card says what runs
 ("2 sub-agents running"). A project's row (or its Board row, in the flat
 list and on the icon rail) shows its project thread's
 working status the same way, the timer or the spinner, but never a reply
-age: idle, its end stays empty. That comes from one query for every row
-(`list_running_under_threads`, `data/runningUnder.ts`), refetched on the same
-sub-agent and background-command events as the thread's own lists. On a row
+age: idle, its end stays empty. All of it is in the thread's row, which the
+host tells anew as a turn, a sub-agent or a background terminal starts or ends
+([How the lists are kept](./thread-history.md#how-the-lists-are-kept)). On a row
 that isn't working at all, the same spot shows
 how long ago the agent last replied — `now`, `5m`, `2h`, `3d`, `2w`, rounded
 down — at the timer's size in the nav panel's muted tone. It comes from the
 thread's latest assistant message (`lastReplyAt`, computed by
 `db::threads::query_threads`; `updatedAt` also moves on your own
-messages), is refetched when a turn ends, and every row's label ticks on one
+messages), and every row's label ticks on one
 shared minute clock (`packages/ui/src/nav/clock.ts`). Pointing at a row shows the
 exact time as **Last reply** in its hover card. Under a small **Cost**
 title the card also shows what was spent, in three parts that don't
@@ -411,7 +412,7 @@ sub-agents) are also paused there: `TabContentHost` wraps them in React's
 their effects until they show again (the terminal reattaches and measures
 itself then). Each kind opts in with `pauseWhenHidden` in `tabKinds.ts`. A
 thread keeps listening while paused: its transcript and the rest of its
-stream live in `features/thread/threadStreams.ts`, outside the component, held
+stream live in `data/threadStreams.ts`, outside the component, held
 open by a `ThreadStreamKeeper` the tab renders outside its `<Activity>`
 (`keepAlive`). A thread streaming in the background doesn't re-render, and
 shows the whole reply so far when it's shown again. An open file

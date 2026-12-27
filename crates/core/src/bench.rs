@@ -50,11 +50,9 @@ fn bench_commands() {
         .unwrap_or_default();
     let n = crate::db::load_messages(&db, &biggest).len();
 
-    time("list_all_threads + json", 20, || {
-        serde_json::to_string(&crate::db::list_all_threads(&db)).unwrap()
-    });
-    time(&format!("load_messages ({n} msgs) + json"), 10, || {
-        serde_json::to_string(&crate::db::load_messages(&db, &biggest)).unwrap()
+    time("list_all_threads", 20, || crate::db::list_all_threads(&db));
+    time(&format!("load_messages ({n} msgs)"), 10, || {
+        crate::db::load_messages(&db, &biggest)
     });
     time("list_tasks + json", 20, || {
         serde_json::to_string(&crate::db::list_tasks(&db, &root, None)).unwrap()

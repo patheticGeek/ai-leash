@@ -146,7 +146,7 @@ From the spike:
 - **Absent and null:** absent means none. `null` appears only in a patch, where it means "clear it", including clearing a pick.
 - **Project ids:** `projectId` is always an id, and `rootPath` is separate. The case where an id is a path ends.
 - **Confirming:** a confirmation names what was confirmed (`confirmedTaskId`), never a bare flag.
-- **Picks:** one `Pick { agent, model, effort, mode, permission }`, replacing seven spellings, with permission written `ask_first`.
+- **Picks:** one `ThreadPick { agent, model, effort, mode, permission }`, replacing seven spellings, with permission written `ask_first`.
 - **Checkouts:** one `CheckoutRef { threadId?, projectId?, worktreePath? }` in every files, review and git method.
 - **Money:** `{ amount, unit }`.
 - **Unambiguous names:** `isBinary` is split into three names, and `worktree` becomes `worktreePath`.
@@ -208,3 +208,54 @@ What turned out differently once in the code:
 - **`projects.icon` is its own method for now.** It folds into reading a file's bytes in `host-3`.
 
 Not before the merge: `cancel`, and a check that compares against the released schema.
+
+### host-1 as built
+
+**Thread events (Task 209).** What turned out differently once in the code:
+
+- **What clients are told is read from what was saved.** One place (`thread/live.rs`) turns a saved row into items, with the same function a snapshot and a page of older items use (`thread/transcript.rs`). So history and live can't differ, and there's no list of events to keep in step with the rows. Tests drive a native and an ACP turn and check that a follower ends up with what a new one reads.
+- **The client-made id is `clientId`**, not `messageId`, which is the row's number in an `ItemId`. It's saved with the message, so its entry keeps its key after a reload.
+- **A tool item has `subAgents`, a list**, as one call can start several. What's saved with a sub-agent is the item of the call that started it, not the agent's call id, which older threads and the native agent don't always have. An external agent calls `spawn_sub_agent` over the bridge, which isn't told of the call, so there the host links them when the call's result comes, which names them (`link_spawned`).
+- **A result says which item it answers**, which is saved too. Matching by order went wrong when calls ran at once.
+- **`ThreadInfo` gained `errors` and `isAutonomous`** (a turn nobody asked for, which the composer doesn't wait for). `errors` has all that went wrong and isn't over, each as `{ id, message, isNotice? }`. The id is another each time, so the same error twice is two, and a list loses none when a client is told of several at once. An error is over once a turn starts. A notice (a model that couldn't be set) stays for the turn that ran without it.
+- **`ThreadInfo` can be cut too** (`isCut`), as its system prompt and errors have no bound. For a phone the items take at most half a message, and the plans and the info each an eighth.
+- **`lastTurn` has an `id`,** as a turn can start and end within a second, and before a client hears of either.
+- **A page of older items can be older than the events before it.** The answer goes out after what was told, but may have been read before that. So a client keeps what it's told of the page's items while it waits, and puts that on top (`missed` in `threadState.ts`). If the thread is told in full in the meantime, it asks for the page again.
+- **The snapshot has `plans`**: the ones that still hold from before its items, as the to-do list and the Plan tab would otherwise miss a plan that's pages back.
+- **The host times turns.** The turn's time and report are on the message that opened it, which replaces the window's clock and `set_message_duration`.
+- **A flag that's off isn't sent, nor a count of none** (`isAuto` on the model that replied, `isAutoResuming` on a usage limit, `compactions`), so each may still go away.
+- **A file's `path` and `originalPath` go to every client**, as other full paths do.
+- **Old rows load through `serde(alias)`** on the shared types. A second set of stored structs would have been the same fields again.
+- **Demo scenes keep a script of their own** (version 2), which a small host in the demo player turns into real thread events. The scenes stay writable by hand, and the shared reducer plays them. The old and new transcripts were compared state by state for all ten scenes; a snapshot of each scene's end is kept as a test.
+- **Its migration is v27**, and so also needs the phone branches' v27 and v28 to move. A database a phone branch has already taken to v27 or later would skip it.
+- `replay.ts`, `keepsLateHistory`, `onMissed` and `onReplaced` exist on the phone branches only. They go when those are rebased.
+
+**Thread and project rows, and the list (Task 211).** The topic `threads`, and the methods `threads.list`, `find`, `sub_agents`, `create`, `open_side`, `pick`, `last_pick`, `rename`, `set_done` and `delete`, `composer.mentionable_threads` and `starting_context`, and `threads.import_picks` and `window.show_checkout` (`Local`). 18 commands and five events are gone.
+
+- **`Thread` and `ThreadStatus` are new types** beside protocol 1's `RemoteThread`, which stays as it was released, as with `Project`. What the phone has as `null` is absent.
+- **`mainThreadId`, not `isSide`:** it says whose side thread it is too, which is what opens one in its place. `SideThread` is a `Thread` with it.
+- **`ThreadPick`, not `Pick`,** which in TypeScript is a type of its own.
+- **Not on the row yet:** `branch` (`host-3`, with git) and `waitingFor` (`host-2`, with the prompts). No `projectName` at all: the client has the projects.
+- **`threads.list` pages through the done threads, latest first, then by id.** The topic's state is the same shape: all that aren't done, and the first page. A page is 100, as a thread's page is. The phone's `limit`, `query` and `withoutTasks` can be added when it moves. The count of done threads comes apart from the pages (`DoneCount`), with how many are tasks', for a list that hides those.
+- **`threads.list` takes a `filter`** (`ThreadFilter`: `status`, `isDone`, `projectId`), each key narrowing it further. It's part of the query, so pages stay full and cursors stay right. A thread's state isn't saved, so the query is given the ids that are in one. The topic and the done count aren't filtered.
+- **An answer with threads can be older than the events before it,** as a page of a thread's items can. What the host told of a thread since a client asked wins, also that it's gone (`withAnswer` in `threadList.ts`). If the list was told in full in the meantime, the client asks again.
+- **`threads.find` took the place of four lookups** (a thread, a sub-agent, each by id or by the start of one).
+- **`threads.create` makes the row, with its checkout and pick,** where `set_thread_root` and the first message each did a part. The window lists it at once and waits for the answer before the first message. What's refused leaves nothing behind, on the host or in the window. A worktree has to be one of the project's.
+- **`threads.last_pick`** has what the thread used last in a project has picked, also one that's done and not loaded, for a new thread to start with. **`threads.import_picks`** (`Local`) takes what windows kept of picks up to 0.2, in one go, before they drop it.
+- **The host's row is the only copy of a pick.** A window adds only what it's still saving. Picking another agent clears what went with the one before, and only what's new is sent, so two clients can pick different things at once. When an agent changes its own mode, the host saves it; the window did before.
+- **Clearing or deleting a thread tells of all that goes with it** (sub-agents, background terminals), so no client works that out for itself. `finish_task` and `threads.set_done` no longer need the window to reopen the thread.
+- **The window reacts to the host, not to its own clicks:** deleting or removing here takes the same way as when another client does it (`store/hostChanges.ts`). An open thread that's gone leaves a new one, a project that's gone leaves none open, and a thread that moved takes the window along.
+- **The nav panel, the palette and mentions go by project id.** A project the list doesn't have can't occur any more, since the host's list has every project with a thread.
+- **A thread whose worktree is gone opens in the main checkout.**
+- **Phones hear a title an agent picked at once.** Before, that waited for the next change. Their messages are the same.
+- **Dropped:** upgrading titles from before 0.2 that held the whole first message.
+
+**`state.project_root` is gone.** What's left of the single-client globals is `view_root` and its one file watcher: what the window shows, for files and terminals without a thread. `window.show_checkout` sets it. It goes in `host-3`, once files and terminals take a `CheckoutRef`, with a watcher per checkout that someone follows.
+
+**Conventions (Task 210)** are applied to all of these groups in the two tasks above, not in a commit of their own: times in seconds, one `cursor` and `nextCursor`, one `Empty`, absent instead of `null`, `confirmedTaskId`, and `projectId` that's always an id.
+
+Left for the next phases:
+
+- **`host-2`:** `set_permission_mode`, which enforces a level without saving it, while an agent's own modes are in charge; `set_thread_model`, `set_thread_effort` and `set_thread_mode`, which tell a live connection what was picked, and which the host could do itself on `threads.pick`; `waitingFor`; what a side thread starts with, which the window still works out from its main thread.
+- **`host-3`:** `finish_task` should answer with the `FinishConfirmation` that `threads.set_done` has; `open_project_thread`; `view_root`.
+- **`host-4`:** sub-agents and background terminals as topics. `threads.sub_agents` is still asked for again on `sub_agent://lifecycle`.

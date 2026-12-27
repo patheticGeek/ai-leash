@@ -999,8 +999,8 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   `AppState::background_results`), so results that come in while the agent
   works open one turn together: a line each in the transcript, one prompt
   for the agent. A result that comes in while the thread is idle starts its
-  turn at once. A thread saved before these rows were written gets one when it
-  loads (`messagesToEntries`), before each background result.
+  turn at once. A thread saved before these rows were written is shown one
+  before each background result (`Transcript::load`).
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.
 - **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1
@@ -1010,9 +1010,10 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
 - **Live tool output.** While a call runs, what it has output so far shows
   in its detail (expand the running row): each `tool_call_content_chunk`
   (text chunks in a row are one stream) and each output of an agent
-  terminal the call embeds sends the whole output so far as
-  `thread://{id}/tool_output` (`Effect::ToolOutput`, newest end kept). It is
-  never stored; the call's result replaces it when it ends. Both of AI
+  terminal the call embeds tells the whole output so far as an `output` event
+  (`Effect::ToolOutput`, newest end kept). It is never stored, only kept in
+  memory for whoever opens the thread meanwhile (`thread/live.rs`); the
+  call's result replaces it when it ends. Both of AI
   Leash's adapters stream shell output this way.
 - **Permission requests** carry their own `title` and `subject`: a
   `command` subject asks to run that command, a `tool_call` one shows the
@@ -1133,45 +1134,63 @@ older v1 agents live in one place, `acp/mapping/v1_workarounds.rs`.
 Under the hood, `acp/mapping.rs`'s `TurnMapper` (with `acp/mapping/v2.rs`
 for v2's updates and `acp/mapping/v1_workarounds.rs` for the v1-only rules)
 turns each `session/update` into effects (text, status, tool call, tool
-call update, result, plan, compaction), which `acp/events.rs` applies: DB
-rows and `thread://{id}/…` events (`chunk`, `thinking`, `message_break`,
-`status`, `tool_call`, `tool_call_update`, `tool_result`, `plan`,
-`compaction`). A status line is a
-`status` row and a plan a `plan` row (its `PlanEvent` as JSON); neither is
+call update, result, plan, compaction), which `acp/events.rs` applies: each
+is saved, then told. A status line is a
+`status` row and a plan a `plan` row (its plan as JSON); neither is
 sent to a model as history (`thread::history`), and both are skipped wherever
 the last reply is read (sub-agent results).
 The mapper forgets running tool calls on each new prompt, so a call a
 cancelled turn never finished doesn't affect the next turn. Its tests
 replay short update sequences in the shapes `copilot --acp`,
-`claude-agent-acp` and AI Leash's v2 adapters send. On the frontend,
-`threadEntries.ts` adds `status` entries (`appendStatus`), closes a reply on
-a break (`breakMessage`), patches calls (`updateToolCall`) and places plans
-(`applyPlan`).
+`claude-agent-acp` and AI Leash's v2 adapters send.
 
-Every `thread://{id}/<type>` event a thread listens to goes through one pure
-function, `applyThreadEvent` in `@ai-leash/core/transcript`'s
-`threadEvents.ts`, over a `ThreadEvent` union of them all (`{ type:
-"chunk", payload }`). It has two halves because the desktop applies them
-at different moments: `applyEntriesEvent` (the transcript, batched once per
-frame in `features/thread/threadStreams.ts`) and `threadStateChanges` (plans,
-usage, the error banner and the rest, applied at once). What reaches
-outside the thread's own state stays in `threadStreams.ts`: an agent-picked
-`title` goes to the store, a `sub_agent_start` seeds the sub-agent's thread
-in the store and follows its stream (`applySubAgentEvent`), and a `done`
-re-reads a transcript opened mid-turn. The web demo replays recorded
-threads through the same function (`@ai-leash/core/demo`, see
-`debug-mode.md`), so it can't drift from the app.
+#### A thread's items and events
 
-#### One shape per event
+What a thread shows is a list of **items**: a user's message, a reply, a
+thought, a tool call with its result, a status line, a plan, a note, the start
+of a turn, a compaction, a change of agent. `ThreadItem` in
+`crates/protocol/src/transcript.rs` has them all. An item's id is the saved
+message it's part of and which part of that (`{ messageId, part }`), so items
+sort by id and keep theirs across restarts.
 
-The payloads of `thread://{id}/tool_call`, `tool_call_update`, `tool_result`,
-`plan`, `usage` and `rate_limit`, and of `permission://request` and
-`elicitation://request`, are Rust types in `crates/protocol`. The frontend's types for them are generated from those
-into `packages/core/src/types/generated/threadEvents.ts` (`@ai-leash/core`) by ts-rs, a test-only
-dependency: the `generated_types_are_current` test fails when the file is
+**Save first, then tell.** `thread/transcript.rs` makes items out of saved
+messages, both when a thread is opened and when one of its messages has just
+been saved or changed, so what a client sees come in is what it reads back
+later. `thread/live.rs` tells it, on the topic `thread` of the [host
+API](../plans/unified-host-api.md):
+
+- **the state**: the newest items, a cursor for the ones before them
+  (`threads.page`, a page at a time as you scroll up), the plans that still hold
+  from further up, and the thread's `info`;
+- **`item`**: a new item, or one that changed, in full: a call that got its
+  result, a plan with another status, a turn's opener once the turn has its time
+  and report;
+- **`text`**: a reply or a thought got longer. `at` says where it goes, so
+  hearing the same twice changes nothing, and a gap is noticed (the thread is
+  then told anew);
+- **`output`**: all a running call has said so far;
+- **`info`**: how the thread is doing, always in full: since when a turn runs, how the
+  last one ended, what went wrong and isn't over, the context usage, a usage limit
+  it waits on, whether the agent lost its session or can't see the history, the
+  native agent's system prompt. Each error has an `id` of its own, so the same one again is shown again.
+  One that ended a turn, or kept one from starting, is over once a turn starts; a
+  notice (`isNotice`: the agent didn't take the model you picked) stays for the
+  turn that ran without it.
+
+On the other end `applyThreadEvents` in `@ai-leash/core/transcript`
+(`threadState.ts`) keeps the items and makes the transcript's entries of them,
+one function for what was read back and what comes in. A message you just sent
+shows at once, and becomes the saved one when that arrives with the same
+`clientId`. The window follows each open thread in `data/threadStreams.ts`, a
+sub-agent's tab the same way by its own id. The web demo plays scripts through
+the same function (`@ai-leash/core/demo`, see `debug-mode.md`), so it can't
+drift from the app.
+
+The types on both ends are the Rust ones: ts-rs writes
+`packages/core/src/types/generated/` from `crates/protocol`. The
+`generated_types_are_current` test fails when a file is
 out of date, and `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`
-rewrites it. Native turns emit the same tool call and result shapes as ACP
-agents.
+rewrites it.
 
 A thread keeps its external agent's session only once something has
 been sent in it. Opening a thread that has no messages yet, such as a
@@ -1436,11 +1455,8 @@ at once. You can also open a sub-agent's transcript from the Sub-agents view;
 see [the UI shell guide](./ui-shell.md). A sub-agent's tab is the same transcript a
 thread uses, without the message box: the same grouping, rows, fades,
 scroll-to-bottom button and empty / loading / error states, opening at the
-end and following new output. Its events are only followed while the thread
-that started it has stayed open since. After switching threads or restarting
-the app, an open tab of one still running reads its saved transcript again
-every two seconds instead (`subAgentTranscript.ts`), so new steps and
-follow-up messages show in small jumps. A line pinned at its top, above the
+end and following new output, whenever it's opened and whichever thread
+is. A line pinned at its top, above the
 scrolling transcript, shows its model and whether it is running, finished
 or failed.
 
@@ -1509,8 +1525,7 @@ the project thread. Each opens a new one, as a **Side thread** tab in the
 right-hand panel. Once the side thread has a title (from your first message,
 or the one its agent sets), the tab shows that title instead, as do the tab
 while you drag it and the chips that name the side thread (`useTabTitle`,
-which reads the hidden row through `get_thread`; it refreshes with the thread
-list and when a turn ends). Like any tab it can be dragged into the thread area. A
+from its row, which the nav panel's list leaves out). Like any tab it can be dragged into the thread area. A
 line at the top of its transcript says which thread it belongs to (its
 "main thread"): #83, the project thread, or the thread's title.
 
@@ -1558,12 +1573,12 @@ How it's built: a side thread is a `threads` row with `role =
 copying its project and worktree (`db/side_threads.rs`). The frontend mints
 its id when the tab opens (`openPanelTab("sidethread")` in `panelSlice.ts`,
 a `sidethread` tab with `threadId` = the main thread and `sideThreadId`);
-`SideThreadTab.tsx` calls `open_side_thread` on every mount, which writes the
+`SideThreadTab.tsx` calls `threads.open_side` on every mount, which writes the
 row the first time (at Ask first) and registers its checkout for this run, then
-seeds its agent pick (its own saved one, else the main thread's without its
-agent mode) and renders an ordinary compact `ThreadView` for it, without a
-checkout bar. Its agent and permission picks are saved like a listed
-thread's (`isOpenSideThread`). `closeTab` deletes it (`delete_thread`,
+gives it an agent if it has none (the main thread's, without its
+agent mode, unless Settings > Threads has one for side threads) and renders an ordinary compact `ThreadView` for it, without a
+checkout bar. Its picks are saved like any
+thread's. `closeTab` deletes it (`threads.delete`,
 which stops its turn and connection, and those of its sub-agents; what a
 stopped turn still writes after that is dropped, except its usage:
 `db::mark_deleted`). `ThreadContext` gives it the
@@ -1706,7 +1721,7 @@ side thread: the store's `quoteInSideThread` (`panelSlice.ts`) picks the side
 thread tab (or opens one), activates it, and parks the text by its side
 thread id in `sideThreadQuotes` (in memory only). That side thread's
 `ThreadView` takes it as its `quote` as soon as it's mounted (a new tab once
-`open_side_thread` is done) and clears it (`clearSideThreadQuote`), so it goes
+`threads.open_side` is done) and clears it (`clearSideThreadQuote`), so it goes
 in once.
 
 While the agent is working, **Stop** cancels the current user-initiated turn.
@@ -1888,9 +1903,8 @@ thread; for a thread without a project, the other threads without one; a new
 thread gets the same list for the project it's for) and
 the side threads of the thread you're typing in, never that thread itself.
 A side thread's box lists its project's threads the same way. The list
-comes from `list_mention_threads` (`db::list_mention_threads`; for a new
-thread, which has no id yet, from the nav panel's list) and refreshes
-on `thread://changed` with the nav panel's. Type `@thread:` to list only threads,
+comes from `composer.mentionable_threads` (`db::list_mention_threads`; for a new
+thread, which has no id yet, by its project), asked each time the menu opens. Type `@thread:` to list only threads,
 filtered by what follows. The threads are matched with the command palette's
 fuzzy matcher (`packages/core/src/text/fuzzyMatch.ts`) on their name, most recent first among
 equals, and capped at 50 like the files (`MAX_SEARCH_RESULTS` in
@@ -2005,21 +2019,19 @@ those into `threadmention` elements, drawn through `ThreadMentionBadgeContext`
 (`packages/ui/src/primitives/markdownContexts.ts`) by `ThreadMentionChip`
 (`packages/ui/src/thread/`). The desktop app looks up the name for it
 (`containers/ResolveThread.tsx`) with `useThreadSource` (`features/thread/hooks/useThreadSource.ts`, over the
-pure `threadSourceLabel`/`projectName` in `packages/core/src/text/threadSource.ts`), the same hook
-the **Message from** line's sender (`FromThread`) uses. It looks the thread up
-in the thread list, or among the open side thread tabs, whose rows are hidden.
-Sub-agents are hidden too, so an id that's in neither, once the list has
-loaded, is looked up as a sub-agent with `get_sub_agent` (`useSubAgent` in
-`data/subAgents.ts`, `db::get_sub_agent`), which gives its description and
+pure `threadSourceLabel` in `packages/core/src/text/threadSource.ts`), the same hook
+the **Message from** line's sender (`FromThread`) uses. It takes the thread's row
+if the window has it, a side thread's too, and otherwise asks the host
+(`useFoundThread` in `data/threads.ts`, `threads.find`): it may be a thread that
+was done long ago, or a sub-agent, which comes with its description and
 its owner; the owner's project is the sub-agent's. It calls the thread
-deleted only once the list has loaded (`useThreadsLoaded`) and that
-lookup found nothing. The lookup is refreshed when a sub-agent starts or
-finishes, is deleted, or its owner is cleared or deleted. "This thread's project" is the transcript's
+deleted only once the host has found nothing. The lookup is refreshed when a
+sub-agent starts or finishes, or it or its owner is deleted. "This thread's project" is the transcript's
 (`TranscriptProjectContext`, provided by `ThreadView`), else the open thread's.
-Opening goes through `openThread` (`features/thread/openThread.ts`), which for a
-sub-agent waits for `openThread` on its owner and then calls
-`openThreadTab`, the Sub-agents tab's own call. The chip and
-`openThread` are meant to be reused by Markdown thread links (Task 147). A
+Opening goes through `showThread` (`features/thread/showThread.ts`), which for a
+side thread or a sub-agent waits for `openThread` on the thread it belongs to and
+then opens its tab there. The chip and
+`showThread` are meant to be reused by Markdown thread links (Task 147). A
 just-sent message shows its chips at once for the threads you dropped or
 picked (`pickedThreadsIn`), before the stored copy with the backend's own list
 is read back.
@@ -2037,10 +2049,9 @@ backticks, so an inline code span that holds exactly the token
 with anything else in it, and link text are never touched.
 
 Nothing lists the threads a reply names, so the app resolves each handle itself
-(`useThreadHandle`), the way the backend does: a thread in the thread list
-(any project's) or a side thread open in a tab whose id starts with the handle,
-or else a sub-agent, looked up by its id's start (`find_sub_agent`,
-`db::find_sub_agent_by_handle`). That lookup is cached per handle with React
+(`useThreadHandle`), the way the backend does: a thread the window has
+(any project's, or a side thread) whose id starts with the handle,
+or else what the host finds by its id's start (`threads.find`). That lookup is cached per handle with React
 Query, so a streamed reply re-rendering its chips asks once. A handle that
 matches no thread, or more than one, stays exactly as written, as text or as
 code. Only agent-written text gets this: your own message's chips are still
@@ -2156,7 +2167,7 @@ latter takes the raw file as the request body, with the name in an
 `x-attachment-name` header. `send_prompt` takes the staged ids, loads them
 and passes them to `Backend::send`. They're stored with the user message as
 `ThreadMessage::attachments`, in the `messages.attachments` JSON column, and
-returned on `PersistedMessage`. That field isn't serialized into a provider
+told with its item (`Attachment` in `crates/protocol`). That field isn't serialized into a provider
 request: `provider/wire.rs` builds each provider's message list from it,
 and also holds the per-model vision cache. `ModelClient::supports_vision`
 answers from that cache (asking Ollama when it has no answer yet), and the
@@ -2165,7 +2176,7 @@ answers from that cache (asking Ollama when it has no answer yet), and the
 `attachments::sweep` removes staged attachments that no message references
 and that are more than a day old (removed chips, deleted threads).
 Thumbnails and the viewer load an image's stored copy over Tauri's asset
-protocol (`convertFileSrc(storedPath)`), so the webview loads, decodes and
+protocol (`convertFileSrc(path)`), so the webview loads, decodes and
 caches it natively and both share one URL. The protocol is on in
 `tauri.conf.json` with an empty scope; `lib.rs`'s setup allows only
 `attachments::root()`, so nothing else on disk is reachable through it. The
@@ -2262,13 +2273,12 @@ field it leaves out keeps its last value). An ACP v2 agent's
 `usage_update.cost`, the session's cumulative cost as the agent estimates
 it, rides along on the same record as `cost` (`{ amount, currency }`), and
 feeds the usage ledger (below). Each record
-also goes out live as `thread://{id}/usage`. Because the figure lives in Rust,
+also goes out live with the thread's `info`. Because the figure lives in Rust,
 a thread that reported usage while it was off screen (a background task thread,
-a queued send) shows it as soon as it's opened. The composer reads it with
-`get_context_usage` on mount, then follows the live event.
+a queued send) shows it as soon as it's opened.
 
 Clearing or deleting a thread drops its figure, and its sub-agents'
-figures too. The event then carries `null` and the indicator hides until the
+figures too. The `info` then has none and the indicator hides until the
 next turn reports. The built-in `/compact` drops the figure as well, since it
 measured the transcript the summary replaced. Picking a different ACP model
 keeps the used-token count but drops the agent's reported window size, which
@@ -2393,8 +2403,8 @@ does) and put the turn's permission denials on the idle state's
 `_meta["sh.pgd.ai-leash"].permissionDenials`. Every ledger notification
 also shows in the ACP Events panel.
 
-When a turn ends, its figures go out as `thread://{id}/turn_report`, and
-`usage://changed` tells the views that add threads up to read again. The
+When a turn ends, its figures go out with the message that opened it (its
+item's `report`, next to how long it took), and `usage://changed` tells the views that add threads up to read again. The
 report shows in the footer of the turn's last reply,
 before **Worked for**; a turn with no reply (stopped, or ended on a
 refused or failed tool call) is folded whole into its **Worked for** row,
@@ -2550,8 +2560,9 @@ ordered by severity, top to bottom:
 
 1. **Errors** — something broke: a provider or agent error (including a lost
    connection or an agent process that exited mid-turn), and a session that
-   couldn't be restored (**Start new session**). An error banner can be
-   dismissed; the next, different error shows again.
+   couldn't be restored (**Start new session**). Each has a banner of its
+   own, which can be dismissed; the same error shows again the next time it
+   happens.
 2. **Warnings** — something needs a decision or your attention: earlier
    history not shared with the agent, and an agent's usage limit.
 3. **Info** — the `/help` command list.

@@ -1,13 +1,9 @@
-import { projectName, threadSourceLabel } from "@ai-leash/core/text";
+import { threadSourceLabel } from "@ai-leash/core/text";
+import type { Thread } from "@ai-leash/core/types";
 import type { ThreadSource } from "@ai-leash/ui/thread";
 import { createContext, useContext } from "react";
-import { useProjectFolders } from "../../../data/projects";
-import { useSubAgent } from "../../../data/subAgents";
-import {
-  useThreadRow,
-  useThreadSummary,
-  useThreadsLoaded,
-} from "../../../data/threads";
+import { useProjects } from "../../../data/projects";
+import { useFoundThread } from "../../../data/threads";
 import { tabTitle, useAppStore } from "../../../store";
 
 // The project of the thread whose transcript is on screen (`ThreadView`'s
@@ -25,13 +21,11 @@ export function useTranscriptProjectRoot(): string | null {
 }
 
 // How a thread another one points at is named (the sender of a message, a
-// mentioned thread's chip): any listed thread, a side thread open in a tab (its
-// row is hidden, so it isn't listed), or a sub-agent (hidden too), looked
-// up by its id once the list has loaded without it (`useSubAgent`), with
-// its parent's name and project (`ThreadSource`). See `threadSourceLabel`.
+// mentioned thread's chip): any thread, one open in a side thread's tab as the
+// tab is, or a sub-agent with its parent's name and project (`ThreadSource`).
+// See `threadSourceLabel`.
 export function useThreadSource(id: string | null | undefined): ThreadSource {
-  const thread = useThreadSummary(id);
-  const isLoaded = useThreadsLoaded();
+  const found = useFoundThread(id);
   const sideTab = useAppStore((s) =>
     id
       ? [...s.threadTabs, ...s.panelTabs].find(
@@ -39,36 +33,34 @@ export function useThreadSource(id: string | null | undefined): ThreadSource {
         )
       : undefined,
   );
-  // A side thread's own title, which names its tab (`useTabTitle`).
-  const sideRow = useThreadRow(sideTab?.sideThreadId);
-  const subAgent = useSubAgent(id, isLoaded && !thread && !sideTab);
-  const parent = useThreadSummary(subAgent?.ownerThreadId);
-  const projects = useProjectFolders();
+  const subAgent = found?.subAgent;
+  const parent = useFoundThread(subAgent?.ownerThreadId)?.thread;
+  const projects = useProjects();
   const currentRoot = useTranscriptProjectRoot();
   if (!id) return { label: "another thread", status: "deleted" };
   // Its project when it isn't the transcript's.
-  const where = (root: string | null) =>
-    root === currentRoot ? {} : { project: projectName(root, projects) };
+  const where = ({ projectId }: Thread) => {
+    const project = projects.find((p) => p.id === projectId);
+    return (project?.rootPath ?? null) === currentRoot
+      ? {}
+      : { project: project?.name ?? "No project" };
+  };
+  if (found === undefined) return { label: "Thread", status: "loading" };
+  const { thread } = found;
   if (thread) {
+    const isNamedByTab = sideTab && (sideTab.userTitle || !thread.title);
     return {
-      label: threadSourceLabel(thread),
-      ...where(thread.projectRoot),
+      label: isNamedByTab ? tabTitle(sideTab) : threadSourceLabel(thread),
+      ...where(thread),
       status: "found",
     };
-  }
-  if (sideTab) {
-    const label = (!sideTab.userTitle && sideRow?.title) || tabTitle(sideTab);
-    return { label, status: "found" };
-  }
-  if (!isLoaded || subAgent === undefined) {
-    return { label: "Thread", status: "loading" };
   }
   if (subAgent) {
     return {
       label: subAgent.description || "Sub-agent",
       subAgentOf: parent ? threadSourceLabel(parent) : "another thread",
       // A sub-agent is in its parent's project.
-      ...(parent ? where(parent.projectRoot) : {}),
+      ...(parent ? where(parent) : {}),
       status: "found",
     };
   }

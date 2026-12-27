@@ -1,7 +1,7 @@
+import type { Thread } from "@ai-leash/core/types";
 import { DeleteThreadDialog as DeleteThreadDialogView } from "@ai-leash/ui/panels";
 import { useState } from "react";
-import type { ThreadSummary } from "../data/threads";
-import { useGenerating } from "../lib/generatingQuery";
+import { useThreadRow } from "../data/threads";
 import { withCleanup } from "../lib/withCleanup";
 
 // Confirms a nav panel delete before it happens. A still-running turn is
@@ -12,12 +12,12 @@ export default function DeleteThreadDialog({
   onCancel,
   onConfirm,
 }: {
-  thread: ThreadSummary | null;
+  thread: Thread | null;
   onCancel: () => void;
   onConfirm: (id: string) => Promise<void>;
 }) {
   const [isDeleting, setIsDeleting] = useState(false);
-  const isRunning = useGenerating(thread?.id ?? "").active;
+  const isRunning = useThreadRow(thread?.id)?.runningSince !== undefined;
 
   async function confirm() {
     if (!thread) return;

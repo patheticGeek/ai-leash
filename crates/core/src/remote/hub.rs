@@ -3,8 +3,9 @@
 //!
 //! **This is the one place the server hooks into the rest of the app.**
 //! `PhoneSink` hears the events the backend emits for the window, next to the
-//! host's own sink, and `on_turn_finished` is called by `notifications.rs`,
-//! which decides which turn ends are worth telling the user. Both only put a
+//! host's own sink; `thread/list.rs` says when a thread changed; and
+//! `on_turn_finished` is called by `notifications.rs`,
+//! which decides which turn ends are worth telling the user. All only put a
 //! `Change` in a queue, since an emitter may hold a lock; `run` works them
 //! off in order, off that thread. What the user switched off
 //! (`SendToPhones`) is left out here, so no phone ever gets it.
@@ -19,7 +20,7 @@ use crate::event_sink::EventSink;
 use crate::notifications::{one_line, TurnOutcome};
 use crate::projects;
 use crate::state::AppState;
-use crate::thread::history::{running_under_threads, RunningUnder};
+use crate::thread::list::{running_under_threads, RunningUnder};
 use ai_leash_protocol::projects::Project;
 use ai_leash_protocol::remote::{
     HostMessage, Outcome, PromptKind, RemoteProject, RemotePrompt, RemoteThread, ThreadState,
@@ -331,6 +332,19 @@ pub fn on_projects_changed(state: &AppState) {
     let _ = state.remote.hub.changes.send(Change::Threads);
 }
 
+/// Something that may show in the list of threads changed.
+pub fn on_threads_changed(state: &AppState) {
+    let _ = state.remote.hub.changes.send(Change::Threads);
+}
+
+/// A turn of `thread_id` starts, or is over.
+pub fn on_turn_changed(state: &AppState, thread_id: &str, active: bool) {
+    let _ = state.remote.hub.changes.send(Change::Generating {
+        thread_id: thread_id.to_string(),
+        active,
+    });
+}
+
 /// Hears the backend's events for the phones. The host's `AppContext` sends
 /// to this as well as to its own sink (`event_sink::FanOut`).
 pub struct PhoneSink(pub AppState);
@@ -356,16 +370,8 @@ fn change(event: &str, payload: &str) -> Option<Change> {
     };
     match event {
         // What may change a thread in the phone's list.
-        "thread://changed"
-        | "board://changed"
-        | "sub_agent://lifecycle"
-        | "bg-terminal://changed" => Some(Change::Threads),
-        "thread://generating" => {
-            let payload = payload()?;
-            Some(Change::Generating {
-                thread_id: payload["threadId"].as_str()?.to_string(),
-                active: payload["active"].as_bool()?,
-            })
+        "board://changed" | "sub_agent://lifecycle" | "bg-terminal://changed" => {
+            Some(Change::Threads)
         }
         "permission://request" => asked(PromptKind::Permission),
         "elicitation://request" => asked(PromptKind::Question),
@@ -561,10 +567,8 @@ mod tests {
     fn the_backends_events_reach_the_hub() {
         let t = crate::app_context::tests::test_context();
         let _ = t.ctx.emit("thread://t1/chunk", json!({ "text": "Hi" }));
-        let _ = t
-            .ctx
-            .emit("thread://generating", json!({ "threadId": "t1" }));
-        let _ = t.ctx.emit("thread://changed", json!({ "threadId": "t1" }));
+        let _ = t.ctx.emit("permission://resolved", json!({}));
+        let _ = t.ctx.emit("board://changed", json!({ "projectId": "p1" }));
         let _ = t.ctx.emit(
             "permission://request",
             json!({ "id": "r1", "threadId": "t1" }),

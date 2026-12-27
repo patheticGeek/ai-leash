@@ -95,8 +95,8 @@ function notify() {
 function imageState(attachment: Attachment, assetUrl: AssetUrl): ImageState {
   let state = images.get(attachment.id);
   if (!state) {
-    state = attachment.storedPath
-      ? { status: "loading", url: assetUrl(attachment.storedPath) }
+    state = attachment.path
+      ? { status: "loading", url: assetUrl(attachment.path) }
       : { status: "error", error: "No stored copy of this image." };
     images.set(attachment.id, state);
   }

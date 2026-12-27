@@ -1,10 +1,10 @@
+import { useEffect } from "react";
 import { useAcpSessionOptionsListener } from "../data/acpSessionOptions";
 import { useBackendModels, useBackendsListener } from "../data/backends";
 import { useBgTerminalsListener } from "../data/bgTerminals";
 import { useBoardListener } from "../data/board";
 import { useQueuedMessagesListener } from "../data/queuedMessages";
 import { useSubAgentsListener } from "../data/subAgents";
-import { useThreadsListener } from "../data/threads";
 import { useUsageListener } from "../data/usage";
 import { useActionEvents } from "../features/actions/useActions";
 import { useBrowserEvents } from "../features/browser/useBrowserEvents";
@@ -17,10 +17,8 @@ import {
   useAcpAgentCatalog,
   useAcpCatalogInvalidator,
 } from "../lib/acpCatalogQuery";
-import { useGeneratingListener } from "../lib/generatingQuery";
 import { useGitBranchWatchers } from "../lib/useCurrentGitBranch";
-import { useTauriEvent } from "../lib/useTauriEvent";
-import { useAppStore } from "../store";
+import { followHostChanges } from "../store/hostChanges";
 
 // Every app-wide listener and always-warm query, in a component of its own
 // that renders nothing: what they subscribe to (the thread list, the
@@ -33,23 +31,9 @@ export default function GlobalSubscriptions() {
   // Always on — the agent's `open_file` tool, for whichever thread
   // made the call (see its comment).
   useAgentOpenFile();
-  // Always on regardless of which thread is open — see its comment
-  // for why a single top-level listener replaces what used to be a
-  // per-thread one.
-  useGeneratingListener();
-  // Always on — keeps the thread list query live off the backend's
-  // `thread://changed` event (see its comment).
-  useThreadsListener();
-  // Always on — an agent tied a thread without a project to one
-  // (`attach_to_project`): the nav panel moves it, and if it's the thread shown,
-  // its project becomes the open one.
-  useTauriEvent<{
-    threadId: string;
-    projectRoot: string;
-    projectId: string;
-  }>("thread://attached", (attached) => {
-    void useAppStore.getState().handleThreadAttached(attached);
-  });
+  // Always on — what's on screen can change or go by someone else's doing: an
+  // agent, or another client of the host.
+  useEffect(followHostChanges, []);
   // Always on — keeps every open board and the nav panel's board counts live
   // off `board://changed`.
   useBoardListener();

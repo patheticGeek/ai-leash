@@ -35,9 +35,10 @@
 //! main thread's cost keeps what it spent (`delete_thread`).
 
 use super::{now, Db};
-use crate::thread::usage::{TokenCounts, TurnReport, UsageAmount, UsageTotals};
+use crate::thread::usage::{TokenCounts, UsageAmount, UsageTotals};
+use ai_leash_protocol::transcript::{Amount, TurnReport};
 pub use ai_leash_protocol::usage::{OwnerUsage, SpendRow};
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{params, Connection, Row};
 use std::collections::HashMap;
 
 pub(super) const SCHEMA: &str = "
@@ -243,21 +244,16 @@ pub fn insert_ledger_row(db: &Db, thread_id: &str, row: &LedgerRow) {
 }
 
 /// Ends the turn in the ledger: links the rows recorded while it ran to the
-/// message that opened it (the latest user message or `turn_start`), and
-/// records its `turn_total` when there is one. Returns that message's id.
-pub fn close_ledger_turn(db: &Db, thread_id: &str, total: Option<&LedgerRow>) -> Option<i64> {
+/// message that opened it (`opener`, or the latest that can), and records its
+/// `turn_total` when there is one. Returns that message's id.
+pub fn close_ledger_turn(
+    db: &Db,
+    thread_id: &str,
+    opener: Option<i64>,
+    total: Option<&LedgerRow>,
+) -> Option<i64> {
+    let turn_id = opener.or_else(|| super::latest_opener(db, thread_id));
     let conn = db.0.lock().unwrap();
-    let turn_id: Option<i64> = conn
-        .query_row(
-            "SELECT MAX(id) FROM messages
-             WHERE thread_id = ?1 AND role IN ('user', 'turn_start')",
-            params![thread_id],
-            |r| r.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten()
-        .flatten();
     if let Some(total) = total {
         insert(&conn, thread_id, turn_id, total);
     }
@@ -303,24 +299,27 @@ fn amounts(
         .collect()
 }
 
-/// Every reported turn's figures in `thread_id`, by the id of the
-/// message that opened it — what `load_messages` hands the transcript.
-pub(super) fn turn_reports(conn: &Connection, thread_id: &str) -> HashMap<i64, TurnReport> {
+/// Every reported turn's figures in `thread_id` (or only `turn`'s), by the id
+/// of the message that opened it — what `load_messages` hands the transcript.
+pub(super) fn turn_reports(
+    conn: &Connection,
+    thread_id: &str,
+    turn: Option<i64>,
+) -> HashMap<i64, TurnReport> {
     let Ok(mut stmt) = conn.prepare(
-        "SELECT turn_id, input_tokens, output_tokens, reasoning_tokens,
-                cache_read_tokens, cache_write_tokens, cost_amount, cost_unit,
-                premium_requests, ai_credits, permission_denials, compactions
+        "SELECT turn_id, cost_amount, cost_unit, premium_requests, ai_credits,
+                permission_denials, compactions
          FROM usage_ledger
          WHERE thread_id = ?1 AND scope = 'turn_total' AND turn_id IS NOT NULL
-               AND detached_at IS NULL
+               AND detached_at IS NULL AND (?2 IS NULL OR turn_id = ?2)
          ORDER BY id",
     ) else {
         return HashMap::new();
     };
-    let rows = stmt.query_map(params![thread_id], |row| {
+    let rows = stmt.query_map(params![thread_id, turn], |row| {
         let cost = match (
-            row.get::<_, Option<f64>>(6)?,
-            row.get::<_, Option<String>>(7)?,
+            row.get::<_, Option<f64>>(1)?,
+            row.get::<_, Option<String>>(2)?,
         ) {
             (Some(amount), Some(unit)) => Some(UsageAmount { amount, unit }),
             _ => None,
@@ -328,10 +327,15 @@ pub(super) fn turn_reports(conn: &Connection, thread_id: &str) -> HashMap<i64, T
         Ok((
             row.get::<_, i64>(0)?,
             TurnReport {
-                tokens: tokens_at(row, 1)?,
-                costs: amounts(cost, row.get(8)?, row.get(9)?),
-                permission_denials: opt_u64(row, 10)?,
-                compactions: opt_u64(row, 11)?.unwrap_or(0),
+                costs: amounts(cost, row.get(3)?, row.get(4)?)
+                    .into_iter()
+                    .map(|cost| Amount {
+                        amount: cost.amount,
+                        unit: cost.unit,
+                    })
+                    .collect(),
+                permission_denials: opt_u64(row, 5)?,
+                compactions: opt_u64(row, 6)?.unwrap_or(0),
                 model: None,
             },
         ))
@@ -557,7 +561,7 @@ mod tests {
             ..Default::default()
         };
         insert_ledger_row(&db, "c", &call);
-        let turn = close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
+        let turn = close_ledger_turn(&db, "c", None, Some(&total(10, Some((0.5, "USD")), None)));
         assert!(turn.is_some());
         let conn = db.0.lock().unwrap();
         let unlinked: i64 = conn
@@ -568,10 +572,10 @@ mod tests {
             )
             .unwrap();
         assert_eq!(unlinked, 0);
-        let reports = turn_reports(&conn, "c");
+        let reports = turn_reports(&conn, "c", None);
         assert_eq!(
             reports[&turn.unwrap()].costs,
-            vec![UsageAmount {
+            vec![Amount {
                 amount: 0.5,
                 unit: "USD".into()
             }]
@@ -582,7 +586,7 @@ mod tests {
     fn cleared_and_deleted_threads_keep_their_rows_for_the_report() {
         let db = temp_db();
         say(&db, "user");
-        close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
+        close_ledger_turn(&db, "c", None, Some(&total(10, Some((0.5, "USD")), None)));
         // a turn in flight when the thread is cleared
         insert_ledger_row(
             &db,
@@ -596,7 +600,7 @@ mod tests {
         crate::db::clear_thread(&db, "c");
         assert_eq!(usage_totals(&db, "c"), None);
         say(&db, "user");
-        let turn = close_ledger_turn(&db, "c", Some(&total(5, Some((0.25, "USD")), None)));
+        let turn = close_ledger_turn(&db, "c", None, Some(&total(5, Some((0.25, "USD")), None)));
         let totals = usage_totals(&db, "c").unwrap();
         assert_eq!((totals.turns, totals.tokens.input), (1, Some(5)));
         {
@@ -610,7 +614,7 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(linked, 1);
-            assert_eq!(turn_reports(&conn, "c").len(), 1);
+            assert_eq!(turn_reports(&conn, "c", None).len(), 1);
         }
         crate::db::delete_thread(&db, "c");
         assert_eq!(usage_totals(&db, "c"), None);
@@ -624,7 +628,7 @@ mod tests {
     fn an_owner_sees_its_side_threads_and_each_sub_agents_spend() {
         let db = temp_db();
         say(&db, "user");
-        close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
+        close_ledger_turn(&db, "c", None, Some(&total(10, Some((0.5, "USD")), None)));
         let conn_add = |id: &str, role: &str| {
             db.0.lock()
                 .unwrap()
@@ -644,7 +648,7 @@ mod tests {
             ("s2", None, Some(2.0)),
             ("side", Some((9.0, "USD")), None),
         ] {
-            close_ledger_turn(&db, id, Some(&total(1, cost, premium)));
+            close_ledger_turn(&db, id, None, Some(&total(1, cost, premium)));
         }
         let usage = owner_usage(&db, "c");
         // the side thread counts apart from the thread's own
@@ -694,8 +698,8 @@ mod tests {
         say(&db, "user");
         crate::db::ensure_side_thread(&db, "side", "c").unwrap();
         crate::db::record_sub_agent_started(&db, "sub", "side", "look", "m", None);
-        close_ledger_turn(&db, "side", Some(&total(1, Some((1.0, "USD")), None)));
-        close_ledger_turn(&db, "sub", Some(&total(1, Some((0.25, "USD")), None)));
+        close_ledger_turn(&db, "side", None, Some(&total(1, Some((1.0, "USD")), None)));
+        close_ledger_turn(&db, "sub", None, Some(&total(1, Some((0.25, "USD")), None)));
 
         // The side thread sees its own sub-agent; the main thread, one figure.
         assert_eq!(owner_usage(&db, "side").sub_agents.len(), 1);
@@ -732,7 +736,7 @@ mod tests {
         };
         crate::db::save_message(&db, "sub", "/proj", &message);
         crate::db::start_streaming_message(&db, "sub", "/proj", "assistant");
-        close_ledger_turn(&db, "sub", Some(&total(1, Some((0.25, "USD")), None)));
+        close_ledger_turn(&db, "sub", None, Some(&total(1, Some((0.25, "USD")), None)));
 
         assert!(crate::db::get_thread(&db, "sub").is_none());
         assert!(crate::db::load_messages(&db, "sub").is_empty());
@@ -749,9 +753,9 @@ mod tests {
         // in dollars.
         let db = temp_db();
         say(&db, "user");
-        close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
+        close_ledger_turn(&db, "c", None, Some(&total(10, Some((0.5, "USD")), None)));
         say(&db, "user");
-        close_ledger_turn(&db, "c", Some(&total(10, None, Some(1.0))));
+        close_ledger_turn(&db, "c", None, Some(&total(10, None, Some(1.0))));
         for (id, role) in [("side", "side"), ("sub", "sub-agent")] {
             db.0.lock()
                 .unwrap()
@@ -763,8 +767,8 @@ mod tests {
                 )
                 .unwrap();
         }
-        close_ledger_turn(&db, "side", Some(&total(1, None, Some(1.0))));
-        close_ledger_turn(&db, "sub", Some(&total(1, Some((0.25, "USD")), None)));
+        close_ledger_turn(&db, "side", None, Some(&total(1, None, Some(1.0))));
+        close_ledger_turn(&db, "sub", None, Some(&total(1, Some((0.25, "USD")), None)));
 
         let usage = owner_usage(&db, "c");
         let usd = |amount| UsageAmount {
@@ -788,9 +792,14 @@ mod tests {
         let db = temp_db();
         assert_eq!(usage_totals(&db, "c"), None);
         say(&db, "user");
-        close_ledger_turn(&db, "c", Some(&total(10, Some((0.5, "USD")), None)));
+        close_ledger_turn(&db, "c", None, Some(&total(10, Some((0.5, "USD")), None)));
         say(&db, "user");
-        close_ledger_turn(&db, "c", Some(&total(5, Some((0.25, "USD")), Some(2.0))));
+        close_ledger_turn(
+            &db,
+            "c",
+            None,
+            Some(&total(5, Some((0.25, "USD")), Some(2.0))),
+        );
         // reported rows never count, only turn totals
         insert_ledger_row(
             &db,

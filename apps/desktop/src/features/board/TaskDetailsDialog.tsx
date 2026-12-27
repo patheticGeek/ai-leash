@@ -1,39 +1,30 @@
 import { resolveAgent } from "@ai-leash/core/board";
 import type { Epic, Task } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { qk } from "../../data/keys";
-import { useThreadSummary } from "../../data/threads";
-import { useGenerating } from "../../lib/generatingQuery";
+import { runningSinceMs, useFoundThread } from "../../data/threads";
 import { api } from "../../lib/tauriApi";
 import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
 import { useAppStore } from "../../store";
+import { useThreadStream } from "../thread/hooks/useThreadStream";
 import { TaskAgentFields } from "./AgentFields";
 import { startTaskWith } from "./startTaskWith";
 import { useThreadAgent } from "./useThreadAgent";
 
-// The last thing its thread's agent said, re-read whenever a turn ends.
-function useLastReply(threadId: string | null, isWorking: boolean) {
-  const query = useQuery({
-    queryKey: qk.taskLastReply(threadId ?? ""),
-    queryFn: async () => {
-      const history = await api.loadThreadHistory(threadId ?? "");
-      for (let i = history.length - 1; i >= 0; i--) {
-        const m = history[i];
-        if (m.role === "assistant" && m.content.trim()) return m;
-      }
-      return null;
-    },
-    enabled: threadId !== null,
-    staleTime: 0,
-  });
-  const { refetch } = query;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch on each turn's end
+// The last thing its thread's agent said.
+function useLastReply(threadId: string | null) {
+  const { entries, older } = useThreadStream(threadId);
+  const reply = entries.findLast(
+    (e) => e.kind === "text" && e.role === "assistant" && e.content.trim(),
+  );
+  const { hasMore, isLoading, error, onLoad } = older;
+  const isFurtherUp = !reply && hasMore && !isLoading && !error;
   useEffect(() => {
-    if (threadId && !isWorking) void refetch();
-  }, [isWorking]);
-  return query.data ?? null;
+    if (isFurtherUp) onLoad();
+  });
+  return reply?.kind === "text"
+    ? { content: reply.content, createdAt: reply.time / 1000 }
+    : null;
 }
 
 // Task details, with its thread's live state.
@@ -57,9 +48,10 @@ export default function TaskDetailsDialog({
 }) {
   const openThread = useAppStore((s) => s.openThread);
   const threadId = task?.threadId ?? null;
-  const thread = useThreadSummary(threadId);
-  const { active, startedAtMs } = useGenerating(threadId ?? "");
-  const lastReply = useLastReply(threadId, active);
+  // The thread of a task that was done long ago may not be loaded.
+  const thread = useFoundThread(threadId)?.thread;
+  const startedAtMs = runningSinceMs(thread);
+  const lastReply = useLastReply(threadId);
   const agent = useThreadAgent(thread);
   const branch = useCurrentGitBranch(
     threadId && !sharedCheckout ? (thread?.worktreePath ?? projectRoot) : null,
@@ -78,7 +70,7 @@ export default function TaskDetailsDialog({
         threadId
           ? {
               summary: thread,
-              isWorking: active,
+              isWorking: startedAtMs !== null,
               startedAtMs,
               lastReply,
               agent,

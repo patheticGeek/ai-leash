@@ -24,7 +24,9 @@ export function quotasOf({
   shown,
 }: Pick<DirectorState, "scene" | "shown">): UsageCardsProps["agents"] {
   const resetAt = limitReset(scene);
-  const isHit = Object.values(shown.threads).some((t) => t.state.rateLimit);
+  const isHit = Object.values(shown.threads).some(
+    (t) => t.state.info.rateLimit,
+  );
   return [
     {
       name: "Claude Code",

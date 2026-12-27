@@ -18,8 +18,7 @@ pub struct PermissionRequest {
     /// sub-agent — a sub-agent has no textarea of its own, so its request is
     /// shown above (and glows the nav panel row of) this thread instead.
     /// Resolved here, backend-side, because the frontend can't reliably: it
-    /// only hears a thread's `sub_agent_start` while that thread
-    /// is the one mounted.
+    /// only follows the threads that are open.
     pub owner_thread_id: Option<String>,
     pub kind: PermissionKind,
     pub title: String,

@@ -5,7 +5,7 @@
 
 import { STATUS_LABELS } from "@ai-leash/core/board";
 import { formatDateTime, threadLabel } from "@ai-leash/core/text";
-import type { OwnerUsage, Task, ThreadSummary } from "@ai-leash/core/types";
+import type { OwnerUsage, Task, Thread } from "@ai-leash/core/types";
 import type { ThreadActivity } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import {
@@ -20,7 +20,7 @@ import { HoverCardActivity, HoverCardCost } from "./hoverCardParts";
 import { hoverCardStyles } from "./hoverCardStyles";
 
 export interface ThreadHoverCardProps {
-  thread: ThreadSummary;
+  thread: Thread;
   projectName: string;
   branchName?: string | null;
   activity?: ThreadActivity;
@@ -30,14 +30,14 @@ export interface ThreadHoverCardProps {
   task?: Pick<Task, "status" | "size" | "priority"> | null;
 }
 
-function workspaceName(thread: ThreadSummary): string {
+function workspaceName(thread: Thread): string {
   if (thread.worktreePath) {
     return (
       thread.worktreePath.split(/[\\/]/).filter(Boolean).pop() ??
       thread.worktreePath
     );
   }
-  return thread.projectRoot ? "Project checkout" : "Home folder";
+  return thread.projectId ? "Project checkout" : "Home folder";
 }
 
 export function ThreadHoverCard({
@@ -58,7 +58,7 @@ export function ThreadHoverCard({
         <MetadataListItem label="Project">
           <Text xstyle={hoverCardStyles.text}>{projectName}</Text>
         </MetadataListItem>
-        <MetadataListItem label={thread.projectRoot ? "Worktree" : "Folder"}>
+        <MetadataListItem label={thread.projectId ? "Worktree" : "Folder"}>
           <Text xstyle={hoverCardStyles.text}>{workspaceName(thread)}</Text>
         </MetadataListItem>
         {branchName && (
@@ -66,7 +66,7 @@ export function ThreadHoverCard({
             <Text xstyle={hoverCardStyles.text}>{branchName}</Text>
           </MetadataListItem>
         )}
-        {thread.lastReplyAt != null && (
+        {thread.lastReplyAt !== undefined && (
           <MetadataListItem label="Last reply">
             <Text>{formatDateTime(thread.lastReplyAt * 1000)}</Text>
           </MetadataListItem>

@@ -5,6 +5,7 @@
 use super::{Backend, BackgroundResult, BoxFuture, Capabilities};
 use crate::app_context::AppContext;
 use crate::attachments::Attachment;
+use crate::db::Beside;
 use crate::provider::ProviderConfig;
 use crate::thread;
 use std::sync::atomic::AtomicBool;
@@ -37,6 +38,7 @@ impl Backend for NativeBackend {
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
+        client_id: Option<&'a str>,
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let state = &ctx.state;
@@ -51,7 +53,7 @@ impl Backend for NativeBackend {
                 &crate::board::thread_mentions::attach_context(&message, &refs),
                 &files,
             );
-            thread::push_message(
+            thread::push_message_with(
                 state,
                 thread_id,
                 thread::ChatMessage {
@@ -61,6 +63,10 @@ impl Backend for NativeBackend {
                     // Stored with the message (and kept in history); each
                     // provider turns them into its own content parts (#74).
                     attachments,
+                },
+                Beside {
+                    client_id,
+                    ..Default::default()
                 },
             );
             thread::run_turn(ctx, thread_id, self, false).await
@@ -88,7 +94,7 @@ impl Backend for NativeBackend {
         &'a self,
         ctx: &'a AppContext,
         thread_id: &'a str,
-    ) -> BoxFuture<'a, Result<String, String>> {
+    ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move { thread::compact(&ctx.state, thread_id, self).await })
     }
 

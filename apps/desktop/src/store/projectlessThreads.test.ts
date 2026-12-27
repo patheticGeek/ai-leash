@@ -1,5 +1,11 @@
-import type { ThreadSummary } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  askedFor,
+  hostHas,
+  projectRow,
+  request,
+  threadRow,
+} from "../lib/fakeHost";
 
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
@@ -8,132 +14,63 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => storage.delete(k),
 });
 
-let backendRows: ThreadSummary[] = [];
-const openProject = vi.fn((_rootPath: string) => Promise.resolve("project-id"));
-vi.mock("../data/projects", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../data/projects")>()),
-  openProject,
-}));
-const setThreadRoot = vi.fn((_id: string, _root: string | null, _cwd: string) =>
-  Promise.resolve(),
-);
-const setViewRoot = vi.fn((_cwd: string) => Promise.resolve());
-vi.mock("../lib/tauriApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../lib/tauriApi")>();
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      setThreadRoot,
-      setViewRoot,
-      getThreadsRoot: () => Promise.resolve("/home/me"),
-      listThreads: () => Promise.resolve(backendRows),
-      setThreadBackend: vi.fn(() => Promise.resolve()),
-      setPermissionMode: vi.fn(() => Promise.resolve()),
-    },
-  };
-});
-vi.mock("../data/threadHistory", () => ({
-  PRESS_REUSE_MS: 1000,
-  needsHistoryPrefetch: () => true,
-  forgetPrefetchedThreadHistory: vi.fn(),
-  prefetchThreadHistory: vi.fn(() => Promise.resolve()),
+vi.mock("../lib/host", () => import("../lib/fakeHost"));
+vi.mock("../data/threadStreams", () => ({
+  loadThreadStream: () => Promise.resolve(),
 }));
 
 const { useAppStore } = await import("./index");
-const { getThreads, setThreads } = await import("../data/threads");
+const { bootProjects } = await import("../data/projects");
+const { bootThreads } = await import("../data/threads");
 const { threadCheckoutPath } = await import("./threadSlice");
-const { loadThreadsRoot } = await import("../lib/threadsRoot");
 const { queryClient } = await import("../lib/queryClient");
 const { qk } = await import("../data/keys");
 // `startNewThread` reads Settings > Threads's defaults: none set.
 queryClient.setQueryData(qk.preferences, {});
 
-const row = (id: string, projectRoot: string | null) =>
-  ({
-    id,
-    projectRoot,
-    projectId: projectRoot ? "project-id" : null,
-    worktreePath: null,
-    updatedAt: 1,
-    lastReplyAt: null,
-    role: null,
-    done: false,
-  }) as unknown as ThreadSummary;
+const old = projectRow("old");
+const loose = threadRow("loose");
+await Promise.all([bootProjects(), bootThreads()]);
 
 describe("threads with no project", () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     storage.clear();
-    openProject.mockClear();
-    setThreadRoot.mockClear();
-    setViewRoot.mockClear();
-    await loadThreadsRoot();
-    backendRows = [row("loose", null)];
-    setThreads(() => backendRows);
+    request.mockClear();
+    hostHas([old], { threads: [loose], homePath: "/home/me" });
     useAppStore.setState({
       activeThreadId: null,
       draft: null,
-      projectRoot: "/proj/old",
-      projectId: "old-id",
+      projectRoot: old.rootPath,
+      projectId: old.id,
     });
   });
 
-  it("runs in the threads folder", () => {
-    expect(threadCheckoutPath(row("loose", null))).toBe("/home/me");
-    expect(threadCheckoutPath(row("in", "/proj/demo"))).toBe("/proj/demo");
+  it("run in the home folder", () => {
+    expect(threadCheckoutPath(loose)).toBe("/home/me");
+    expect(threadCheckoutPath({ projectId: old.id })).toBe(old.rootPath);
   });
 
-  it("starts as a new thread with no project, opening none", async () => {
+  it("start as a new thread with no project, opening none", async () => {
     await useAppStore.getState().startNewProjectlessThread();
-    const s = useAppStore.getState();
-    expect(s.draft?.projectRoot).toBeNull();
-    expect(s.projectRoot).toBeNull();
-    expect(s.projectId).toBeNull();
-    expect(openProject).not.toHaveBeenCalled();
-    expect(setViewRoot).toHaveBeenCalledWith("/home/me");
+    expect(useAppStore.getState()).toMatchObject({
+      draft: { projectRoot: null },
+      projectRoot: null,
+      projectId: null,
+    });
+    expect(askedFor("projects.open")).toEqual([]);
+    expect(askedFor("window.show_checkout")).toEqual([{}]);
+    const id = useAppStore.getState().promoteDraft();
+    expect(askedFor("threads.create")).toEqual([{ threadId: id, pick: {} }]);
   });
 
-  it("opens without opening a project", async () => {
+  it("open without opening a project", async () => {
     await useAppStore.getState().openThread("loose");
     expect(useAppStore.getState()).toMatchObject({
       activeThreadId: "loose",
       projectRoot: null,
       projectId: null,
     });
-    expect(openProject).not.toHaveBeenCalled();
-    expect(setThreadRoot).toHaveBeenCalledWith("loose", null, "/home/me");
-  });
-
-  it("moves under its project when an agent attaches it", async () => {
-    await useAppStore.getState().openThread("loose");
-    backendRows = [row("loose", "/proj/new")];
-    await useAppStore.getState().handleThreadAttached({
-      threadId: "loose",
-      projectRoot: "/proj/new",
-      projectId: "project-id",
-    });
-    const s = useAppStore.getState();
-    expect(getThreads()[0].projectRoot).toBe("/proj/new");
-    expect(s.projectRoot).toBe("/proj/new");
-    expect(s.projectId).toBe("project-id");
-    expect(s.checkoutPathByThread.loose).toBe("/proj/new");
-    expect(setThreadRoot).toHaveBeenLastCalledWith(
-      "loose",
-      "/proj/new",
-      "/proj/new",
-    );
-  });
-
-  it("leaves the open project alone when another thread is attached", async () => {
-    useAppStore.setState({ activeThreadId: "elsewhere" });
-    backendRows = [row("loose", "/proj/old")];
-    await useAppStore.getState().handleThreadAttached({
-      threadId: "loose",
-      projectRoot: "/proj/old",
-      projectId: "old-id",
-    });
-    const s = useAppStore.getState();
-    expect(s.projectRoot).toBe("/proj/old");
-    expect(openProject).not.toHaveBeenCalled();
+    expect(askedFor("projects.open")).toEqual([]);
+    expect(askedFor("window.show_checkout")).toEqual([{ threadId: "loose" }]);
   });
 });

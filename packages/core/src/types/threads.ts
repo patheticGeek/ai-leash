@@ -1,23 +1,17 @@
-// The shapes of threads and what's in them: messages, attachments, the
-// queue, permission and elicitation requests, sub-agents. Wire shapes of
-// the Rust side's (camelCase) unless they say otherwise.
+// The shapes of threads and what's around them: the queue, permission and
+// elicitation requests, sub-agents. What's in a thread is in the host API
+// (`generated/host.ts`). Wire shapes of the Rust side's (camelCase) unless
+// they say otherwise.
 
+import type { Attachment } from "./generated/host.ts";
 import type {
-  ContextUsage,
   ElicitationRequest,
   PermissionRequest,
-  TurnReport,
 } from "./generated/threadEvents.ts";
 
 // AI Leash's own permission levels, least access first: the same ids as
 // our ACP adapters' (Rust's `tools::PermissionLevel`).
 export type PermissionLevel = "ask-first" | "auto-review" | "full-access";
-
-export type AttachmentKind = "image" | "text" | "binary";
-
-// A thread's latest context usage — `thread://{id}/usage` and
-// `get_context_usage`. `cost` isn't shown anywhere yet.
-export type ContextUsagePayload = ContextUsage;
 
 // A message waiting in a thread's queue (`db::QueuedMessage`).
 export interface QueuedMessage {
@@ -33,65 +27,10 @@ export interface QueuedMessage {
   error: string | null;
 }
 
-// A file attached to a user message (#73) — Rust's `attachments::Attachment`.
-// Staged (copied into the app's attachments folder) as soon as it's added in
-// the composer; the message is sent with the ids.
-export interface Attachment {
-  id: string;
-  kind: AttachmentKind;
-  name: string;
-  // The stored copy's mime type.
-  mime: string;
-  // The original file's size in bytes.
-  size: number;
-  // Null for pasted bytes.
-  originalPath: string | null;
-  // Null for a binary file too big to copy (it stays a reference).
-  storedPath: string | null;
-  storedSize: number;
-  width: number | null;
-  height: number | null;
-  // An image downscaled or re-encoded to fit the 5 MB cap.
-  downscaled: boolean;
-  // A text file over 1 MB: only its start was kept.
-  truncated: boolean;
-}
-
 export interface MentionCandidate {
   path: string;
   isDir: boolean;
 }
-
-export interface PersistedToolCall {
-  id: string | null;
-  function: { name: string; arguments: unknown };
-  // An ACP call's tool kind and files (`ToolCallEvent`), when it had them.
-  kind?: string;
-  locations?: string[];
-}
-
-export interface PersistedMessage {
-  id: number;
-  role: string;
-  content: string;
-  toolCalls: PersistedToolCall[] | null;
-  createdAt: number;
-  durationSeconds: number | null;
-  // Set when another thread sent it (`board::messaging`): a message
-  // from a task's thread or the project thread, or a note (`role: "event"`).
-  fromThreadId: string | null;
-  attachments: Attachment[];
-  // Which follow event an older project thread note recorded (#85), shown as
-  // a compact row instead of its text — see `FollowNotice`.
-  notice: FollowNotice | null;
-  // On a message that opened a turn: what the turn added up to, when the
-  // agent reported it (`db::usage_ledger`).
-  turnReport: TurnReport | null;
-}
-
-// The user started, took over or handed back a task the project thread
-// followed. Following is gone; older transcripts keep these rows.
-export type FollowNotice = "started" | "taken_over" | "handed_back";
 
 // Payload of the global `permission://request` event — one listener for the
 // whole app (see `NavPanel.tsx`), not per-thread, since `threadId` here is
@@ -202,75 +141,3 @@ export type ElicitationAnswer =
   | { action: "accept"; content: Record<string, ElicitationContentValue> }
   | { action: "decline" }
   | { action: "cancel" };
-
-// What a fresh thread's system prompt is built from (`context.rs`'s
-// `StartingContext`).
-export interface StartingContext {
-  // "Global AGENTS.md" first if there is one, then the root's "AGENTS.md".
-  agentsMd: string[];
-  globalMemory: boolean;
-  projectMemory: boolean;
-  skills: number;
-  actions: number;
-}
-
-export interface SubAgentSummary {
-  id: string;
-  ownerThreadId: string;
-  description: string;
-  status: "running" | "done" | "error";
-  startedAt: number; // epoch seconds, matches PersistedMessage.createdAt
-  finishedAt: number | null;
-  model: string;
-  effort: string | null;
-  // When the usage limit it stopped on resets (epoch ms), while that limit
-  // is pending; null while it runs or once it's over.
-  rateLimitResetAt: number | null;
-}
-
-// One row of `list_threads` — every top-level thread across
-// every known project (excludes sub-agent threads, which have their
-// own `SubAgentSummary`/Sub-agents nav panel instead).
-export interface ThreadSummary {
-  id: string;
-  projectId: string | null;
-  // `null` for a thread that belongs to no project — it runs in the threads
-  // folder (`getThreadsRoot`, the home directory) — see `isProjectless`.
-  projectRoot: string | null;
-  title: string | null;
-  updatedAt: number; // epoch seconds, matches SubAgentSummary.startedAt
-  // When the agent last replied (its latest assistant message, epoch
-  // seconds), or null before the first reply. `updatedAt` also moves on the
-  // user's own messages, so the nav panel's reply age reads this instead.
-  lastReplyAt: number | null;
-  // Completing a task thread also finishes its associated task.
-  done: boolean;
-  // Non-null only when this thread runs in a worktree instead of the
-  // project's primary checkout — see `BranchBar`. Never a branch name: what
-  // that path has checked out can change from outside the app, so the
-  // frontend always reads it live (see `watchGitBranch`) instead of trusting
-  // a stored value.
-  worktreePath: string | null;
-  // Persisted backend choice and permission level — see
-  // `store/selectionSlice.ts` and `store/permissionSlice.ts`. `backend` is
-  // a backend id (`BackendConfig.id`); `model`/`effort`/`agentMode` are
-  // meaningless without it.
-  backend: string | null;
-  model: string | null;
-  effort: string | null;
-  agentMode: string | null;
-  permissionMode: string | null;
-  // "project" for a project's board thread (shown as the board, not in the
-  // thread list) — see `api.openProjectThread`.
-  role: string | null;
-  // The board task this thread was started for, if any.
-  taskId: string | null;
-  taskNumber: number | null;
-}
-
-// What runs under one thread (`list_running_under_threads`): its running
-// sub-agents and the background terminals it or they started.
-export interface RunningUnder {
-  subAgents: number;
-  commands: number;
-}

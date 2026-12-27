@@ -10,8 +10,8 @@ import {
   type RenderItem,
   type Row,
   toRows,
+  turnFigurePlacement,
   turnFigures,
-  turnReportPlacement,
   visibleFinalChunks,
 } from "@ai-leash/core/transcript";
 import type {
@@ -47,6 +47,7 @@ import {
   useCopyToClipboard,
 } from "../primitives";
 import ActivityGroup from "./ActivityGroup";
+import OlderMessagesState from "./OlderMessagesState";
 import SystemPromptRow from "./SystemPromptRow";
 import ThreadEntry from "./ThreadEntry";
 import ThreadMentionTokenChip from "./ThreadMentionTokenChip";
@@ -58,6 +59,7 @@ import {
   ThreadSurfaceContext,
 } from "./threadSurface";
 import { transcriptWidthStyles } from "./transcriptWidth.stylex";
+import { type OlderMessages, useOlderMessages } from "./useOlderMessages";
 import { type Flag, useAtEnd, useStickToEnd } from "./useStickToEnd";
 import { useTranscriptKeys } from "./useTranscriptKeys";
 import { useVirtualRows } from "./useVirtualRows";
@@ -215,10 +217,11 @@ const styles = stylex.create({
 // per render, so the `memo`'d rows don't re-render for it.
 function noop() {}
 
-// Keyed on an item's first index, which stays stable as long as `entries`
-// only ever grows (it does).
-function workStart(item: Exclude<RenderItem, { kind: "single" }>): number {
-  return (item.kind === "work" ? item.start : undefined) ?? item.indices[0];
+// What names an item: the entry it starts at, which stays the same as it grows.
+function startId(item: RenderItem, entries: PanelEntry[]): string {
+  if (item.kind === "single") return entries[item.index].id;
+  const start = item.kind === "work" ? item.start : undefined;
+  return entries[start ?? item.indices[0]].id;
 }
 
 // A turn's figures on its "Worked for" row, when it has no closing reply:
@@ -226,11 +229,6 @@ function workStart(item: Exclude<RenderItem, { kind: "single" }>): number {
 function workFigures(report: TurnReport | undefined): string[] {
   const model = modelName(report?.model);
   return [...(model ? [model] : []), ...turnFigures(report)];
-}
-
-function itemKey(item: RenderItem): string {
-  if (item.kind === "single") return String(item.index);
-  return `${item.kind}-${workStart(item)}`;
 }
 
 // Whether the viewport is scrolled away from its top (drives the top fade).
@@ -269,18 +267,20 @@ function LatestButton({
 }
 
 // Sending a message always jumps to the bottom and resumes following, even if
-// the transcript was scrolled up.
+// the transcript was scrolled up. Only one that comes after what was there: an
+// older page can have the latest message too, when none came since.
 function useStickOnUserMessage(entries: PanelEntry[], stick: () => void) {
-  const userMessages = entries.filter(
-    (e) => e.kind === "text" && e.role === "user",
-  ).length;
-  const previous = useRef<number | null>(null);
+  const previous = useRef<{ latest?: string; last?: string } | null>(null);
   useEffect(() => {
-    if (previous.current !== null && userMessages > previous.current) {
-      stick();
-    }
-    previous.current = userMessages;
-  }, [userMessages, stick]);
+    const before = previous.current;
+    const latest = entries.findLast(
+      (e) => e.kind === "text" && e.role === "user",
+    )?.id;
+    previous.current = { latest, last: entries.at(-1)?.id };
+    if (!before || !latest || latest === before.latest) return;
+    const placeOf = (id?: string) => entries.findIndex((e) => e.id === id);
+    if (placeOf(latest) > placeOf(before.last)) stick();
+  }, [entries, stick]);
 }
 
 // `ThreadMentionTokenContext`'s renderer for the transcript's agent-written text.
@@ -318,11 +318,9 @@ export interface ThreadTranscriptProps {
   // Why the saved transcript couldn't be loaded, with a way to try again.
   historyError?: string | null;
   onReloadHistory?: () => void;
+  // For a transcript that comes a page at a time: the pages before these.
+  older?: OlderMessages;
   sending: boolean;
-  // Each finished turn's "Worked for" seconds, by entry index
-  // (`useTurnDurations`, which also times the ones that finish while it's on
-  // screen). Left out, the times saved on the entries themselves.
-  turnDurations?: Record<number, number>;
   // When the running turn started (epoch ms). Left out, the time of the
   // message that opened it; null leaves the "Working for" line untimed.
   replyStartedAt?: number | null;
@@ -345,20 +343,6 @@ export interface ThreadTranscriptProps {
   // The thread's slash commands, so a sent message that ran one shows it
   // highlighted. None highlights nothing. Keep it stable too.
   commands?: readonly AcpCommandInfo[];
-}
-
-// The times saved on the entries (`durationSeconds`), by index.
-function savedDurations(entries: PanelEntry[]): Record<number, number> {
-  const found: Record<number, number> = {};
-  entries.forEach((e, i) => {
-    if (
-      (e.kind === "text" || e.kind === "turn_start") &&
-      e.durationSeconds != null
-    ) {
-      found[i] = e.durationSeconds;
-    }
-  });
-  return found;
 }
 
 // When the last turn was opened, by a user message or by the agent itself.
@@ -397,8 +381,8 @@ export default function ThreadTranscript({
   historyLoaded = true,
   historyError = null,
   onReloadHistory = noop,
+  older,
   sending,
-  turnDurations: givenDurations,
   replyStartedAt: givenStart,
   onRetry = noop,
   allowRetry = true,
@@ -411,13 +395,9 @@ export default function ThreadTranscript({
   surface = NO_SURFACE,
   commands = NO_COMMANDS,
 }: ThreadTranscriptProps) {
-  const turnDurations = useMemo(
-    () => givenDurations ?? savedDurations(entries),
-    [givenDurations, entries],
-  );
   const replyStartedAt =
     givenStart === undefined ? turnOpenedAt(entries) : givenStart;
-  const { copy, copiedKey: copiedIndex } = useCopyToClipboard<number>();
+  const { copy, copiedKey: copiedId } = useCopyToClipboard<string>();
   // Stable callbacks for the `memo`'d rows (`ThreadEntry`): a new
   // closure per render would re-render every row on every streamed chunk.
   // `onRetry` is read through a ref so the caller needn't keep it stable.
@@ -430,24 +410,24 @@ export default function ThreadTranscript({
   const copyEntry = useCallback(
     // A ```ui block copies as its readable text (tables as Markdown tables,
     // stats as lines, …), not its JSON.
-    (text: string, index: number) =>
-      copyRef.current(uiBlocksToText(text), index),
+    (text: string, id: string) => copyRef.current(uiBlocksToText(text), id),
     [],
   );
   const retry = useCallback(() => retryRef.current(), []);
   // Following the end — including the initial jump there — and whether to
   // offer the scroll-to-bottom button are `useStickToEnd`'s.
-  const { viewportRef, contentRef, stick, atEnd } = useStickToEnd();
+  const { viewportRef, contentRef, stick, isStuck, atEnd } = useStickToEnd();
+  useOlderMessages(viewportRef, isStuck, older);
   const isScrolledFromTop = useScrolledFromTop(viewportRef);
 
-  // The folds open now, by their first index: the running turn's takes its
-  // latest message in while it is.
-  const [openWorks, setOpenWorks] = useState<ReadonlySet<number>>(new Set());
-  const noteWorkOpen = useCallback((firstIndex: number, isOpen: boolean) => {
+  // The folds open now, by the entry they start at: the running turn's takes
+  // its latest message in while it is.
+  const [openWorks, setOpenWorks] = useState<ReadonlySet<string>>(new Set());
+  const noteWorkOpen = useCallback((id: string, isOpen: boolean) => {
     setOpenWorks((prev) => {
       const next = new Set(prev);
-      if (isOpen) next.add(firstIndex);
-      else next.delete(firstIndex);
+      if (isOpen) next.add(id);
+      else next.delete(id);
       return next;
     });
   }, []);
@@ -464,18 +444,9 @@ export default function ThreadTranscript({
     () => visibleFinalChunks(entries, sending),
     [entries, sending],
   );
-  // Each finished turn's figures: in its closing reply's footer, else on
-  // its "Worked for" row.
-  const reports = useMemo(
-    () => turnReportPlacement(entries, finalChunks, items),
+  const figures = useMemo(
+    () => turnFigurePlacement(entries, finalChunks, items),
     [entries, finalChunks, items],
-  );
-  // Replies whose turn time is already shown on their `WorkSummary` row, so
-  // the footer doesn't repeat it.
-  const summarizedReplies = new Set(
-    items.flatMap((item) =>
-      item.kind === "work" && item.replyIndex !== null ? [item.replyIndex] : [],
-    ),
   );
 
   const lastWork = items
@@ -493,16 +464,14 @@ export default function ThreadTranscript({
       entry.kind === "text" && (entry.role === "user" || finalChunks.has(i));
     return (
       <ThreadEntry
-        key={i}
+        key={entry.id}
         entry={entry}
-        index={i}
         isLast={i === entries.length - 1}
         sending={sending}
-        copied={copiedIndex === i}
+        copied={copiedId === entry.id}
         onCopy={copyEntry}
         onRetry={retry}
-        turnDuration={summarizedReplies.has(i) ? undefined : turnDurations[i]}
-        report={reports.footers.get(i)}
+        turn={figures.footers.get(i)}
         showFooter={showFooter}
         allowRetry={allowRetry}
         isHandoffOpen={entry === lastSwitch ? isLastHandoffOpen : undefined}
@@ -515,13 +484,13 @@ export default function ThreadTranscript({
       <ActivityGroup
         // One group however the steps in it come and go, so an opened one
         // stays open while others finish.
-        key={item.live !== undefined ? `live-${item.live}` : itemKey(item)}
+        key={
+          item.live !== undefined
+            ? `live-${item.live}`
+            : `${item.kind}-${startId(item, entries)}`
+        }
         isLive={item.live !== undefined}
         steps={item.indices.map((i) => entries[i])}
-        indices={item.indices}
-        endsTranscript={
-          item.indices[item.indices.length - 1] === entries.length - 1
-        }
       />
     ) : (
       renderEntry(item.index)
@@ -530,20 +499,18 @@ export default function ThreadTranscript({
 
   function renderItem(item: RenderItem): ReactNode {
     if (item.kind !== "work") return renderActivity(item);
+    const id = startId(item, entries);
+    const turn = figures.works.get(item.indices[0]);
     return (
       <WorkSummary
-        key={itemKey(item)}
+        key={`work-${id}`}
         steps={item.indices.map((i) => entries[i])}
-        firstIndex={workStart(item)}
+        id={id}
         isRunning={item.isRunning}
         onOpenChange={noteWorkOpen}
         isOpen={item === lastWork ? isLastWorkOpen : undefined}
-        turnDuration={
-          item.replyIndex !== null
-            ? turnDurations[item.replyIndex]
-            : turnDurations[reports.works.get(item.indices[0])?.opener ?? -1]
-        }
-        figures={workFigures(reports.works.get(item.indices[0])?.report)}
+        turnDuration={turn?.seconds}
+        figures={workFigures(turn?.report)}
       >
         {groupActivity(entries, item.indices).map(renderActivity)}
       </WorkSummary>
@@ -595,6 +562,7 @@ export default function ThreadTranscript({
       heights.get(`${widthKey}:${slots[i].key}`) ??
       estimateSlot(slots[i], entries),
     gap,
+    growsAtStart: older !== undefined,
     onMeasured: (key, size) => heights.set(key, size),
   });
   const slotKeys = useMemo(() => slots.map((slot) => slot.key), [slots]);
@@ -725,6 +693,7 @@ export default function ThreadTranscript({
                 isScrolledFromTop && styles.topFadeShown,
               ]}
             />
+            {older && <OlderMessagesState older={older} />}
             <VStack
               ref={viewportRef}
               role="group"

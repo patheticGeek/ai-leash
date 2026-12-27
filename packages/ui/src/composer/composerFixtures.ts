@@ -36,16 +36,15 @@ export const mentions: MentionOption[] = [
 
 export const todo: TodoList = {
   planId: "todos",
-  entries: [
-    { content: "Read the permission code", status: "completed" },
-    { content: "Add the plan permission kind", status: "completed" },
+  items: [
+    { text: "Read the permission code", status: "completed" },
+    { text: "Add the plan permission kind", status: "completed" },
     {
-      content:
-        "Keep each thread's plans in its stream state, rebuilt from the saved transcript on reload",
+      text: "Keep each thread's plans in its stream state, rebuilt from the saved transcript on reload",
       status: "in_progress",
     },
-    { content: "Pin the to-do list above the composer", status: "pending" },
-    { content: "Drop the old popup path", status: "cancelled" },
+    { text: "Pin the to-do list above the composer", status: "pending" },
+    { text: "Drop the old popup path", status: "cancelled" },
   ],
 };
 

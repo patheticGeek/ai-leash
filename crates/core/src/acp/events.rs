@@ -5,11 +5,13 @@ use super::discovery::{
 use super::mapping::{Effect, SegmentRole, TurnMapper};
 use crate::app_context::AppContext;
 use crate::db;
-use crate::thread::events::{CompactionEvent, PlanEvent, ToolCallEvent, ToolResultEvent};
+use crate::thread::events::{CompactionEvent, PlanEvent, ToolCallEvent};
+use crate::thread::live::{self, Writing};
 use crate::thread::{self, ChatMessage};
-use crate::tools;
+use crate::tools::{self, sub_agent_tools};
 use agent_client_protocol::v1::schema::SessionUpdate;
 use agent_client_protocol::v2::schema as v2;
+use ai_leash_protocol::transcript::ContextUsage;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -76,23 +78,18 @@ pub(super) type SharedMapper = Arc<StdMutex<TurnMapper>>;
 /// One contiguous run of same-kind streamed text within a single ACP turn —
 /// the agent's reply or its reasoning. A turn can freely alternate between
 /// reply text, thinking, and tool calls any number of times before it
-/// resolves, so each run gets its own DB row (via `message_id`, lazily
-/// reserved on the run's first chunk) rather than one row per turn: if every
-/// run in a turn shared one row, a run that starts *after* a tool call would
-/// still land in a row created *before* it, keeping that row's original
-/// (now stale) position when the thread is reloaded — the mid-turn
-/// text would render ahead of the tool call it actually followed. Closed out
-/// (see `close_segment_locked`) whenever the next chunk is a different role,
-/// a tool call arrives, or the turn ends.
+/// resolves, so each run gets its own DB row (reserved on the run's first
+/// chunk) rather than one row per turn: if every run in a turn shared one
+/// row, a run that starts *after* a tool call would still land in a row
+/// created *before* it, and show ahead of the tool call it actually followed.
+/// Closed out (see `close_segment_locked`) whenever the next chunk is a
+/// different role, a tool call arrives, or the turn ends.
 pub(super) struct TurnSegment {
     role: SegmentRole,
-    message_id: Option<i64>,
-    buffer: String,
+    writing: Writing,
     /// Images the agent sent in this run (`ContentBlock::Image`), staged
     /// and stored as the message's attachments.
     attachments: Vec<crate::attachments::Attachment>,
-    /// Throttles the run's live writes to its DB row (see `StreamingWrite`).
-    write: db::StreamingWrite,
     /// Only for `Drop`'s final flush.
     ctx: AppContext,
 }
@@ -103,8 +100,7 @@ pub(super) struct TurnSegment {
 /// yet is written to its row here.
 impl Drop for TurnSegment {
     fn drop(&mut self) {
-        let state = &self.ctx.state;
-        self.write.flush(&state.db, &self.buffer);
+        self.writing.flush(&self.ctx.state);
     }
 }
 
@@ -114,32 +110,34 @@ impl Drop for TurnSegment {
 pub(super) type CurrentSegment = Arc<StdMutex<Option<TurnSegment>>>;
 
 /// Closes out whatever run is open on an already-locked slot, leaving it
-/// empty. On the DB side it only writes what the chunks' throttled writes
-/// hadn't saved yet (they keep the row at most `STREAMING_WRITE_INTERVAL`
-/// behind — see `TurnSegment`'s `Drop` for the paths that don't come
-/// through here); otherwise this only mirrors a
-/// finished *assistant* run into `thread_messages` (`remember_in_memory`), the
-/// same in-memory bookkeeping `push_message` gives tool calls and results.
-/// Thinking runs are never mirrored there: `thread_messages` is also what a
-/// thread's *built-in*-provider turns get sent as literal API message
-/// history if this same session later switches off ACP, and `"thinking"` is
-/// not a role either provider's chat API understands.
+/// empty. Its row was kept current while it streamed (`Writing`), so besides
+/// what that still had to save this only mirrors a finished *assistant* run
+/// into `thread_messages` (`remember_in_memory`), the same in-memory
+/// bookkeeping `push_message` gives tool calls and results. Thinking runs are
+/// never mirrored there: `thread_messages` is also what a thread's
+/// *built-in*-provider turns get sent as literal API message history if this
+/// same session later switches off ACP, and `"thinking"` is not a role either
+/// provider's chat API understands.
 fn close_segment_locked(ctx: &AppContext, thread_id: &str, slot: &mut Option<TurnSegment>) {
     let Some(mut seg) = slot.take() else { return };
     let state = &ctx.state;
-    seg.write.flush(&state.db, &seg.buffer);
-    if (seg.buffer.is_empty() && seg.attachments.is_empty()) || seg.role != SegmentRole::Assistant {
+    let writing = std::mem::replace(&mut seg.writing, Writing::new(None));
+    let is_saved = writing.message_id().is_some();
+    let content = writing.end(state, thread_id);
+    let attachments = std::mem::take(&mut seg.attachments);
+    if (content.is_empty() && attachments.is_empty()) || seg.role != SegmentRole::Assistant {
         return;
     }
     let message = ChatMessage {
         role: "assistant".into(),
-        content: std::mem::take(&mut seg.buffer),
+        content,
         tool_calls: None,
-        attachments: std::mem::take(&mut seg.attachments),
+        attachments,
     };
-    match seg.message_id {
-        Some(_) => thread::remember_in_memory(state, thread_id, message),
-        None => thread::push_message(state, thread_id, message),
+    if is_saved {
+        thread::remember_in_memory(state, thread_id, message);
+    } else {
+        thread::push_message(state, thread_id, message);
     }
 }
 
@@ -150,67 +148,41 @@ pub(super) fn close_segment(ctx: &AppContext, thread_id: &str, current: &Current
     close_segment_locked(ctx, thread_id, &mut current.lock().unwrap());
 }
 
-/// Appends one chunk of text to the currently open run of `role`, starting a
-/// fresh run first if none is open, the open one is the other role, or
-/// `new_message` says the agent started another message (a new
-/// `messageId`, see `mapping.rs`) — closing the old run out in the process
-/// so its bookkeeping isn't lost (see `close_segment_locked`).
-fn push_segment_chunk(
+/// The currently open run of `role`: a fresh one if none is open, the open
+/// one is the other role, or `new_message` says the agent started another
+/// message (a new `messageId`, see `mapping.rs`), closing the old run out in
+/// the process so its bookkeeping isn't lost (see `close_segment_locked`).
+fn open_segment<'a>(
     ctx: &AppContext,
     thread_id: &str,
-    current: &CurrentSegment,
+    slot: &'a mut Option<TurnSegment>,
     role: SegmentRole,
-    text: &str,
     new_message: bool,
-) {
-    let mut slot = current.lock().unwrap();
+) -> &'a mut TurnSegment {
     if new_message || !matches!(slot.as_ref(), Some(seg) if seg.role == role) {
-        close_segment_locked(ctx, thread_id, &mut slot);
-        let state = &ctx.state;
-        let message_id = thread::start_streaming_message(state, thread_id, role.as_db_role());
-        *slot = Some(TurnSegment {
-            role,
-            message_id,
-            buffer: String::new(),
-            attachments: Vec::new(),
-            write: db::StreamingWrite::new(message_id),
-            ctx: ctx.clone(),
-        });
+        close_segment_locked(ctx, thread_id, slot);
     }
-    let seg = slot.as_mut().expect("just inserted above if absent");
-    seg.buffer.push_str(text);
-    let state = &ctx.state;
-    seg.write.update(&state.db, &seg.buffer);
+    slot.get_or_insert_with(|| TurnSegment {
+        role,
+        writing: thread::start_writing(&ctx.state, thread_id, role.as_db_role()),
+        attachments: Vec::new(),
+        ctx: ctx.clone(),
+    })
 }
 
 /// A status line from the agent (see `mapping.rs`): closes the open run and
 /// gets a `status` row of its own, which the thread shows as a notice and
 /// never sends to a model as history (`thread::history`).
-fn push_status(ctx: &AppContext, thread_id: &str, current: &CurrentSegment, text: &str) {
+fn push_status(ctx: &AppContext, thread_id: &str, current: &CurrentSegment, text: String) {
     close_segment(ctx, thread_id, current);
-    let state = &ctx.state;
-    if let Ok(root) = crate::commands::get_thread_root(state, thread_id) {
-        db::save_message(
-            &state.db,
-            thread_id,
-            &root.project_root.to_string_lossy(),
-            &ChatMessage {
-                role: "status".into(),
-                content: text.to_string(),
-                tool_calls: None,
-                attachments: Vec::new(),
-            },
-        );
-    }
-    let _ = ctx.emit(&format!("thread://{thread_id}/status"), text);
+    thread::save_row(&ctx.state, thread_id, "status", text);
 }
 
 /// The agent started a turn of its own, with no prompt open (Claude Code
 /// picking up a background task it was waiting on): a `turn_start` row,
 /// never sent to a model as history (`thread::history`), so the transcript
-/// shows that turn apart from the one before it, live
-/// (`thread://{thread_id}/turn_start`) and after a reload, and its duration
-/// lands on its own reply (`db::set_message_duration`).
+/// shows that turn apart from the one before it, and its time lands on it
+/// (`db::set_turn_seconds`).
 pub(super) fn push_turn_start(ctx: &AppContext, thread_id: &str, current: &CurrentSegment) {
     close_segment(ctx, thread_id, current);
     thread::save_turn_start(ctx, thread_id);
@@ -218,8 +190,7 @@ pub(super) fn push_turn_start(ctx: &AppContext, thread_id: &str, current: &Curre
 
 /// Adds an image the agent sent to the open assistant run (starting one if
 /// need be), staged as an attachment (`super::attachments::stage_agent_image`)
-/// and saved on the run's row; the frontend gets it on
-/// `thread://{thread_id}/attachment` and shows it under the message.
+/// and saved on the run's row.
 fn push_segment_image(
     ctx: &AppContext,
     thread_id: &str,
@@ -229,16 +200,14 @@ fn push_segment_image(
     let Some(attachment) = super::attachments::stage_agent_image(&ctx.paths, image) else {
         return;
     };
-    push_segment_chunk(ctx, thread_id, current, SegmentRole::Assistant, "", false);
+    let state = &ctx.state;
     let mut slot = current.lock().unwrap();
-    let Some(seg) = slot.as_mut() else { return };
-    seg.attachments.push(attachment.clone());
-    if let Some(id) = seg.message_id {
-        let state = &ctx.state;
+    let seg = open_segment(ctx, thread_id, &mut slot, SegmentRole::Assistant, false);
+    seg.attachments.push(attachment);
+    if let Some(id) = seg.writing.message_id() {
         db::set_message_attachments(&state.db, id, &seg.attachments);
+        live::message_saved(state, thread_id, id);
     }
-    drop(slot);
-    let _ = ctx.emit(&format!("thread://{thread_id}/attachment"), &attachment);
 }
 
 /// Set for the duration of a v1 `session/load` call — the agent replays a
@@ -301,12 +270,7 @@ pub(super) fn handle_session_notification(
             });
         }
         // The agent changed an option itself — most visibly its mode (e.g.
-        // leaving plan mode once a plan is approved). Kept in the cached
-        // options so the thread toolbar follows it, and a mode change is announced
-        // on `thread://{id}/agent_mode` so the frontend can remember it as the
-        // thread's choice (only from here: these are the agent's own
-        // changes, never an echo of one the user just picked and the
-        // frontend already knows about).
+        // leaving plan mode once a plan is approved).
         SessionUpdate::ConfigOptionUpdate(update) => agent_changed_options(
             ctx,
             thread_id,
@@ -319,11 +283,11 @@ pub(super) fn handle_session_notification(
                 known = apply_current_mode(s, &mode_id);
             });
             if known {
-                let _ = ctx.emit(&format!("thread://{thread_id}/agent_mode"), mode_id);
+                agent_changed_mode(ctx, thread_id, &mode_id);
             }
         }
         SessionUpdate::UsageUpdate(update) => {
-            record_usage(ctx, thread_id, Some(update.used), Some(update.size), None)
+            record_usage(ctx, thread_id, Some(update.used), Some(update.size))
         }
         SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
             set_agent_title(ctx, thread_id, update.title.value())
@@ -336,34 +300,32 @@ pub(super) fn handle_session_notification(
 
 /// The agent changed an option itself — most visibly its mode (e.g.
 /// leaving plan mode once a plan is approved). Kept in the cached options
-/// so the thread toolbar follows it, and a mode change is announced on
-/// `thread://{id}/agent_mode` so the frontend can remember it as the
-/// thread's choice (only from here: these are the agent's own
-/// changes, never an echo of one the user just picked and the frontend
-/// already knows about). The list is the complete set, so it replaces the
-/// cached one.
+/// so the thread toolbar follows it. The list is the complete set, so it
+/// replaces the cached one.
 fn agent_changed_options(ctx: &AppContext, thread_id: &str, options: &[ConfigOption]) {
     let mut mode = None;
     super::process::cache_acp_config(ctx, thread_id, |s| {
         apply_config_options(s, options);
-        mode = s.mode_options.as_ref().map(|m| m["currentValue"].clone());
+        let options = s.mode_options.as_ref();
+        mode = options.and_then(|m| m["currentValue"].as_str().map(str::to_string));
     });
     if let Some(mode) = mode {
-        let _ = ctx.emit(&format!("thread://{thread_id}/agent_mode"), mode);
+        agent_changed_mode(ctx, thread_id, &mode);
     }
+}
+
+/// The mode the agent went to by itself becomes the thread's pick, so that a
+/// new connection starts where the agent is rather than in the mode picked
+/// before.
+fn agent_changed_mode(ctx: &AppContext, thread_id: &str, mode: &str) {
+    db::set_thread_mode(ctx.db(), thread_id, mode);
+    thread::list::changed(ctx, thread_id);
 }
 
 /// `usage_update`: ACP reports the total currently-used context rather than
 /// separate prompt/completion counts. v2 may leave `used` or `size` out
-/// (unchanged), so those fall back to the last figure; `cost` (v2) is the
-/// session's cumulative cost and also carries over when left out.
-fn record_usage(
-    ctx: &AppContext,
-    thread_id: &str,
-    used: Option<u64>,
-    size: Option<u64>,
-    cost: Option<crate::thread::usage::UsageCost>,
-) {
+/// (unchanged), so those fall back to the last figure.
+fn record_usage(ctx: &AppContext, thread_id: &str, used: Option<u64>, size: Option<u64>) {
     let state = &ctx.state;
     let last = state.context_usage.lock().unwrap().get(thread_id).cloned();
     let Some(prompt_tokens) = used.or(last.as_ref().map(|l| l.prompt_tokens)) else {
@@ -372,11 +334,10 @@ fn record_usage(
     crate::thread::usage::record(
         ctx,
         thread_id,
-        crate::thread::usage::ContextUsage {
+        ContextUsage {
             prompt_tokens,
             completion_tokens: 0,
-            context_length: size.or(last.as_ref().and_then(|l| l.context_length)),
-            cost: cost.or(last.and_then(|l| l.cost)),
+            context_length: size.or(last.and_then(|l| l.context_length)),
         },
     );
 }
@@ -391,7 +352,7 @@ fn set_agent_title(ctx: &AppContext, thread_id: &str, title: Option<&String>) {
         return;
     }
     db::set_thread_title(&state.db, thread_id, title.as_deref());
-    let _ = ctx.emit(&format!("thread://{thread_id}/title"), title);
+    thread::list::changed(ctx, thread_id);
 }
 
 /// One ACP v2 `session/update` (the connection routes `state_update`s to
@@ -447,13 +408,6 @@ pub(super) fn handle_session_update_v2(
                 thread_id,
                 update.used.value().copied(),
                 update.size.value().copied(),
-                update
-                    .cost
-                    .value()
-                    .map(|c| crate::thread::usage::UsageCost {
-                        amount: c.amount,
-                        currency: c.currency.clone(),
-                    }),
             )
         }
         v2::SessionUpdate::SessionInfoUpdate(update) if !update.title.is_undefined() => {
@@ -512,8 +466,8 @@ fn terminal_text(ctx: &AppContext, thread_id: &str, id: &str) -> Option<String> 
     })
 }
 
-/// Carries out one of `TurnMapper`'s effects: the DB rows and the
-/// frontend's `thread://{thread_id}/…` events (`thread::events`).
+/// Carries out one of `TurnMapper`'s effects: saves the rows, which tells
+/// the thread's followers (`thread::live`).
 fn apply_effect(
     ctx: &AppContext,
     thread_id: &str,
@@ -521,66 +475,64 @@ fn apply_effect(
     mapper: &SharedMapper,
     effect: Effect,
 ) {
+    let state = &ctx.state;
     match effect {
         Effect::Text {
             role,
             text,
             new_message,
         } => {
-            let channel = match role {
-                SegmentRole::Assistant => "chunk",
-                SegmentRole::Thinking => "thinking",
-            };
-            if new_message {
-                let _ = ctx.emit(&format!("thread://{thread_id}/message_break"), ());
-            }
-            let _ = ctx.emit(&format!("thread://{thread_id}/{channel}"), &text);
-            push_segment_chunk(ctx, thread_id, current, role, &text, new_message);
+            let mut slot = current.lock().unwrap();
+            open_segment(ctx, thread_id, &mut slot, role, new_message)
+                .writing
+                .push(state, thread_id, &text);
         }
         Effect::Image(image) => push_segment_image(ctx, thread_id, current, &image),
-        Effect::Status(text) => push_status(ctx, thread_id, current, &text),
+        Effect::Status(text) => push_status(ctx, thread_id, current, text),
         Effect::ToolCall(call) => {
             close_segment(ctx, thread_id, current);
-            let _ = ctx.emit(&format!("thread://{thread_id}/tool_call"), &call);
-            persist_tool_call(ctx, thread_id, call);
+            thread::push_call(state, thread_id, tool_call(call));
         }
         // An agent that only names a call, sends its input or says where it
-        // works in a later update: `threadEntries.ts`'s `updateToolCall` is the
-        // other half.
+        // works in a later update.
         Effect::ToolUpdate(update) => {
-            let _ = ctx.emit(&format!("thread://{thread_id}/tool_call_update"), &update);
-            let state = &ctx.state;
-            db::update_tool_call(&state.db, thread_id, &update);
+            if let Some(call) = db::update_tool_call(&state.db, thread_id, &update) {
+                live::item_saved(state, thread_id, call);
+            }
         }
-        // No `persist_tool_call` here: the `ToolCall` for this id already
-        // persisted the assistant/tool_calls half.
         Effect::ToolResult { id, result } => {
-            let _ = ctx.emit(
-                &format!("thread://{thread_id}/tool_result"),
-                ToolResultEvent {
-                    id: Some(id),
-                    result: result.clone(),
-                },
-            );
-            persist_tool_result(ctx, thread_id, &result);
+            let call = db::find_call(&state.db, thread_id, &id);
+            if let Some(call) = call {
+                sub_agent_tools::link_spawned(state, thread_id, call, &result);
+            }
+            thread::push_result(state, thread_id, call, result);
         }
         // Live only: the call's `ToolResult` is what gets stored.
         Effect::ToolOutput { id, output } => {
-            let _ = ctx.emit(
-                &format!("thread://{thread_id}/tool_output"),
-                crate::thread::events::ToolOutputEvent { id, output },
-            );
+            if let Some(call) = db::find_call(&state.db, thread_id, &id) {
+                live::output(state, thread_id, call, output);
+            }
         }
         Effect::Plan(plan) => {
             close_segment(ctx, thread_id, current);
             persist_plan(ctx, thread_id, mapper, &plan);
-            let _ = ctx.emit(&format!("thread://{thread_id}/plan"), &plan);
         }
         Effect::Compaction(event) => {
             close_segment(ctx, thread_id, current);
-            persist_compaction(ctx, thread_id, mapper, &event);
-            let _ = ctx.emit(&format!("thread://{thread_id}/compaction"), &event);
+            persist_compaction(ctx, thread_id, mapper, event);
         }
+    }
+}
+
+fn tool_call(call: ToolCallEvent) -> tools::ToolCall {
+    tools::ToolCall {
+        id: Some(call.id),
+        function: tools::ToolCallFunction {
+            name: call.name,
+            arguments: call.arguments,
+        },
+        kind: call.kind,
+        locations: call.locations,
     }
 }
 
@@ -593,109 +545,190 @@ fn persist_compaction(
     ctx: &AppContext,
     thread_id: &str,
     mapper: &SharedMapper,
-    event: &CompactionEvent,
+    event: CompactionEvent,
 ) {
     let state = &ctx.state;
-    let id = event.compaction_id.as_deref().unwrap_or_default();
-    let existing = mapper.lock().unwrap().compaction_row(id);
-    let row = existing.or_else(|| {
-        let row = thread::start_streaming_message(state, thread_id, "compaction")?;
-        mapper.lock().unwrap().set_compaction_row(id, row);
-        Some(row)
-    });
-    if let Some(row) = row {
-        db::update_streaming_message(&state.db, row, event.summary.as_deref().unwrap_or_default());
+    let CompactionEvent {
+        compaction_id: id,
+        summary,
+    } = event;
+    let summary = summary.unwrap_or_default();
+    let existing = mapper.lock().unwrap().compaction_row(&id);
+    if let Some(row) = existing {
+        thread::rewrite_row(state, thread_id, row, &summary);
+    } else if let Some(row) = thread::save_row(state, thread_id, "compaction", summary) {
+        mapper.lock().unwrap().set_compaction_row(&id, row);
     }
 }
 
 /// A plan is a `plan` row holding its `PlanEvent` as JSON, one per plan id
 /// per turn: the turn's first change of a plan adds the row, later ones in
-/// the same turn rewrite it, and a removal deletes it (a plan shown in an
-/// earlier turn stays in that turn's history). Removing an earlier turn's
-/// plan writes a row holding the removal (`plan: null`), which the
-/// transcript doesn't show but which tells a reloaded thread the plan is gone
-/// (its pinned to-do list, its Plan tab). Like `status` rows, never sent to
-/// a model as history (`thread::history`).
+/// the same turn rewrite it (a plan shown in an earlier turn stays in that
+/// turn's history). A removal is `plan: null`, which the transcript doesn't
+/// show but which says that the plan is gone (its pinned to-do list, its Plan
+/// tab). Like `status` rows, never sent to a model as history
+/// (`thread::history`).
 fn persist_plan(ctx: &AppContext, thread_id: &str, mapper: &SharedMapper, plan: &PlanEvent) {
     let state = &ctx.state;
+    let Ok(json) = serde_json::to_string(plan) else {
+        return;
+    };
     let existing = mapper.lock().unwrap().plan_row(&plan.plan_id);
-    match (&plan.plan, existing) {
-        (None, Some(row)) => {
-            db::delete_message(&state.db, row);
-            mapper.lock().unwrap().forget_plan_row(&plan.plan_id);
-        }
-        (None, None) => {
-            let Ok(json) = serde_json::to_string(plan) else {
-                return;
-            };
-            if let Some(id) = thread::start_streaming_message(state, thread_id, "plan") {
-                db::update_streaming_message(&state.db, id, &json);
-            }
-        }
-        (Some(_), row) => {
-            let Ok(json) = serde_json::to_string(plan) else {
-                return;
-            };
-            let row = row.or_else(|| {
-                let id = thread::start_streaming_message(state, thread_id, "plan")?;
-                mapper.lock().unwrap().set_plan_row(&plan.plan_id, id);
-                Some(id)
-            });
-            if let Some(row) = row {
-                db::update_streaming_message(&state.db, row, &json);
-            }
-        }
+    if let Some(row) = existing {
+        thread::rewrite_row(state, thread_id, row, &json);
+    } else if let Some(row) = thread::save_row(state, thread_id, "plan", json) {
+        mapper.lock().unwrap().set_plan_row(&plan.plan_id, row);
     }
-}
-
-/// Persists the "assistant announced this tool call" half as a real
-/// `ChatMessage` — same shape `messagesToEntries` (`threadEntries.ts`) already
-/// reconstructs tool entries from for the built-in loop, so ACP tool calls
-/// survive an app restart too instead of only ever being forwarded live.
-/// Empty `content` here matches how a tool-calls-only assistant turn is
-/// represented elsewhere (e.g. `thread::record_sub_agent_result`).
-fn persist_tool_call(ctx: &AppContext, thread_id: &str, call: ToolCallEvent) {
-    let state = &ctx.state;
-    thread::push_message(
-        state,
-        thread_id,
-        ChatMessage {
-            role: "assistant".into(),
-            content: String::new(),
-            tool_calls: Some(vec![tools::ToolCall {
-                id: call.id,
-                function: tools::ToolCallFunction {
-                    name: call.name,
-                    arguments: call.arguments,
-                },
-                kind: call.kind,
-                locations: call.locations,
-            }]),
-            attachments: Vec::new(),
-        },
-    );
-}
-
-/// The other half of a persisted tool call — see `persist_tool_call`.
-fn persist_tool_result(ctx: &AppContext, thread_id: &str, result: &str) {
-    let state = &ctx.state;
-    thread::push_message(
-        state,
-        thread_id,
-        ChatMessage {
-            role: "tool".into(),
-            content: result.to_string(),
-            tool_calls: None,
-            attachments: Vec::new(),
-        },
-    );
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::app_context::tests::test_context;
+    use crate::thread::live::tests::{open_thread, phone, window, Follower, THREAD};
+    use ai_leash_protocol::transcript::TurnOutcome;
+
+    #[tokio::test]
+    async fn an_agents_turn_is_told_as_it_reads_back() {
+        let t = test_context();
+        open_thread(&t);
+        let (segment, mapper) = (CurrentSegment::default(), SharedMapper::default());
+        let (suppress, tally) = (SuppressReplay::default(), Default::default());
+        let update = |update: serde_json::Value| {
+            let update = serde_json::from_value(update).unwrap();
+            handle_session_update_v2(&t.ctx, THREAD, &segment, &mapper, &suppress, &tally, update);
+        };
+        let text = |text: &str| json!({ "type": "text", "text": text });
+        let said = |id: &str, more: &str| json!({ "sessionUpdate": "agent_message_chunk", "messageId": id, "content": text(more) });
+        let plan = |status: &str| {
+            let entry = json!({ "content": "Look", "priority": "high", "status": status });
+            json!({ "sessionUpdate": "plan_update",
+                "plan": { "type": "items", "planId": "p", "entries": [entry] } })
+        };
+        let mut follower = Follower::new(&t, window()).await;
+        let mut far = Follower::new(&t, phone()).await;
+
+        live::turn_started(&t.ctx.state, THREAD, false);
+        update(
+            json!({ "sessionUpdate": "agent_thought_chunk", "messageId": "t1",
+            "content": text("Hm") }),
+        );
+        for more in ["Let me", " look", " 🎉."] {
+            update(said("m1", more));
+        }
+        update(plan("in_progress"));
+        update(
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1",
+            "title": "Run", "kind": "execute", "status": "in_progress" }),
+        );
+        for line in ["one\n", "two\n"] {
+            update(
+                json!({ "sessionUpdate": "tool_call_content_chunk", "toolCallId": "c1",
+                "content": { "type": "content", "content": text(line) } }),
+            );
+        }
+        // Its output isn't saved, but is there for whoever comes now.
+        follower.agrees(&t, window()).await;
+        assert_eq!(
+            follower.lines(),
+            [
+                "thinking: Hm",
+                "reply: Let me look 🎉.",
+                "plan: -",
+                "tool: one\ntwo\n",
+            ]
+        );
+        // A call that's told more of, while the agent goes on to talk.
+        update(said("m2", "Meanwhile"));
+        update(
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1",
+            "title": "Run the tests", "status": "completed",
+            "content": [{ "type": "content", "content": text("one\ntwo\nok") }] }),
+        );
+        update(plan("completed"));
+        update(said("m3", "Done."));
+        close_segment(&t.ctx, THREAD, &segment);
+        live::turn_ended(&t.ctx.state, THREAD, TurnOutcome::Done, None);
+
+        follower.agrees(&t, window()).await;
+        far.agrees(&t, phone()).await;
+        assert_eq!(
+            follower.lines(),
+            [
+                "thinking: Hm",
+                "reply: Let me look 🎉.",
+                "plan: -",
+                "tool: one\ntwo\nok",
+                "reply: Meanwhile",
+                "reply: Done.",
+            ]
+        );
+        let items = Vec::from_iter(follower.items.values());
+        assert_eq!(items[2]["plan"]["items"][0]["status"], "completed");
+        assert_eq!(items[3]["call"]["name"], "Run the tests");
+    }
+
+    /// An agent that calls `spawn_sub_agent` twice at once, over the bridge:
+    /// each sub-agent is on the call that started it.
+    #[tokio::test]
+    async fn an_agents_sub_agents_are_on_the_call_that_started_them() {
+        let t = test_context();
+        open_thread(&t);
+        let state = &t.ctx.state;
+        let (segment, mapper) = (CurrentSegment::default(), SharedMapper::default());
+        let suppress = SuppressReplay::default();
+        let update = |update: serde_json::Value| {
+            let update = serde_json::from_value(update).unwrap();
+            handle_session_notification(&t.ctx, THREAD, &segment, &mapper, &suppress, update);
+        };
+        let mut follower = Follower::new(&t, window()).await;
+
+        live::turn_started(state, THREAD, false);
+        for id in ["c1", "c2"] {
+            update(json!({ "sessionUpdate": "tool_call", "toolCallId": id,
+                "title": "mcp__ai-leash__spawn_sub_agent", "status": "pending" }));
+        }
+        let started = [
+            ("11111111-a", "Look"),
+            ("22222222-b", "Test"),
+            ("33333333-c", "Look"),
+        ];
+        for (id, description) in started {
+            db::record_sub_agent_started(&state.db, id, THREAD, description, "", None);
+        }
+        let result = |ids: std::ops::Range<usize>| {
+            sub_agent_tools::spawned(started[ids].iter().map(|(id, d)| (*d, *id)))
+        };
+        // The second call's comes first, and as JSON.
+        update(
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c2",
+            "status": "completed", "rawOutput": { "result": [{ "text": result(2..3) }] } }),
+        );
+        update(
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1",
+            "status": "completed", "rawOutput": result(0..2) }),
+        );
+        // One that only lists them started none.
+        update(
+            json!({ "sessionUpdate": "tool_call", "toolCallId": "c3", "title": "List",
+            "status": "completed", "rawOutput": "11111111, 22222222, 33333333" }),
+        );
+        live::turn_ended(state, THREAD, TurnOutcome::Done, None);
+
+        follower.agrees(&t, window()).await;
+        let sub_agents = Vec::from_iter(follower.items.values().map(|item| {
+            let ids = item["subAgents"].as_array().into_iter().flatten();
+            Vec::from_iter(ids.map(|s| s["threadId"].as_str().unwrap().to_string()))
+        }));
+        assert_eq!(
+            sub_agents,
+            [vec!["11111111-a", "22222222-b"], vec!["33333333-c"], vec![]]
+        );
+    }
+
     #[test]
     fn agent_titles_drop_our_context_block() {
-        use super::strip_context_block as strip;
+        use strip_context_block as strip;
         assert_eq!(
             strip("hello [AI Leash, the harness…").as_deref(),
             Some("hello")

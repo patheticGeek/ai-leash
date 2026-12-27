@@ -9,7 +9,8 @@ use crate::app_context::AppContext;
 /// agent applies them itself if this send is what starts its connection
 /// (see `AcpBackend::send`); a native backend also remembers `model` as the
 /// one to start with next time. `attachments`: ids of files staged in the
-/// composer (see `crate::attachments`), sent with the message.
+/// composer (see `crate::attachments`), sent with the message. `client_id`:
+/// see `Backend::send`.
 #[allow(clippy::too_many_arguments)]
 pub async fn send_prompt(
     ctx: &AppContext,
@@ -20,6 +21,7 @@ pub async fn send_prompt(
     agent_mode: Option<String>,
     message: String,
     attachments: Option<Vec<String>>,
+    client_id: Option<String>,
 ) -> Result<(), String> {
     let prompt = Prompt {
         backend_id,
@@ -28,6 +30,7 @@ pub async fn send_prompt(
         agent_mode,
         message,
         attachments: attachments.unwrap_or_default(),
+        client_id,
     };
     send(ctx, &thread_id, prompt).await
 }
@@ -40,6 +43,7 @@ struct Prompt {
     agent_mode: Option<String>,
     message: String,
     attachments: Vec<String>,
+    client_id: Option<String>,
 }
 
 async fn send(ctx: &AppContext, thread_id: &str, prompt: Prompt) -> Result<(), String> {
@@ -55,7 +59,13 @@ async fn send(ctx: &AppContext, thread_id: &str, prompt: Prompt) -> Result<(), S
     registry::remember_model(ctx, &prompt.backend_id, &prompt.model);
     crate::thread::agent_switch::note(ctx, thread_id, &prompt.backend_id, &prompt.model);
     backend
-        .send(ctx, thread_id, prompt.message, attachments)
+        .send(
+            ctx,
+            thread_id,
+            prompt.message,
+            attachments,
+            prompt.client_id.as_deref(),
+        )
         .await
 }
 
@@ -72,14 +82,13 @@ pub async fn retry_last(
     backend.retry(ctx, &thread_id).await
 }
 
-/// The local "/compact" command — see `Backend::compact`. Resolves to the
-/// summary so the frontend can show it without reloading the transcript.
+/// The local "/compact" command — see `Backend::compact`.
 pub async fn compact_thread(
     ctx: &AppContext,
     thread_id: String,
     backend_id: String,
     model: String,
-) -> Result<String, String> {
+) -> Result<(), String> {
     compact(ctx, &thread_id, &backend_id, &model).await
 }
 
@@ -88,12 +97,12 @@ async fn compact(
     thread_id: &str,
     backend_id: &str,
     model: &str,
-) -> Result<String, String> {
+) -> Result<(), String> {
     let backend = registry::resolve(&ctx.state, backend_id, model, None, None)?;
-    let summary = backend.compact(ctx, thread_id).await;
+    let result = backend.compact(ctx, thread_id).await;
     // No turn ran, so no turn end sends what was queued behind it.
     crate::thread::queue::drain(ctx, thread_id);
-    summary
+    result
 }
 
 /// Gets `backend_id` ready for `thread_id` ahead of the first message — see

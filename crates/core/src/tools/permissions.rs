@@ -1,5 +1,4 @@
 use crate::app_context::AppContext;
-use crate::db;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 pub use ai_leash_protocol::prompts::{PermissionKind, PermissionRequest};
@@ -241,52 +240,20 @@ pub fn respond_permission(
     respond(ctx, &id, approved, feedback)
 }
 
-/// Sets a thread's permission level (`PermissionLevel`), from the level
-/// picker next to the model picker (`ComposerToolbar.tsx`). The level itself is
-/// in memory (`AppState::permission_levels`: enforcement has to be instant,
-/// so it can't round-trip through SQLite) and always changes, regardless of
-/// `persist`.
-///
-/// The choice is also persisted to `threads.permission_mode`, but only
-/// when `persist` is true — the frontend passes `false` when it's only
-/// forcing the level back to Ask first without touching the saved choice
-/// (the agent's own levels are in charge — see `useThreadPermissions.ts`).
-/// A still-unsent new thread never calls this at all: it has no thread id
-/// until its first message, when `threadSlice.promoteDraft` flushes
-/// its pick.
-pub(crate) fn choose_level(
-    ctx: &AppContext,
-    thread_id: &str,
-    project_root: &str,
-    level: &str,
-    persist: bool,
-) -> Result<(), String> {
-    let state = &ctx.state;
-    let level = PermissionLevel::parse(level)
-        .ok_or_else(|| format!("unknown permission level {level:?}"))?;
-    set_level(state, thread_id, level);
-    if persist {
-        db::set_thread_permission_mode(&state.db, thread_id, project_root, level.id());
-        // See `thread::history::emit_thread_changed`'s doc comment — same
-        // event, inlined rather than shared across the module boundary for
-        // one call site.
-        let _ = ctx.emit(
-            "thread://changed",
-            json!({ "threadId": thread_id, "reason": "permission" }),
-        );
-        crate::projects::changed(ctx);
-    }
-    Ok(())
-}
-
+/// Has a thread run with a permission level (`PermissionLevel`) without that
+/// being picked for it: while its agent's own levels are in charge, AI Leash's
+/// goes back to Ask first (`useThreadPermissions.ts`). The level itself is in
+/// memory (`AppState::permission_levels`: enforcement has to be instant, so it
+/// can't round-trip through SQLite). `threads.pick` saves one too.
 pub fn set_permission_mode(
     ctx: &AppContext,
     thread_id: String,
-    project_root: String,
     level: String,
-    persist: bool,
 ) -> Result<(), String> {
-    choose_level(ctx, &thread_id, &project_root, &level, persist)
+    let level = PermissionLevel::parse(&level)
+        .ok_or_else(|| format!("unknown permission level {level:?}"))?;
+    set_level(&ctx.state, &thread_id, level);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -317,24 +284,6 @@ mod tests {
         // Answered already: nothing to resolve a second time.
         assert!(respond(&t.ctx, "p1", true, None).is_err());
         assert!(t.events.take().is_empty());
-    }
-
-    #[test]
-    fn only_a_saved_level_is_announced() {
-        let t = test_context();
-        choose_level(&t.ctx, "t1", "/proj", "full-access", false).unwrap();
-        assert_eq!(level_of(&t.ctx.state, "t1"), PermissionLevel::FullAccess);
-        assert!(t.events.take().is_empty());
-
-        choose_level(&t.ctx, "t1", "/proj", "auto-review", true).unwrap();
-        assert_eq!(level_of(&t.ctx.state, "t1"), PermissionLevel::AutoReview);
-        assert_eq!(
-            t.events.take(),
-            [(
-                "thread://changed".into(),
-                json!({ "threadId": "t1", "reason": "permission" })
-            )]
-        );
     }
 
     #[test]

@@ -1,23 +1,31 @@
+pub(crate) mod actions;
 mod agent_loop;
 pub(crate) mod agent_switch;
-pub(crate) use ai_leash_protocol::thread_events as events;
-pub mod history;
+pub(crate) mod events;
+pub(crate) mod history;
+pub(crate) mod list;
+pub mod live;
 pub mod queue;
 mod sub_agents;
+pub(crate) mod transcript;
 pub mod usage;
 
 use crate::app_context::AppContext;
 use crate::backend::{self, NativeBackend};
 use crate::db;
 use crate::state::{blocking, AppState};
+use crate::tools::sub_agent_tools::emit_agent_lifecycle;
 use crate::tools::ToolCall;
-use history::emit_thread_changed;
+use ai_leash_protocol::transcript::TurnOutcome;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
-pub(crate) use agent_loop::{push_message, remember_in_memory, start_streaming_message};
+pub use agent_loop::Reply;
+pub(crate) use agent_loop::{
+    push_call, push_message, push_message_with, push_result, remember_in_memory, rewrite_row,
+    save_row, start_writing,
+};
 pub(crate) use sub_agents::{
-    background_result_messages, open_background_turn, run_sub_agent, save_turn_start,
+    background_result_call, open_background_turn, run_sub_agent, save_turn_start,
 };
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -41,39 +49,57 @@ pub struct TurnResult {
     pub completion_tokens: Option<u64>,
 }
 
-/// Marks a turn starting (`active`) or ending on `thread_id` and tells the
-/// frontend (`thread://generating`, one global event with the id in its
-/// payload). Every turn, native or ACP, goes through here, so
-/// `AppState::generating` always says what's running. `autonomous`: nobody
-/// typed this turn (see `agent_loop::run_with_cancellation`).
-pub(crate) fn set_generating(ctx: &AppContext, thread_id: &str, active: bool, autonomous: bool) {
+/// A turn starts on `thread_id`. Every turn, native or ACP, goes through here
+/// and `turn_ended`, so `AppState::generating` always says what's running, and
+/// everyone hears of it: the thread's followers (`live.rs`), and those who
+/// have the list of threads (`list.rs`). `autonomous`: nobody typed this
+/// turn (see `agent_loop::run_with_cancellation`).
+pub(crate) fn turn_started(ctx: &AppContext, thread_id: &str, autonomous: bool) {
+    start_turn(ctx, thread_id, autonomous, !autonomous);
+}
+
+/// `turn_started` for a turn that isn't autonomous, and isn't the queued
+/// message's either: an ACP agent's own, or one the app opens there. A message
+/// that's on its way stays so until its own turn starts.
+pub(crate) fn turn_started_ahead(ctx: &AppContext, thread_id: &str) {
+    start_turn(ctx, thread_id, false, false);
+}
+
+fn start_turn(ctx: &AppContext, thread_id: &str, autonomous: bool, is_queued_message: bool) {
+    let state = &ctx.state;
     {
-        let state = &ctx.state;
         let mut generating = state.generating.lock().unwrap();
-        if active {
-            generating.insert(thread_id.to_string());
-            if !autonomous {
-                state.message_queue.turn_started(thread_id);
-            }
-        } else {
-            generating.remove(thread_id);
-            drop(generating);
-            if state.reconnect_after_turn.lock().unwrap().remove(thread_id) {
-                crate::backend::disconnect(state, thread_id);
-            }
+        generating.insert(thread_id.to_string());
+        if is_queued_message {
+            state.message_queue.turn_started(thread_id);
+        } else if !autonomous {
+            state.message_queue.release(thread_id);
         }
     }
-    let _ = ctx.emit(
-        "thread://generating",
-        json!({ "threadId": thread_id, "active": active, "autonomous": autonomous }),
-    );
-    // A turn can be a thread's first.
-    crate::projects::changed(ctx);
+    live::turn_started(state, thread_id, autonomous);
+    list::turn_changed(ctx, thread_id, true);
+}
+
+/// The turn is over, once its messages are saved. `error`: why it failed, for
+/// the user.
+pub(crate) fn turn_ended(
+    ctx: &AppContext,
+    thread_id: &str,
+    outcome: TurnOutcome,
+    error: Option<String>,
+) {
+    let state = &ctx.state;
+    state.generating.lock().unwrap().remove(thread_id);
+    if state.reconnect_after_turn.lock().unwrap().remove(thread_id) {
+        crate::backend::disconnect(state, thread_id);
+    }
+    live::turn_ended(state, thread_id, outcome, error);
+    list::turn_changed(ctx, thread_id, false);
 }
 
 /// Drops `thread_id`'s live connection (`backend::disconnect`) so its next
 /// turn reconnects — now if it's idle, else once its turn in flight ends
-/// (`set_generating`), which a connection dropped mid-turn would cut short.
+/// (`turn_ended`), which a connection dropped mid-turn would cut short.
 /// How a thread's new checkout (`tools::attach_project`) reaches an ACP agent.
 pub(crate) fn reconnect_after_turn(state: &AppState, thread_id: &str) {
     let generating = state.generating.lock().unwrap();
@@ -115,7 +141,7 @@ pub fn cancel_prompt(ctx: &AppContext, thread_id: String) -> Result<(), String> 
 /// nothing is running for this thread (the lock is either absent or
 /// uncontended).
 ///
-/// Used by `history::delete_thread` so a still-running turn's
+/// Used by `actions::delete` so a still-running turn's
 /// `push_message`/`save_message` calls can never land *after* the
 /// thread's rows are gone — without this, `upsert_thread`'s
 /// `INSERT ... ON CONFLICT DO UPDATE` would silently resurrect the row a
@@ -173,14 +199,23 @@ fn clear_thread_blocking(ctx: &AppContext, thread_id: &str) {
             .into_iter()
             .map(|s| s.id)
             .collect();
-    for id in std::iter::once(thread_id.to_string()).chain(sub_agent_ids) {
-        backend::close(state, &id, false);
-        usage::forget(ctx, &id);
+    let terminals = state.bg_terminals.for_owner(thread_id);
+    let owned = sub_agent_ids.iter().map(String::as_str);
+    for id in std::iter::once(thread_id).chain(owned) {
+        backend::close(state, id, false);
+        usage::forget(ctx, id);
     }
     db::clear_thread(&state.db, thread_id);
-    // The row itself stays (see `db::clear_thread`), but its sub-agents
-    // and activity don't — let the nav panel refresh.
-    emit_thread_changed(ctx, thread_id, "cleared");
+    live::forget(state, thread_id);
+    for id in &sub_agent_ids {
+        emit_agent_lifecycle(ctx, id, thread_id, "deleted");
+    }
+    for terminal in &terminals {
+        crate::bg_terminals::emit_changed(ctx, terminal);
+    }
+    // The row itself stays (see `db::clear_thread`), but its title, its
+    // sub-agents and its activity don't.
+    list::changed(ctx, thread_id);
 }
 
 /// The native backend's "/compact" (`Backend::compact`). An ACP agent's
@@ -196,15 +231,13 @@ fn clear_thread_blocking(ctx: &AppContext, thread_id: &str) {
 /// (shown as the "Context compacted" divider, like an agent's own
 /// compaction); in memory, the synthetic `user` message `history`'s
 /// `compaction_context` makes of it, so the *next* real turn still has it
-/// as context (and a reload rebuilds the same). Returns the summary so the
-/// frontend can show it without a second round-trip through
-/// `load_thread_history`.
+/// as context (and a reload rebuilds the same).
 pub(crate) async fn compact(
     state: &AppState,
     thread_id: &str,
     native: &NativeBackend,
-) -> Result<String, String> {
-    history::load_and_hydrate(state, thread_id);
+) -> Result<(), String> {
+    history::ensure_in_memory(state, thread_id);
     let mut prompt_history = state
         .thread_messages
         .lock()
@@ -239,22 +272,10 @@ pub(crate) async fn compact(
     // its summary; the next turn reports a fresh one.
     state.context_usage.lock().unwrap().remove(thread_id);
     db::clear_thread(&state.db, thread_id);
-    if let Ok(root) = crate::commands::get_thread_root(state, thread_id) {
-        db::save_message(
-            &state.db,
-            thread_id,
-            &root.project_root.to_string_lossy(),
-            &ChatMessage {
-                role: "compaction".into(),
-                content: summary.clone(),
-                tool_calls: None,
-                attachments: Vec::new(),
-            },
-        );
-    }
     remember_in_memory(state, thread_id, history::compaction_context(&summary));
-
-    Ok(summary)
+    save_row(state, thread_id, "compaction", summary);
+    live::start_over(state, thread_id);
+    Ok(())
 }
 
 /// One turn of the native agent loop on a top-level thread, holding
@@ -269,7 +290,7 @@ pub(crate) async fn run_turn(
     agent_loop::run_with_cancellation(ctx, thread_id, thread_id, native, autonomous).await
 }
 
-/// Drops trailing assistant/tool messages back to the last user message, then
+/// Drops everything after the last user message, then
 /// re-runs generation on the existing history. Used for both "regenerate this
 /// response" (last message is assistant/tool) and "retry this message" (last
 /// message is already the user's, e.g. a previous attempt errored before any
@@ -280,14 +301,18 @@ pub(crate) async fn retry(
     thread_id: &str,
     native: &NativeBackend,
 ) -> Result<(), String> {
+    let state = &ctx.state;
+    history::ensure_in_memory(state, thread_id);
     {
-        let mut threads = ctx.state.thread_messages.lock().unwrap();
+        let mut threads = state.thread_messages.lock().unwrap();
         if let Some(history) = threads.get_mut(thread_id) {
             while matches!(history.last(), Some(m) if m.role != "user") {
                 history.pop();
             }
         }
     }
+    db::delete_after_last_user_message(&state.db, thread_id);
+    live::start_over(state, thread_id);
     run_turn(ctx, thread_id, native, false).await
 }
 
@@ -310,22 +335,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn set_generating_tracks_the_thread_and_tells_the_frontend() {
+    fn a_turn_is_tracked_from_start_to_end() {
         let t = crate::app_context::tests::test_context();
-        let event = |active| {
-            (
-                "thread://generating".to_string(),
-                json!({ "threadId": "t1", "active": active, "autonomous": false }),
-            )
-        };
-
-        set_generating(&t.ctx, "t1", true, false);
+        turn_started(&t.ctx, "t1", false);
         assert!(t.ctx.state.generating.lock().unwrap().contains("t1"));
-        assert_eq!(t.events.take(), [event(true)]);
 
-        set_generating(&t.ctx, "t1", false, false);
+        turn_ended(&t.ctx, "t1", TurnOutcome::Done, None);
         assert!(t.ctx.state.generating.lock().unwrap().is_empty());
-        assert_eq!(t.events.take(), [event(false)]);
     }
 
     #[test]

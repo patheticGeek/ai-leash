@@ -23,8 +23,7 @@ export function useAcpDiscovering(): boolean {
 const NO_ENTRIES: AcpAgentCatalogEntry[] = [];
 
 // Invalidates the catalog query whenever Rust changes it — called once from
-// the always-mounted `App.tsx`, same pattern as `useFsChangeInvalidator`/
-// `useGeneratingListener`.
+// the always-mounted `App.tsx`, same pattern as `useFsChangeInvalidator`.
 export function useAcpCatalogInvalidator() {
   const queryClient = useQueryClient();
   useTauriEvent("acp://catalog-updated", () => {

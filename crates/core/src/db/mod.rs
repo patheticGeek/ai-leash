@@ -40,10 +40,11 @@ pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
 };
 pub use messages::{
-    consecutive_agent_messages, delete_message, finish_streaming_message, latest_row_since_turn,
-    load_messages, referenced_attachment_ids, save_message, save_message_from,
-    set_message_attachments, set_message_duration, start_streaming_message,
-    update_streaming_message, update_tool_call, PersistedMessage, StreamingWrite,
+    call_item, consecutive_agent_messages, delete_after_last_user_message, delete_message,
+    find_call, finish_streaming_message, latest_opener, latest_row_since_turn, load_message,
+    load_messages, opens_turn, referenced_attachment_ids, results_of, save_message,
+    save_message_with, set_message_attachments, set_turn_seconds, start_streaming_message,
+    update_streaming_message, update_tool_call, Beside, PersistedMessage, StreamingWrite,
 };
 #[cfg(test)]
 pub use paired_phones::set_last_seen;
@@ -51,9 +52,9 @@ pub use paired_phones::{
     delete_phone, list_phones, renew_phone, save_phone, saw_phone, touch_phone,
 };
 pub use projects::{
-    add_projects, ensure_project, get_project, list_projects, project_icon_checked, project_icons,
-    project_root_for_id, project_thread_ids, rename_project, reorder_projects, set_project_icon,
-    touch_project, unlist_project, ProjectSummary,
+    add_projects, ensure_project, get_project, last_opened_project, list_projects,
+    project_icon_checked, project_icons, project_root_for_id, project_thread_ids, rename_project,
+    reorder_projects, set_project_icon, touch_project, unlist_project, ProjectSummary,
 };
 pub use queued_messages::{
     edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
@@ -61,7 +62,7 @@ pub use queued_messages::{
 };
 pub use quota::{quota_snapshots, save_quota_snapshot};
 pub use rate_limit::{
-    armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit,
+    armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit, limited_threads,
     reset_rate_limit_early, set_pending_rate_limit, set_rate_limit_choice,
     waiting_rate_limit_threads,
 };
@@ -70,7 +71,8 @@ pub use sub_agents::{
     delete_sub_agent, find_sub_agent_by_handle, get_sub_agent, get_sub_agent_for_parent,
     get_sub_agent_runtime, interrupt_running_sub_agents, is_sub_agent, list_sub_agents_for_parent,
     record_sub_agent_finished, record_sub_agent_resumed, record_sub_agent_started,
-    running_sub_agent_counts, save_sub_agent_runtime, sub_agent_parent, SubAgentSummary,
+    running_sub_agent_counts, save_sub_agent_runtime, set_started_by, started_by_calls,
+    sub_agent_parent, unlinked_sub_agents, SubAgentSummary,
 };
 pub use tasks::{
     board_summaries, count_done_tasks, create_task, delete_project_board, delete_task, find_task,
@@ -83,13 +85,15 @@ pub use terminals::{
     delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
     set_terminal_title, start_terminal,
 };
-pub use thread_turns::{finish_turn, last_turn, turn_model, TurnModels};
+pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{
-    attach_thread_to_project, clear_thread, create_handoff_thread, delete_thread,
-    ensure_project_thread, finish_handoff_thread, get_thread, get_thread_title, is_deleted,
-    list_all_threads, list_mention_threads, list_sub_agent_threads, mark_deleted,
-    note_turn_backend, set_thread_backend, set_thread_done, set_thread_permission_mode,
-    set_thread_title, set_thread_worktree, thread_worktree, ThreadSummary,
+    attach_thread_to_project, clear_thread, count_done_threads, create_handoff_thread,
+    create_thread, delete_thread, ensure_project_thread, finish_handoff_thread, get_listed_thread,
+    get_thread, is_deleted, last_picked_thread, list_active_threads, list_all_threads,
+    list_done_threads, list_mention_threads, list_project_threads, list_sub_agent_threads,
+    mark_deleted, note_turn_backend, pick_for_thread, set_thread_backend, set_thread_done,
+    set_thread_mode, set_thread_permission_mode, set_thread_title, set_thread_worktree,
+    thread_role, thread_worktree, threads_by_handle, Narrowed, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
@@ -116,10 +120,17 @@ pub fn db_path(paths: &AppPaths) -> PathBuf {
     paths.versioned_file("history", "db")
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub(crate) fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
 
