@@ -62,6 +62,20 @@ function reading(desk: DemoDesk): DemoPart {
       }),
     },
     topics: {
+      // All of it that the phone shows: what the computer tells it.
+      preferences: {
+        state: () => ({
+          sideThreads: {},
+          projectThreads: {},
+          taskThreads: {},
+          sends: {
+            finished: true,
+            failed: true,
+            usageLimit: true,
+            prompts: true,
+          },
+        }),
+      },
       projects: {
         state: () => ({ projects: desk.projects() }),
         changes: ({ projects }) => [{ type: "changed", projects }],

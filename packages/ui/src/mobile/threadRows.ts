@@ -1,4 +1,5 @@
 import {
+  type ListedProject,
   type Lists,
   promptThreadId,
   type RemotePrompt,
@@ -30,6 +31,19 @@ export const projectNameOf = (
   { projectId }: Pick<Thread, "projectId">,
   projects: Lists["projects"],
 ): string | undefined => projects.find((p) => p.id === projectId)?.name;
+
+/** Its worktree's branch, or for one in the main checkout its project's. */
+export const branchOf = (
+  {
+    worktreePath,
+    branch,
+    projectId,
+  }: Pick<Thread, "worktreePath" | "branch" | "projectId">,
+  projects: Lists["projects"],
+): string | undefined =>
+  worktreePath
+    ? branch
+    : (projects.find((p) => p.id === projectId)?.branch ?? branch);
 
 /** As the desktop's notifications name a thread. */
 export function threadName(
@@ -83,6 +97,8 @@ export interface ThreadRow {
   title: string;
   status: ThreadStatus;
   projectName: string;
+  /** What's checked out where it works. */
+  branch: string | null;
   taskNumber: number | null;
   /** What `status` says of its work, for the nav panel's own timer. */
   activity: ThreadActivity;
@@ -97,6 +113,7 @@ function threadRow(
   thread: Thread,
   projectName: string | undefined,
   waitingFor: RemotePrompt["kind"] | undefined,
+  branch: string | undefined = thread.branch,
 ): ThreadRow {
   const { runningSince, runningSubAgents = 0, runningTerminals = 0 } = thread;
   // How it is in a newer desktop's words says nothing here.
@@ -117,6 +134,7 @@ function threadRow(
     title: thread.isBoard ? "Board" : threadTitle(thread),
     status: waitingFor ?? (threadWork(activity) ? "running" : state),
     projectName: projectName ?? "No project",
+    branch: branch ?? null,
     taskNumber: thread.taskNumber ?? null,
     activity,
     lastReplyAt: thread.lastReplyAt ?? null,
@@ -154,6 +172,9 @@ export interface ProjectRow {
 }
 
 export interface ThreadLists {
+  /** Those that stand still until the user answers, a project's own thread and
+   * what the filter leaves out too. They're in the other lists as well. */
+  waiting: ThreadRow[];
   /** The Threads section: every one in the flat layout, else those with no
    * project. */
   threads: ThreadRow[];
@@ -173,6 +194,34 @@ export const findThreads = (threads: readonly ThreadRow[], query: string) =>
     ...(taskNumber === null ? [] : [taskLabel(taskNumber)]),
   ]);
 
+/** As the desktop's command palette names it. */
+export const boardName = (projectName: string) => `${projectName} Board`;
+
+/** The projects whose board `query` finds, as `findThreads`. */
+export const findBoards = <P extends { name: string }>(
+  projects: readonly P[],
+  query: string,
+) => fuzzyFilter(query, projects, ({ name }) => [boardName(name), "Projects"]);
+
+/** The projects in use, the one something happened in last first: with an open
+ * thread, one of its own, or tasks on its board (`withTasks`). */
+export function projectsInUse(
+  projects: readonly ListedProject[],
+  threads: readonly Thread[],
+  withTasks: readonly string[],
+): ListedProject[] {
+  const last = new Map<string, number>();
+  const inUse = new Set(withTasks);
+  for (const { projectId, updatedAt, isBoard, isDone } of threads) {
+    if (projectId === undefined) continue;
+    last.set(projectId, Math.max(last.get(projectId) ?? 0, updatedAt));
+    if (isBoard || !isDone) inUse.add(projectId);
+  }
+  return projects
+    .filter(({ id }) => inUse.has(id))
+    .sort((a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0));
+}
+
 /** The nav panel's lists, by its own rules. */
 export function threadLists(
   { projects, threads, prompts }: Lists & { prompts: readonly RemotePrompt[] },
@@ -186,6 +235,7 @@ export function threadLists(
         thread,
         projectNameOf(thread, projects),
         asked.get(thread.id) ?? thread.waitingFor,
+        branchOf(thread, projects),
       ),
     })),
     projects,
@@ -201,6 +251,17 @@ export function threadLists(
     threads: (lists.openByProject.get(id) ?? []).map((t) => t.row),
   });
   return {
+    waiting: threads
+      .filter((t) => t.mainThreadId === undefined)
+      .map((t) =>
+        threadRow(
+          t,
+          projectNameOf(t, projects),
+          asked.get(t.id) ?? t.waitingFor,
+          branchOf(t, projects),
+        ),
+      )
+      .filter((row) => isWaiting(row.status)),
     threads: (layout === "flat" ? lists.flatThreads : lists.looseThreads).map(
       (t) => t.row,
     ),

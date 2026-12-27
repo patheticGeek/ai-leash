@@ -1,95 +1,115 @@
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Icon } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Search } from "lucide-react";
-import { PanelRows } from "../panels/PanelRows";
-import { PanelEmptyState, PanelSkeletonRows } from "../panels/PanelStates";
+import { Search, SquareKanban } from "lucide-react";
+import { PanelSkeletonRows } from "../panels/PanelStates";
+import { PhoneNote, PhoneRows, PhoneSection } from "./PhoneRows";
+import { PhoneSheet } from "./PhoneSheet";
 import { ThreadRowDetail } from "./ThreadRowDetail";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
-import { findThreads, type ThreadRow } from "./threadRows";
+import {
+  boardName,
+  findBoards,
+  findThreads,
+  THREAD_STATUS,
+  type ThreadRow,
+} from "./threadRows";
 
 export interface SearchSheetProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   query: string;
   onQueryChange: (query: string) => void;
-  // The latest first.
+  // The projects in use, whose boards can be opened. The latest first, as the
+  // threads.
+  projects: readonly { id: string; name: string }[];
   threads: readonly ThreadRow[];
   // More of them are on their way.
   isLoading: boolean;
   // Why some that match may not be there.
   note?: string;
+  onOpenBoard: (projectId: string) => void;
   onOpenThread: (id: string) => void;
 }
 
-// Finds a thread by its title, its task or its project, a done one too.
+const LABEL = "Jump to a thread or board";
+
+// The desktop's command palette without its commands: finds a project's board, or
+// a thread by its title, its task or its project, a done one too.
 export function SearchSheet({
   isOpen,
   onOpenChange,
-  ...search
-}: SearchSheetProps) {
-  return (
-    <BottomSheet
-      isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      label="Search threads"
-      height="tall"
-    >
-      {isOpen && <Results {...search} />}
-    </BottomSheet>
-  );
-}
-
-function Results({
   query,
   onQueryChange,
+  projects,
   threads,
   isLoading,
   note,
+  onOpenBoard,
   onOpenThread,
-}: Omit<SearchSheetProps, "isOpen" | "onOpenChange">) {
-  const found = findThreads(threads, query);
+}: SearchSheetProps) {
+  const boards = isOpen ? findBoards(projects, query) : [];
+  const found = isOpen ? findThreads(threads, query) : [];
   return (
-    <VStack gap={4}>
-      <TextInput
-        label="Search threads"
-        isLabelHidden
-        size="lg"
-        placeholder="Search threads"
-        startIcon={<Icon icon={Search} size="sm" />}
-        hasAutoFocus
-        hasClear
-        value={query}
-        onChange={onQueryChange}
-      />
+    <PhoneSheet
+      isOpen={isOpen}
+      onClose={() => onOpenChange(false)}
+      title="Search"
+      height="tall"
+      top={
+        isOpen && (
+          <TextInput
+            label={LABEL}
+            isLabelHidden
+            width="100%"
+            placeholder={`${LABEL}…`}
+            startIcon={<Icon icon={Search} size="md" />}
+            hasAutoFocus
+            hasClear
+            value={query}
+            onChange={onQueryChange}
+          />
+        )
+      }
+    >
+      {boards.length > 0 && (
+        <PhoneSection title="Projects">
+          <PhoneRows
+            label="Projects"
+            onActivate={onOpenBoard}
+            rows={boards.map(({ id, name }) => ({
+              id,
+              label: boardName(name),
+              icon: SquareKanban,
+              value: name,
+            }))}
+          />
+        </PhoneSection>
+      )}
+      {found.length > 0 && (
+        <PhoneSection title="Threads">
+          <PhoneRows
+            label="Threads"
+            onActivate={onOpenThread}
+            rows={found.map((row) => ({
+              id: row.id,
+              label: row.title,
+              description: <ThreadRowDetail row={row} />,
+              startContent: (
+                <ThreadStatusIcon
+                  status={row.status}
+                  label={THREAD_STATUS[row.status].label}
+                />
+              ),
+            }))}
+          />
+        </PhoneSection>
+      )}
       {found.length === 0 && isLoading ? (
         <PanelSkeletonRows />
-      ) : found.length === 0 ? (
-        <PanelEmptyState
-          icon={Search}
-          title="No threads found"
-          description="Try a word of its title, or its project."
-        />
       ) : (
-        <PanelRows
-          label="Threads"
-          isInset={false}
-          onActivate={onOpenThread}
-          rows={found.map((row) => ({
-            id: row.id,
-            label: row.title,
-            description: <ThreadRowDetail row={row} />,
-            startContent: <ThreadStatusIcon status={row.status} />,
-          }))}
-        />
+        boards.length + found.length === 0 && <PhoneNote>No matches.</PhoneNote>
       )}
-      {note && (
-        <Text type="supporting" color="secondary">
-          {note}
-        </Text>
-      )}
-    </VStack>
+      {note && <PhoneNote>{note}</PhoneNote>}
+    </PhoneSheet>
   );
 }

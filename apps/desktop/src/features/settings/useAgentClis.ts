@@ -18,17 +18,39 @@ export function useAgentClis(): {
     queryFn: () => host.request("agents.find_programs", {}),
     staleTime: 60_000,
   });
-  const clis = (data?.programs ?? []).map((program) => ({
-    ...program,
-    isAdded: agents.some((a) => a.id === program.id && a.isEnabled),
-  }));
+  const isOn = (id: string) => agents.some((a) => a.id === id && a.isEnabled);
+  // A server counts as added when an enabled Ollama provider points at it.
+  const servesAt = (host: string) =>
+    agents.some(
+      (a) =>
+        a.kind === "ollama" &&
+        a.isEnabled &&
+        (a.host || "localhost:11434") === host,
+    );
+  const clis: SetupCli[] = [
+    ...(data?.servers ?? []).map((server) => ({
+      ...server,
+      isAdded: isOn(server.id) || servesAt(server.host),
+    })),
+    ...(data?.programs ?? []).map((program) => ({
+      ...program,
+      isAdded: isOn(program.id),
+    })),
+  ];
 
-  const addCli = ({ id, name, launchCommand }: SetupCli) => {
+  const addCli = ({ id, name, launchCommand, host }: SetupCli) => {
     const existing = agents.find((a) => a.id === id);
+    if (existing) return saveAgent({ ...existing, isEnabled: true });
     return saveAgent(
-      existing
-        ? { ...existing, isEnabled: true }
-        : { id, name, isEnabled: true, kind: "acp", launchCommand },
+      host !== undefined
+        ? { id, name, isEnabled: true, kind: "ollama", host }
+        : {
+            id,
+            name,
+            isEnabled: true,
+            kind: "acp",
+            launchCommand: launchCommand ?? "",
+          },
     );
   };
 

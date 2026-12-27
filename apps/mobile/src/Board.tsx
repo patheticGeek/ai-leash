@@ -6,7 +6,12 @@ import type {
   TaskStatus,
   ThreadPick,
 } from "@ai-leash/core/types";
-import { BoardScreen, type BoardSheet } from "@ai-leash/ui/mobile";
+import {
+  BoardScreen,
+  type BoardSheet,
+  isOfTask,
+  isOptionPage,
+} from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useEffect, useState } from "react";
 import { whyNot } from "./access";
@@ -31,6 +36,7 @@ import {
   isStillAt,
   openScreen,
   replaceScreen,
+  sheetDepth,
   type TaskScreenRef,
   type ThreadScreenRef,
   useSheet,
@@ -62,17 +68,19 @@ export function Board({
     includeOlderDone: view.includeOlderDone,
     isOn,
   });
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const sheetTask = board?.tasks.find((t) => t.id === taskId) ?? null;
 
   const openSheet = useCallback(
     (next: BoardSheet) => {
-      const isOfTask = next === "models" || next === "finish";
       openScreen({
         boardOf: projectId,
         sheet: next,
-        ...(isOfTask && taskId ? { taskId } : {}),
+        ...(isOfTask(next) && taskId ? { taskId } : {}),
       });
     },
     [projectId, taskId],
@@ -94,23 +102,28 @@ export function Board({
   // Its card was deleted meanwhile, or an old address was opened.
   const isGone = board !== null && taskId !== undefined && !sheetTask;
   useEffect(() => {
-    if (isGone && sheet) goBackFrom(whereIsIt(), sheet === "models" ? 2 : 1);
+    if (isGone && sheet) goBackFrom(whereIsIt(), sheetDepth());
   }, [isGone, sheet]);
 
   const { finishTask, finish } = useFinishTask(computer, {
-    hasSheet: sheet !== null,
     onAsk: (task) => openOnTask("finish", task),
   });
 
-  const move = (task: BoardTask, status: TaskStatus, beforeId: string | null) =>
+  const move = (
+    task: BoardTask,
+    status: TaskStatus,
+    beforeId: string | null,
+  ) => {
+    setProblem(null);
     moveTask(task.id, { status: status as BoardColumn, beforeId }).catch((e) =>
-      setProblem(explain(e)),
+      setProblem({ title: "Couldn't move the task", message: explain(e) }),
     );
+  };
 
   function onMove(task: BoardTask, status: BoardColumn) {
     if (status === "done") return finishTask(task);
-    onSheetChange(null);
-    void move(task, status, null);
+    onSheetChange(null, true);
+    move(task, status, null);
   }
 
   const starting = useStarting({
@@ -133,8 +146,11 @@ export function Board({
       const { thread } = await host.request("board.open_thread", { projectId });
       if (isStillAt(place)) use(thread.id);
     } catch (e) {
-      if (sheet) goBackFrom(place);
-      setProblem(explain(e));
+      goBackFrom(place, sheetDepth());
+      setProblem({
+        title: "Couldn't open the project thread",
+        message: explain(e),
+      });
     }
     setIsWorking(false);
   }
@@ -173,7 +189,7 @@ export function Board({
         prepareNewTask(current.id, projectId, at);
         openScreen({ newTaskIn: projectId, sheet: null });
       }}
-      onReorder={(task, beforeId) => void move(task, task.status, beforeId)}
+      onReorder={(task, beforeId) => move(task, task.status, beforeId)}
       problem={problem}
       onDismissProblem={() => setProblem(null)}
       sheet={sheet}
@@ -186,7 +202,11 @@ export function Board({
         canWrite && (projectThread || !cannotChange)
           ? (threadId) =>
               withProjectThread((id) => {
-                mentionInDraft(drafts, id, threadMentionText(threadId));
+                mentionInDraft(
+                  drafts,
+                  { threadId: id },
+                  threadMentionText(threadId),
+                );
                 openThread(id);
               })
           : undefined
@@ -202,7 +222,7 @@ export function Board({
           starting.start((task, threadId, place) => {
             if (!starting.opensThread) {
               showToast({ body: `${taskLabel(task.number)} started.` });
-              goBackFrom(place);
+              goBackFrom(place, sheetDepth());
             } else if (isStillAt(place)) {
               replaceScreen({ threadId, parentId: null, sheet: null });
             }
@@ -232,9 +252,9 @@ function useStarting({
   version: unknown;
   isOn: boolean;
 }) {
-  const isOpen = task !== null && (sheet === "start" || sheet === "models");
+  const isOpen = task !== null && (sheet === "start" || isOptionPage(sheet));
   const [picked, setPicked] = useState<ThreadPick>({});
-  const [opensThread, setOpensThread] = useState(true);
+  const [opensThread, setOpensThread] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Fresh choices every time it opens.

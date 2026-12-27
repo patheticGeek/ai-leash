@@ -4,6 +4,7 @@ import {
   type DraftsOptions,
   draftOfKey,
 } from "@ai-leash/core/host";
+import type { DraftOf } from "@ai-leash/core/types";
 import { newId } from "./newId";
 
 // What's written in a computer's message boxes and isn't sent yet. The computer
@@ -72,13 +73,9 @@ export function forgetDrafts(drafts: Drafts, computerId: string) {
   }
 }
 
-/** Adds `token` to the end of what's written to a thread. */
-export function mentionInDraft(
-  drafts: Drafts,
-  threadId: string,
-  token: string,
-) {
-  drafts.change({ threadId }, (draft) => ({
+/** Adds `token` to the end of what's written in a message box. */
+export function mentionInDraft(drafts: Drafts, of: DraftOf, token: string) {
+  drafts.change(of, (draft) => ({
     ...draft,
     text: `${[draft.text.trimEnd(), token].filter(Boolean).join(" ")} `,
   }));

@@ -107,7 +107,7 @@ export function NavList({
   selectedId: string | null;
   isTree?: boolean;
   isScrollable?: boolean;
-  gap?: 0.5 | 1;
+  gap?: 0 | 0.5 | 1;
   onExpandedChange?: (id: string, isExpanded: boolean) => void;
   children: ReactNode;
 }) {

@@ -53,12 +53,15 @@ export function TitleField({
   onSave,
   onDirtyChange = noop,
   buttonSize = "sm",
+  level = 2,
 }: {
   title: string;
   // Left out, it can only be read.
   onSave?: (title: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
   buttonSize?: "sm" | "lg";
+  // 1 where it's the screen's own.
+  level?: 1 | 2;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   useReportDirty(editing !== null && editing !== title, onDirtyChange);
@@ -66,9 +69,9 @@ export function TitleField({
     return (
       <HStack gap={2} vAlign="start" hAlign="between">
         <Heading
-          level={2}
-          weight="normal"
-          maxLines={2}
+          level={level}
+          weight={level === 2 ? "normal" : undefined}
+          maxLines={level === 2 ? 2 : undefined}
           xstyle={styles.selectable}
         >
           {title}
@@ -121,17 +124,19 @@ export function DescriptionField({
   onSave,
   onDirtyChange = noop,
   buttonSize = "sm",
+  Section = ModalSection,
 }: {
   description: string;
   // Left out, it can only be read.
   onSave?: (description: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
   buttonSize?: "sm" | "lg";
+  Section?: typeof ModalSection;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   useReportDirty(editing !== null && editing !== description, onDirtyChange);
   return (
-    <ModalSection
+    <Section
       title="Description"
       action={
         editing === null &&
@@ -185,6 +190,6 @@ export function DescriptionField({
           </HStack>
         </VStack>
       )}
-    </ModalSection>
+    </Section>
   );
 }

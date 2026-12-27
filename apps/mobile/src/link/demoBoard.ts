@@ -197,6 +197,24 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
     };
   }
 
+  const summaries = () =>
+    desk.projects().flatMap(({ id }) => {
+      const statuses = tasks.filter((t) => t.projectId === id).map(statusOf);
+      if (statuses.length === 0) return [];
+      const count = (status: TaskStatus) =>
+        statuses.filter((s) => s === status).length;
+      return [
+        {
+          projectId: id,
+          backlog: count("backlog"),
+          todo: count("todo"),
+          inProgress: count("in_progress"),
+          review: count("review"),
+          done: count("done"),
+        },
+      ];
+    });
+
   function change(id: string, changes: Partial<DemoTask>) {
     find(id);
     tasks = tasks.map((t) =>
@@ -337,6 +355,11 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
       },
     },
     topics: {
+      // How many tasks each project that has any has, by column.
+      boards: {
+        state: () => ({ boards: summaries() }),
+        changes: ({ boards }) => [{ type: "changed", boards }],
+      },
       board: {
         state: ({ projectId }) => boardOf(projectId),
         changes: (board) => [{ type: "changed", board }],

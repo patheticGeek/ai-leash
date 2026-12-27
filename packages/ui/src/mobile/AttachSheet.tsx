@@ -1,13 +1,10 @@
-import { BottomSheet } from "@astryxdesign/core/BottomSheet";
-import { Icon } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
 import { AtSign, Camera, File, Image } from "lucide-react";
-import { PanelRows } from "../panels/PanelRows";
+import { PhoneNote, PhoneRows } from "./PhoneRows";
+import { PhoneSheet } from "./PhoneSheet";
 
 export interface AttachSheetProps {
   isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
+  onClose: () => void;
   // Why no images can go with a message.
   noImages?: string;
   onTakePhoto: () => void;
@@ -20,7 +17,7 @@ export interface AttachSheetProps {
 // on the computer.
 export function AttachSheet({
   isOpen,
-  onOpenChange,
+  onClose,
   noImages,
   onTakePhoto,
   onPickPhotos,
@@ -48,30 +45,13 @@ export function AttachSheet({
     },
   ];
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      label="Attach"
-      height="hug"
-    >
-      <VStack gap={2}>
-        <Text type="label">Attach</Text>
-        <PanelRows
-          label="Attach"
-          isInset={false}
-          onActivate={(id) => rows.find((row) => row.id === id)?.run()}
-          rows={rows.map(({ id, label, icon }) => ({
-            id,
-            label,
-            startContent: <Icon icon={icon} color="secondary" />,
-          }))}
-        />
-        {noImages && (
-          <Text type="supporting" color="secondary">
-            {noImages}
-          </Text>
-        )}
-      </VStack>
-    </BottomSheet>
+    <PhoneSheet isOpen={isOpen} onClose={onClose} title="Attach">
+      <PhoneRows
+        label="Attach"
+        rows={rows.map(({ run: _, ...row }) => row)}
+        onActivate={(id) => rows.find((row) => row.id === id)?.run()}
+      />
+      {noImages && <PhoneNote>{noImages}</PhoneNote>}
+    </PhoneSheet>
   );
 }

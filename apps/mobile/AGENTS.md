@@ -23,8 +23,10 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   Git (branches and worktrees) with useGit (the lists, and the
                   row in Tools),
                   with useBoard (the board topic, moving its
-                  cards), useBoardView (how each board was left, in
-                  localStorage), boardAccess (what may be done on it), useTask
+                  cards), useBoardView (how each board was left),
+                  devicePreferences (the phone's own, under one key: how
+                  things are listed, the hints, the message box's height),
+                  boardAccess (what may be done on it), useTask
                   (an open task), useTaskAgent (who is to work on one),
                   useFinishTask and newTaskDraft,
                   connection (what the screens say of it, sending an answer),
@@ -34,8 +36,10 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   a thread that isn't there yet) with useCheckouts,
                   newThreadSettings (what's picked for it), newThreadHints,
                   useThreadActions (what's done to a thread itself),
+                  useMentionThread (a thread in the message written last),
+                  useProjectActions (removing one), useProjectIcons,
                   useUsageLimit (resuming after one, or not), useQuotas (how
-                  much of their limits the agents have used),
+                  much of their limits the agents have used, and which are on Home),
                   useDoneThreads, useThreadSearch (the list's Done group and
                   search), useAttaching (files for either), pickFiles (Android's
                   picker), useAnswer (asked once per connection), access (why
@@ -79,7 +83,8 @@ src-tauri/gen/android/   the Android project. Checked in and edited by hand:
                   the manifest, MainActivity, TakeoverActivity, SystemBars
 ```
 
-The screens are `@ai-leash/ui/mobile`; the messages and the state they add up
+The screens are `@ai-leash/ui/mobile`, in the phone's own theme (`phoneTheme`, which
+`main.tsx` gives `UiRoot`); the messages and the state they add up
 to are `@ai-leash/core/remote`.
 
 ## Commands
@@ -118,6 +123,11 @@ Never commit, print or ask for a key or a password. `.github/workflows/build-and
 releases it; "Releases" in `docs/features/mobile.md` has the versions and the key.
 
 ## Rules
+
+- **A sheet, and each page of it, is a step in the history** (`useSheet` in
+  `src/useScreen.ts`), so that Android's Back closes a page and then the sheet. A view asks
+  with `onSheetChange(name)`, `(null)` for a step back, or `(null, true)` to close it with
+  the pages under it.
 
 - **The connection lives in Kotlin, not in the page or in Rust.** Android
   ends the page whenever it likes and starts the service again without either.

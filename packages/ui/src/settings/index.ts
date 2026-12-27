@@ -36,4 +36,3 @@ export { TerminalSettings } from "./TerminalSettings";
 export { ThreadBehaviourCards, ThreadSettings } from "./ThreadSettings";
 export type { SpendReport } from "./UsageSettings";
 export { UsageSettings } from "./UsageSettings";
-export { WelcomeDialog } from "./WelcomeDialog";

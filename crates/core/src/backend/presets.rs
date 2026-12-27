@@ -85,12 +85,14 @@ pub fn builtin_for_command(launch_command: &str) -> Option<&'static BuiltinAgent
 
 /// One-click presets for other agent CLIs, added from the setup card when
 /// their executable is on `PATH`: id, label, launch command, executable.
-pub const CLI_PRESETS: [(&str, &str, &str, &str); 1] = [(
-    "acp-preset-gemini",
-    "Gemini CLI",
-    "gemini --experimental-acp",
-    "gemini",
-)];
+pub const CLI_PRESETS: [(&str, &str, &str, &str); 1] =
+    [("acp-preset-antigravity", "Antigravity", "agy acp", "agy")];
+
+/// The provider the setup card offers when Ollama answers at its default
+/// address: its id, name (the Add form's own) and host.
+pub const OLLAMA_ID: &str = "ollama-local";
+pub const OLLAMA_NAME: &str = "Local Ollama";
+pub const OLLAMA_HOST: &str = "localhost:11434";
 
 /// The launch commands the Wave 6 and 7 presets ran AI Leash's adapters
 /// with, from npm (the `builtin-agents` migration moves them).

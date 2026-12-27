@@ -498,3 +498,29 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **What git refuses is `failed` with its words,** which is what offers **Force delete**; anything else is an error like any other.
 - **The window keeps its own `git.*` calls** (`data/git.ts`); the pickers share `reasonOf` (`primitives/useAsyncAction`).
 
+
+### phase-4 as built
+
+**The redesign (Task 200).** Screens only, over the shared views; nothing new in the host API.
+
+- **What the redesign added to the phone's protocol was already here:** a new agent session is `threads.connect`, whether a model takes images is `agents.sees_images`, and a lost session or hidden history are on the thread's topic (`sessionLost`, `isHistoryHidden`).
+- **A thread's errors show one at a time** in the line above the message box.
+- **A review being sent stays listed until the computer answers,** as it may tell of the comments as gone first.
+
+**Preferences (Task 199).** The computer's half and the drafts were here already (`preferences`, `drafts.save`), so only the phone's own came over: `devicePreferences.ts`, and its section in the settings. Nothing new in the host API.
+
+**Usage limits on Home (Task 201).** The row, its setting and `mainMeter`. Nothing new in the host API: the limits are the `usage` topic, which tells of a change, so the phone doesn't read them again itself. A meter's `isPrimary` was here already.
+
+**Newer protocol (Task 202).** `ComputerLink.protocols` from the plugin and `olderApp` in core. No host method involved.
+
+**The phone like the desktop (Task 204).** Its additions to the phone's protocol were dropped, as the host had all of them; nothing new in the host API, only `background_terminals` read by `packages/client` (`BACKGROUND_TERMINALS`).
+
+- **A thread's branch is `Thread.branch`,** a project's picture `projects.icon`, removing one `projects.remove`, switching a picked worktree's branch `git.switch` with `CheckoutRef.worktreePath`, and stopping a terminal `terminals.stop`.
+- **Feedback on a plan goes with `prompts.answer_permission`.** The notification service's message has no room for it, so it's only offered where the host method is.
+- **A task's checkout path is its thread's `worktreePath`,** else the project's root.
+
+**Settings by computer (Task 205).** Screens only; nothing new in the host API.
+
+- **What a computer sends its phones is `sends` of the `preferences` topic,** which `packages/client` now reads (`PREFERENCES`).
+- **Whose limits Home shows is kept per computer** (`limitAgents` in the phone's preferences). The one list kept before is dropped, so Home shows the first two until they're picked again.
+

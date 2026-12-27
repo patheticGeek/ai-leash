@@ -1037,6 +1037,39 @@ mod tests {
         assert_eq!(waiting(), ["three"]);
     }
 
+    #[tokio::test]
+    async fn a_usage_limit_holds_the_queue_until_the_resume_goes_well() {
+        let t = crate::app_context::tests::test_context();
+        let (ctx, state) = (&t.ctx, &t.ctx.state);
+        let mut sent = super::super::rate_limit::tests::connected(state, "t1");
+        for text in ["one", "two"] {
+            crate::thread::queue::tests::queue(state, "t1", text);
+        }
+        let waiting = || {
+            let queue = db::list_queued_messages(&state.db, "t1").into_iter();
+            queue.map(|message| message.text).collect::<Vec<_>>()
+        };
+        let turn = |prompt_for, end| {
+            let (segment, mapper) = (CurrentSegment::default(), SharedMapper::default());
+            begin_turn(ctx, "t1", &segment, &mapper, prompt_for);
+            end_turn(ctx, "t1", &segment, end, None);
+        };
+        // A limit that has reset already.
+        let limit = agent_client_protocol::Error::new(-32003, "Limit reached")
+            .data(json!({ "resetsAt": "2000-01-01T00:00:00Z" }));
+        turn(PromptFor::QueuedMessage, TurnEnd::Failed(limit));
+        assert_eq!(waiting(), ["one", "two"]);
+        // The resume, which is on unless the user turned it off, is still due.
+        super::super::rate_limit::try_fire(ctx, "t1");
+        let resume = sent.try_recv().ok();
+        assert!(matches!(
+            resume,
+            Some(AcpCommand::Prompt(.., PromptFor::Other))
+        ));
+        turn(PromptFor::Other, TurnEnd::Completed);
+        assert_eq!(waiting(), ["two"]);
+    }
+
     fn task_thread() -> ThreadContext {
         ThreadContext {
             kind: ThreadKind::Task {

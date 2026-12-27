@@ -1,41 +1,18 @@
 import { isUsable } from "@ai-leash/core/workspace";
-import {
-  OnboardingDialog as OnboardingDialogView,
-  WelcomeDialog,
-} from "@ai-leash/ui/settings";
-import { useEffect, useState } from "react";
+import { OnboardingDialog as OnboardingDialogView } from "@ai-leash/ui/settings";
 import { useAgentConfigs } from "@/data/agentSettings";
 import { useAgents } from "@/data/agents";
 import { setPreferences, usePreference } from "@/data/preferences";
-import { type FirstRun, firstRunAtLaunch } from "@/lib/firstRun";
 import { useAppStore } from "@/store";
 import AgentsPanel from "./tabs/AgentsPanel";
 import { ThreadBehaviour } from "./tabs/PreferencePanels";
 import ThreadDefaultsCards from "./tabs/ThreadDefaultsCards";
 
-// The first-run dialog, shown while `onboardingDone` is unset: the setup when
-// no agent can run (a built-in one whose CLI is installed counts), else only
-// the features.
+// The first-run dialog, shown while `onboardingDone` is unset: always the
+// setup, so a provider can be added even when an agent CLI is already found.
 export default function OnboardingDialog() {
   const done = usePreference("onboardingDone");
-  // Decided once at launch, so adding the first agent neither closes the
-  // setup part-way through nor swaps it for the features.
-  const [firstRun, setFirstRun] = useState<FirstRun | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only at launch
-  useEffect(() => {
-    if (!done) void firstRunAtLaunch().then(setFirstRun);
-  }, []);
-
-  if (firstRun === "features") {
-    return (
-      <WelcomeDialog
-        isOpen={!done}
-        onClose={() => setPreferences({ onboardingDone: true })}
-      />
-    );
-  }
-  if (firstRun === "setup") return <Setup isOpen={!done} />;
-  return null;
+  return <Setup isOpen={!done} />;
 }
 
 function Setup({ isOpen }: { isOpen: boolean }) {

@@ -19,9 +19,9 @@ import type { ComputerLists } from "./useLists";
 import {
   goBack,
   goBackFrom,
-  isStillAt,
   openScreen,
   replaceScreen,
+  sheetDepth,
   type TaskScreenRef,
   useSheet,
   whereIsIt,
@@ -61,8 +61,10 @@ export function Task({
     (next: TaskSheet) => {
       const ref = { taskId, projectId, sheet: next };
       // What the menu leads to takes its place.
-      if (sheet === "menu") replaceScreen(ref);
-      else openScreen(ref);
+      // Done, among the statuses, may have to be asked about first.
+      if (sheet === "menu" || (sheet === "status" && next === "finish")) {
+        replaceScreen(ref);
+      } else openScreen(ref);
     },
     [taskId, projectId, sheet],
   );
@@ -81,7 +83,6 @@ export function Task({
     onChange: (pick) => trySave({ pick }),
   });
   const { finishTask, finish } = useFinishTask(computer, {
-    hasSheet: sheet !== null,
     onAsk: () => onSheetChange("finish"),
   });
 
@@ -101,13 +102,13 @@ export function Task({
     else openScreen(next);
   };
 
+  // As on the desktop, it stays here: its thread shows on this screen once it
+  // has one.
   async function start() {
-    const place = whereIsIt();
     setIsStarting(true);
     setProblem(null);
     try {
-      const started = await host.request("board.start_task", { taskId });
-      if (isStillAt(place)) openThread(started.thread.id);
+      await host.request("board.start_task", { taskId });
     } catch (e) {
       setProblem(explain(e));
     }
@@ -119,10 +120,10 @@ export function Task({
     setIsDeleting(true);
     try {
       await host.request("board.delete_task", { taskId });
-      goBackFrom(place, 2);
+      goBackFrom(place, sheetDepth() + 1);
     } catch (e) {
       setProblem(explain(e));
-      goBackFrom(place);
+      goBackFrom(place, sheetDepth());
     }
     setIsDeleting(false);
   }
@@ -202,6 +203,7 @@ function useRunsWith(
     mode: named(mode, offered?.mode?.options),
     permission: mode ? undefined : (permission ?? "ask_first"),
     worktree: thread.worktreePath && folderOf(thread.worktreePath),
+    checkoutPath: thread.worktreePath ?? project?.rootPath,
     branch: thread.worktreePath ? thread.branch : project?.branch,
   };
 }
@@ -210,7 +212,7 @@ function useRunsWith(
 function useLastReply(
   streams: ComputerHost["streams"],
   threadId: string | null,
-): string | null {
+): { content: string; createdAt: number } | null {
   const { entries, older } = useThreadStream(streams, threadId);
   const reply = entries.findLast(
     (e) => e.kind === "text" && e.role === "assistant" && e.content.trim(),
@@ -220,5 +222,7 @@ function useLastReply(
   useEffect(() => {
     if (isFurtherUp) onLoad();
   });
-  return reply?.kind === "text" ? reply.content : null;
+  return reply?.kind === "text"
+    ? { content: reply.content, createdAt: reply.time / 1000 }
+    : null;
 }

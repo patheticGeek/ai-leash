@@ -1,3 +1,4 @@
+import { BOARDS, useTopic } from "@ai-leash/client/topics";
 import { supports } from "@ai-leash/core/remote";
 import type { ThreadSearch } from "@ai-leash/ui/mobile";
 import { useEffect, useState } from "react";
@@ -13,12 +14,18 @@ const NONE: ReadonlySet<string> = new Set();
 /** What's searched for among the computer's threads. It's only asked for the
  * done ones that aren't loaded: the phone has the others. */
 export function useThreadSearch(
-  { loader }: ComputerHost,
+  { loader, topics }: ComputerHost,
   current: ComputerLink,
   { all, done, toldAt }: ComputerLists,
   isOpen: boolean,
 ): ThreadSearch {
   const [query, setQuery] = useState("");
+  // Search finds a project's board too, of those that have tasks.
+  const boards = useTopic(
+    topics,
+    BOARDS,
+    isOpen && supports(current, "boards") ? {} : null,
+  ).value;
   const [answer, setAnswer] = useState({ to: "", ids: NONE, isFailed: false });
   const words = query.trim();
   const isMissing = isOpen && words !== "" && done.nextCursor !== null;
@@ -52,6 +59,9 @@ export function useThreadSearch(
     onQueryChange: setQuery,
     // Those of the word before stay until then.
     found: isMissing ? all.threads.filter((t) => answer.ids.has(t.id)) : [],
+    withTasks: (boards ?? [])
+      .filter((b) => b.backlog + b.todo + b.inProgress + b.review + b.done)
+      .map((b) => b.projectId),
     isLoading: isOn && !isAnswered,
     note:
       isMissing && (!isOn || (isAnswered && answer.isFailed))

@@ -1,39 +1,31 @@
 import type { ThreadsView } from "@ai-leash/ui/mobile";
-import { useState } from "react";
+import {
+  changeDevicePreferences,
+  readDevicePreferences,
+  type StoredThreadsView,
+  useDevicePreferences,
+} from "./devicePreferences";
 
-// How the threads are listed, for every computer: this phone's own choice,
-// apart from the desktop's.
-interface Stored extends ThreadsView {
-  /** By id, which no two computers share. */
-  collapsedProjects: string[];
-  isDoneOpen: boolean;
-}
-
-const KEY = "threads-view";
-
-const DEFAULT: Stored = {
+const DEFAULT: StoredThreadsView = {
   layout: "project",
   taskThreads: "all",
   collapsedProjects: [],
   isDoneOpen: false,
 };
 
-function load(): Stored {
-  try {
-    return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
-  } catch {
-    return DEFAULT;
-  }
-}
+const change = (changes: Partial<StoredThreadsView>) => {
+  const { threadsView } = readDevicePreferences();
+  changeDevicePreferences({ threadsView: { ...threadsView, ...changes } });
+};
 
+/** How the threads are listed, for every computer: this phone's own choice,
+ * apart from the desktop's. */
 export function useThreadsView() {
-  const [stored, setStored] = useState(load);
-  const change = (changes: Partial<Stored>) => {
-    const next = { ...stored, ...changes };
-    localStorage.setItem(KEY, JSON.stringify(next));
-    setStored(next);
+  const { threadsView } = useDevicePreferences();
+  const { collapsedProjects, isDoneOpen, ...view } = {
+    ...DEFAULT,
+    ...threadsView,
   };
-  const { collapsedProjects, isDoneOpen, ...view } = stored;
   return {
     view,
     onViewChange: (next: ThreadsView) => change(next),

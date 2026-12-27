@@ -1,11 +1,13 @@
 import type {
   AgentList,
   AgentQuota,
+  BackgroundTerminal,
   Board,
   BoardSummary,
   Checkout,
   ComposerEvent,
   ComposerState,
+  HostPreferences,
   HostTopics,
   Project,
   ReviewComment,
@@ -50,6 +52,24 @@ export const SUB_AGENTS = kept<"sub_agents", SubAgent[]>("sub_agents", {
   begin: (state) => state.subAgents,
   next: (subAgents, events) =>
     events.findLast((e) => e.type === "changed")?.subAgents ?? subAgents,
+});
+
+/** The background terminals agents started in a thread, its sub-agents' too,
+ * the latest first. */
+export const BACKGROUND_TERMINALS = kept<
+  "background_terminals",
+  BackgroundTerminal[]
+>("background_terminals", {
+  begin: (state) => state.terminals,
+  next: (terminals, events) =>
+    events.findLast((e) => e.type === "changed")?.terminals ?? terminals,
+});
+
+/** The computer's preferences. */
+export const PREFERENCES = kept<"preferences", HostPreferences>("preferences", {
+  begin: (state) => state,
+  next: (preferences, events) =>
+    events.findLast((e) => e.type === "changed")?.preferences ?? preferences,
 });
 
 /** A project's board. */

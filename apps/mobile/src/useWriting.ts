@@ -7,8 +7,13 @@ import {
   shellCommandIn,
 } from "@ai-leash/core/text";
 import type { Thread } from "@ai-leash/core/types";
-import type { ThreadSheet, ThreadWriting } from "@ai-leash/ui/mobile";
+import type {
+  OnSheetChange,
+  ThreadSheet,
+  ThreadWriting,
+} from "@ai-leash/ui/mobile";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDevicePreferences } from "./devicePreferences";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { HostLink } from "./link/hostLink";
@@ -16,6 +21,7 @@ import { useAttaching } from "./useAttaching";
 import { useMessageOptions } from "./useMessageOptions";
 import { useReview } from "./useReview";
 import { openScreen } from "./useScreen";
+import { useSeesImages } from "./useSeesImages";
 
 /** Writing in one thread: its draft, what the computer has queued and picked
  * for it, and what each button does. No `writing` while it isn't `isOn`. */
@@ -40,7 +46,7 @@ export function useWriting({
   stream: ReturnType<typeof useThreadStream>;
   isOn: boolean;
   sheet: ThreadSheet | null;
-  onSheetChange: (sheet: ThreadSheet | null) => void;
+  onSheetChange: OnSheetChange<ThreadSheet>;
 }): {
   writing: ThreadWriting | null;
   /** The user waits for what they sent. */
@@ -49,7 +55,7 @@ export function useWriting({
   const { host, streams, drafts, messageIds } = computer;
   const of = useMemo(() => ({ threadId }), [threadId]);
   const draft = useDraft(drafts, of, { isFollowed: isOn });
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const { composerMaxRows } = useDevicePreferences();
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const mentions = useMentionSearch(host, of, mentionQuery);
   const setError = (message: string) => streams.setError(threadId, message);
@@ -71,7 +77,7 @@ export function useWriting({
     of,
     options: options.options,
     onError: setError,
-    closeSheet: () => onSheetChange(null),
+    closeSheet: () => onSheetChange(null, true),
   });
   const turn = useUserTurn(streams, threadId, stream, queue);
   // Something else the computer does here, until it answers.
@@ -87,9 +93,18 @@ export function useWriting({
     if (isQueuedGone) onSheetChange(null);
   }, [isQueuedGone, onSheetChange]);
 
-  if (!isOn) return { writing: null, isSending };
-
   const agent = options.options;
+  const hasImages = draft.attachments.some((a) => a.kind === "image");
+  const model = agent?.model ?? "";
+  // An agent program says so itself (`refusesImages`).
+  const isVisionAsked = isOn && hasImages && !agent?.agent.isExternal;
+  const seesImages = useSeesImages(
+    computer,
+    agent?.agent.id ?? "",
+    model,
+    isVisionAsked,
+  );
+  if (!isOn) return { writing: null, isSending };
 
   async function send(message: DraftContent) {
     streams.dismissErrors(threadId);
@@ -152,7 +167,6 @@ export function useWriting({
     });
 
   function onSend() {
-    setIsHelpOpen(false);
     const { text } = draft;
     const command = shellCommandIn(text);
     const own = localCommandIn(
@@ -175,7 +189,7 @@ export function useWriting({
         () => host.request("threads.run_command", { threadId, command }),
         text,
       );
-    } else if (own === "help") setIsHelpOpen(true);
+    } else if (own === "help") onSheetChange("help");
     else if (own === "model") onSheetChange("models");
     else if (own === "clear") {
       void work(() => host.request("threads.clear", of), text);
@@ -191,6 +205,7 @@ export function useWriting({
   const writing: ThreadWriting = {
     ...options,
     value: draft.text,
+    maxRows: composerMaxRows,
     onChange: setText,
     // Only an agent that runs says which commands it has. Not as soon as the
     // thread is opened, as on the desktop: on a phone it's often only read.
@@ -234,8 +249,13 @@ export function useWriting({
         : null,
     onMentionQuery: setMentionQuery,
     mentions,
-    isHelpOpen,
-    onCloseHelp: () => setIsHelpOpen(false),
+    noVisionModel:
+      isVisionAsked && seesImages === false
+        ? (agent?.modelName ?? model)
+        : null,
+    onNewSession: () => {
+      host.request("threads.connect", of).catch(fail);
+    },
     onSendChoice: (text) => void send({ text, attachments: [] }),
     onRetry: () => void work(() => host.request("threads.retry", of)),
   };

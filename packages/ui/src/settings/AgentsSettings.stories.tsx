@@ -2,7 +2,7 @@ import type { AgentConfig } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor } from "storybook/test";
-import { AgentSetup } from "./AgentSetup";
+import { AgentSetup, type SetupCli } from "./AgentSetup";
 import { AgentsSettings } from "./AgentsSettings";
 import { NewThreadsCards, ThreadDefaultsRow } from "./NewThreadsCards";
 
@@ -43,11 +43,17 @@ const AGENTS: AgentConfig[] = [
   },
 ];
 
-const CLIS = [
+const CLIS: SetupCli[] = [
   {
-    id: "gemini",
-    name: "Gemini CLI",
-    launchCommand: "gemini --experimental-acp",
+    id: "acp-preset-antigravity",
+    name: "Antigravity",
+    launchCommand: "agy acp",
+    isAdded: false,
+  },
+  {
+    id: "ollama-local",
+    name: "Local Ollama",
+    host: "localhost:11434",
     isAdded: false,
   },
 ];

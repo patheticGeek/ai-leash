@@ -82,9 +82,12 @@ export function useReview({
 }) {
   const of = threadId === null ? null : { threadId };
   const comments = useTopic(topics, REVIEW_COMMENTS, of).value ?? NONE;
-  const [isSending, setIsSending] = useState(false);
+  // What's on its way. It stays shown until the computer answers, which it may
+  // be told of as gone first.
+  const [sent, setSent] = useState<typeof comments | null>(null);
+  const isSending = sent !== null;
   return {
-    comments,
+    comments: sent ?? comments,
     isSending,
     /** Gone at once, and back if the computer says no. */
     onDelete: (id: string) => {
@@ -116,7 +119,7 @@ export function useReview({
       };
       const clientId = messageIds.of(of.threadId, sent);
       const params = { ...of, clientId, ...sent };
-      setIsSending(true);
+      setSent(comments);
       // What's written from here on is for the next one.
       drafts.change(of, () => NO_DRAFT);
       return ready()
@@ -124,11 +127,11 @@ export function useReview({
         .then(
           () => {
             messageIds.forget(of.threadId);
-            setIsSending(false);
+            setSent(null);
             return true;
           },
           (e) => {
-            setIsSending(false);
+            setSent(null);
             giveBack(drafts, of, message);
             onError(whyNotSent(e));
             return false;

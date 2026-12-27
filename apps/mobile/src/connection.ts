@@ -1,5 +1,5 @@
 import { HostCallError } from "@ai-leash/core/host";
-import { supports } from "@ai-leash/core/remote";
+import { olderApp, supports } from "@ai-leash/core/remote";
 import type { ElicitationAnswer } from "@ai-leash/core/types";
 import type { MobileConnection } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
@@ -20,7 +20,14 @@ export function connectionOf(computer: ComputerLink): MobileConnection {
     phase: PHASE[computer.phase],
     hostName: computer.name,
     detail: computer.detail ?? undefined,
+    isEncrypted: computer.isEncrypted,
     outdated: computer.outdated ?? undefined,
+    // The demo is as new as the app it's in.
+    behind:
+      (computer.phase === "connected" &&
+        !computer.isDemo &&
+        olderApp(computer.protocols)) ||
+      undefined,
   };
 }
 
@@ -59,12 +66,17 @@ export function useAnswers(
   }
 
   return {
-    onAnswerPermission: (promptId: string, isApproved: boolean) =>
+    onAnswerPermission: (
+      promptId: string,
+      isApproved: boolean,
+      feedback?: string,
+    ) =>
       send((to) =>
         supports(to, "prompts.answer_permission")
           ? hosts(to.id).host.request("prompts.answer_permission", {
               promptId,
               isApproved,
+              feedback,
             })
           : link.send(to.id, {
               type: "answer_permission",

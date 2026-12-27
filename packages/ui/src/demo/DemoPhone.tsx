@@ -2,6 +2,7 @@ import { Card } from "@astryxdesign/core/Card";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { Theme } from "@astryxdesign/core/theme";
 import {
   borderVars,
   colorVars,
@@ -21,6 +22,7 @@ import {
   Share,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { phoneTheme } from "../mobile/phoneTheme";
 import { usePresence } from "../primitives/usePresence";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)";
@@ -118,7 +120,7 @@ export interface DemoPhoneProps {
 
 // A phone held over the workspace, on a feed of short videos. The feed is only
 // a picture, for the takeover to interrupt; the takeover is the phone app's
-// real screen.
+// real screen, at its own sizes.
 export function DemoPhone({
   videos,
   swipes,
@@ -177,7 +179,9 @@ export function DemoPhone({
           xstyle={[styles.takeover, cover.xstyle]}
           onAnimationEnd={cover.onAnimationEnd}
         >
-          {cover.value}
+          <Theme theme={phoneTheme} mode="dark">
+            {cover.value}
+          </Theme>
         </VStack>
       )}
     </VStack>

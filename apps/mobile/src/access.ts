@@ -30,3 +30,14 @@ export function whyNot(
     ? null
     : `This phone can only read. Give it Read & write on ${name}, in Settings > Connectivity.`;
 }
+
+/** What the computer lets this phone do. Undefined while that isn't known: it
+ * hasn't said yet, or what it said went with a refusal. */
+export const knownAccess = ({
+  phase,
+  methods,
+  access,
+}: ComputerLink): "read" | "read_write" | undefined =>
+  phase === "connected" || (methods && phase !== "off" && phase !== "refused")
+    ? access.level
+    : undefined;

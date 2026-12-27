@@ -37,11 +37,22 @@ export const optionNames = ({ effort, mode, permission }: ComposerOptions) => ({
   mode: mode ? nameIn(mode.options, mode.value) : permissionName(permission),
 });
 
-/** All that's picked, on one line. */
-export function optionsSummary(options: ComposerOptions): string {
-  const { effort, mode } = optionNames(options);
-  return [modelName(options), effort, mode].filter(Boolean).join(" · ");
-}
+/** Who answers, on one line. */
+export const modelSummary = (options: ComposerOptions, hasEffort = true) =>
+  [modelName(options), hasEffort && optionNames(options).effort]
+    .filter(Boolean)
+    .join(" · ");
+
+const KEYS = "@ for files/threads, / for commands, ! for shell";
+
+/** What the empty box says: the desktop's, without what a phone's keyboard has
+ * (emoji) or does another way (sending). */
+export const PLACEHOLDER = `Ask the agent, ${KEYS}`;
+export const NEW_THREAD_PLACEHOLDER = `Describe the work, ${KEYS}`;
+
+/** AI Leash's own Full access. An agent's modes don't say which of them is. */
+export const asksNothing = ({ mode, permission }: ComposerOptions) =>
+  !mode && permission === "full_access";
 
 /** What `/` offers: the app's own, then the agent's. */
 export const commandsOf = (options: ComposerOptions | null): SlashCommand[] =>

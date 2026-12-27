@@ -8,6 +8,7 @@ use super::registry::{self, BackendConfig, BackendKind, Registry};
 use crate::app_context::AppContext;
 use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::preferences;
+use crate::provider::ProviderConfig;
 use crate::state::AppState;
 use ai_leash_protocol::agent_settings::*;
 use ai_leash_protocol::agents::{AgentParams, ConnectionCheck};
@@ -240,21 +241,37 @@ impl Handle for AgentsCheckConnection {
 
 impl Handle for AgentsFindPrograms {
     async fn handle(_: &AppContext, _: &Caller, _: Empty) -> Answer<AgentPrograms> {
-        blocking(|| {
-            let path = std::env::var_os("PATH").unwrap_or_default();
-            let known = presets::CLI_PRESETS.into_iter();
-            let installed = known.filter(|(.., program)| find_on_path(program, &path).is_some());
-            let programs = installed.map(|(id, name, launch_command, _)| AgentProgram {
-                id: id.into(),
-                name: name.into(),
-                launch_command: launch_command.into(),
-            });
-            Ok(AgentPrograms {
-                programs: programs.collect(),
-            })
-        })
-        .await
+        let programs = find_programs().await?;
+        // Ollama at its default address (`ProviderConfig::Ollama`'s empty host).
+        let ollama = ProviderConfig::Ollama {
+            host: String::new(),
+        };
+        let servers = if ollama.client().check_connection().await {
+            vec![AgentServer {
+                id: presets::OLLAMA_ID.into(),
+                name: presets::OLLAMA_NAME.into(),
+                host: presets::OLLAMA_HOST.into(),
+            }]
+        } else {
+            Vec::new()
+        };
+        Ok(AgentPrograms { programs, servers })
     }
+}
+
+async fn find_programs() -> Answer<Vec<AgentProgram>> {
+    blocking(|| {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let known = presets::CLI_PRESETS.into_iter();
+        let installed = known.filter(|(.., program)| find_on_path(program, &path).is_some());
+        let programs = installed.map(|(id, name, launch_command, _)| AgentProgram {
+            id: id.into(),
+            name: name.into(),
+            launch_command: launch_command.into(),
+        });
+        Ok(programs.collect())
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -81,8 +81,8 @@ function ThreadState({
                 {!canStart
                   ? "It was finished without a thread."
                   : sharedCheckout
-                    ? "Starting opens its thread in the project's checkout."
-                    : `Starting creates a worktree on a new task/${task.number}-… branch and opens its thread.`}
+                    ? "Starting runs its thread in the project's checkout."
+                    : `Starting creates a worktree on a new task/${task.number}-… branch for its thread.`}
               </Text>
             </VStack>
           </StackItem>

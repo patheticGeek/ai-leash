@@ -123,6 +123,19 @@ function hasReset(a: SubAgentJob, now: number): boolean {
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+// "2 sub-agents and 1 background terminal", only naming what there is.
+export function runningNames({
+  subAgents,
+  commands,
+}: Pick<RunningCounts, "subAgents" | "commands">): string {
+  const names: string[] = [];
+  if (subAgents > 0) names.push(count(subAgents, "sub-agent", "sub-agents"));
+  if (commands > 0) {
+    names.push(count(commands, "background terminal", "background terminals"));
+  }
+  return names.join(" and ");
+}
+
 // "2 sub-agents and 1 background terminal running", only naming what there
 // is, then "· 1 sub-agent rate limited" for those stopped on a usage limit
 // still in force and "· 1 sub-agent was rate limited" for those whose limit
@@ -134,15 +147,9 @@ export function runningSummary({
   limitReset = 0,
   commands,
 }: RunningCounts): string {
-  const running: string[] = [];
-  if (subAgents > 0) running.push(count(subAgents, "sub-agent", "sub-agents"));
-  if (commands > 0) {
-    running.push(
-      count(commands, "background terminal", "background terminals"),
-    );
-  }
+  const running = runningNames({ subAgents, commands });
   const parts: string[] = [];
-  if (running.length > 0) parts.push(`${running.join(" and ")} running`);
+  if (running) parts.push(`${running} running`);
   if (limited > 0) {
     parts.push(`${count(limited, "sub-agent", "sub-agents")} rate limited`);
   }

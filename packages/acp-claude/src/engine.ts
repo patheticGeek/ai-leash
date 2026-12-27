@@ -102,6 +102,12 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage>, UsageReader {
    * optional and feature-detected.
    */
   getTaskOutput?(taskId: string): Promise<TaskOutputRead>;
+  /**
+   * `cancel_async_message`: takes a message still waiting in Claude Code's
+   * queue out of it; false once it's being answered. Not in the SDK's type
+   * either.
+   */
+  cancelAsyncMessage?(uuid: string): Promise<boolean>;
 }
 
 /** The SDK functions the engine uses. */
@@ -964,8 +970,9 @@ export class ClaudeEngineSession implements EngineSession {
     const q = await this.live();
     void q;
     // A prompt sent while Claude Code still works on its own joins that
-    // work: the prompt's turn carries on from here.
-    if (this.ownRun) this.endOwnRun();
+    // work: the prompt's turn carries on from here. No `idle` for the run of
+    // its own: a client would take it for the prompt's.
+    this.ownRun = false;
     const messageId = randomUUID();
     const done = new Promise<TurnEnd>((resolve) => {
       this.turn = {
@@ -1006,7 +1013,19 @@ export class ClaudeEngineSession implements EngineSession {
     }
     turn.cancelled = true;
     try {
+      // A message still waiting behind a run of Claude Code's own would run
+      // after an interrupt, so it's taken out of the queue first.
+      const withdrawn = await this.query
+        ?.cancelAsyncMessage?.(turn.messageId)
+        .catch((err: unknown) => {
+          this.log(
+            `acp-claude: withdrawing the message failed: ${String(err)}`,
+          );
+          return false;
+        });
       await this.query?.interrupt();
+      // No result answers a message that was withdrawn.
+      if (withdrawn) turn.finish({ stopReason: "cancelled" });
     } catch (err) {
       this.log(`acp-claude: interrupt failed: ${String(err)}`);
       turn.finish({ stopReason: "cancelled" });
@@ -1797,6 +1816,12 @@ export class ClaudeEngineSession implements EngineSession {
       if (size) this.emit({ type: "context", used: this.lastCall.used, size });
     }
     if (!turn) return;
+    // A run of Claude Code's own can end while the prompt still waits behind
+    // it, and isn't how the prompt's turn ended.
+    if (!turn.cancelled && !answers(r, turn.messageId)) {
+      turn.errorKind = undefined;
+      return;
+    }
     // A `result` isn't the end of the turn by itself: Claude Code can carry
     // on after one (a reminder it injects, background agents it waits on),
     // and only its `idle` state says it's done (`SDKSessionStateChangedMessage`
@@ -1914,6 +1939,19 @@ export function outputBlock(r: TaskOutputRead): string | undefined {
   );
   const fence = "`".repeat(longest + 1);
   return `${fence}\n${r.truncated ? "…\n" : ""}${text}\n${fence}`;
+}
+
+/**
+ * Whether `r` is the result of the turn that answered `messageId`: the result
+ * names every message it answered. One of Claude Code's own run names none,
+ * and says what started it (`origin`); a CLI that says neither has no runs to
+ * tell apart.
+ */
+function answers(r: SDKResultMessage, messageId: string): boolean {
+  const last = r.user_message_uuid;
+  const named: string[] = r.user_message_uuids ?? (last ? [last] : []);
+  if (named.length) return named.includes(messageId);
+  return !r.origin || r.origin.kind === "human";
 }
 
 /**

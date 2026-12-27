@@ -147,16 +147,12 @@ function CardAction({
   isWorking,
   workingSince,
   isRevealed,
-  canStart,
-  size,
 }: {
   task: BoardTask;
   handlers?: Pick<TaskCardHandlers, "onOpenThread" | "onStart">;
   isWorking: boolean;
   workingSince: number | null;
   isRevealed: boolean;
-  canStart: boolean;
-  size: "sm" | "lg";
 }) {
   return (
     <HStack gap={1.5} vAlign="center">
@@ -174,7 +170,7 @@ function CardAction({
         {task.threadId && (
           <IconButton
             variant="ghost"
-            size={size}
+            size="sm"
             tabIndex={-1}
             label="Open its thread"
             tooltip={isRevealed ? "Open its thread" : undefined}
@@ -182,10 +178,10 @@ function CardAction({
             onClick={() => handlers?.onOpenThread(task)}
           />
         )}
-        {canStart && isStartable(task) && (
+        {isStartable(task) && (
           <Button
             variant="ghost"
-            size={size}
+            size="sm"
             tabIndex={-1}
             label="Start"
             tooltip={
@@ -216,8 +212,6 @@ export const TaskCardBody = memo(function TaskCardBody({
   workingSince,
   more,
   isRevealed = false,
-  canStart = true,
-  size = "sm",
 }: {
   task: BoardTask;
   epic: BoardEpic | undefined;
@@ -231,9 +225,6 @@ export const TaskCardBody = memo(function TaskCardBody({
   // Hovered, focused or its menu open: with its tooltips. At rest, buttons
   // that look the same without them.
   isRevealed?: boolean;
-  canStart?: boolean;
-  // Of its buttons.
-  size?: "sm" | "lg";
 }) {
   return (
     <VStack gap={2}>
@@ -261,8 +252,6 @@ export const TaskCardBody = memo(function TaskCardBody({
             isWorking={isWorking}
             workingSince={workingSince}
             isRevealed={isRevealed}
-            canStart={canStart}
-            size={size}
           />
         </StackItem>
       </HStack>

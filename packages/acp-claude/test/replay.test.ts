@@ -485,3 +485,137 @@ describe("cancel", () => {
     h.close();
   });
 });
+
+/**
+ * The order Claude Code 2.1.354 sends when a message arrives as it starts on
+ * its own (probed with a background command): the message waits behind that
+ * run, whose result names no message and has `origin` `task-notification`;
+ * the message's own result then names it (`user_message_uuids`).
+ */
+describe("a prompt sent as Claude Code starts working on its own", () => {
+  const state = (s: string) => ({
+    type: "system",
+    subtype: "session_state_changed",
+    state: s,
+  });
+  const reply = (id: string, text: string) => ({
+    type: "assistant",
+    parent_tool_use_id: null,
+    uuid: id,
+    message: { id, model: "claude", content: [{ type: "text", text }] },
+  });
+  const result = (answers: object) => ({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: "",
+    stop_reason: "end_turn",
+    total_cost_usd: 0,
+    modelUsage: {},
+    permission_denials: [],
+    ...answers,
+  });
+  const own = () => result({ origin: { kind: "task-notification" } });
+  const prompts = () =>
+    result({ user_message_uuids: ["@sent"], origin: { kind: "human" } });
+
+  /** A first turn, after which Claude Code picks up work of its own, then
+   * `second`, which is replayed once the second prompt is in. */
+  async function race(second: object[]) {
+    const h = harness({
+      source: "synthetic",
+      notes: "",
+      turns: [
+        [
+          state("running"),
+          reply("m1", "started"),
+          prompts(),
+          state("idle"),
+          state("running"),
+        ],
+        second,
+      ] as Fixture["turns"],
+    });
+    const sessionId = await openV2(h);
+    await promptV2(h, sessionId);
+    await until(() => h.updates.at(-1)?.state === "running");
+    const mark = h.updates.length;
+    await h.agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "and me?" }],
+    });
+    const since = () => h.updates.slice(mark);
+    const idles = () => since().filter((u) => u.state === "idle");
+    await until(() => idles().length > 0);
+    // Whatever would still follow.
+    await new Promise((r) => setTimeout(r, 30));
+    return { h, sessionId, since, idles };
+  }
+
+  it.each([
+    ["at once", []],
+    ["after an idle", [state("idle"), state("running")]],
+  ])("is over once its own turn is, run %s", async (_, between) => {
+    const { h, since, idles } = await race([
+      reply("m2", "finished"),
+      own(),
+      ...between,
+      reply("m3", "here"),
+      prompts(),
+      state("idle"),
+    ]);
+    expect(idles()).toHaveLength(1);
+    // The one idle comes after its answer.
+    expect(since().at(-1)).toMatchObject({
+      state: "idle",
+      stopReason: "end_turn",
+    });
+    expect([...messages(since(), "agent_message").keys()]).toEqual([]);
+    expect(JSON.stringify(since())).toContain("here");
+    h.close();
+  });
+
+  it("is over with the run it was taken into", async () => {
+    const { h, since } = await race([
+      reply("m2", "both"),
+      // Folded into Claude Code's own run: that result names it.
+      result({
+        user_message_uuids: ["@sent"],
+        origin: { kind: "task-notification" },
+      }),
+      state("idle"),
+    ]);
+    expect(since().at(-1)).toMatchObject({ state: "idle" });
+    h.close();
+  });
+
+  it("is taken out of the queue by Stop", async () => {
+    const h = harness({
+      source: "synthetic",
+      notes: "",
+      turns: [
+        [state("running"), prompts(), state("idle"), state("running")],
+        // Only Claude Code's own run is left to end.
+        [{ "@interrupt": true }, own(), state("idle")],
+      ] as Fixture["turns"],
+    });
+    const sessionId = await openV2(h);
+    await promptV2(h, sessionId);
+    await until(() => h.updates.at(-1)?.state === "running");
+    h.sdk.queued = true;
+    const mark = h.updates.length;
+    const { messageId } = await h.agent.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "and me?" }],
+    });
+    await h.agent.notify("session/cancel", { sessionId });
+    const since = () => h.updates.slice(mark);
+    await until(() => since().some((u) => u.state === "idle"));
+    expect(h.sdk.sessions[0]?.withdrawals).toEqual([messageId]);
+    expect(h.sdk.sessions[0]?.interrupts).toBe(1);
+    expect(since().filter((u) => u.state === "idle")).toMatchObject([
+      { stopReason: "cancelled" },
+    ]);
+    h.close();
+  });
+});

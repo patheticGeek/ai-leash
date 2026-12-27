@@ -7,7 +7,7 @@ import { connectAgain, connectionOf } from "./connection";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
-import { changeNewThread, prepareNewThread } from "./newThreadSettings";
+import { pickCheckout, prepareNewThread } from "./newThreadSettings";
 import { useCheckoutOwner, useCheckoutRef } from "./useCheckout";
 import { useGit, whyNoGit } from "./useGit";
 import type { ComputerLists } from "./useLists";
@@ -105,11 +105,12 @@ export function Git({
           ? ({ path, isPrimary }) => {
               if (!isPicking)
                 prepareNewThread(current.id, computer.drafts, projectId);
-              changeNewThread(current.id, {
-                checkout: isPrimary
-                  ? { kind: "main" }
-                  : { kind: "worktree", path },
-              });
+              pickCheckout(
+                current.id,
+                computer.drafts,
+                projectId,
+                isPrimary ? { kind: "main" } : { kind: "worktree", path },
+              );
               // Back to the one it was opened from.
               if (isPicking) goBack();
               else openScreen({ newThread: { sheet: null } });

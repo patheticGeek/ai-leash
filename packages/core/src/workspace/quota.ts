@@ -28,6 +28,27 @@ export function primaryMeters(quota: AgentQuota): QuotaMeter[] {
   return quota.pools.flatMap((p) => p.meters.filter((m) => m.isPrimary));
 }
 
+const byTone: MeterTone[] = ["error", "warning", "accent"];
+
+/**
+ * The one meter to show of an agent where there's room for one, on the phone's
+ * Home: the first that the agent marked primary, unless another of those is
+ * nearer its limit, as the agent says. Of any meter when it marked none. Null
+ * when none has a figure.
+ */
+export function mainMeter(quota: AgentQuota): QuotaMeter | null {
+  const primary = primaryMeters(quota);
+  const meters = primary.length
+    ? primary
+    : quota.pools.flatMap((p) => p.meters);
+  const known = meters.filter((m) => formatMeterFigure(m) !== null);
+  for (const tone of byTone) {
+    const meter = known.find((m) => meterTone(m) === tone);
+    if (meter) return meter;
+  }
+  return null;
+}
+
 const DURATION =
   /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/;
 
@@ -47,6 +68,17 @@ export function formatWindow(window: string | undefined): string | null {
     n && Number(n) > 0 ? [`${n} ${unit}${Number(n) === 1 ? "" : "s"}`] : [],
   );
   return words.length ? words.join(" ") : null;
+}
+
+/** "5h", "7d", "1mo": the same where there's little room. */
+export function formatWindowShort(window: string | undefined): string | null {
+  const m = window ? DURATION.exec(window) : null;
+  if (!m) return null;
+  const units = ["y", "mo", "w", "d", "h", "m"];
+  const parts = units.flatMap((unit, i) =>
+    Number(m[i + 1] ?? 0) > 0 ? [`${m[i + 1]}${unit}`] : [],
+  );
+  return parts.length ? parts.join(" ") : null;
 }
 
 /** A meter's name: its label, else its window ("5 hours"), else its id. */

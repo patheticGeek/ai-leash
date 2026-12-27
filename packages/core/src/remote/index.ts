@@ -15,6 +15,8 @@ export type {
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
+export type { ProtocolSide, ProtocolVersions } from "./protocol.ts";
+export { olderApp } from "./protocol.ts";
 export { readRemoteState } from "./read.ts";
 export type { AnswerablePrompt, RemoteState } from "./state.ts";
 export {

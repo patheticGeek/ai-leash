@@ -2,6 +2,7 @@ import { NewThreadScreen, type NewThreadSheet } from "@ai-leash/ui/mobile";
 import { useState } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf } from "./connection";
+import { useDevicePreferences } from "./devicePreferences";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { pickNewThreadHint } from "./newThreadHints";
@@ -38,7 +39,7 @@ export function NewThread({
 }) {
   const onSheetChange = useSheet(sheet, openSheet);
   const cannotWrite = whyNot(current, "threads.start", "start threads");
-  const { addToMessage, ...thread } = useNewThread({
+  const { addToMessage, switchBranch, ...thread } = useNewThread({
     link,
     computer,
     current,
@@ -60,19 +61,24 @@ export function NewThread({
       ),
     }),
   );
+  const { showNewThreadHints } = useDevicePreferences();
   const { link: prefill } = hint;
   const { projectId } = thread;
   return (
     <NewThreadScreen
       {...thread}
       connection={connectionOf(current)}
-      hint={{
-        text: hint.text,
-        link: prefill && {
-          label: prefill.label,
-          onFollow: () => addToMessage(prefill.text),
-        },
-      }}
+      hint={
+        showNewThreadHints
+          ? {
+              text: hint.text,
+              link: prefill && {
+                label: prefill.label,
+                onFollow: () => addToMessage(prefill.text),
+              },
+            }
+          : null
+      }
       cannotWrite={cannotWrite ?? undefined}
       quotas={quotas}
       onManageCheckouts={
@@ -85,6 +91,11 @@ export function NewThread({
                 isPicking: true,
               })
           : undefined
+      }
+      onSwitchBranch={
+        whyNot(current, "git.switch", "change its branches")
+          ? undefined
+          : switchBranch
       }
       sheet={sheet}
       onSheetChange={onSheetChange}

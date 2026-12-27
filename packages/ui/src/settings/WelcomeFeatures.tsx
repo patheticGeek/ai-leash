@@ -26,8 +26,7 @@ const FEATURES: { icon: IconType; title: string; text: string }[] = [
   },
 ];
 
-/** What sets AI Leash apart: the setup's last step (`OnboardingDialog`), and
- * all of `WelcomeDialog`. The list sits centred between the dialog's header,
+/** What sets AI Leash apart: the setup's last step (`OnboardingDialog`). The list sits centred between the dialog's header,
  * whose padding is the space above it, and the last line. */
 export function WelcomeFeatures() {
   return (

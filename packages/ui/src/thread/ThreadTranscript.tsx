@@ -458,6 +458,19 @@ export default function ThreadTranscript({
       ? undefined
       : entries.filter((e) => e.kind === "agent_switch").pop();
 
+  // What a reply's turn took, also where its "Worked for" row says it.
+  function workedFor(i: number) {
+    const work = items.find(
+      (item) => item.kind === "work" && item.replyIndex === i,
+    );
+    return (
+      figures.footers.get(i)?.seconds ??
+      (work?.kind === "work"
+        ? figures.works.get(work.indices[0])?.seconds
+        : undefined)
+    );
+  }
+
   function renderEntry(i: number) {
     const entry = entries[i];
     const showFooter =
@@ -472,6 +485,7 @@ export default function ThreadTranscript({
         onCopy={copyEntry}
         onRetry={retry}
         turn={figures.footers.get(i)}
+        workedFor={workedFor(i)}
         showFooter={showFooter}
         allowRetry={allowRetry}
         isHandoffOpen={entry === lastSwitch ? isLastHandoffOpen : undefined}

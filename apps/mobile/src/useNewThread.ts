@@ -18,9 +18,11 @@ import type {
   CheckoutPick,
   NewThreadSheet,
   NewThreadWriting,
+  OnSheetChange,
   ProjectCheckouts,
 } from "@ai-leash/ui/mobile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDevicePreferences } from "./devicePreferences";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { newId } from "./newId";
@@ -29,6 +31,7 @@ import {
   finishNewThread,
   type NewThreadSettings,
   newThreadDraft,
+  pickCheckout,
   useNewThreadSettings,
 } from "./newThreadSettings";
 import { useAnswer } from "./useAnswer";
@@ -60,11 +63,11 @@ function checkoutIn(
   picked: CheckoutPick,
   checkouts: ProjectCheckouts | null,
 ): CheckoutPick {
-  const isGone =
+  const isThere =
     picked.kind === "worktree" &&
-    checkouts !== null &&
-    !checkouts.worktrees.some((w) => w.path === picked.path);
-  return isGone ? { kind: "main" } : picked;
+    (checkouts === null ||
+      checkouts.worktrees.some((w) => w.path === picked.path));
+  return isThere ? picked : { kind: "main" };
 }
 
 /** Writing a computer's next thread: its draft, what's picked for it, what the
@@ -86,7 +89,7 @@ export function useNewThread({
   // The phone may start one.
   isOn: boolean;
   sheet: NewThreadSheet | null;
-  onSheetChange: (sheet: NewThreadSheet | null) => void;
+  onSheetChange: OnSheetChange<NewThreadSheet>;
   // It's there. Not called once the screen is gone.
   onStarted: (threadId: string) => void;
 }) {
@@ -103,15 +106,25 @@ export function useNewThread({
   );
   const of = useMemo(() => newThreadDraft(projectId), [projectId]);
   const draft = useDraft(drafts, of, { isFollowed: isOn });
+  const { composerMaxRows } = useDevicePreferences();
   const [error, setError] = useState<string | null>(null);
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
 
   // Asked again after each lost connection.
   const canAsk = isOn && isConnected;
-  const checkouts = useCheckouts(computer, projectId, canAsk);
-  const checkout = checkoutIn(settings.checkout, checkouts);
+  // Asked again once a branch was switched from here.
+  const [switches, setSwitches] = useState(0);
+  const checkouts = useCheckouts(computer, projectId, canAsk, switches);
+  const { newWorktree } = draft;
+  const checkout: CheckoutPick =
+    newWorktree && projectId !== null
+      ? {
+          kind: "new",
+          branch: newWorktree.branch,
+          base: newWorktree.base ?? null,
+        }
+      : checkoutIn(settings.checkout, checkouts);
   const place: CheckoutRef = {
     projectId: projectId ?? undefined,
     worktreePath: checkout.kind === "worktree" ? checkout.path : undefined,
@@ -127,7 +140,7 @@ export function useNewThread({
     of,
     options,
     onError: setError,
-    closeSheet: () => onSheetChange(null),
+    closeSheet: () => onSheetChange(null, true),
   });
 
   // Whatever leaves the screen in the meantime, a start that's done is.
@@ -214,7 +227,6 @@ export function useNewThread({
 
   function onSend() {
     if (isStarting) return;
-    setIsHelpOpen(false);
     setError(null);
     const { text } = draft;
     const own = localCommandIn(
@@ -223,7 +235,7 @@ export function useNewThread({
     );
     if (own) {
       setText("");
-      if (own === "help") setIsHelpOpen(true);
+      if (own === "help") onSheetChange("help");
       else if (own === "model") onSheetChange("models");
       // There's nothing to clear or compact yet.
       return;
@@ -247,6 +259,7 @@ export function useNewThread({
   const writing: NewThreadWriting | null = isOn
     ? {
         value: draft.text,
+        maxRows: composerMaxRows,
         onChange: setText,
         onSend,
         attachments: draft.attachments,
@@ -255,8 +268,6 @@ export function useNewThread({
         mentions,
         error,
         onDismissError: () => setError(null),
-        isHelpOpen,
-        onCloseHelp: () => setIsHelpOpen(false),
         options,
         onPick,
         ...models,
@@ -279,7 +290,19 @@ export function useNewThread({
     },
     checkouts,
     checkout,
-    onCheckoutChange: (next: CheckoutPick) => change({ checkout: next }),
+    onCheckoutChange: (next: CheckoutPick) =>
+      pickCheckout(computerId, drafts, projectId, next),
+    /** Where the thread is to work. */
+    switchBranch: (branch: string, base: string | null) =>
+      host
+        .request("git.switch", {
+          checkout: place,
+          branch,
+          base: base ?? undefined,
+        })
+        .then(() => {})
+        // Whatever came of it, what's there now is what the computer says.
+        .finally(() => setSwitches((n) => n + 1)),
     suggestBranch: () => randomBranchName(checkouts?.branches ?? []),
     startsWith,
     addToMessage: (text: string) => setText(addPrefill(draft.text, text)),

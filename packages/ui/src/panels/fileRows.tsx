@@ -46,12 +46,18 @@ export function FileName({ entry }: { entry: FileEntry }) {
   );
 }
 
-export function MarkerLetter({ marker }: { marker: GitMarker }) {
+export function MarkerLetter({
+  marker,
+  size = "xsm",
+}: {
+  marker: GitMarker;
+  size?: "xsm" | "base";
+}) {
   return (
     <Tooltip content={marker.label} hasHoverIndication={false}>
       <Text
         type="code"
-        size="xsm"
+        size={size}
         aria-label={marker.label}
         xstyle={toneStyles[marker.tone]}
       >

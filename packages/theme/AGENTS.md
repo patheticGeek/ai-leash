@@ -1,8 +1,8 @@
 # packages/theme
 
 The app's look, package `@ai-leash/theme`: the Astryx theme `ai-leash` and
-both logo SVGs. The desktop app (`apps/desktop`), the web demo
-(`apps/demo`) and the docs site (`apps/www`) depend on it with `workspace:*`. The repo root's `AGENTS.md`
+both logo SVGs. The desktop app (`apps/desktop`), the phone app
+(`apps/mobile`, through `packages/ui`), the web demo (`apps/demo`) and the docs site (`apps/www`) depend on it with `workspace:*`. The repo root's `AGENTS.md`
 has the repo-wide context; `apps/desktop/AGENTS.md` has the rules for how
 the app uses the theme (Astryx-only UI, StyleX, what the theme changes and
 why). Paths here are relative to `packages/theme/`.
@@ -15,6 +15,9 @@ themes/ai-leash/      the Astryx theme editor's source: ai-leash.settings.json
                       ai-leash.css/.js, history and palette
 src/themes/ai-leash/  the editor's app copy of the built theme (descriptor,
                       source, module, stylesheets) — generated, don't edit
+src/phone/            the phone's theme, `ai-leash-phone`: ai-leash with a
+                      phone's sizes and type. ai-leash-phone.theme.ts is
+                      written by hand, the rest is built from it
 astryx.integration.mjs  makes this package an Astryx integration whose
                       theme root is src/themes
 public/logo.svg       square app icon: the desktop app serves it at
@@ -26,6 +29,7 @@ assets/logo.svg       "ai leash" text wordmark (@ai-leash/ui's Logo,
 
 Exports: `@ai-leash/theme/themes/ai-leash` (+ `.css`, `.fonts.css`), the
 built theme `astryx theme add` wires into an app;
+`@ai-leash/theme/phone` (+ `.css`), the phone's;
 `@ai-leash/theme/logo.svg` and `@ai-leash/theme/wordmark.svg`.
 
 ## The theme
@@ -53,6 +57,22 @@ playwright install chromium-headless-shell`; don't commit the added
 dependency). The pictures, the sheet pages and `*.pictures.json` are
 gitignored. The comment stamp at the end of `preview.html` changes from
 one checkout to another; don't commit a change that is only that.
+
+### The phone's
+
+`src/phone/ai-leash-phone.theme.ts` extends `ai-leash` and only changes sizes,
+type, corners and a few components, never a colour. A change to `ai-leash` reaches it
+once it's built again, so do that after either changes, from this folder:
+
+```bash
+pnpm exec astryx theme build src/phone/ai-leash-phone.theme.ts
+```
+
+It isn't made with the theme editor, and isn't one of `ai-leash`'s `adaptations`: those go by
+the screen's width or a coarse pointer, and would change a narrow desktop window or a laptop
+with a touch screen. `ai-leash` has a type scale of its own for a coarse pointer, so the
+tokens are in the phone theme's `adaptations` a second time. Only the phone app
+(`phoneTheme` in `@ai-leash/ui/mobile`), its stories and the web demo's phone use it.
 
 ## Logos
 

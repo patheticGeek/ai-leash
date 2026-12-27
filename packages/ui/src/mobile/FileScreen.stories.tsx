@@ -1,8 +1,8 @@
 import type { FileText } from "@ai-leash/core/types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import { type FileContent, FileScreen } from "./FileScreen";
-import { comments, connection, phone } from "./storyFixtures";
+import { comments, connection, phone, useSheets } from "./storyFixtures";
 
 const PATH = "src/middleware.ts";
 const SOURCE = [
@@ -55,6 +55,8 @@ const meta = {
     onDelete: fn(),
     problem: null,
     onDismissProblem: fn(),
+    sheet: null,
+    onSheetChange: fn(),
     onShowDiff: fn(),
     onMention: fn(),
     onBack: fn(),
@@ -62,11 +64,20 @@ const meta = {
     onConnect: fn(),
   },
   decorators: [phone],
+  render: Held,
 } satisfies Meta<typeof FileScreen>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// The app keeps which sheet is open.
+function Held(args: Parameters<typeof FileScreen>[0]) {
+  const [sheet, setSheet] = useSheets(args.sheet, args.onSheetChange);
+  return <FileScreen {...args} sheet={sheet} onSheetChange={setSheet} />;
+}
+
+const sheetOf = async (name: string) =>
+  within(await screen.findByRole("dialog", { name }));
 const numberOf = (canvasElement: HTMLElement, row: number) => {
   const line = canvasElement.querySelector(`[data-diff-row="${row}"]`);
   if (!line) throw new Error(`no row ${row}`);
@@ -86,9 +97,9 @@ export const Code: Story = {
     await expect(args.onMention).toHaveBeenCalled();
 
     await userEvent.click(numberOf(canvasElement, 2));
-    await expect(canvas.getByText("Comment on line 3")).toBeVisible();
-    await userEvent.type(canvas.getByRole("textbox"), "Why?");
-    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+    const sheet = await sheetOf("Comment on line 3");
+    await userEvent.type(sheet.getByRole("textbox"), "Why?");
+    await userEvent.click(sheet.getByRole("button", { name: "Comment" }));
     await expect(args.onAdd).toHaveBeenCalledWith(
       PATH,
       expect.objectContaining({ startLine: 3, endLine: 3 }),
@@ -103,7 +114,7 @@ export const WithComments: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     await expect(canvas.getByText("Comment on lines 10–11")).toBeVisible();
     await userEvent.click(numberOf(canvasElement, 2));
-    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(screen.queryByRole("dialog")).toBeNull();
     await expect(args.onAdd).not.toHaveBeenCalled();
   },
 };
@@ -130,7 +141,7 @@ export const LongFile: Story = {
     );
     await expect(args.onPageChange).toHaveBeenCalledWith(0);
     await userEvent.click(numberOf(canvasElement, 0));
-    await expect(canvas.getByText("Comment on line 3001")).toBeVisible();
+    await sheetOf("Comment on line 3001");
   },
 };
 
@@ -146,7 +157,7 @@ export const MarkdownPreview: Story = {
     await expect(
       canvas.getByRole("heading", { name: "Signing in" }),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("radio", { name: "Source" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Source" }));
     await expect(args.onModeChange).toHaveBeenCalledWith("source");
     await expect(
       canvas.queryByRole("button", { name: "Show its diff" }),
@@ -220,7 +231,7 @@ export const Locked: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("local.md is locked")).toBeVisible();
     await expect(canvas.getByText(LOCKED)).toBeVisible();
-    await expect(canvas.queryByRole("radio")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Source" })).toBeNull();
     await expect(
       canvas.queryByRole("button", { name: /again|retry/i }),
     ).toBeNull();

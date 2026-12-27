@@ -11,7 +11,8 @@ import { useMemo, useSyncExternalStore } from "react";
 export interface NewThreadSettings {
   /** Null for no project; left out, the last one used. */
   projectId?: string | null;
-  checkout: CheckoutPick;
+  /** One there is. A new worktree is kept with the draft, on the computer. */
+  checkout: Exclude<CheckoutPick, { kind: "new" }>;
   /** Only what the user picked: the rest is the computer's to say. */
   picks: ThreadPick;
   /** It was sent as this thread, and no answer came yet. `what`: all that was
@@ -63,9 +64,37 @@ export function changeNewThread(
   store(settingsKey(computerId), JSON.stringify(next));
 }
 
+/** What the next new thread is for, if anyone said: what was picked for it, or
+ * the project looked at last. */
+export function nextProjectId(computerId: string): string | null | undefined {
+  const { projectId } = read(computerId);
+  if (projectId !== undefined) return projectId;
+  return localStorage.getItem(lastProjectKey(computerId)) ?? undefined;
+}
+
 /** For threads to come: the user looks at one of its threads. */
 export const rememberProject = (computerId: string, projectId: string) =>
   store(lastProjectKey(computerId), projectId);
+
+/** Where the next thread of `projectId` is to work. A new worktree is made when
+ * it starts: the computer keeps the choice with the draft, so the desktop shows
+ * it too. */
+export function pickCheckout(
+  computerId: string,
+  drafts: Drafts,
+  projectId: string | null,
+  pick: CheckoutPick,
+) {
+  const checkout = pick.kind === "new" ? NOTHING.checkout : pick;
+  changeNewThread(computerId, { projectId, checkout });
+  const newWorktree =
+    pick.kind === "new"
+      ? { branch: pick.branch, base: pick.base ?? undefined }
+      : undefined;
+  drafts.change(newThreadDraft(projectId), (draft) =>
+    draft.newWorktree === newWorktree ? draft : { ...draft, newWorktree },
+  );
+}
 
 /** The user is about to write one, in `projectId` if they said so. What they
  * left unsent is still there, with what they had picked for it. */
@@ -75,9 +104,10 @@ export function prepareNewThread(
   projectId?: string,
 ) {
   const was = read(computerId);
+  const left = drafts.read(newThreadDraft(was.projectId));
   const isLeft =
     was.projectId !== undefined &&
-    !isEmptyDraft(drafts.read(newThreadDraft(was.projectId)));
+    (!isEmptyDraft(left) || left.newWorktree !== undefined);
   if (isLeft && (projectId ?? was.projectId) === was.projectId) return;
   store(settingsKey(computerId), null);
   if (projectId !== undefined) changeNewThread(computerId, { projectId });
@@ -93,9 +123,11 @@ export function finishNewThread(
   const { sent, projectId } = read(computerId);
   if (sent?.threadId !== threadId) return;
   store(settingsKey(computerId), null);
-  drafts.change(newThreadDraft(projectId), (draft) =>
-    draft.text === sent.text ? NO_DRAFT : draft,
-  );
+  // The thread has the worktree now, whatever was written since.
+  drafts.change(newThreadDraft(projectId), (draft) => {
+    if (draft.text === sent.text) return NO_DRAFT;
+    return draft.newWorktree ? { ...draft, newWorktree: undefined } : draft;
+  });
 }
 
 /** Of a computer that's removed. */

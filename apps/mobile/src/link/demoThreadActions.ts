@@ -4,6 +4,7 @@
 import type { FinishConfirmation, Thread } from "@ai-leash/core/types";
 import type { DemoDesk } from "./demoDesk";
 import { type DemoMethods, type DemoPart, failed, notFound } from "./demoPart";
+import { DEMO_THREADS } from "./demoThreads";
 
 /** What finishing one's task would lose, by its thread. */
 const UNFINISHED: Record<
@@ -29,6 +30,27 @@ export function threadActions(
     return thread;
   }
 
+  /** Background terminals that were stopped. */
+  const stopped = new Set<string>();
+  /** Those that run, as many as the thread's row counts. */
+  const terminalsOf = (threadId: string) =>
+    desk.threadOf(threadId)?.runningTerminals
+      ? (DEMO_THREADS[threadId]?.terminals ?? []).filter(
+          ({ id }) => !stopped.has(id),
+        )
+      : [];
+
+  function stopTerminal(terminalId: string) {
+    for (const thread of desk.threads()) {
+      if (!terminalsOf(thread.id).some((t) => t.id === terminalId)) continue;
+      const left = (thread.runningTerminals ?? 0) - 1;
+      stopped.add(terminalId);
+      desk.change(thread.id, { runningTerminals: left || undefined });
+      return {};
+    }
+    throw notFound("That terminal is gone.");
+  }
+
   function stop(threadId: string) {
     withdraw(threadId);
     write["threads.stop"]?.({ threadId });
@@ -36,6 +58,18 @@ export function threadActions(
 
   return {
     methods: {
+      "terminals.stop": ({ terminalId }) => stopTerminal(terminalId),
+      // With every thread in it.
+      "projects.remove": ({ projectId }) => {
+        for (const thread of desk.threads()) {
+          // A side thread goes with its own.
+          if (thread.projectId !== projectId || thread.mainThreadId) continue;
+          stop(thread.id);
+          desk.remove(thread.id);
+        }
+        desk.removeProject(projectId);
+        return {};
+      },
       "threads.rename": ({ threadId, title }) => {
         find(threadId);
         desk.change(threadId, { title });
@@ -85,6 +119,29 @@ export function threadActions(
         return { thread };
       },
     },
-    topics: {},
+    topics: {
+      background_terminals: {
+        state: ({ threadId }) => {
+          const owner = desk.threadOf(threadId);
+          const folder =
+            owner?.worktreePath ??
+            desk.projects().find((p) => p.id === owner?.projectId)?.rootPath;
+          return {
+            terminals: terminalsOf(threadId).map(
+              ({ id, name, at, startedBy = threadId }) => ({
+                id,
+                threadId: startedBy,
+                command: name,
+                cwd: folder ?? "/home/demo",
+                status: "running" as const,
+                startedAt: desk.timeAt(at),
+              }),
+            ),
+          };
+        },
+        changes: ({ terminals }) => [{ type: "changed", terminals }],
+      },
+    },
+    forget: () => stopped.clear(),
   };
 }

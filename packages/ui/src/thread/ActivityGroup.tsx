@@ -6,7 +6,8 @@ import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useContext, useState } from "react";
+import { TouchPromptsContext } from "./promptContext";
 import { toolCallFor } from "./toolCalls";
 import { rowIcon, turnInset } from "./turnInset";
 import { transcriptControl, transcriptToolRows } from "./useTranscriptKeys";
@@ -38,6 +39,11 @@ const styles = stylex.create({
     },
     textDecoration: "none",
   },
+  // With a finger, a small button's height instead of the line's.
+  touchShowMore: {
+    alignItems: "center",
+    minHeight: spacingVars["--spacing-8"],
+  },
 });
 
 interface ActivityGroupProps {
@@ -56,6 +62,7 @@ interface ActivityGroupProps {
 // the turn's left edge (`turnInset`). Its parent keys it on the run's first
 // entry, which stays the same as it grows, so the expanded state can live here.
 function ActivityGroup({ steps, isLive = false }: ActivityGroupProps) {
+  const isTouch = useContext(TouchPromptsContext);
   const [isExpanded, setIsExpanded] = useState(false);
   const last = steps.length - 1;
   const hidden = isLive ? 0 : hiddenSteps(steps.length);
@@ -81,7 +88,10 @@ function ActivityGroup({ steps, isLive = false }: ActivityGroupProps) {
             color="secondary"
             aria-expanded={isExpanded}
             onClick={() => setIsExpanded((v) => !v)}
-            xstyle={[rowIcon.inLine, styles.showMore]}
+            xstyle={[
+              styles.showMore,
+              isTouch ? styles.touchShowMore : rowIcon.inLine,
+            ]}
           >
             <span {...stylex.props(styles.label)}>
               {isExpanded ? "Show less" : `Show ${hidden} more`}
