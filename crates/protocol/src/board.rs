@@ -190,6 +190,10 @@ pub struct TaskResult {
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateTaskParams {
+    /// The client's own: a new UUID. The same one again is the same task, as it
+    /// was first made. Left out: a new one each time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
     pub project_id: String,
     /// Not empty.
     pub title: String,

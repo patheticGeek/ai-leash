@@ -9,6 +9,7 @@ import type {
   HostTopics,
   ThreadsEvent,
 } from "@ai-leash/core/types";
+import { boards } from "./demoBoard";
 import { createDemoDesk, type DemoDesk } from "./demoDesk";
 import { starting } from "./demoNewThread";
 import { type DemoPart, notFound } from "./demoPart";
@@ -143,11 +144,13 @@ export function createDemoTransport(
       );
     }
   };
+  const actions = threadActions(desk, written.methods, withdraw);
   const parts = [
     reading(desk),
     written,
     starting(desk, written.methods),
-    threadActions(desk, written.methods, withdraw),
+    actions,
+    boards(desk, { ...written.methods, ...actions.methods }),
     usageLimits(desk, written.methods),
   ];
   const methods = Object.assign({}, ...parts.map((part) => part.methods));

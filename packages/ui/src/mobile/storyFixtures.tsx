@@ -11,6 +11,7 @@ import type { Decorator } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import type { MobileComputer, MobileConnection } from "./computers";
+import type { TaskAgentPicks } from "./TaskAgent";
 import type { ThreadActionsProps } from "./ThreadActions";
 
 const NOW = Date.UTC(2026, 0, 12, 15, 30);
@@ -213,6 +214,19 @@ export const models: Agent[] = [
   { id: "server", name: "My server", models: [], takesAnyModel: true },
   { id: "cursor", name: "Cursor", models: [], unavailable: "Install it." },
 ];
+
+/** For a task that has its effort set, the rest as in Settings. */
+export const picks: TaskAgentPicks = {
+  agent: { effort: "high" },
+  options,
+  error: null,
+  onReload: fn(),
+  onPick: fn(),
+  onReset: fn(),
+  models,
+  modelsError: null,
+  onReloadModels: fn(),
+};
 
 const inHours = (hours: number) => NOW / 1000 + hours * 3600;
 

@@ -159,6 +159,9 @@ pub struct TaskPatch {
 /// What `create_task` needs; everything but the title has a default.
 #[derive(Default, Debug, Clone)]
 pub struct NewTask {
+    /// Its maker's own, so that one asked for twice is one task. None: a new
+    /// one.
+    pub id: Option<String>,
     pub title: String,
     pub description: String,
     pub status: Option<String>,
@@ -388,6 +391,16 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
 
     let conn = db.0.lock().unwrap();
     let project_id = ensure_project_connection(&conn, project_root);
+    if let Some(made) = new
+        .id
+        .as_deref()
+        .and_then(|id| get_task_connection(&conn, id))
+    {
+        if made.project_id != project_id {
+            return Err("another project's task has that id".into());
+        }
+        return Ok(made);
+    }
     if let Some(epic_id) = new.epic_id.as_deref() {
         check_epic(&conn, &project_id, epic_id)?;
     }
@@ -400,7 +413,7 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
             |r| r.get(0),
         )
         .map_err(|e| e.to_string())?;
-    let id = Uuid::new_v4().to_string();
+    let id = new.id.unwrap_or_else(|| Uuid::new_v4().to_string());
     let ts = now();
     let position = end_of_column(&tx, &project_id, status);
     tx.execute(
@@ -781,6 +794,22 @@ mod tests {
             .filter(|t| t.status == status)
             .map(|t| t.title)
             .collect()
+    }
+
+    #[test]
+    fn a_task_asked_for_again_is_the_same_one() {
+        let db = temp_db();
+        let asked = || NewTask {
+            id: Some(Uuid::new_v4().to_string()),
+            ..new("a")
+        };
+        let task = asked();
+        let first = create_task(&db, "/proj", task.clone()).unwrap();
+        let again = create_task(&db, "/proj", task.clone()).unwrap();
+        assert_eq!((again.id, again.number), (first.id.clone(), first.number));
+        assert_eq!(column(&db, "todo"), ["a"]);
+        assert!(create_task(&db, "/other", task).is_err());
+        assert_ne!(create_task(&db, "/proj", asked()).unwrap().id, first.id);
     }
 
     #[test]

@@ -43,7 +43,10 @@ src/board/        a project's board: BoardView (toolbar, columns, swimlanes),
                   targets and the keyboard's drag); the dialogs it opens
                   (NewTaskDialog and TaskDetailsDialog on taskModal's frame,
                   StartTaskDialog, FinishTaskDialog, BoardSettingsDialog,
-                  EpicsDialog) and AgentFields, the agent rows in them;
+                  EpicsDialog) and AgentFields, the agent rows in them; what
+                  the phone's board shares: EpicFilter, boardEpics (filter and
+                  lanes), columnMeta, cards, taskText (title and description
+                  fields);
                   boardFixture.ts is the stories' board
 src/composer/     the dock under a transcript ("Composer" below):
                   ComposerView and its drawers, menus and pickers,
@@ -85,7 +88,11 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   sheets (ThreadToolsSheet, MessageOptionsSheet, ModelsSheet,
                   AttachSheet, QueuedMessageSheet), NewThreadScreen (the
                   message first) and its ProjectSheet and CheckoutSheet,
-                  SearchSheet; ThreadActionsSheets (the menu of what can be
+                  SearchSheet; BoardScreen (a project's board, a column at a
+                  time: TouchTaskList, TouchTaskCard) and its sheets
+                  (TaskMenuSheet, StartTaskSheet, EpicsSheet,
+                  BoardToolsSheet), TaskScreen, NewTaskScreen, TaskAgent (who
+                  works on a task); ThreadActionsSheets (the menu of what can be
                   done to a thread, for the list and ThreadScreen) and
                   useThreadDoneToast; MessageSheets are those both message boxes open;
                   TakeoverScreen, MobileSettingsScreen, on

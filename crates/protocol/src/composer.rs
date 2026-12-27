@@ -2,6 +2,7 @@
 //! offers.
 
 use crate::agents::Choices;
+use crate::board::TaskSize;
 use crate::checkouts::CheckoutRef;
 use crate::threads::{Permission, Thread, ThreadPick};
 use crate::transcript::Attachment;
@@ -21,6 +22,26 @@ pub struct ComposerParams {
     pub project_id: Option<String>,
     /// What the user picked for the new thread so far. The rest is what new
     /// threads start with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<ThreadPick>,
+    /// In the place of a new thread's box: who would work on a task, were it
+    /// started with `pick` (`board.start_task`). The project is ignored then,
+    /// and there's no queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<TaskTarget>,
+}
+
+/// The task that `ComposerParams` asks about, on the board or still being
+/// written.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+pub struct TaskTarget {
+    /// Its size, which sets the effort of the app's own agent where none is
+    /// picked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<TaskSize>,
+    /// What's picked for it (`BoardTask.pick`). The rest is as Settings >
+    /// Threads has it for tasks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<ThreadPick>,
 }

@@ -467,3 +467,13 @@ Only the computer's own window has: agent settings (they can hold secrets and ru
 - **Resuming starts the thread's agent first,** whoever asks (`go_on` in `acp/rate_limit.rs`). A resume waits for a connection, and only the window made one, by opening the thread.
 
 **Taking a photo (Task 198).** Native, as it was: the plugin's `take_photo`, `read_photo` and `discard_photo`. The photo goes to the computer by `uploads.*`, like any other file. The host stack turns photos upright already. Nothing new in the host API.
+
+### phase-2 as built
+
+**The board (Task 187).** The topic `board` and every `board.*` method but `update`, in place of the phone's own `board.*` messages and its `board:<project id>` topic.
+
+- **New: `composer` can be asked for a task** (`ComposerParams.task`, a `TaskTarget` of the task's `size` and saved `pick`): who would work on it, were it started with `ComposerParams.pick` (`board.start_task`). Phones can't read the Settings that comes from, and the window now asks the same way instead of working it out from `agent_settings`. It and starting a task share the rule (`lifecycle::select`).
+- **`packages/client` has `moveTask`** (`board/`), and the `BOARD` and `BOARDS` topic readers, which the window uses too.
+- **The phone doesn't follow `boards`:** no screen of it shows the counts.
+- **A start's picks go on top of what's set for the task,** as in the window. So the phone offers "Use the Settings defaults" on a card's Start only when nothing is set for the task.
+- **What's written of a new task stays on the phone** (`newTaskDraft.ts`): the host's drafts are a message box's.

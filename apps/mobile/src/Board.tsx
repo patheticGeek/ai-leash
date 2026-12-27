@@ -1,0 +1,318 @@
+import type { BoardColumn } from "@ai-leash/core/board";
+import { taskLabel, threadMentionText } from "@ai-leash/core/text";
+import type {
+  BoardTask,
+  EpicPatch,
+  TaskStatus,
+  ThreadPick,
+} from "@ai-leash/core/types";
+import { BoardScreen, type BoardSheet } from "@ai-leash/ui/mobile";
+import { useToast } from "@ai-leash/ui/primitives";
+import { useCallback, useEffect, useState } from "react";
+import { whyNot } from "./access";
+import { boardAccess, projectNameOfBoard } from "./boardAccess";
+import { connectAgain, connectionOf } from "./connection";
+import { explain } from "./errors";
+import type { ComputerHost } from "./link/computerHosts";
+import type { ComputerLink, HostLink } from "./link/hostLink";
+import { prepareNewTask } from "./newTaskDraft";
+import { useBoard } from "./useBoard";
+import { useBoardView } from "./useBoardView";
+import { useFinishTask } from "./useFinishTask";
+import type { ComputerLists } from "./useLists";
+import {
+  type BoardScreenRef,
+  goBack,
+  goBackFrom,
+  isStillAt,
+  openScreen,
+  replaceScreen,
+  type TaskScreenRef,
+  type ThreadScreenRef,
+  useSheet,
+  whereIsIt,
+} from "./useScreen";
+import { useTask } from "./useTask";
+import { useTaskAgent } from "./useTaskAgent";
+
+/** A project's board, of the computer the app is on. Key it by the project. */
+export function Board({
+  link,
+  computer,
+  current,
+  lists,
+  screen,
+}: {
+  link: HostLink;
+  computer: ComputerHost;
+  current: ComputerLink;
+  lists: ComputerLists;
+  screen: BoardScreenRef;
+}) {
+  const { boardOf: projectId, sheet, taskId } = screen;
+  const { host, drafts } = computer;
+  const showToast = useToast();
+  const { isOn, cannotOpen, cannotChange } = boardAccess(current);
+  const { view, ...column } = useBoardView(projectId);
+  const { board, error, reload, moveTask } = useBoard(computer, projectId, {
+    includeOlderDone: view.includeOlderDone,
+    isOn,
+  });
+  const [problem, setProblem] = useState<string | null>(null);
+  const [isWorking, setIsWorking] = useState(false);
+  const sheetTask = board?.tasks.find((t) => t.id === taskId) ?? null;
+
+  const openSheet = useCallback(
+    (next: BoardSheet) => {
+      const isOfTask = next === "models" || next === "finish";
+      openScreen({
+        boardOf: projectId,
+        sheet: next,
+        ...(isOfTask && taskId ? { taskId } : {}),
+      });
+    },
+    [projectId, taskId],
+  );
+  const onSheetChange = useSheet(sheet, openSheet);
+  const openOnTask = (next: BoardSheet, task: BoardTask) => {
+    const ref = { boardOf: projectId, sheet: next, taskId: task.id };
+    // What the menu leads to takes its place.
+    if (sheet) replaceScreen(ref);
+    else openScreen(ref);
+  };
+  const go = (next: ThreadScreenRef | TaskScreenRef) => {
+    if (sheet) replaceScreen(next);
+    else openScreen(next);
+  };
+  const openThread = (threadId: string) =>
+    go({ threadId, parentId: null, sheet: null });
+
+  // Its card was deleted meanwhile, or an old address was opened.
+  const isGone = board !== null && taskId !== undefined && !sheetTask;
+  useEffect(() => {
+    if (isGone && sheet) goBackFrom(whereIsIt(), sheet === "models" ? 2 : 1);
+  }, [isGone, sheet]);
+
+  const { finishTask, finish } = useFinishTask(computer, {
+    hasSheet: sheet !== null,
+    onAsk: (task) => openOnTask("finish", task),
+  });
+
+  const move = (task: BoardTask, status: TaskStatus, beforeId: string | null) =>
+    moveTask(task.id, { status: status as BoardColumn, beforeId }).catch((e) =>
+      setProblem(explain(e)),
+    );
+
+  function onMove(task: BoardTask, status: BoardColumn) {
+    if (status === "done") return finishTask(task);
+    onSheetChange(null);
+    void move(task, status, null);
+  }
+
+  const starting = useStarting({
+    computer,
+    sheet,
+    task: sheetTask,
+    version: board,
+    isOn,
+  });
+
+  const projectThread =
+    lists.all.threads.find((t) => t.isBoard && t.projectId === projectId) ??
+    null;
+  /** Made now, if there's none yet. */
+  async function withProjectThread(use: (threadId: string) => void) {
+    const place = whereIsIt();
+    if (projectThread) return use(projectThread.id);
+    setIsWorking(true);
+    try {
+      const { thread } = await host.request("board.open_thread", { projectId });
+      if (isStillAt(place)) use(thread.id);
+    } catch (e) {
+      if (sheet) goBackFrom(place);
+      setProblem(explain(e));
+    }
+    setIsWorking(false);
+  }
+
+  const epics = useEpicActions(computer, projectId);
+  const canWrite =
+    current.methods !== null &&
+    whyNot(current, "threads.send", "write") === null;
+
+  return (
+    <BoardScreen
+      connection={connectionOf(current)}
+      projectName={projectNameOfBoard(lists, projectId)}
+      board={board}
+      error={error}
+      onReload={reload}
+      cannotOpen={cannotOpen}
+      cannotChange={cannotChange}
+      {...column}
+      view={view}
+      workingThreads={Object.fromEntries(
+        lists.all.threads
+          .filter((t) => t.state === "running")
+          .map(({ id, runningSince }) => [
+            id,
+            runningSince === undefined ? null : runningSince * 1000,
+          ]),
+      )}
+      projectThread={projectThread}
+      prompts={current.prompts}
+      onOpenTask={({ id }) => go({ taskId: id, projectId, sheet: null })}
+      onOpenThread={openThread}
+      onNewTask={(at) => {
+        prepareNewTask(current.id, projectId, at);
+        openScreen({ newTaskIn: projectId, sheet: null });
+      }}
+      onReorder={(task, beforeId) => void move(task, task.status, beforeId)}
+      problem={problem}
+      onDismissProblem={() => setProblem(null)}
+      sheet={sheet}
+      onSheetChange={onSheetChange}
+      sheetTask={sheetTask}
+      onOpenMenu={(task) => openOnTask("card", task)}
+      onAskStart={(task) => openOnTask("start", task)}
+      onMentionThread={
+        // It may have to be made first.
+        canWrite && (projectThread || !cannotChange)
+          ? (threadId) =>
+              withProjectThread((id) => {
+                drafts.change({ threadId: id }, (draft) => ({
+                  ...draft,
+                  text: `${[draft.text.trimEnd(), threadMentionText(threadId)]
+                    .filter(Boolean)
+                    .join(" ")} `,
+                }));
+                openThread(id);
+              })
+          : undefined
+      }
+      onMove={onMove}
+      onOpenProjectThread={() => withProjectThread(openThread)}
+      starting={{
+        ...starting,
+        onStart: () =>
+          starting.start((task, threadId, place) => {
+            if (!starting.opensThread) {
+              showToast({ body: `${taskLabel(task.number)} started.` });
+              goBackFrom(place);
+            } else if (isStillAt(place)) {
+              replaceScreen({ threadId, parentId: null, sheet: null });
+            }
+          }),
+      }}
+      finish={finish}
+      epics={epics}
+      isWorking={isWorking || finish.isWorking}
+      onBack={goBack}
+      onRetry={link.retryNow}
+      onConnect={() => connectAgain(link, current)}
+    />
+  );
+}
+
+/** What a card's Start asks, beginning with what's set for the task. */
+function useStarting({
+  computer,
+  sheet,
+  task,
+  version,
+  isOn,
+}: {
+  computer: ComputerHost;
+  sheet: BoardSheet | null;
+  task: BoardTask | null;
+  version: unknown;
+  isOn: boolean;
+}) {
+  const isOpen = task !== null && (sheet === "start" || sheet === "models");
+  const [picked, setPicked] = useState<ThreadPick>({});
+  const [opensThread, setOpensThread] = useState(true);
+  const [isStarting, setIsStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Fresh choices every time it opens.
+  useEffect(() => {
+    if (isOpen) return;
+    setPicked({});
+    setError(null);
+  }, [isOpen]);
+
+  // A board leaves out what's set for its tasks.
+  const details = useTask(computer, {
+    taskId: isOpen ? task.id : null,
+    version,
+    isOn,
+  });
+  const isRead = details.task !== null;
+  const picks = useTaskAgent({
+    computer,
+    isOn: isOpen && isOn,
+    agent: isRead ? picked : null,
+    saved: details.task?.pick ?? {},
+    size: task?.size,
+    areModelsOpen: sheet === "models",
+    onChange: setPicked,
+  });
+
+  /** `place`: where it was asked for. */
+  async function start(
+    onStarted: (task: BoardTask, threadId: string, place: string) => void,
+  ) {
+    if (!task || !isRead || isStarting) return;
+    const place = whereIsIt();
+    setIsStarting(true);
+    setError(null);
+    try {
+      const { thread } = await computer.host.request("board.start_task", {
+        taskId: task.id,
+        pick: picked,
+      });
+      onStarted(task, thread.id, place);
+    } catch (e) {
+      setError(explain(e));
+    }
+    setIsStarting(false);
+  }
+
+  return {
+    picks: isRead
+      ? picks
+      : { ...picks, error: details.error, onReload: details.reload },
+    opensThread,
+    onOpensThreadChange: setOpensThread,
+    isStarting,
+    error,
+    start,
+  };
+}
+
+function useEpicActions({ host }: ComputerHost, projectId: string) {
+  const [isWorking, setIsWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run(work: () => Promise<unknown>) {
+    setIsWorking(true);
+    setError(null);
+    let why: string | null = null;
+    try {
+      await work();
+    } catch (e) {
+      why = explain(e);
+    }
+    setError(why);
+    setIsWorking(false);
+    return why === null;
+  }
+  return {
+    isWorking,
+    error,
+    onCreate: (title: string) =>
+      run(() => host.request("board.create_epic", { projectId, title })),
+    onUpdate: (epicId: string, patch: EpicPatch) =>
+      run(() => host.request("board.update_epic", { epicId, ...patch })),
+    onDelete: (epicId: string) =>
+      run(() => host.request("board.delete_epic", { epicId })),
+  };
+}

@@ -33,11 +33,14 @@ src/topics/    what the host tells of anything else: createTopicStore (one per
                desktop has React Query for that (`data/followed.ts`).
                createThreadLoader is for both: the threads a host only
                tells of when asked (pages of done ones, a search)
+src/board/     moveTask: a card that's in its new place at once, in
+               whatever the app keeps the board in, and back if the host
+               says no. The board itself is a topic (BOARD, BOARDS)
 src/testing/   createFakeHost, a host in memory for tests
 ```
 
 Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/compose`,
-`@ai-leash/client/topics` and `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
+`@ai-leash/client/topics`, `@ai-leash/client/board` and `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
 `@ai-leash/ui` does; relative imports have no extension.
 
 ```bash

@@ -27,7 +27,11 @@ export default function StartTaskDialog({
       onClose={onClose}
       onStart={start}
       renderAgentFields={(pick, onChange) => (
-        <StartAgentFields value={pick} onChange={onChange} />
+        <StartAgentFields
+          task={{ size: task?.size, pick: task?.pick }}
+          value={pick}
+          onChange={onChange}
+        />
       )}
     />
   );

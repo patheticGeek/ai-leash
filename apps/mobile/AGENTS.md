@@ -13,6 +13,12 @@ context. Paths here are relative to `apps/mobile/`.
 src/              containers only, no markup (Biome, as in apps/desktop):
                   App (which screen), Thread (an open one),
                   useLists (the computer's projects and threads),
+                  Board (a project's), Task (one of its tasks), NewTask
+                  (making one), with useBoard (the board topic, moving its
+                  cards), useBoardView (how each board was left, in
+                  localStorage), boardAccess (what may be done on it), useTask
+                  (an open task), useTaskAgent (who is to work on one),
+                  useFinishTask and newTaskDraft,
                   connection (what the screens say of it, sending an answer),
                   useWriting (the message box: sending, the queue, commands),
                   useMessageOptions, useModels (who answers), drafts (what's
@@ -38,7 +44,7 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   now), demoThreads (what's in them), demoWriting (what the
                   user writes there), demoNewThread (the threads they start),
                   demoThreadActions (what they do to the threads), demoUsage
-                  (usage limits),
+                  (usage limits), demoBoard (the projects' boards),
                   demoAgents (who can answer)
 src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:

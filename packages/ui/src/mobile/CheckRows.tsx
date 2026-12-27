@@ -1,6 +1,7 @@
 import { Icon } from "@astryxdesign/core/Icon";
 import * as stylex from "@stylexjs/stylex";
 import { Check } from "lucide-react";
+import type { ReactNode } from "react";
 import { PanelRows } from "../panels/PanelRows";
 
 const styles = stylex.create({
@@ -16,7 +17,13 @@ export function CheckRows({
   onChange,
 }: {
   label: string;
-  rows: readonly { value: string; name: string; description?: string }[];
+  rows: readonly {
+    value: string;
+    name: string;
+    // What shows, when it's more than the name.
+    title?: ReactNode;
+    description?: string;
+  }[];
   value: string | undefined;
   onChange: (value: string) => void;
 }) {
@@ -29,6 +36,7 @@ export function CheckRows({
       rows={rows.map((row) => ({
         id: row.value,
         label: row.name,
+        title: row.title,
         description: row.description,
         startContent: (
           <Icon

@@ -16,8 +16,9 @@ use crate::backend::registry::{self, BackendConfig};
 use crate::db::{self, AgentDefaults, DonePlace, Task};
 use crate::git::{self, WorktreeChanges};
 use crate::host::{blocking, Answer, Caller, Handle};
-use crate::state::ThreadRoot;
+use crate::state::{AppState, ThreadRoot};
 use crate::thread::list;
+use crate::thread::selection::Selection;
 use crate::tools::PermissionLevel;
 use ai_leash_protocol::board::{FinishTaskParams, StartTaskParams};
 use ai_leash_protocol::envelope::HostError;
@@ -97,6 +98,79 @@ fn effort_for_size(size: Option<&str>) -> Option<String> {
         "m" => Some("medium".into()),
         "l" | "xl" => Some("high".into()),
         _ => None,
+    }
+}
+
+/// Who works on a task: what's said as it starts, then what's set for it, then
+/// Settings > Threads > Task thread. `size` sets the effort of the app's own
+/// agent where none of these does. It's what `start` runs, and what the topic
+/// `composer` tells of a task.
+pub(crate) fn select(
+    state: &AppState,
+    explicit: &AgentDefaults,
+    task: &AgentDefaults,
+    size: Option<&str>,
+) -> Selection {
+    let agent = resolve_agent(explicit, task);
+    let (configured, configured_level) = {
+        let threads = state.preferences.lock().unwrap().task_threads.clone();
+        let level = threads.permission.and_then(list::level);
+        (threads, level)
+    };
+    let text = Option::unwrap_or_default;
+    let (configured_backend, configured_model, configured_effort, configured_mode) = (
+        text(configured.agent),
+        text(configured.model),
+        text(configured.effort),
+        text(configured.mode),
+    );
+    let (backend_id, model, configured_applies) = {
+        let backends = state.backends.lock().unwrap();
+        let (default_id, _) = backends.default_selection();
+        let configured_exists = !configured_backend.is_empty()
+            && backends
+                .get(&configured_backend)
+                .is_some_and(|b| backends.usable(b));
+        let backend_id = agent.backend_id.clone().unwrap_or_else(|| {
+            if configured_exists {
+                configured_backend.clone()
+            } else {
+                default_id
+            }
+        });
+        // The configured model/effort/mode belong to the configured backend.
+        let configured_applies = (configured_exists && configured_backend == backend_id)
+            || (configured_backend.is_empty() && backends.default_selection().0 == backend_id);
+        let model = task_model(
+            &agent,
+            configured_applies,
+            &configured_model,
+            backends.get(&backend_id),
+        );
+        (backend_id, model, configured_applies)
+    };
+    let native = state.backends.lock().unwrap().is_native(&backend_id);
+    let effort = agent
+        .effort
+        .clone()
+        .or_else(|| {
+            (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
+        })
+        .or_else(|| native.then(|| effort_for_size(size)).flatten());
+    let mode = agent
+        .agent_mode
+        .clone()
+        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
+    let picked_level = agent
+        .permission_mode
+        .as_deref()
+        .and_then(PermissionLevel::parse);
+    Selection {
+        agent: backend_id,
+        model,
+        effort,
+        mode,
+        level: picked_level.or(configured_level).unwrap_or_default(),
     }
 }
 
@@ -180,62 +254,18 @@ pub(crate) fn start(
         agent_mode: options.agent_mode.clone(),
         permission_mode: options.permission_level.clone(),
     };
-    let agent = resolve_agent(&explicit, &task.agent);
-    let (configured_backend, configured_model, configured_effort, configured_mode) = {
-        let threads = state.preferences.lock().unwrap().task_threads.clone();
-        let text = Option::unwrap_or_default;
-        (
-            text(threads.agent),
-            text(threads.model),
-            text(threads.effort),
-            text(threads.mode),
-        )
-    };
-    let (backend_id, model, configured_applies) = {
-        let backends = state.backends.lock().unwrap();
-        let (default_id, _) = backends.default_selection();
-        let configured_exists = !configured_backend.is_empty()
-            && backends
-                .get(&configured_backend)
-                .is_some_and(|b| backends.usable(b));
-        let backend_id = agent.backend_id.clone().unwrap_or_else(|| {
-            if configured_exists {
-                configured_backend.clone()
-            } else {
-                default_id
-            }
-        });
-        // The configured model/effort/mode belong to the configured backend.
-        let configured_applies = (configured_exists && configured_backend == backend_id)
-            || (configured_backend.is_empty() && backends.default_selection().0 == backend_id);
-        let model = task_model(
-            &agent,
-            configured_applies,
-            &configured_model,
-            backends.get(&backend_id),
-        );
-        (backend_id, model, configured_applies)
-    };
-    let native = state.backends.lock().unwrap().is_native(&backend_id);
-    let effort = agent
-        .effort
-        .clone()
-        .or_else(|| {
-            (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
-        })
-        .or_else(|| {
-            native
-                .then(|| effort_for_size(task.size.as_deref()))
-                .flatten()
-        });
-    let agent_mode = agent
-        .agent_mode
-        .clone()
-        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
-    let picked_level = agent
+    // Only a level somebody picked is saved with the thread.
+    let picked_level = resolve_agent(&explicit, &task.agent)
         .permission_mode
         .as_deref()
         .and_then(PermissionLevel::parse);
+    let Selection {
+        agent: backend_id,
+        model,
+        effort,
+        mode: agent_mode,
+        ..
+    } = select(state, &explicit, &task.agent, task.size.as_deref());
     // Fails before anything is created if the backend is gone or off.
     let backend = registry::resolve(
         state,

@@ -529,6 +529,7 @@ fn create_tasks(ctx: &AppContext, root: &str, args: &Value) -> Result<String, St
             &state.db,
             root,
             NewTask {
+                id: None,
                 title: str_arg(item, "title").unwrap_or_default().to_string(),
                 description: str_arg(item, "description").unwrap_or_default().to_string(),
                 status: str_arg(item, "status").map(str::to_string),

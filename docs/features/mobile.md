@@ -149,8 +149,9 @@ It has the sections, order and names of the computer's
 
 - **Grouped by project**: one line per thread under its project, the latest
   first. Tap a project to fold it. Threads without a project are above, under
-  **Threads**. A project's own thread is its **Board** row, once it's in use.
-- **Flat list**: the projects, then every thread under **Threads**. A second
+  **Threads**. Each project's **Board** row opens its [board](#a-projects-board).
+- **Flat list**: the projects, then every thread under **Threads**. Tap a project
+  for its board. A second
   line says how the thread is and which project it's from, and counts what runs
   under it: a robot for sub-agents, a terminal for background terminals.
 - **Task threads**: mixed in, at the top, or hidden.
@@ -254,6 +255,49 @@ should update it. A sub-agent has no message box: only its thread writes to it.
 
 An agent that isn't running is started when you tap the box: only then does it say
 which commands it has.
+
+## A project's board
+
+Tap a project's **Board** row for its [board](./project-board.md): the computer's, one
+column at a time. The names at the top say how many tasks each has. Tap one, or
+swipe sideways, for another column. The first time it opens on **In progress**, then on
+the column you looked at last.
+
+- **Tap a card** to open the task, or its thread button for its thread.
+- **Its ⋯** has what else can be done with it. **Move to** takes it to the end of another
+  column. Into **Done** finishes it: that stops its thread and removes its worktree,
+  and if work would be lost the phone asks first, as the computer does.
+- **Hold a card** and drag it to change the order in its column.
+- **Start** on a card asks who works on it first: the agent, model, effort, and
+  mode or permission, as they're set for the task. With **Open its thread after starting**
+  on, as it is at first, you see it work right away.
+- **The epic filter** and **Group by epic** are the computer's, and so are **Epics**, to
+  add, rename, recolour, archive or delete them. The last two are under the board's **⋯**.
+  Deleting one asks first, and its tasks stay.
+- **Done** has the tasks of the last 30 days, and **Load older** the rest.
+
+What you filter, group and look at is kept on the phone, for each project, and
+doesn't change the computer's board. What anyone does on the board, there or here,
+shows on both at once.
+
+**A task's own screen** has its description, and all that's set for it. With
+**Read & write** you can change any of it, and it's saved as you do. **Start** there starts it at
+once, with what's set for it, and opens its thread. Once it has one, you see how that's
+going and what its agent said last, can stop it, and open it. Who works on it is
+changed in the thread from then on.
+
+**+** makes a new task, in the column you look at, or in **Todo** when that's
+**Review** or **Done**. Only a title is needed. **Start it right away** starts it too.
+What you've typed stays on the phone until you create it.
+
+**Tools** has the **project thread**, to plan work and start tasks by talking to an agent.
+**Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
+the project thread waits for you, the board says so.
+
+Every phone that's allowed to connect can look at the boards and tasks. On **Read** nothing on
+them can be changed, and the board says where to give the phone **Read & write**. With an
+AI Leash on the computer that's too old for it, the board says what to update.
+Whether tasks of a project without git may run side by side is set on the computer.
 
 ## Starting a thread
 
@@ -420,6 +464,14 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   `thread` for the open one and `sub_agents` for those it started. Until the computer
   has told them, and from one that's too old to, the list is what `snapshot` and
   `thread` say (`pushedLists` in core makes the same shapes of it).
+- **A board is the topic `board`**, followed while it or one of its tasks is looked at,
+  and everything done on it is a `board.*` method. A card leaves out the description and
+  what's set for the task: `board.task` has those, read again as the board changes.
+  A card that's moved is shown in its new place at once, and goes back if the computer
+  says no (`moveTask` in `packages/client`, the window's own too). Who would work on a
+  task is the topic `composer`, asked for a task: the computer works it out, as a phone
+  can't read the settings it comes from. A new task that isn't created yet is kept on
+  the phone (`newTaskDraft.ts`).
 - **Answers go by `prompts.answer_permission` and `prompts.answer_question`**, or by the
   messages above to a computer without those. An error `not_found` means that somebody
   answered already, perhaps this phone a moment ago: it says nothing then. What waits
@@ -507,7 +559,7 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **A thread's** diff, files, Actions and terminals under **Tools**.
+- **A thread's** and a board's diff, files, Actions and terminals under **Tools**.
 - **Switching the main checkout's branch**, and adding a project.
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

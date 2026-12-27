@@ -44,7 +44,7 @@ it("has something in each of its threads", async () => {
     host.request("threads.page", { threadId: "gone", cursor: "9" }),
   ).rejects.toMatchObject({ code: "not_found" });
   await expect(
-    host.request("board.task", { taskId: "1" }),
+    host.request("board.update", { projectId: "demo-studio" }),
   ).rejects.toMatchObject({ code: "unknown_method" });
 });
 

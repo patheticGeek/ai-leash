@@ -464,7 +464,13 @@ projectId?: string,
  * What the user picked for the new thread so far. The rest is what new
  * threads start with.
  */
-pick?: ThreadPick, };
+pick?: ThreadPick, 
+/**
+ * In the place of a new thread's box: who would work on a task, were it
+ * started with `pick` (`board.start_task`). The project is ignored then,
+ * and there's no queue.
+ */
+task?: TaskTarget, };
 
 export type ComposerState = { options: ComposerOptions, 
 /**
@@ -513,7 +519,12 @@ name: string, };
 /**
  * It goes to the end of its column.
  */
-export type CreateTaskParams = { projectId: string, 
+export type CreateTaskParams = { 
+/**
+ * The client's own: a new UUID. The same one again is the same task, as it
+ * was first made. Left out: a new one each time.
+ */
+taskId?: string, projectId: string, 
 /**
  * Not empty.
  */
@@ -1790,6 +1801,22 @@ task: BoardTask, };
 export type TaskSize = "xs" | "s" | "m" | "l" | "xl" | "unknown";
 
 export type TaskStatus = "backlog" | "todo" | "in_progress" | "review" | "done" | "unknown";
+
+/**
+ * The task that `ComposerParams` asks about, on the board or still being
+ * written.
+ */
+export type TaskTarget = { 
+/**
+ * Its size, which sets the effort of the app's own agent where none is
+ * picked.
+ */
+size?: TaskSize, 
+/**
+ * What's picked for it (`BoardTask.pick`). The rest is as Settings >
+ * Threads has it for tasks.
+ */
+pick?: ThreadPick, };
 
 export type TerminalEvent = { "type": "output", output: TerminalOutput, } | { "type": "info", info: TerminalInfo, } | { "type": "unknown" };
 
