@@ -100,7 +100,10 @@ cd src-tauri/gen/android && ./gradlew :tauri-plugin-host-link:testDebugUnitTest
 ```
 
 The APK lands in
-`src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Gradle needs
+`src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. A debug build is
+`dev.patheticgeek.aileash.dev`, "AI Leash (dev)" (`debugApplicationIdSuffix` in
+`tauri.conf.json`, which the Tauri CLI writes into `build.gradle.kts` on each
+build, and `app/src/debug/res`), so it installs next to the released app. Gradle needs
 the JDK in Android Studio (`JAVA_HOME=/opt/android-studio/jbr`); the Tauri
 CLI finds it by itself. Its Rust library is stripped; the one with symbols is
 `target/aarch64-linux-android/debug/libai_leash_mobile_lib.so`, for `ndk-stack`.
