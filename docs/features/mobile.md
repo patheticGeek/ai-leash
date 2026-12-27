@@ -554,7 +554,9 @@ From the top:
     [**Send to phones**](./connectivity.md#settings), and it's only there while the computer has said;
   - **Limits on Home**: which of its agents have their limits on Home, two at most (the first two until
     you pick). It's kept for each computer. An agent is listed once it reports its limits, and only
-    while the computer is connected.
+    while the computer is connected;
+  - [its own settings](#a-computers-own-settings): **Agents**, **Threads**, **External editor** and
+    **Files**, while there's a connection to it.
 - **On this phone**, whichever computer it shows: **Distraction killer** pauses it for all of them,
   **Limits on Home** has them there at all, **Show hints**, and **Max message box height**, 3 to
   12 lines.
@@ -563,8 +565,26 @@ From the top:
 How the threads and each board are
 listed, and what a checkout is compared with, stay on the phone as you left them too.
 
-What a computer's new threads start with, and the rest of
-[its preferences](./ui-shell.md#preferences), you change on the computer.
+### A computer's own settings
+
+The pages of the computer's Settings that have something of its own, with the same names, groups
+and options. Changes apply there at once. With **Read** you see them and change nothing. What
+phones may connect and what they may do (**Connectivity**), and how each screen looks, aren't
+here.
+
+- **Agents**: every agent that's set up, grouped as on the computer, with **Default** on the one
+  new threads start on, and why one can't answer or that it's turned off. **New threads** has the
+  **Default agent** and the **Default model, effort and permission level** of each kind of thread.
+  An agent's own page has **Make default** and the [connection
+  check](./threads.md#choose-who-answers), which works with **Read** too. How an agent is set up
+  stays with the computer: the phone can't add, edit, turn off or delete one, and never gets its
+  launch command or address.
+- **Threads**: **Usage limits**, whether a thread goes on by itself once its limit resets.
+- **External editor**: the command that opens a thread's folder in an editor on the computer.
+- **Files**: the paths the computer doesn't watch for changes. They're saved when you leave the
+  field or the page.
+
+With an AI Leash on the computer that's too old for **Agents**, its row says what to update.
 
 ## Distraction killer
 

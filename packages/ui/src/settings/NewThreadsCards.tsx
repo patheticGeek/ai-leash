@@ -10,6 +10,9 @@ import {
   type ThreadDefaultRole,
 } from "./settingsCatalog";
 
+export const DEFAULT_AGENT_DESCRIPTION =
+  "The agent a new thread starts on unless you pick another.";
+
 /** The default agent and the per-thread-type defaults: Settings > Agents, under
  * the agent list, and the first-run setup's Thread step. */
 export function NewThreadsCards({
@@ -32,7 +35,7 @@ export function NewThreadsCards({
         <SettingsRow
           title="Default agent"
           icon={Bot}
-          description="The agent a new thread starts on unless you pick another."
+          description={DEFAULT_AGENT_DESCRIPTION}
           control={
             <Selector
               label="Default agent"

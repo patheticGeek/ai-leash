@@ -13,6 +13,46 @@ pub struct AgentList {
     /// The id of the one that answers when none is picked. Left out: none can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_agent: Option<String>,
+    /// Every agent that's set up, turned off or not, in the order of the
+    /// settings, as Settings > Agents lists them, with nothing of how one is
+    /// set up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<ListedAgent>>"))]
+    pub set_up: Vec<ListedAgent>,
+}
+
+/// An agent as Settings > Agents lists it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct ListedAgent {
+    pub id: String,
+    /// As the user named it.
+    pub name: String,
+    pub kind: ListedKind,
+    /// It comes with AI Leash.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_builtin: bool,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_turned_off: bool,
+    /// Why it can't be used on this computer, and what to install, for the
+    /// user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ListedKind {
+    /// A program that speaks the Agent Client Protocol.
+    Acp,
+    Ollama,
+    OpenaiCompatible,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -118,4 +158,17 @@ pub struct ConnectionCheck {
     /// Left out: it's a program, which isn't asked before it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_reachable: Option<bool>,
+}
+
+/// Whether an agent can be reached right now: its server answers, or its
+/// program is there.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentCheck {
+    #[serde(default, skip_serializing_if = "Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_ok: bool,
+    /// What was found, for the user. No address or launch command is in it.
+    pub message: String,
 }

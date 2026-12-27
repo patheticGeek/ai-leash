@@ -849,6 +849,35 @@
       },
       {
         "agents": []
+      },
+      {
+        "agents": [],
+        "setUp": [
+          {
+            "id": "claude",
+            "name": "Claude Code",
+            "kind": "acp",
+            "isBuiltin": true
+          },
+          {
+            "id": "copilot",
+            "name": "Copilot CLI",
+            "kind": "acp",
+            "isBuiltin": true,
+            "unavailable": "Install the GitHub Copilot CLI (`copilot` on PATH) to turn it on."
+          },
+          {
+            "id": "ollama",
+            "name": "Ollama",
+            "kind": "ollama",
+            "isTurnedOff": true
+          },
+          {
+            "id": "b-1",
+            "name": "My server",
+            "kind": "openai_compatible"
+          }
+        ]
       }
     ],
     "events": [
@@ -922,6 +951,38 @@
             }
           ],
           "defaultAgent": "claude"
+        }
+      },
+      {
+        "type": "changed",
+        "list": {
+          "agents": [],
+          "setUp": [
+            {
+              "id": "claude",
+              "name": "Claude Code",
+              "kind": "acp",
+              "isBuiltin": true
+            },
+            {
+              "id": "copilot",
+              "name": "Copilot CLI",
+              "kind": "acp",
+              "isBuiltin": true,
+              "unavailable": "Install the GitHub Copilot CLI (`copilot` on PATH) to turn it on."
+            },
+            {
+              "id": "ollama",
+              "name": "Ollama",
+              "kind": "ollama",
+              "isTurnedOff": true
+            },
+            {
+              "id": "b-1",
+              "name": "My server",
+              "kind": "openai_compatible"
+            }
+          ]
         }
       }
     ]

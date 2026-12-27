@@ -533,13 +533,21 @@ The native agent can use either:
   Settings says so and the key is stored unencrypted in the app's settings
   file instead.
 
+The page to add or edit an agent has a **Connection** row with a **Check** button. It asks about
+what's in the form, saved or not: whether the server answers for Ollama and an OpenAI-compatible
+API (the latter's API key isn't checked), and whether the program is found for an ACP agent,
+without running it. What it found is gone once the form changes. A [paired
+phone](./mobile.md#a-computers-own-settings) has the same check on a saved agent's page
+(`agents.check`; the window's is `agents.check_setup`).
+
 How the agents are set up is the topic `agent_settings`, and the methods
 `agents.save`, `agents.delete` and `agents.import` change it
 (`crates/core/src/backend/settings.rs`; `data/agentSettings.ts` in the window). Only
 the app's own window has these. A launch command or an address can hold a password,
 and whoever can write a launch command can run any program, so a paired phone
-doesn't even hear that they exist. It gets the agents' names and what they offer,
-and can check whether an agent answers or make another one the default. An API key
+doesn't even hear that they exist. It gets the agents' names, their kinds, why one
+can't answer and what they offer, and can check whether an agent answers or make
+another one the default. An API key
 goes to the backend and never comes back, not even to the window, which only knows
 that there is one.
 

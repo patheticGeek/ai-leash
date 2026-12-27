@@ -2,7 +2,9 @@ import {
   BOARD_SHEETS,
   type BoardSheet,
   COMMENT_SHEETS,
+  COMPUTER_PAGES,
   type CommentSheet,
+  type ComputerPage,
   DIFF_SHEETS,
   type DiffSheet,
   GIT_SHEETS,
@@ -50,6 +52,10 @@ export interface SettingsScreenRef {
    * shows, which this has no say in. */
   settingsOf: string | null;
   sheet: SettingsSheet | null;
+  /** The page of that computer's own settings, over the rest. */
+  page?: ComputerPage;
+  /** The agent its `agents` page is showing. */
+  agentId?: string;
 }
 
 /** A thread's. `parentId`: the one it belongs to, for a sub-agent's or a side
@@ -172,7 +178,14 @@ function parse(hash: string): Screen {
   if (name === "settings") {
     const params = new URLSearchParams(query);
     const sheet = named(SETTINGS_SHEETS, params.get("sheet"));
-    return { settingsOf: params.get("computer"), sheet };
+    const page = named(COMPUTER_PAGES, params.get("page"));
+    const agentId = params.get("agent");
+    return {
+      settingsOf: params.get("computer"),
+      sheet,
+      ...(page ? { page } : {}),
+      ...(page === "agents" && agentId ? { agentId } : {}),
+    };
   }
   if (name === "thread") {
     const params = new URLSearchParams(query);
@@ -286,9 +299,11 @@ function writeBoardScreen(
 function write(screen: NonNullable<Screen>): string {
   if (typeof screen === "string") return `#${screen}`;
   if ("settingsOf" in screen) {
-    const { settingsOf: computer, sheet } = screen;
+    const { settingsOf: computer, sheet, page, agentId } = screen;
     const params = new URLSearchParams({
       ...(computer ? { computer } : {}),
+      ...(page ? { page } : {}),
+      ...(agentId ? { agent: agentId } : {}),
       ...(sheet ? { sheet } : {}),
     });
     return params.size > 0 ? `#settings?${params}` : "#settings";

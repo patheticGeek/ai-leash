@@ -395,7 +395,7 @@ Every method and topic that isn't `Local`: 93 methods and 18 topics. **Read** se
 | Threads | `threads`, `thread`, `sub_agents` | `threads.list`, `find`, `page` | `threads.start`, `open_side`, `pick`, `rename`, `set_done`, `delete`, `send`, `stop`, `retry`, `run_command`, `clear`, `compact`, `connect` |
 | Message box | `composer`; `draft` (Read & write) | `composer.mentionable_threads`, `mentionable_files`, `starting_context` | `queue.edit`, `remove`, `move`, `send_now`; `uploads.start`, `piece`, `finish`, `discard`; `drafts.save` |
 | Prompts | `prompts` | `prompts.answer_permission`, `answer_question` | |
-| Agents | `agents` | `agents.refresh_models`, `sees_images`, `check_connection`, `check_installed` | `agents.set_default` |
+| Agents | `agents` | `agents.refresh_models`, `sees_images`, `check_connection`, `check`, `check_installed` | `agents.set_default` |
 | Boards | `board`, `boards` | `board.task` | `board.create_task`, `update_task`, `delete_task`, `start_task`, `finish_task`, `create_epic`, `update_epic`, `delete_epic`, `update`, `open_thread` |
 | Files | `checkout`, `opened_files` | `files.list`, `search`, `changes`, `text`, `bytes` | `files.write`, `create`, `create_folder`, `rename`, `move`, `delete` |
 | Review | `review_comments` | `review.files`, `file` | `review.add_comment`, `edit_comment`, `delete_comments` |

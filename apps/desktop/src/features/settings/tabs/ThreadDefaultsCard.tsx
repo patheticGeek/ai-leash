@@ -1,5 +1,11 @@
 import type { ThreadPickPatch } from "@ai-leash/core/types";
 import {
+  pickThreadModel,
+  threadDefaultModelName,
+  threadDefaultNote,
+  threadDefaultOffers,
+} from "@ai-leash/core/workspace";
+import {
   EffortPickerPopover,
   ModelPickerPopover,
   PERMISSION_LEVEL_OPTIONS,
@@ -24,16 +30,6 @@ import { isPermissionMode, levelOf, permissionOf } from "../../../store";
 // Sentinel for "the backend's own default" — the pickers need a non-empty key.
 const DEFAULT_VALUE = "__backend_default__";
 
-type Role = ThreadDefaultRole["kind"];
-
-// Where a thread's agent and model come from while the default is picked.
-const FALLBACK_NOTE: Record<Role, string> = {
-  sideThreads: "Uses the default agent, with its own default model.",
-  projectThreads:
-    "Uses the default agent, with its last-used or own default model.",
-  taskThreads: "Task overrides win; otherwise uses the default agent.",
-};
-
 // One thread type's global defaults: the same three pickers as the thread's
 // footer toolbar. Like the thread, the effort and permission pickers follow
 // the agent that will answer (the picked one, else the default agent) — its
@@ -44,13 +40,8 @@ export default function ThreadDefaultsCard({
   description,
   kind,
 }: ThreadDefaultRole) {
-  const {
-    agent,
-    model = null,
-    effort,
-    mode,
-    permission = "ask_first",
-  } = usePreference(kind);
+  const pick = usePreference(kind);
+  const { agent, model = null, effort, mode, permission = "ask_first" } = pick;
   const set = (patch: ThreadPickPatch) => setPreferences({ [kind]: patch });
   const configs = useAgentConfigs();
   const agents = useAgents();
@@ -58,13 +49,7 @@ export default function ThreadDefaultsCard({
   const [modelOpen, setModelOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
 
-  // With the default picked, the agent that answers is the default
-  // agent, so its levels and modes are what the pickers offer.
   const defaultId = useDefaultAgent();
-  const effectiveId = agent ?? defaultId;
-  const defaultLabel = `${
-    configs.find((c) => c.id === defaultId)?.name ?? "Agent"
-  }'s default`;
   // The picker's first row: no agent of its own, so the thread starts with
   // the default agent on its default model.
   const defaultOption: PickerDefault = {
@@ -82,25 +67,16 @@ export default function ThreadDefaultsCard({
       ? optionKey(agent, model)
       : optionKey(agent, null)
     : DEFAULT_VALUE;
-  const offered = agents.find((agent) => agent.id === effectiveId);
-  // The app's own agent isn't given one by its settings.
-  const effortOptions = offered?.isExternal
-    ? offered.effort?.options
-    : undefined;
-  const modes = offered?.mode?.options;
+  const { effort: effortOptions, modes } = threadDefaultOffers(
+    pick,
+    agents,
+    defaultId,
+  );
 
   function selectModel(key: string) {
-    if (key === DEFAULT_VALUE) {
-      set({ agent: null, model: null, effort: null, mode: null });
-      return;
-    }
-    const [id, picked] = parseOptionKey(key);
-    // Another agent's effort level and mode don't carry over.
-    set({
-      agent: id,
-      model: picked,
-      ...(id !== agent ? { effort: null, mode: null } : {}),
-    });
+    const [id, picked] =
+      key === DEFAULT_VALUE ? [null, null] : parseOptionKey(key);
+    set(pickThreadModel(pick, id, picked));
   }
 
   return (
@@ -115,10 +91,11 @@ export default function ThreadDefaultsCard({
             defaultOption={defaultOption}
             activeKey={activeKey}
             onSelect={selectModel}
-            triggerLabel={
-              modelOptions.find((o) => o.key === activeKey)?.label ??
-              defaultLabel
-            }
+            triggerLabel={threadDefaultModelName(
+              pick,
+              agents,
+              configs.find((c) => c.id === defaultId)?.name,
+            )}
             open={modelOpen}
             onOpenChange={setModelOpen}
           />
@@ -171,13 +148,7 @@ export default function ThreadDefaultsCard({
           )}
         </>
       }
-      note={
-        !agent
-          ? FALLBACK_NOTE[kind]
-          : !model
-            ? "No model picked: uses this agent's own default model."
-            : undefined
-      }
+      note={threadDefaultNote(kind, pick)}
     />
   );
 }

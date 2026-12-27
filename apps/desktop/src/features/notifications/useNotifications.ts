@@ -1,7 +1,7 @@
+import { createInOrder } from "@ai-leash/core/host";
 import type { PanelId } from "@ai-leash/ui/settings";
 import { useEffect } from "react";
 import { host } from "../../lib/host";
-import { createInOrder } from "../../lib/inOrder";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore } from "../../store";
 import { useIsBoardView } from "../board/useIsBoardView";

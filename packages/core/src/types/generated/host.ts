@@ -98,6 +98,16 @@ effort?: Choices,
  */
 mode?: Choices, };
 
+/**
+ * Whether an agent can be reached right now: its server answers, or its
+ * program is there.
+ */
+export type AgentCheck = { isOk?: boolean, 
+/**
+ * What was found, for the user. No address or launch command is in it.
+ */
+message: string, };
+
 export type AgentList = { 
 /**
  * Those that are turned on, in the order of the settings.
@@ -106,7 +116,13 @@ agents: Array<Agent>,
 /**
  * The id of the one that answers when none is picked. Left out: none can.
  */
-defaultAgent?: string, };
+defaultAgent?: string, 
+/**
+ * Every agent that's set up, turned off or not, in the order of the
+ * settings, as Settings > Agents lists them, with nothing of how one is
+ * set up.
+ */
+setUp?: Array<ListedAgent>, };
 
 export type AgentParams = { 
 /**
@@ -995,6 +1011,26 @@ path?: string,
  * The `nextCursor` of the page before this one. Left out: from the start.
  */
 cursor?: string, };
+
+/**
+ * An agent as Settings > Agents lists it.
+ */
+export type ListedAgent = { id: string, 
+/**
+ * As the user named it.
+ */
+name: string, kind: ListedKind, 
+/**
+ * It comes with AI Leash.
+ */
+isBuiltin?: boolean, isTurnedOff?: boolean, 
+/**
+ * Why it can't be used on this computer, and what to install, for the
+ * user.
+ */
+unavailable?: string, };
+
+export type ListedKind = "acp" | "ollama" | "openai_compatible" | "unknown";
 
 export type MentionableFile = { 
 /**
@@ -2615,6 +2651,11 @@ export type HostMethods = {
    */
   "agents.check_connection": { params: AgentParams; result: ConnectionCheck };
   /**
+   * The check the user starts on an agent's page: its server is asked, or
+   * its program looked for, and what was found is said in words.
+   */
+  "agents.check": { params: AgentParams; result: AgentCheck };
+  /**
    * Looks again whether the agents that come with AI Leash can be used on
    * this computer. The topic `agents` tells what's new.
    */
@@ -2968,6 +3009,7 @@ export const METHOD_ACCESS = {
   "agents.refresh_models": "read",
   "agents.sees_images": "read",
   "agents.check_connection": "read",
+  "agents.check": "read",
   "agents.check_installed": "read",
   "agents.set_default": "read_write",
   "board.task": "read",

@@ -52,6 +52,7 @@ const meta = {
     onAddComputer: fn(),
     onRemove: fn(),
     sends: everything,
+    onOpenPage: fn(),
     quotas,
     limitAgents: null,
     onLimitAgentsChange: fn(),
@@ -159,6 +160,39 @@ export const AnotherComputer: Story = {
     await expect(killer).not.toBeChecked();
     await userEvent.click(killer);
     await expect(args.onTakeoverChange).toHaveBeenCalledWith("attic", true);
+  },
+};
+
+// The computer's own settings, under the desktop's group names.
+export const ComputerPages: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    for (const [name, page] of [
+      ["Agents", "agents"],
+      ["Threads", "thread"],
+      ["External editor", "editor"],
+      ["Files", "files"],
+    ] as const) {
+      await userEvent.click(rowOf(canvas, name));
+      await expect(args.onOpenPage).toHaveBeenLastCalledWith(page);
+    }
+  },
+};
+
+// Its app has no way yet to list or check its agents.
+export const AgentsFromAnOlderComputer: Story = {
+  args: {
+    agentsUnavailable:
+      "Update AI Leash on studio-laptop to see its agents from here.",
+  },
+  play: async ({ canvas }) => {
+    await expect(rowOf(canvas, "Agents")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expect(rowOf(canvas, "Files")).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   },
 };
 

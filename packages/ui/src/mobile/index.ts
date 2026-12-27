@@ -31,6 +31,18 @@ export {
   NEW_TASK_SHEETS,
   TASK_SHEETS,
 } from "./boardSheets";
+export type { ComputerAgentScreenProps } from "./ComputerAgentScreen";
+export { ComputerAgentScreen } from "./ComputerAgentScreen";
+export type {
+  ComputerAgentsScreenProps,
+  ThreadDefaults,
+} from "./ComputerAgentsScreen";
+export { ComputerAgentsScreen } from "./ComputerAgentsScreen";
+export {
+  ComputerEditorScreen,
+  ComputerFilesScreen,
+  ComputerThreadsScreen,
+} from "./ComputerPreferenceScreens";
 export type { ComputersSheetProps } from "./ComputersSheet";
 export { ComputersSheet } from "./ComputersSheet";
 export type { ConnectScreenProps, FoundComputer } from "./ConnectScreen";
@@ -38,6 +50,8 @@ export { ConnectScreen } from "./ConnectScreen";
 export type { CheckoutPick, ProjectCheckouts } from "./checkoutPick";
 export type { CommentSheet, DiffSheet } from "./commentSheets";
 export { COMMENT_SHEETS, DIFF_SHEETS } from "./commentSheets";
+export type { ComputerPage, ComputerPageProps } from "./computerPages";
+export { COMPUTER_PAGES } from "./computerPages";
 export type { MobileComputer, MobileConnection } from "./computers";
 export type { DiffScreenProps, ReviewSending } from "./DiffScreen";
 export { DiffScreen } from "./DiffScreen";

@@ -84,7 +84,8 @@ adds, it has [writing in a thread](./mobile.md#writing-in-a-thread), `!command`
 included, [starting one](./mobile.md#starting-a-thread), also in a new worktree,
 [renaming, finishing and deleting them](./mobile.md#what-you-can-do-to-a-thread),
 [resuming one](./mobile.md#usage-limits) after a usage limit,
-[the board](./mobile.md#a-projects-board),
+[the board](./mobile.md#a-projects-board), [the computer's own
+settings](./mobile.md#a-computers-own-settings) (of the agents, only which is the default),
 [commenting on changes and files](./mobile.md#what-changed) and
 [switching branches and managing worktrees](./mobile.md#branches-and-worktrees) so far;
 looking at [a checkout's files](./mobile.md#files) needs only **Read**. Finishing a task there removes its worktree, as here.

@@ -1,6 +1,7 @@
 import { AgentsSettings } from "@ai-leash/ui/settings";
 import { useEffect } from "react";
 import {
+  checkAgent,
   checkInstalled,
   deleteAgent,
   saveAgent,
@@ -36,6 +37,7 @@ export default function AgentsPanel({
       onMakeDefault={(id) => void setDefaultAgent(id)}
       onSave={saveAgent}
       onDelete={(id) => void deleteAgent(id)}
+      onCheck={checkAgent}
       keyStorageError={keyStorageError}
       clis={clis}
       onAddCli={addCli}

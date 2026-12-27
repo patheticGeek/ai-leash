@@ -21,8 +21,9 @@ import {
   UpdateRequiredScreen,
 } from "@ai-leash/ui/mobile";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { knownAccess, whyNot } from "./access";
+import { knownAccess, whyNot, whyTooOld } from "./access";
 import { Board } from "./Board";
+import { ComputerSettings } from "./ComputerSettings";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import { Diff } from "./Diff";
 import {
@@ -672,6 +673,18 @@ function Settings({
   const onSheetChange = useSheet(screen.sheet, (sheet) =>
     openScreen({ ...screen, sheet }),
   );
+  const { page } = screen;
+  if (page) {
+    return (
+      <ComputerSettings
+        key={`${shown.id} ${page}`}
+        link={link}
+        computer={computer}
+        shown={shown}
+        screen={{ ...screen, page }}
+      />
+    );
+  }
   return (
     <MobileSettingsScreen
       computers={computers.map(computerOf)}
@@ -694,6 +707,13 @@ function Settings({
         undefined
       }
       sends={sends ?? null}
+      onOpenPage={(page) =>
+        openScreen({ settingsOf: shown.id, sheet: null, page })
+      }
+      arePagesDisabled={!knownAccess(shown)}
+      agentsUnavailable={
+        whyTooOld(shown, "agents.check", "see its agents") ?? undefined
+      }
       quotas={quotas}
       limitAgents={limitAgents}
       onLimitAgentsChange={setLimitAgents}

@@ -3,7 +3,7 @@
 // Don't edit: change the Rust and run
 // `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`.
 
-import type { AgentParams, Empty, PickParams, SendsToPhones } from "./host.ts";
+import type { AgentCheck, AgentParams, Empty, PickParams, SendsToPhones } from "./host.ts";
 
 /**
  * What the user lets a phone do, least first. Each includes those before it.
@@ -367,6 +367,11 @@ export type HostLocalMethods = {
    * none. Those that are gone are passed over.
    */
   "threads.import_picks": { params: ImportPicksParams; result: Empty };
+  /**
+   * The same of an agent as the window's form has it, saved or not. Without
+   * a key, the one saved for it is used.
+   */
+  "agents.check_setup": { params: SaveAgentParams; result: AgentCheck };
   /**
    * Adds an agent, or changes one.
    */

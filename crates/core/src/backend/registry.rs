@@ -688,6 +688,12 @@ pub(crate) async fn sees_images(state: &AppState, id: &str, model: &str) -> Opti
     provider.client().supports_vision(model).await
 }
 
+/// `is_reachable`, of a server as it's set up in `agent`, saved or not. `None`
+/// for an ACP agent.
+pub(super) async fn answers(agent: &BackendConfig) -> Option<bool> {
+    Some(agent.provider()?.client().check_connection().await)
+}
+
 /// Whether the server of native backend `id` answers. Any HTTP response
 /// counts: this checks the host, not the credentials. `None` for an ACP agent.
 pub(super) async fn is_reachable(state: &AppState, id: &str) -> Option<bool> {
