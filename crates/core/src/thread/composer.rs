@@ -1194,6 +1194,58 @@ pub(crate) mod tests {
         wait_until(|| said(&t, &thread) == ["Fix it"] && is_idle(&t, &thread)).await;
     }
 
+    /// The agent is a server that isn't there, so every turn on it fails.
+    #[tokio::test]
+    async fn a_failed_turn_leaves_the_rest_of_the_queue() {
+        let t = test_context();
+        let thread = thread(&t).await;
+        let send = |text: &str| {
+            let message = json!({ "threadId": thread, "clientId": id(), "text": text });
+            let t = &t;
+            async move { ask(t, "threads.send", message).await.unwrap() }
+        };
+        // Those went, and nothing follows them.
+        let went = |texts: &'static [&'static str]| {
+            let (t, thread) = (&t, &thread);
+            async move {
+                wait_until(|| said(t, thread) == texts && is_idle(t, thread)).await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                assert_eq!(said(t, thread), texts);
+            }
+        };
+        let waiting = || {
+            let queue = queue::list(&t.ctx.state, &thread).into_iter();
+            queue.map(|message| message.text).collect::<Vec<_>>()
+        };
+        let turn_goes_well = || {
+            turn_started(&t.ctx, &thread, false);
+            turn_ended(&t.ctx, &thread, TurnOutcome::Done, None);
+            crate::board::messaging::on_turn_end(&t.ctx, &thread);
+        };
+        turn_started(&t.ctx, &thread, false);
+        for text in ["one", "two", "three", "four"] {
+            send(text).await;
+        }
+        turn_ended(&t.ctx, &thread, TurnOutcome::Done, None);
+        crate::board::messaging::on_turn_end(&t.ctx, &thread);
+        went(&["one"]).await;
+        assert_eq!(waiting(), ["two", "three", "four"]);
+
+        let three = queue::list(&t.ctx.state, &thread)[1].id;
+        let which = json!({ "threadId": thread, "messageId": three });
+        ask(&t, "queue.send_now", which).await.unwrap();
+        went(&["one", "three"]).await;
+        assert_eq!(waiting(), ["two", "four"]);
+
+        send("five").await;
+        went(&["one", "three", "five"]).await;
+        assert_eq!(waiting(), ["two", "four"]);
+
+        turn_goes_well();
+        went(&["one", "three", "five", "two"]).await;
+        assert_eq!(waiting(), ["four"]);
+    }
+
     /// A message whose agent can't start never gets to its turn. The next one
     /// still goes.
     #[tokio::test]

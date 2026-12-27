@@ -14,7 +14,7 @@
 //! calls `on_turn_end` here first. `/compact`, `/clear` and `!commands` don't
 //! run a turn: they hold a `Claim` meanwhile, whose end drains it. Nothing is
 //! sent on launch: what's still queued after a restart waits for the next turn
-//! end, or Send now.
+//! end, a message or Send now.
 //!
 //! **Once only.** `drain` takes the head off the table in one step under
 //! the DB lock, and `QueueGate` lets only one message per thread be
@@ -29,15 +29,21 @@
 //! that turn's end instead of sending the next message; it stays queued for
 //! Send now or the next turn end. Send now on a busy thread stops the
 //! running turn *without* holding, moving the message to the head first, so
-//! it's what goes out when that turn ends.
+//! it's what goes out when that turn ends, however it does.
 //!
-//! **Failures.** A send that fails before its turn started (the agent was
-//! turned off, an attachment is gone, the agent process died) puts the
-//! message back at the head with the error, shown on it in the queue.
-//! A turn that fails once running already saved the message, so it isn't
-//! put back; the error goes to the thread as any turn's would. So does that of
-//! an agent that takes a message and ends before its turn could start. Either
-//! way without a turn, what's queued behind it waits for the user.
+//! **Failures hold it.** A turn that ends in an error, a usage limit too, or
+//! a send that fails before its turn started (the agent was turned off, an
+//! attachment is gone, the agent process died): what's queued would mostly
+//! only fail the same way, so it waits until the user presses Send now or
+//! sends another message, or a later turn ends without failing
+//! (`thread::turn_ended`). Nothing else sends it meanwhile, a `Claim`'s end
+//! neither. A usage limit's resume (`acp::rate_limit`) is such a later turn.
+//!
+//! A send that failed puts its message back at the head with the error,
+//! shown on it in the queue. A turn that fails once running already saved the
+//! message, so it isn't put back; the error goes to the thread as any turn's
+//! would. So does that of an agent that takes a message and ends before its
+//! turn could start.
 
 use super::{selection, transcript};
 use crate::app_context::AppContext;
@@ -48,7 +54,7 @@ use crate::state::AppState;
 use ai_leash_protocol::composer::{self as wire, ComposerEvent};
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::registry::ComposerTopic;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -60,12 +66,24 @@ pub struct QueueGate {
     /// Thread → the client's id of the message that went last. Its row may not
     /// be there yet.
     went: Mutex<HashMap<String, String>>,
-    /// Threads whose next turn end mustn't send (they were stopped).
-    held: Mutex<HashSet<String>>,
+    /// What was last said about a thread's queue going on by itself.
+    held: Mutex<HashMap<String, Hold>>,
     next_token: AtomicU64,
     /// Held while the queue is read and told, so that an older one can't follow
     /// a newer one.
     telling: Mutex<()>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Hold {
+    /// The turn was stopped: its end sends nothing.
+    Stopped,
+    /// A turn or a send failed: nothing goes until the user says so, or a turn
+    /// ends without failing.
+    Failed,
+    /// Not a hold: Send now stops the running turn, whose end sends the head
+    /// even if it then fails.
+    SendNow,
 }
 
 /// A message whose turn hasn't started yet, or something else that no turn
@@ -130,17 +148,59 @@ impl QueueGate {
         true
     }
 
+    /// Stop.
     pub(crate) fn hold(&self, thread_id: &str) {
-        self.held.lock().unwrap().insert(thread_id.to_string());
+        self.say(thread_id, Hold::Stopped);
     }
 
-    /// Lets the next turn end send again.
+    fn say(&self, thread_id: &str, hold: Hold) {
+        let mut held = self.held.lock().unwrap();
+        held.insert(thread_id.to_string(), hold);
+    }
+
+    /// Lets the queue go on again.
     pub(super) fn release(&self, thread_id: &str) {
         self.held.lock().unwrap().remove(thread_id);
     }
 
-    fn take_hold(&self, thread_id: &str) -> bool {
-        self.held.lock().unwrap().remove(thread_id)
+    /// A turn on `thread_id` ended, `failed` or not.
+    pub(super) fn turn_ended(&self, thread_id: &str, failed: bool) {
+        let mut held = self.held.lock().unwrap();
+        match held.get(thread_id) {
+            Some(Hold::SendNow) => {}
+            _ if failed => {
+                held.insert(thread_id.to_string(), Hold::Failed);
+            }
+            Some(Hold::Failed) => {
+                held.remove(thread_id);
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether the turn that ends was stopped. A Stop, like a Send now, is
+    /// over with it.
+    fn take_stop(&self, thread_id: &str) -> bool {
+        let mut held = self.held.lock().unwrap();
+        let said = held.get(thread_id).copied();
+        if matches!(said, Some(Hold::Stopped | Hold::SendNow)) {
+            held.remove(thread_id);
+        }
+        said == Some(Hold::Stopped)
+    }
+
+    fn is_held_by_failure(&self, thread_id: &str) -> bool {
+        self.held.lock().unwrap().get(thread_id) == Some(&Hold::Failed)
+    }
+
+    /// The user sent a message, so a held queue goes on. True if it was held
+    /// by a Stop.
+    fn user_sent(&self, thread_id: &str) -> bool {
+        let mut held = self.held.lock().unwrap();
+        if held.get(thread_id) == Some(&Hold::SendNow) {
+            return false;
+        }
+        held.remove(thread_id) == Some(Hold::Stopped)
     }
 }
 
@@ -247,10 +307,14 @@ fn is_known(
         || db::has_message_of_client(&state.db, thread_id, client_id)
 }
 
-/// Takes `thread_id`'s next message to send, if it's idle, has one, and
-/// none is already on its way. The caller sends it with the token.
+/// Takes `thread_id`'s next message to send, if it's idle, has one, none is
+/// already on its way, and no failure holds them. The caller sends it with the
+/// token.
 fn take_next(state: &AppState, thread_id: &str) -> Option<(QueuedMessage, u64)> {
     begin_if_idle(state, thread_id, || {
+        if state.message_queue.is_held_by_failure(thread_id) {
+            return None;
+        }
         let message = db::take_queued_message(&state.db, thread_id)?;
         let client_id = message.client_id.clone();
         Some((message, client_id))
@@ -260,7 +324,7 @@ fn take_next(state: &AppState, thread_id: &str) -> Option<(QueuedMessage, u64)> 
 /// What a turn end does with the queue: nothing if that turn was stopped,
 /// else take the next message.
 fn take_at_turn_end(state: &AppState, thread_id: &str) -> Option<(QueuedMessage, u64)> {
-    if state.message_queue.take_hold(thread_id) {
+    if state.message_queue.take_stop(thread_id) {
         return None;
     }
     take_next(state, thread_id)
@@ -333,15 +397,18 @@ async fn deliver(ctx: &AppContext, message: QueuedMessage, token: u64) {
     let gate = &state.message_queue;
     let Err(error) = result else {
         // Its agent may have ended before the turn could start. The message is in
-        // the thread, and nothing is on its way any more. What's queued behind it
-        // stays, as after a send that failed: an agent that can't start would
-        // take the queue's messages one by one, each only to fail in the thread,
-        // and one that lost its session would go on without it before the user
-        // has read that. Send now, or the next message, goes on.
-        gate.abandon(&thread_id, token);
+        // the thread, and nothing is on its way any more: a send that failed,
+        // so what's behind it is held. An agent that can't start would take the
+        // queue's messages one by one, each only to fail in the thread, and one
+        // that lost its session would go on without it before the user has read
+        // that.
+        gate.put_back(&thread_id, token, || gate.say(&thread_id, Hold::Failed));
         return;
     };
-    let put_back = || db::requeue_at_head(&state.db, &message, &error);
+    let put_back = || {
+        db::requeue_at_head(&state.db, &message, &error);
+        gate.say(&thread_id, Hold::Failed);
+    };
     if gate.put_back(&thread_id, token, put_back) {
         changed(ctx, &thread_id);
     } else {
@@ -372,7 +439,7 @@ fn enqueue(
     };
     // While a stopped turn still ends, this is the user's latest word: what was
     // queued before waits, but this doesn't.
-    let was_stopped = gate.take_hold(thread_id);
+    let was_stopped = gate.user_sent(thread_id);
     // One that's on its way has no turn yet, and what's sent since then goes
     // after it, in order.
     let is_free = !generating.contains(thread_id) && !on_the_way.contains_key(thread_id);
@@ -438,17 +505,26 @@ pub(super) fn send_now(ctx: &AppContext, thread_id: &str, id: i64) -> Answer<()>
     Ok(())
 }
 
-/// Clears any Stop hold, and says whether a turn is running that Send now
-/// must stop first (its end then sends the head).
+/// Clears any hold, and says whether a turn is running that Send now must
+/// stop first (its end then sends the head).
 fn send_now_stops_turn(state: &AppState, thread_id: &str) -> bool {
-    state.message_queue.release(thread_id);
-    super::is_generating(state, thread_id)
+    // Held throughout: the turn can't end in between.
+    let generating = state.generating.lock().unwrap();
+    let is_running = generating.contains(thread_id);
+    if is_running {
+        state.message_queue.say(thread_id, Hold::SendNow);
+    } else {
+        state.message_queue.release(thread_id);
+    }
+    is_running
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::app_context::tests::{test_context, TestContext};
     use crate::thread::tests::test_state;
+    use ai_leash_protocol::transcript::TurnOutcome;
 
     pub(crate) fn queue(state: &AppState, thread: &str, text: &str) -> i64 {
         let queued = db::enqueue_message(
@@ -707,6 +783,66 @@ pub(crate) mod tests {
         assert!(!has(state, "other", "c1"));
     }
 
+    /// A turn of "s" from start to end, then what its end takes from the queue.
+    fn turn(t: &TestContext, outcome: TurnOutcome) -> Option<String> {
+        crate::thread::turn_started(&t.ctx, "s", false);
+        crate::thread::turn_ended(&t.ctx, "s", outcome, None);
+        text(take_at_turn_end(&t.ctx.state, "s"))
+    }
+
+    #[test]
+    fn a_failed_turn_holds_the_queue_until_one_goes_well() {
+        let t = test_context();
+        queue(&t.ctx.state, "s", "one");
+        queue(&t.ctx.state, "s", "two");
+        assert_eq!(turn(&t, TurnOutcome::Failed), None);
+        // Nothing else sends it either: a command that ends there, say.
+        assert!(take_next(&t.ctx.state, "s").is_none());
+        assert_eq!(turn(&t, TurnOutcome::Failed), None);
+        assert_eq!(turn(&t, TurnOutcome::Done).as_deref(), Some("one"));
+        assert_eq!(turn(&t, TurnOutcome::Done).as_deref(), Some("two"));
+    }
+
+    #[test]
+    fn send_now_goes_on_after_a_failure() {
+        let t = test_context();
+        let state = &t.ctx.state;
+        queue(state, "s", "one");
+        let two = queue(state, "s", "two");
+        assert_eq!(turn(&t, TurnOutcome::Failed), None);
+        db::move_queued_message(&state.db, two, 0);
+        assert!(!send_now_stops_turn(state, "s"));
+        assert_eq!(text(take_next(state, "s")).as_deref(), Some("two"));
+        assert_eq!(turn(&t, TurnOutcome::Done).as_deref(), Some("one"));
+    }
+
+    #[test]
+    fn another_message_goes_on_after_a_failure() {
+        let t = test_context();
+        let state = &t.ctx.state;
+        queue(state, "s", "one");
+        assert_eq!(turn(&t, TurnOutcome::Failed), None);
+        assert!(is_queued_now(state, message("a", "new")));
+        assert_eq!(text(take_next(state, "s")).as_deref(), Some("new"));
+        assert_eq!(turn(&t, TurnOutcome::Done).as_deref(), Some("one"));
+    }
+
+    /// Also when the agent answers the stop with an error.
+    #[test]
+    fn send_now_on_a_busy_thread_goes_however_the_turn_ends() {
+        let t = test_context();
+        let state = &t.ctx.state;
+        queue(state, "s", "one");
+        let two = queue(state, "s", "two");
+        crate::thread::turn_started(&t.ctx, "s", false);
+        db::move_queued_message(&state.db, two, 0);
+        assert!(send_now_stops_turn(state, "s"));
+        // Nor does another message undo it.
+        assert!(is_queued_now(state, message("a", "new")));
+        crate::thread::turn_ended(&t.ctx, "s", TurnOutcome::Failed, None);
+        assert_eq!(text(take_at_turn_end(state, "s")).as_deref(), Some("two"));
+    }
+
     #[tokio::test]
     async fn a_message_whose_agent_is_gone_goes_back_with_the_error() {
         let t = crate::app_context::tests::test_context();
@@ -719,5 +855,7 @@ pub(crate) mod tests {
         let queue = list(&t.ctx.state, "s");
         assert_eq!(queue[0].text, "one");
         assert!(queue[0].error.as_deref().unwrap().contains("was deleted"));
+        // It waits for the user there.
+        assert!(take_next(&t.ctx.state, "s").is_none());
     }
 }

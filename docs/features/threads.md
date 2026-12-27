@@ -1810,10 +1810,17 @@ holds for it too, and an approved plan doesn't put it back in plan mode.
 
 - **Stop** keeps the queue but doesn't send the next message when that turn
   ends. What's queued waits for **Send now** or the next turn end.
+- **A failed turn** holds the queue too: one that ends in an error, a
+  [usage limit](#usage-limits) included, or a message that couldn't be sent.
+  What's queued would mostly only fail the same way, one after the other. It
+  goes on when you press **Send now** or send another message (which goes
+  first), or when a later turn of the thread ends without failing, such as the
+  one a usage limit's automatic resume starts. A command or `/compact` that
+  finishes meanwhile doesn't send it.
 - **Send now** on an idle thread sends the message at once. While a turn is
   running, it stops that turn and sends the message as soon as it has
-  stopped, ahead of the rest of the queue. It doesn't wait for the turn to
-  finish: you asked for it now, and waiting would make it the same as
+  stopped, however it ends, ahead of the rest of the queue. It doesn't wait
+  for the turn to finish: you asked for it now, and waiting would make it the same as
   moving it to the front.
 - **Sending after Stop**, while the stopped turn is still ending, queues the
   message. It goes as soon as that turn has ended, before what Stop holds back.
@@ -1830,9 +1837,8 @@ holds for it too, and an approved plan doesn't put it back in plan mode.
   queue. Its chip shows an alert icon and its tooltip says why. A turn that
   fails once it's running already saved the message, so that error shows in
   the thread as usual and the message isn't queued again. The same goes for an
-  agent that can't be started once it has the message. After either, the rest of the
-  queue waits for you (**Send now**, or your next message), as it would only fail
-  one by one on an agent that can't start.
+  agent that can't be started once it has the message. Each holds the rest of the
+  queue, as above.
 - **Attachments** on a queued message are kept by the startup cleanup of
   unused attachments, however long they wait.
 
@@ -1856,8 +1862,11 @@ its way at a time, from when it's taken until its turn starts
 (`thread::turn_started`). Any other trigger in between does nothing. The client
 makes each message's id (`clientId`), so one that's sent again, because the answer
 got lost, is the same message. `threads.stop` marks the thread held, so the stopped
-turn's end sends nothing. Send now on a busy thread moves the message to the head
-and stops the turn without that mark.
+turn's end sends nothing. A failure marks it too (`thread::turn_ended` for a turn,
+native and ACP alike), and that mark stays until one of the above clears it. Send
+now on a busy thread moves the message to the head and stops the turn without
+Stop's mark. These marks are kept while the app runs: after a restart nothing is
+held, and nothing is sent either until a turn ends or you send something.
 
 **Starting a thread** is one call too (`threads.start`, `thread/start.rs`): the
 project, the checkout (the main one, a worktree there is, or a new one), what's
@@ -2633,6 +2642,12 @@ transcript (the error itself, board notes) don't hide it. If the reset time
 has already passed when you open it, the banner offers **Yes, continue**
 instead. The limit ends when a message goes out — your own, a wake from the
 project thread, or the automatic resume — or when a turn completes.
+
+What's [queued](#send-stop-and-queue-messages) waits out the limit: the failed
+turn holds it, so it neither runs into the limit nor ends the armed resume.
+The resume goes straight to the agent, ahead of the queue, and the queue goes
+on once its turn has ended well. A resume needs the thread's agent running;
+after a restart it goes once the thread is opened.
 
 The banner shows in every thread but a sub-agent: normal threads, the project
 thread and board task threads, each with its own timer. A

@@ -93,7 +93,13 @@ pub(crate) fn turn_ended(
     error: Option<String>,
 ) {
     let state = &ctx.state;
-    state.generating.lock().unwrap().remove(thread_id);
+    {
+        let mut generating = state.generating.lock().unwrap();
+        generating.remove(thread_id);
+        // In the same step: a failed turn's queue mustn't go in between.
+        let failed = outcome == TurnOutcome::Failed;
+        state.message_queue.turn_ended(thread_id, failed);
+    }
     if state.reconnect_after_turn.lock().unwrap().remove(thread_id) {
         crate::backend::disconnect(state, thread_id);
     }
