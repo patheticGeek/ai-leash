@@ -28,15 +28,11 @@ const AccessBadge = ({ access }: Pick<MobileComputer, "access">) =>
     <Badge variant={ACCESS[access].variant} label={ACCESS[access].label} />
   );
 
-/** "Connected · encrypted · Home shows it". */
-function stateOf({ id, connection }: MobileComputer, homeId: string): string {
+/** "Connected · encrypted". */
+function stateOf({ connection }: MobileComputer): string {
   const isEncrypted =
     connection.phase === "connected" && connection.isEncrypted;
-  return [
-    connectionLabel(connection),
-    isEncrypted && "encrypted",
-    id === homeId && "Home shows it",
-  ]
+  return [connectionLabel(connection), isEncrypted && "encrypted"]
     .filter(Boolean)
     .join(" · ");
 }
@@ -44,16 +40,14 @@ function stateOf({ id, connection }: MobileComputer, homeId: string): string {
 // Whose settings the screen shows. It's the button to show another's.
 export function SettingsComputerCard({
   computer,
-  homeId,
   onOpen,
 }: {
   computer: MobileComputer;
-  homeId: string;
   onOpen: () => void;
 }) {
   const { connection, access } = computer;
   const { hostName } = connection;
-  const state = stateOf(computer, homeId);
+  const state = stateOf(computer);
   const said = [hostName, access && ACCESS[access].label, state]
     .filter(Boolean)
     .join(", ");
@@ -97,7 +91,6 @@ export function SettingsComputerSheet({
   onClose,
   computers,
   shownId,
-  homeId,
   onShow,
   onRemove,
   onAdd,
@@ -106,7 +99,6 @@ export function SettingsComputerSheet({
   onClose: () => void;
   computers: readonly MobileComputer[];
   shownId: string;
-  homeId: string;
   onShow: (id: string) => void;
   onRemove: (id: string) => void;
   onAdd: () => void;
@@ -141,7 +133,7 @@ export function SettingsComputerSheet({
                 <HStack gap={2} align="center">
                   <ConnectionDot connection={connection} />
                   <Text type="supporting" color="secondary" maxLines={1}>
-                    {stateOf(computer, homeId)}
+                    {stateOf(computer)}
                   </Text>
                 </HStack>
               ),

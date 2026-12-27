@@ -675,7 +675,6 @@ function Settings({
   return (
     <MobileSettingsScreen
       computers={computers.map(computerOf)}
-      homeId={current.id}
       computer={computerOf(shown)}
       onShowComputer={(settingsOf) =>
         replaceUnderSheet({ settingsOf, sheet: null })
