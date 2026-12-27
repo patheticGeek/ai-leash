@@ -45,6 +45,7 @@ pub mod remote;
 mod review;
 pub mod run;
 pub mod state;
+mod terminal_screen;
 pub mod terminals;
 #[cfg(test)]
 mod test_support;

@@ -539,7 +539,7 @@ one was active in each. The panel's open state and width are saved alongside
 the tabs.
 Switching to another thread shows that thread's tabs, and they
 are restored the next time you open it, even after restarting the app.
-Terminal tabs reopen with a fresh shell rather than the previous session. A
+Terminal tabs reopen with a fresh shell below the previous session's output. A
 new thread that has not had a message sent yet is not remembered.
 
 ### Files
@@ -778,7 +778,9 @@ new thread that hasn't been sent yet). Each Side thread or Browser pick opens a 
 [Browser](./browser.md) is only listed on Linux.
 The Sub-agents row shows how many sub-agents are running in this
 thread. Choosing a row opens that tab; switching to another tab closes
-the chooser.
+the chooser. Under the tools are the
+[terminals opened on your other devices](./terminal.md#terminals-on-your-other-devices),
+when there are any.
 
 ## Resizing the workspace
 

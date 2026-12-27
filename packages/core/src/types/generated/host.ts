@@ -807,6 +807,13 @@ export type FolderEntry = { name: string, isDir?: boolean,
  */
 cannotOpen?: boolean, };
 
+export type FollowTerminalParams = { terminalId: string, 
+/**
+ * What the client has of it already: a shell's `screen` is left out when
+ * what it said since is all it lacks.
+ */
+have?: TerminalHeld, };
+
 export type FoundFile = { path: string, 
 /**
  * As in `FolderEntry`.
@@ -1362,7 +1369,11 @@ export type ReorderProjectsParams = {
  */
 projectIds: Array<string>, };
 
-export type ResizeTerminalParams = { terminalId: string, cols: number, rows: number, };
+export type ResizeTerminalParams = { terminalId: string, cols: number, rows: number, 
+/**
+ * The client's own name for itself (`TerminalInfo.sized_by`).
+ */
+viewer?: string, };
 
 /**
  * Where a comment's lines are in the file as it's saved now.
@@ -1626,6 +1637,12 @@ confirmedTaskId?: string, };
  */
 export type SetDoneResult = { "outcome": "changed" } | { "outcome": "needs_confirmation", confirmation: FinishConfirmation, } | { "outcome": "unknown" };
 
+export type SetTerminalNameParams = { terminalId: string, 
+/**
+ * Left out or empty: none, so it's titled by itself.
+ */
+name?: string, };
+
 export type SetTerminalTitleParams = { terminalId: string, title: string, };
 
 /**
@@ -1688,7 +1705,11 @@ checkout: CheckoutRef, cols: number, rows: number,
  * Typed at the first prompt of a new one. One that was there before has
  * had it.
  */
-input?: string, };
+input?: string, 
+/**
+ * The client's own name for itself (`TerminalInfo.sized_by`).
+ */
+viewer?: string, };
 
 export type StartTerminalResult = { 
 /**
@@ -1818,7 +1839,38 @@ size?: TaskSize,
  */
 pick?: ThreadPick, };
 
+/**
+ * One of the user's shells, whoever opened it. It runs, or ran and can be
+ * started again below what it showed.
+ */
+export type TerminalEntry = { terminalId: string, 
+/**
+ * The thread it goes away with.
+ */
+threadId?: string, 
+/**
+ * The name of the phone it was opened on. Left out: the computer's own.
+ */
+openedOn?: string, 
+/**
+ * The rest is as in `TerminalInfo`, and `title` as last saved.
+ */
+status: RunStatus, name?: string, number?: number, title?: string, osc?: string, isBusy?: boolean, program?: string, cwd?: string, };
+
 export type TerminalEvent = { "type": "output", output: TerminalOutput, } | { "type": "info", info: TerminalInfo, } | { "type": "unknown" };
+
+/**
+ * Where a client is in what a terminal says.
+ */
+export type TerminalHeld = { 
+/**
+ * `TerminalInfo.run_id` of what it follows.
+ */
+runId: string, 
+/**
+ * `TerminalOutput.offset` just past the last byte it has.
+ */
+offset: number, };
 
 /**
  * How a terminal is, all of it each time.
@@ -1852,7 +1904,32 @@ program?: string,
 /**
  * The folder the shell is in, with `~` for the home folder. As above.
  */
-cwd?: string, };
+cwd?: string, 
+/**
+ * A shell's, as the user named it (`terminals.set_name`).
+ */
+name?: string, 
+/**
+ * A shell's: the N of "Terminal N", among its checkout's.
+ */
+number?: number, 
+/**
+ * The title a program in a shell set (OSC 0 or 2), if one did.
+ */
+osc?: string, 
+/**
+ * The `viewer` whose size it has: that of whoever typed in it or opened it
+ * last.
+ */
+sizedBy?: string, };
+
+export type TerminalList = { 
+/**
+ * The first opened first.
+ */
+terminals: Array<TerminalEntry>, };
+
+export type TerminalListEvent = { "type": "changed", terminals: Array<TerminalEntry>, } | { "type": "unknown" };
 
 /**
  * A piece of what a terminal said.
@@ -1877,9 +1954,24 @@ export type TerminalState = { info: TerminalInfo,
  */
 earlier?: EarlierScreen, 
 /**
- * The last of what it said.
+ * The last of what it said. Empty beside a `screen`, where `offset` is how
+ * many bytes that shows.
  */
-output: TerminalOutput, };
+output: TerminalOutput, 
+/**
+ * A shell's: all it shows, with its scrollback, as escape sequences for a
+ * terminal of `info.cols` by `info.rows`. To be written into an empty one.
+ */
+screen?: string, };
+
+/**
+ * Which shells.
+ */
+export type TerminalsParams = { 
+/**
+ * Those started in this checkout's folder. Left out: all there are.
+ */
+checkout?: CheckoutRef, };
 
 /**
  * A thread as the lists show it.
@@ -2785,7 +2877,7 @@ export type HostMethods = {
   "actions.stop": { params: ActionParams; result: Empty };
   /**
    * Starts a shell. One that was there before AI Leash was last started has
-   * its last screen back (`TerminalState.earlier`).
+   * its last screen back, above the new one's.
    */
   "terminals.start": { params: StartTerminalParams; result: StartTerminalResult };
   /**
@@ -2797,9 +2889,13 @@ export type HostMethods = {
    */
   "terminals.resize": { params: ResizeTerminalParams; result: Empty };
   /**
-   * Saves what a shell's terminal is called, for when it's started again.
+   * Saves what a shell's terminal is titled, for when it's started again.
    */
   "terminals.set_title": { params: SetTerminalTitleParams; result: Empty };
+  /**
+   * The user's name for a shell, or none.
+   */
+  "terminals.set_name": { params: SetTerminalNameParams; result: Empty };
   /**
    * Ends a shell with all that runs in it. Nothing of it is kept.
    */
@@ -2898,7 +2994,11 @@ export type HostTopics = {
    * What's in a terminal: a shell's, an Action's run or one that an agent
    * left running.
    */
-  "terminal": { params: TerminalParams; state: TerminalState; event: TerminalEvent };
+  "terminal": { params: FollowTerminalParams; state: TerminalState; event: TerminalEvent };
+  /**
+   * The user's shells, on every device.
+   */
+  "terminals": { params: TerminalsParams; state: TerminalList; event: TerminalListEvent };
   /**
    * What a thread's agent runs in the background, and its sub-agents.
    */
@@ -3012,6 +3112,7 @@ export const METHOD_ACCESS = {
   "terminals.write": "read_write",
   "terminals.resize": "read_write",
   "terminals.set_title": "read_write",
+  "terminals.set_name": "read_write",
   "terminals.close": "read_write",
   "terminals.stop": "read_write",
   "usage.of_thread": "read",

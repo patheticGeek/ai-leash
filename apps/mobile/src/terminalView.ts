@@ -18,22 +18,27 @@ export function textOf(term: Terminal): string {
 
 /** xterm 6 doesn't scroll for a finger. A drag over it goes back through what
  * was said, and in a full-screen program (less, vim) it presses the arrows, as
- * a mouse wheel does there. */
+ * a mouse wheel does there. Sideways it pans a terminal wider than the box. */
 export function scrollByTouch(
   box: HTMLElement,
   term: Terminal,
   onScrolled: () => void,
 ): () => void {
   let lastY: number | null = null;
+  let lastX = 0;
   // Less than a row, so far.
   let rest = 0;
   const start = (e: TouchEvent) => {
     lastY = e.touches.length === 1 ? e.touches[0].clientY : null;
+    lastX = e.touches[0]?.clientX ?? 0;
     rest = 0;
   };
   const move = (e: TouchEvent) => {
     if (lastY === null) return;
     e.preventDefault();
+    const x = e.touches[0].clientX;
+    box.scrollLeft += lastX - x;
+    lastX = x;
     const screen = term.element?.querySelector(".xterm-screen");
     const rowHeight = (screen?.clientHeight ?? 0) / term.rows;
     if (!rowHeight) return;

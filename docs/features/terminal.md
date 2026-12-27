@@ -54,6 +54,33 @@ Switch between terminals by selecting their tabs. Close a terminal with the
 **x** on its tab when you are finished with that shell and its running
 processes.
 
+## Terminals on your other devices
+
+The shells are the computer's, whichever device opened them: the computer and
+the [phone app](./mobile.md#a-terminal-of-your-own) see the same ones and can
+open any, live. Which tabs you have open is each device's own.
+
+In the tab picker, **Terminals from other devices (N)** lists the shells a
+phone opened in the checkout you're in that have no tab on the computer, each
+with the phone's name. It shows three rows and scrolls, and isn't there when
+there are none. Choosing one opens it as a tab. The phone lists every shell of
+its checkout, the computer's tabs among them. Neither lists another
+checkout's.
+
+A shell's name and its "Terminal N" number are the same everywhere. Closing
+one (its tab's **x**, **Ctrl+W**, **Close terminal** on the phone or in the
+list) ends the shell on every device that shows it. Going back on the phone, or
+switching threads, only leaves the screen.
+
+A shell has one size: that of the device that typed in it or opened it last.
+The others show it at that size until you type in it there or open it again,
+so on the phone a shell sized by the computer is wider than the screen and pans
+sideways.
+
+A shell you opened from another device's list isn't yours to end by leaving:
+deleting the thread you opened it in, or leaving a new thread you never sent,
+only takes its tab away.
+
 ## Links
 
 Web addresses in a terminal's output are links: **Ctrl+click** one (⌘+click on
@@ -90,31 +117,28 @@ to plain when the shell is idle at a prompt, matching an Action's output tab.
 
 ## Output across sessions
 
-A terminal runs until you close its tab or quit AI Leash. Switching to another
-thread leaves it running: whatever it's doing carries on, and when you
-come back the tab shows the same shell with everything it printed meanwhile.
+A shell runs until you close it or quit AI Leash. Switching to another thread
+leaves it running: whatever it's doing carries on, and when you come back the
+tab shows the same shell with everything it printed meanwhile.
 
 When AI Leash restarts, its terminal tabs come back with their earlier output
 shown above a new shell prompt, under a dimmed line such as
 **— restored from Nov 28, 14:03; previous session ended —**. The old shell
 and anything running in it are gone; only the output is kept. A restored tab
-keeps its last title until the new shell sets one, and a command it was
-opened with isn't typed again.
+keeps its name and its last title until the new shell sets one, and a command
+it was opened with isn't typed again. The phone lists these too, and opening
+one there starts it the same way.
 
 Each terminal keeps the last 5,000 lines of output by default; change it in
 **Settings > Terminal > Scrollback** (1,000 to 100,000 lines). The same
-number of lines is what a terminal saves and shows again after a restart, and
-a change applies to open terminals too. A terminal saves what it shows every
-few seconds while new output arrives, and once more when you close the AI
-Leash window. If the app is killed instead, the last few seconds may be
-missing next time.
+number of lines is what the computer saves and shows again after a restart, and
+a change applies to open terminals too. A terminal's output is saved every few
+seconds while it changes, and once more when AI Leash quits. If the app is
+killed instead, the last few seconds may be missing next time.
 
-Closing a terminal tab ends its shell and discards its output; it doesn't
-come back. Deleting a thread ends its terminals the same way, and so
-does leaving a new thread you never sent, since its tabs aren't kept.
-
-The [phone app](./mobile.md#a-terminal-of-your-own) opens shells of its own too, on the
-same computer.
+Closing a terminal ends its shell and discards its output; it doesn't come
+back. Deleting a thread ends the shells started in it the same way, and so does
+leaving a new thread you never sent, since its tabs aren't kept.
 
 ## Run a command from the thread
 
@@ -227,7 +251,8 @@ another one.
   for a shell what runs in it) and what it said. `terminals.write` and
   `terminals.resize` go by the same id. The host keeps the last 256 KB of each
   (`run.rs`), so a client that comes later, or a window that's loaded anew,
-  goes on with the same terminal. Output comes as bytes in base64 with how many
+  goes on with the same terminal (for a shell, from its screen: see below).
+  Output comes as bytes in base64 with how many
   came before them, so nothing is written twice, and a client that can't keep up
   misses the oldest instead of holding everything up (`terminals.rs`'s `join`).
 - **In the window,** `followTerminal` (`@ai-leash/client/terminals`,
@@ -236,23 +261,31 @@ another one.
   together can arrive in any order.
 - **A program that doesn't read what's typed** holds up its own terminal's
   typing and no other's: each has a lock of its own for that (`pty.rs`).
-- What a terminal saves for after a restart is a snapshot of what its xterm shows, made by
-  `@xterm/addon-serialize` in `apps/desktop/src/lib/terminalSessions.ts`: its lines and
-  colours, up to the scrollback setting, without the alternate screen (a
-  full-screen program open at the time) or terminal modes. It isn't the
-  shell's raw output: prompt themes draw with cursor moves relative to the
-  screen size, and replayed at another size those land elsewhere and their
-  erases wipe the lines above. A terminal is marked changed once xterm has
-  parsed new output, and every terminal with changes saves every five
-  seconds (`SAVE_EVERY_MS`) through `terminals.save_screen`, plus once when
-  the window closes (`onCloseRequested`, which is why the window capability
-  allows `core:window:allow-destroy`), into the `terminals` table
-  (`db/terminals.rs`). A terminal that came back but whose shell hasn't
-  started yet saves nothing, so it can't overwrite its saved output with an
-  empty one. After the window is loaded anew, a terminal shows only the last
-  256 KB of what its shell said, which can be less than what was saved: what's
-  new since then (`rest`, from `terminalScreen.ts`) goes below the saved screen,
-  up to the scrollback setting, for as long as that's longer.
+- **The host keeps each shell's screen** (`terminal_screen.rs`): an emulator,
+  [`alacritty_terminal`](https://crates.io/crates/alacritty_terminal), takes in
+  all the shell says, reflows it on a resize and keeps as many lines as
+  Settings > Terminal > Scrollback. A client that opens a shell gets that as
+  escape sequences (`TerminalState.screen`: history, screen, the alternate
+  screen of a full-screen program, modes and cursor), as much of it as fits in
+  a message, and then the output since. One that only lost the connection says
+  what it has (`have`) and gets just the bytes after it, while the host still
+  has them. The raw output isn't replayed, because prompt themes draw with
+  cursor moves relative to the screen size, and at another size those land
+  elsewhere and their erases wipe the lines above.
+- **What's saved for after a restart** is the same emulator's lines and colours,
+  without the alternate screen or terminal modes, every five seconds while the
+  shell says something (`SAVE_EVERY`), when it exits and when the app quits
+  (`finish_all`), into the `terminals` table (`db/terminals.rs`).
+- **The list of shells** is the topic `terminals {checkout}`: id, thread, the
+  phone it was opened on (`openedOn`), status, name, number, title and what
+  runs in it. `terminals.set_name` names one and `terminals.close` ends it.
+  The window also follows all of them (`store/hostTerminals.ts`): a tab whose
+  shell is gone from the list closes, and names and numbers are the host's.
+- **Size and answers.** `terminals.start` and `terminals.resize` carry the
+  client's own id (`viewer`), which is `info.sizedBy`. A client that doesn't
+  own the size shows the shell at it, and doesn't answer what a program asks
+  its terminal (cursor position, colours and so on), so that one client does
+  (`openShell` in `@ai-leash/client/terminals`, the window's and the phone's).
 - `crates/core/src/terminals.rs` has the shells: it stamps when each
   one ended, for the divider, and a one-second poller compares the
   terminal's foreground process group with the shell's pid (busy vs
@@ -263,7 +296,8 @@ another one.
   element to its container, so its unmounting on a thread switch
   leaves it following its shell. `endTerminal` ends both; the store calls it
   (through `endTabs`) when a tab is closed, its thread
-  deleted, or an unsent new thread is left. The host ends a deleted thread's
+  deleted, or an unsent new thread is left. For a tab that shows another
+  device's shell, the last two only drop the xterm (`dropTerminal`). The host ends a deleted thread's
   shells by itself, too, whoever deleted it. When a worktree is removed, it
   ends the shells that were started there and waits for them to be gone
   (`checkouts::stop_all_in`); their tabs stay, with what they show, as the
@@ -299,24 +333,21 @@ another one.
   typing echoes without delay, and anything that arrives within 8 ms of the last
   message with the rest of that time's, so a flood of output isn't an event per
   read.
-- A row is keyed by the tab's own id (`terminal:<uuid>`), which the tab keeps
-  in the saved tab state, so after a restart the tab finds its output.
-  `terminals.start` takes that id. When its shell still runs, that only sizes it
-  (`isResumed`). Otherwise it starts one, and the topic has the saved snapshot
-  and when its shell ended as `earlier`, and the last title. The new terminal
-  writes the snapshot and the divider before the shell's output, and ignores
-  xterm's replies and title changes while they're parsed. The same goes for what
-  a process had said before the window followed it, in every terminal: it isn't
-  waiting for the answer to something it asked long ago, and would take that for
-  typing.
-- Titles: `terminalSessions.ts` derives the automatic title and stores it on
-  the tab (`title`); a rename sets `userTitle`. `tabTitle()` in
-  `panelSlice.ts` picks between them and the tab's `label`. The shown title
-  is saved to the row, debounced by a second, for the restore.
+- A row is keyed by the terminal's id (`terminal:<uuid>` for one opened in the
+  window), which the tab keeps in the saved tab state, so after a restart the
+  tab finds its shell. `terminals.start` takes that id. When its shell still
+  runs, that only sizes it (`isResumed`). Otherwise it starts one, below what
+  was saved and the divider. One closed since the app started isn't started
+  again, so that a client which hasn't heard yet can't bring it back.
+- Titles: the client that shows a shell derives the automatic title
+  (`openShell`); the window stores it on the tab (`title`), and a rename sets
+  `userTitle` and the host's name. `tabTitle()` in `panelSlice.ts` picks
+  between them and the tab's `label`. The automatic title is saved to the row,
+  debounced by a second, for the lists and the restore.
 - Closing a tab calls `terminals.close`, which ends the shell and deletes its
-  row. At startup the app sends the terminal tab ids it has saved to
-  `terminals.keep`, which drops the row of every other one that doesn't run (a
-  never-sent thread's terminals, say).
+  row. At startup the host drops the rows of shells whose thread is gone, and
+  of those a new thread that was never sent had. `terminals.save_screen` and
+  `terminals.keep` do nothing now; they stay for clients that send them.
 - Platforms: on Linux and macOS a tab runs `$SHELL` (bash if unset) and
   commands run through `$SHELL -c`. On Windows both use PowerShell 7
   (`pwsh`) when it's on `PATH`, else Windows PowerShell, with `-Command`

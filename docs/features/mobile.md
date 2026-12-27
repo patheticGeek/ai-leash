@@ -470,7 +470,8 @@ under it, with the running one's name. With several it's the one the
 [computer's top bar shows](./actions.md#run-an-action), the one run last, or else the one
 started last.
 
-**Terminals** has **Yours**, the shells opened from this phone, and those **Started by the
+**Terminals** has **Yours**, the checkout's shells, whichever device opened them (the tabs
+of the computer's terminals among them), and those **Started by the
 agent**: its background terminals, with how long each has run, and **Stop terminal**.
 
 What an Action or a terminal says is shown as it comes, under its command, and stays where you
@@ -487,14 +488,18 @@ arrows, **/ - | ~**, **Home**, **End**, **PgUp** and **PgDn**. It scrolls sidewa
 **Alt** stay on for the next key only. Drag on the terminal to look back; in a full-screen
 program such as `less` the drag presses the arrows.
 
-The shell goes on when you leave the screen, until you close it, delete its thread or quit AI
-Leash on the computer. It's titled as a [terminal tab](./terminal.md#terminal-titles) is, and its
+The shell goes on when you leave the screen, until it's closed, its thread is deleted or AI
+Leash on the computer quits. It's titled as a [terminal tab](./terminal.md#terminal-titles) is, and its
 icon is amber while a program runs in it. **⋯** has **Rename terminal…**, **Use automatic
 title**, **Copy output** and **Close terminal**, and **+** beside it opens another.
 
-The phone lists only the shells it opened, not the computer's terminal tabs, and the computer
-doesn't get tabs for the phone's. After AI Leash on the computer restarts, opening one starts a
-new shell, without what the old one had printed.
+The shells are [the computer's and every device's](./terminal.md#terminals-on-your-other-devices):
+one you open here can be opened there, a name is the same on both, and **Close terminal** ends
+it on both. A screen showing a shell that's closed elsewhere goes back to the list. The shell
+has the size of the device that typed in it or opened it last: while that's the computer, drag
+sideways to see the rest of its width. After AI Leash on the computer restarts, opening one
+starts a new shell below what the old one had printed. **Yours** needs an AI Leash on the
+computer that lists its shells; with an older one there's no **+**.
 
 A command that prints faster than the phone takes it in isn't sent whole: the phone stops
 listening until it has caught up, and then shows the last of what was said, as much as the
@@ -756,7 +761,7 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   own too), in an xterm.js the app fills `OutputScreen` with.
 - **A shell is `terminals.*` and the same topic** (`openShell`): `terminals.start` with an id
   the phone made, when the computer has nothing under it, then typing and sizing. Which shells
-  are the phone's is kept on the phone (`devicePreferences`); the computer has no list of them.
+  there are is the topic `terminals {checkout}`, and `terminals.set_name` names one.
 - **Flow control is the phone's** (`followTerminal`): with more than 100,000 bytes not taken in
   by xterm it unsubscribes, and below 10,000 it subscribes again, which brings the last of the
   output from where it was. The marks are

@@ -8,6 +8,7 @@ import {
   terminalKeySequence,
 } from "@ai-leash/core/workspace";
 import { TerminalScreen, type TerminalSheet } from "@ai-leash/ui/mobile";
+import { useToast } from "@ai-leash/ui/primitives";
 import {
   useCallback,
   useEffect,
@@ -17,7 +18,7 @@ import {
 } from "react";
 import { whyNot } from "./access";
 import { connectAgain, connectionOf } from "./connection";
-import { addShell, nameShell, useDevicePreferences } from "./devicePreferences";
+import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { useCheckoutOwner, useCheckoutRef } from "./useCheckout";
@@ -32,7 +33,14 @@ import {
   useSheet,
   whereIsIt,
 } from "./useScreen";
-import { useCloseShell } from "./useShells";
+import {
+  isUnlisted,
+  newShellId,
+  useCheckoutShells,
+  useCloseShell,
+  VIEWER,
+  wasListed,
+} from "./useShells";
 import { useTerminalView } from "./useTerminalView";
 
 /** As the desktop waits before it saves what a tab is called: shells retitle
@@ -56,19 +64,30 @@ export function Shell({
   screen: ShellScreenRef;
 }) {
   const { host } = computer;
+  const showToast = useToast();
   const owner = useCheckoutOwner(lists, shellOf);
   const checkout = useCheckoutRef(shellOf);
-  const shell = useDevicePreferences().shells[current.id]?.find(
-    (s) => s.id === terminalId,
-  );
   const cannotUse =
     whyNot(current, "terminals.stop", "use its terminals") ?? undefined;
-  const { boxRef, term, isAtEnd, scrollToEnd, text } = useTerminalView({
-    isReadOnly: cannotUse !== undefined,
-  });
+  const { boxRef, term, isAtEnd, scrollToEnd, text, measure, refitBy } =
+    useTerminalView({ isReadOnly: cannotUse !== undefined });
   const [info, setInfo] = useState<TerminalInfo | null>(null);
   const [said, setSaid] = useState<string>();
   const [isClosing, setIsClosing] = useState(false);
+  const [isClosed, setIsClosed] = useState(false);
+  const list = useCheckoutShells(
+    computer,
+    current,
+    shellOf,
+    cannotUse === undefined,
+  ).value;
+  const listed = list?.find((s) => s.terminalId === terminalId);
+  const [isNew, setIsNew] = useState(() => isUnlisted(terminalId));
+  if (isNew && listed) setIsNew(false);
+  const isListed = listed !== undefined;
+  useEffect(() => {
+    if (isListed) wasListed(terminalId);
+  }, [isListed, terminalId]);
 
   // Read as it's typed, which is before it's drawn again.
   const held = useRef(NONE);
@@ -84,15 +103,19 @@ export function Shell({
       threadId: owner.threadId ?? undefined,
       checkout,
       ...size,
+      viewer: VIEWER,
     }),
   );
-  const isThere = shell !== undefined && !isClosing && !cannotUse;
+  // One that was ended is asked for no more, or it would be started anew.
+  const isThere = (isNew || isListed) && !isClosing && !cannotUse;
   const stop = useRef(() => {});
   useEffect(() => {
     if (!term || !isThere) return;
     // One opened again is told of from the start.
     term.write("\x1bc");
     const opened = openShell(host, term, terminalId, {
+      viewer: VIEWER,
+      measure,
       start: (size) => start(size),
       onInfo: setInfo,
       onTitle: setSaid,
@@ -106,50 +129,52 @@ export function Shell({
       isFlowControlled: true,
     });
     stop.current = opened.stop;
-    const resized = term.onResize(() => opened.tellSize());
+    refitBy.current = opened.refit;
     return () => {
-      resized.dispose();
+      refitBy.current = null;
       opened.stop();
     };
-  }, [host, term, terminalId, isThere, hold]);
+  }, [host, term, terminalId, isThere, hold, measure, refitBy]);
 
-  // Closed, here or from the list, or an old address.
-  const isGone = shell === undefined;
+  // Ended, here or on another device, or an old address.
+  const isGone = isClosed || (list !== undefined && !isListed && !isNew);
   useEffect(() => {
     if (isGone) goBackFrom(whereIsIt(), sheetDepth() + 1);
   }, [isGone]);
 
   // What it's called is kept on the computer, for when it's started again.
-  const title = shell?.name ?? said;
   const canSave =
     info !== null &&
     cannotUse === undefined &&
     supports(current, "terminals.set_title");
   useEffect(() => {
-    if (!title || !canSave) return;
+    if (!said || !canSave) return;
     const timer = setTimeout(() => {
       host
-        .request("terminals.set_title", { terminalId, title })
+        .request("terminals.set_title", { terminalId, title: said })
         .catch(() => {});
     }, TITLE_SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [host, terminalId, title, canSave]);
+  }, [host, terminalId, said, canSave]);
 
   const openSheet = useCallback(
     (next: TerminalSheet) => openScreen({ shellOf, terminalId, sheet: next }),
     [shellOf, terminalId],
   );
   const onSheetChange = useSheet(sheet, openSheet);
-  const close = useCloseShell(computer, current.id);
-  const automaticTitle = said ?? `Terminal ${shell?.number ?? ""}`;
+  const close = useCloseShell(computer);
+  // The computer's: the terminal's own telling is the newer.
+  const name = info ? info.name : listed?.name;
+  const number = info?.number ?? listed?.number;
+  const automaticTitle = said ?? `Terminal ${number ?? ""}`.trim();
 
   return (
     <TerminalScreen
       connection={connectionOf(current)}
-      title={shell?.name ?? automaticTitle}
+      title={name ?? automaticTitle}
       subtitle={owner.title}
       isBusy={info?.status === "running" && info.isBusy === true}
-      name={shell?.name}
+      name={name}
       automaticTitle={automaticTitle}
       cannotUse={cannotUse}
       boxRef={boxRef}
@@ -171,17 +196,25 @@ export function Shell({
       onNew={() =>
         replaceScreen({
           shellOf,
-          terminalId: addShell(current.id, shellOf),
+          terminalId: newShellId(),
           sheet: null,
         })
       }
-      onRename={(name) => nameShell(current.id, terminalId, name)}
+      onRename={(next) => {
+        host
+          .request("terminals.set_name", {
+            terminalId,
+            name: next ?? undefined,
+          })
+          .catch((e) => showToast({ type: "error", body: explain(e) }));
+      }}
       onClose={() => {
         // Not followed from here on, or it would be started anew.
         stop.current();
         setIsClosing(true);
         void close(terminalId).then((isDone) => {
-          if (!isDone) setIsClosing(false);
+          if (isDone) setIsClosed(true);
+          else setIsClosing(false);
         });
       }}
       sheet={sheet}

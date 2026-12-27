@@ -1,22 +1,17 @@
 import { BACKGROUND_TERMINALS, useTopic } from "@ai-leash/client/topics";
 import { supports } from "@ai-leash/core/remote";
-import { terminalTitle } from "@ai-leash/core/workspace";
+import { listedTerminalTitle } from "@ai-leash/core/workspace";
 import { TerminalsScreen } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { whyNoTerminals, whyNot } from "./access";
 import { connectAgain, connectionOf } from "./connection";
-import {
-  addShell,
-  isSameCheckout,
-  useDevicePreferences,
-} from "./devicePreferences";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { useCheckoutOwner } from "./useCheckout";
 import type { ComputerLists } from "./useLists";
 import { goBack, openScreen, type TerminalsScreenRef } from "./useScreen";
-import { useCloseShell, useShellInfos } from "./useShells";
+import { newShellId, useCheckoutShells, useCloseShell } from "./useShells";
 
 /** A checkout's terminals, on the computer the app is on. Key it by whose that
  * is. */
@@ -46,11 +41,16 @@ export function Terminals({
   const showToast = useToast();
   const cannotUse =
     whyNot(current, "terminals.stop", "use its terminals") ?? undefined;
-  const own = (useDevicePreferences().shells[current.id] ?? []).filter((s) =>
-    isSameCheckout(s.of, terminalsOf),
+  const list = useCheckoutShells(
+    computer,
+    current,
+    terminalsOf,
+    cannotUse === undefined,
   );
-  const infos = useShellInfos(computer, cannotUse ? [] : own.map((s) => s.id));
-  const close = useCloseShell(computer, current.id);
+  // Undefined until the computer says, which an AI Leash that lists none won't.
+  const isListed = current.methods === null || supports(current, "terminals");
+  const shells = isListed && !cannotUse ? list.value : [];
+  const close = useCloseShell(computer);
   const openShell = (terminalId: string) =>
     openScreen({ shellOf: terminalsOf, terminalId, sheet: null });
 
@@ -60,34 +60,25 @@ export function Terminals({
       subtitle={owner.title}
       cannotOpen={whyNoTerminals(current)}
       cannotUse={cannotUse}
-      shells={own.map(({ id, name, number }) => {
-        const info = infos[id];
-        const { isBusy = false, program, cwd } = info ?? {};
-        return {
-          id,
-          isBusy: info?.status === "running" && isBusy,
-          title:
-            name ??
-            terminalTitle({
-              osc: null,
-              activity: { isBusy, program, cwd },
-              restored: info?.title ?? null,
-              command: null,
-            }) ??
-            `Terminal ${number}`,
-        };
-      })}
+      shells={shells?.map((shell) => ({
+        id: shell.terminalId,
+        title: listedTerminalTitle(shell),
+        isBusy: shell.status === "running" && shell.isBusy === true,
+      }))}
       onNew={
-        supports(current, "terminals.start")
-          ? () => openShell(addShell(current.id, terminalsOf))
+        supports(current, "terminals") && supports(current, "terminals.start")
+          ? () => openShell(newShellId())
           : undefined
       }
       onOpenShell={openShell}
       onCloseShell={(id) => void close(id)}
       // A project without its own thread yet has had no agent to start one.
       terminals={threadId === null && lists.toldAt > 0 ? [] : value}
-      error={error?.message ?? null}
-      onReload={retry}
+      error={error?.message ?? list.error?.message ?? null}
+      onReload={() => {
+        retry();
+        list.retry();
+      }}
       onOpen={(terminalId) =>
         openScreen({ outputOf: terminalsOf, terminalId, sheet: null })
       }

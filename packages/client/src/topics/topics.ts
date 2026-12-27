@@ -13,6 +13,7 @@ import type {
   Project,
   ReviewComment,
   SubAgent,
+  TerminalEntry,
   ThreadsEvent,
 } from "@ai-leash/core/types";
 import {
@@ -61,6 +62,13 @@ export const BACKGROUND_TERMINALS = kept<
   "background_terminals",
   BackgroundTerminal[]
 >("background_terminals", {
+  begin: (state) => state.terminals,
+  next: (terminals, events) =>
+    events.findLast((e) => e.type === "changed")?.terminals ?? terminals,
+});
+
+/** The user's shells, whoever opened them: a checkout's, or all there are. */
+export const TERMINALS = kept<"terminals", TerminalEntry[]>("terminals", {
   begin: (state) => state.terminals,
   next: (terminals, events) =>
     events.findLast((e) => e.type === "changed")?.terminals ?? terminals,

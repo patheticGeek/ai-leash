@@ -9,6 +9,7 @@ import { useNotifications } from "../features/notifications/useNotifications";
 import { followOpenedFiles } from "../features/side-panel/tabs/followOpenedFiles";
 import { useActiveCheckout } from "../lib/useActiveCheckout";
 import { followHostChanges } from "../store/hostChanges";
+import { followTerminals } from "../store/hostTerminals";
 import { followPrompts } from "../store/prompts";
 import { useFollowedCheckout } from "../store/shownCheckout";
 
@@ -23,6 +24,8 @@ export default function GlobalSubscriptions() {
   // Always on — what's on screen can change or go by someone else's doing: an
   // agent, or another client of the host.
   useEffect(followHostChanges, []);
+  // Always on — a phone can name or end a shell that has a tab here.
+  useEffect(followTerminals, []);
   // Always on — any thread can ask for a permission or have a question.
   useEffect(followPrompts, []);
   // Always on — the palette and the nav panel's cards have every board's counts.

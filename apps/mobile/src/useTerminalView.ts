@@ -3,7 +3,7 @@ import { terminalColors, terminalFont } from "@ai-leash/ui/panels";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { scrollByTouch, textOf } from "./terminalView";
 
 /** As many lines back as the desktop's terminals go by default (Settings >
@@ -15,6 +15,15 @@ export function useTerminalView({ isReadOnly }: { isReadOnly: boolean }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [term, setTerm] = useState<Terminal | null>(null);
   const [isAtEnd, setIsAtEnd] = useState(true);
+  const fitter = useRef<FitAddon | null>(null);
+  // Set where something else decides the size, as for a shell, which may have
+  // another device's: it's told when the box or the font changes.
+  const refitBy = useRef<(() => void) | null>(null);
+  // The size that fits the box, while that can be measured.
+  const measure = useCallback(() => {
+    const size = fitter.current?.proposeDimensions();
+    return size && size.cols > 0 && size.rows > 0 ? size : undefined;
+  }, []);
 
   useEffect(() => {
     if (!box) return;
@@ -26,14 +35,23 @@ export function useTerminalView({ isReadOnly }: { isReadOnly: boolean }) {
       theme: terminalColors(box),
       ...font,
     });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
+    const addon = new FitAddon();
+    term.loadAddon(addon);
+    fitter.current = addon;
     term.open(box);
     // A tap on one that's only read mustn't bring up the keyboard.
     if (isReadOnly) term.textarea?.setAttribute("inputmode", "none");
+    // As wide as its columns, which may be more than fit: it pans to them.
+    if (term.element) {
+      term.element.style.width = "max-content";
+      term.element.style.minWidth = "100%";
+      // Its hidden textarea stays where the cursor was, which would keep the
+      // box wide after the terminal shrinks.
+      term.element.style.overflow = "hidden";
+    }
     const refit = () => {
-      const size = fit.proposeDimensions();
-      if (size && size.cols > 0 && size.rows > 0) fit.fit();
+      if (refitBy.current) refitBy.current();
+      else if (measure()) addon.fit();
     };
     refit();
     const unwatchSize = watchTerminalSize(box, refit);
@@ -56,10 +74,11 @@ export function useTerminalView({ isReadOnly }: { isReadOnly: boolean }) {
       unwatchSize();
       untouch();
       for (const one of following) one.dispose();
+      fitter.current = null;
       term.dispose();
       setTerm(null);
     };
-  }, [box, isReadOnly]);
+  }, [box, isReadOnly, measure]);
 
   const scrollToEnd = useCallback(() => {
     term?.scrollToBottom();
@@ -67,5 +86,5 @@ export function useTerminalView({ isReadOnly }: { isReadOnly: boolean }) {
   }, [term]);
   const text = useCallback(() => (term ? textOf(term) : ""), [term]);
 
-  return { boxRef: setBox, term, isAtEnd, scrollToEnd, text };
+  return { boxRef: setBox, term, isAtEnd, scrollToEnd, text, measure, refitBy };
 }

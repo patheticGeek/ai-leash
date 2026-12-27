@@ -29,7 +29,6 @@ import { Diff } from "./Diff";
 import {
   changeDevicePreferences,
   forgetLimitAgents,
-  forgetShells,
   useDevicePreferences,
 } from "./devicePreferences";
 import { forgetDrafts } from "./drafts";
@@ -730,7 +729,6 @@ function Settings({
         forgetNewThread(id);
         forgetNewTasks(id);
         forgetLimitAgents(id);
-        forgetShells(id);
       }}
       cannotWrite={
         (knownAccess(shown) && whyNot(shown, "threads.send", "write")) ??

@@ -2946,6 +2946,35 @@ it("names a shell, and closes it from its menu", async () => {
   expect(hasRow("Server")).toBeNull();
 });
 
+it("lists a shell opened on another device, and leaves it when it's closed there", async () => {
+  await tap("Speed up the checkout page");
+  await openTool("Terminals");
+  await sees("Started by the agent");
+  expect(text()).not.toContain("Yours");
+  const { host } = hosts(demo().id);
+  const checkout = { projectId: "demo-studio" };
+  await act(async () => {
+    const terminalId = "desk-shell";
+    await host.request("terminals.start", {
+      terminalId,
+      checkout,
+      cols: 120,
+      rows: 40,
+    });
+    await host.request("terminals.set_name", { terminalId, name: "Server" });
+  });
+  await eventually(() => expect(hasRow("Server")).toBeTruthy());
+
+  await tap("Server", page);
+  await eventually(() => expect(window.location.hash).toMatch(/^#shell/));
+  await sees("~/code/studio");
+  await act(() =>
+    host.request("terminals.close", { terminalId: "desk-shell" }),
+  );
+  await eventually(() => expect(window.location.hash).toMatch(/^#terminals/));
+  expect(hasRow("Server")).toBeNull();
+});
+
 it("says on Tools which Action runs, until none does", async () => {
   await tap("Speed up the checkout page");
   const tools = () =>

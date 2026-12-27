@@ -29,14 +29,41 @@ pub struct TerminalParams {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
+pub struct FollowTerminalParams {
+    pub terminal_id: String,
+    /// What the client has of it already: a shell's `screen` is left out when
+    /// what it said since is all it lacks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub have: Option<TerminalHeld>,
+}
+
+/// Where a client is in what a terminal says.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalHeld {
+    /// `TerminalInfo.run_id` of what it follows.
+    pub run_id: String,
+    /// `TerminalOutput.offset` just past the last byte it has.
+    pub offset: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
 pub struct TerminalState {
     pub info: TerminalInfo,
     /// What was in a shell's terminal before AI Leash was last started, to show
     /// before the rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<EarlierScreen>,
-    /// The last of what it said.
+    /// The last of what it said. Empty beside a `screen`, where `offset` is how
+    /// many bytes that shows.
     pub output: TerminalOutput,
+    /// A shell's: all it shows, with its scrollback, as escape sequences for a
+    /// terminal of `info.cols` by `info.rows`. To be written into an empty one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<String>,
 }
 
 /// How a terminal is, all of it each time.
@@ -70,6 +97,87 @@ pub struct TerminalInfo {
     /// The folder the shell is in, with `~` for the home folder. As above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// A shell's, as the user named it (`terminals.set_name`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// A shell's: the N of "Terminal N", among its checkout's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    /// The title a program in a shell set (OSC 0 or 2), if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub osc: Option<String>,
+    /// The `viewer` whose size it has: that of whoever typed in it or opened it
+    /// last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sized_by: Option<String>,
+}
+
+/// Which shells.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+pub struct TerminalsParams {
+    /// Those started in this checkout's folder. Left out: all there are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<CheckoutRef>,
+}
+
+/// One of the user's shells, whoever opened it. It runs, or ran and can be
+/// started again below what it showed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalEntry {
+    pub terminal_id: String,
+    /// The thread it goes away with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
+    /// The name of the phone it was opened on. Left out: the computer's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_on: Option<String>,
+    /// The rest is as in `TerminalInfo`, and `title` as last saved.
+    pub status: RunStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub osc: Option<String>,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_busy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct TerminalList {
+    /// The first opened first.
+    pub terminals: Vec<TerminalEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TerminalListEvent {
+    /// All of them as they are now.
+    Changed { terminals: Vec<TerminalEntry> },
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct SetTerminalNameParams {
+    pub terminal_id: String,
+    /// Left out or empty: none, so it's titled by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -140,6 +248,9 @@ pub struct StartTerminalParams {
     /// had it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<String>,
+    /// The client's own name for itself (`TerminalInfo.sized_by`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -169,6 +280,10 @@ pub struct ResizeTerminalParams {
     pub terminal_id: String,
     pub cols: u16,
     pub rows: u16,
+    /// The client's own name for itself (`TerminalInfo.sized_by`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub viewer: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

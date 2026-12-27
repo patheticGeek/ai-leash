@@ -25,7 +25,7 @@ import { MobileScreen } from "./MobileScreen";
 import { PhoneRows, PhoneSection } from "./PhoneRows";
 import { splitReason } from "./splitReason";
 
-/** A shell of the user's that was opened from this phone. */
+/** A shell of the user's in the checkout, whichever device opened it. */
 export interface PhoneShell {
   id: string;
   // What the desktop would call its tab.
@@ -45,8 +45,8 @@ export interface TerminalsScreenProps {
   // The agent's background terminals, the latest first. Undefined until
   // they're known.
   terminals: readonly BackgroundTerminal[] | undefined;
-  // The user's own, oldest first.
-  shells: readonly PhoneShell[];
+  // The user's own, oldest first. Undefined until they're known.
+  shells: readonly PhoneShell[] | undefined;
   // Starts another. Left out where this computer can't.
   onNew?: () => void;
   onOpenShell: (id: string) => void;
@@ -96,8 +96,8 @@ export function TerminalsScreen({
   } else if (cannotUse) {
     const [what, how] = splitReason(cannotUse);
     body = <PanelEmptyState icon={Lock} title={what} description={how ?? ""} />;
-  } else if (shells.length > 0 || (terminals && terminals.length > 0)) {
-    const own = shells.length > 0 && (
+  } else if (shells?.length || terminals?.length) {
+    const own = shells && shells.length > 0 && (
       <PhoneSection title="Yours">
         <PhoneRows
           label="Yours"
@@ -168,7 +168,7 @@ export function TerminalsScreen({
         {agents}
       </>
     );
-  } else if (terminals) {
+  } else if (terminals && shells) {
     body = (
       <PanelEmptyState
         icon={SquareTerminal}
@@ -213,7 +213,7 @@ export function TerminalsScreen({
         onRetry={onRetry}
         onConnect={onConnect}
       />
-      {(terminals || shells.length > 0) && error && (
+      {(terminals || (shells && shells.length > 0)) && error && (
         <Banner
           status="warning"
           container="section"

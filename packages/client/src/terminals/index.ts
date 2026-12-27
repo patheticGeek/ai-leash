@@ -6,7 +6,12 @@
 
 export type { TerminalHost, TerminalReader } from "./followTerminal";
 export { followTerminal, terminalInput } from "./followTerminal";
-export type { OpenShellOptions, ShellScreen } from "./openShell";
+export type {
+  OpenedShell,
+  OpenShellOptions,
+  ShellScreen,
+  ShellSize,
+} from "./openShell";
 export { openShell } from "./openShell";
 export type { RunScreen, ShowRunOptions } from "./showRun";
 export { showRun } from "./showRun";

@@ -151,7 +151,7 @@ export function TerminalScreen({
         onConnect={onConnect}
       />
       <VStack xstyle={styles.terminal}>
-        <TerminalBox ref={boxRef} />
+        <TerminalBox ref={boxRef} isWide />
       </VStack>
       <TerminalMenuSheet
         title={title}

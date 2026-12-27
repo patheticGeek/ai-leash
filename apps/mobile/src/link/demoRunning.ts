@@ -163,8 +163,8 @@ export function running(
 
   return {
     methods: {
-      "terminals.start": ({ terminalId, cols, rows }) =>
-        shells.start(terminalId, cols, rows),
+      "terminals.start": ({ terminalId, checkout, cols, rows }) =>
+        shells.start(terminalId, projectOf(checkout), cols, rows),
       "terminals.write": ({ terminalId, text }) => {
         shells.write(terminalId, text);
         return {};
@@ -174,7 +174,11 @@ export function running(
         return {};
       },
       "terminals.set_title": ({ terminalId, title }) => {
-        shells.rename(terminalId, title);
+        shells.retitle(terminalId, title);
+        return {};
+      },
+      "terminals.set_name": ({ terminalId, name }) => {
+        shells.rename(terminalId, name);
         return {};
       },
       "terminals.close": ({ terminalId }) => {
@@ -233,6 +237,12 @@ export function running(
       actions: {
         state: (checkout) => ({ actions: actionsOf(checkout) }),
         changes: ({ actions }) => [{ type: "changed", actions }],
+      },
+      terminals: {
+        state: ({ checkout }) => ({
+          terminals: checkout ? shells.listIn(projectOf(checkout)) : [],
+        }),
+        changes: ({ terminals }) => [{ type: "changed", terminals }],
       },
       terminal: {
         state: ({ terminalId }) => terminalOf(terminalId),

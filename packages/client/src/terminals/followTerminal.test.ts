@@ -173,3 +173,20 @@ it("doesn't follow again once it was stopped", () => {
   waiting.shift()?.();
   expect(subscribe).toHaveBeenCalledTimes(1);
 });
+
+it("is shown all a shell has, then only what it lacks", () => {
+  follow();
+  const shown = (offset: number, screen: string): TerminalState => ({
+    info,
+    screen,
+    output: { offset, data: "" },
+  });
+  host.onState(shown(10, "all"));
+  host.onEvents([says(10, "ab")]);
+  // Told anew: all of it is here already.
+  host.onState(shown(12, "all of it"));
+  expect(written).toEqual(["<r1>", "all*", "running", "ab", "running"]);
+  // More was said than is here.
+  host.onState(shown(30, "later"));
+  expect(written.slice(5)).toEqual(["\x1bc*", "later*", "running"]);
+});

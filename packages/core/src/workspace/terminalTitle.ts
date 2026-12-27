@@ -1,4 +1,4 @@
-import type { TerminalInfo } from "../types/index.ts";
+import type { TerminalEntry, TerminalInfo } from "../types/index.ts";
 
 export interface TerminalTitleParts {
   /** What the shell or a program set (OSC 0/2). */
@@ -21,5 +21,21 @@ export function terminalTitle(t: TerminalTitleParts): string | undefined {
     t.command ||
     t.activity.cwd ||
     undefined
+  );
+}
+
+/** What a listed shell is called, as its tab would be: the user's name for it,
+ * else its automatic title, else "Terminal N". */
+export function listedTerminalTitle(entry: TerminalEntry): string {
+  const { isBusy = false, program, cwd } = entry;
+  return (
+    entry.name ||
+    terminalTitle({
+      osc: entry.osc ?? null,
+      activity: { isBusy, program, cwd },
+      restored: entry.title ?? null,
+      command: null,
+    }) ||
+    `Terminal ${entry.number ?? ""}`.trim()
   );
 }

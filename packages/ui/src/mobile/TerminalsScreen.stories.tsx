@@ -72,6 +72,14 @@ export const Empty: Story = {
   },
 };
 
+// The computer hasn't said which shells there are.
+export const ShellsLoading: Story = {
+  args: { terminals: [], shells: undefined },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("No terminals")).not.toBeInTheDocument();
+  },
+};
+
 export const ReadOnly: Story = {
   args: {
     cannotUse:

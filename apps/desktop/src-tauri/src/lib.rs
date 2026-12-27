@@ -66,7 +66,9 @@ pub fn run() {
     }
 
     let paths = AppPaths::platform();
-    let state = AppState::new(db::Db::open(db::db_path(&paths)));
+    let database = db::Db::open(db::db_path(&paths));
+    db::drop_orphan_terminals(&database);
+    let state = AppState::new(database);
     // Loads last-known-good ACP agent/model data from disk into the
     // state *before* it's ever reachable by a command — doing
     // this inside `.setup()` instead left a real window where the webview
@@ -213,7 +215,7 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             browser::shutdown();
             let state = &app_handle.state::<AppContext>().state;
-            // What the shells said was saved as the window closed.
+            // Saves what the shells show.
             terminals::finish_all(state);
             actions::kill_all(state);
             remote::stop(state);

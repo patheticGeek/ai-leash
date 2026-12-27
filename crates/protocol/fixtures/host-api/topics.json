@@ -1258,6 +1258,13 @@
     "params": [
       {
         "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23"
+      },
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "have": {
+          "runId": "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+          "offset": 4096
+        }
       }
     ],
     "states": [
@@ -1271,7 +1278,11 @@
           "rows": 24,
           "isBusy": true,
           "program": "npm run dev",
-          "cwd": "~/code/shop"
+          "cwd": "~/code/shop",
+          "name": "API",
+          "number": 1,
+          "osc": "shop: npm",
+          "sizedBy": "window-6f1d"
         },
         "earlier": {
           "text": "$ ls\r\nREADME.md\r\n",
@@ -1281,6 +1292,28 @@
         "output": {
           "offset": 0,
           "data": "JCBucG0gcnVuIGRldg0K"
+        }
+      },
+      {
+        "info": {
+          "title": "Server",
+          "status": "running",
+          "runId": "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+          "startedAt": 1766700000,
+          "cols": 80,
+          "rows": 24,
+          "isBusy": true,
+          "program": "npm run dev",
+          "cwd": "~/code/shop",
+          "name": "API",
+          "number": 1,
+          "osc": "shop: npm",
+          "sizedBy": "window-6f1d"
+        },
+        "screen": "$ npm run dev\r\n\u001b[0;32mready\u001b[0m\u001b[2;1H",
+        "output": {
+          "offset": 4096,
+          "data": ""
         }
       },
       {
@@ -1318,6 +1351,68 @@
           "cols": 120,
           "rows": 30
         }
+      }
+    ]
+  },
+  "terminals": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        }
+      },
+      {}
+    ],
+    "states": [
+      {
+        "terminals": [
+          {
+            "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "status": "running",
+            "name": "API",
+            "number": 1,
+            "title": "npm run dev",
+            "osc": "shop: npm",
+            "isBusy": true,
+            "program": "npm run dev",
+            "cwd": "~/code/shop"
+          },
+          {
+            "terminalId": "7d8e9f0a-1b23-4c3a-8e5f-a3d4e4f5a8b6",
+            "openedOn": "Pixel 9",
+            "status": "exited",
+            "number": 2
+          }
+        ]
+      },
+      {
+        "terminals": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "terminals": [
+          {
+            "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "status": "running",
+            "name": "API",
+            "number": 1,
+            "title": "npm run dev",
+            "osc": "shop: npm",
+            "isBusy": true,
+            "program": "npm run dev",
+            "cwd": "~/code/shop"
+          },
+          {
+            "terminalId": "7d8e9f0a-1b23-4c3a-8e5f-a3d4e4f5a8b6",
+            "openedOn": "Pixel 9",
+            "status": "exited",
+            "number": 2
+          }
+        ]
       }
     ]
   },

@@ -20,6 +20,7 @@ import {
   startThread,
 } from "../data/threads";
 import { LS_KEYS } from "../lib/localStorageKeys";
+import { giveTerminalThread } from "../lib/terminalSessions";
 import type { AppStore } from "./index";
 import type { WorkspaceTab } from "./panelSlice";
 import {
@@ -474,6 +475,12 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     if (newWorktree && projectId !== undefined) setNewWorktree(projectId);
     threadStreams.startNew(id);
     if (message) threadStreams.setPending(id, message);
+    // Its shells go with the thread from here on.
+    for (const tab of [...get().threadTabs, ...get().panelTabs]) {
+      if (tab.kind === "terminal" && !tab.isFromElsewhere) {
+        giveTerminalThread(tab.id, id);
+      }
+    }
     set({ activeThreadId: id, draft: null, rememberedDraftWorktree: null });
     // Something else can be opened meanwhile.
     const isShown = () => get().activeThreadId === id;

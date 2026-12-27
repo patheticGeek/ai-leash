@@ -21,6 +21,8 @@ function fromBase64(text: string): Uint8Array {
 
 // Has xterm forget an escape sequence, or a character, that was cut off.
 const CANCEL = new Uint8Array([0x18]);
+// Has it forget everything.
+const RESET = new TextEncoder().encode("\x1bc");
 
 // The marks of xterm.js's own example, which says to keep the high one under
 // 500K so that keys are still answered quickly:
@@ -42,6 +44,9 @@ export interface TerminalReader {
   isFlowControlled?: boolean;
   /** After what it had said by then. */
   onInfo: (info: TerminalInfo) => void;
+  /** Before what it said at this size is written, which may be the first of
+   * it. */
+  onSize?: (info: TerminalInfo) => void;
   /** It can't be told of, or no longer: it's gone, say. */
   onError?: (error: unknown) => void;
 }
@@ -51,7 +56,7 @@ export interface TerminalReader {
 export function followTerminal(
   host: TerminalHost,
   terminalId: string,
-  { onStart, write, onInfo, onError, isFlowControlled }: TerminalReader,
+  { onStart, write, onInfo, onSize, onError, isFlowControlled }: TerminalReader,
 ): () => void {
   let runId: string | undefined;
   // Just past the last byte written.
@@ -91,9 +96,11 @@ export function followTerminal(
   };
 
   const follow = () => {
+    // What's here of a shell already isn't sent again.
+    const have = runId === undefined ? undefined : { runId, offset: end };
     const stop = host.subscribe(
       "terminal",
-      { terminalId },
+      have ? { terminalId, have } : { terminalId },
       {
         onState: (state) => {
           const isNew = state.info.runId !== runId;
@@ -102,13 +109,24 @@ export function followTerminal(
             end = 0;
             onStart?.(state);
           }
-          take(state.output, isNew);
+          onSize?.(state.info);
+          const { screen, output } = state;
+          if (screen === undefined) take(output, isNew);
+          // All a shell shows, instead of what it said: unless that's here.
+          else if (isNew || output.offset > end) {
+            if (!isNew) say(RESET, true);
+            end = output.offset;
+            say(new TextEncoder().encode(screen), true);
+          }
           onInfo(state.info);
         },
         onEvents: (events) => {
           for (const event of events) {
             if (event.type === "output") take(event.output, false);
-            else if (event.type === "info") onInfo(event.info);
+            else if (event.type === "info") {
+              onSize?.(event.info);
+              onInfo(event.info);
+            }
           }
         },
         onError,
@@ -131,7 +149,7 @@ export function followTerminal(
  * goes together, and of several sizes the last. */
 export function terminalInput(host: TerminalHost, terminalId: string) {
   let typed = "";
-  let size: { cols: number; rows: number } | undefined;
+  let size: { cols: number; rows: number; viewer?: string } | undefined;
   let isSending = false;
 
   async function send() {
@@ -157,8 +175,8 @@ export function terminalInput(host: TerminalHost, terminalId: string) {
       typed += text;
       void send();
     },
-    resize(cols: number, rows: number) {
-      size = { cols, rows };
+    resize(cols: number, rows: number, viewer?: string) {
+      size = viewer ? { cols, rows, viewer } : { cols, rows };
       void send();
     },
   };

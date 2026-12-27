@@ -1,14 +1,21 @@
+import { listedTerminalTitle } from "@ai-leash/core/workspace";
 import {
   OpenTabButton,
+  type OtherTerminal,
   Pane,
   TabPicker,
   type TabTool,
 } from "@ai-leash/ui/shell";
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { WindowControls } from "../../app/TopBar";
 import { useBrowserSupported } from "../../data/browser";
+import { useCheckoutTerminals } from "../../data/terminals";
 import { kbdKeys, SHORTCUTS } from "../../lib/shortcuts";
+import { endTerminal } from "../../lib/terminalSessions";
+import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { type PanelTabKind, useAppStore } from "../../store";
+import { terminalTabIds } from "../../store/panelSlice";
 import { TabBody } from "../tabs/TabContent";
 import TabStrip from "../tabs/TabStrip";
 import { PANEL_TOOL_SHORTCUTS, PICKER_TAB_KINDS } from "../tabs/tabKinds";
@@ -44,6 +51,37 @@ function useTabTools(): TabTool[] {
   });
 }
 
+// The chooser's rows for shells another device opened in this checkout, which
+// have no tab here.
+function useOtherTerminals(isShown: boolean) {
+  const checkout = useActiveCheckout();
+  const shells = useCheckoutTerminals(isShown ? (checkout?.ref ?? null) : null);
+  const open = useAppStore(useShallow(terminalTabIds));
+  const openTerminalTab = useAppStore((s) => s.openTerminalTab);
+  const others = shells.flatMap((shell) => {
+    const { terminalId: id, openedOn } = shell;
+    if (!openedOn || open.includes(id)) return [];
+    const title = listedTerminalTitle(shell);
+    return [{ id, title, openedOn, isBusy: shell.isBusy === true, shell }];
+  });
+  return {
+    terminals: others satisfies OtherTerminal[],
+    onOpenTerminal: (id: string) => {
+      const shell = others.find((other) => other.id === id)?.shell;
+      if (!shell) return;
+      openTerminalTab({
+        id,
+        label: `Terminal ${shell.number ?? ""}`.trim(),
+        title: shell.title,
+        userTitle: shell.name,
+      });
+    },
+    onCloseTerminal: (id: string) => {
+      endTerminal(id).catch(console.error);
+    },
+  };
+}
+
 // The side panel: its tabs, or the tab chooser.
 export default function SidePanel() {
   const panelTabs = useAppStore((s) => s.panelTabs);
@@ -56,6 +94,7 @@ export default function SidePanel() {
   const tools = useTabTools();
 
   const showPicker = pickerOpen || panelTabs.length === 0;
+  const others = useOtherTerminals(showPicker);
 
   // A tab activated from anywhere else (dropped in from the centre, a file
   // opened from the tree, an Action run) replaces the picker.
@@ -99,7 +138,15 @@ export default function SidePanel() {
         hidden={showPicker}
       />
       {showPicker && (
-        <TabPicker tools={tools} onPick={(id) => pick(id as PanelTabKind)} />
+        <TabPicker
+          tools={tools}
+          onPick={(id) => pick(id as PanelTabKind)}
+          {...others}
+          onOpenTerminal={(id) => {
+            others.onOpenTerminal(id);
+            setPickerOpen(false);
+          }}
+        />
       )}
     </Pane>
   );

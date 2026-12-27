@@ -43,6 +43,8 @@ export const qk = {
   // The agents' background terminals listed under a thread (`bg_terminals.rs`).
   bgTerminals: (ownerId: string) =>
     ["thread", ownerId, "bg-terminals"] as const,
+  // The user's shells in a checkout, on every device (`data/terminals.ts`).
+  terminals: (checkout: CheckoutRef) => ["terminals", checkout] as const,
   // A thread's message box, or a new one's (`data/composer.ts`), which nothing
   // fetches.
   composer: (params: ComposerParams) =>
