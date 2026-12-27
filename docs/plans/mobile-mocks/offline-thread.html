@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Phone: a thread offline</title>
+<style>
+:root{--bg:#0f0f10;--card:#1b1b1f;--line:#2a2a2f;--text:#ececef;--sec:#a1a1aa;--err:#3b1d1d;--acc:#93c5fd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif;padding:24px;display:flex;gap:28px;flex-wrap:wrap}
+.col{width:300px}.lbl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sec);margin:0 0 8px}
+.phone{border:1px solid var(--line);border-radius:28px;overflow:hidden;height:560px;display:flex;flex-direction:column}
+.bar{padding:14px 16px 8px;font-weight:600}.bar small{display:block;color:var(--sec);font-weight:400}
+.ban{background:var(--err);padding:10px 16px;display:flex;gap:10px;align-items:center}.ban .g{flex:1}.ban small{display:block;color:var(--sec)}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:5px 10px;font:inherit}
+.body{flex:1;padding:12px 16px}.me{background:var(--card);border-radius:16px;padding:8px 12px;margin:0 0 12px auto;width:fit-content;max-width:85%}
+.row{color:var(--sec);margin:0 0 10px}
+.line{color:var(--sec);font-size:12.5px;text-align:center;padding:6px;border-bottom:1px solid var(--line)}
+.box{margin:12px;border:1px solid var(--line);border-radius:22px;padding:12px 16px;color:var(--sec);opacity:.55}
+.note{color:var(--sec);font-size:12.5px;margin:10px 0 0}
+</style></head><body>
+
+<div class="col"><p class="lbl">A · in the banner that's there (recommended)</p>
+<div class="phone"><div class="bar">Speed up the checkout page<small>studio · Reconnecting…</small></div>
+<div class="ban"><div class="g">Can't reach studio-laptop<small>Offline · last updated 2:14 PM</small></div><button class="btn">Retry now</button></div>
+<div class="body"><div class="me">Why is checkout slow?</div><div class="row">› Worked for 1m 2s</div><div>The page loads three scripts before it can paint.</div></div>
+<div class="box">Message</div></div>
+<p class="note">The words go where the reason for the failed connection is now. Only while what's shown is a saved copy.</p></div>
+
+<div class="col"><p class="lbl">B · a line of its own</p>
+<div class="phone"><div class="bar">Speed up the checkout page<small>studio · Reconnecting…</small></div>
+<div class="ban"><div class="g">Can't reach studio-laptop<small>The connection timed out</small></div><button class="btn">Retry now</button></div>
+<div class="line">Offline · last updated 2:14 PM</div>
+<div class="body"><div class="me">Why is checkout slow?</div><div class="row">› Worked for 1m 2s</div><div>The page loads three scripts before it can paint.</div></div>
+<div class="box">Message</div></div>
+<p class="note">Keeps the reason, at the cost of a row.</p></div>
+
+</body></html>
