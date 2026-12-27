@@ -468,6 +468,29 @@ export const ReadOnly: Story = {
   },
 };
 
+export const ActionRunning: Story = {
+  args: {
+    actionsTool: {
+      actions: [
+        {
+          id: "dev",
+          name: "dev",
+          command: "pnpm dev",
+          run: { terminalId: "r1", status: "running", startedAt: 1 },
+        },
+      ],
+      onOpen: fn(),
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Tools: dev running" }),
+    );
+    const row = rowOf(await sheetOf("Tools"), "Actions");
+    await expect(within(row).getByText("dev")).toBeVisible();
+  },
+};
+
 // The project's own thread is in Tools, and says so when it waits.
 export const ProjectThread: Story = {
   args: {

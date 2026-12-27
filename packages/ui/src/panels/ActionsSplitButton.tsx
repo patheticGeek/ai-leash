@@ -1,5 +1,5 @@
 import type { Action } from "@ai-leash/core/types";
-import { runState } from "@ai-leash/core/workspace";
+import { currentAction, runState } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { ButtonGroup } from "@astryxdesign/core/ButtonGroup";
 import {
@@ -23,14 +23,6 @@ const styles = stylex.create({
   failed: { color: colorVars["--color-text-error"] },
 });
 
-// The action last run in this checkout (persisted by the backend, so it
-// survives a stop or app restart) is "current" and shown on the collapsed
-// button; falls back to the first action defined when none has ever been run
-// or the last-run one was deleted.
-function pickCurrent(actions: readonly Action[]): Action | null {
-  return actions.find((a) => a.isLastRun) ?? actions[0] ?? null;
-}
-
 export interface ActionsSplitButtonProps {
   actions: readonly Action[];
   // Runs it, or stops it while it runs. The button spins until it resolves.
@@ -46,7 +38,8 @@ export function ActionsSplitButton({
   actions,
   onToggle,
 }: ActionsSplitButtonProps) {
-  const current = pickCurrent(actions);
+  // Persisted by the backend, so it survives a stop or app restart.
+  const current = currentAction(actions);
   if (!current) return null;
 
   const rest = actions.filter((a) => a.id !== current.id);

@@ -42,10 +42,13 @@ const demo = () => link.getState()?.computers[0] as ComputerLink;
 const press = (label: string, within: HTMLElement = page) =>
   act(async () => {
     const buttons = [...within.querySelectorAll<HTMLElement>("button")];
-    const button = buttons.find(
-      (b) =>
-        (b.getAttribute("aria-label") ?? b.textContent) === label && isShown(b),
-    );
+    const button = buttons.find((b) => {
+      const name = b.getAttribute("aria-label") ?? b.textContent ?? "";
+      // "Tools" goes on to say which Actions run.
+      const isIt =
+        name === label || (label === "Tools" && name.startsWith("Tools:"));
+      return isIt && isShown(b);
+    });
     if (!button) throw new Error(`No button "${label}" in: ${text()}`);
     button.click();
   });
@@ -277,7 +280,7 @@ function watchRequests(failing?: string, why = new Error("No room")) {
 const openDiff = async () => {
   // The screen's hash changes before it's there.
   await eventually(() =>
-    expect(page.querySelector('[aria-label="Tools"]')).not.toBeNull(),
+    expect(page.querySelector('[aria-label^="Tools"]')).not.toBeNull(),
   );
   await press("Tools");
   await eventually(() => expect(dialog()?.textContent).toContain("Diff"));
@@ -304,7 +307,7 @@ const comment = async (row: number, words: string) => {
 
 const openFiles = async () => {
   await eventually(() =>
-    expect(page.querySelector('[aria-label="Tools"]')).not.toBeNull(),
+    expect(page.querySelector('[aria-label^="Tools"]')).not.toBeNull(),
   );
   await press("Tools");
   await eventually(() => expect(dialog()?.textContent).toContain("Files"));
@@ -320,7 +323,7 @@ const tapFile = async (name: string) => {
 
 const openGit = async (row: string) => {
   await eventually(() =>
-    expect(page.querySelector('[aria-label="Tools"]')).not.toBeNull(),
+    expect(page.querySelector('[aria-label^="Tools"]')).not.toBeNull(),
   );
   await press("Tools");
   await eventually(() => expect(dialog()?.textContent).toContain(row));
@@ -2749,7 +2752,7 @@ const fill = (label: string, value: string) =>
 
 const openTool = async (tool: string) => {
   await eventually(() =>
-    expect(page.querySelector('button[aria-label="Tools"]')).toBeTruthy(),
+    expect(page.querySelector('button[aria-label^="Tools"]')).toBeTruthy(),
   );
   await openPicker("Tools");
   await tap(tool, dialog() as HTMLElement);
@@ -2941,4 +2944,29 @@ it("names a shell, and closes it from its menu", async () => {
   await tap("Close terminal", dialog() as HTMLElement);
   await eventually(() => expect(window.location.hash).toMatch(/^#terminals/));
   expect(hasRow("Server")).toBeNull();
+});
+
+it("says on Tools which Action runs, until none does", async () => {
+  await tap("Speed up the checkout page");
+  const tools = () =>
+    page
+      .querySelector('button[aria-label^="Tools"]')
+      ?.getAttribute("aria-label");
+  await eventually(() => expect(tools()).toBe("Tools: dev running"));
+  await openTool("Actions");
+  await sees("npm run dev");
+  await press("Stop action");
+  await press("Back");
+  await eventually(() => expect(tools()).toBe("Tools"));
+  await openPicker("Tools");
+  expect(hasRow("Actions")).toBeTruthy();
+});
+
+it("says it on a board too", async () => {
+  await openBoard();
+  await eventually(() =>
+    expect(
+      page.querySelector('button[aria-label="Tools: dev running"]'),
+    ).toBeTruthy(),
+  );
 });

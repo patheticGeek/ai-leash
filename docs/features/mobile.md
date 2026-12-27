@@ -465,6 +465,11 @@ checkout. A board has those of the project's main checkout.
 a play or stop button, and **⋯** with **Edit** and **Delete**. **Add action** is at the bottom.
 Running one opens what it says, and tapping one opens what its current or last run said.
 
+While any of the checkout's Actions runs, the **Tools** button is amber, and so is **Actions**
+under it, with the running one's name. With several it's the one the
+[computer's top bar shows](./actions.md#run-an-action), the one run last, or else the one
+started last.
+
 **Terminals** has **Yours**, the shells opened from this phone, and those **Started by the
 agent**: its background terminals, with how long each has run, and **Stop terminal**.
 

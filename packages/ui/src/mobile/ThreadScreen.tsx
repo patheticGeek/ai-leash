@@ -70,6 +70,7 @@ import {
 import { useHostClock } from "../thread/useHostClock";
 import { useRateLimitText } from "../thread/useRateLimitText";
 import { AccessLine } from "./AccessLine";
+import { toolsButton } from "./actionsTool";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { worktreeName } from "./checkoutPick";
 import type { MobileConnection } from "./computers";
@@ -318,6 +319,7 @@ export function ThreadScreen({
   onRetry,
   onConnect,
 }: ThreadScreenProps) {
+  const tools = toolsButton(actionsTool);
   const [reply, setReply] = useState<ReplyDetails | null>(null);
   const changeSheet = useRef(onSheetChange);
   useEffect(() => {
@@ -530,10 +532,10 @@ export function ThreadScreen({
           <IconButton
             variant="ghost"
             size="lg"
-            label="Tools"
+            label={tools.label}
             aria-haspopup="dialog"
             aria-expanded={sheet === "tools"}
-            icon={<Icon icon={Wrench} size="lg" />}
+            icon={<Icon icon={Wrench} size="lg" color={tools.color} />}
             onClick={() => onSheetChange("tools")}
           />
           <IconButton

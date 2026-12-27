@@ -330,6 +330,40 @@ export const Tools: Story = {
   },
 };
 
+// The one the desktop's top bar would name: the one run last, of those that run.
+export const ActionRunning: Story = {
+  args: {
+    actionsTool: {
+      actions: [
+        {
+          id: "dev",
+          name: "dev",
+          command: "pnpm dev",
+          run: { terminalId: "r1", status: "running", startedAt: 2 },
+        },
+        {
+          id: "test",
+          name: "test",
+          command: "pnpm test --watch",
+          run: { terminalId: "r2", status: "running", startedAt: 1 },
+          isLastRun: true,
+        },
+      ],
+      onOpen: fn(),
+    },
+    open: { kind: "thread", thread: checkout },
+    sheet: "tools",
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByLabelText("Tools: test, dev running"),
+    ).toBeVisible();
+    const row = rowOf(await sheetOf("Tools"), "Actions");
+    await expect(within(row).getByText("test")).toBeVisible();
+    await expect(within(row).queryByText("dev")).toBeNull();
+  },
+};
+
 // A phone that may only read has no message options to show them in.
 export const Usage: Story = {
   args: { sheet: "tools" },

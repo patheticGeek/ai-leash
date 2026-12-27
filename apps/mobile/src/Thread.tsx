@@ -29,6 +29,7 @@ import { FileLinks } from "./FileLinks";
 import type { ComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
+import { useActions } from "./useActions";
 import { useDiffTool } from "./useDiff";
 import { filesTool, whyNoFiles } from "./useFiles";
 import { useGitTool } from "./useGit";
@@ -188,6 +189,8 @@ export function Thread({
   // Read whether or not Tools is open: it's also under the message box.
   const gitTool = useGitTool(computer, current, checkout, hasTools);
   const diffTool = useDiffTool(computer, current, checkout, sheet === "tools");
+  // Followed while the thread is open: Tools' button says what runs.
+  const actionsThere = useActions(computer, current, checkout, hasTools);
   const quotas = useQuotas(computer, current);
 
   // One that belongs to another is in the same checkout.
@@ -249,6 +252,7 @@ export function Thread({
         actionsTool={
           hasTools
             ? {
+                actions: actionsThere.actions,
                 cannotOpen: whyNoActions(current),
                 // In the sheet's place: Back is to the thread.
                 onOpen: () =>
