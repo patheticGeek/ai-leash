@@ -71,8 +71,9 @@ pub trait Backend: Send + Sync {
 
     /// Runs the user's `message` on `thread_id`, with the files the user
     /// attached to it (`crate::attachments`, stored on the message).
-    /// `client_id`: what the client that sent it calls it, saved with it, so
-    /// that client knows it when it's told of it. Resolves once the turn has
+    /// `client_ids`: what the clients that sent it call it, saved with it
+    /// (`db::Beside::of_clients`), so they know it when they're told of it.
+    /// Several when queued messages went as one. Resolves once the turn has
     /// finished, or can't come any more. An error: the message isn't in the
     /// thread, or its turn failed.
     fn send<'a>(
@@ -81,7 +82,7 @@ pub trait Backend: Send + Sync {
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
-        client_id: Option<&'a str>,
+        client_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), String>>;
 
     /// Takes a turn on what's already been added to `thread_id`'s history —

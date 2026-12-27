@@ -341,7 +341,7 @@ pub(crate) fn start(
     let id = thread_id.clone();
     ctx.spawn(async move {
         // A failure shows on the thread's own error event.
-        let _ = backend.send(&task_ctx, &id, prompt, Vec::new(), None).await;
+        let _ = backend.send(&task_ctx, &id, prompt, Vec::new(), &[]).await;
     });
     Ok(thread_id)
 }

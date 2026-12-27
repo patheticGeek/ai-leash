@@ -73,6 +73,9 @@ pub struct Beside<'a> {
     pub from_thread_id: Option<&'a str>,
     /// What the client that sent it calls it, having shown it already.
     pub client_id: Option<&'a str>,
+    /// The ids of the other messages that went in this one (`thread::queue`),
+    /// so that one that's sent again is known.
+    pub joined_client_ids: &'a [String],
     /// For a `tool` message: the call it's the result of. Rows from before
     /// v27 are in the order of the calls instead.
     pub answers: Option<ItemId>,
@@ -83,6 +86,21 @@ pub struct Beside<'a> {
 /// turn rather than being real thread content (see `refresh_system_prompt`,
 /// which never routes through here in the first place — this check just
 /// guards direct callers), and in a thread that was deleted.
+impl<'a> Beside<'a> {
+    /// For what clients sent under these ids, as one message. It has the last
+    /// one's: the message a client may still be showing as on its way.
+    pub fn of_clients(client_ids: &'a [String]) -> Self {
+        let Some((last, others)) = client_ids.split_last() else {
+            return Self::default();
+        };
+        Self {
+            client_id: Some(last),
+            joined_client_ids: others,
+            ..Self::default()
+        }
+    }
+}
+
 pub fn save_message(
     db: &Db,
     thread_id: &str,
@@ -113,10 +131,12 @@ pub fn save_message_with(
         .map(|c| serde_json::to_string(c).unwrap_or_default());
     let attachments_json = (!message.attachments.is_empty())
         .then(|| serde_json::to_string(&message.attachments).unwrap_or_default());
+    let joined_json = (!beside.joined_client_ids.is_empty())
+        .then(|| serde_json::to_string(beside.joined_client_ids).unwrap_or_default());
     conn.execute(
         "INSERT INTO messages (thread_id, role, content, tool_calls, created_at, from_thread_id,
-             attachments, client_id, answers_message_id, answers_part)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+             attachments, client_id, answers_message_id, answers_part, joined_client_ids)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             thread_id,
             message.role,
@@ -128,6 +148,7 @@ pub fn save_message_with(
             beside.client_id,
             beside.answers.map(|call| call.message_id),
             beside.answers.map(|call| call.part),
+            joined_json,
         ],
     )
     .ok()?;

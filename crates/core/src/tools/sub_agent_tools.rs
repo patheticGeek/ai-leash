@@ -945,7 +945,7 @@ mod tests {
             _: &'a str,
             _: String,
             _: Vec<crate::attachments::Attachment>,
-            _: Option<&'a str>,
+            _: &'a [String],
         ) -> crate::backend::BoxFuture<'a, Result<(), String>> {
             unreachable!()
         }

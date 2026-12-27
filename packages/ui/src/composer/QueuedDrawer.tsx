@@ -40,10 +40,10 @@ function shortLabel(text: string): string {
 }
 
 // The composer's drawer: one `Token` per message waiting in the
-// thread's queue (`thread/queue.rs`), which the backend sends one per
-// turn — first token goes out next. Each has Send now (a ghost icon tool,
-// like the other row tools) and × to remove it. One whose send failed went
-// back to the head: its icon turns to an alert and its tooltip says why.
+// thread's queue (`thread/queue.rs`), which the backend sends when the turn
+// ends — from the first token on, what's for the same pick as one message. Each
+// has Send now (a ghost icon tool, like the other row tools) and × to remove
+// it. One whose send failed went back to the head: its icon turns to an alert and its tooltip says why.
 // Like Astryx's own drawer (and the Attachments and Review comments ones
 // beside it) it starts open and collapses to an "N Queued messages" summary
 // through its `count`; it unmounts once the queue is empty, so the next

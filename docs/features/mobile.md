@@ -295,7 +295,7 @@ should update it. A sub-agent has no message box: only its thread writes to it.
   keyboard leaves of the screen. After that its text scrolls.
 - **While a turn runs**, **Stop** is where **Send** was, and **Queue** comes beside it once
   you've written something. What you queue goes once
-  the turn has ended by itself, one message per turn; a turn that fails holds it, as
+  the turn has ended by itself, together as one message; a turn that fails holds it, as
   [on the computer](./threads.md#send-stop-and-queue-messages). A line above the box says how many
   wait. Tap it for the list, where the arrow sends one now, which ends the turn that runs,
   and the bin removes it. Tap one to edit it, or to send it **Earlier** or **Later**. It's

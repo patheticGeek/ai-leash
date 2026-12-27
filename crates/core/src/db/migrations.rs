@@ -51,6 +51,7 @@ const MIGRATIONS: &[Migration] = &[
     v32_phone_access,
     v33_renamed_threads,
     v34_forget_pairings,
+    v35_joined_client_ids,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -664,6 +665,12 @@ fn v33_renamed_threads(conn: &Connection) {
 fn v34_forget_pairings(conn: &Connection) {
     conn.execute("DELETE FROM paired_phones", [])
         .expect("failed to forget the paired phones");
+}
+
+/// Queued messages that go as one keep all their clients' ids
+/// (`db::Beside`).
+fn v35_joined_client_ids(conn: &Connection) {
+    add_column_if_missing(conn, "messages", "joined_client_ids", "TEXT");
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see
