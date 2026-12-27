@@ -78,6 +78,8 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Discovery         the computers on the network, for the Connect screen
   Photos, PhotoProvider   what the camera app takes for an attachment, until
                     the page has read it
+  KeptCopies        what the page keeps of each computer to read offline, in
+                    the cache folder
   Notifications, Status (the ongoing one's words), Takeover, Access, HostLinkPlugin (the commands)
   Screens           what the activities tell the plugin: which computer they
                     were opened for

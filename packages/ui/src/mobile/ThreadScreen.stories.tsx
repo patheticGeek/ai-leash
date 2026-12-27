@@ -1,3 +1,4 @@
+import { formatClockTime, formatDateTime } from "@ai-leash/core/text";
 import {
   NO_PLANS,
   type PanelEntry,
@@ -1091,6 +1092,37 @@ export const Images: Story = {
       within(viewer).getByRole("button", { name: /close/i }),
     );
     await expect(args.onSheetChange).toHaveBeenLastCalledWith(null, true);
+  },
+};
+
+const TODAY = Date.now();
+const LAST_YEAR = TODAY - 365 * 24 * 60 * 60_000;
+
+/** What was kept of it, while the computer can't be reached. */
+export const Kept: Story = {
+  args: {
+    connection: {
+      phase: "retrying",
+      hostName: "studio-laptop",
+      detail: "It stopped answering",
+    },
+    keptAt: TODAY,
+  },
+  play: async ({ canvas }) => {
+    const said = `Offline · last updated ${formatClockTime(TODAY)}`;
+    await expect(canvas.getByText(said)).toBeVisible();
+    await expect(canvas.queryByText("It stopped answering")).toBeNull();
+  },
+};
+
+export const KeptLongAgo: Story = {
+  args: {
+    connection: { phase: "offline", hostName: "studio-laptop" },
+    keptAt: LAST_YEAR,
+  },
+  play: async ({ canvas }) => {
+    const said = `Offline · last updated ${formatDateTime(LAST_YEAR)}`;
+    await expect(canvas.getByText(said)).toBeVisible();
   },
 };
 

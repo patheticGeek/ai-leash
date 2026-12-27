@@ -10,6 +10,8 @@ const COMMANDS: &[&str] = &[
     "remove_computer",
     "show_computer",
     "thread_opened",
+    "read_kept",
+    "write_kept",
     "start_discovery",
     "stop_discovery",
     "send_message",

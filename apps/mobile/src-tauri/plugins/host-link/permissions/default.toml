@@ -12,6 +12,8 @@ permissions = [
     "allow-remove-computer",
     "allow-show-computer",
     "allow-thread-opened",
+    "allow-read-kept",
+    "allow-write-kept",
     "allow-start-discovery",
     "allow-stop-discovery",
     "allow-send-message",

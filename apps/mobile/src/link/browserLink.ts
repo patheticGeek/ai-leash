@@ -55,6 +55,8 @@ export function createBrowserLink(): HostLink {
   // Goes up on every connection: a closed one's timers do nothing.
   let attempt = 0;
   const listeners = new Set<() => void>();
+  // For as long as the page: a browser has no cache folder of Android's.
+  const kept = new Map<string, string>();
 
   function set(changes: Partial<LinkState>) {
     state = { ...state, ...changes };
@@ -159,7 +161,13 @@ export function createBrowserLink(): HostLink {
     cancelAdding: async () => set({ adding: null }),
     // No notifications to tap.
     threadOpened: async () => set({ threadToOpen: null }),
+    readKept: async (computerId, name) =>
+      kept.get(`${computerId}/${name}`) ?? null,
+    writeKept: async (computerId, name, text) => {
+      kept.set(`${computerId}/${name}`, text);
+    },
     removeComputer: async () => {
+      kept.clear();
       attempt++;
       set(NONE);
     },

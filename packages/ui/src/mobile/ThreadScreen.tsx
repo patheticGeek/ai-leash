@@ -179,6 +179,9 @@ export interface ThreadScreenProps
     Pick<Usage, "usage" | "quotas">,
     Pick<ThreadToolsSheetProps, "git" | "diff" | "files"> {
   connection: MobileConnection;
+  // The transcript is as it was then (epoch ms), for while there's no
+  // connection. Left out: nothing was kept of it.
+  keptAt?: number;
   // Null until the computer has said what it is.
   open: OpenThread | null;
   // Its to-do list, and the plan it proposed.
@@ -268,6 +271,7 @@ const STOPPED_SHORT =
 // thread's is the same; a sub-agent's has no message box.
 export function ThreadScreen({
   connection,
+  keptAt,
   open,
   entries,
   historyLoaded,
@@ -611,6 +615,7 @@ export function ThreadScreen({
       <VStack xstyle={styles.fill}>
         <ConnectionBanner
           connection={connection}
+          keptAt={entries.length > 0 ? keptAt : undefined}
           onRetry={onRetry}
           onConnect={onConnect}
         />

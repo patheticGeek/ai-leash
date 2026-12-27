@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /**
  * The phone's computers, with a connection to each at once. One per process,
@@ -18,6 +20,10 @@ internal object Links {
   lateinit var store: LinkStore
     private set
   private lateinit var clock: RetryClock
+  private lateinit var kept: KeptCopies
+
+  /** One thread, so what's written and then forgotten stays in that order. */
+  private val disk = Executors.newSingleThreadExecutor()
 
   /** Those it's paired with, by `Computer.id`, in the order they were added. */
   private val links = LinkedHashMap<String, Link>()
@@ -40,6 +46,7 @@ internal object Links {
     if (::app.isInitialized) return
     app = context.applicationContext
     store = LinkStore(app)
+    kept = KeptCopies(File(app.cacheDir, "kept"))
     clock = RetryClock(app) {
       val now = SystemClock.elapsedRealtime()
       all.forEach { it.retryIfDue(now) }
@@ -72,6 +79,12 @@ internal object Links {
   fun isCurrent(link: Link) = link === current
 
   fun isAdding(link: Link) = link === adding
+
+  /** Whether the phone has that computer. */
+  fun has(id: String) = id in links
+
+  /** Reads or writes what's kept of the computers, off the main thread. */
+  fun onDisk(work: KeptCopies.() -> Unit) = disk.execute { kept.work() }
 
   // --- the user's -----------------------------------------------------------
 
@@ -106,6 +119,7 @@ internal object Links {
   fun remove(id: String) {
     val link = links.remove(id) ?: return
     link.close()
+    onDisk { forget(id) }
     save()
     settle()
   }

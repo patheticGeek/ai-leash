@@ -15,6 +15,7 @@ function createFakeLink() {
   const listeners = new Set<() => void>();
   const hearing = new Set<Parameters<HostLink["onMessage"]>[0]>();
   const sent: ToHost[] = [];
+  const written: string[] = [];
   const link: Partial<HostLink> = {
     getState: () => ({ computers: [computer] }) as LinkState,
     subscribe: (listener) => {
@@ -25,6 +26,8 @@ function createFakeLink() {
       hearing.add(listener);
       return () => hearing.delete(listener);
     },
+    readKept: async () => null,
+    writeKept: async (_computerId, name) => void written.push(name),
     send: async (_computerId, message) => {
       if (computer.phase !== "connected") throw new Error("Not connected");
       sent.push(message as ToHost);
@@ -36,6 +39,8 @@ function createFakeLink() {
   };
   return {
     link: link as HostLink,
+    /** What was written to the cache since the last call. */
+    kept: () => written.splice(0),
     /** What was sent since the last call. */
     take: () => sent.splice(0),
     say: (message: FromHost, computerId = "c1") => {
@@ -312,6 +317,32 @@ it("follows again what the computer couldn't tell, once it's back", () => {
   const state = { items: [], info: {} };
   fake.say({ type: "event", id: only("subscribe").id, state });
   expect(streams.getState("t1").loadError).toBeNull();
+});
+
+it("keeps a copy of an open thread as it's left to itself", async () => {
+  const release = computer.streams.retain("t1", { start: true });
+  const state = { items: [], info: {} };
+  fake.say({ type: "event", id: only("subscribe").id, state });
+  await settled();
+  expect(fake.kept()).toEqual(["thread-t1"]);
+  setHidden(true);
+  await settled();
+  expect(fake.kept()).toEqual(["thread-t1"]);
+  // Nothing was told of it since.
+  fake.lose();
+  await settled();
+  expect(fake.kept()).toEqual([]);
+
+  setHidden(false);
+  fake.reconnect();
+  const sent = fake.take().findLast((m) => m.type === "subscribe");
+  fake.say({ type: "event", id: (sent as { id: string }).id, state });
+  await settled();
+  fake.kept();
+  fake.lose();
+  await settled();
+  expect(fake.kept()).toEqual(["thread-t1"]);
+  release();
 });
 
 it("keeps a thread as the computer tells it, over connections", async () => {

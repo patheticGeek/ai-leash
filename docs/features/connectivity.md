@@ -105,6 +105,10 @@ up. Only this computer's own window can.
 Anyone holding the phone can do what it can. With **Read & write** that's running
 any command on this computer, so give it only to a phone you trust that far.
 
+The phone also [keeps what it has opened](./mobile.md#reading-a-thread), to read without
+a connection. Removing it here doesn't erase that; removing this computer on the
+phone does.
+
 This computer checks every request, whatever the phone's app thinks it may do.
 
 An answer from the phone counts exactly like one in the window. Whichever

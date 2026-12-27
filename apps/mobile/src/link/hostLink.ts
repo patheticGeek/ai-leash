@@ -90,6 +90,11 @@ export interface HostLink {
   cancelAdding: () => Promise<void>;
   /** `LinkState.threadToOpen`'s screen is open. */
   threadOpened: () => Promise<void>;
+  /** What's kept of a computer to read without it, in Android's cache folder:
+   * gone when Android needs the room, or with the computer. Null: there's
+   * nothing by that name. */
+  readKept: (computerId: string, name: string) => Promise<string | null>;
+  writeKept: (computerId: string, name: string, text: string) => Promise<void>;
   removeComputer: (computerId: string) => Promise<void>;
   showComputer: (computerId: string) => Promise<void>;
   /** For every connection that waits to try again. */

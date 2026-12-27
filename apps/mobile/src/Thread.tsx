@@ -206,6 +206,7 @@ export function Thread({
         open={open}
         entries={stream.entries}
         historyLoaded={stream.isLoaded}
+        keptAt={stream.keptAt ?? undefined}
         historyError={stream.loadError}
         onReloadHistory={stream.reload}
         older={stream.older}

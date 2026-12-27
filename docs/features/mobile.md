@@ -216,6 +216,15 @@ comes in, only what it can still change is drawn again, on the computer too.
 It opens at the end. What's before that loads as you scroll up. Without a
 connection you keep what was loaded, and what you missed is there once it's back.
 
+**Without a connection** you can also read the threads you've opened on the phone
+before, after closing the app or restarting the phone too. The list is as it was
+last told, and over a thread the notice that the computer can't be reached says
+**Offline · last updated** and when, in place of why. A thread has what had been
+loaded of it, without its attached images, and no turn shows as still running.
+The copies are in the app's cache folder, with no limit of the app's own:
+Android may clear them when space runs low. Removing a computer from the phone
+removes its copies.
+
 A **permission request** or **question** of the thread, or of one of its
 sub-agents, is at the bottom until somebody answers it, here or on the computer.
 You can scroll through the thread meanwhile.
@@ -747,6 +756,11 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
 - **A slow phone only slows itself.** Each topic has a queue of its own on the
   computer, and nothing more is sent before the last of it is written. What waits
   is joined, and a topic that falls far behind starts over with its state.
+- **What's read offline is kept by the page** (`link/kept.ts`), as JSON through the plugin
+  (`read_kept`, `write_kept`, `KeptCopies.kt`): the lists when they change, and a thread
+  when it's first told, when it's left, when the connection is lost and when the app is
+  put away. A sub-agent's thread is kept too, but is only reachable while the app still
+  has its thread's list of them.
 - **A photo is taken by the phone's camera app** (`takePhoto` in `HostLinkPlugin.kt`), into
   the app's cache (`Photos.kt`). The page reads it from there, in pieces, and has it
   removed. From then on it's a file like any other (`uploads.*`). In a browser, the demo
