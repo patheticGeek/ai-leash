@@ -18,11 +18,14 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
       ...actual.api,
       setViewRoot: vi.fn(() => Promise.resolve()),
       getThreadsRoot: vi.fn(() => Promise.resolve("/home")),
-      setProjectRoot: vi.fn(() => Promise.resolve("project")),
-      deleteProjectBoard: vi.fn(() => Promise.resolve()),
     },
   };
 });
+
+vi.mock("../data/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../data/projects")>()),
+  removeProject: vi.fn(() => Promise.resolve()),
+}));
 
 const { useAppStore } = await import("./index");
 const { qk } = await import("../data/keys");

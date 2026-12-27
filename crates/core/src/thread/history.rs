@@ -18,6 +18,7 @@ pub(crate) fn emit_thread_changed(ctx: &AppContext, thread_id: &str, reason: &st
         "thread://changed",
         json!({ "threadId": thread_id, "reason": reason }),
     );
+    crate::projects::changed(ctx);
 }
 
 /// Always reads `thread_id`'s full transcript straight from disk — real
@@ -426,29 +427,6 @@ pub async fn list_mention_threads(
 ) -> Result<Vec<db::ThreadSummary>, String> {
     let ctx = ctx.clone();
     blocking(move || Ok(db::list_mention_threads(ctx.db(), &thread_id))).await
-}
-
-/// Lists canonical projects for future project-management UI. The current
-/// frontend still owns its existing project picker and does not call this yet.
-pub async fn list_projects(ctx: &AppContext) -> Result<Vec<db::ProjectSummary>, String> {
-    let ctx = ctx.clone();
-    blocking(move || Ok(db::list_projects(ctx.db()))).await
-}
-
-/// The project at `project_root`'s icon as a `data:` URL, or `None` when it
-/// has none (or it can't be read). See `project_icon.rs`.
-pub async fn project_icon(
-    ctx: &AppContext,
-    project_root: String,
-) -> Result<Option<String>, String> {
-    let ctx = ctx.clone();
-    blocking(move || {
-        let icon = db::project_icon_path(ctx.db(), &project_root);
-        Ok(icon.and_then(|icon| {
-            crate::project_icon::icon_data_url(std::path::Path::new(&project_root), &icon)
-        }))
-    })
-    .await
 }
 
 /// Removes one thread from the nav panel for good — its own row plus

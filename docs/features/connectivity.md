@@ -106,10 +106,9 @@ commands (`commands/remote.rs`) and the wiring in `lib.rs`.
 - **What's switched off is left out in `hub.rs`**, the only place that sends. With
   prompts off, a thread that waits has `waitingFor` instead. Switching prompts on or
   off sends every phone a new snapshot, so one that waits right then appears or goes.
-- **The projects** are the ones the nav panel lists, by its names and in its order.
-  Only the window knows those, so it tells the backend (`set_nav_projects`)
-  whenever they change. Until it has, phones get the projects with threads, in
-  the order they were added.
+- **The projects** are the ones the nav panel lists, by the same names and in the
+  same order: the backend has one list for both (`projects.rs`,
+  [Choosing a project and thread](./ui-shell.md#choosing-a-project-and-thread)).
 - **Usage limits** are the ones the app itself recognises, for the banner in the
   thread (`acp/rate_limit.rs`).
 - **The same answers.** `server.rs` calls `respond_permission` and

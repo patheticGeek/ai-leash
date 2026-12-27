@@ -102,18 +102,6 @@ export interface GitWorktree {
   isPrimary: boolean;
 }
 
-export interface ProjectSummary {
-  id: string;
-  rootPath: string;
-  name: string;
-  createdAt: number;
-  updatedAt: number;
-  lastOpenedAt: number | null;
-  // The project's icon, relative to its root, or null when it has none
-  // (`project_icon.rs`). `api.projectIcon` reads it.
-  iconPath: string | null;
-}
-
 // A run's output from byte `offset` on (`data` is base64) — the payload of
 // `run://output`. See `run.rs`.
 export interface RunOutputChunk {

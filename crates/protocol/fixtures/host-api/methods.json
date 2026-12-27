@@ -1,0 +1,61 @@
+{
+  "projects.list": {
+    "params": [{}],
+    "results": [
+      {
+        "projects": [
+          {
+            "id": "p-shop",
+            "rootPath": "/home/me/code/shop",
+            "name": "shop",
+            "lastOpenedAt": 1766700000,
+            "iconPath": "public/favicon.svg",
+            "threadCount": 12
+          },
+          {
+            "id": "p-new",
+            "rootPath": "/home/me/code/new",
+            "name": "new",
+            "lastOpenedAt": 1766600000
+          }
+        ]
+      },
+      { "projects": [] }
+    ]
+  },
+  "projects.add": {
+    "params": [{ "rootPath": "/home/me/code/new" }],
+    "results": [
+      {
+        "project": {
+          "id": "p-new",
+          "rootPath": "/home/me/code/new",
+          "name": "new",
+          "lastOpenedAt": 1766600000,
+          "iconPath": "favicon.ico",
+          "threadCount": 1
+        }
+      }
+    ]
+  },
+  "projects.open": {
+    "params": [{ "projectId": "p-shop" }],
+    "results": [{}]
+  },
+  "projects.rename": {
+    "params": [{ "projectId": "p-shop", "name": "My shop" }],
+    "results": [{}]
+  },
+  "projects.reorder": {
+    "params": [{ "projectIds": ["p-new", "p-shop"] }],
+    "results": [{}]
+  },
+  "projects.remove": {
+    "params": [{ "projectId": "p-new" }],
+    "results": [{}]
+  },
+  "projects.icon": {
+    "params": [{ "projectId": "p-shop" }],
+    "results": [{ "dataUrl": "data:image/svg+xml;base64,PHN2Zy8+" }, {}]
+  }
+}

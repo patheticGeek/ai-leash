@@ -92,6 +92,11 @@ jobs:
       - name: React Compiler bailout check
         run: pnpm --filter @ai-leash/desktop --filter @ai-leash/ui --filter @ai-leash/demo --filter @ai-leash/mobile check:compiler
 
+      # The host API's client and the reducers in core, and the desktop's
+      # stores and its end of the host API (plain Node).
+      - name: Core and desktop tests
+        run: pnpm --filter @ai-leash/core --filter @ai-leash/desktop test
+
       # @ai-leash/ui's unit tests and its stories' play functions (vitest +
       # happy-dom, no browser).
       - name: UI tests

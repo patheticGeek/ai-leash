@@ -1,4 +1,5 @@
 import type { StateCreator } from "zustand";
+import { addProject, removeProject } from "../data/projects";
 import { getThreads } from "../data/threads";
 import { isBinaryFileError, mediaTypeFor } from "../lib/fileKinds";
 import { LS_KEYS } from "../lib/localStorageKeys";
@@ -50,41 +51,10 @@ export async function readOpenFile(
   }
 }
 
-// Just a known project folder now — per-thread concerns (title,
-// activity recency) moved to `threadSlice.ts`'s `ThreadSummary`
-// once a project could have more than one thread.
-export interface RecentProject {
-  path: string;
-  name: string;
-}
-
-function loadRecentProjects(): RecentProject[] {
-  const parsed = localStorageJson.read<unknown>(LS_KEYS.recentProjects, []);
-  if (Array.isArray(parsed) && parsed.length > 0) {
-    return parsed.map((p) => ({ path: p.path, name: p.name }));
-  }
-  // One-time migration from the old single-project key (pre-multi-project nav panel).
-  const legacy = localStorage.getItem(LS_KEYS.lastProjectRoot);
-  if (!legacy) return [];
-  const migrated = [
-    {
-      path: legacy,
-      name: legacy.split("/").filter(Boolean).pop() ?? legacy,
-    },
-  ];
-  localStorageJson.write(LS_KEYS.recentProjects, migrated);
-  localStorage.removeItem(LS_KEYS.lastProjectRoot);
-  return migrated;
-}
-
-function saveRecentProjects(projects: RecentProject[]) {
-  localStorageJson.write(LS_KEYS.recentProjects, projects);
-}
-
 export interface ProjectSlice {
   projectRoot: string | null;
-  // Stable project UUID for `projectRoot` (`db::ensure_project`'s id, from
-  // `api.setProjectRoot`'s return value) — set alongside `projectRoot` by
+  // Stable project UUID for `projectRoot` (`Project.id`, from `openProject`,
+  // `data/projects.ts`) — set alongside `projectRoot` by
   // `threadSlice.ts`'s `openThread`/`startNewThread`.
   // Distinct from the path itself so debug tooling (the top bar's id display)
   // can show a real identity that survives the project folder being moved
@@ -92,22 +62,16 @@ export interface ProjectSlice {
   projectId: string | null;
   openFiles: OpenFile[];
   activePath: string | null;
-  recentProjects: RecentProject[];
   // Onboards a brand new project folder (the "Add project" flow:
   // `pickAndAddProject`, from the nav panel, the new-thread project picker and
   // `NoProjectState`'s CTA) and starts a
   // fresh thread for it — see `threadSlice.startNewThread`.
   addProject: (dir: string) => Promise<void>;
-  // Forgets a project folder for good — including deleting every
-  // thread it has, not just the folder entry, so removing a project
-  // doesn't leave orphaned thread rows in the nav panel with no project
-  // name to show. Routes each deletion through
-  // `threadSlice.deleteThread` rather than calling
-  // `api.deleteThread` directly, so the same
-  // localStorage/sub-agent-bookkeeping cleanup that a normal per-thread
-  // delete does can't drift out of sync with this bulk path. Reachable from the
-  // nav panel project group's ⋯ / right-click menu (@ai-leash/ui's
-  // `ProjectRow`), behind `RemoveProjectDialog`.
+  // Takes a project out of AI Leash for good, with its board and every thread
+  // it has (`projects.remove`), and drops what this window kept of those
+  // (`forgetThread`). Reachable from the nav panel project group's ⋯ /
+  // right-click menu (@ai-leash/ui's `ProjectRow`), behind
+  // `RemoveProjectDialog`.
   removeProject: (root: string) => Promise<void>;
   // `lines`: also scroll to and select those lines (1-based, inclusive) —
   // an inline `@path:12-18` badge's click. `FileEditorTab` picks it up from
@@ -160,41 +124,27 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   projectId: null,
   openFiles: [],
   activePath: null,
-  recentProjects: loadRecentProjects(),
 
   addProject: async (dir) => {
-    set((s) => {
-      if (s.recentProjects.some((p) => p.path === dir)) return s;
-      const name = dir.split("/").filter(Boolean).pop() ?? dir;
-      const recentProjects = [...s.recentProjects, { path: dir, name }];
-      saveRecentProjects(recentProjects);
-      return { recentProjects };
-    });
+    await addProject(dir);
     await get().startNewThread(dir);
   },
 
   removeProject: async (root) => {
-    // Each `deleteThread` call already removes its own row from the
-    // query cache (`removeThread`), so by the time this resolves the
-    // list needs no further filtering here — only this slice's own state.
-    const toDelete = getThreads().filter((c) => c.projectRoot === root);
-    await Promise.all(toDelete.map((c) => get().deleteThread(c.id)));
-    await api.deleteProjectBoard(root);
+    const threads = getThreads().filter((c) => c.projectRoot === root);
+    await removeProject(root);
+    for (const { id } of threads) get().forgetThread(id);
     // An unsent new thread of the project goes too, with its tabs.
     if (get().projectRoot === root) {
       endTabs([...get().panelTabs, ...get().threadTabs]);
     }
     set((s) => {
-      const recentProjects = s.recentProjects.filter((p) => p.path !== root);
-      saveRecentProjects(recentProjects);
       const rememberedDraftWorktree =
         s.rememberedDraftWorktree?.projectRoot === root
           ? null
           : s.rememberedDraftWorktree;
-      if (s.projectRoot !== root)
-        return { recentProjects, rememberedDraftWorktree };
+      if (s.projectRoot !== root) return { rememberedDraftWorktree };
       return {
-        recentProjects,
         rememberedDraftWorktree,
         projectRoot: null,
         projectId: null,

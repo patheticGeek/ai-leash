@@ -1,6 +1,8 @@
 #[cfg(target_os = "linux")]
 mod asset_protocol;
 mod browser;
+#[cfg(test)]
+mod command_list;
 mod commands;
 #[cfg(target_os = "linux")]
 mod edge_resize;
@@ -74,7 +76,7 @@ pub fn run() {
     // `.setup()` got around to populating it, returning an empty
     // catalog for that first call; `staleTime` then kept that empty
     // result cached client-side until the background refresh
-    // (`commands::set_project_root`, which can take a genuine few
+    // (`projects.open`, which can take a genuine few
     // seconds — real subprocess handshakes) emitted an update to
     // correct it. Filling the state in before Tauri gets it makes
     // "empty because nothing's loaded it yet" impossible by
@@ -150,8 +152,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(ipc_guard::main_only(tauri::generate_handler![
-            commands::files::set_project_root,
-            commands::files::get_project_root,
+            commands::host::host_request,
+            commands::host::host_subscribe,
+            commands::host::host_unsubscribe,
+            commands::host::host_ack,
             commands::files::set_thread_root,
             commands::files::set_view_root,
             commands::files::get_threads_root,
@@ -240,8 +244,6 @@ pub fn run() {
             commands::thread::list_threads,
             commands::thread::list_mention_threads,
             commands::thread::get_thread,
-            commands::thread::list_projects,
-            commands::thread::project_icon,
             commands::thread::delete_thread,
             commands::thread::open_side_thread,
             commands::board::get_board,
@@ -255,7 +257,6 @@ pub fn run() {
             commands::board::update_epic,
             commands::board::delete_epic,
             commands::board::set_parallel_main_checkout_tasks,
-            commands::board::delete_project_board,
             commands::board::start_task,
             commands::board::finish_task,
             commands::thread::respond_permission,
@@ -289,7 +290,6 @@ pub fn run() {
             commands::app::set_visible_threads,
             commands::remote::get_remote_status,
             commands::remote::set_remote_settings,
-            commands::remote::set_nav_projects,
             commands::remote::answer_pair_request,
             commands::remote::revoke_phone,
             commands::browser::browser_supported,
@@ -314,6 +314,7 @@ pub fn run() {
         Arc::new(remote::PhoneSink(state.clone())),
         Arc::new(shell::TauriSink(app.handle().clone())),
     ]);
+    app.manage(ai_leash_core::host::Page::default());
     app.manage(AppContext::new(
         state,
         paths,

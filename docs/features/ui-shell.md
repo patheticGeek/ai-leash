@@ -113,10 +113,17 @@ project. The listed projects keep their usual order (the order
 you added them), so moving between them never reshuffles the list. The
 recency is each project's last-opened time in the database
 (`projects.last_opened_at`); the rule is `splitNavPanelProjects` in
-`splitNavPanelProjects` in `packages/core`. **More projects** (and the Done group's **Show
+`packages/core`. **More projects** (and the Done group's **Show
 all** / **Show less**, are a size smaller than the rows so they don't read as
 another project). The app remembers which groups you folded, including after a
 restart. The active entry is highlighted.
+
+The project list itself is kept by the backend, in the database: the folders
+you added, in their order (`projects.list_position`), then any other project
+that has a thread (`crates/core/src/projects.rs`). The window follows it
+(the host API's `projects` topic, `data/projects.ts`), and a paired phone lists the same projects. Up to 0.2 the
+window kept the list in its own storage; it hands that over once, the first
+time it starts.
 
 The filter button beside **Projects** chooses how threads are listed:
 
@@ -150,7 +157,7 @@ project, and again for every project once each time the app starts, in the
 background, so startup doesn't wait on it (`project_icon::refresh_all`,
 started from `lib.rs`'s setup). That picks up an icon added, replaced by
 one earlier in the order below, or removed since the last start; when any
-changed it emits `projects://changed` and the nav panel refetches. Editing
+changed, the nav panel hears of it with the project list. Editing
 the icon file itself shows on the next start too, since the image is read
 fresh each run. A project with no icon keeps the folder.
 
@@ -171,9 +178,8 @@ WebP, GIF) doesn't count.
 
 What it found is kept on the project's row (`projects.icon_path`, relative
 to the root, and `icon_checked_at`, unset until a project is first looked
-at), returned with the project list
-(`list_projects`) and read as a `data:` URL by `project_icon`
-(`useProjectIcon` in `data/projects.ts`).
+at), told with the project list (`iconPath`) and read as a `data:` URL with
+`projects.icon` (`useProjectIcon` in `data/projects.ts`).
 
 ### Threads without a project
 

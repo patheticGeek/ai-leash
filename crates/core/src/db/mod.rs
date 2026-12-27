@@ -51,8 +51,9 @@ pub use paired_phones::{
     delete_phone, list_phones, renew_phone, save_phone, saw_phone, touch_phone,
 };
 pub use projects::{
-    ensure_project, list_projects, project_icon_checked, project_icon_path, project_icons,
-    project_root_for_id, set_project_icon, touch_project, ProjectSummary,
+    add_projects, ensure_project, get_project, list_projects, project_icon_checked, project_icons,
+    project_root_for_id, project_thread_ids, rename_project, reorder_projects, set_project_icon,
+    touch_project, unlist_project, ProjectSummary,
 };
 pub use queued_messages::{
     edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,

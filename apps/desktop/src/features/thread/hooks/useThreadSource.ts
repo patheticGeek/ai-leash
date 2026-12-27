@@ -1,6 +1,7 @@
 import { projectName, threadSourceLabel } from "@ai-leash/core/text";
 import type { ThreadSource } from "@ai-leash/ui/thread";
 import { createContext, useContext } from "react";
+import { useProjectFolders } from "../../../data/projects";
 import { useSubAgent } from "../../../data/subAgents";
 import {
   useThreadRow,
@@ -42,12 +43,12 @@ export function useThreadSource(id: string | null | undefined): ThreadSource {
   const sideRow = useThreadRow(sideTab?.sideThreadId);
   const subAgent = useSubAgent(id, isLoaded && !thread && !sideTab);
   const parent = useThreadSummary(subAgent?.ownerThreadId);
-  const recentProjects = useAppStore((s) => s.recentProjects);
+  const projects = useProjectFolders();
   const currentRoot = useTranscriptProjectRoot();
   if (!id) return { label: "another thread", status: "deleted" };
   // Its project when it isn't the transcript's.
   const where = (root: string | null) =>
-    root === currentRoot ? {} : { project: projectName(root, recentProjects) };
+    root === currentRoot ? {} : { project: projectName(root, projects) };
   if (thread) {
     return {
       label: threadSourceLabel(thread),

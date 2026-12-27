@@ -33,7 +33,6 @@ import type {
   PersistedMessage,
   Preferences,
   PreferencesSnapshot,
-  ProjectSummary,
   PtySpawned,
   QueuedMessage,
   QuotaSnapshot,
@@ -56,12 +55,6 @@ import type {
 import { invoke } from "@tauri-apps/api/core";
 
 export const api = {
-  // Returns the project's stable UUID (`db::ensure_project`'s id), created
-  // the first time this path is opened and stable across renames of the
-  // folder afterward — see `projectSlice.ts`'s `projectId`.
-  setProjectRoot: (path: string) =>
-    invoke<string>("set_project_root", { path }),
-  getProjectRoot: () => invoke<string | null>("get_project_root"),
   // Locks in a thread's own checkout — `cwd` is what its tools/shell/
   // ACP subprocess actually run in, `projectRoot` stays the primary repo
   // root either way (project identity). See `BranchBar`. `null` for a
@@ -301,8 +294,6 @@ export const api = {
   deleteEpic: (epicId: string) => invoke<void>("delete_epic", { epicId }),
   setParallelMainCheckoutTasks: (projectRoot: string, allowed: boolean) =>
     invoke<void>("set_parallel_main_checkout_tasks", { projectRoot, allowed }),
-  deleteProjectBoard: (projectRoot: string) =>
-    invoke<void>("delete_project_board", { projectRoot }),
   // The thread's latest context usage, kept in memory by Rust for the
   // app's lifetime (`thread::usage`); null until a turn has reported one.
   getContextUsage: (threadId: string) =>
@@ -462,10 +453,6 @@ export const api = {
     invoke<ThreadSummary | null>("get_thread", { threadId }),
   listMentionThreads: (threadId: string) =>
     invoke<ThreadSummary[]>("list_mention_threads", { threadId }),
-  listProjects: () => invoke<ProjectSummary[]>("list_projects"),
-  // A project's icon as a `data:` URL, or null when it has none.
-  projectIcon: (projectRoot: string) =>
-    invoke<string | null>("project_icon", { projectRoot }),
   deleteThread: (threadId: string) =>
     invoke<void>("delete_thread", { threadId }),
   // Makes `sideThreadId` a side thread of `mainThreadId` (or re-opens it)
@@ -547,9 +534,6 @@ export const api = {
         SendToPhones
     >,
   ) => invoke<RemoteStatus>("set_remote_settings", { patch }),
-  // The nav panel's projects as it lists them, for the phones' list.
-  setNavProjects: (projects: readonly { path: string; name: string }[]) =>
-    invoke<void>("set_nav_projects", { projects }),
   answerPairRequest: (id: string, isAllowed: boolean) =>
     invoke<void>("answer_pair_request", { id, isAllowed }),
   revokePhone: (id: string) => invoke<RemoteStatus>("revoke_phone", { id }),

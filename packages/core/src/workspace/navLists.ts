@@ -102,7 +102,7 @@ export function navLists<T extends NavListThread>(
 // Which projects are listed directly and which sit behind "More projects".
 //
 // The visible set is the `MAX_VISIBLE_PROJECTS` most recently opened
-// projects (`projects.last_opened_at`, bumped by `set_project_root` every
+// projects (`lastOpenedAt`, bumped by `projects.open` every
 // time a project is opened — a thread, its board or a new thread in it), with
 // the open project always among them. Opening one from "More projects"
 // therefore promotes it and drops the least recent one.

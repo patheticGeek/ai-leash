@@ -59,7 +59,6 @@ export {
 // Re-exported so every existing `from "../store"` (or `from "./store"`)
 // import site keeps working unchanged — this module is the same public API
 // `src/store.ts` used to export directly, just backed by slices now.
-export type { RecentProject } from "./projectSlice";
 export { reviewCommentsFor } from "./reviewSlice";
 export type { ThreadBackendSelection } from "./selectionSlice";
 export type { ThreadSummary } from "./threadSlice";

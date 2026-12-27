@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { qk } from "../data/keys";
+import { useProjectFolders } from "../data/projects";
 import { useThreads } from "../data/threads";
-import { useAppStore } from "../store";
 import { api } from "./tauriApi";
 import { useTauriEvent } from "./useTauriEvent";
 
@@ -38,24 +38,24 @@ export function useCurrentGitBranch(path: string | null): string | null {
 }
 
 // Starts the backend `HEAD` watcher for every checkout the app knows about —
-// each recent project, and each thread's project root and worktree —
+// each project, and each thread's project root and worktree —
 // not just the ones with a branch label currently mounted. Otherwise a
 // project only starts being watched once its row/`CheckoutBar` renders, and
 // any switch made before then is missed until the next 30s-stale refetch.
 // `watchGitBranch` is a no-op for a path already watched, so re-running this
 // as the set grows is cheap. Mount once, near the app root.
 export function useGitBranchWatchers() {
-  const recentProjects = useAppStore((s) => s.recentProjects);
+  const projects = useProjectFolders();
   const threads = useThreads();
 
   const paths = useMemo(() => {
-    const all = new Set<string>(recentProjects.map((p) => p.path));
+    const all = new Set<string>(projects.map((p) => p.path));
     for (const c of threads) {
       if (c.projectRoot) all.add(c.projectRoot);
       if (c.worktreePath) all.add(c.worktreePath);
     }
     return [...all];
-  }, [recentProjects, threads]);
+  }, [projects, threads]);
 
   useEffect(() => {
     for (const path of paths) {

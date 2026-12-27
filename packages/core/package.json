@@ -28,6 +28,14 @@
       "types": "./src/demo/index.ts",
       "default": "./src/demo/index.ts"
     },
+    "./host": {
+      "types": "./src/host/index.ts",
+      "default": "./src/host/index.ts"
+    },
+    "./host-local": {
+      "types": "./src/host/local.ts",
+      "default": "./src/host/local.ts"
+    },
     "./remote": {
       "types": "./src/remote/index.ts",
       "default": "./src/remote/index.ts"

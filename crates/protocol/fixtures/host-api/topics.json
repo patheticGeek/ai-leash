@@ -1,0 +1,34 @@
+{
+  "projects": {
+    "params": [{}],
+    "states": [
+      {
+        "projects": [
+          {
+            "id": "p-shop",
+            "rootPath": "/home/me/code/shop",
+            "name": "shop",
+            "lastOpenedAt": 1766700000,
+            "iconPath": "public/favicon.svg",
+            "threadCount": 12
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "projects": [
+          {
+            "id": "p-shop",
+            "rootPath": "/home/me/code/shop",
+            "name": "My shop",
+            "lastOpenedAt": 1766700000,
+            "iconPath": "public/favicon.svg",
+            "threadCount": 13
+          }
+        ]
+      }
+    ]
+  }
+}

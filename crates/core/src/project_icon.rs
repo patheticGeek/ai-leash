@@ -1,6 +1,6 @@
 //! A project's icon: the image its own folder uses as one (a favicon, an app
 //! icon, a logo), shown for the project in the nav panel. Looked for when a
-//! project is opened for the first time (`commands::set_project_root`), and
+//! project is added (`projects.rs`), and
 //! again for every project once per start (`refresh_all`, in the background
 //! from `lib.rs`'s setup), which picks up an icon added, replaced by one
 //! earlier in the lookup order, or removed since. The result,
@@ -74,8 +74,8 @@ static HREF: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)\bhref\s*[=:]\s*["']([^"']*)["']"#).unwrap());
 
 /// Looks for every project's icon again and records what it finds, then
-/// tells the frontend (`projects://changed`) when any changed, so the nav
-/// panel refetches the list. Each project is a few file checks and at most
+/// tells those who follow the project list when any changed, so the nav
+/// panel shows it. Each project is a few file checks and at most
 /// a few small reads; run off the main thread.
 pub fn refresh_all(ctx: &AppContext) {
     let db = ctx.db();
@@ -86,7 +86,7 @@ pub fn refresh_all(ctx: &AppContext) {
         db::set_project_icon(db, &root, found.as_deref());
     }
     if changed {
-        let _ = ctx.emit("projects://changed", ());
+        crate::projects::list_changed(ctx);
     }
 }
 
@@ -235,24 +235,19 @@ mod tests {
     }
 
     #[test]
-    fn refresh_tells_the_frontend_only_when_an_icon_changed() {
+    fn refresh_finds_an_icon_that_was_added_later() {
         let t = crate::app_context::tests::test_context();
-        let root = project(&[("favicon.svg", "<svg/>")]);
-        let root = root.to_str().unwrap();
-        db::ensure_project(t.ctx.db(), root);
+        let root = project(&[]);
+        let path = root.to_str().unwrap().to_string();
+        db::add_projects(t.ctx.db(), &[path]);
+        let icon = || crate::projects::list(t.ctx.db()).remove(0).icon_path;
 
         refresh_all(&t.ctx);
-        assert_eq!(
-            db::project_icon_path(t.ctx.db(), root).as_deref(),
-            Some("favicon.svg")
-        );
-        assert_eq!(
-            t.events.take(),
-            [("projects://changed".to_string(), serde_json::Value::Null)]
-        );
+        assert_eq!(icon(), None);
 
+        fs::write(root.join("favicon.svg"), "<svg/>").unwrap();
         refresh_all(&t.ctx);
-        assert!(t.events.take().is_empty());
+        assert_eq!(icon().as_deref(), Some("favicon.svg"));
     }
 
     #[test]

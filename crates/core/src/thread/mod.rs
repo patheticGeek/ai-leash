@@ -67,6 +67,8 @@ pub(crate) fn set_generating(ctx: &AppContext, thread_id: &str, active: bool, au
         "thread://generating",
         json!({ "threadId": thread_id, "active": active, "autonomous": autonomous }),
     );
+    // A turn can be a thread's first.
+    crate::projects::changed(ctx);
 }
 
 /// Drops `thread_id`'s live connection (`backend::disconnect`) so its next

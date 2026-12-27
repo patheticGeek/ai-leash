@@ -274,6 +274,7 @@ pub(crate) fn choose_level(
             "thread://changed",
             json!({ "threadId": thread_id, "reason": "permission" }),
         );
+        crate::projects::changed(ctx);
     }
     Ok(())
 }

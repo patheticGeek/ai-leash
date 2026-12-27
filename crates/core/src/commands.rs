@@ -293,47 +293,6 @@ fn set_thread_root_blocking(
     Ok(())
 }
 
-/// Returns the project's stable UUID (`db::ensure_project`'s return value)
-/// so the frontend can show/compare a real project identity instead of only
-/// having the filesystem path — see `projectSlice.ts`'s `projectId`.
-pub async fn set_project_root(ctx: &AppContext, path: String) -> Result<String, String> {
-    let ctx = ctx.clone();
-    blocking(move || set_project_root_blocking(&ctx, path)).await
-}
-
-fn set_project_root_blocking(ctx: &AppContext, path: String) -> Result<String, String> {
-    let state = &ctx.state;
-    let p = PathBuf::from(&path);
-    if !p.is_dir() {
-        return Err("not a directory".into());
-    }
-    // Keep the selected path shape unchanged for the existing frontend
-    // thread keys; path normalization is a separate project-management step.
-    let root = p;
-    let root_string = root.display().to_string();
-    let project_id = db::ensure_project(&state.db, &root_string);
-    db::touch_project(&state.db, &root_string);
-    crate::remote::on_project_opened(state);
-    // A project opened for the first time (just added) gets its icon now.
-    if !db::project_icon_checked(&state.db, &root_string) {
-        let icon = crate::project_icon::find_project_icon(&root);
-        db::set_project_icon(&state.db, &root_string, icon.as_deref());
-    }
-    *state.project_root.lock().unwrap() = Some(root);
-
-    // First root of the process is the earliest point ACP catalog discovery
-    // has anything to connect with — see `AppState.acp_catalog_refresh_started`'s
-    // doc comment for why this, not `lib.rs`'s `.setup()` hook, is where the
-    // background refresh gets kicked off.
-    if !state
-        .acp_catalog_refresh_started
-        .swap(true, std::sync::atomic::Ordering::SeqCst)
-    {
-        ctx.spawn(crate::acp::refresh_acp_catalog_in_background(ctx.clone()));
-    }
-    Ok(project_id)
-}
-
 /// Watches a checkout recursively and tells the frontend to refresh the
 /// file tree whenever anything changes underneath it — file edits from the
 /// agent's tools, `git checkout`/builds run in the terminal, or changes made
@@ -346,7 +305,7 @@ fn set_project_root_blocking(ctx: &AppContext, path: String) -> Result<String, S
 /// just those cached directory listings instead of every open one across
 /// every project. Replacing `state.fs_watcher` (on the next call — see
 /// `set_thread_root`/`set_view_root`, the callers: one runs right
-/// after `set_project_root` whenever a thread or new thread becomes
+/// after `projects.open` whenever a thread or new thread becomes
 /// active, pointed at its own cwd rather than the plain project root) drops the old
 /// watcher and its background thread exits on its own once the channel
 /// closes.
@@ -610,15 +569,6 @@ impl WatchFilter {
         path.parent()
             .map(|dir| WatchedChange::Listing(dir.to_path_buf()))
     }
-}
-
-pub fn get_project_root(state: &AppState) -> Option<String> {
-    state
-        .project_root
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map(|p| p.display().to_string())
 }
 
 /// Takes the checkout path directly rather than a thread id — like

@@ -15,7 +15,6 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
     ...actual,
     api: {
       ...actual.api,
-      setProjectRoot: () => Promise.resolve("project-id"),
       setThreadRoot: () => Promise.resolve(),
       setViewRoot,
       getThreadsRoot: () => Promise.resolve("/home/me"),
@@ -24,6 +23,11 @@ vi.mock("../lib/tauriApi", async (importOriginal) => {
     },
   };
 });
+
+vi.mock("../data/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../data/projects")>()),
+  openProject: () => Promise.resolve("project-id"),
+}));
 
 const { useAppStore } = await import("./index");
 const { setThreads } = await import("../data/threads");
