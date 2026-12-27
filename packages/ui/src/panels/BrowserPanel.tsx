@@ -15,6 +15,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   ArrowLeft,
   ArrowRight,
+  Bot,
   ExternalLink,
   Globe,
   RotateCw,
@@ -30,6 +31,7 @@ import {
   useState,
 } from "react";
 import { AddressBar } from "./AddressBar";
+import { AgentLine, type AgentLineProps } from "./AgentLine";
 import { PageSizeMenu } from "./PageSizeMenu";
 import { PageView, type PageViewProps } from "./PageView";
 import { PanelEmptyState, PanelErrorState } from "./PanelStates";
@@ -63,6 +65,8 @@ export interface BrowserPanelProps {
   /** The devices it can be shown as on. */
   devices: BrowserDevice[];
   onPageSize: (size: BrowserPageSize | null) => void;
+  /** It's an agent's page, which the user watches and can take over. */
+  agent?: AgentLineProps;
   onGo: (url: string) => void;
   /** The address entered is a file on this computer, as a `file:` URL. */
   onOpenFile: (fileUrl: string) => void;
@@ -79,13 +83,28 @@ export interface BrowserPanelProps {
 
 // A web page in a tab, under a toolbar with its address.
 export function BrowserPanel(props: BrowserPanelProps) {
-  const { blocked, dialog, error, isNew, title, view, pageSize } = props;
+  const { error, isNew, title, view, pageSize, agent } = props;
+  // The agent has the page: what it asks for is the agent's to answer.
+  const isWatched = agent !== undefined && agent.control !== "user";
+  const blocked = isWatched ? null : props.blocked;
+  const dialog = isWatched ? null : props.dialog;
+  const [isNudged, nudge] = useNudge();
   const bodyRef = useRef<HTMLDivElement>(null);
   const box = useBoxSize(bodyRef);
   const zoom = zoomIn(pageSize, box);
+  if (agent && isNew && error === null && !blocked) {
+    return (
+      <PanelEmptyState
+        icon={Bot}
+        title="No page is open"
+        description="The next page the agent opens shows here."
+      />
+    );
+  }
   return (
     <VStack xstyle={styles.host}>
-      <BrowserToolbar {...props} box={box} zoom={zoom} />
+      <BrowserToolbar {...props} box={box} zoom={zoom} isWatched={isWatched} />
+      {agent && <AgentLine {...agent} isNudged={isNudged && isWatched} />}
       {/* Always there, so a bar that comes in is read out. */}
       <VStack role="status">
         {blocked?.isInPage && (
@@ -109,7 +128,7 @@ export function BrowserPanel(props: BrowserPanelProps) {
             <PanelErrorState
               title="Couldn't open this page"
               error={error}
-              onRetry={props.onRetry}
+              onRetry={isWatched ? undefined : props.onRetry}
             />
           </Message>
         ) : isNew ? (
@@ -123,12 +142,27 @@ export function BrowserPanel(props: BrowserPanelProps) {
             label={title ? `Page: ${title}` : "Page"}
             size={pageSize}
             zoom={zoom}
+            onRefused={isWatched ? nudge : undefined}
+            lastAction={agent?.lastAction}
             {...view}
           />
         )}
       </VStack>
     </VStack>
   );
+}
+
+// How long the user is pointed at Take over.
+const NUDGE_MS = 1600;
+
+function useNudge(): [boolean, () => void] {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (count === 0) return;
+    const timer = setTimeout(() => setCount(0), NUDGE_MS);
+    return () => clearTimeout(timer);
+  }, [count]);
+  return [count > 0, () => setCount((n) => n + 1)];
 }
 
 /** The tab on a computer with no browser to run the page in. */
@@ -177,13 +211,20 @@ function BrowserToolbar({
   pageSize,
   devices,
   onPageSize,
+  agent,
   box,
   zoom,
-}: BrowserPanelProps & { box: Box | null; zoom: number }) {
+  isWatched,
+}: BrowserPanelProps & {
+  box: Box | null;
+  zoom: number;
+  isWatched: boolean;
+}) {
   return (
     <AddressBar
-      label="Browser"
+      label={agent ? "Agent's browser" : "Browser"}
       url={url}
+      isReadOnly={isWatched}
       onGo={onGo}
       onOpenFile={onOpenFile}
       startContent={
@@ -193,7 +234,7 @@ function BrowserToolbar({
             size="sm"
             label="Back"
             tooltip="Back"
-            isDisabled={!canGoBack}
+            isDisabled={isWatched || !canGoBack}
             icon={<ArrowLeft size={13} />}
             onClick={() => onHistory("back")}
           />
@@ -202,7 +243,7 @@ function BrowserToolbar({
             size="sm"
             label="Forward"
             tooltip="Forward"
-            isDisabled={!canGoForward}
+            isDisabled={isWatched || !canGoForward}
             icon={<ArrowRight size={13} />}
             onClick={() => onHistory("forward")}
           />
@@ -211,7 +252,7 @@ function BrowserToolbar({
             size="sm"
             label={isLoading ? "Stop" : "Reload"}
             tooltip={isLoading ? "Stop" : "Reload"}
-            isDisabled={isNew}
+            isDisabled={isWatched || isNew}
             icon={isLoading ? <X size={13} /> : <RotateCw size={13} />}
             onClick={() => onHistory(isLoading ? "stop" : "reload")}
           />
@@ -225,16 +266,20 @@ function BrowserToolbar({
             box={box}
             zoom={zoom}
             onSize={onPageSize}
+            isAlwaysSized={agent !== undefined}
+            isZoomOnly={isWatched}
           />
-          <IconButton
-            variant="ghost"
-            size="sm"
-            label="Open in system browser"
-            tooltip="Open in system browser"
-            isDisabled={url === ""}
-            icon={<ExternalLink size={13} />}
-            onClick={onOpenExternal}
-          />
+          {!agent && (
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label="Open in system browser"
+              tooltip="Open in system browser"
+              isDisabled={url === ""}
+              icon={<ExternalLink size={13} />}
+              onClick={onOpenExternal}
+            />
+          )}
         </>
       }
     />

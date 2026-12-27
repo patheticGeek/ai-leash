@@ -1,4 +1,5 @@
 import type {
+  BrowserAgentAction,
   BrowserInput,
   BrowserModifiers,
   BrowserPageSize,
@@ -23,6 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AgentMark } from "./AgentMark";
 
 const FINGER = "1.5rem";
 
@@ -171,11 +173,13 @@ export function PageView({
   label,
   size,
   zoom,
+  onRefused,
+  lastAction,
   fieldRef,
   cursor,
   onView,
   followPictures,
-  onInput,
+  onInput: sendInput,
   isAppShortcut,
 }: PageViewProps & {
   label: string;
@@ -183,7 +187,16 @@ export function PageView({
   size: BrowserPageSize | null;
   /** How big it's drawn. Only the view knows. */
   zoom: number;
+  /** An agent has the page, so it can only be looked at. Called when the user
+   * clicks it all the same. */
+  onRefused?: () => void;
+  /** Shown where it was done. */
+  lastAction?: BrowserAgentAction;
 }) {
+  const isWatched = onRefused !== undefined;
+  const onInput = (input: BrowserInput) => {
+    if (!isWatched) sendInput(input);
+  };
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isComposing = useRef(false);
@@ -194,7 +207,7 @@ export function PageView({
   // Where the pointer is over a page that's touched, in the view's pixels.
   const [finger, setFinger] = useState<{ x: number; y: number } | null>(null);
   const [isPressed, setIsPressed] = useState(false);
-  const hasTouch = size?.hasTouch ?? false;
+  const hasTouch = !isWatched && (size?.hasTouch ?? false);
 
   function placeOf(e: { clientX: number; clientY: number }) {
     const box = boxRef.current?.getBoundingClientRect();
@@ -272,6 +285,7 @@ export function PageView({
 
   // React's own wheel listener can't keep the app from scrolling.
   const onWheel = useEffectEvent((e: WheelEvent) => {
+    if (isWatched) return;
     e.preventDefault();
     // In pixels: the engines the app runs in count in nothing else.
     onInput({
@@ -291,6 +305,12 @@ export function PageView({
 
   function onMouseDown(e: MouseEvent) {
     setHasRing(false);
+    if (onRefused) {
+      // The keyboard stays where it is.
+      e.preventDefault();
+      onRefused();
+      return;
+    }
     sendMouse("down", e);
     if (held.current) return;
     const controller = new AbortController();
@@ -317,6 +337,7 @@ export function PageView({
 
   function onKey(e: KeyboardEvent, isDown: boolean) {
     const key = e.nativeEvent;
+    if (isWatched) return;
     if (isDown && isAppShortcut(key)) return;
     // What's typed for the page is no shortcut of what's around it.
     e.stopPropagation();
@@ -377,6 +398,8 @@ export function PageView({
       <textarea
         ref={fieldRef}
         aria-label={label}
+        readOnly={isWatched}
+        tabIndex={isWatched ? -1 : undefined}
         autoCapitalize="off"
         autoComplete="off"
         autoCorrect="off"
@@ -417,10 +440,17 @@ export function PageView({
         onInput={onText}
         {...stylex.props(
           styles.field,
-          styles.cursor(hasTouch ? "none" : cursor),
+          styles.cursor(isWatched ? "default" : hasTouch ? "none" : cursor),
           hasRing && styles.ring,
         )}
       />
+      {isWatched && lastAction?.at && (
+        <AgentMark
+          x={lastAction.at[0] * zoom}
+          y={lastAction.at[1] * zoom}
+          number={lastAction.number}
+        />
+      )}
       {hasTouch && finger && (
         <VStack
           aria-hidden

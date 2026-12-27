@@ -19,7 +19,7 @@ export default function ThreadTranscript(
       {...props}
       width={usePreference("transcriptWidth")}
       collapseFinishedTurns={usePreference("collapseFinishedTurns")}
-      surface={useThreadSurface()}
+      surface={useThreadSurface(props.cacheKey)}
     />
   );
 }

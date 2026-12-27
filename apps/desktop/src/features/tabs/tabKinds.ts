@@ -244,6 +244,18 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     hint: "Open a website or your dev server",
     icon: Globe,
   },
+  // The page of this thread's agent, or of a sub-agent's. It lives as long as
+  // the agent wants it, with or without a tab.
+  agentbrowser: {
+    kind: "agentbrowser",
+    render: (tab) => createElement(BrowserTab, { tab }),
+    mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
+    openableFromPicker: true,
+    label: "Agent's browser",
+    hint: "Watch the page the agent uses",
+    icon: Bot,
+  },
   file: {
     kind: "file",
     render: (tab) =>

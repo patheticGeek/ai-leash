@@ -180,6 +180,9 @@ pub fn run() {
             commands::browser::browser_answer_dialog,
             commands::browser::browser_close,
             commands::browser::browser_clear_data,
+            commands::browser::browser_state,
+            commands::browser::browser_take_over,
+            commands::browser::browser_hand_back,
         ])
         .build(context)
         .expect("error while building tauri application");

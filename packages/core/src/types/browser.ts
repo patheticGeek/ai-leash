@@ -86,6 +86,28 @@ export interface BrowserState {
   error: string | null;
   blocked: BrowserBlocked | null;
   dialog: BrowserDialog | null;
+  /** On an agent's page. */
+  agent?: BrowserAgentState;
+}
+
+/** What there is to know of an agent's page besides the page. */
+export interface BrowserAgentState {
+  /** Who has the page. `taking`: the user wants it, and the agent finishes what
+   * it had begun. */
+  control: "agent" | "taking" | "user";
+  /** Something the agent wants of the page waits for the user to hand it back. */
+  isWaiting: boolean;
+  size: Omit<BrowserPageSize, "zoom">;
+  lastAction?: BrowserAgentAction;
+}
+
+export interface BrowserAgentAction {
+  /** For people: `Clicked button "Save"`. */
+  text: string;
+  /** Counts them, so the same one again is another. */
+  number: number;
+  /** Where on the page, in CSS pixels. */
+  at?: [x: number, y: number];
 }
 
 export type BrowserHistoryAction = "back" | "forward" | "reload" | "stop";
@@ -93,6 +115,8 @@ export type BrowserHistoryAction = "back" | "forward" | "reload" | "stop";
 /** `browser://event`. */
 export type BrowserEvent =
   | { type: "state"; state: BrowserState }
+  /** An agent's page is gone. */
+  | { type: "closed"; tabId: string }
   /** The pointer's shape over the page, a CSS keyword. */
   | { type: "cursor"; tabId: string; cursor: string };
 

@@ -14,6 +14,8 @@ let answer: Partial<BrowserState> = {};
 // Answers the wait for a picture.
 let sendPicture = (_: ArrayBuffer) => {};
 let isSlow = false;
+// The page Rust has for a tab nobody has told of yet.
+let found: Partial<BrowserState> | null = null;
 
 const state = (tabId: string, patch: Partial<BrowserState> = {}) => ({
   tabId,
@@ -69,6 +71,8 @@ vi.mock("./tauriApi", () => {
         if (isSlow) await settled();
       },
       browserClose: () => log("close"),
+      browserState: async (tabId: string) => found && state(tabId, found),
+      browserHandBack: (threadId: string) => log("hand back", threadId),
     },
   };
 });
@@ -241,5 +245,53 @@ describe("browser pages", () => {
     expect(calls).toEqual(["navigate http://b/", "close", "close"]);
     pages.receiveBrowserState(state(id, { url: "http://a/" }));
     expect(pages.getBrowserPage(id).state).toBeNull();
+  });
+});
+
+describe("an agent's page", () => {
+  const held = (control: "agent" | "user") => ({
+    control,
+    isWaiting: false,
+    size: { device: null, width: 1280, height: 720, scale: 1, hasTouch: false },
+  });
+
+  it("is known without a tab, until it's gone, and then there's another", () => {
+    const agent = held("agent");
+    pages.receiveBrowserState(state(id, { url: "http://a/", agent }));
+    const first = pages.getBrowserPage(id);
+    expect(first.state?.url).toBe("http://a/");
+    pages.receiveBrowserClosed(id);
+    expect(pages.getBrowserPage(id).state).toBeNull();
+    pages.receiveBrowserState(state(id, { url: "http://b/", agent }));
+    expect(pages.getBrowserPage(id).run).not.toBe(first.run);
+  });
+
+  it("is looked up when it was there before the window", async () => {
+    found = { url: "http://a/", agent: held("user") };
+    pages.findAgentPage(id);
+    await settled();
+    found = null;
+    expect(pages.getBrowserPage(id).state?.agent?.control).toBe("user");
+  });
+
+  it("is handed back only by who has it", () => {
+    pages.receiveBrowserState(state(id, { agent: held("agent") }));
+    pages.handBackAgentPage(id, "t");
+    expect(calls).toEqual([]);
+    pages.receiveBrowserState(state(id, { agent: held("user") }));
+    pages.handBackAgentPage(id, "t");
+    expect(calls).toEqual(["hand back t"]);
+  });
+
+  it("gets another size while it's on screen", async () => {
+    pages.receiveBrowserState(state(id, { agent: held("user") }));
+    const size = { ...held("user").size, width: 390, zoom: null };
+    pages.resizeAgentPage(id, size);
+    pages.viewBrowserPage(id, VIEW);
+    pages.resizeAgentPage(id, size);
+    await settled();
+    expect(calls.filter((call) => call.startsWith("show"))).toEqual([
+      "show 390",
+    ]);
   });
 });

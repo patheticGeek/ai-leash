@@ -9,7 +9,11 @@ vi.stubGlobal("localStorage", {
 });
 
 const closeBrowserPage = vi.fn();
-vi.mock("../lib/browserPages", () => ({ closeBrowserPage }));
+const handBackAgentPage = vi.fn();
+vi.mock("../lib/browserPages", () => ({
+  closeBrowserPage,
+  handBackAgentPage,
+}));
 vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const { useAppStore } = await import("./index");
@@ -148,5 +152,58 @@ describe("browser tabs", () => {
     expect(store().panelTabs).toEqual([]);
     flushTabStateWrites();
     expect([...storage.values()].join()).toContain("http://a/");
+  });
+});
+
+describe("an agent's browser tab", () => {
+  const tab = (owner: string, patch = {}) => ({
+    id: `agent:${owner}`,
+    kind: "agentbrowser",
+    threadId: owner,
+    label: "Agent's browser",
+    ...patch,
+  });
+
+  it("opens by itself once in a thread, and stays closed", () => {
+    useAppStore.setState({ sidePanelOpen: false });
+    store().followAgentBrowser("main");
+    expect(store().panelTabs).toEqual([tab("main")]);
+    expect(store().activePanelTabId).toBe("agent:main");
+    expect(store().sidePanelOpen).toBe(true);
+    store().closeTab("agent:main");
+    store().followAgentBrowser("main");
+    expect(store().panelTabs).toEqual([]);
+    store().openPanelTab("agentbrowser");
+    expect(store().panelTabs).toEqual([tab("main")]);
+  });
+
+  it("goes into the tabs of a thread that isn't on screen", () => {
+    store().followAgentBrowser("other");
+    expect(store().panelTabs).toEqual([]);
+    expect(store().panelStateByThread.other).toMatchObject({
+      panelTabs: [tab("other")],
+      activePanelTabId: "agent:other",
+      sidePanelOpen: true,
+    });
+  });
+
+  it("doesn't open by itself for a sub-agent, whose page the user can open", () => {
+    store().followAgentBrowser("sub");
+    expect(store().panelTabs).toEqual([]);
+    store().openAgentBrowser("sub");
+    expect(store().panelTabs).toEqual([
+      tab("sub", { subThreadId: "sub", label: "Sub-agent's browser" }),
+    ]);
+    store().closeThreadTabs("sub");
+    expect(store().panelTabs).toEqual([]);
+  });
+
+  it("hands the page back when it's closed", () => {
+    store().openAgentBrowser("main");
+    store().closeTab("agent:main");
+    expect(handBackAgentPage).toHaveBeenCalledExactlyOnceWith(
+      "agent:main",
+      "main",
+    );
   });
 });

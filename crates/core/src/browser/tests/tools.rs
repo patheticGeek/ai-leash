@@ -9,7 +9,7 @@ use crate::{
 };
 use ai_leash_protocol::prompts::{PermissionKind, PermissionRequest, Prompt};
 
-const THREAD: &str = "thread";
+pub(super) const THREAD: &str = "thread";
 
 /// How the user answers.
 #[derive(Clone, Copy)]
@@ -20,7 +20,7 @@ enum Say {
 }
 
 impl Rig {
-    async fn with_tools() -> Self {
+    pub(super) async fn with_tools() -> Self {
         let rig = Self::new().await;
         let browsers = Browsers {
             user: rig.browser.clone(),
@@ -37,7 +37,7 @@ impl Rig {
         output.unwrap_or_else(|e| panic!("{name}: {e}"))
     }
 
-    async fn answer(
+    pub(super) async fn answer(
         &self,
         caller: BackendKind,
         name: &str,

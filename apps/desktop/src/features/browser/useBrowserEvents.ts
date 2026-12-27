@@ -1,11 +1,13 @@
 import { webAddressHost } from "@ai-leash/core/text";
 import type { BrowserEvent, BrowserState } from "@ai-leash/core/types";
 import {
+  receiveBrowserClosed,
   receiveBrowserCursor,
   receiveBrowserState,
 } from "../../lib/browserPages";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore } from "../../store";
+import { agentBrowserTabId } from "../../store/panelSlice";
 
 // The tab keeps the address of the page it shows, and is named after it. One
 // without a site (nothing loaded yet, `about:blank`) leaves the tab as it is.
@@ -22,7 +24,16 @@ export function useBrowserEvents() {
       receiveBrowserCursor(event.tabId, event.cursor);
       return;
     }
-    receiveBrowserState(event.state);
-    nameTab(event.state);
+    if (event.type === "closed") {
+      receiveBrowserClosed(event.tabId);
+      return;
+    }
+    const { state } = event;
+    receiveBrowserState(state);
+    if (!state.agent) nameTab(state);
+    else if (state.url !== "" || state.isLoading) {
+      const threadId = state.tabId.slice(agentBrowserTabId("").length);
+      useAppStore.getState().followAgentBrowser(threadId);
+    }
   });
 }

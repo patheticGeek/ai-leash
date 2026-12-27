@@ -89,6 +89,7 @@ function Demo({
   const [blocked, setBlocked] = useState(props.blocked);
   const [dialog, setDialog] = useState<BrowserDialog | null>(null);
   const [pageSize, setPageSize] = useState(props.pageSize);
+  const [agent, setAgent] = useState(props.agent);
   return (
     <VStack xstyle={styles.panel}>
       <BrowserPanel
@@ -98,6 +99,19 @@ function Demo({
         blocked={blocked}
         dialog={dialog}
         pageSize={pageSize}
+        agent={
+          agent && {
+            ...agent,
+            onTakeOver: () => {
+              setAgent({ ...agent, control: "user" });
+              agent.onTakeOver();
+            },
+            onHandBack: () => {
+              setAgent({ ...agent, control: "agent", isWaiting: false });
+              agent.onHandBack();
+            },
+          }
+        }
         onPageSize={(size) => {
           setPageSize(size);
           props.onPageSize(size);
@@ -570,6 +584,105 @@ export const BlockedInPage: Story = {
     await userEvent.keyboard("{Enter}");
     await expect(args.onDismissBlocked).toHaveBeenCalled();
     await expect(canvas.queryByText("Blocked example.org")).toBeNull();
+  },
+};
+
+const AGENTS_SIZE = {
+  device: null,
+  width: 1280,
+  height: 720,
+  scale: 1,
+  hasTouch: false,
+  zoom: null,
+};
+const agent = {
+  control: "agent",
+  isWaiting: false,
+  isRunning: true,
+  lastAction: { text: 'Clicked button "Save"', number: 3, at: [640, 360] },
+  onTakeOver: fn(),
+  onHandBack: fn(),
+} satisfies BrowserPanelProps["agent"];
+
+// An agent's page can only be looked at until it's taken over, and again once
+// it's handed back. Clicking it says so, and no input gets to the page.
+export const AgentsPage: Story = {
+  args: { pageSize: AGENTS_SIZE, agent },
+  play: async ({ canvas, userEvent, args }) => {
+    const page = canvas.getByRole("textbox", { name: "Page: Guide" });
+    const address = canvas.getByLabelText("Address");
+    await expect(canvas.getByText('Clicked button "Save"')).toBeVisible();
+    await expect(address).toHaveAttribute("readonly");
+    await expect(
+      canvas.getByRole("button", { name: "Reload" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(page);
+    await expect(canvas.getByText("Take over to use the page")).toBeVisible();
+    await expect(page).not.toHaveFocus();
+    fireEvent.wheel(page, { deltaY: 40 });
+    fireEvent.keyDown(page, { key: "a" });
+    fireEvent.input(page, { target: { value: "a" } });
+    await expect(args.onInput).not.toHaveBeenCalled();
+
+    canvas.getByRole("button", { name: "Take over" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.agent?.onTakeOver).toHaveBeenCalled();
+    await expect(canvas.getByText("You're in control")).toBeVisible();
+    await expect(address).not.toHaveAttribute("readonly");
+    fireEvent.mouseDown(page, { button: 0, buttons: 1 });
+    await expect(args.onInput).toHaveBeenCalled();
+
+    canvas.getByRole("button", { name: "Hand back" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.agent?.onHandBack).toHaveBeenCalled();
+    await expect(page).toHaveAttribute("readonly");
+  },
+};
+
+// The agent finishes what it had begun first.
+export const AgentsPageTaking: Story = {
+  args: { pageSize: AGENTS_SIZE, agent: { ...agent, control: "taking" } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/^Finishing what it began/)).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Take over" }),
+    ).toHaveAttribute("aria-busy", "true");
+  },
+};
+
+export const AgentWaits: Story = {
+  args: {
+    pageSize: AGENTS_SIZE,
+    agent: { ...agent, control: "user", isWaiting: true },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("The agent is waiting")).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Hand back" }),
+    ).toBeVisible();
+  },
+};
+
+export const AgentIsDone: Story = {
+  args: { pageSize: AGENTS_SIZE, agent: { ...agent, isRunning: false } },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText('Clicked button "Save" · done'),
+    ).toBeVisible();
+    // How big it's drawn is the user's, whoever has the page.
+    await userEvent.click(canvas.getByRole("button", { name: /^Page size/ }));
+    const body = within(document.body);
+    await expect(await body.findByRole("radio", { name: "50%" })).toBeVisible();
+    await expect(body.queryByRole("spinbutton", { name: "Width" })).toBeNull();
+    await expect(body.queryByRole("radio", { name: /^Fit tab/ })).toBeNull();
+  },
+};
+
+export const AgentHasNoPage: Story = {
+  args: { url: "", isNew: true, title: "", agent },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("No page is open")).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
   },
 };
 

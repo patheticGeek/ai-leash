@@ -239,7 +239,10 @@ file path, a command, a search. Every row, and the **Worked for** row, spans
 the transcript's width, so its hover highlight and its opened detail are the
 same width all the way down. Click a row to open its detail: the thought
 itself, or a tool's input and output. A failed tool call keeps its output
-(titled **Error**) available for inspection.
+(titled **Error**) available for inspection. While the agent has a page open,
+its browser calls have a globe that shows
+[the page](./browser.md#watch-it-and-take-over); one that has to wait because you
+took the page over says **Waiting for you to hand back**.
 
 Three or more consecutive thinking and tool steps form a group, shown as its
 latest step with a muted **Show N more** under it (one or two steps in a row

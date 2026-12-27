@@ -90,6 +90,12 @@ export interface ThreadSurface {
   /** Opens what there is to know of a reply and to do with it. With it a
    * reply's footer is a phone's: the time, the model, Copy, and this. */
   onOpenReply?: (reply: ReplyDetails) => void;
+  /** The page of this thread's agent, while it has one. */
+  browser?: {
+    onShow: () => void;
+    /** The user has the page, and the agent's calls wait for it. */
+    isTaken: boolean;
+  };
   /** Opens an attached file, or shows it in its folder (`isReveal`). */
   onOpenAttachment?: (id: string, isReveal: boolean) => void;
 }

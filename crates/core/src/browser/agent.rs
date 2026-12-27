@@ -1,16 +1,17 @@
 //! A page an agent uses (`tools::browser_tools`). It's a tab like the user's, under
-//! the same rules but in the agents' own browser, that nobody else sees: a thread
-//! has one of its own, and what it does never reaches the user's window,
-//! clipboard or files.
+//! the same rules but in the agents' own browser: a thread has one of its own. The
+//! user can watch it and take it over (`control`); what the agent does there never
+//! reaches their clipboard or files.
 //!
 //! How long things may take and when a page has settled is Playwright MCP's
 //! (0.0.88, with Playwright 1.66): `config.ts`, `tab.ts`, `utils.ts`.
 
 use super::{
+    control::Hold,
     input::{self, InputEvent, Modifiers, Mouse, MouseAction, Wheel},
     keys, server_of,
     snapshot::{self, AxNode, Place, Refs, Tree},
-    tab::describe_error,
+    tab::{describe_error, Tab},
     Blocked, Browser, BrowserState, Device, Emulated, Event, HistoryAction, Link, Screen, View,
     BINDING,
 };
@@ -29,7 +30,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    sync::{watch, OwnedMutexGuard},
+    sync::watch,
     time::{sleep, timeout, Instant},
 };
 
@@ -62,12 +63,13 @@ const JPEG_QUALITY: u32 = 90;
 #[derive(Default)]
 pub(super) struct Agent {
     /// Told of every change here and in the tab's state.
-    changed: watch::Sender<()>,
+    pub(super) changed: watch::Sender<()>,
     /// Held during a call, as an agent may make several at once.
-    turn: Arc<tokio::sync::Mutex<()>>,
+    pub(super) turn: Arc<tokio::sync::Mutex<()>>,
+    pub(super) hold: Hold,
     refs: Refs,
     /// The snapshot it was last given.
-    given: Option<String>,
+    pub(super) given: Option<String>,
     pointer: (f64, f64),
     log: Log,
     wants_file: bool,
@@ -434,7 +436,7 @@ pub(super) fn is_agents(tab_id: &str) -> bool {
 
 #[derive(Clone)]
 pub struct AgentPage {
-    browser: Browser,
+    pub(super) browser: Browser,
     pub(super) tab_id: String,
 }
 
@@ -462,18 +464,16 @@ struct Area {
     height: f64,
 }
 
-impl AgentPage {
-    /// Waits for the agent's other calls. Its page is this one's until dropped.
-    pub async fn turn(&self) -> OwnedMutexGuard<()> {
-        let turn = {
-            let mut inner = self.browser.lock();
-            inner.agent_entry(&self.tab_id).1.turn.clone()
-        };
-        turn.lock_owned().await
+impl Found {
+    /// The middle of what shows of it.
+    fn place(&self) -> Option<(f64, f64)> {
+        self.r#box.is_some().then_some((self.x, self.y))
     }
+}
 
+impl AgentPage {
     /// Something of what's known now.
-    fn read<T>(&self, read: impl FnOnce(&mut Agent, &BrowserState) -> T) -> T {
+    pub(super) fn read<T>(&self, read: impl FnOnce(&mut Agent, &BrowserState) -> T) -> T {
         let mut inner = self.browser.lock();
         let (state, agent) = inner.agent_entry(&self.tab_id);
         read(agent, state)
@@ -504,9 +504,10 @@ impl AgentPage {
 
     /// What was refused since this was last asked.
     pub fn take_blocked(&self) -> Option<Blocked> {
-        let mut inner = self.browser.lock();
-        let entry = inner.tabs.get_mut(&self.tab_id)?;
-        entry.tab.state.blocked.take()
+        let mut blocked = None;
+        let take = |tab: &mut Tab| blocked = tab.state.blocked.take();
+        self.browser.change(&self.tab_id, take);
+        blocked
     }
 
     /// Lets this page, until it's closed, open `host`.
@@ -610,6 +611,7 @@ impl AgentPage {
         if self.state().blocked.is_some() {
             return Ok(());
         }
+        self.show(format!("Opened {}", server_of(url.as_str())), None);
         match answer["errorText"].as_str().unwrap_or_default() {
             "" => {}
             // It's no page: a download, or no content.
@@ -826,6 +828,7 @@ impl AgentPage {
     pub async fn click(&self, target: &str, click: Click) -> Result<(), String> {
         let place = self.place(target)?;
         let at = self.on(&place, "point", json!([])).await?;
+        self.show(format!("Clicked {}", place.label), at.place());
         let mut events = vec![self.move_to(at.x, at.y, click.modifiers)];
         for clicks in 1..=click.count {
             for (action, buttons) in [
@@ -849,6 +852,7 @@ impl AgentPage {
     pub async fn hover(&self, target: &str) -> Result<(), String> {
         let place = self.place(target)?;
         let at = self.on(&place, "point", json!([])).await?;
+        self.show(format!("Pointed at {}", place.label), at.place());
         let event = self.move_to(at.x, at.y, Modifiers::default());
         self.settled(self.play(vec![event])).await
     }
@@ -865,6 +869,7 @@ impl AgentPage {
         let place = self.place(target)?;
         let whole = if slowly { Value::Null } else { text.into() };
         let field = self.on(&place, "field", json!([whole])).await?;
+        self.show(format!("Typed into {}", place.label), field.place());
         let mut events = Vec::new();
         if slowly {
             for letter in text.chars() {
@@ -889,12 +894,18 @@ impl AgentPage {
     pub async fn press(&self, chord: &str) -> Result<(), String> {
         self.must_not_ask()?;
         self.link()?;
-        self.settled(self.play(keys::press(chord)?)).await
+        let presses = keys::press(chord)?;
+        self.show(format!("Pressed {chord}"), None);
+        self.settled(self.play(presses)).await
     }
 
     pub async fn choose(&self, target: &str, values: &[String]) -> Result<(), String> {
         let place = self.place(target)?;
-        let chooses = async { self.on(&place, "choose", json!([values])).await.map(|_| ()) };
+        let chooses = async {
+            let found = self.on(&place, "choose", json!([values])).await?;
+            self.show(format!("Chose in {}", place.label), found.place());
+            Ok(())
+        };
         self.settled(chooses).await
     }
 
@@ -903,6 +914,7 @@ impl AgentPage {
         self.must_not_ask()?;
         self.link()?;
         let (x, y) = self.read(|agent, _| agent.pointer);
+        self.show("Scrolled the page".into(), None);
         let event = InputEvent::Wheel(Wheel {
             x,
             y,

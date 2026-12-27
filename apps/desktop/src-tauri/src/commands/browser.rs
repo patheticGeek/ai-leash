@@ -25,7 +25,7 @@ pub async fn browser_open(
     tab_id: String,
     url: String,
 ) -> Result<BrowserState, String> {
-    browsers.of(&tab_id).open(&tab_id, &url).await
+    browsers.for_user(&tab_id)?.open(&tab_id, &url).await
 }
 
 #[tauri::command]
@@ -34,7 +34,7 @@ pub async fn browser_navigate(
     tab_id: String,
     url: String,
 ) -> Result<BrowserState, String> {
-    browsers.of(&tab_id).navigate(&tab_id, &url).await
+    browsers.for_user(&tab_id)?.navigate(&tab_id, &url).await
 }
 
 #[tauri::command]
@@ -43,7 +43,7 @@ pub async fn browser_history(
     tab_id: String,
     action: HistoryAction,
 ) -> Result<(), String> {
-    browsers.of(&tab_id).history(&tab_id, action).await
+    browsers.for_user(&tab_id)?.history(&tab_id, action).await
 }
 
 #[tauri::command]
@@ -52,12 +52,13 @@ pub fn browser_allow_once(
     tab_id: String,
     host: String,
 ) -> Result<BrowserState, String> {
-    browsers.of(&tab_id).allow_once(&tab_id, &host)
+    browsers.for_user(&tab_id)?.allow_once(&tab_id, &host)
 }
 
 #[tauri::command]
-pub fn browser_dismiss_blocked(browsers: State<Browsers>, tab_id: String) {
-    browsers.of(&tab_id).dismiss_blocked(&tab_id);
+pub fn browser_dismiss_blocked(browsers: State<Browsers>, tab_id: String) -> Result<(), String> {
+    browsers.for_user(&tab_id)?.dismiss_blocked(&tab_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -110,4 +111,25 @@ pub fn browser_close(browsers: State<Browsers>, tab_id: String) {
 #[tauri::command]
 pub async fn browser_clear_data(browsers: State<'_, Browsers>, owner: Owner) -> Result<(), String> {
     browsers.owned_by(owner).clear_data().await
+}
+
+/// What there is to know of a tab, for a window that has only just opened;
+/// after that it's told of each change.
+#[tauri::command]
+pub fn browser_state(browsers: State<Browsers>, tab_id: String) -> Option<BrowserState> {
+    browsers.state(&tab_id)
+}
+
+/// Gives the user an agent's page, once the agent has finished what it had begun.
+#[tauri::command]
+pub async fn browser_take_over(
+    browsers: State<'_, Browsers>,
+    thread_id: String,
+) -> Result<(), String> {
+    browsers.agents.of_agent(&thread_id).take_over().await
+}
+
+#[tauri::command]
+pub fn browser_hand_back(browsers: State<Browsers>, thread_id: String) {
+    browsers.agents.of_agent(&thread_id).hand_back();
 }

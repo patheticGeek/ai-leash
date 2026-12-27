@@ -5,9 +5,12 @@ import {
 } from "@ai-leash/core/transcript";
 import type { Plan, PlanItemStatus } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconColor } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
+import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -17,6 +20,7 @@ import {
   CircleSlash,
   ClipboardList,
   Eye,
+  Globe,
   type LucideIcon,
 } from "lucide-react";
 import { type KeyboardEvent, useContext } from "react";
@@ -28,6 +32,7 @@ import { transcriptControl } from "./useTranscriptKeys";
 const styles = stylex.create({
   // Agent- and user-written plain text: its line breaks kept, wrapped in full.
   plain: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+  waiting: { color: colorVars["--color-text-warning"], whiteSpace: "nowrap" },
 });
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that
@@ -83,6 +88,36 @@ export function OpenPlanButton({ text }: { text: string }) {
         onOpenPlan();
       }}
     />
+  );
+}
+
+// On a call of the agent's browser tools: that it waits for the user, and the
+// way to the page. Like Preview, it keeps its click and keys to itself.
+export function BrowserCallExtras({ isRunning }: { isRunning: boolean }) {
+  const { browser } = useContext(ThreadSurfaceContext);
+  if (!browser) return null;
+  return (
+    <HStack gap={1} vAlign="center">
+      {isRunning && browser.isTaken && (
+        <Text type="supporting" xstyle={styles.waiting}>
+          Waiting for you to hand back
+        </Text>
+      )}
+      <IconButton
+        {...transcriptControl}
+        variant="ghost"
+        size="sm"
+        xstyle={rowIcon.inToolRow}
+        label="Show the browser"
+        tooltip="Show the browser"
+        icon={<Icon icon={Globe} size="sm" />}
+        onKeyDown={keepPress}
+        onClick={(e) => {
+          e.stopPropagation();
+          browser.onShow();
+        }}
+      />
+    </HStack>
   );
 }
 

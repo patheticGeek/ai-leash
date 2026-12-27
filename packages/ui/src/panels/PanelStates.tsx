@@ -59,7 +59,8 @@ export function PanelErrorState({
 }: {
   title: string;
   error: unknown;
-  onRetry: () => void;
+  /** Left out where the user has nothing to try. */
+  onRetry?: () => void;
 }) {
   return (
     <VStack padding={6}>
@@ -69,12 +70,14 @@ export function PanelErrorState({
         title={title}
         description={error instanceof Error ? error.message : String(error)}
         actions={
-          <Button
-            label="Try again"
-            size="sm"
-            icon={<Icon icon={RotateCw} size="sm" />}
-            onClick={onRetry}
-          />
+          onRetry && (
+            <Button
+              label="Try again"
+              size="sm"
+              icon={<Icon icon={RotateCw} size="sm" />}
+              onClick={onRetry}
+            />
+          )
         }
       />
     </VStack>

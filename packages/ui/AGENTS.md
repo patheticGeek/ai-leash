@@ -55,7 +55,8 @@ src/panels/       the side panel's tabs (SubAgentsPanel, ActionsPanel,
                   FilesPanel (its rows in fileRows, for the phone too), FileView,
                   DiffPanel, HtmlPreviewPanel, BrowserPanel with its
                   PageView: a page's pictures, and the input over them,
-                  and PageSizeMenu),
+                  PageSizeMenu, and an agent's page's AgentLine and
+                  AgentMark),
                   TabStrip, RunningTree, the review drawer, the ACP Events
                   panel, usage cards, the top bar's split buttons and the
                   app's small dialogs. HostBox (TerminalBox, TabSlotBox)

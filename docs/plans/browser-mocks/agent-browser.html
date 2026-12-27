@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The agent's browser: watch and take over</title>
+<style>
+:root{color-scheme:dark;--muted:#161617;--card:#1c1c1e;--border:#ffffff1a;--strong:#34343a;--text:#ededef;--sec:#a1a1a8;--dis:#525256;--hover:#ffffff0d;--press:#ffffff1a;--accent:#f1f1f1;--on:#111113;--blue:#7cb4ff;--amber:#e9b949}
+*{box-sizing:border-box}
+body{margin:0;background:#08080a;color:var(--text);font:14px/20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px}
+button,input{font:inherit;color:inherit}
+.try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;color:var(--sec);font-size:13px}
+.try button{border:1px solid var(--border);background:none;border-radius:6px;padding:3px 10px;color:var(--sec);cursor:pointer}
+.try button[aria-pressed=true]{background:var(--press);color:var(--text)}
+.app{display:flex;height:640px;max-width:100%;width:max-content;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:14px 0 24px;background:#0f0f10}
+.thread{width:340px;flex:none;display:flex;flex-direction:column;padding:14px;gap:10px;border-right:1px solid var(--border)}
+.said{background:var(--card);border-radius:10px;padding:8px 12px;align-self:flex-end;max-width:90%}
+.calls{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--sec)}
+.call{display:flex;gap:8px;padding:4px 6px;border-radius:6px;align-items:center}
+.call b{font-weight:500;color:var(--text);white-space:nowrap}.call span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.call.wait{color:var(--amber)}
+.box{border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--sec);background:var(--card);height:64px}
+.panel{background:var(--muted);display:flex;flex-direction:column;position:relative;min-width:0}
+.tabs{height:40px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:2px;padding:0 6px;font-size:12px;color:var(--sec);flex:none}
+.tab{display:flex;gap:6px;align-items:center;height:28px;padding:0 10px;border-radius:6px;white-space:nowrap}
+.tab.on{background:var(--press);color:var(--text)}
+.bar{height:40px;display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:1px solid var(--border);flex:none}
+.ib{height:28px;min-width:28px;padding:0 7px;border:0;border-radius:6px;background:none;color:var(--sec);display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:12px;white-space:nowrap;flex:none}
+.ib:hover{background:var(--hover);color:var(--text)}.ib:disabled{color:var(--dis);background:none;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.addr{flex:1;min-width:0;height:28px;border:1px solid var(--border);border-radius:6px;background:none;padding:0 8px;font-size:12px;color:var(--text)}
+.addr:read-only{border-color:transparent;color:var(--sec)}
+.who{min-height:40px;display:flex;align-items:center;gap:8px;padding:5px 8px 5px 12px;border-bottom:1px solid var(--border);font-size:12px;flex:none}
+.who .d{width:8px;height:8px;border-radius:50%;background:var(--sec);flex:none}
+.who.busy .d{background:var(--blue)}.who.wait .d{background:var(--amber)}.who.you .d{background:var(--accent)}
+.who b{font-weight:500;white-space:nowrap}.who.wait b{color:var(--amber)}
+.who span{color:var(--sec);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b{height:28px;border-radius:6px;border:0;padding:0 12px;background:var(--press);cursor:pointer;font-size:12px;font-weight:500;flex:none}
+.b.p{background:var(--accent);color:var(--on)}
+.b.nudge{outline:2px solid var(--accent);outline-offset:1px}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.stage{flex:1;min-height:0;overflow:auto;position:relative;display:grid}
+.hold{margin:auto;position:relative;outline:1px solid var(--strong);flex:none}
+.page{position:absolute;top:0;left:0;width:1280px;height:720px;transform-origin:0 0;background:#fff;color:#1d1d22;font-size:18px;line-height:26px;overflow:hidden}
+.page.agents{cursor:default}.page.agents *{pointer-events:none}
+.page header{display:flex;gap:28px;align-items:center;padding:20px 40px;border-bottom:1px solid #e4e4ea}
+.page input{border:1px solid #bbb;border-radius:8px;padding:8px 12px;width:360px;color:#1d1d22;background:#fff;color-scheme:light}
+.page button{border:0;border-radius:8px;background:#29593f;color:#fff;padding:9px 18px;cursor:pointer}
+.page .cart{margin-left:auto}
+.page h1{font-size:34px;line-height:42px;margin:36px 40px 20px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;padding:0 40px}
+.c{border:1px solid #e4e4ea;border-radius:12px;padding:18px}.c i{display:block;height:150px;border-radius:8px;background:#e1ebe2;margin-bottom:14px}.c p{margin:0 0 12px}
+.mark{position:absolute;z-index:3;pointer-events:none;left:0;top:0;transition:transform .45s ease;color:#2f7cf0}
+.mark svg{width:22px;height:22px;fill:#2f7cf0;stroke:#fff;stroke-width:1.5}
+.ring{position:absolute;left:-13px;top:-13px;width:30px;height:30px;border-radius:50%;border:2px solid #2f7cf0;opacity:0}
+.mark.hit .ring{animation:hit .7s ease-out}
+@keyframes hit{from{opacity:1;transform:scale(.3)}to{opacity:0;transform:scale(1.5)}}
+@media (prefers-reduced-motion:reduce){.mark{transition:none}.mark.hit .ring{animation:none;opacity:1}}
+.gone{margin:auto;text-align:center;color:var(--sec);max-width:300px;padding:20px}.gone b{display:block;color:var(--text);font-weight:500;margin-bottom:4px}
+[hidden]{display:none!important}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:0 32px;color:var(--sec);max-width:1100px}
+.notes h2{color:var(--text);font-size:15px;font-weight:500;margin:0 0 6px}
+.notes ul{margin:0 0 18px;padding-left:18px}.notes li{margin:5px 0}.notes b{color:var(--text);font-weight:500}
+</style></head><body>
+<div class="try" role="group" aria-label="State">Show: <button data-s="busy">Agent at work</button><button data-s="idle">Agent done</button><button data-s="you">You're in control</button><button data-s="wait">Agent waits for you</button><button data-s="gone">Page closed</button></div>
+<div class="try" role="group" aria-label="Side panel width">Side panel width: <button data-w="720">Wide</button><button data-w="540">Usual</button><button data-w="380">Narrow</button><span>Take over, Hand back and the page itself work.</span></div>
+<div class="app">
+<div class="thread">
+  <div class="said">Check that searching and adding to the cart work on localhost:3000</div>
+  <div class="calls" id="calls" aria-label="Tool calls"></div>
+  <div class="box">Message the agent</div>
+</div>
+<div class="panel" id="panel">
+  <div class="tabs"><span class="tab"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>Diff</span><span class="tab on"><svg viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg>Agent's browser</span></div>
+  <div class="bar" id="bar">
+    <button class="ib nav" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg></button>
+    <button class="ib nav" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
+    <button class="ib nav" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
+    <input class="addr" id="addr" value="localhost:3000" aria-label="Address">
+    <button class="ib" id="zoom"></button>
+  </div>
+  <div class="who" id="who"><i class="d"></i><b id="whoB"></b><span id="whoS"></span><button class="b" id="act"></button></div>
+  <div class="stage" id="stage">
+    <div class="hold" id="hold"><div class="page" id="page">
+      <header><b>Acorn Shop</b><input id="q" placeholder="Search" aria-label="Search the shop"><button id="go">Search</button><span class="cart" id="cart">Cart: 0</span></header>
+      <h1 id="h">New this week</h1>
+      <div class="cards" id="cards"></div>
+    </div><div class="mark" id="mark"><div class="ring"></div><svg viewBox="0 0 24 24"><path d="M4 3l7 17 2.5-7L20 10.500z"/></svg></div></div>
+    <div class="gone" id="gone" hidden><b>No page is open</b>The agent closed it. The next one it opens shows here.</div>
+  </div>
+</div>
+</div>
+<div class="notes">
+<div><h2>How it works</h2><ul>
+  <li><b>It opens by itself</b> the first time the agent uses its browser in a thread, and comes to the front as a file the agent shows you does. The message box keeps the keyboard. If you close it, it stays closed in that thread. The <b>+</b> menu and the browser tool calls in the thread open it again.</li>
+  <li><b>The line under the address</b> says who has the page and what the agent did last, with one button. The blue pointer shows where. AI Leash draws it over the picture, so the site never sees it.</li>
+  <li><b>While the agent has the page</b>, your clicks and keys don't reach it. A click points at <b>Take over</b> instead. Address and buttons only show.</li>
+  <li><b>Take over</b> gives you the page as in a Browser tab, for signing in, a check that you're human, or putting something right. Whatever the agent had begun is finished first. The rules for which sites open stay the same.</li>
+  <li><b>Hand back</b> gives the agent the page as you left it: it's told that you used it, and gets a new snapshot. The keyboard goes back to the message box.</li>
+</ul></div>
+<div><h2>Also</h2><ul>
+  <li>The page has the agent's size, 1280 × 720 unless it picks another, and is shrunk to fit. The button beside the address switches between that and 100%. With Task 224 built, its menu goes here.</li>
+  <li>A sub-agent's page shows the same way from the sub-agent's own tab, and doesn't open by itself.</li>
+  <li>The site prompt (Allow once, Always allow, Deny) stays in the thread, where all prompts are.</li>
+  <li>Only in the desktop app. Phones don't get it.</li>
+</ul></div>
+<div><h2>To decide</h2><ul>
+  <li><b>What the agent does while you have the page.</b> I suggest: its next browser call waits until you hand back, reading included, so it can't see a password you type. The line turns amber then. Its other tools go on. The alternative is to refuse the call at once; then the agent may finish its turn without the page.</li>
+  <li><b>Closing the tab while you're in control.</b> I suggest that hands the page back, as nothing else would show that the agent waits.</li>
+</ul></div>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+const NAMES=["Basil","Tomato","Lavender","Clay pot"];let cart=0,state="busy",zoomFit=true,step=-1,timer;
+function cards(f=""){$("cards").innerHTML=NAMES.filter(n=>n.toLowerCase().includes(f.toLowerCase())).map(n=>`<div class="c"><i></i><p>${n}</p><button data-n="${n}">Add to cart</button></div>`).join("");$("h").textContent=f?`Results for “${f}”`:"New this week"}
+const search=()=>cards($("q").value.trim());const add=()=>{$("cart").textContent=`Cart: ${++cart}`};
+$("go").onclick=search;$("q").onkeydown=e=>{if(e.key==="Enter")search()};$("cards").onclick=e=>{if(e.target.dataset.n)add()};
+const reset=()=>{cart=0;$("cart").textContent="Cart: 0";$("q").value="";cards()};
+// [tool, what it's on, said in the tab, where, what it does]
+const STEPS=[
+ ["browser_navigate","http://localhost:3000","Opened localhost:3000",null,reset],
+ ["browser_type",'textbox "Search the shop"','Typed into textbox "Search the shop"',()=>$("q"),()=>{$("q").value="basil"}],
+ ["browser_click",'button "Search"','Clicked button "Search"',()=>$("go"),search],
+ ["browser_click",'button "Add to cart"','Clicked button "Add to cart"',()=>$("cards").querySelector("button"),add],
+ ["browser_take_screenshot","","Took a screenshot",null,()=>{}],
+];
+let calls=[],last="";
+function drawCalls(){$("calls").innerHTML=calls.slice(-14).map(c=>`<div class="call ${c[2]||""}"><b>${c[0]}</b><span>${c[1]}</span></div>`).join("");$("calls").scrollTop=1e6}
+const place=(el,hit)=>{const m=$("mark");m.hidden=!el;if(!el)return;const p=$("page").getBoundingClientRect(),r=el.getBoundingClientRect();m.style.transform=`translate(${r.left-p.left+r.width/2}px,${r.top-p.top+r.height/2}px)`;m.classList.remove("hit");if(hit){void m.offsetWidth;m.classList.add("hit")}};
+let at=null;
+function next(){step=(step+1)%STEPS.length;if(step===0)calls=[];const [tool,on,said,where,does]=STEPS[step];at=where&&where();place(at,false);
+ setTimeout(()=>{if(state!=="busy")return;does();at=where&&where();place(at,!!at);last=said;calls.push([tool,on]);drawCalls();line()},at?480:0)}
+function line(){const w=$("who");w.className="who "+state;const L={busy:["Agent",last||"Opening a page"],idle:["Agent",`${last} · done`],you:["You're in control","The agent can't see or use the page"],wait:["The agent is waiting","for the page"]}[state]||["",""];$("whoB").textContent=L[0];$("whoS").textContent=L[1];$("whoS").title=L[1];
+ const mine=state==="you"||state==="wait";$("act").textContent=mine?"Hand back":"Take over";$("act").className="b"+(mine?" p":"")}
+function layout(){const b=$("stage").getBoundingClientRect(),z=zoomFit?Math.min(1,(b.width-24)/1280,(b.height-24)/720):1;$("page").style.transform=`scale(${z})`;$("hold").style.width=1280*z+"px";$("hold").style.height=720*z+"px";const p=Math.round(z*100)+"%";$("zoom").textContent=p;$("zoom").title=$("zoom").ariaLabel=`1280 × 720, shown at ${p}. ${zoomFit?"Show at 100%":"Fit"}`;place(state==="busy"||state==="idle"?at:null,false)}
+function set(s){const was=state;state=s;clearInterval(timer);const mine=s==="you"||s==="wait",gone=s==="gone";
+ calls=calls.filter(c=>c[2]!=="wait");
+ if(s==="wait")calls.push(["browser_click","Waiting for you to hand back","wait"]);
+ if(s==="busy"){if(was==="gone")step=-1;if(was==="you"||was==="wait"){last="Got the page back from you";calls.push(["browser_snapshot","after you used the page"])}timer=setInterval(next,2400);if(!last||was==="gone")next()}
+ if(s==="idle"){last=last||"Took a screenshot"}
+ $("page").classList.toggle("agents",!mine);$("addr").readOnly=!mine;document.querySelectorAll(".nav").forEach(b=>b.disabled=!mine);
+ document.querySelectorAll("#page button,#page input").forEach(b=>b.tabIndex=mine?0:-1);
+ $("hold").hidden=$("bar").hidden=$("who").hidden=gone;$("gone").hidden=!gone;
+ document.querySelectorAll("[data-s]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===s));drawCalls();line();layout()}
+$("act").onclick=()=>{const mine=state==="you"||state==="wait";set(mine?"busy":"you");if(!mine)$("q").focus()};
+$("page").addEventListener("click",()=>{if(state!=="busy"&&state!=="idle")return;const b=$("act");b.classList.add("nudge");$("whoS").textContent="Take over to use the page";setTimeout(()=>{b.classList.remove("nudge");line()},1600)});
+$("zoom").onclick=()=>{zoomFit=!zoomFit;layout()};
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>set(b.dataset.s));
+document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{$("panel").style.width=b.dataset.w+"px";document.querySelectorAll("[data-w]").forEach(o=>o.setAttribute("aria-pressed",o===b));layout()});
+reset();$("panel").style.width="540px";document.querySelector('[data-w="540"]').setAttribute("aria-pressed",true);set("busy");addEventListener("resize",layout);
+</script></body></html>

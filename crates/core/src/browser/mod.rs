@@ -12,6 +12,7 @@
 
 mod agent;
 mod cdp;
+mod control;
 mod devices;
 mod find;
 mod frames;
@@ -26,6 +27,7 @@ mod tab;
 mod tests;
 
 pub use agent::{close_agents, AgentPage, Click, Level, Message, Request, SIZES};
+pub use control::{AgentState, Control};
 pub use devices::{device, devices, Device, Emulated};
 pub use find::Program;
 pub use frames::Frame;
@@ -72,6 +74,9 @@ pub struct BrowserState {
     pub blocked: Option<Blocked>,
     /// What the page asks, and waits for the answer to.
     pub dialog: Option<Dialog>,
+    /// For an agent's page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentState>,
 }
 
 /// An address that was refused.
@@ -160,7 +165,11 @@ impl View {
 )]
 pub enum BrowserEvent {
     State {
-        state: BrowserState,
+        state: Box<BrowserState>,
+    },
+    /// An agent's page is gone. The user closes their own in the window.
+    Closed {
+        tab_id: String,
     },
     /// The pointer's shape over the page, a CSS keyword.
     Cursor {
@@ -234,7 +243,7 @@ struct Entry {
     is_shown: bool,
     frames: Frames,
     page: Option<Page>,
-    /// It's an agent's, which the window hears nothing of.
+    /// It's an agent's.
     agent: Option<Agent>,
 }
 
@@ -379,6 +388,14 @@ impl Inner {
             page.active_at = page.pressed_at;
         }
         Some(page)
+    }
+
+    /// What it's made to be on, and whether it's an agent that uses it.
+    fn touched(&self, tab_id: &str) -> (Option<Emulated>, bool) {
+        let entry = self.tabs.get(tab_id);
+        let view = entry.and_then(|entry| entry.view);
+        let is_driven = entry.is_some_and(Entry::is_driven);
+        (view.and_then(|view| view.emulated), is_driven)
     }
 
     fn agent(&mut self, tab_id: &str) -> Option<&mut Agent> {
@@ -534,7 +551,14 @@ impl Browser {
 
     /// The tab is on screen, in a box this big.
     pub fn show(&self, tab_id: &str, view: View) {
-        self.lock().entry(tab_id).is_shown = true;
+        let view = {
+            let mut inner = self.lock();
+            let Some(view) = inner.wanted_view(tab_id, view) else {
+                return;
+            };
+            inner.entry(tab_id).is_shown = true;
+            view
+        };
         self.resize(tab_id, view);
         if let Some(link) = self.link(tab_id) {
             self.film(tab_id, link);
@@ -564,20 +588,36 @@ impl Browser {
         if before.and_then(|before| before.emulated) == view.emulated {
             return;
         }
-        let parts = {
-            let mut inner = self.lock();
-            let page = inner.page(tab_id);
-            page.map_or_else(Vec::new, |page| Vec::from_iter(page.parts.keys().cloned()))
-        };
         let own = json!({ "userAgent": "" });
         let identity = self.identity(tab_id).unwrap_or(own);
-        for session in parts.into_iter().chain([link.session.clone()]) {
-            let part = Link {
-                session,
-                ..link.clone()
-            };
+        for part in self.links(tab_id) {
             part.post("Emulation.setUserAgentOverride", identity.clone());
-            for (method, params) in devices::touch(view.emulated, is_agents) {
+        }
+        self.apply_touch(tab_id);
+        // An agent's is shown with its size.
+        self.report(tab_id);
+    }
+
+    /// The page's own link, and those of the frames that have one.
+    fn links(&self, tab_id: &str) -> Vec<Link> {
+        let Some(link) = self.link(tab_id) else {
+            return Vec::new();
+        };
+        let mut inner = self.lock();
+        let parts = inner.page(tab_id).into_iter();
+        let parts = parts.flat_map(|page| page.parts.keys().cloned());
+        let parts = parts.map(|session| Link {
+            session,
+            ..link.clone()
+        });
+        Vec::from_iter(parts.chain([link.clone()]))
+    }
+
+    /// Has the page touched, or no longer, for whoever has it now.
+    fn apply_touch(&self, tab_id: &str) {
+        let (emulated, is_driven) = self.lock().touched(tab_id);
+        for part in self.links(tab_id) {
+            for (method, params) in devices::touch(emulated, is_driven) {
                 part.post(method, params);
             }
         }
@@ -609,8 +649,11 @@ impl Browser {
     /// What the user did over the picture, in order.
     pub fn input(&self, tab_id: &str, event: InputEvent) {
         let mut inner = self.lock();
-        let view = inner.tabs.get(tab_id).and_then(|entry| entry.view);
-        let is_touch = view.and_then(|v| v.emulated).is_some_and(|e| e.has_touch);
+        let (emulated, is_driven) = inner.touched(tab_id);
+        if is_driven {
+            return;
+        }
+        let is_touch = emulated.is_some_and(|emulated| emulated.has_touch);
         if let Some(page) = inner.used(tab_id, &event) {
             let _ = page.input.send((event.on_page(page.shrunk), is_touch));
         }
@@ -652,7 +695,16 @@ impl Browser {
     /// Ends the tab's page, and forgets what was allowed once in it.
     pub fn close(&self, tab_id: &str) {
         let connection = self.connection();
-        let page = self.lock().tabs.remove(tab_id).and_then(|entry| entry.page);
+        let page = {
+            let mut inner = self.lock();
+            let Some(entry) = inner.tabs.remove(tab_id) else {
+                return;
+            };
+            if let Some(news) = control::closed(tab_id) {
+                let _ = self.0.options.events.send(news);
+            }
+            entry.page
+        };
         if let (Some(connection), Some(page)) = (connection, page) {
             self.close_popups(&connection, &page.target);
             close_target(&connection, &page.target);
@@ -1036,18 +1088,13 @@ impl Browser {
         ] {
             link.call(method, params).await?;
         }
-        let (is_agents, emulated) = {
-            let inner = self.lock();
-            let view = inner.tabs.get(tab_id).and_then(|entry| entry.view);
-            let emulated = view.and_then(|view| view.emulated);
-            (inner.is_agents(tab_id), emulated)
-        };
+        let (emulated, is_driven) = self.lock().touched(tab_id);
         if emulated.is_some() {
-            for (method, params) in devices::touch(emulated, is_agents) {
+            for (method, params) in devices::touch(emulated, is_driven) {
                 link.call(method, params).await?;
             }
         }
-        if is_agents {
+        if self.lock().is_agents(tab_id) {
             // What it can ask for, and what tells that the page has settled.
             link.call("Log.enable", json!({})).await?;
             link.call("Network.enable", json!({})).await?;
@@ -1102,10 +1149,13 @@ impl Browser {
             return BrowserState::default();
         };
         f(&mut entry.tab);
+        entry.tab.state.agent = entry.agent_state();
         if let Some(agent) = &entry.agent {
             agent.tell();
-        } else if let Some(state) = entry.tab.take_change() {
+        }
+        if let Some(state) = entry.tab.take_change() {
             // Under the lock, so the last one sent is the last one made.
+            let state = Box::new(state);
             let _ = self.0.options.events.send(BrowserEvent::State { state });
         }
         entry.tab.state.clone()
@@ -1447,11 +1497,17 @@ impl Browser {
                     return;
                 };
                 let mut inner = self.lock();
-                if let Some(page) = inner.page(tab_id) {
-                    page.shrunk = frame.metadata.page_scale_factor;
-                }
+                let shrunk = frame.metadata.page_scale_factor;
+                let before = inner
+                    .page(tab_id)
+                    .map(|page| std::mem::replace(&mut page.shrunk, shrunk));
                 if let (Some(running), Some(entry)) = (&inner.running, inner.tabs.get(tab_id)) {
                     entry.frames.put(running.scale as f32, jpeg);
+                }
+                let is_moved = before != Some(shrunk) && inner.is_agents(tab_id);
+                drop(inner);
+                if is_moved {
+                    self.report(tab_id);
                 }
             }
             "Page.frameAttached" => {
@@ -1525,8 +1581,11 @@ impl Browser {
                     page.chooser = Some((session.to_string(), node));
                 }
                 // The user isn't asked for files a page wants from an agent.
-                if let Some(agent) = self.lock().agent(tab_id) {
-                    agent.want_file();
+                let is_driven = self.lock().touched(tab_id).1;
+                if is_driven {
+                    if let Some(agent) = self.lock().agent(tab_id) {
+                        agent.want_file();
+                    }
                     return;
                 }
                 let _ = self.0.options.events.send(BrowserEvent::ChooseFiles {
@@ -1589,7 +1648,7 @@ impl Browser {
 
     /// What `page.js` said.
     fn said(&self, tab_id: &str, session: &str, kind: &str, value: String) {
-        let is_agents = self.lock().is_agents(tab_id);
+        let is_driven = self.lock().touched(tab_id).1;
         let tab_id = tab_id.to_string();
         let news = match kind {
             "title" => {
@@ -1615,8 +1674,8 @@ impl Browser {
             }
             _ => return,
         };
-        // Nor does what an agent copies end up on the user's clipboard.
-        if !is_agents {
+        // What an agent copies doesn't end up on the user's clipboard.
+        if !is_driven {
             let _ = self.0.options.events.send(news);
         }
     }

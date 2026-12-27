@@ -44,6 +44,10 @@ interface PageSizeMenuProps {
   /** How big the page is drawn. */
   zoom: number;
   onSize: (size: BrowserPageSize | null) => void;
+  /** It has a size of its own whatever its tab's: an agent's page. */
+  isAlwaysSized?: boolean;
+  /** Only how big it's drawn can be chosen. */
+  isZoomOnly?: boolean;
 }
 
 // Under this the toolbar has no room for the size beside the address.
@@ -70,7 +74,16 @@ export function PageSizeMenu(props: PageSizeMenuProps) {
       padding={0}
       hasCloseButton={isOpen}
       // Anew each time, so it opens at what's picked.
-      content={isOpen && <PageSizeForm {...props} />}
+      content={
+        isOpen &&
+        (props.isZoomOnly && size ? (
+          <VStack xstyle={styles.form}>
+            <ZoomRow size={size} onSize={props.onSize} />
+          </VStack>
+        ) : (
+          <PageSizeForm {...props} />
+        ))
+      }
     >
       <Button
         // On, though there's no room to say what.
@@ -96,7 +109,13 @@ const CUSTOM = "custom";
 // No device is called that.
 const deviceKey = (name: string) => `device:${name}`;
 
-function PageSizeForm({ size, devices, box, onSize }: PageSizeMenuProps) {
+function PageSizeForm({
+  size,
+  devices,
+  box,
+  onSize,
+  isAlwaysSized,
+}: PageSizeMenuProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const picked = devices.find((device) => device.name === size?.device);
   const [hasMore, setHasMore] = useState(picked?.isCommon === false);
@@ -150,7 +169,7 @@ function PageSizeForm({ size, devices, box, onSize }: PageSizeMenuProps) {
           value={key}
           onChange={pick}
         >
-          <RadioListItem value={FIT} label="Fit tab" />
+          {!isAlwaysSized && <RadioListItem value={FIT} label="Fit tab" />}
           <RadioListItem value={CUSTOM} label="Custom" />
           {rows(
             "Phones",
@@ -279,23 +298,7 @@ function SizedRows({
           </SegmentedControl>
         </StackItem>
       </Row>
-      <Row name="Zoom">
-        <StackItem size="fill">
-          <SegmentedControl
-            label="Zoom"
-            size="sm"
-            value={String(size.zoom ?? FIT)}
-            onChange={(zoom) =>
-              onSize({ ...size, zoom: zoom === FIT ? null : Number(zoom) })
-            }
-          >
-            <SegmentedControlItem value={FIT} label="Fit" />
-            <SegmentedControlItem value="0.5" label="50%" />
-            <SegmentedControlItem value="0.75" label="75%" />
-            <SegmentedControlItem value="1" label="100%" />
-          </SegmentedControl>
-        </StackItem>
-      </Row>
+      <ZoomRow size={size} onSize={onSize} />
       <Row name="Touch">
         <Switch
           label="Touch"
@@ -306,5 +309,33 @@ function SizedRows({
         />
       </Row>
     </>
+  );
+}
+
+function ZoomRow({
+  size,
+  onSize,
+}: {
+  size: BrowserPageSize;
+  onSize: (size: BrowserPageSize) => void;
+}) {
+  return (
+    <Row name="Zoom">
+      <StackItem size="fill">
+        <SegmentedControl
+          label="Zoom"
+          size="sm"
+          value={String(size.zoom ?? FIT)}
+          onChange={(zoom) =>
+            onSize({ ...size, zoom: zoom === FIT ? null : Number(zoom) })
+          }
+        >
+          <SegmentedControlItem value={FIT} label="Fit" />
+          <SegmentedControlItem value="0.5" label="50%" />
+          <SegmentedControlItem value="0.75" label="75%" />
+          <SegmentedControlItem value="1" label="100%" />
+        </SegmentedControl>
+      </StackItem>
+    </Row>
   );
 }

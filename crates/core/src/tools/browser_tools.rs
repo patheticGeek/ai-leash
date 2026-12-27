@@ -339,197 +339,40 @@ pub(crate) async fn execute(
         .ok_or("There's no browser in this AI Leash.")?
         .agents
         .of_agent(thread_id);
+    // While the user has the page this waits, whatever the call is.
     let _turn = page.turn().await;
+    let was_used = page.was_used();
     let call = Call {
         ctx,
         caller,
         thread_id,
         page,
     };
-    let page = &call.page;
-    let text = match name {
-        "browser_navigate" => {
-            let Navigate { url } = read(args)?;
-            // A site that isn't allowed is asked for anyway.
-            if page.may_go(&url) && !call.may("Open a page".into(), url.clone()).await {
-                return Ok(DENIED.into());
-            }
-            page.go(&url).await?;
-            call.arrive(None).await?
-        }
-        "browser_navigate_back" => {
-            if !call.may(call.on_page("Go back"), String::new()).await {
-                return Ok(DENIED.into());
-            }
-            page.back().await?;
-            call.arrive(None).await?
-        }
-        "browser_snapshot" => {
-            let Part { target, depth } = read(args)?;
-            let shown = page.snapshot(target.as_deref(), depth).await?;
-            format!("{}\n\n{}", call.about(), snapshot(&shown))
-        }
-        "browser_click" => {
-            let click: ClickOn = read(args)?;
-            let title = format!("Click {}", page.label(&click.target)?);
-            if !call.may(call.on_page(&title), String::new()).await {
-                return Ok(DENIED.into());
-            }
-            let how = Click {
-                button: click.button as u8,
-                count: if click.double_click { 2 } else { 1 },
-                modifiers: held(&click.modifiers)?,
-            };
-            page.click(&click.target, how).await?;
-            call.arrive(None).await?
-        }
-        "browser_hover" => {
-            let Target { target } = read(args)?;
-            page.hover(&target).await?;
-            call.arrive(None).await?
-        }
-        "browser_type" => {
-            let typed: Type = read(args)?;
-            let title = format!("Type into {}", page.label(&typed.target)?);
-            if !call.may(call.on_page(&title), typed.text.clone()).await {
-                return Ok(DENIED.into());
-            }
-            page.fill(&typed.target, &typed.text, typed.slowly, typed.submit)
-                .await?;
-            call.arrive(None).await?
-        }
-        "browser_press_key" => {
-            let Press { key } = read(args)?;
-            if !call
-                .may(call.on_page(&format!("Press {key}")), String::new())
-                .await
-            {
-                return Ok(DENIED.into());
-            }
-            page.press(&key).await?;
-            call.arrive(None).await?
-        }
-        "browser_select_option" => {
-            let Select { target, values } = read(args)?;
-            let title = format!("Choose in {}", page.label(&target)?);
-            if !call.may(call.on_page(&title), values.join("\n")).await {
-                return Ok(DENIED.into());
-            }
-            page.choose(&target, &values).await?;
-            call.arrive(None).await?
-        }
-        "browser_mouse_wheel" => {
-            let Scroll { delta_x, delta_y } = read(args)?;
-            page.scroll(delta_x, delta_y).await?;
-            call.arrive(None).await?
-        }
-        "browser_handle_dialog" => {
-            let Reply {
-                accept,
-                prompt_text,
-            } = read(args)?;
-            let asked = page.state().dialog.map(|dialog| dialog.message);
-            let answer = if accept { "Accept" } else { "Dismiss" };
-            let title = call.on_page(&format!("{answer} a dialog"));
-            if !call.may(title, asked.unwrap_or_default()).await {
-                return Ok(DENIED.into());
-            }
-            page.answer(accept, prompt_text).await?;
-            call.arrive(None).await?
-        }
-        "browser_wait_for" => {
-            let Wait {
-                time,
-                text,
-                text_gone,
-            } = read(args)?;
-            let time = time.map(|time| Duration::from_secs_f64(time.clamp(0.0, LONGEST_WAIT)));
-            let came = match (&text, &text_gone, time) {
-                (None, None, None) => return Err("Pass `text`, `textGone` or `time`.".into()),
-                (None, None, Some(time)) => {
-                    tokio::time::sleep(time).await;
-                    None
-                }
-                (text, gone, limit) => {
-                    let came = page.wait(text.as_deref(), gone.as_deref(), limit).await?;
-                    (!came).then_some("It didn't come to that in time. This is the page now.")
-                }
-            };
-            call.arrive(came).await?
-        }
-        "browser_take_screenshot" => return call.shoot(read(args)?).await,
-        "browser_console_messages" => {
-            let Messages { level } = read(args)?;
-            let level = level.as_deref().unwrap_or("info");
-            let level = Level::parse(level).ok_or("`level` is error, warning, info or debug.")?;
-            let said = page.messages().into_iter().filter(|m| m.level <= level);
-            let lines = said.map(|m| {
-                let level = format!("{:?}", m.level).to_uppercase();
-                let from = if m.from.is_empty() { "" } else { " @ " };
-                format!("[{level}] {}{from}{}", m.text, m.from)
-            });
-            or_none(lines.collect(), "The page wrote nothing like that.")
-        }
-        "browser_network_requests" => {
-            let Requests { r#static, filter } = read(args)?;
-            let filter = filter.map(|filter| regex::Regex::new(&filter)).transpose();
-            let filter = filter.map_err(|e| e.to_string())?;
-            let (mut lines, mut left_out) = (Vec::new(), 0);
-            for request in page.requests() {
-                if filter.as_ref().is_some_and(|f| !f.is_match(&request.url)) {
-                    continue;
-                }
-                if !r#static && request.is_static() && request.is_fine() {
-                    left_out += 1;
-                    continue;
-                }
-                let end = match (&request.failure, &request.status) {
-                    (Some(failure), _) => format!(" => [FAILED] {failure}"),
-                    (None, Some((code, text))) => format!(" => [{code}] {text}"),
-                    (None, None) => String::new(),
-                };
-                lines.push(format!("[{}] {}{end}", request.method, request.url));
-            }
-            let mut text = or_none(lines, "There were no such requests.");
-            if left_out > 0 {
-                let _ = write!(text, "\n\n{left_out} files of the page that loaded well aren't shown; `static` shows them.");
-            }
-            text
-        }
-        "browser_resize" => {
-            let args: Resize = read(args)?;
-            let device = args.device.as_deref().map(known_device).transpose()?;
-            let own = device.map(|device| (device.width, device.height));
-            let (width, height) = match (args.width, args.height, own) {
-                (Some(width), Some(height), _) | (None, None, Some((width, height))) => {
-                    (width, height)
-                }
-                _ => return Err("Give both `width` and `height`, or a `device`.".into()),
-            };
-            if !SIZES.contains(&width) || !SIZES.contains(&height) {
-                let (least, most) = (SIZES.start(), SIZES.end());
-                return Err(format!("`width` and `height` are from {least} to {most}."));
-            }
-            let was_on = page.resize(width, height, device);
-            let mut text = format!("The page is {width} by {height} now.");
-            if let Some(device) = device {
-                let _ = write!(text, " It's on {}.", device.name);
-            }
-            if was_on != device {
-                text.push_str(
-                    " Sites are told of another device when they load: open the address again.",
-                );
-            }
-            text
-        }
-        "browser_close" => match page.close() {
-            true => "Closed the page.".into(),
-            false => "No page was open.".into(),
-        },
-        other => return Err(format!("unknown tool `{other}`")),
-    };
-    Ok(truncate(text).into())
+    if was_used && ACTS.contains(&name) {
+        // What it was meant for may be gone, or done by the user.
+        return Ok(truncate(call.arrive(Some(NOT_DONE)).await?).into());
+    }
+    let mut output = call.run(name, args).await?;
+    if was_used {
+        output.text = format!("{WAS_USED}\n\n{}", output.text);
+    }
+    Ok(output)
 }
+
+const WAS_USED: &str = "The user had the page meanwhile, and gave it back as it is now.";
+const NOT_DONE: &str = "The user had the page meanwhile, and gave it back as it is now. So this wasn't done: look at the page, and do it if it's still needed.";
+
+/// What's done to the page as the agent last saw it.
+const ACTS: &[&str] = &[
+    "browser_navigate_back",
+    "browser_click",
+    "browser_hover",
+    "browser_type",
+    "browser_press_key",
+    "browser_select_option",
+    "browser_mouse_wheel",
+    "browser_handle_dialog",
+];
 
 const DENIED: &str = "The user denied permission for this.";
 
@@ -550,6 +393,198 @@ fn snapshot(shown: &str) -> String {
 }
 
 impl Call<'_> {
+    async fn run(&self, name: &str, args: &Value) -> Result<ToolOutput, String> {
+        let page = &self.page;
+        let text = match name {
+            "browser_navigate" => {
+                let Navigate { url } = read(args)?;
+                // A site that isn't allowed is asked for anyway.
+                if page.may_go(&url) && !self.may("Open a page".into(), url.clone()).await {
+                    return Ok(DENIED.into());
+                }
+                page.go(&url).await?;
+                self.arrive(None).await?
+            }
+            "browser_navigate_back" => {
+                if !self.may(self.on_page("Go back"), String::new()).await {
+                    return Ok(DENIED.into());
+                }
+                page.back().await?;
+                page.show("Went back".into(), None);
+                self.arrive(None).await?
+            }
+            "browser_snapshot" => {
+                let Part { target, depth } = read(args)?;
+                let shown = page.snapshot(target.as_deref(), depth).await?;
+                page.show("Read the page".into(), None);
+                format!("{}\n\n{}", self.about(), snapshot(&shown))
+            }
+            "browser_click" => {
+                let click: ClickOn = read(args)?;
+                let title = format!("Click {}", page.label(&click.target)?);
+                if !self.may(self.on_page(&title), String::new()).await {
+                    return Ok(DENIED.into());
+                }
+                let how = Click {
+                    button: click.button as u8,
+                    count: if click.double_click { 2 } else { 1 },
+                    modifiers: held(&click.modifiers)?,
+                };
+                page.click(&click.target, how).await?;
+                self.arrive(None).await?
+            }
+            "browser_hover" => {
+                let Target { target } = read(args)?;
+                page.hover(&target).await?;
+                self.arrive(None).await?
+            }
+            "browser_type" => {
+                let typed: Type = read(args)?;
+                let title = format!("Type into {}", page.label(&typed.target)?);
+                if !self.may(self.on_page(&title), typed.text.clone()).await {
+                    return Ok(DENIED.into());
+                }
+                page.fill(&typed.target, &typed.text, typed.slowly, typed.submit)
+                    .await?;
+                self.arrive(None).await?
+            }
+            "browser_press_key" => {
+                let Press { key } = read(args)?;
+                if !self
+                    .may(self.on_page(&format!("Press {key}")), String::new())
+                    .await
+                {
+                    return Ok(DENIED.into());
+                }
+                page.press(&key).await?;
+                self.arrive(None).await?
+            }
+            "browser_select_option" => {
+                let Select { target, values } = read(args)?;
+                let title = format!("Choose in {}", page.label(&target)?);
+                if !self.may(self.on_page(&title), values.join("\n")).await {
+                    return Ok(DENIED.into());
+                }
+                page.choose(&target, &values).await?;
+                self.arrive(None).await?
+            }
+            "browser_mouse_wheel" => {
+                let Scroll { delta_x, delta_y } = read(args)?;
+                page.scroll(delta_x, delta_y).await?;
+                self.arrive(None).await?
+            }
+            "browser_handle_dialog" => {
+                let Reply {
+                    accept,
+                    prompt_text,
+                } = read(args)?;
+                let asked = page.state().dialog.map(|dialog| dialog.message);
+                let answer = if accept { "Accept" } else { "Dismiss" };
+                let title = self.on_page(&format!("{answer} a dialog"));
+                if !self.may(title, asked.unwrap_or_default()).await {
+                    return Ok(DENIED.into());
+                }
+                page.answer(accept, prompt_text).await?;
+                page.show("Answered the page".into(), None);
+                self.arrive(None).await?
+            }
+            "browser_wait_for" => {
+                let Wait {
+                    time,
+                    text,
+                    text_gone,
+                } = read(args)?;
+                page.show("Waited for the page".into(), None);
+                let time = time.map(|time| Duration::from_secs_f64(time.clamp(0.0, LONGEST_WAIT)));
+                let came = match (&text, &text_gone, time) {
+                    (None, None, None) => return Err("Pass `text`, `textGone` or `time`.".into()),
+                    (None, None, Some(time)) => {
+                        tokio::time::sleep(time).await;
+                        None
+                    }
+                    (text, gone, limit) => {
+                        let came = page.wait(text.as_deref(), gone.as_deref(), limit).await?;
+                        (!came).then_some("It didn't come to that in time. This is the page now.")
+                    }
+                };
+                self.arrive(came).await?
+            }
+            "browser_take_screenshot" => return self.shoot(read(args)?).await,
+            "browser_console_messages" => {
+                let Messages { level } = read(args)?;
+                let level = level.as_deref().unwrap_or("info");
+                let level =
+                    Level::parse(level).ok_or("`level` is error, warning, info or debug.")?;
+                let said = page.messages().into_iter().filter(|m| m.level <= level);
+                let lines = said.map(|m| {
+                    let level = format!("{:?}", m.level).to_uppercase();
+                    let from = if m.from.is_empty() { "" } else { " @ " };
+                    format!("[{level}] {}{from}{}", m.text, m.from)
+                });
+                or_none(lines.collect(), "The page wrote nothing like that.")
+            }
+            "browser_network_requests" => {
+                let Requests { r#static, filter } = read(args)?;
+                let filter = filter.map(|filter| regex::Regex::new(&filter)).transpose();
+                let filter = filter.map_err(|e| e.to_string())?;
+                let (mut lines, mut left_out) = (Vec::new(), 0);
+                for request in page.requests() {
+                    if filter.as_ref().is_some_and(|f| !f.is_match(&request.url)) {
+                        continue;
+                    }
+                    if !r#static && request.is_static() && request.is_fine() {
+                        left_out += 1;
+                        continue;
+                    }
+                    let end = match (&request.failure, &request.status) {
+                        (Some(failure), _) => format!(" => [FAILED] {failure}"),
+                        (None, Some((code, text))) => format!(" => [{code}] {text}"),
+                        (None, None) => String::new(),
+                    };
+                    lines.push(format!("[{}] {}{end}", request.method, request.url));
+                }
+                let mut text = or_none(lines, "There were no such requests.");
+                if left_out > 0 {
+                    let _ = write!(text, "\n\n{left_out} files of the page that loaded well aren't shown; `static` shows them.");
+                }
+                text
+            }
+            "browser_resize" => {
+                let args: Resize = read(args)?;
+                let device = args.device.as_deref().map(known_device).transpose()?;
+                let own = device.map(|device| (device.width, device.height));
+                let (width, height) = match (args.width, args.height, own) {
+                    (Some(width), Some(height), _) | (None, None, Some((width, height))) => {
+                        (width, height)
+                    }
+                    _ => return Err("Give both `width` and `height`, or a `device`.".into()),
+                };
+                if !SIZES.contains(&width) || !SIZES.contains(&height) {
+                    let (least, most) = (SIZES.start(), SIZES.end());
+                    return Err(format!("`width` and `height` are from {least} to {most}."));
+                }
+                let was_on = page.resize(width, height, device);
+                page.show(format!("Made the page {width} × {height}"), None);
+                let mut text = format!("The page is {width} by {height} now.");
+                if let Some(device) = device {
+                    let _ = write!(text, " It's on {}.", device.name);
+                }
+                if was_on != device {
+                    text.push_str(
+                        " Sites are told of another device when they load: open the address again.",
+                    );
+                }
+                text
+            }
+            "browser_close" => match page.close() {
+                true => "Closed the page.".into(),
+                false => "No page was open.".into(),
+            },
+            other => return Err(format!("unknown tool `{other}`")),
+        };
+        Ok(truncate(text).into())
+    }
+
     /// Ask first asks before what changes something; the other levels don't.
     async fn may(&self, title: String, detail: String) -> bool {
         request_permission(
@@ -682,6 +717,7 @@ impl Call<'_> {
             .page
             .picture(shot.target.as_deref(), shot.full_page, is_jpeg)
             .await?;
+        self.page.show("Took a screenshot".into(), None);
         Ok(ToolOutput {
             text: self.about(),
             images: vec![picture],

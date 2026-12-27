@@ -212,8 +212,16 @@ async fn an_agents_page_goes_where_the_user_allows() {
     assert_eq!(page.state().title, "Form");
     assert!(page.close() && !page.close());
 
-    // Nothing of it was for the window.
-    assert!(rig.events.try_recv().is_err());
+    // The window hears of the page, and that it's gone, but gets no use of it.
+    let mut last = None;
+    while let Ok(event) = rig.events.try_recv() {
+        assert!(matches!(
+            event,
+            BrowserEvent::State { .. } | BrowserEvent::Closed { .. }
+        ));
+        last = Some(event);
+    }
+    assert!(matches!(last, Some(BrowserEvent::Closed { .. })));
 }
 
 #[tokio::test(flavor = "multi_thread")]

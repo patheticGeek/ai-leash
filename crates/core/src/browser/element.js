@@ -102,13 +102,13 @@ async function act(what, ...args) {
         return { wrong: `A field of type ${target.type} doesn't take that value.` };
       }
       changed(target);
-      return { isDone: true };
+      return { ...found, isDone: true };
     }
     if (text !== null) {
       if (isText) target.select();
       else getSelection().selectAllChildren(target);
     }
-    return {};
+    return found;
   }
 
   async function choose(values) {
@@ -131,7 +131,8 @@ async function act(what, ...args) {
     if (select.multiple) for (const option of options) option.selected = picked.includes(option);
     else select.selectedIndex = options.indexOf(picked[0]);
     changed(select);
-    return {};
+    const box = boxesOf().map(inView).find(hasArea);
+    return box ? { box, x: box.left + box.width / 2, y: box.top + box.height / 2 } : {};
   }
 
   return { reach, point, field, choose }[what](...args);

@@ -78,7 +78,8 @@ For longer-running work, see [terminal.md](./terminal.md).
 
 The agent can open a web page in a browser of its own, read it, click and type
 in it, take screenshots, and see its console and requests. That's how it
-checks its work on a site you're building. Which sites it may open is up to you:
+checks its work on a site you're building. You can watch the page in a tab beside
+the thread, and take it over, to sign in for example. Which sites it may open is up to you:
 see [the agent's browser](./browser.md#the-agents-browser).
 
 ### Work with additional agent help

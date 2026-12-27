@@ -6,6 +6,7 @@ use super::*;
 use crate::app_context::tests::{test_context, TestContext};
 
 mod agent;
+mod control;
 mod devices;
 mod tools;
 

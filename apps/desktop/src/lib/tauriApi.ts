@@ -100,6 +100,15 @@ export const api = {
     isAccepted: boolean,
     text: string | null,
   ) => invoke<void>("browser_answer_dialog", { tabId, isAccepted, text }),
+  // What there is to know of a tab's page; null when it has none.
+  browserState: (tabId: string) =>
+    invoke<BrowserState | null>("browser_state", { tabId }),
+  // An agent's page, by the thread of the agent. Answers once the agent has
+  // finished what it had begun.
+  browserTakeOver: (threadId: string) =>
+    invoke<void>("browser_take_over", { threadId }),
+  browserHandBack: (threadId: string) =>
+    invoke<void>("browser_hand_back", { threadId }),
   browserClose: (tabId: string) => invoke<void>("browser_close", { tabId }),
   browserClearData: (owner: BrowserOwner) =>
     invoke<void>("browser_clear_data", { owner }),

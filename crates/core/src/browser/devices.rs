@@ -128,8 +128,8 @@ pub(super) fn metrics(view: View, is_agents: bool) -> Value {
 /// DevTools' `emulateTouch`: what the user does with the mouse arrives as
 /// touches. An agent's clicks stay clicks, as Playwright's do on a phone: the
 /// browser only answers a press that's a touch once the page has drawn, which
-/// it needn't while nobody looks.
-pub(super) fn touch(emulated: Option<Emulated>, is_agents: bool) -> [(&'static str, Value); 2] {
+/// it needn't while nobody looks. `is_driven`: it's an agent that does things.
+pub(super) fn touch(emulated: Option<Emulated>, is_driven: bool) -> [(&'static str, Value); 2] {
     let is_on = emulated.is_some_and(|emulated| emulated.has_touch);
     let kind = match emulated.is_some_and(Emulated::is_mobile) {
         true => "mobile",
@@ -142,7 +142,7 @@ pub(super) fn touch(emulated: Option<Emulated>, is_agents: bool) -> [(&'static s
         ),
         (
             "Emulation.setEmitTouchEventsForMouse",
-            json!({ "enabled": is_on && !is_agents, "configuration": kind }),
+            json!({ "enabled": is_on && !is_driven, "configuration": kind }),
         ),
     ]
 }
