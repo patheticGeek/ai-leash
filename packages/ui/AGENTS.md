@@ -33,8 +33,7 @@ src/primitives/   the hand-written pieces Astryx has no component for, each
                   htmlPreviewDocument), UiBlock (+ uiBlockContext), Chart,
                   MetaText, MeterBar, ProgressRing, ImageView, PdfView
                   (+ pdfjs), MediaBar (+ zoom), json-viewer, Logo,
-                  ErrorBoundary, useCopyToClipboard, overlayWatch (what's drawn over
-                  a native view), and the list
+                  ErrorBoundary, useCopyToClipboard, and the list
                   primitives: RowList, TreeRows, ChipRows, useBoardGridFocus,
                   useRowList, RowFrame (+ rowActions). index.ts is the
                   barrel
@@ -54,7 +53,8 @@ src/composer/     the dock under a transcript ("Composer" below):
                   (NewThreadHero, StartsWithRow)
 src/panels/       the side panel's tabs (SubAgentsPanel, ActionsPanel,
                   FilesPanel (its rows in fileRows, for the phone too), FileView,
-                  DiffPanel, HtmlPreviewPanel, BrowserPanel),
+                  DiffPanel, HtmlPreviewPanel, BrowserPanel with its
+                  PageView: a page's pictures, and the input over them),
                   TabStrip, RunningTree, the review drawer, the ACP Events
                   panel, usage cards, the top bar's split buttons and the
                   app's small dialogs. HostBox (TerminalBox, TabSlotBox)

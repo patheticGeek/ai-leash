@@ -44,6 +44,7 @@ export { HtmlFilePanel } from "./HtmlFilePanel";
 export type { HtmlPreviewPanelProps } from "./HtmlPreviewPanel";
 export { HtmlPreviewPanel } from "./HtmlPreviewPanel";
 export { OpenInEditorButton } from "./OpenInEditorButton";
+export type { PagePicture, PageViewProps } from "./PageView";
 export type { PanelRow, PanelRowsProps } from "./PanelRows";
 export { PanelRows } from "./PanelRows";
 export {

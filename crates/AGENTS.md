@@ -29,6 +29,11 @@ except `apps/...` and `docs/...`.
   this crate, that's a `pub` function here with the command's name and owned
   arguments. One that reads files, runs git or
   waits on the `Db` lock is `async` and hands the work to `state::blocking`.
+- **The Browser tab** is `core/src/browser/` (`docs/features/browser.md`): a
+  Chromium-family browser found on the computer, driven over the DevTools
+  Protocol. The shell only passes on commands and events (`src/browser.rs`,
+  `src/commands/browser.rs`). Its tests against a real browser are ignored by
+  default: `cargo test -p ai-leash-core --lib browser -- --include-ignored`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain
   thread can reach: `tokio::spawn` panics off the runtime.
 - The app's own files are found through `ctx.paths`, so a test gets its own.

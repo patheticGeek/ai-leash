@@ -6,7 +6,6 @@ import {
 } from "@ai-leash/ui/shell";
 import { useEffect, useState } from "react";
 import { WindowControls } from "../../app/TopBar";
-import { useBrowserSupported } from "../../data/browser";
 import { kbdKeys, SHORTCUTS } from "../../lib/shortcuts";
 import { type PanelTabKind, useAppStore } from "../../store";
 import { TabBody } from "../tabs/TabContent";
@@ -25,11 +24,7 @@ function useTabTools(): TabTool[] {
   const runningSubAgents = useShownSubAgents().jobs.filter(
     (t) => t.status === "running",
   ).length;
-  const hasBrowser = useBrowserSupported();
-  const tiles = PICKER_TAB_KINDS.filter(
-    (tile) => tile.kind !== "browser" || hasBrowser,
-  );
-  return tiles.map((tile) => {
+  return PICKER_TAB_KINDS.map((tile) => {
     const keys = KEYS_FOR_KIND.get(tile.kind);
     return {
       id: tile.kind,

@@ -509,9 +509,18 @@ export const About: Story = {
 // Keeps the list as Rust would: sorted, once each.
 function BrowserDemo({ initial }: { initial: string[] }) {
   const [sites, setSites] = useState(initial);
+  const [path, setPath] = useState("");
   return (
     <BrowserSettings
-      isSupported
+      program={
+        path === ""
+          ? { name: "Brave", path: "/usr/bin/brave" }
+          : path === "/opt/chromium/chrome"
+            ? { name: "Google Chrome", path }
+            : null
+      }
+      programPath={path}
+      onProgramPath={setPath}
       sites={sites}
       onSave={async (next) => {
         const kept = [...new Set(next)].sort();
@@ -570,17 +579,20 @@ export const BrowserClearData: Story = {
   },
 };
 
-export const BrowserUnsupported: Story = {
-  render: () => (
-    <BrowserSettings
-      isSupported={false}
-      sites={[]}
-      onSave={async (sites) => sites}
-      onClearData={async () => {}}
-    />
-  ),
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/only available on Linux/)).toBeVisible();
-    await expect(canvas.queryByLabelText("Add a site")).toBeNull();
+// What's typed is looked for once the field is done with.
+export const BrowserProgram: Story = {
+  render: () => <BrowserDemo initial={[]} />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/^Using Brave/)).toBeInTheDocument();
+    const field = canvas.getByLabelText("Browser program");
+    await userEvent.click(field);
+    await userEvent.keyboard("/opt/chrome");
+    await expect(canvas.getByText(/^Using Brave/)).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText(/no program at this path/)).toBeVisible();
+    await userEvent.clear(field);
+    await userEvent.keyboard("/opt/chromium/chrome");
+    await userEvent.tab();
+    await expect(canvas.getByText(/^Using Google Chrome/)).toBeInTheDocument();
   },
 };

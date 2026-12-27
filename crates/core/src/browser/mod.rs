@@ -1,0 +1,1477 @@
+//! The Browser tab: websites in a Chromium-family browser that's already on
+//! this computer (`find`), run without a window (`launch`) and driven over the
+//! Chrome DevTools Protocol (`cdp`). A tab shows a live picture of its page
+//! (`frames`) and passes on what the user does to it (`input`). What may load
+//! is `browser_sites`. docs/features/browser.md has the rules it keeps.
+//!
+//! One browser serves the whole app, with a page ("target") per tab. It starts
+//! when a tab first goes to a site. The page is untrusted, and it's in another
+//! process, with a profile of its own: all it ever gets from the app is input,
+//! and all the app takes from it is a picture and a few words (`page.js`).
+
+mod cdp;
+mod find;
+mod frames;
+mod input;
+mod launch;
+mod tab;
+#[cfg(test)]
+mod tests;
+
+pub use find::Program;
+pub use frames::Frame;
+pub use input::InputEvent;
+
+use crate::{
+    app_context::AppContext,
+    browser_sites::{normalize_host, typed_address, Rules, Verdict},
+};
+use base64::{prelude::BASE64_STANDARD, Engine as _};
+use cdp::{Connection, Event};
+use frames::Frames;
+use input::SharedDrag;
+use launch::Process;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard},
+    time::{Duration, Instant},
+};
+use tab::{describe_error, Tab};
+use tokio::sync::mpsc;
+use url::Url;
+
+/// What the frontend shows around the page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserState {
+    pub tab_id: String,
+    /// The page shown now; empty before anything has loaded.
+    pub url: String,
+    pub title: String,
+    pub is_loading: bool,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    /// Why the page itself couldn't load.
+    pub error: Option<String>,
+    pub blocked: Option<Blocked>,
+    /// What the page asks, and waits for the answer to.
+    pub dialog: Option<Dialog>,
+}
+
+/// An address that was refused.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Blocked {
+    pub url: String,
+    /// The host to allow; empty when allowing one wouldn't help.
+    pub host: String,
+    /// Something the open page tried, rather than where the user went.
+    pub is_in_page: bool,
+}
+
+/// A page's `alert`, `confirm` or `prompt`, or its wish not to be left.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dialog {
+    pub kind: DialogKind,
+    pub message: String,
+    /// What a `prompt` suggests.
+    pub default_text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DialogKind {
+    Alert,
+    Confirm,
+    Prompt,
+    BeforeUnload,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryAction {
+    Back,
+    Forward,
+    Reload,
+    Stop,
+}
+
+/// The box a tab has for its page, in CSS pixels, and how many of the screen's
+/// pixels each of those is.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct View {
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
+}
+
+/// What the app hears without asking.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum BrowserEvent {
+    State {
+        state: BrowserState,
+    },
+    /// The pointer's shape over the page, a CSS keyword.
+    Cursor {
+        tab_id: String,
+        cursor: String,
+    },
+    /// The user copied something in the page. The browser has a clipboard of
+    /// its own, so this is for the system's.
+    Copied {
+        text: String,
+    },
+    /// The page wants files: `choose_files` hands it some.
+    ChooseFiles {
+        tab_id: String,
+        is_multiple: bool,
+    },
+}
+
+pub struct Options {
+    /// Where the browsers' profiles go, a folder each.
+    pub data_dir: PathBuf,
+    /// Addresses of AI Leash's own, which never load.
+    pub own: Vec<Url>,
+    pub events: mpsc::UnboundedSender<BrowserEvent>,
+}
+
+/// Cheap to clone; every clone is the same browser.
+#[derive(Clone)]
+pub struct Browser(Arc<Shared>);
+
+struct Shared {
+    ctx: AppContext,
+    options: Options,
+    /// Held while the browser is started or stopped, and while a page is made.
+    changing: tokio::sync::Mutex<()>,
+    /// Never held across an `await`.
+    inner: Mutex<Inner>,
+}
+
+#[derive(Default)]
+struct Inner {
+    running: Option<Running>,
+    /// Counts the browsers started, so what an earlier one still says isn't
+    /// taken for this one's.
+    runs: u64,
+    tabs: HashMap<String, Entry>,
+    /// Windows that pages opened, and by whom (when the browser says). Each
+    /// goes as soon as it knows where to: its address opens in a tab.
+    popups: HashMap<String, Option<String>>,
+}
+
+struct Running {
+    connection: Connection,
+    process: Process,
+    program: Program,
+    /// The pixels its pictures have per CSS pixel (`launch`).
+    scale: f64,
+    /// Its own port, which no page has any business on.
+    own: Option<Url>,
+}
+
+struct Entry {
+    tab: Tab,
+    view: Option<View>,
+    is_shown: bool,
+    frames: Frames,
+    page: Option<Page>,
+}
+
+/// A tab's page in the browser. A session is how it's spoken to.
+struct Page {
+    /// Its id, and its main frame's.
+    target: String,
+    session: String,
+    /// Frames that run in a process of their own: session to frame.
+    parts: HashMap<String, String>,
+    /// Every frame in it.
+    frames: HashSet<String>,
+    input: mpsc::UnboundedSender<InputEvent>,
+    drag: SharedDrag,
+    /// When the user last pressed something, until that has been used up.
+    pressed_at: Option<Instant>,
+    /// When the user last pressed something.
+    active_at: Option<Instant>,
+    is_filmed: bool,
+    /// Counts the times filming was started or stopped.
+    films: u64,
+    /// Nothing has loaded in it but the empty page it was made with.
+    is_new: bool,
+    /// Who asks, while a dialog is up.
+    dialog_session: Option<String>,
+    /// The file field that waits: its session and node.
+    chooser: Option<(String, i64)>,
+}
+
+/// How long after a press what a page does counts as the user's doing:
+/// Chromium's `kActivationLifespan` (`user_activation_state.h`).
+const ACTIVATION: Duration = Duration::from_secs(5);
+/// Playwright 1.63's screencast (`screencast.ts`).
+const JPEG_QUALITY: u32 = 90;
+/// What `page.js` calls, and the world it's in.
+const BINDING: &str = "aiLeash";
+const BLANK: &str = "about:blank";
+/// What the browser answers in the moment between two pages, and how soon to
+/// ask again: a frame of a 60 Hz screen, as nobody sees a shorter wait.
+const BETWEEN_PAGES: &str = "Not attached to an active page";
+const ASK_AGAIN: Duration = Duration::from_millis(16);
+
+impl Page {
+    fn has_session(&self, session: &str) -> bool {
+        self.session == session || self.parts.contains_key(session)
+    }
+
+    fn has_frame(&self, frame: &str) -> bool {
+        self.target == frame || self.frames.contains(frame)
+    }
+}
+
+impl Inner {
+    /// The tab, made if we haven't heard of it.
+    fn entry(&mut self, tab_id: &str) -> &mut Entry {
+        self.tabs
+            .entry(tab_id.to_string())
+            .or_insert_with(|| Entry {
+                tab: Tab::new(tab_id),
+                view: None,
+                is_shown: false,
+                frames: Frames::default(),
+                page: None,
+            })
+    }
+
+    fn tab_with(&self, is_it: impl Fn(&Page) -> bool) -> Option<String> {
+        let mut tabs = self.tabs.iter();
+        let found = tabs.find(|(_, entry)| entry.page.as_ref().is_some_and(&is_it));
+        found.map(|(tab_id, _)| tab_id.clone())
+    }
+
+    fn page(&mut self, tab_id: &str) -> Option<&mut Page> {
+        self.tabs.get_mut(tab_id)?.page.as_mut()
+    }
+}
+
+/// The page for a tab, and how to reach it.
+#[derive(Clone)]
+struct Link {
+    connection: Connection,
+    session: String,
+}
+
+impl Link {
+    fn call(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> impl std::future::Future<Output = Result<Value, String>> + Send + 'static {
+        self.connection.call(Some(&self.session), method, params)
+    }
+
+    /// `call`, for what only a settled page answers: while one page makes way
+    /// for the next, it's asked again.
+    async fn call_settled(&self, method: &str, params: Value) -> Result<Value, String> {
+        loop {
+            match self.call(method, params.clone()).await {
+                Err(e) if e == BETWEEN_PAGES => tokio::time::sleep(ASK_AGAIN).await,
+                answer => return answer,
+            }
+        }
+    }
+
+    fn post(&self, method: &str, params: Value) {
+        self.connection.post(Some(&self.session), method, params);
+    }
+}
+
+// What the app asks for.
+impl Browser {
+    pub fn new(ctx: AppContext, options: Options) -> Self {
+        Self(Arc::new(Shared {
+            ctx,
+            options,
+            changing: Default::default(),
+            inner: Default::default(),
+        }))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.0.inner.lock().unwrap()
+    }
+
+    /// The browser pages open in, or `None` when there's none to be found.
+    pub async fn program(&self) -> Option<Program> {
+        let ctx = self.0.ctx.clone();
+        let found = crate::state::blocking(move || {
+            let chosen = ctx.state.device_preferences.lock().unwrap();
+            let chosen = chosen.browser_program.clone();
+            Ok(find::find(&chosen))
+        });
+        found.await.ok()?
+    }
+
+    /// Loads `url` in a tab that has no page yet. One that does keeps it.
+    pub async fn open(&self, tab_id: &str, url: &str) -> Result<BrowserState, String> {
+        let has_page = self.lock().page(tab_id).is_some();
+        if has_page || url.trim().is_empty() {
+            return Ok(self.report(tab_id));
+        }
+        self.navigate(tab_id, url).await
+    }
+
+    /// Goes to the address the user typed, or says in the state why not.
+    pub async fn navigate(&self, tab_id: &str, typed: &str) -> Result<BrowserState, String> {
+        let url = typed_address(typed).ok_or("That isn't a web address.")?;
+        self.lock().entry(tab_id);
+        if let Verdict::Refused { host } = self.judge(tab_id, url.as_str()) {
+            return Ok(self.change(tab_id, |tab| tab.refuse_typed(url.as_str(), &host)));
+        }
+        self.change(tab_id, Tab::leave);
+        match self.page(tab_id).await {
+            Ok(link) => self.load(tab_id, link, url),
+            Err(e) => {
+                self.change(tab_id, |tab| tab.fail(e));
+            }
+        }
+        Ok(self.report(tab_id))
+    }
+
+    pub async fn history(&self, tab_id: &str, action: HistoryAction) -> Result<(), String> {
+        let Some(link) = self.link(tab_id) else {
+            // The page is gone (it crashed, or the browser did).
+            let entry = self.lock().tabs.get(tab_id).map(|e| e.tab.state.clone());
+            let url = entry.unwrap_or_default().url;
+            if action == HistoryAction::Reload && !url.is_empty() {
+                self.navigate(tab_id, &url).await?;
+            }
+            return Ok(());
+        };
+        let step = match action {
+            HistoryAction::Stop => {
+                link.post("Page.stopLoading", json!({}));
+                self.change(tab_id, Tab::stopped);
+                return Ok(());
+            }
+            HistoryAction::Reload => {
+                self.change(tab_id, Tab::revisit);
+                link.post("Page.reload", json!({}));
+                return Ok(());
+            }
+            HistoryAction::Back => -1,
+            HistoryAction::Forward => 1,
+        };
+        let history = History::of(&link).await?;
+        let Some(entry) = history.step(step) else {
+            return Ok(());
+        };
+        if let Verdict::Refused { host } = self.judge(tab_id, &entry.url) {
+            self.change(tab_id, |tab| tab.refuse_typed(&entry.url, &host));
+            return Ok(());
+        }
+        self.change(tab_id, Tab::revisit);
+        link.post(
+            "Page.navigateToHistoryEntry",
+            json!({ "entryId": entry.id }),
+        );
+        Ok(())
+    }
+
+    /// Lets the tab, until it closes, open `host`.
+    pub fn allow_once(&self, tab_id: &str, host: &str) -> Result<BrowserState, String> {
+        let host = normalize_host(host).ok_or("That isn't a site's address.")?;
+        self.lock().entry(tab_id);
+        Ok(self.change(tab_id, |tab| tab.allow_once(host)))
+    }
+
+    pub fn dismiss_blocked(&self, tab_id: &str) {
+        self.change(tab_id, Tab::dismiss_blocked);
+    }
+
+    /// The tab is on screen, in a box this big.
+    pub fn show(&self, tab_id: &str, view: View) {
+        let is_new = {
+            let mut inner = self.lock();
+            let entry = inner.entry(tab_id);
+            entry.is_shown = true;
+            entry.view.replace(view) != Some(view)
+        };
+        if let Some(link) = self.link(tab_id) {
+            if is_new {
+                // Filmed anew: a page that doesn't change by itself may get no
+                // picture in its new size otherwise.
+                self.stop_filming(tab_id, &link);
+                link.post("Emulation.setDeviceMetricsOverride", metrics(view));
+            }
+            self.film(tab_id, link);
+        }
+    }
+
+    /// The tab went off screen. The page runs on, with nobody looking, and
+    /// whoever waits for its next picture is told there's none coming.
+    pub fn hide(&self, tab_id: &str) {
+        if let Some(entry) = self.lock().tabs.get_mut(tab_id) {
+            entry.is_shown = false;
+            entry.frames = entry.frames.renewed();
+        }
+        if let Some(link) = self.link(tab_id) {
+            self.stop_filming(tab_id, &link);
+        }
+    }
+
+    /// The tab's newest picture once there's one after `seen` (0: any), or
+    /// `None` when the tab is off screen or has closed, by then or already.
+    pub async fn next_frame(&self, tab_id: &str, seen: u32) -> Option<Arc<Frame>> {
+        let follower = {
+            let inner = self.lock();
+            let entry = inner.tabs.get(tab_id).filter(|entry| entry.is_shown)?;
+            entry.frames.follow()
+        };
+        follower.after(seen).await
+    }
+
+    /// What the user did over the picture, in order.
+    pub fn input(&self, tab_id: &str, event: InputEvent) {
+        let mut inner = self.lock();
+        let Some(entry) = inner.tabs.get_mut(tab_id) else {
+            return;
+        };
+        if !entry.tab.takes_input() {
+            return;
+        }
+        if let Some(page) = &mut entry.page {
+            if event.is_gesture() {
+                page.pressed_at = Some(Instant::now());
+                page.active_at = page.pressed_at;
+            }
+            let _ = page.input.send(event);
+        }
+    }
+
+    /// The user's answer to the page's dialog; `text` is a `prompt`'s.
+    pub fn answer_dialog(&self, tab_id: &str, is_accepted: bool, text: Option<String>) {
+        let connection = self.connection();
+        let asker = self
+            .lock()
+            .page(tab_id)
+            .and_then(|page| page.dialog_session.take());
+        if let (Some(connection), Some(session)) = (connection, asker) {
+            let params = json!({ "accept": is_accepted, "promptText": text.unwrap_or_default() });
+            connection.post(Some(&session), "Page.handleJavaScriptDialog", params);
+        }
+        self.change(tab_id, |tab| tab.state.dialog = None);
+    }
+
+    /// Hands the page the files the user picked for it.
+    pub fn choose_files(&self, tab_id: &str, paths: Vec<PathBuf>) {
+        let connection = self.connection();
+        let chooser = self
+            .lock()
+            .page(tab_id)
+            .and_then(|page| page.chooser.take());
+        if let (Some(connection), Some((session, node))) = (connection, chooser) {
+            let params = json!({ "files": paths, "backendNodeId": node });
+            connection.post(Some(&session), "DOM.setFileInputFiles", params);
+        }
+    }
+
+    /// Ends the tab's page, and forgets what was allowed once in it.
+    pub fn close(&self, tab_id: &str) {
+        let connection = self.connection();
+        let page = self.lock().tabs.remove(tab_id).and_then(|entry| entry.page);
+        if let (Some(connection), Some(page)) = (connection, page) {
+            self.close_popups(&connection, &page.target);
+            close_target(&connection, &page.target);
+        }
+    }
+
+    /// Deletes every site's cookies, storage and cache. Open pages load again.
+    pub async fn clear_data(&self) -> Result<(), String> {
+        let dir = self.0.options.data_dir.clone();
+        let open = {
+            let _changing = self.0.changing.lock().await;
+            let open = self.stop().await;
+            crate::state::blocking(move || match std::fs::remove_dir_all(dir) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            })
+            .await?;
+            open
+        };
+        self.reopen(open);
+        Ok(())
+    }
+
+    /// Ends the browser, as AI Leash quits.
+    pub async fn shutdown(&self) {
+        let _changing = self.0.changing.lock().await;
+        self.stop().await;
+    }
+}
+
+fn metrics(view: View) -> Value {
+    // 0: as many pixels as the browser was started for (`launch`).
+    json!({
+        "width": view.width.max(1), "height": view.height.max(1),
+        "deviceScaleFactor": 0, "mobile": false,
+    })
+}
+
+fn close_target(connection: &Connection, target: &str) {
+    connection.post(None, "Target.closeTarget", json!({ "targetId": target }));
+}
+
+/// The host, and the port if it isn't the usual one.
+fn server_of(url: &str) -> String {
+    let Ok(url) = Url::parse(url) else {
+        return String::new();
+    };
+    let host = url.host_str().unwrap_or_default();
+    match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_string(),
+    }
+}
+
+/// `Page.getNavigationHistory`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct History {
+    current_index: i64,
+    entries: Vec<HistoryEntry>,
+}
+
+#[derive(Deserialize)]
+struct HistoryEntry {
+    id: i64,
+    url: String,
+}
+
+impl History {
+    async fn of(link: &Link) -> Result<Self, String> {
+        let history = link
+            .call_settled("Page.getNavigationHistory", json!({}))
+            .await?;
+        serde_json::from_value(history).map_err(|e| e.to_string())
+    }
+
+    fn step(&self, by: i64) -> Option<&HistoryEntry> {
+        self.entries
+            .get(usize::try_from(self.current_index + by).ok()?)
+    }
+}
+
+// Starting and stopping.
+impl Browser {
+    fn connection(&self) -> Option<Connection> {
+        Some(self.lock().running.as_ref()?.connection.clone())
+    }
+
+    fn link(&self, tab_id: &str) -> Option<Link> {
+        let mut inner = self.lock();
+        let session = inner.page(tab_id)?.session.clone();
+        let connection = inner.running.as_ref()?.connection.clone();
+        Some(Link {
+            connection,
+            session,
+        })
+    }
+
+    /// The tab's page, made if it has none, in a browser started if there's
+    /// none running.
+    async fn page(&self, tab_id: &str) -> Result<Link, String> {
+        let program = self
+            .program()
+            .await
+            .ok_or("No Chromium-family browser was found on this computer.")?;
+        let _changing = self.0.changing.lock().await;
+        let is_other = {
+            let inner = self.lock();
+            let running = inner.running.as_ref();
+            running.is_some_and(|running| running.program != program)
+        };
+        if is_other {
+            // The user chose another in the settings.
+            let mut open = self.stop().await;
+            open.retain(|(id, _)| id != tab_id);
+            self.reopen(open);
+        }
+        if let Some(link) = self.link(tab_id) {
+            return Ok(link);
+        }
+        let connection = match self.connection() {
+            Some(connection) => connection,
+            None => self.start(program, tab_id).await?,
+        };
+        self.make_page(tab_id, connection).await
+    }
+
+    async fn start(&self, program: Program, tab_id: &str) -> Result<Connection, String> {
+        let view = self.lock().entry(tab_id).view;
+        let scale = view.map_or(1.0, |view| view.scale);
+        let profile = self.0.options.data_dir.join(program.profile_name());
+        let process = launch::launch(&program, &profile, scale).await?;
+        let (connection, events) = Connection::open(&process.address).await?;
+
+        // Every page and frame of every tab asks here before it loads, and
+        // again on each redirect. Nothing is open yet that could be first.
+        let documents = json!({ "patterns": [{ "urlPattern": "*", "resourceType": "Document" }] });
+        connection.call(None, "Fetch.enable", documents).await?;
+        let refuse = json!({ "behavior": "deny", "eventsEnabled": true });
+        connection
+            .call(None, "Browser.setDownloadBehavior", refuse)
+            .await?;
+        // Refuses all the others: camera, microphone, location, notifications.
+        // This one is a page's Copy button.
+        let only = json!({ "permissions": ["clipboardSanitizedWrite"] });
+        connection
+            .call(None, "Browser.grantPermissions", only)
+            .await?;
+        connection
+            .call(
+                None,
+                "Target.setDiscoverTargets",
+                json!({ "discover": true }),
+            )
+            .await?;
+
+        let run = {
+            let mut inner = self.lock();
+            inner.runs += 1;
+            inner.running = Some(Running {
+                connection: connection.clone(),
+                own: Url::parse(&process.address.replacen("ws:", "http:", 1)).ok(),
+                process,
+                program,
+                scale,
+            });
+            inner.runs
+        };
+        self.0
+            .ctx
+            .spawn(self.clone().listen(run, connection.clone(), events));
+        Ok(connection)
+    }
+
+    /// Ends the browser, and gives the tabs that had a page, with its address.
+    async fn stop(&self) -> Vec<(String, String)> {
+        let (running, open) = {
+            let mut inner = self.lock();
+            let running = inner.running.take();
+            // Whatever it still says is old news.
+            inner.runs += 1;
+            inner.popups.clear();
+            let mut open = Vec::new();
+            for (tab_id, entry) in &mut inner.tabs {
+                if entry.page.take().is_some() && !entry.tab.state.url.is_empty() {
+                    open.push((tab_id.clone(), entry.tab.state.url.clone()));
+                }
+            }
+            (running, open)
+        };
+        if let Some(running) = running {
+            running.process.close(&running.connection).await;
+        }
+        open
+    }
+
+    /// Loads tabs again, in a new browser.
+    fn reopen(&self, tabs: Vec<(String, String)>) {
+        for (tab_id, url) in tabs {
+            let browser = self.clone();
+            self.0.ctx.spawn(async move {
+                let _ = browser.navigate(&tab_id, &url).await;
+            });
+        }
+    }
+
+    async fn make_page(&self, tab_id: &str, connection: Connection) -> Result<Link, String> {
+        // In a window of its own: only a window's front tab is drawn.
+        let params = json!({ "url": BLANK, "newWindow": true });
+        let made = connection.call(None, "Target.createTarget", params).await?;
+        let target = made["targetId"].as_str().unwrap_or_default().to_string();
+        let params = json!({ "targetId": target, "flatten": true });
+        let attached = connection
+            .call(None, "Target.attachToTarget", params)
+            .await?;
+        let session = attached["sessionId"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let link = Link {
+            connection,
+            session,
+        };
+        prepare(&link).await?;
+        for (method, params) in [
+            // Drags would otherwise wait for a pointer there isn't.
+            ("Input.setInterceptDrags", json!({ "enabled": true })),
+            (
+                "Page.setInterceptFileChooserDialog",
+                json!({ "enabled": true }),
+            ),
+            // The caret blinks, though the window it's in never has the focus.
+            (
+                "Emulation.setFocusEmulationEnabled",
+                json!({ "enabled": true }),
+            ),
+        ] {
+            link.call(method, params).await?;
+        }
+        // Newer than the rest, and only saves work.
+        link.post("Page.setPrerenderingAllowed", json!({ "isAllowed": false }));
+
+        let (input, events) = mpsc::unbounded_channel();
+        let drag = SharedDrag::default();
+        let view = {
+            let mut inner = self.lock();
+            inner.popups.remove(&target);
+            let Some(entry) = inner.tabs.get_mut(tab_id) else {
+                close_target(&link.connection, &target);
+                return Err("The tab was closed.".into());
+            };
+            entry.page = Some(Page {
+                target,
+                session: link.session.clone(),
+                parts: HashMap::new(),
+                frames: HashSet::new(),
+                input,
+                drag: drag.clone(),
+                pressed_at: None,
+                active_at: None,
+                is_filmed: false,
+                films: 0,
+                is_new: true,
+                dialog_session: None,
+                chooser: None,
+            });
+            entry.view
+        };
+        self.0.ctx.spawn(input::play(
+            events,
+            link.connection.clone(),
+            link.session.clone(),
+            drag,
+        ));
+        if let Some(view) = view {
+            link.post("Emulation.setDeviceMetricsOverride", metrics(view));
+        }
+        self.film(tab_id, link.clone());
+        Ok(link)
+    }
+
+    /// Starts the tab's pictures, if it's on screen and they aren't coming.
+    fn film(&self, tab_id: &str, link: Link) {
+        let film = {
+            let mut inner = self.lock();
+            let Some(entry) = inner.tabs.get_mut(tab_id) else {
+                return;
+            };
+            match &mut entry.page {
+                Some(page) if entry.is_shown && !page.is_filmed => {
+                    page.is_filmed = true;
+                    page.films += 1;
+                    page.films
+                }
+                _ => return,
+            }
+        };
+        let (browser, tab_id) = (self.clone(), tab_id.to_string());
+        self.0.ctx.spawn(async move {
+            loop {
+                let answer = {
+                    let mut inner = browser.lock();
+                    let page = inner.page(&tab_id);
+                    if page.is_none_or(|page| page.films != film) {
+                        return;
+                    }
+                    let params =
+                        json!({ "format": "jpeg", "quality": JPEG_QUALITY, "everyNthFrame": 1 });
+                    link.call("Page.startScreencast", params)
+                };
+                match answer.await {
+                    Err(e) if e == BETWEEN_PAGES => tokio::time::sleep(ASK_AGAIN).await,
+                    _ => return,
+                }
+            }
+        });
+    }
+
+    fn stop_filming(&self, tab_id: &str, link: &Link) {
+        if let Some(page) = self.lock().page(tab_id) {
+            if std::mem::take(&mut page.is_filmed) {
+                page.films += 1;
+                link.post("Page.stopScreencast", json!({}));
+            }
+        }
+    }
+}
+
+/// Puts our scripts in a page, or in a frame with a process of its own, and
+/// has it do the same for the frames under it.
+async fn prepare(link: &Link) -> Result<(), String> {
+    let mine =
+        json!({ "source": include_str!("page.js"), "worldName": BINDING, "runImmediately": true });
+    let pages = json!({ "source": include_str!("clipboard.js"), "runImmediately": true });
+    let frames = json!({
+        "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true,
+        "filter": [{ "type": "iframe" }],
+    });
+    for (method, params) in [
+        ("Page.enable", json!({})),
+        ("Runtime.enable", json!({})),
+        (
+            "Runtime.addBinding",
+            json!({ "name": BINDING, "executionContextName": BINDING }),
+        ),
+        ("Page.addScriptToEvaluateOnNewDocument", mine),
+        ("Page.addScriptToEvaluateOnNewDocument", pages),
+        ("Target.setAutoAttach", frames),
+    ] {
+        link.call(method, params).await?;
+    }
+    Ok(())
+}
+
+// Rules and news.
+impl Browser {
+    /// Whether the tab may load `address` right now.
+    fn judge(&self, tab_id: &str, address: &str) -> Verdict {
+        let (once, own) = {
+            let inner = self.lock();
+            let once = inner.tabs.get(tab_id).map(|entry| entry.tab.once.clone());
+            let mut own = self.0.options.own.clone();
+            own.extend(inner.running.as_ref().and_then(|r| r.own.clone()));
+            (once.unwrap_or_default(), own)
+        };
+        let preferences = self.0.ctx.state.device_preferences.lock().unwrap();
+        Rules {
+            sites: &preferences.browser_allowed_sites,
+            once: &once,
+            own: &own,
+        }
+        .judge(address)
+    }
+
+    /// `judge` for something a page is about to do: a refusal is reported.
+    fn may_load(&self, tab_id: &str, address: &str) -> bool {
+        let Verdict::Refused { host } = self.judge(tab_id, address) else {
+            return true;
+        };
+        let pressed_at = self
+            .lock()
+            .page(tab_id)
+            .and_then(|page| page.pressed_at.take());
+        let is_by_user = pressed_at.is_some_and(|at| at.elapsed() < ACTIVATION);
+        self.change(tab_id, |tab| tab.refuse_load(address, &host, is_by_user));
+        false
+    }
+
+    /// Changes the tab and tells the app, if that made a difference. A tab
+    /// that has closed stays closed.
+    fn change(&self, tab_id: &str, f: impl FnOnce(&mut Tab)) -> BrowserState {
+        let mut inner = self.lock();
+        let Some(entry) = inner.tabs.get_mut(tab_id) else {
+            return BrowserState::default();
+        };
+        f(&mut entry.tab);
+        if let Some(state) = entry.tab.take_change() {
+            // Under the lock, so the last one sent is the last one made.
+            let _ = self.0.options.events.send(BrowserEvent::State { state });
+        }
+        entry.tab.state.clone()
+    }
+
+    fn report(&self, tab_id: &str) -> BrowserState {
+        self.change(tab_id, |_| {})
+    }
+
+    fn load(&self, tab_id: &str, link: Link, url: Url) {
+        let (browser, tab_id) = (self.clone(), tab_id.to_string());
+        self.0.ctx.spawn(async move {
+            // Answered once the server has, so nobody waits for it.
+            let answer = link
+                .call("Page.navigate", json!({ "url": url.as_str() }))
+                .await;
+            match answer {
+                Err(e) if browser.link(&tab_id).is_some() => {
+                    browser.change(&tab_id, |tab| tab.fail(e));
+                }
+                // A part of the same page: nothing loads, so nothing stops.
+                Ok(answer) if answer["loaderId"].is_null() => {
+                    browser.change(&tab_id, Tab::stopped);
+                }
+                _ => {}
+            }
+        });
+    }
+
+    /// Ends the windows a page opened that have nowhere to go yet.
+    fn close_popups(&self, connection: &Connection, opener: &str) {
+        self.lock().popups.retain(|target, by| {
+            let goes = by.as_deref() == Some(opener);
+            if goes {
+                close_target(connection, target);
+            }
+            !goes
+        });
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScreencastFrame<'a> {
+    #[serde(borrow)]
+    data: Cow<'a, str>,
+    session_id: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RequestPaused {
+    request_id: String,
+    frame_id: String,
+    request: PausedRequest,
+}
+
+#[derive(Deserialize)]
+struct PausedRequest {
+    url: String,
+}
+
+/// The events that are about a frame.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AboutFrame {
+    frame_id: String,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    reason: String,
+}
+
+#[derive(Deserialize)]
+struct Navigated {
+    frame: CommittedFrame,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommittedFrame {
+    id: String,
+    url: String,
+    parent_id: Option<String>,
+    /// Set when this is the browser's page about why that didn't load.
+    unreachable_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AboutTarget {
+    session_id: Option<String>,
+    target_info: TargetInfo,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TargetInfo {
+    target_id: String,
+    r#type: String,
+    opener_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TargetId {
+    target_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DialogOpening {
+    message: String,
+    r#type: DialogKind,
+    #[serde(default)]
+    default_prompt: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChooserOpened {
+    mode: String,
+    backend_node_id: Option<i64>,
+}
+
+// What the browser tells us.
+impl Browser {
+    async fn listen(
+        self,
+        run: u64,
+        connection: Connection,
+        mut events: mpsc::UnboundedReceiver<Event>,
+    ) {
+        while let Some(event) = events.recv().await {
+            if self.lock().runs != run {
+                return;
+            }
+            self.hear(&connection, event);
+        }
+        // It crashed, or someone else ended it.
+        let left = {
+            let mut inner = self.lock();
+            if inner.runs != run {
+                return;
+            }
+            inner.running = None;
+            inner.popups.clear();
+            let tabs = inner.tabs.iter_mut();
+            let left = tabs.filter_map(|(id, entry)| entry.page.take().map(|_| id.clone()));
+            Vec::from_iter(left)
+        };
+        for tab_id in left {
+            self.change(&tab_id, |tab| tab.fail("The browser stopped.".into()));
+        }
+    }
+
+    fn hear(&self, connection: &Connection, event: Event) {
+        let Some(session) = event.session.as_deref() else {
+            self.hear_browser(connection, &event);
+            return;
+        };
+        let tab_id = self.lock().tab_with(|page| page.has_session(session));
+        let Some(tab_id) = tab_id else {
+            return;
+        };
+        self.hear_page(connection, &tab_id, session, &event);
+    }
+
+    fn hear_browser(&self, connection: &Connection, event: &Event) {
+        match event.method.as_str() {
+            "Fetch.requestPaused" => {
+                if let Some(paused) = event.params() {
+                    self.decide(connection, paused);
+                }
+            }
+            "Target.targetCreated" => {
+                let Some(AboutTarget { target_info, .. }) = event.params() else {
+                    return;
+                };
+                let mut inner = self.lock();
+                let is_ours = inner
+                    .tab_with(|page| page.target == target_info.target_id)
+                    .is_some();
+                if target_info.r#type == "page" && !is_ours {
+                    let TargetInfo {
+                        target_id,
+                        opener_id,
+                        ..
+                    } = target_info;
+                    inner.popups.insert(target_id, opener_id);
+                }
+            }
+            "Target.targetDestroyed" => {
+                if let Some(TargetId { target_id }) = event.params() {
+                    self.lock().popups.remove(&target_id);
+                    self.lose(&target_id, "The page closed itself.");
+                }
+            }
+            "Target.targetCrashed" => {
+                if let Some(TargetId { target_id }) = event.params() {
+                    if self.lose(&target_id, "The page crashed.") {
+                        close_target(connection, &target_id);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The page is no more. Whether it was one of ours.
+    fn lose(&self, target: &str, why: &str) -> bool {
+        let lost = {
+            let mut inner = self.lock();
+            let tab_id = inner.tab_with(|page| page.target == target);
+            if let Some(entry) = tab_id.as_ref().and_then(|id| inner.tabs.get_mut(id)) {
+                entry.page = None;
+            }
+            tab_id
+        };
+        if let Some(tab_id) = &lost {
+            self.change(tab_id, |tab| tab.fail(why.into()));
+        }
+        lost.is_some()
+    }
+
+    /// A page, or a frame in one, asks to load a document.
+    fn decide(&self, connection: &Connection, paused: RequestPaused) {
+        let frame = &paused.frame_id;
+        let (tab_id, popup) = {
+            let mut inner = self.lock();
+            let tab_id = inner.tab_with(|page| page.has_frame(frame));
+            // Whichever tab was last used, when the browser doesn't say who
+            // opened it (a middle click).
+            let popup = inner.popups.remove(frame).map(|opener| {
+                let opener = opener.and_then(|by| inner.tab_with(|page| page.target == by));
+                opener.or_else(|| {
+                    let used = |entry: &Entry| entry.page.as_ref()?.active_at;
+                    let tabs = inner.tabs.iter().filter(|(_, entry)| used(entry).is_some());
+                    let last = tabs.max_by_key(|(_, entry)| used(entry));
+                    last.map(|(tab_id, _)| tab_id.clone())
+                })
+            });
+            (tab_id, popup)
+        };
+        if let Some(tab_id) = tab_id {
+            let is_allowed = self.may_load(&tab_id, &paused.request.url);
+            answer(connection, &paused, is_allowed);
+        } else if let Some(opener) = popup {
+            answer(connection, &paused, false);
+            close_target(connection, frame);
+            if let Some(opener) = opener {
+                self.open_in_place(&opener, &paused.request.url);
+            }
+        } else {
+            let (browser, connection) = (self.clone(), connection.clone());
+            self.0.ctx.spawn(async move {
+                let tab_id = browser.find_frame(&paused.frame_id).await;
+                let is_allowed =
+                    tab_id.is_some_and(|tab_id| browser.may_load(&tab_id, &paused.request.url));
+                answer(&connection, &paused, is_allowed);
+            });
+        }
+    }
+
+    /// The tab a frame is in, when it asks before we've heard of it.
+    async fn find_frame(&self, frame: &str) -> Option<String> {
+        fn has(tree: &Value, frame: &str) -> bool {
+            let children = tree["childFrames"].as_array();
+            tree["frame"]["id"] == frame
+                || children.is_some_and(|children| children.iter().any(|tree| has(tree, frame)))
+        }
+        let sessions: Vec<(String, String)> = {
+            let inner = self.lock();
+            let pages = inner
+                .tabs
+                .iter()
+                .filter_map(|(tab_id, entry)| Some((tab_id, entry.page.as_ref()?)));
+            pages
+                .flat_map(|(tab_id, page)| {
+                    let sessions = page.parts.keys().chain([&page.session]);
+                    sessions.map(|session| (tab_id.clone(), session.clone()))
+                })
+                .collect()
+        };
+        let connection = self.connection()?;
+        for (tab_id, session) in sessions {
+            let tree = connection
+                .call(Some(&session), "Page.getFrameTree", json!({}))
+                .await;
+            if tree.is_ok_and(|tree| has(&tree["frameTree"], frame)) {
+                return Some(tab_id);
+            }
+        }
+        None
+    }
+
+    /// A window a page opened, or a link to one: shown in the page's place.
+    fn open_in_place(&self, tab_id: &str, url: &str) {
+        if !self.may_load(tab_id, url) {
+            return;
+        }
+        if let Some(link) = self.link(tab_id) {
+            link.post("Page.navigate", json!({ "url": url }));
+        }
+    }
+
+    fn hear_page(&self, connection: &Connection, tab_id: &str, session: &str, event: &Event) {
+        let is_main = |frame: &str| {
+            let mut inner = self.lock();
+            inner.page(tab_id).is_some_and(|page| page.target == frame)
+        };
+        match event.method.as_str() {
+            "Page.screencastFrame" => {
+                let Some(frame) = event.params::<ScreencastFrame>() else {
+                    return;
+                };
+                let ack = json!({ "sessionId": frame.session_id });
+                connection.post(Some(session), "Page.screencastFrameAck", ack);
+                let Ok(jpeg) = BASE64_STANDARD.decode(frame.data.as_bytes()) else {
+                    return;
+                };
+                let inner = self.lock();
+                if let (Some(running), Some(entry)) = (&inner.running, inner.tabs.get(tab_id)) {
+                    entry.frames.put(running.scale as f32, jpeg);
+                }
+            }
+            "Page.frameAttached" => {
+                if let Some(frame) = event.params::<AboutFrame>() {
+                    if let Some(page) = self.lock().page(tab_id) {
+                        page.frames.insert(frame.frame_id);
+                    }
+                }
+            }
+            "Page.frameDetached" => {
+                // "swap": it only moves to a process of its own.
+                let gone = event.params::<AboutFrame>();
+                if let Some(frame) = gone.filter(|frame| frame.reason != "swap") {
+                    if let Some(page) = self.lock().page(tab_id) {
+                        page.frames.remove(&frame.frame_id);
+                    }
+                }
+            }
+            "Page.frameStartedLoading" => {
+                let frame = event.params::<AboutFrame>();
+                if frame.is_some_and(|frame| is_main(&frame.frame_id)) {
+                    self.change(tab_id, Tab::started);
+                }
+            }
+            "Page.frameStoppedLoading" => {
+                let frame = event.params::<AboutFrame>();
+                if frame.is_some_and(|frame| is_main(&frame.frame_id)) {
+                    self.change(tab_id, Tab::stopped);
+                }
+            }
+            "Page.navigatedWithinDocument" => {
+                let frame = event.params::<AboutFrame>();
+                if let Some(frame) = frame.filter(|frame| is_main(&frame.frame_id)) {
+                    self.change(tab_id, |tab| tab.moved(&frame.url));
+                    self.look_up_history(tab_id, false);
+                }
+            }
+            "Page.frameNavigated" => {
+                if let Some(Navigated { frame }) = event.params() {
+                    self.committed(connection, tab_id, session, frame);
+                }
+            }
+            "Page.downloadWillBegin" => {
+                self.change(tab_id, Tab::refuse_download);
+            }
+            "Page.javascriptDialogOpening" => {
+                let Some(opening) = event.params::<DialogOpening>() else {
+                    return;
+                };
+                if let Some(page) = self.lock().page(tab_id) {
+                    page.dialog_session = Some(session.to_string());
+                }
+                let dialog = Dialog {
+                    kind: opening.r#type,
+                    message: opening.message,
+                    default_text: opening.default_prompt,
+                };
+                self.change(tab_id, |tab| tab.state.dialog = Some(dialog));
+            }
+            "Page.javascriptDialogClosed" => {
+                self.change(tab_id, |tab| tab.state.dialog = None);
+            }
+            "Page.fileChooserOpened" => {
+                let Some(opened) = event.params::<ChooserOpened>() else {
+                    return;
+                };
+                let Some(node) = opened.backend_node_id else {
+                    return;
+                };
+                if let Some(page) = self.lock().page(tab_id) {
+                    page.chooser = Some((session.to_string(), node));
+                }
+                let _ = self.0.options.events.send(BrowserEvent::ChooseFiles {
+                    tab_id: tab_id.to_string(),
+                    is_multiple: opened.mode == "selectMultiple",
+                });
+            }
+            "Input.dragIntercepted" => {
+                let data = event.params::<Value>().map(|mut p| p["data"].take());
+                if let (Some(data), Some(page)) = (data, self.lock().page(tab_id)) {
+                    page.drag.lock().unwrap().start(data);
+                }
+            }
+            "Runtime.bindingCalled" => {
+                let Some(call) = event.params::<Value>() else {
+                    return;
+                };
+                let said = call["payload"].as_str().map(serde_json::from_str);
+                if let Some(Ok((kind, value))) = said {
+                    self.said(tab_id, session, kind, value);
+                }
+            }
+            "Target.attachedToTarget" => {
+                let Some(AboutTarget {
+                    session_id: Some(part),
+                    target_info,
+                }) = event.params()
+                else {
+                    return;
+                };
+                if let Some(page) = self.lock().page(tab_id) {
+                    page.frames.insert(target_info.target_id.clone());
+                    page.parts.insert(part.clone(), target_info.target_id);
+                }
+                let link = Link {
+                    connection: connection.clone(),
+                    session: part,
+                };
+                self.0.ctx.spawn(async move {
+                    // Whatever comes of it, the frame has waited for this.
+                    let _ = prepare(&link).await;
+                    link.post("Runtime.runIfWaitingForDebugger", json!({}));
+                });
+            }
+            "Target.detachedFromTarget" => {
+                let part = event.params::<Value>();
+                let part = part.as_ref().and_then(|p| p["sessionId"].as_str());
+                if let (Some(part), Some(page)) = (part, self.lock().page(tab_id)) {
+                    page.parts.remove(part);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// What `page.js` said.
+    fn said(&self, tab_id: &str, session: &str, kind: &str, value: String) {
+        let tab_id = tab_id.to_string();
+        let news = match kind {
+            "title" => {
+                let is_whole = self
+                    .lock()
+                    .page(&tab_id)
+                    .is_some_and(|page| page.session == session);
+                if is_whole {
+                    self.change(&tab_id, |tab| tab.titled(&value));
+                }
+                return;
+            }
+            "cursor" => BrowserEvent::Cursor {
+                tab_id,
+                cursor: value,
+            },
+            "copied" => {
+                let active_at = self.lock().page(&tab_id).and_then(|page| page.active_at);
+                if !active_at.is_some_and(|at| at.elapsed() < ACTIVATION) {
+                    return;
+                }
+                BrowserEvent::Copied { text: value }
+            }
+            _ => return,
+        };
+        let _ = self.0.options.events.send(news);
+    }
+
+    /// A page or frame is there.
+    fn committed(
+        &self,
+        connection: &Connection,
+        tab_id: &str,
+        session: &str,
+        frame: CommittedFrame,
+    ) {
+        let is_main = {
+            let mut inner = self.lock();
+            let page = inner.page(tab_id);
+            frame.parent_id.is_none() && page.is_some_and(|page| page.target == frame.id)
+        };
+        let is_web = frame.url.starts_with("http:") || frame.url.starts_with("https:");
+        // It made no request that could be refused: a site can answer for
+        // itself, from what it stored here while it was still allowed.
+        let refused = match self.judge(tab_id, &frame.url) {
+            Verdict::Refused { host } if is_web => Some(host),
+            _ => None,
+        };
+        if let Some(host) = &refused {
+            let empty = json!({ "url": BLANK, "frameId": frame.id });
+            connection.post(Some(session), "Page.navigate", empty);
+            if !is_main {
+                self.change(tab_id, |tab| tab.refuse_load(&frame.url, host, false));
+            }
+        }
+        if !is_main {
+            return;
+        }
+        let url = frame.unreachable_url.as_deref().unwrap_or(&frame.url);
+        let is_error = frame.unreachable_url.is_some();
+        self.change(tab_id, |tab| {
+            tab.committed(url, is_error);
+            if let Some(host) = &refused {
+                tab.refuse_shown(url, host);
+            }
+        });
+        let Some(link) = self.link(tab_id) else {
+            return;
+        };
+        self.close_popups(connection, &frame.id);
+        if is_error {
+            self.explain(tab_id, link, url);
+        }
+        let is_first = {
+            let mut inner = self.lock();
+            let page = inner.page(tab_id);
+            page.is_some_and(|page| std::mem::take(&mut page.is_new))
+        };
+        self.look_up_history(tab_id, is_first);
+    }
+
+    /// Reads why the page didn't load off the browser's own page about it: the
+    /// one place it says so for a link as well as for a typed address.
+    fn explain(&self, tab_id: &str, link: Link, url: &str) {
+        const READ: &str = "new Promise((done) => {
+            if (document.readyState === 'complete') done();
+            else addEventListener('load', done);
+        }).then(() => document.querySelector('.error-code')?.textContent ?? '')";
+        let (browser, tab_id, server) = (self.clone(), tab_id.to_string(), server_of(url));
+        let commits = self.lock().tabs.get(&tab_id).map(|e| e.tab.commits);
+        self.0.ctx.spawn(async move {
+            let params = json!({ "expression": READ, "awaitPromise": true, "returnByValue": true });
+            let read = link.call("Runtime.evaluate", params).await;
+            let code = read
+                .ok()
+                .and_then(|read| Some(read["result"]["value"].as_str()?.to_string()));
+            browser.change(&tab_id, |tab| {
+                if Some(tab.commits) == commits {
+                    tab.fail(describe_error(&code.unwrap_or_default(), &server));
+                }
+            });
+        });
+    }
+
+    /// Whether there's a page to go back or forward to. The empty page a tab is
+    /// made with is no such thing: `is_first` is the one that comes after it.
+    fn look_up_history(&self, tab_id: &str, is_first: bool) {
+        let (browser, tab_id) = (self.clone(), tab_id.to_string());
+        self.0.ctx.spawn(async move {
+            let Some(link) = browser.link(&tab_id) else {
+                return;
+            };
+            if is_first {
+                let _ = link
+                    .call_settled("Page.resetNavigationHistory", json!({}))
+                    .await;
+            }
+            if let Ok(history) = History::of(&link).await {
+                browser.change(&tab_id, |tab| {
+                    tab.state.can_go_back = history.step(-1).is_some();
+                    tab.state.can_go_forward = history.step(1).is_some();
+                });
+            }
+        });
+    }
+}
+
+fn answer(connection: &Connection, paused: &RequestPaused, is_allowed: bool) {
+    let id = &paused.request_id;
+    if is_allowed {
+        connection.post(None, "Fetch.continueRequest", json!({ "requestId": id }));
+    } else {
+        // Aborted, so the page that asked stays as it is.
+        let refusal = json!({ "requestId": id, "errorReason": "Aborted" });
+        connection.post(None, "Fetch.failRequest", refusal);
+    }
+}

@@ -1,15 +1,14 @@
-import type { BrowserState } from "@ai-leash/core/types";
+import type { BrowserInput, BrowserState } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const BOX = { x: 600, y: 80, width: 400, height: 600 };
-const SHOWN = { isShown: true, isCovered: false, bounds: BOX };
-const COVERED = { ...SHOWN, isCovered: true };
+const VIEW = { width: 400, height: 600, scale: 2 };
 
 // What Rust is told, in order.
 let calls: string[] = [];
 let answer: Partial<BrowserState> = {};
-let snapshot: () => Promise<ArrayBuffer>;
-const release = vi.fn();
+// Answers the wait for a picture.
+let sendPicture = (_: ArrayBuffer) => {};
+let isSlow = false;
 
 const state = (tabId: string, patch: Partial<BrowserState> = {}) => ({
   tabId,
@@ -20,19 +19,27 @@ const state = (tabId: string, patch: Partial<BrowserState> = {}) => ({
   canGoForward: false,
   error: null,
   blocked: null,
+  dialog: null,
   ...patch,
 });
 
-vi.mock("./browserPicture", () => ({
-  loadPicture: async () => ({ url: "blob:picture", release }),
-  painted: async () => {},
-}));
+// As `Frame::to_bytes` in Rust.
+function picture(number: number, scale: number): ArrayBuffer {
+  const bytes = new DataView(new ArrayBuffer(9));
+  bytes.setUint32(0, number, true);
+  bytes.setFloat32(4, scale, true);
+  return bytes.buffer;
+}
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 vi.mock("./tauriApi", () => {
   const log = async (...parts: unknown[]) => {
     calls.push(parts.join(" "));
   };
   const load = (name: string) => async (tabId: string, url: string) => {
     calls.push(`${name} ${url}`);
+    if (isSlow) await settled();
     return state(tabId, answer);
   };
   return {
@@ -41,13 +48,20 @@ vi.mock("./tauriApi", () => {
       browserNavigate: load("navigate"),
       browserHistory: (_: string, action: string) => log(action),
       browserAllowOnce: (_: string, host: string) => log("allow", host),
-      browserSetBounds: (_: string, b: typeof BOX) => log("bounds", b.x),
-      browserSetVisible: (_: string, isOn: boolean) =>
-        log(isOn ? "show" : "hide"),
-      browserFocus: () => log("focus"),
-      browserSnapshot: () => {
-        calls.push("snapshot");
-        return snapshot();
+      browserShow: (_: string, view: typeof VIEW) => log("show", view.width),
+      browserHide: () => {
+        sendPicture(new ArrayBuffer(0));
+        return log("hide");
+      },
+      browserNextFrame: (_: string, seen: number) => {
+        calls.push(`picture after ${seen}`);
+        return new Promise<ArrayBuffer>((resolve) => {
+          sendPicture = resolve;
+        });
+      },
+      browserInput: async (_: string, events: BrowserInput[]) => {
+        calls.push(events.map((e) => ("text" in e ? e.text : "")).join("+"));
+        if (isSlow) await settled();
       },
       browserClose: () => log("close"),
     },
@@ -55,123 +69,105 @@ vi.mock("./tauriApi", () => {
 });
 
 const pages = await import("./browserPages");
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 let tabs = 0;
 let id = "";
+const draw = vi.fn(async () => {});
 
-// A tab showing http://a/, with nothing left to do.
-async function open() {
+// A tab on screen that shows http://a/, with nothing left to do.
+async function open(): Promise<() => void> {
   answer = { url: "http://a/" };
-  pages.placeBrowserPage(id, SHOWN);
   pages.restoreBrowserPage(id, "http://a/");
+  pages.viewBrowserPage(id, VIEW);
+  const hide = pages.followBrowserPictures(id, draw);
   await settled();
   calls = [];
+  return hide;
 }
 
 beforeEach(() => {
   id = `browser:${++tabs}`;
   calls = [];
   answer = {};
-  snapshot = async () => new ArrayBuffer(1);
-  release.mockClear();
+  isSlow = false;
+  draw.mockClear();
 });
 
 describe("browser pages", () => {
-  it("opens a saved address once, however often its view mounts", async () => {
+  it("opens a saved address once, when its tab is first on screen", async () => {
     answer = { url: "http://a/" };
-    pages.placeBrowserPage(id, SHOWN);
-    pages.restoreBrowserPage(id, "http://a/");
-    pages.hideBrowserPage(id);
-    pages.placeBrowserPage(id, SHOWN);
     pages.restoreBrowserPage(id, "http://a/");
     await settled();
-    expect(calls.filter((c) => c.startsWith("open"))).toEqual([
-      "open http://a/",
-    ]);
-    expect(calls).not.toContain("hide");
+    expect(calls).toEqual([]);
+    // StrictMode mounts a view twice.
+    pages.viewBrowserPage(id, { ...VIEW });
+    pages.followBrowserPictures(id, draw)();
+    pages.restoreBrowserPage(id, "http://a/");
+    pages.viewBrowserPage(id, { ...VIEW });
+    pages.followBrowserPictures(id, draw);
+    await settled();
+    expect(calls).toEqual(["show 400", "picture after 0", "open http://a/"]);
+  });
+
+  it("draws each picture before it asks for the next", async () => {
+    await open();
+    let finish = () => {};
+    draw.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    sendPicture(picture(7, 1.5));
+    await settled();
+    expect(draw).toHaveBeenCalledExactlyOnceWith({
+      image: expect.any(Blob),
+      scale: 1.5,
+    });
+    expect(calls).toEqual([]);
+    finish();
+    await settled();
+    expect(calls).toEqual(["picture after 7"]);
   });
 
   it("hides the page with its tab and shows the same one again", async () => {
-    await open();
-    pages.hideBrowserPage(id);
+    const hide = await open();
+    hide();
     await settled();
-    pages.placeBrowserPage(id, SHOWN);
+    pages.viewBrowserPage(id, VIEW);
+    pages.followBrowserPictures(id, draw);
     pages.restoreBrowserPage(id, "http://a/");
     await settled();
-    expect(calls).toEqual(["hide", "show"]);
+    expect(calls).toEqual(["hide", "show 400", "picture after 0"]);
   });
 
-  it("sends a place once, and only the last of several", async () => {
+  it("sends a size once, and only the last of several", async () => {
     await open();
-    pages.placeBrowserPage(id, { ...SHOWN, bounds: { ...BOX, x: 1 } });
-    pages.placeBrowserPage(id, { ...SHOWN, bounds: { ...BOX, x: 2 } });
+    pages.viewBrowserPage(id, { ...VIEW, width: 1 });
+    pages.viewBrowserPage(id, { ...VIEW, width: 2 });
     await settled();
-    pages.placeBrowserPage(id, { ...SHOWN, bounds: { ...BOX, x: 2 } });
+    pages.viewBrowserPage(id, { ...VIEW, width: 2 });
     await settled();
-    expect(calls).toEqual(["bounds 2"]);
+    expect(calls).toEqual(["show 2"]);
   });
 
-  it("shows a picture before it hides the page under a menu", async () => {
+  it("sends what's typed meanwhile together, once the last arrived", async () => {
     await open();
-    pages.placeBrowserPage(id, COVERED);
+    isSlow = true;
+    for (const text of ["a", "b", "c"]) {
+      void pages.sendBrowserInput(id, { type: "text", text });
+    }
+    expect(calls).toEqual(["a"]);
     await settled();
-    expect(calls).toEqual(["snapshot", "hide"]);
-    expect(pages.getBrowserPage(id).picture).toBe("blob:picture");
-    pages.placeBrowserPage(id, SHOWN);
     await settled();
-    expect(calls).toEqual(["snapshot", "hide", "show"]);
-    expect(pages.getBrowserPage(id).picture).toBeNull();
-    expect(release).toHaveBeenCalledOnce();
-  });
-
-  it("leaves the page be when the menu is gone before the picture", async () => {
-    await open();
-    let finish = (_: ArrayBuffer) => {};
-    snapshot = () => new Promise((resolve) => (finish = resolve));
-    pages.placeBrowserPage(id, COVERED);
-    await settled();
-    pages.placeBrowserPage(id, SHOWN);
-    finish(new ArrayBuffer(1));
-    await settled();
-    expect(calls).toEqual(["snapshot"]);
-    expect(pages.getBrowserPage(id).picture).toBeNull();
-    expect(release).toHaveBeenCalledOnce();
-  });
-
-  it("hides the page even when no picture can be taken", async () => {
-    await open();
-    snapshot = () => Promise.reject(new Error("no page"));
-    pages.placeBrowserPage(id, COVERED);
-    await settled();
-    expect(calls).toEqual(["snapshot", "hide"]);
-    pages.placeBrowserPage(id, SHOWN);
-    await settled();
-    expect(calls).toEqual(["snapshot", "hide", "show"]);
-  });
-
-  it("takes the keyboard only while nothing covers the page", async () => {
-    await open();
-    pages.focusBrowserPage(id);
-    await settled();
-    expect(calls).toEqual(["focus"]);
-    pages.placeBrowserPage(id, COVERED);
-    await settled();
-    calls = [];
-    pages.focusBrowserPage(id);
-    pages.placeBrowserPage(id, SHOWN);
-    await settled();
-    expect(calls).toEqual(["show"]);
-    pages.focusBrowserPage(id);
-    await settled();
-    expect(calls).toEqual(["show", "focus"]);
+    expect(calls).toEqual(["a", "b+c"]);
   });
 
   it("shows an address as on its way until its page is there", async () => {
     await open();
     pages.goToAddress(id, "http://b/");
     await settled();
-    expect(calls).toEqual(["navigate http://b/", "focus"]);
+    expect(calls).toEqual(["navigate http://b/"]);
     expect(pages.getBrowserPage(id).pending?.url).toBe("http://b/");
     pages.receiveBrowserState(state(id, { url: "http://b/" }));
     expect(pages.getBrowserPage(id).pending).toBeNull();
@@ -192,39 +188,42 @@ describe("browser pages", () => {
     expect(calls).toContain("stop");
   });
 
-  it("hides the page while the address is refused", async () => {
+  it("has no page to show while the address is refused", async () => {
     await open();
     const blocked = { url: "http://b/", host: "b", isInPage: false };
     answer = { url: "http://a/", blocked };
     pages.goToAddress(id, "http://b/");
     await settled();
-    expect(calls).toEqual(["navigate http://b/", "hide"]);
+    expect(pages.hasPage(pages.getBrowserPage(id))).toBe(false);
     calls = [];
     answer = { url: "http://b/" };
     pages.openBlockedOnce(id, blocked);
     await settled();
-    expect(calls).toEqual(["allow b", "navigate http://b/", "show", "focus"]);
+    expect(calls).toEqual(["allow b", "navigate http://b/"]);
+    expect(pages.hasPage(pages.getBrowserPage(id))).toBe(true);
   });
 
   it("keeps news that came before a load's own reply", async () => {
     await open();
     answer = { url: "http://a/" };
+    isSlow = true;
     pages.goToAddress(id, "http://b/");
-    await Promise.resolve();
+    await settled();
     pages.receiveBrowserState(state(id, { url: "http://b/", title: "B" }));
     await settled();
     expect(pages.getBrowserPage(id).state?.title).toBe("B");
   });
 
   it("closes again after a load that was still on its way", async () => {
-    pages.placeBrowserPage(id, SHOWN);
-    pages.restoreBrowserPage(id, "http://a/");
-    await Promise.resolve();
-    pages.closeBrowserPage(id);
-    pages.placeBrowserPage(id, SHOWN);
+    await open();
+    isSlow = true;
+    pages.goToAddress(id, "http://b/");
     await settled();
-    expect(calls[calls.length - 1]).toBe("close");
-    expect(calls).not.toContain("show");
+    pages.closeBrowserPage(id);
+    pages.viewBrowserPage(id, VIEW);
+    await settled();
+    await settled();
+    expect(calls).toEqual(["navigate http://b/", "close", "close"]);
     pages.receiveBrowserState(state(id, { url: "http://a/" }));
     expect(pages.getBrowserPage(id).state).toBeNull();
   });

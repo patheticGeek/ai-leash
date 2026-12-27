@@ -12,6 +12,7 @@ pub mod backend;
 mod bench;
 pub mod bg_terminals;
 pub mod board;
+pub mod browser;
 pub mod browser_sites;
 pub mod checkouts;
 pub mod commands;

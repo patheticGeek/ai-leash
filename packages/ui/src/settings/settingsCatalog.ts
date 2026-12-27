@@ -7,6 +7,7 @@
 
 import type { IconType } from "@astryxdesign/core/Icon";
 import {
+  AppWindow,
   Bell,
   Bot,
   Bug,
@@ -119,7 +120,8 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         id: "browser",
         label: "Browser",
         icon: Globe,
-        description: "The sites the browser tab opens, and their data.",
+        description:
+          "What the browser tab runs in, the sites it opens and their data.",
       },
       {
         id: "connectivity",
@@ -366,6 +368,14 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: ScrollText,
     row: "Scrollback",
     keywords: "history buffer lines output shell",
+  },
+  {
+    title: "Browser program",
+    description: "The browser on this computer that the browser tab runs in",
+    panel: "browser",
+    icon: AppWindow,
+    keywords:
+      "chrome chromium brave edge executable binary path web engine website",
   },
   {
     title: "Allowed sites",

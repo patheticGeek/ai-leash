@@ -2,7 +2,7 @@
 //! to, for the frame of a file's browser tab. What may be read is
 //! `ai_leash_core::project_pages`' to say.
 
-use crate::ipc_guard::MAIN;
+use crate::MAIN;
 use ai_leash_core::{
     app_context::AppContext,
     project_pages::{self, Found, ADD_SLASH_PAGE},

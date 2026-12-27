@@ -775,7 +775,6 @@ the panel: a list with one row each for Files, Terminal, Sub-agents, Actions,
 Diff, Plan, Side thread and Browser, each with a short description and its shortcut. Every tool is
 always listed; one that can't be used right now is greyed out (Side thread in a
 new thread that hasn't been sent yet). Each Side thread or Browser pick opens a new one.
-[Browser](./browser.md) is only listed on Linux.
 The Sub-agents row shows how many sub-agents are running in this
 thread. Choosing a row opens that tab; switching to another tab closes
 the chooser.
@@ -948,7 +947,7 @@ button pinned to the panel's top corner. The nav has three groups:
   [Threads](./threads.md#native-agent-providers).
 - **Preferences**: **Thread**, **Usage** (see [Usage](#usage)), **Fonts**,
   **External editor**, **Files**, **Terminal**, **Browser** (see
-  [Browser tab](./browser.md#the-list)) and **Debug** (below).
+  [Browser tab](./browser.md#the-browser-it-uses)) and **Debug** (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
   **About** (version, commit, app id, and links to the source code and
   website).
@@ -1050,8 +1049,8 @@ builds, as they belong to two things (`crates/core/src/preferences.rs`):
   setup is done. They're about the threads and their agents, so they're the same
   from wherever you use them.
 - **This window's** (`device-preferences.json`, the topic `device_preferences`):
-  how it looks and behaves, its notifications and the Browser tab's allowed
-  sites. Another device has its own.
+  how it looks and behaves, its notifications, and the Browser tab's allowed
+  sites and browser. Another device has its own.
 
 The window shows both as one (`data/preferences.ts`). A change shows at once, and
 as the host keeps it once it's saved.

@@ -38,7 +38,7 @@ src/types/        the shapes of the app's data
   preferences.ts  the computer's preferences and the window's, as Settings shows
                   them
   connectivity.ts Settings > Connectivity, from hostLocal.ts
-  browser.ts      the Browser tab's page state
+  browser.ts      the Browser tab: its page's state, and the input for it
 src/transcript/   a thread's transcript as data: an open thread as the host
                   tells of it (threadState: openedThread,
                   applyThreadEvents), what each item shows as

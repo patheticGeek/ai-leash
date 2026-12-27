@@ -1,29 +1,58 @@
+import type { BrowserDialog, BrowserInput } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
-import { useState } from "react";
-import { expect, fireEvent, fn, waitFor } from "storybook/test";
+import { useRef, useState } from "react";
+import { expect, fireEvent, fn, type Mock, waitFor } from "storybook/test";
 import {
   BrowserPanel,
   type BrowserPanelProps,
   BrowserUnavailable,
 } from "./BrowserPanel";
+import type { PageViewProps } from "./PageView";
 
 const styles = stylex.create({
   panel: { width: "26rem", height: "22rem" },
 });
 
-// A page's picture: what shows while a menu is over the native page.
-const SNAPSHOT = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="416" height="310"><rect width="416" height="310" fill="#fff"/><text x="24" y="48" font-family="sans-serif" font-size="24">Example Domain</text></svg>',
-)}`;
+// Something to look at: a drawn page, sent again whenever its box changes.
+function drawPage(pointer: string): Promise<Blob | null> {
+  const canvas = document.createElement("canvas");
+  canvas.width = 416;
+  canvas.height = 310;
+  const ink = canvas.getContext("2d");
+  if (!ink) return Promise.resolve(null);
+  ink.fillStyle = "white";
+  ink.fillRect(0, 0, canvas.width, canvas.height);
+  ink.fillStyle = "black";
+  ink.font = "24px sans-serif";
+  ink.fillText("Example Domain", 24, 48);
+  ink.font = "14px sans-serif";
+  ink.fillText(pointer, 24, 80);
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg"));
+}
+
+const followPictures: PageViewProps["followPictures"] = (draw) => {
+  let isOver = false;
+  drawPage("A page, as a picture").then((image) => {
+    if (image && !isOver) void draw({ image, scale: 1 });
+  });
+  return () => {
+    isOver = true;
+  };
+};
 
 // A page as the app keeps it: going somewhere shows it, and dismissing the
-// bar drops what was blocked.
-function Demo(props: BrowserPanelProps) {
+// bar drops what was blocked. It asks its `dialog` when Enter is pressed in it.
+function Demo({
+  onInput,
+  ...props
+}: Omit<BrowserPanelProps, "view"> & Pick<PageViewProps, "onInput">) {
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [url, setUrl] = useState(props.url);
   const [isNew, setIsNew] = useState(props.isNew);
   const [blocked, setBlocked] = useState(props.blocked);
+  const [dialog, setDialog] = useState<BrowserDialog | null>(null);
   return (
     <VStack xstyle={styles.panel}>
       <BrowserPanel
@@ -31,6 +60,24 @@ function Demo(props: BrowserPanelProps) {
         url={url}
         isNew={isNew}
         blocked={blocked}
+        dialog={dialog}
+        view={{
+          fieldRef,
+          cursor: "default",
+          onView: () => {},
+          followPictures,
+          onInput: (input) => {
+            onInput(input);
+            if (input.type === "key" && input.key === "Enter" && input.isDown) {
+              setDialog(props.dialog);
+            }
+          },
+          isAppShortcut: (e) => e.ctrlKey && e.key === "k",
+        }}
+        onAnswerDialog={(...answer) => {
+          setDialog(null);
+          props.onAnswerDialog(...answer);
+        }}
         onGo={(to) => {
           setUrl(to);
           setIsNew(false);
@@ -58,10 +105,9 @@ const meta = {
     canGoForward: false,
     error: null,
     blocked: null,
-    snapshot: null,
-    pageRef: null,
-    standInRef: null,
-    onFocusPage: fn(),
+    dialog: null,
+    onInput: fn(),
+    onAnswerDialog: fn(),
     onGo: fn(),
     onOpenFile: fn(),
     onHistory: fn(),
@@ -150,7 +196,9 @@ export const Page: Story = {
     );
     await expect(args.onOpenExternal).toHaveBeenCalled();
     await userEvent.tab();
-    await expect(args.onFocusPage).toHaveBeenCalled();
+    await expect(
+      canvas.getByRole("textbox", { name: "Page: Guide" }),
+    ).toHaveFocus();
   },
 };
 
@@ -162,20 +210,121 @@ export const Loading: Story = {
   },
 };
 
-// The page is hidden under a menu: its picture stands in. What's typed for the
-// page meanwhile isn't a shortcut of the app's, but Ctrl+K still is.
-export const UnderAMenu: Story = {
-  args: { snapshot: SNAPSHOT },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const page = canvas.getByRole("group", { name: "Page: Guide" });
-    await expect(page).toBe(canvasElement.querySelector("img")?.parentElement);
+const inputs = (onInput: unknown, type: BrowserInput["type"]) =>
+  (onInput as Mock<PageViewProps["onInput"]>).mock.calls
+    .map(([input]) => input)
+    .filter((input) => input.type === type);
+
+// The page takes every key but the app's own shortcuts, Tab and `/` too. What's
+// copied elsewhere comes as text, since the page's browser has a clipboard of
+// its own.
+export const Typing: Story = {
+  play: async ({ canvas, userEvent, args }) => {
+    const page = canvas.getByRole("textbox", { name: "Page: Guide" });
     const pressed: string[] = [];
     const onKeyDown = (e: KeyboardEvent) => pressed.push(e.key);
     document.addEventListener("keydown", onKeyDown);
     page.focus();
-    await userEvent.keyboard("/a{Control>}k{/Control}");
+    await userEvent.keyboard("/A{Tab}{Control>}k{/Control}");
     document.removeEventListener("keydown", onKeyDown);
-    await expect(pressed).toEqual(["Control", "k"]);
+    await expect(pressed).toEqual(["k"]);
+    await expect(page).toHaveFocus();
+    const down = inputs(args.onInput, "key").filter(
+      (input) => input.type === "key" && input.isDown,
+    );
+    await expect(down).toMatchObject([
+      { key: "/" },
+      { key: "A" },
+      { key: "Tab" },
+      { key: "Control" },
+    ]);
+
+    const clipboardData = { getData: () => "pasted\ntext" };
+    fireEvent.keyDown(page, { key: "v", ctrlKey: true });
+    fireEvent.paste(page, { clipboardData });
+    // An input method's, whose events the tests' DOM doesn't have.
+    for (const [type, data] of [
+      ["compositionstart", ""],
+      ["compositionupdate", "に"],
+      ["compositionend", "日"],
+    ]) {
+      const event = new Event(type, { bubbles: true });
+      fireEvent(page, Object.assign(event, { data }));
+    }
+    await expect(inputs(args.onInput, "composing")).toEqual([
+      { type: "composing", text: "に" },
+    ]);
+    await expect(inputs(args.onInput, "text")).toEqual([
+      { type: "text", text: "pasted\ntext" },
+      { type: "text", text: "日" },
+    ]);
+    await expect(inputs(args.onInput, "key")).not.toContainEqual(
+      expect.objectContaining({ key: "v", isDown: true }),
+    );
+  },
+};
+
+// A button held is followed out of the page, until it's let go.
+export const Pointing: Story = {
+  play: async ({ canvas, args }) => {
+    const page = canvas.getByRole("textbox", { name: "Page: Guide" });
+    fireEvent.mouseMove(page);
+    fireEvent.mouseDown(page, { button: 0, buttons: 1, detail: 2 });
+    fireEvent.mouseMove(document.body, { buttons: 1 });
+    fireEvent.mouseUp(document.body, { button: 0, buttons: 0 });
+    fireEvent.mouseMove(document.body);
+    await expect(inputs(args.onInput, "mouse")).toMatchObject([
+      { action: "move", buttons: 0 },
+      { action: "down", buttons: 1, clicks: 2 },
+      { action: "move", buttons: 1 },
+      { action: "up", buttons: 0 },
+    ]);
+    fireEvent.wheel(page, { deltaY: 40 });
+    await expect(inputs(args.onInput, "wheel")).toMatchObject([
+      { deltaX: 0, deltaY: 40 },
+    ]);
+  },
+};
+
+// The page waits for an answer: the keyboard goes there, and back after it.
+export const Asking: Story = {
+  args: {
+    dialog: {
+      kind: "confirm",
+      message: "Delete this draft?",
+      defaultText: "",
+    },
+  },
+  play: async ({ canvas, userEvent, args }) => {
+    const page = canvas.getByRole("textbox", { name: "Page: Guide" });
+    page.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("docs.example.com says")).toBeInTheDocument();
+    await expect(canvas.getByText("Delete this draft?")).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "OK" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onAnswerDialog).toHaveBeenCalledWith(true, null);
+    await expect(canvas.queryByText("Delete this draft?")).toBeNull();
+    await expect(page).toHaveFocus();
+  },
+};
+
+export const AskingForText: Story = {
+  args: {
+    dialog: { kind: "prompt", message: "Your name?", defaultText: "Sam" },
+  },
+  play: async ({ canvas, userEvent, args }) => {
+    canvas.getByRole("textbox", { name: "Page: Guide" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const answer = canvas.getByLabelText("Answer");
+    await expect(answer).toHaveFocus();
+    await expect(answer).toHaveValue("Sam");
+    await userEvent.keyboard("my{Enter}");
+    await expect(args.onAnswerDialog).toHaveBeenLastCalledWith(true, "Sammy");
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByLabelText("Answer")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect(args.onAnswerDialog).toHaveBeenLastCalledWith(false, null);
   },
 };
 
@@ -287,7 +436,7 @@ export const BlockedInPage: Story = {
   play: async ({ canvas, userEvent, args }) => {
     await expect(canvas.getByText("Blocked example.org")).toBeInTheDocument();
     await expect(
-      canvas.getByRole("group", { name: "Page: Guide" }),
+      canvas.getByRole("textbox", { name: "Page: Guide" }),
     ).toBeInTheDocument();
     canvas.getByRole("button", { name: "Allow once" }).focus();
     await userEvent.keyboard("{Enter}");
@@ -304,8 +453,13 @@ export const BlockedInPage: Story = {
 };
 
 export const Unavailable: Story = {
-  render: () => <BrowserUnavailable />,
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/only available on Linux/)).toBeVisible();
+  render: ({ onOpenSettings }) => (
+    <BrowserUnavailable onOpenSettings={onOpenSettings} />
+  ),
+  play: async ({ canvas, userEvent, args }) => {
+    await expect(canvas.getByText(/none was found/)).toBeVisible();
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onOpenSettings).toHaveBeenCalled();
   },
 };

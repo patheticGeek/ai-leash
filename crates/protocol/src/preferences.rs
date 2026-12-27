@@ -196,6 +196,10 @@ pub struct DevicePreferences {
     /// hosts, `*.` in front for every subdomain too. This device's, so that no
     /// phone can let a site in here.
     pub browser_allowed_sites: Vec<String>,
+    /// The browser the Browser tab runs its pages in: a path, or a name on
+    /// `PATH`. Empty: the first one found. This device's, so that no phone can
+    /// have a program started here.
+    pub browser_program: String,
 }
 
 impl Default for DevicePreferences {
@@ -225,6 +229,7 @@ impl Default for DevicePreferences {
             notification_sound: false,
             notify_attention: true,
             browser_allowed_sites: Vec::new(),
+            browser_program: String::new(),
         }
     }
 }

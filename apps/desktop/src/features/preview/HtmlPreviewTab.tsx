@@ -8,7 +8,7 @@ import {
 } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useEffectEvent, useState } from "react";
-import { useBrowserSupported } from "../../data/browser";
+import { useBrowserProgram } from "../../data/browser";
 import { pageUrl, visit } from "../../lib/pageTrail";
 import { api } from "../../lib/tauriApi";
 import { useActiveCheckout } from "../../lib/useActiveCheckout";
@@ -49,7 +49,7 @@ function HtmlFile({ tab, path }: { tab: WorkspaceTab; path: string }) {
   const checkout = useActiveCheckout();
   const checkoutPath = checkout?.path ?? null;
   const checkoutKey = JSON.stringify(checkout?.ref);
-  const hasBrowser = useBrowserSupported();
+  const hasBrowser = useBrowserProgram() !== null;
   const openPanelTab = useAppStore((s) => s.openPanelTab);
   const setPageTrail = useAppStore((s) => s.setPageTrail);
   const openFileAddress = useOpenFileAddress();

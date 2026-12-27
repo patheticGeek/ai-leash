@@ -53,6 +53,7 @@ const DEVICE_PREFERENCES: States["device_preferences"] = {
   notificationSound: true,
   notifyAttention: true,
   browserAllowedSites: [],
+  browserProgram: "",
 };
 
 const states: States = {

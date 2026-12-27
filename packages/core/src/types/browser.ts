@@ -1,12 +1,20 @@
-// The Browser tab's wire shapes (camelCase, as Rust sends them). Rust decides
-// what may load; the frontend only shows what it says.
+// The Browser tab's wire shapes (camelCase, as Rust sends and takes them:
+// `crates/core/src/browser`). Rust decides what may load; the frontend only
+// shows what it says.
 
-/** Where the page goes, in CSS pixels of the app's own viewport. */
-export interface BrowserBounds {
-  x: number;
-  y: number;
+/** The browser that pages open in. */
+export interface BrowserProgram {
+  /** For people: "Brave". */
+  name: string;
+  path: string;
+}
+
+/** The box a tab has for its page, in CSS pixels. */
+export interface BrowserView {
   width: number;
   height: number;
+  /** The screen's pixels per CSS pixel. */
+  scale: number;
 }
 
 /** An address Rust refused to load. */
@@ -20,8 +28,16 @@ export interface BrowserBlocked {
   isInPage: boolean;
 }
 
-/** One Browser tab's page: the reply of the commands that load one, and the
- * payload of `browser://state`. */
+/** A page's `alert`, `confirm` or `prompt`, or its wish not to be left. The
+ * page waits for the answer. */
+export interface BrowserDialog {
+  kind: "alert" | "confirm" | "prompt" | "beforeunload";
+  message: string;
+  /** What a `prompt` suggests. */
+  defaultText: string;
+}
+
+/** One Browser tab's page. */
 export interface BrowserState {
   tabId: string;
   /** The page shown now; "" before anything has loaded. */
@@ -33,22 +49,59 @@ export interface BrowserState {
   /** Why the page couldn't load, for people. */
   error: string | null;
   blocked: BrowserBlocked | null;
+  dialog: BrowserDialog | null;
 }
 
 export type BrowserHistoryAction = "back" | "forward" | "reload" | "stop";
 
-/** `browser://focus`: the page took the keyboard, from a click or the app. */
-export interface BrowserFocus {
-  tabId: string;
+/** `browser://event`. */
+export type BrowserEvent =
+  | { type: "state"; state: BrowserState }
+  /** The pointer's shape over the page, a CSS keyword. */
+  | { type: "cursor"; tabId: string; cursor: string };
+
+export interface BrowserModifiers {
+  alt: boolean;
+  ctrl: boolean;
+  meta: boolean;
+  shift: boolean;
 }
 
-/** `browser://shortcut`: an app shortcut pressed while the page had focus. */
-export interface BrowserShortcut {
-  tabId: string;
-  key: string;
-  code: string;
-  ctrl: boolean;
-  shift: boolean;
-  alt: boolean;
-  meta: boolean;
-}
+/** What the user did over a page's picture, in the DOM's terms. Places are the
+ * page's, in CSS pixels. */
+export type BrowserInput =
+  | {
+      type: "mouse";
+      action: "move" | "down" | "up";
+      x: number;
+      y: number;
+      /** `MouseEvent.button` and `buttons`. */
+      button: number;
+      buttons: number;
+      /** `MouseEvent.detail`: 2 for a double click. */
+      clicks: number;
+      modifiers: BrowserModifiers;
+    }
+  | {
+      type: "wheel";
+      x: number;
+      y: number;
+      deltaX: number;
+      deltaY: number;
+      modifiers: BrowserModifiers;
+    }
+  | {
+      type: "key";
+      isDown: boolean;
+      key: string;
+      code: string;
+      keyCode: number;
+      location: number;
+      isRepeat: boolean;
+      isAltGraph: boolean;
+      modifiers: BrowserModifiers;
+    }
+  /** Text that comes whole: pasted, or what an input method settled on. */
+  | { type: "text"; text: string }
+  /** What an input method shows so far; "" when it gave up. */
+  | { type: "composing"; text: string };

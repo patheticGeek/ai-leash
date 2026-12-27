@@ -1,39 +1,45 @@
 import { webAddressHost } from "@ai-leash/core/text";
-import type { BrowserFocus, BrowserHistoryAction } from "@ai-leash/core/types";
+import type { BrowserHistoryAction } from "@ai-leash/core/types";
 import { useUiHost } from "@ai-leash/ui/host";
 import { BrowserPanel, BrowserUnavailable } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { useBrowserSupported } from "../../data/browser";
+import { useBrowserProgram } from "../../data/browser";
 import { getPreferences } from "../../data/preferences";
 import {
-  focusBrowserPage,
+  followBrowserPictures,
   getBrowserPage,
   goToAddress,
   hasPage,
   openBlockedOnce,
   refusedPage,
   restoreBrowserPage,
+  sendBrowserInput,
   stopBrowserPage,
   subscribeBrowserPages,
+  viewBrowserPage,
 } from "../../lib/browserPages";
+import { isMacPlatform, shortcutForEvent } from "../../lib/shortcuts";
 import { api } from "../../lib/tauriApi";
-import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import { saveAllowedSites } from "./saveAllowedSites";
 import { useOpenFileAddress } from "./useOpenFileAddress";
-import { usePagePlacement } from "./usePagePlacement";
 
-// Rust's news that the page has the keyboard comes just before the app's own
-// webview knows that it doesn't.
-const FOCUS_LEAVES_MS = 50;
+const isAppShortcut = (e: KeyboardEvent) =>
+  shortcutForEvent(e, isMacPlatform()) !== null;
 
-// A website in a tab (docs/features/browser.md): `BrowserPanel` around a page
-// that Rust lays over it (`lib/browserPages.ts`).
+// A website in a tab (docs/features/browser.md): `BrowserPanel` around the
+// pictures of a page that Rust runs in a browser (`lib/browserPages.ts`).
 export default function BrowserTab({ tab }: { tab: WorkspaceTab }) {
-  const isSupported = useBrowserSupported();
-  if (isSupported === undefined) return null;
-  return isSupported ? <Browser tab={tab} /> : <BrowserUnavailable />;
+  const program = useBrowserProgram();
+  const openSettings = useAppStore((s) => s.openSettings);
+  if (program === undefined) return null;
+  if (program !== null) return <Browser tab={tab} />;
+  return (
+    <BrowserUnavailable
+      onOpenSettings={() => openSettings("browser", "Browser program")}
+    />
+  );
 }
 
 function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
@@ -45,28 +51,28 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
   const { openExternal } = useUiHost();
   const showToast = useToast();
   const openFileAddress = useOpenFileAddress();
-  const boxRef = useRef<HTMLDivElement>(null);
-  const standInRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  // What had the focus when the user asked for a page, until it's there.
+  const askedFrom = useRef<Element | null>(null);
 
-  usePagePlacement(id, boxRef, standInRef);
-  // The page has the keyboard, which the app only knows from Rust. Focus goes
-  // to its stand-in, so when a menu or toast hides the page, what's typed
-  // doesn't land where the app had focus before (the message box).
-  useTauriEvent<BrowserFocus>("browser://focus", ({ tabId }) => {
-    if (tabId !== id) return;
-    setTimeout(() => {
-      // Back in the app already.
-      if (document.hasFocus()) return;
-      standInRef.current?.focus({ preventScroll: true });
-    }, FOCUS_LEAVES_MS);
-  });
-  // After it's placed, so the page opens where it belongs. A no-op for one
-  // that's already open.
+  // A no-op for a page that's already open.
   useEffect(() => {
     if (savedUrl !== "") restoreBrowserPage(id, savedUrl);
   }, [id, savedUrl]);
 
-  const { state, pending, picture } = page;
+  const { state, pending, cursor } = page;
+  // Whoever asked for a page gets its keyboard with it, unless they've gone
+  // elsewhere meanwhile.
+  useEffect(() => {
+    const from = askedFrom.current;
+    if (page.pending || !from) return;
+    askedFrom.current = null;
+    const { activeElement, body } = document;
+    if (hasPage(page) && (activeElement === from || activeElement === body)) {
+      fieldRef.current?.focus({ preventScroll: true });
+    }
+  }, [page]);
+
   const refused = pending ? null : refusedPage(state);
   // The page that was left for the refused address is still there.
   const canReturn = refused !== null && !!state?.url;
@@ -75,6 +81,7 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
   function go(to: string) {
     // A tab with no page yet keeps what was asked for.
     if (!state?.url) setBrowserTab(id, { url: to, title: webAddressHost(to) });
+    askedFrom.current = document.activeElement;
     goToAddress(id, to);
   }
 
@@ -89,11 +96,18 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
     else run(api.browserHistory(id, action));
   }
 
+  function allowOnce() {
+    if (!state?.blocked) return;
+    askedFrom.current = document.activeElement;
+    openBlockedOnce(id, state.blocked);
+  }
+
   async function alwaysAllow() {
     const blocked = state?.blocked;
     if (!blocked) return;
     const sites = getPreferences().browserAllowedSites;
     await saveAllowedSites([...sites, blocked.host]);
+    askedFrom.current = document.activeElement;
     goToAddress(id, blocked.url);
   }
 
@@ -107,18 +121,26 @@ function Browser({ tab: { id, url: savedUrl = "" } }: { tab: WorkspaceTab }) {
       canGoForward={!!state?.canGoForward}
       error={pending ? null : (state?.error ?? null)}
       blocked={pending ? null : (state?.blocked ?? null)}
-      snapshot={picture}
-      pageRef={boxRef}
-      standInRef={standInRef}
-      onFocusPage={() => focusBrowserPage(id)}
+      dialog={state?.dialog ?? null}
+      view={{
+        fieldRef,
+        cursor,
+        onView: (view) => viewBrowserPage(id, view),
+        followPictures: (draw) => followBrowserPictures(id, draw),
+        onInput: (event) => void sendBrowserInput(id, event),
+        isAppShortcut,
+      }}
       onGo={go}
       onOpenFile={openFileAddress}
       onHistory={onHistory}
       onRetry={() => goToAddress(id, url)}
       onOpenExternal={() => openExternal(url)}
-      onAllowOnce={() => state?.blocked && openBlockedOnce(id, state.blocked)}
+      onAllowOnce={allowOnce}
       onAlwaysAllow={() => run(alwaysAllow())}
       onDismissBlocked={() => run(api.browserDismissBlocked(id))}
+      onAnswerDialog={(isAccepted, text) =>
+        run(api.browserAnswerDialog(id, isAccepted, text))
+      }
       onOpenSettings={() => openSettings("browser", "Allowed sites")}
     />
   );

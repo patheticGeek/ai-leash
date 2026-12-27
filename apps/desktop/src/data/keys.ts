@@ -112,5 +112,5 @@ export const qk = {
   connectivity: ["connectivity"] as const,
   systemFonts: ["system-fonts"] as const,
   // Whether this build has the browser tab (`data/browser.ts`).
-  browserSupported: ["browser-supported"] as const,
+  browserProgram: (chosen: string) => ["browser-program", chosen] as const,
 };

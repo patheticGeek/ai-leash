@@ -1,4 +1,5 @@
 import { parseAllowedSite } from "@ai-leash/core/text";
+import type { BrowserProgram } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -6,16 +7,20 @@ import { Item } from "@astryxdesign/core/Item";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Eraser, Globe, ShieldCheck, Trash2 } from "lucide-react";
+import { AppWindow, Eraser, Globe, ShieldCheck, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { RowFrame } from "../primitives/RowFrame";
 import { rowFocusStyles } from "../primitives/rowActions";
 import { openRowMenu, useRowList } from "../primitives/useRowList";
-import { SettingsCard, SettingsRow } from "./SettingsCard";
+import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 
 export interface BrowserSettingsProps {
-  /** Whether this system has the browser tab. */
-  isSupported: boolean;
+  /** The browser that pages open in; null when there's none, undefined until
+   * that's known. */
+  program: BrowserProgram | null | undefined;
+  /** `Preferences.browserProgram`. */
+  programPath: string;
+  onProgramPath: (path: string) => void;
   /** `Preferences.browserAllowedSites`. */
   sites: string[];
   /** Saves the list and resolves to it as it was kept: normalised, sorted,
@@ -24,26 +29,25 @@ export interface BrowserSettingsProps {
   onClearData: () => Promise<void>;
 }
 
-// Settings > Browser: the sites the browser tab may open, and its data.
+// Settings > Browser: what the browser tab runs in, the sites it may open, and
+// its data.
 export function BrowserSettings({
-  isSupported,
+  program,
+  programPath,
+  onProgramPath,
   sites,
   onSave,
   onClearData,
 }: BrowserSettingsProps) {
-  if (!isSupported) {
-    return (
-      <SettingsCard title="Browser tab">
-        <VStack padding={4}>
-          <Text type="supporting" color="secondary">
-            The browser tab is only available on Linux for now.
-          </Text>
-        </VStack>
-      </SettingsCard>
-    );
-  }
   return (
     <VStack gap={5}>
+      <SettingsCard title="Browser">
+        <Program
+          program={program}
+          programPath={programPath}
+          onProgramPath={onProgramPath}
+        />
+      </SettingsCard>
       <SettingsCard title="Sites">
         <SettingsRow
           title="Allowed sites"
@@ -63,6 +67,64 @@ export function BrowserSettings({
         <ClearData onClearData={onClearData} />
       </SettingsCard>
     </VStack>
+  );
+}
+
+function Program({
+  program,
+  programPath,
+  onProgramPath,
+}: Pick<BrowserSettingsProps, "program" | "programPath" | "onProgramPath">) {
+  // Kept as typed until the field loses focus; then it's saved, so no browser
+  // is looked for at half a path.
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function save() {
+    if (draft !== null && draft.trim() !== programPath) {
+      onProgramPath(draft.trim());
+    }
+    setDraft(null);
+  }
+
+  return (
+    <SettingsRow
+      title="Browser program"
+      icon={AppWindow}
+      description="The browser tab runs its pages in a Chromium-family browser on this computer: Chrome, Chromium, Brave or Edge. It gets a profile of its own, apart from the one you use. Leave this empty to use the first one found, or enter a path."
+      control={
+        <TextInput
+          label="Browser program"
+          isLabelHidden
+          size="sm"
+          width={CONTROL_WIDTH}
+          value={draft ?? programPath}
+          placeholder="Found automatically"
+          hasSpellCheck={false}
+          autoComplete="off"
+          onChange={setDraft}
+          onEnter={save}
+          onBlur={save}
+        />
+      }
+      detail={
+        <VStack role="status">
+          {program !== undefined && (
+            <Text type="supporting" color="secondary">
+              {program !== null ? (
+                <>
+                  Using {program.name}:{" "}
+                  <Code size="inherit">{program.path}</Code>
+                </>
+              ) : programPath !== "" ? (
+                "There's no program at this path."
+              ) : (
+                "None was found on this computer."
+              )}
+            </Text>
+          )}
+        </VStack>
+      }
+    />
   );
 }
 

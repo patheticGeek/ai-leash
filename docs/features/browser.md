@@ -4,9 +4,23 @@ Open a website or your own dev server in a tab beside the thread, without
 leaving AI Leash. It's for you: agents can't see the page or control it, and
 have no tool for it.
 
-Websites open only on Linux for now. On other systems the tab chooser leaves
-the browser out, and **Settings > Browser** says so. [HTML files](#html-files)
-open everywhere.
+Websites need a Chromium-family browser on your computer: Chrome, Chromium,
+Brave or Edge. AI Leash runs it without a window and shows its pages in the tab.
+It uses a profile of its own, so your bookmarks, logins and open windows in that
+browser aren't touched. [HTML files](#html-files) open without one.
+
+## The browser it uses
+
+AI Leash uses the first one it finds: on Linux on your `PATH`, on macOS in
+`/Applications` or `~/Applications`, and on Windows where they install
+themselves. It doesn't download one. **Settings > Browser** shows which one is in
+use. To use another, enter its path or its name on your `PATH` under **Browser
+program**. Open pages load again in it the next time you enter an address.
+
+If there's none, the tab says so and links to the setting.
+
+The browser starts when a tab first opens a site, not with AI Leash, and ends
+when you quit.
 
 ## Open a page
 
@@ -32,7 +46,11 @@ panel, hides the page and leaves it running; closing the tab ends it. After
 restarting AI Leash, a tab opens its last address again once you show it.
 
 The app's shortcuts (such as **Ctrl+K**) work while the page has the keyboard.
-Copy, paste, undo and other text editing keys stay with the page.
+All other keys go to the page, **Tab** too. Copy, cut and paste use your system's
+clipboard. Only text can be pasted.
+
+When a page asks something (JavaScript's `alert`, `confirm` and `prompt`), a bar
+above it has the question and its buttons. The page waits until you answer.
 
 ## HTML files
 
@@ -133,6 +151,23 @@ isn't accepted. A change applies from the next page an open tab loads.
 
 A page whose certificate isn't trusted doesn't open.
 
+## What doesn't work yet
+
+The tab shows a picture of the page, so what a browser draws in windows of its
+own is missing:
+
+- The pickers of date, time and colour fields. You can type in the fields.
+- The right-click menu, and the tooltips of `title` attributes.
+- The browser's sign-in prompt (HTTP basic authentication): such a page says it
+  couldn't open.
+- The list an input method shows is at the tab's top left corner, not at the
+  text you're typing.
+
+Pictures are as sharp as the screen the browser started on. On a screen with
+another scale, pages look softer until you restart AI Leash.
+
+Some sites turn away browsers that run without a window.
+
 ## What the list doesn't protect against
 
 - It covers pages and the frames in them, **not** the images, scripts and
@@ -151,36 +186,59 @@ deletes them for every site. Your list of allowed sites stays.
 
 ## How it's kept apart
 
-The page is a native webview of its own (WebKitGTK), not an iframe, in
-`apps/desktop/src-tauri/src/browser/`:
+The page runs in another program, a browser with a profile of its own, which
+`crates/core/src/browser/` drives over the Chrome DevTools Protocol:
 
-- It gets none of Tauri's scripts, and commands are refused for any webview
-  but the app's own. The app's `asset://` files answer only the app.
-- Its data is in a folder of its own, separate for development builds.
-- Rust decides what may load (`crates/core/src/browser_sites.rs`), before a
-  request is made and again on each redirect and frame. The frontend only
-  shows the decision. AI Leash's own address, such as the dev server's, is
-  never allowed.
+- All the page gets from AI Leash is what you type, paste and point at, and the
+  files you pick. All AI Leash takes from it is its picture, its title and
+  address, the pointer's shape and what you copy.
+- The profile is in AI Leash's data folder (`browser/<name>`), a folder per
+  browser, and separate for development builds.
+- Rust decides what may load (`crates/core/src/browser_sites.rs`). The browser
+  asks before each request for a page or a frame, and again on each redirect
+  (`Fetch.enable` on the whole browser, so a pop-up can't be first). Once a page
+  is there its address is judged again, since a site's service worker can answer
+  without a request. The frontend only shows the decision. AI Leash's own
+  address, such as the dev server's, is never allowed, nor is the port the
+  browser itself listens on.
+- A frame made of `data:` or `blob:` is the page's own content, and isn't
+  judged.
 
-### The page and the app's interface
+The browser listens on a random port of `127.0.0.1`. Pages can't open it, but
+another program on your computer could.
 
-The system draws the page above everything the app draws, so it can't sit
-under a menu. `lib/browserPages.ts` keeps each page in line with its tab, one
-command at a time, and outlives the tab's view. `usePagePlacement` measures the
-tab's box every frame while it's shown and sends only changes.
+### Pictures
 
-When something is drawn over the box, the app takes a picture of the page,
-shows that in its place and hides the page until the way is clear.
-`createOverlayWatch` (`packages/ui/src/primitives/overlayWatch.ts`) finds
-what's in the way; see "Native views" in
-`docs/design-guide.md`.
+| Step | Where |
+| --- | --- |
+| The tab's box and the screen's scale are the page's size | `PageView` (`packages/ui`), `Browser::show` |
+| The browser sends a JPEG whenever the page changes (`Page.startScreencast`) | `browser/mod.rs` |
+| Only the newest is kept; a slow window skips the rest | `browser/frames.rs` |
+| The window asks for the next once it has drawn the last, and gets raw bytes | `browser_next_frame`, `lib/browserPages.ts` |
+| It's drawn on a canvas, one picture pixel to a screen pixel | `PageView` |
 
-A page that takes the keyboard says so (`browser://focus`), and the tab moves
-the app's own focus to the box's stand-in. A hidden page can't keep the
-keyboard, so what you type while a toast is up is dropped instead of landing
-in the message box, and the page gets the keyboard back when the way is clear,
-unless you've gone somewhere else.
+A tab that's off screen has no pictures made. Each page is in a browser window of
+its own, as only a window's front tab is drawn. The scale is set as the browser
+starts (`--force-device-scale-factor`), because the pictures ignore the one a
+page is given later.
+
+### Input
+
+An unseen text field lies over the canvas: only a field gets the system's paste
+and input methods. It passes on mouse, wheel and key events in the DOM's terms.
+They go in batches, the next once the last has arrived, so nothing overtakes.
+`browser/input.rs` turns them into the protocol's `Input` commands, and plays a
+drag inside the page itself, since there's no real pointer to drag with.
+
+`browser/page.js` runs in every page, in a world the page can't see. It reports
+the title, the pointer's shape and what's copied, and has a `<select>`'s menu
+drawn in the page. A copy only reaches your clipboard within five seconds of a
+click or key press in the page.
 
 The saved address and title are on the tab (`WorkspaceTab.url`, `title`), and
-the list is the `browserAllowedSites` preference, one of this window's own: no
-phone can let a site in here.
+the list and the browser's path are the `browserAllowedSites` and
+`browserProgram` preferences, both this window's own: no phone can let a site in
+here, or have a program started.
+
+`cargo test -p ai-leash-core --lib browser -- --include-ignored` also runs the
+tests that need a browser on this computer.

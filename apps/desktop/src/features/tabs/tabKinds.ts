@@ -231,9 +231,9 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     hint: "Ask a side question about this thread",
     icon: MessagesSquare,
   },
-  // A website, drawn by a native view over the tab (`lib/browserPages.ts`),
-  // which lives on while the tab is hidden: pausing it tears down the effect
-  // that keeps the page in place, and so hides it. Each pick opens a new one.
+  // A website, in a browser that Rust runs (`lib/browserPages.ts`), which lives
+  // on while the tab is hidden: pausing it ends the effect that fetches the
+  // page's pictures. Each pick opens a new one.
   browser: {
     kind: "browser",
     render: (tab) => createElement(BrowserTab, { tab }),

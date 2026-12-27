@@ -1,11 +1,14 @@
+import { webAddressHost } from "@ai-leash/core/text";
 import type {
   BrowserBlocked,
+  BrowserDialog,
   BrowserHistoryAction,
 } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import * as stylex from "@stylexjs/stylex";
 import {
   ArrowLeft,
@@ -17,25 +20,21 @@ import {
   ShieldBan,
   X,
 } from "lucide-react";
-import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { rowFocusStyles } from "../primitives/rowActions";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { AddressBar } from "./AddressBar";
+import { PageView, type PageViewProps } from "./PageView";
 import { PanelEmptyState, PanelErrorState } from "./PanelStates";
 
 const styles = stylex.create({
   host: { height: "100%", minHeight: 0 },
-  body: { position: "relative", flexGrow: 1, minHeight: 0 },
+  body: { flexGrow: 1, minHeight: 0 },
   scroll: { height: "100%", overflowY: "auto" },
-  page: { height: "100%" },
-  // Exactly where the page was: it fills the box the page is laid over.
-  snapshot: {
-    position: "absolute",
-    inset: 0,
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
-    objectPosition: "left top",
-  },
 });
 
 export interface BrowserPanelProps {
@@ -50,16 +49,10 @@ export interface BrowserPanelProps {
   /** Why the page couldn't load. */
   error: string | null;
   blocked: BrowserBlocked | null;
-  /** A picture of the page, while the page itself is hidden under a menu or
-   * dialog (the page is drawn over everything the app draws). */
-  snapshot: string | null;
-  /** The box the app lays the page over, there whatever it holds. */
-  pageRef: Ref<HTMLDivElement>;
-  /** The tab stop that stands for the page. The app focuses it while the page
-   * has the keyboard, so that's where focus is when the page is hidden. */
-  standInRef: Ref<HTMLDivElement>;
-  /** Tab reached the page. */
-  onFocusPage: () => void;
+  /** What the page asks; it does nothing until it's answered. */
+  dialog: BrowserDialog | null;
+  /** The page itself. */
+  view: PageViewProps;
   onGo: (url: string) => void;
   /** The address entered is a file on this computer, as a `file:` URL. */
   onOpenFile: (fileUrl: string) => void;
@@ -69,19 +62,14 @@ export interface BrowserPanelProps {
   onAllowOnce: () => void;
   onAlwaysAllow: () => void;
   onDismissBlocked: () => void;
+  /** `text` is what was entered for a `prompt`. */
+  onAnswerDialog: (isAccepted: boolean, text: string | null) => void;
   onOpenSettings: () => void;
 }
 
-type PanelProps = Omit<BrowserPanelProps, "pageRef" | "standInRef">;
-
-// A web page in a tab. The page itself is the app's: a native view laid over
-// `pageRef`'s box, above everything HTML draws.
-export function BrowserPanel({
-  pageRef,
-  standInRef,
-  ...props
-}: BrowserPanelProps) {
-  const { blocked, error, isNew, title } = props;
+// A web page in a tab, under a toolbar with its address.
+export function BrowserPanel(props: BrowserPanelProps) {
+  const { blocked, dialog, error, isNew, title, view } = props;
   return (
     <VStack xstyle={styles.host}>
       <BrowserToolbar {...props} />
@@ -90,8 +78,15 @@ export function BrowserPanel({
         {blocked?.isInPage && (
           <BlockedBar key={blocked.url} {...props} blocked={blocked} />
         )}
+        {dialog && (
+          <DialogBar
+            key={`${dialog.kind} ${dialog.message}`}
+            {...props}
+            dialog={dialog}
+          />
+        )}
       </VStack>
-      <VStack ref={pageRef} xstyle={styles.body}>
+      <VStack xstyle={styles.body}>
         {blocked && !blocked.isInPage ? (
           <Message>
             <BlockedPage {...props} blocked={blocked} />
@@ -111,45 +106,37 @@ export function BrowserPanel({
             description="Enter an address above, like localhost:3000 for your dev server. Other sites open once you allow them."
           />
         ) : (
-          // A tab stop that hands focus to the page over it.
-          <VStack
-            ref={standInRef}
-            role="group"
-            aria-label={title ? `Page: ${title}` : "Page"}
-            tabIndex={0}
-            onFocus={props.onFocusPage}
-            onKeyDown={keepTyping}
-            xstyle={[styles.page, rowFocusStyles.ring]}
-          >
-            {props.snapshot !== null && (
-              <img
-                src={props.snapshot}
-                alt=""
-                draggable={false}
-                {...stylex.props(styles.snapshot)}
-              />
-            )}
-          </VStack>
+          <PageView label={title ? `Page: ${title}` : "Page"} {...view} />
         )}
       </VStack>
     </VStack>
   );
 }
 
-// Typed for the page while it's hidden under something: lost, but not taken
-// for one of the app's plain-key shortcuts (`/`).
-function keepTyping(e: KeyboardEvent) {
-  const isTyping = e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
-  if (isTyping) e.stopPropagation();
-}
-
-/** The tab on a system the native page isn't built for. */
-export function BrowserUnavailable() {
+/** The tab on a computer with no browser to run the page in. */
+export function BrowserUnavailable({
+  onOpenSettings,
+}: Pick<BrowserPanelProps, "onOpenSettings">) {
   return (
     <PanelEmptyState
       icon={Globe}
-      title="The browser tab isn't available here"
-      description="It's only available on Linux for now."
+      title="No browser to open pages with"
+      description="This tab uses Chrome, Chromium, Brave or Edge, and none was found on this computer. If you have one, set its path in the settings."
+      action={<SettingsButton onOpenSettings={onOpenSettings} />}
+    />
+  );
+}
+
+function SettingsButton({
+  onOpenSettings,
+}: Pick<BrowserPanelProps, "onOpenSettings">) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      label="Browser settings"
+      icon={<Settings size={13} />}
+      onClick={onOpenSettings}
     />
   );
 }
@@ -169,7 +156,7 @@ function BrowserToolbar({
   onOpenFile,
   onHistory,
   onOpenExternal,
-}: PanelProps) {
+}: BrowserPanelProps) {
   return (
     <AddressBar
       label="Browser"
@@ -222,7 +209,7 @@ function BrowserToolbar({
   );
 }
 
-type BlockedProps = Omit<PanelProps, "blocked"> & {
+type BlockedProps = Omit<BrowserPanelProps, "blocked"> & {
   blocked: BrowserBlocked;
 };
 
@@ -270,13 +257,7 @@ function BlockedPage({
             label="Always allow"
             onClick={onAlwaysAllow}
           />
-          <Button
-            variant="ghost"
-            size="sm"
-            label="Browser settings"
-            icon={<Settings size={13} />}
-            onClick={onOpenSettings}
-          />
+          <SettingsButton onOpenSettings={onOpenSettings} />
         </HStack>
       }
     />
@@ -322,5 +303,94 @@ function BlockedBar({
         )
       }
     />
+  );
+}
+
+const DIALOG_BUTTONS = {
+  alert: { accept: "OK", refuse: null },
+  confirm: { accept: "OK", refuse: "Cancel" },
+  prompt: { accept: "OK", refuse: "Cancel" },
+  beforeunload: { accept: "Leave", refuse: "Stay" },
+} as const;
+
+// What the page asks. A bar in its tab, since a real dialog would hold up the
+// whole app for a page's sake. It takes the keyboard from the page, which can't
+// use it until there's an answer, and gives it back.
+function DialogBar({
+  url,
+  dialog: { kind, message, defaultText },
+  view: { fieldRef },
+  onAnswerDialog,
+}: Omit<BrowserPanelProps, "dialog"> & { dialog: BrowserDialog }) {
+  const [text, setText] = useState(defaultText);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const acceptRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const page = fieldRef.current;
+    if (!page || document.activeElement !== page) return;
+    (inputRef.current ?? acceptRef.current)?.focus();
+    return () => page.focus({ preventScroll: true });
+  }, [fieldRef]);
+
+  const buttons = DIALOG_BUTTONS[kind];
+  const isPrompt = kind === "prompt";
+  const accept = () => onAnswerDialog(true, isPrompt ? text : null);
+  const refuse = () => onAnswerDialog(false, null);
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    refuse();
+  }
+
+  return (
+    <VStack onKeyDown={onKeyDown}>
+      <Banner
+        container="section"
+        status="info"
+        title={
+          kind === "beforeunload"
+            ? "Leave this page?"
+            : `${webAddressHost(url)} says`
+        }
+        description={
+          kind === "beforeunload" ? "What you entered may be lost." : message
+        }
+        endContent={
+          <>
+            {buttons.refuse !== null && (
+              <Button
+                variant="ghost"
+                size="sm"
+                label={buttons.refuse}
+                onClick={refuse}
+              />
+            )}
+            <Button
+              ref={acceptRef}
+              variant="secondary"
+              size="sm"
+              label={buttons.accept}
+              onClick={accept}
+            />
+          </>
+        }
+        collapsible={false}
+      >
+        {isPrompt && (
+          <TextInput
+            ref={inputRef}
+            label="Answer"
+            isLabelHidden
+            size="sm"
+            width="100%"
+            value={text}
+            autoComplete="off"
+            onChange={setText}
+            onEnter={accept}
+          />
+        )}
+      </Banner>
+    </VStack>
   );
 }

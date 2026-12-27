@@ -1,8 +1,10 @@
 import type {
   Attachment,
-  BrowserBounds,
   BrowserHistoryAction,
+  BrowserInput,
+  BrowserProgram,
   BrowserState,
+  BrowserView,
   CheckoutRef,
   FontFamilyInfo,
   UpdateInfo,
@@ -64,14 +66,13 @@ export const api = {
     invoke<void>("report_frontend_crash", { kind, message, stack }),
   getCrashLog: () => invoke<string>("get_crash_log"),
   clearCrashLog: () => invoke<void>("clear_crash_log"),
-  // The Browser tab (`src-tauri/src/browser`). Rust decides what may load, and
-  // reports every change of a tab's page on `browser://state`. Pages are
+  // The Browser tab (`crates/core/src/browser`). Rust decides what may load, and
+  // reports every change of a tab's page on `browser://event`. Pages are
   // driven through `lib/browserPages.ts`, which puts these in order.
-  browserSupported: () => invoke<boolean>("browser_supported"),
-  // Makes the page if the tab has none, unless `url` is refused; else shows
-  // the one it has and ignores `url`.
-  browserOpen: (tabId: string, url: string, bounds: BrowserBounds) =>
-    invoke<BrowserState>("browser_open", { tabId, url, bounds }),
+  browserProgram: () => invoke<BrowserProgram | null>("browser_program"),
+  // Loads `url` if the tab has no page yet; one that does keeps it.
+  browserOpen: (tabId: string, url: string) =>
+    invoke<BrowserState>("browser_open", { tabId, url }),
   browserNavigate: (tabId: string, url: string) =>
     invoke<BrowserState>("browser_navigate", { tabId, url }),
   browserHistory: (tabId: string, action: BrowserHistoryAction) =>
@@ -81,14 +82,21 @@ export const api = {
     invoke<BrowserState>("browser_allow_once", { tabId, host }),
   browserDismissBlocked: (tabId: string) =>
     invoke<void>("browser_dismiss_blocked", { tabId }),
-  browserSetBounds: (tabId: string, bounds: BrowserBounds) =>
-    invoke<void>("browser_set_bounds", { tabId, bounds }),
-  browserSetVisible: (tabId: string, visible: boolean) =>
-    invoke<void>("browser_set_visible", { tabId, visible }),
-  browserFocus: (tabId: string) => invoke<void>("browser_focus", { tabId }),
-  // What's on screen in the page, as a JPEG or PNG.
-  browserSnapshot: (tabId: string) =>
-    invoke<ArrayBuffer>("browser_snapshot", { tabId }),
+  // The tab is on screen, in a box this big; or no longer is.
+  browserShow: (tabId: string, view: BrowserView) =>
+    invoke<void>("browser_show", { tabId, view }),
+  browserHide: (tabId: string) => invoke<void>("browser_hide", { tabId }),
+  // Waits for a picture after number `seen` (`lib/browserPicture.ts` reads it);
+  // empty once the tab is off screen.
+  browserNextFrame: (tabId: string, seen: number) =>
+    invoke<ArrayBuffer>("browser_next_frame", { tabId, seen }),
+  browserInput: (tabId: string, events: BrowserInput[]) =>
+    invoke<void>("browser_input", { tabId, events }),
+  browserAnswerDialog: (
+    tabId: string,
+    isAccepted: boolean,
+    text: string | null,
+  ) => invoke<void>("browser_answer_dialog", { tabId, isAccepted, text }),
   browserClose: (tabId: string) => invoke<void>("browser_close", { tabId }),
   browserClearData: () => invoke<void>("browser_clear_data"),
 };

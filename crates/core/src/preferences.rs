@@ -479,6 +479,8 @@ pub(crate) mod tests {
     /// default.
     #[test]
     fn the_one_file_there_was_is_split_with_every_value_kept() {
+        /// Came after the split, so that file never had them.
+        const NEWER: [&str; 1] = ["browserProgram"];
         let mut old = json!({
             "composeMode": true, "composerMaxRows": 9, "transcriptWidth": "xl",
             "collapseFinishedTurns": false, "showNewThreadHints": false,
@@ -515,6 +517,9 @@ pub(crate) mod tests {
         let mut kept = Map::new();
         for (now, defaults) in sides {
             for (key, value) in now.as_object().unwrap() {
+                if NEWER.contains(&key.as_str()) {
+                    continue;
+                }
                 assert_ne!(*value, defaults[key], "{key} is at its default");
                 assert!(kept.insert(key.clone(), value.clone()).is_none(), "{key}");
             }

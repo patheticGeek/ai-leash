@@ -4,7 +4,6 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import type { LucideIcon } from "lucide-react";
-import { floatingLayer } from "../primitives/overlayWatch";
 import { clipTitle } from "./tabTitle";
 
 const styles = stylex.create({
@@ -31,7 +30,7 @@ export function TabDragPreview({
   icon: LucideIcon;
 }) {
   return (
-    <Card {...floatingLayer} padding={0} elevation="med" xstyle={styles.ghost}>
+    <Card padding={0} elevation="med" xstyle={styles.ghost}>
       <HStack gap={1.5} paddingInline={2} vAlign="center" height="100%">
         <Icon icon={icon} size="sm" color="secondary" />
         <Text type="label" size="xsm" maxLines={1}>
