@@ -195,7 +195,7 @@ Task 214 (drawing long replies) is separate and can land at any point. Task 203 
 
 What turned out differently once in the code:
 
-- **The TypeScript client is in `packages/core`** (`@ai-leash/core/host`, and `/host-local` for what only the desktop has). `packages/client` is on the phone branches only; the client needs nothing but types, so core is where every app can have it.
+- **The TypeScript client is in `packages/core`** (`@ai-leash/core/host`, and `/host-local` for what only the desktop has). `packages/client`, from phase-0 on, has the live state on top of it; the client needs nothing but types, so core is where every app can have it.
 - **`projects` came first in full**, not in part: list, add, open, rename, reorder, remove, icon, and the topic. The host's list is the folders the user added, then any other project with a thread. `projects.import` (`Local`) takes over the list each window kept up to 0.2, once.
 - **`Project` is a new type** beside protocol 1's `RemoteProject`, which stays as it was released. `rootPath` is on it for every caller.
 - **Its migration is v26** (`projects.list_position`), so the phone branches' v26 and v27 get new numbers when they're rebased, and their own copy of this one (v28) goes.
@@ -407,3 +407,28 @@ Every method and topic that isn't `Local`: 93 methods and 18 topics. **Read** se
 | Preferences | `preferences` | | `preferences.update` |
 
 Only the computer's own window has: agent settings (they can hold secrets and run programs), who may connect and what phones are sent, the window's preferences, the threads on its screen, what agent programs say (debug mode), the screens of its terminals, and the imports of what older windows kept.
+
+### phase-0 as built
+
+**The WebSocket (Task 207).** A phone has a `Connection` of its own (`host/connection.rs`), like the window's page, so it's the same router, the same pump and the same queue per topic. What differs:
+
+- **`welcome.methods` and `welcome.topics` come from the registry,** whatever the phone may do. Every connection is encrypted. The released phones can't encrypt: they hear `refused` with `phone_too_old`, which they show as an update to install, and nothing else.
+- **"Taken" means written to the socket.** The phone sends no acks: one that can't keep up stops reading, and then the write waits. After 20 seconds it counts as gone.
+- **A repeated id is remembered per phone** (`host/asked.rs`), for `ReadWrite` methods, until 5 minutes after the answer: as long as Amazon SQS takes a message with the same id for the same one. A refusal isn't remembered. What only needs Read is done again, and `prompts.answer_*` then says `not_found`, as for any prompt that's settled.
+- **No message to it is longer than one may be.** Events that don't fit go in several, and a running call's output is cut as the texts of a long item are.
+- **No limits of its own:** none on the time a request takes, nor on how many run or are followed. The phone channel before it had 60 seconds and 100.
+
+**Access (Task 178).** `Read` or `Read & write` for each phone, in Settings > Connectivity (`connectivity.set_phone_access`, `Local`), which is the `access` of its `Caller::Phone`.
+
+- **Its migration is v32** (`paired_phones.access`). Migration 34 forgets every phone paired before connections were always encrypted, as their tokens went over the network for anyone to read: each asks again. Every phone starts on `Read`.
+- **It's looked up before each of a phone's messages,** so nothing gets by once the user took it back. What the phone follows starts over, as some of it depends on the level (a comment on a file that git ignores).
+- **The phone hears its level in `welcome.access` and in a message of its own, `access`,** It's not a topic: a screen has it as soon as it's connected, along with `methods` and `topics`.
+- **A connection whose phone isn't in the list any more ends.**
+
+**The phone's client.** `apps/mobile/src/link/hostTransport.ts` is a `Transport` for one computer, under the same `createHostClient` as the window's.
+
+- **`packages/client` has the open threads** (`createThreadStreams(host)` and its hooks), moved there from the desktop's `data/threadStreams.ts`. Both apps follow the topic `thread` with it, so there's no `readTranscript` or `replay` on the phone.
+- **A request waits as long as the computer takes** while there's a connection, as in the window. Without one it waits 60 seconds for the next, the MCP SDK's default for a request, and is asked again by its id if it's then less than 4 minutes old, a minute less than the computer surely remembers it.
+- **Two codes are the transport's own**: `not_connected` (it wasn't sent) and `no_answer` (it was, and may have been done). A method or topic the computer hasn't got is `unknown_method` or `unknown_topic`, without asking.
+- **A subscription has a new id on each connection** and each time the page is shown, so nothing still under way is taken for the new one's.
+- **No screen uses it yet, and the demo has nothing of the host API.** Phase-1's thread screen is the first to need both.

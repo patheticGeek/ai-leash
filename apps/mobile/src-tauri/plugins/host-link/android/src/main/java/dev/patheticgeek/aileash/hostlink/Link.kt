@@ -14,7 +14,8 @@ import org.json.JSONObject
  * all.
  *
  * The messages are `@ai-leash/core/remote`'s (`HostMessage`,
- * `ClientMessage`). `HostState` has what they add up to. Main thread only.
+ * `ClientMessage`). `HostState` has what they add up to. Those of the host API
+ * are the page's own business, and go through unread. Main thread only.
  */
 internal class Link(private val app: Context, var computer: Computer) {
   enum class Phase(val id: String) {
@@ -43,6 +44,9 @@ internal class Link(private val app: Context, var computer: Computer) {
    * its own. Until it's settled there's one try, and no asking again unseen.
    */
   private var isPairing = false
+
+  /** What this attempt's computer showed: pinned once it says welcome. */
+  private var certificate: String? = null
 
   var phase = Phase.OFF
     private set
@@ -123,6 +127,7 @@ internal class Link(private val app: Context, var computer: Computer) {
 
   private fun open() {
     drop()
+    if (computer.isFromBeforeEncryption) isPairing = true
     val id = attempt
     fun onMain(block: () -> Unit) {
       main.post { if (id == attempt) block() }
@@ -130,16 +135,28 @@ internal class Link(private val app: Context, var computer: Computer) {
     awake.acquire(Backoff.CONNECT_TIMEOUT_MS)
     setPhase(Phase.CONNECTING)
     val listener = object : Transport.Listener {
-      override fun onOpen(hostId: String?) = onMain { transport?.send(hello(hostId).toString()) }
+      override fun onOpen(hostId: String?, certificate: String?) = onMain {
+        this@Link.certificate = certificate
+        transport?.send(hello(hostId).toString())
+      }
 
       override fun onMessage(text: String) = onMain {
+        if (Protocol.isForPageUnread(text)) return@onMain Links.passOn(this@Link, text)
         Awake.hold(app, MESSAGE_AWAKE_MS)
         try {
-          receive(JSONObject(text))
+          val message = JSONObject(text)
+          if (Protocol.isForPage(message.getString("type"))) Links.passOn(this@Link, text)
+          else receive(message)
         } catch (e: JSONException) {
           Log.w(TAG, "Not a message this app reads", e)
         }
       }
+
+      override fun onWrongCertificate() = onMain {
+        refuse(app.getString(R.string.hostlink_wrong_certificate, hostName))
+      }
+
+      override fun onComputerTooOld() = onMain { refuse(Protocol.Outdated.COMPUTER) }
 
       override fun onClosed(reason: String) = onMain {
         transport = null
@@ -153,7 +170,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     transport = if (computer.isDemo) {
       DemoTransport(app, main, listener)
     } else {
-      SocketTransport("ws://${computer.address}/remote", listener)
+      SocketTransport(computer.address, computer.certificate, listener)
     }
   }
 
@@ -161,6 +178,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     attempt++
     transport?.close()
     transport = null
+    certificate = null
     awake.release()
   }
 
@@ -179,10 +197,10 @@ internal class Link(private val app: Context, var computer: Computer) {
   }
 
   private fun hello(hostId: String?) = Protocol.hello(
-    DeviceId.of(Links.store.deviceSecret, hostId),
+    DeviceId.of(Links.store.deviceSecret, hostId, certificate),
     Build.MODEL,
     app.packageManager.getPackageInfo(app.packageName, 0).versionName,
-    computer.token,
+    computer.token.takeUnless { computer.isFromBeforeEncryption },
     isPairing,
   )
 
@@ -225,16 +243,23 @@ internal class Link(private val app: Context, var computer: Computer) {
         Protocol.outdatedIn(message)?.let { return refuse(it) }
         isPairing = false
         retries = 0
+        hostState.apply(message)
         val host = message.getJSONObject("host")
         computer = computer.copy(
           name = host.getString("name"),
           hostId = host.optText("id") ?: computer.hostId,
+          certificate = certificate ?: computer.certificate,
           token = message.optText("token") ?: computer.token,
         )
         Links.keep(this)
         setPhase(Phase.CONNECTED)
       }
       "refused" -> {
+        // The user said no to the one request such a pairing is worth.
+        if (computer.isFromBeforeEncryption && message.optString("reason") == "declined") {
+          computer = computer.copy(token = null)
+          Links.keep(this)
+        }
         val outdated = Protocol.outdatedBy(message.optString("reason"))
         if (outdated != null) refuse(outdated) else refuse(message.optString("message"))
       }

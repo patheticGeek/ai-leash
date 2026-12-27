@@ -18,7 +18,8 @@ demo, its scenes and its embed API; `apps/mobile/AGENTS.md`: the Android
 app and its Kotlin plugin;
 `packages/theme/AGENTS.md`: the theme editor and the logos;
 `packages/core/AGENTS.md`: the pure shared types and logic and their
-boundary rules; `packages/ui/AGENTS.md`: the shared Astryx views, their
+boundary rules; `packages/client/AGENTS.md`: the shared data side, over
+the host API; `packages/ui/AGENTS.md`: the shared Astryx views, their
 stories and play tests, and the "no markup in apps" rule); this file holds
 what applies repo-wide.
 
@@ -58,6 +59,9 @@ packages/core/    @ai-leash/core: pure TypeScript shared by every app,
                   and host/ (the client of the host API, what an app asks of
                   the AI Leash that runs the threads: crates/AGENTS.md).
                   No React, DOM, Node or Tauri
+packages/client/  @ai-leash/client: the data side the desktop and the phone
+                  share, over the host API: an open thread's live state and its
+                  hooks, and a fake host for tests. No Tauri, no markup
 packages/ui/      @ai-leash/ui: the shared presentational React layer
                   (Astryx + StyleX), shipped as .tsx source that each
                   app compiles with @ai-leash/ui/vite: primitives/

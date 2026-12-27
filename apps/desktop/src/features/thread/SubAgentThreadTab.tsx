@@ -1,8 +1,9 @@
+import { useThreadStream } from "@ai-leash/client/threads";
 import { isTurnRunning } from "@ai-leash/core/transcript";
 import { SubAgentPanel } from "@ai-leash/ui/thread";
 import { useSubAgent } from "../../data/subAgents";
+import { threadStreams } from "../../data/threadStreams";
 import ThreadTranscript from "./containers/ThreadTranscript";
-import { useThreadStream } from "./hooks/useThreadStream";
 
 // A sub-agent's own transcript: the very `ThreadTranscript` a top-level
 // thread's `ThreadView` renders, off the same kind of stream and with the same
@@ -18,7 +19,7 @@ export default function SubAgentThreadTab({
 }: {
   subThreadId: string;
 }) {
-  const stream = useThreadStream(subThreadId);
+  const stream = useThreadStream(threadStreams, subThreadId);
   const { runningSince } = stream.info;
   // By its own id: it may be a side thread's, not the open thread's.
   const task = useSubAgent(subThreadId);

@@ -7,12 +7,14 @@
 //! written by `for_each_method!` and `for_each_topic!`, so one without a
 //! handler doesn't compile.
 
+mod asked;
 mod connection;
 mod feed;
 mod page;
 pub mod paging;
 mod topics;
 
+pub use asked::Asked;
 pub use connection::Connection;
 pub use feed::Join;
 pub use page::Page;
@@ -55,9 +57,16 @@ impl Caller {
         }
         Err(match needs {
             Access::Local => unknown,
-            _ => HostError::new(ErrorCode::NotAllowed, "This device may only look."),
+            _ => not_allowed(),
         })
     }
+}
+
+fn not_allowed() -> HostError {
+    HostError::new(
+        ErrorCode::NotAllowed,
+        "Give this phone Read & write on the computer, in Settings > Connectivity.",
+    )
 }
 
 pub type Answer<T> = Result<T, HostError>;
@@ -107,15 +116,16 @@ fn unknown_method(name: &str) -> HostError {
 
 macro_rules! route_methods {
     ($($method:ident)*) => {
-        fn route(ctx: &AppContext, caller: &Caller, request: Request) -> Answer<Work> {
-            let Request { method, params, .. } = request;
+        /// What a method needs, and its work, which doesn't start before it's
+        /// awaited.
+        fn route(ctx: &AppContext, caller: &Caller, method: &str, params: Value) -> Answer<(Access, Work)> {
             let (ctx, caller) = (ctx.clone(), caller.clone());
-            match method.as_str() {
+            match method {
                 $(<$method as Method>::NAME => {
-                    caller.check($method::ACCESS, unknown_method(&method))?;
-                    Ok(Box::pin(call::<$method>(ctx, caller, params)))
+                    caller.check($method::ACCESS, unknown_method(method))?;
+                    Ok(($method::ACCESS, Box::pin(call::<$method>(ctx, caller, params))))
                 })*
-                _ => Err(unknown_method(&method)),
+                _ => Err(unknown_method(method)),
             }
         }
     };
@@ -123,10 +133,17 @@ macro_rules! route_methods {
 ai_leash_protocol::for_each_method!(route_methods);
 
 /// Does what `request` asks. The work goes on to its end, whatever becomes of
-/// who waits for it here.
+/// who waits for it here. What a phone changes isn't done twice for the same
+/// request (`asked.rs`); reading it again is as good.
 pub async fn answer(ctx: &AppContext, caller: &Caller, request: Request) -> Answer<Value> {
-    let work = route(ctx, caller, request)?;
-    ctx.spawn(work).await.unwrap_or_else(|_| Err(panicked()))
+    let Request { id, method, params } = request;
+    let (needs, work) = route(ctx, caller, &method, params)?;
+    match caller {
+        Caller::Phone { id: phone, .. } if needs > Access::Read => {
+            Asked::once(ctx, phone, &id, work).await
+        }
+        _ => ctx.spawn(work).await.unwrap_or_else(|_| Err(panicked())),
+    }
 }
 
 /// What the caller hears when a handler panicked. The crash log has the rest.
@@ -154,23 +171,8 @@ where
 mod tests {
     use super::*;
     use crate::app_context::tests::test_context;
+    use crate::test_support::{ask, phone};
     use serde_json::json;
-
-    async fn ask(ctx: &AppContext, caller: &Caller, method: &str, params: Value) -> Answer<Value> {
-        let request = Request {
-            id: "1".into(),
-            method: method.into(),
-            params,
-        };
-        answer(ctx, caller, request).await
-    }
-
-    fn phone(access: Access) -> Caller {
-        Caller::Phone {
-            id: "p1".into(),
-            access,
-        }
-    }
 
     #[tokio::test]
     async fn a_caller_gets_what_it_may() {

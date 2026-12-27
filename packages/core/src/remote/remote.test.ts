@@ -16,6 +16,7 @@ import {
   promptThreadId,
   type RemotePrompt,
   type RemoteThread,
+  supports,
   waitingCount,
 } from "./index.ts";
 
@@ -127,6 +128,33 @@ describe("other versions", () => {
     ]);
     // A sub-agent asked: its own thread isn't listed.
     expect(prompts.map(promptThreadId)).toEqual(["t2"]);
+  });
+
+  it("knows what there is to ask for, through a snapshot", () => {
+    const welcome = hostMessages.find((m) => m.methods);
+    const snapshot = hostMessages.find((m) => m.type === "snapshot");
+    expect(played([welcome, snapshot])).toMatchObject({
+      methods: ["projects.list", "threads.send"],
+      topics: ["projects", "thread"],
+    });
+    expect(supports(played([welcome]), "threads.send")).toBe(true);
+    expect(supports(played([welcome]), "thread")).toBe(true);
+    expect(supports(played([welcome]), "threads.stop")).toBe(false);
+    // It's another build now.
+    const older = played([welcome, olderMessages[0]]);
+    expect(older.methods).toBeNull();
+    expect(supports(older, "threads.send")).toBe(false);
+  });
+
+  it("knows what this phone may do, and the least if it isn't clear", () => {
+    const access = (...messages: unknown[]) => played(messages).access.level;
+    const change = hostMessages.find((m) => m.type === "access");
+    const snapshot = hostMessages.find((m) => m.type === "snapshot");
+    expect(access()).toBe("read");
+    expect(access(change, snapshot)).toBe("read_write");
+    expect(access(change, olderMessages[0])).toBe("read");
+    const newer = newerMessages.find((m) => m.type === "access");
+    expect(access(change, newer)).toBe("read");
   });
 
   it("fills in what an older one leaves out", () => {

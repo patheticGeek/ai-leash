@@ -61,8 +61,8 @@ Its row is highlighted the moment you click, ahead of the switch itself
 (`switchingTo` in `threadSlice.ts`). The switch's three backend calls
 (open the project, point the window at the thread's checkout, follow the thread)
 run together, and following starts when the row is pressed, so the transcript is
-usually there by the time the click lands (`loadThreadStream` in
-`data/threadStreams.ts`).
+usually there by the time the click lands (`load` in
+`@ai-leash/client`'s `threadStreams.ts`).
 
 A long thread opens on its newest messages. The ones before them load a page at
 a time as you scroll up, and what you're reading stays where it is.

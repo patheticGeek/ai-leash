@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { retainThreadStream } from "../../data/threadStreams";
+import { threadStreams } from "../../data/threadStreams";
 import { useAppStore } from "../../store";
 
-// Holds a thread tab's stream (`threadStreams.ts`) open for as long as the tab
+// Holds a thread tab's stream (`data/threadStreams.ts`) open for as long as the tab
 // is, while its `ThreadView` is paused: rendered by `TabContentHost` beside
 // the tab's content but outside its `<Activity>` (`keepAlive` in
 // `tabKinds.ts`), so hiding the tab doesn't let go of it. Doesn't start the
@@ -20,7 +20,7 @@ export default function ThreadStreamKeeper({
   const id = active ? activeThreadId : threadId;
   useEffect(() => {
     if (!id) return;
-    return retainThreadStream(id, { start: false });
+    return threadStreams.retain(id, { start: false });
   }, [id]);
   return null;
 }

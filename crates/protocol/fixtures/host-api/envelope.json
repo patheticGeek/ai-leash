@@ -31,5 +31,28 @@
       "id": "2",
       "error": { "code": "internal", "message": "AI Leash ran into a bug." }
     }
+  ],
+  "unreadable": [
+    {
+      "toHost": { "type": "request", "id": "1" },
+      "fromHost": {
+        "type": "response",
+        "id": "1",
+        "error": { "code": "invalid_request" }
+      }
+    },
+    {
+      "toHost": { "type": "subscribe", "id": "2", "topic": 3 },
+      "fromHost": {
+        "type": "event",
+        "id": "2",
+        "error": { "code": "invalid_request" }
+      }
+    },
+    { "toHost": { "type": "unsubscribe", "id": 2 }, "fromHost": null },
+    {
+      "toHost": { "type": "request", "method": "projects.list" },
+      "fromHost": null
+    }
   ]
 }

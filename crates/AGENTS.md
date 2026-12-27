@@ -88,7 +88,7 @@ window from calling one, or from listening to an event past `useTauriEvent.ts`.
   one: an event says how something is now, not what to add to it.
 - **What waits is joined.** Each follower has a queue of its own per topic
   (`core/src/host/feed.rs`), sent every 8 ms at most, and only while the caller
-  keeps acking (`connection.rs`). Say in `Follow::join` which events can go as
+  keeps acking (`connection.rs`; for a phone, once it's written to the socket). Say in `Follow::join` which events can go as
   one: more text for the same reply, a newer version of the same thing. A
   follower that still falls 256 events behind gets the state anew.
 - **An answer comes after what was told before it**, so a caller that did
@@ -100,4 +100,8 @@ window from calling one, or from listening to an event past `useTauriEvent.ts`.
   What confirms something names it (`confirmedTaskId`), never a bare flag.
 - **An error's `message` is for the user.** Its `code` is for the caller:
   `HostError::not_found`, `invalid_params`, or `failed` for a plain `String`.
-- A phone still speaks its own protocol (`protocol/src/remote.rs`), not this.
+- **A phone uses it too**, over its encrypted WebSocket
+  (`core/src/remote/server.rs`). It says the same `id` again when it lost its
+  connection, and then hears the first one's answer (`core/src/host/asked.rs`): a
+  `ReadWrite` handler needn't guard against that itself. Protocol 1
+  (`protocol/src/remote.rs`) goes beside it, for the phone's notifications.

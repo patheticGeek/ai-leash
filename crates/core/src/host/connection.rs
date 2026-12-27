@@ -8,10 +8,10 @@
 //! can cost the host to follow something it can't keep up with.
 
 use super::feed::{Feed, Take};
-use super::{answer, json, panicked, read, Caller, Follow};
+use super::{answer, json, not_allowed, panicked, read, Caller, Follow};
 use crate::app_context::AppContext;
 use ai_leash_protocol::envelope::{ErrorCode, FromHost, HostError, Request, Subscribe};
-use ai_leash_protocol::host::Topic;
+use ai_leash_protocol::host::{Access, Topic};
 use ai_leash_protocol::registry::*;
 use futures::FutureExt;
 use serde_json::Value;
@@ -34,7 +34,8 @@ const UNTAKEN: usize = 2;
 /// Dropping it ends everything the caller follows, and nothing more is sent.
 pub struct Connection {
     ctx: AppContext,
-    caller: Caller,
+    /// `set_access` changes it.
+    caller: Arc<Mutex<Caller>>,
     line: Arc<Line>,
     _pump: Task,
 }
@@ -87,6 +88,7 @@ struct Out {
 }
 
 struct Following {
+    needs: Access,
     feed: Arc<dyn Take>,
     /// Reads the state.
     _load: Task,
@@ -122,13 +124,7 @@ impl Out {
     /// It ended, and why.
     fn end(&mut self, id: String, error: HostError) {
         self.following.remove(&id);
-        let ended: FromHost = FromHost::Event {
-            id,
-            state: None,
-            events: None,
-            error: Some(error),
-        };
-        if let Some(ended) = json(&ended) {
+        if let Some(ended) = json(&FromHost::ended(id, error)) {
             self.send(ended);
         }
     }
@@ -143,7 +139,7 @@ macro_rules! route_topics {
             );
             match topic {
                 $(<$topic as Topic>::NAME => {
-                    connection.caller.check($topic::ACCESS, unknown())?;
+                    connection.caller().check($topic::ACCESS, unknown())?;
                     connection.follow::<$topic>(id.to_string(), read(params)?);
                     Ok(())
                 })*
@@ -176,16 +172,46 @@ impl Connection {
         let pump = ctx.spawn(pump(line.clone()));
         Self {
             ctx: ctx.clone(),
-            caller,
+            caller: Arc::new(Mutex::new(caller)),
             line,
             _pump: Task(pump.abort_handle()),
+        }
+    }
+
+    fn caller(&self) -> Caller {
+        self.caller.lock().unwrap().clone()
+    }
+
+    pub fn access(&self) -> Access {
+        self.caller().access()
+    }
+
+    /// The user lets this phone do more, or less, from now on. What it follows
+    /// and no longer may ends. The rest starts over, as what's in it can depend
+    /// on this too.
+    pub fn set_access(&self, to: Access) {
+        match &mut *self.caller.lock().unwrap() {
+            Caller::Phone { access, .. } => *access = to,
+            Caller::Window => return,
+        }
+        let mut out = self.line.out.lock().unwrap();
+        let mut ended = Vec::new();
+        for (id, following) in &out.following {
+            if following.needs > to {
+                ended.push(id.clone());
+            } else {
+                following.feed.start_over();
+            }
+        }
+        for id in ended {
+            out.end(id, not_allowed());
         }
     }
 
     /// Does what it asks, however long that takes. The answer comes after
     /// everything the caller follows that was told before it.
     pub fn request(&self, request: Request) {
-        let (ctx, caller, line) = (self.ctx.clone(), self.caller.clone(), self.line.clone());
+        let (ctx, caller, line) = (self.ctx.clone(), self.caller(), self.line.clone());
         self.ctx.spawn(async move {
             let id = request.id.clone();
             let answer = answer(&ctx, &caller, request).await;
@@ -236,7 +262,8 @@ impl Connection {
             line.out.lock().unwrap().end(ended, error);
         });
         let _load = Task(task.abort_handle());
-        out.following.insert(id, Following { feed, _load });
+        let needs = T::ACCESS;
+        out.following.insert(id, Following { needs, feed, _load });
     }
 }
 
@@ -251,7 +278,7 @@ impl Drop for Connection {
 /// Reads the state whenever the feed wants it. Only returns why it can't.
 async fn load<T: Follow>(
     ctx: AppContext,
-    caller: Caller,
+    caller: Arc<Mutex<Caller>>,
     params: T::Params,
     feed: Arc<Feed<T>>,
 ) -> HostError {
@@ -262,6 +289,7 @@ async fn load<T: Follow>(
             Ok(held) => held,
             Err(error) => return error,
         };
+        let caller = caller.lock().unwrap().clone();
         match T::state(&ctx, &caller, &params).await {
             Ok(state) => feed.start(state),
             Err(error) => return error,

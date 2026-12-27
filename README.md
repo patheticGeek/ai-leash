@@ -185,6 +185,7 @@ apps/www/         the website and docs, generated from README.md and
 apps/demo/        the live demo on the website: the app's own views playing
                   scripted scenes
 packages/core/    the types and pure logic every app shares (no UI)
+packages/client/  the live state the desktop and phone apps share
 packages/ui/      the shared React views, with Storybook
 packages/theme/   the Astryx theme and the logos
 packages/acp-*/   the built-in Claude Code and GitHub Copilot adapters, and

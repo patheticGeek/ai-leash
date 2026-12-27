@@ -1,5 +1,5 @@
 //! How a caller and the host talk, whatever carries it: Tauri's IPC for the
-//! desktop window, and the WebSocket for phones once they speak it.
+//! desktop window, and the WebSocket for phones, beside protocol 1 (`remote.rs`).
 //!
 //! ```jsonc
 //! // caller → host
@@ -20,22 +20,28 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "HostRequest"))]
 pub struct Request {
     /// The caller's own, for telling the answers apart. They come in any order.
+    /// A phone that says the same one again, as after it lost its connection,
+    /// means the same request: it's not done twice.
     pub id: String,
     pub method: String,
     /// An object.
     #[serde(default = "empty")]
+    #[cfg_attr(test, ts(type = "object"))]
     pub params: Value,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "HostSubscribe"))]
 pub struct Subscribe {
     /// The caller's own: what comes of it has it, and `Unsubscribe` ends it.
     pub id: String,
     pub topic: String,
     /// An object.
     #[serde(default = "empty")]
+    #[cfg_attr(test, ts(type = "object"))]
     pub params: Value,
 }
 
@@ -45,6 +51,7 @@ fn empty() -> Value {
 
 /// A caller's message.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToHost {
     Request(Request),
@@ -55,6 +62,27 @@ pub enum ToHost {
     /// A newer caller's.
     #[serde(other)]
     Unknown,
+}
+
+impl ToHost {
+    /// Reads a caller's message. What can't be read is refused with
+    /// `invalid_request`, if it still says what it was for.
+    pub fn read(text: &str) -> Result<Self, Option<Box<FromHost>>> {
+        serde_json::from_str(text).map_err(|e| {
+            let message: Value = serde_json::from_str(text).ok()?;
+            let id = message["id"].as_str()?.to_string();
+            let error = HostError::new(ErrorCode::InvalidRequest, e.to_string());
+            Self::refusal(message["type"].as_str()?, id, error).map(Box::new)
+        })
+    }
+
+    fn refusal(kind: &str, id: String, error: HostError) -> Option<FromHost> {
+        match kind {
+            "request" => Some(FromHost::response(id, Err(error))),
+            "subscribe" => Some(FromHost::ended(id, error)),
+            _ => None,
+        }
+    }
 }
 
 /// The host's message. The types are a topic's own where the host writes one.
@@ -99,6 +127,16 @@ impl FromHost {
             Err(error) => (None, Some(error)),
         };
         Self::Response { id, result, error }
+    }
+
+    /// The caller doesn't follow that, or no longer, and why.
+    pub fn ended(id: String, error: HostError) -> Self {
+        Self::Event {
+            id,
+            state: None,
+            events: None,
+            error: Some(error),
+        }
     }
 }
 

@@ -116,7 +116,6 @@ fn every_method_and_topic_keeps_the_rule() {
 fn check_methods() -> Vec<Checked> {
     let mut checked = Vec::new();
     let examples: Value = from_str(METHODS).unwrap();
-    let mut shared = Vec::new();
     macro_rules! check_methods {
         ($($method:ident)*) => {$(
             let name = $method::NAME;
@@ -126,19 +125,17 @@ fn check_methods() -> Vec<Checked> {
                 type Answer = <$method as Method>::Result;
                 checked.push(check::<Params>(&format!("{name}'s params"), &of["params"], To::Host));
                 checked.push(check::<Answer>(&format!("{name}'s result"), &of["results"], To::Client));
-                shared.push(name);
             }
         )*};
     }
     for_each_method!(check_methods);
-    assert_eq!(keys(&examples), BTreeSet::from_iter(shared));
+    assert_eq!(keys(&examples), BTreeSet::from_iter(shared_methods()));
     checked
 }
 
 fn check_topics() -> Vec<Checked> {
     let mut checked = Vec::new();
     let examples: Value = from_str(TOPICS).unwrap();
-    let mut shared = Vec::new();
     macro_rules! check_topics {
         ($($topic:ident)*) => {$(
             let name = $topic::NAME;
@@ -150,12 +147,11 @@ fn check_topics() -> Vec<Checked> {
                 checked.push(check::<Params>(&format!("{name}'s params"), &of["params"], To::Host));
                 checked.push(check::<State>(&format!("{name}'s state"), &of["states"], To::Client));
                 checked.push(check::<Event>(&format!("{name}'s events"), &of["events"], To::Client));
-                shared.push(name);
             }
         )*};
     }
     for_each_topic!(check_topics);
-    assert_eq!(keys(&examples), BTreeSet::from_iter(shared));
+    assert_eq!(keys(&examples), BTreeSet::from_iter(shared_topics()));
     checked
 }
 
@@ -200,6 +196,23 @@ fn a_newer_builds_messages_can_be_read() {
     assert_eq!(from_host, FromHost::Unknown);
     let error: HostError = from_str(r#"{ "code": "paused", "message": "Later." }"#).unwrap();
     assert_eq!(error.code, ErrorCode::Unknown);
+}
+
+/// Which message can't be read, and what's heard of it.
+#[test]
+fn what_cant_be_read_is_refused() {
+    let examples: Value = from_str(ENVELOPE).unwrap();
+    for example in examples["unreadable"].as_array().unwrap() {
+        let refusal = ToHost::read(&example["toHost"].to_string()).unwrap_err();
+        let mut refusal = refusal.map(|r| to_value(r).unwrap()).unwrap_or_default();
+        // What serde says of it. It's for whoever writes a client.
+        if let Some(error) = refusal.get_mut("error") {
+            assert!(!error["message"].take().as_str().unwrap().is_empty());
+            error.as_object_mut().unwrap().remove("message");
+        }
+        assert_eq!(refusal, example["fromHost"], "{example}");
+    }
+    assert_eq!(ToHost::read("not JSON"), Err(None));
 }
 
 /// Phones get a prompt's `request` as the window does, since protocol 1. So

@@ -1,10 +1,11 @@
+import { useThreadStreamField } from "@ai-leash/client/threads";
 import type { ThreadSurface } from "@ai-leash/ui/thread";
 import { useMemo } from "react";
 import { useSubAgents } from "@/data/subAgents";
 import { api } from "@/lib/tauriApi";
 import { useActiveCheckout } from "@/lib/useActiveCheckout";
 import { useAppStore } from "@/store";
-import { useThreadStreamField } from "../hooks/useThreadStream";
+import { threadStreams } from "../../../data/threadStreams";
 import { showThread } from "../showThread";
 import ResolveThread from "./ResolveThread";
 
@@ -27,7 +28,8 @@ export function useThreadSurface(): ThreadSurface {
   const subAgents = useSubAgents(threadId);
   const checkoutPath = useActiveCheckout()?.path ?? null;
   const currentPlanText =
-    useThreadStreamField(threadId, "plans")?.proposal?.text ?? null;
+    useThreadStreamField(threadStreams, threadId, "plans")?.proposal?.text ??
+    null;
   return useMemo(
     () => ({
       ResolveThread,

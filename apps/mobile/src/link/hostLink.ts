@@ -1,4 +1,5 @@
 import type { ClientMessage, RemoteState } from "@ai-leash/core/remote";
+import type { FromHost, ToHost } from "@ai-leash/core/types";
 import type { FoundComputer, MobileAccess } from "@ai-leash/ui/mobile";
 
 /** The connection to one computer and what that last said (`Link.state` in
@@ -81,7 +82,12 @@ export interface HostLink {
   startDiscovery: () => Promise<void>;
   stopDiscovery: () => Promise<void>;
   /** Rejects when it isn't connected. */
-  send: (computerId: string, message: ClientMessage) => Promise<void>;
+  send: (computerId: string, message: ClientMessage | ToHost) => Promise<void>;
+  /** Hears the host API's messages (`hostTransport.ts`), which aren't in the
+   * state. Another of the app's pages may have asked for them. */
+  onMessage: (
+    listener: (computerId: string, message: FromHost) => void,
+  ) => () => void;
 
   /** On, it also ends the pause. Either may first set `isTakeoverAsked`. */
   setTakeover: (computerId: string, isOn: boolean) => Promise<void>;

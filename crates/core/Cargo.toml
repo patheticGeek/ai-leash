@@ -44,6 +44,9 @@ url = "2.5"
 # The server phones connect to (`remote/`): the WebSocket, its announcement on
 # the local network, this computer's addresses, and pairing secrets.
 tokio-tungstenite = "0.30"
+# Its encryption: rustls with ring, no OpenSSL to build or find.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rcgen = "0.14"
 mdns-sd = "0.23"
 if-addrs = "0.15"
 sha2 = "0.10"

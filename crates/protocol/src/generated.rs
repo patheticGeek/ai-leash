@@ -1,7 +1,7 @@
 //! Keeps the frontend's copy of the shapes in step: `host.ts` and
 //! `hostLocal.ts`, of the registry's methods and topics.
 
-use crate::envelope::{FromHost, HostError};
+use crate::envelope::{FromHost, HostError, ToHost};
 use crate::host::{Access, Method, Topic};
 use crate::registry::*;
 use std::any::type_name;
@@ -159,6 +159,7 @@ const HEADER: &str = "// Generated from the Rust shapes in `crates/protocol` by 
 
 fn generated() -> [(&'static str, String); 2] {
     let mut shared = File::new("host.ts", &[]);
+    shared.add::<ToHost>();
     shared.add::<FromHost>();
     shared.add::<HostError>();
     let shared_api = host_api(&mut shared, false);
@@ -174,6 +175,7 @@ fn generated() -> [(&'static str, String); 2] {
 /// Every type of the host API that's for more than the window, as it's written.
 pub fn shared_types() -> Vec<String> {
     let mut shared = File::new("host.ts", &[]);
+    shared.add::<ToHost>();
     shared.add::<FromHost>();
     shared.add::<HostError>();
     host_api(&mut shared, false);

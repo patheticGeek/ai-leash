@@ -1230,7 +1230,8 @@ On the other end `applyThreadEvents` in `@ai-leash/core/transcript`
 (`threadState.ts`) keeps the items and makes the transcript's entries of them,
 one function for what was read back and what comes in. A message you just sent
 shows at once, and becomes the saved one when that arrives with the same
-`clientId`. The window follows each open thread in `data/threadStreams.ts`, a
+`clientId`. `@ai-leash/client`'s `threadStreams.ts` follows each open thread, for
+the window (`data/threadStreams.ts`) and the phone app alike; a
 sub-agent's tab the same way by its own id. The web demo plays scripts through
 the same function (`@ai-leash/core/demo`, see `debug-mode.md`), so it can't
 drift from the app.

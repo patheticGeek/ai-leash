@@ -13,7 +13,7 @@ const { useAppStore } = await import("./index");
 const { drafts } = await import("../data/drafts");
 const { bootProjects } = await import("../data/projects");
 const { bootThreads, getThreads } = await import("../data/threads");
-const { peekThreadStream } = await import("../data/threadStreams");
+const { threadStreams } = await import("../data/threadStreams");
 const { LS_KEYS } = await import("../lib/localStorageKeys");
 
 const store = () => useAppStore.getState();
@@ -64,7 +64,7 @@ describe("a new thread", () => {
     const started = store().startDraft(message);
     const id = store().activeThreadId ?? "";
     expect(store().draft).toBeNull();
-    expect(peekThreadStream(id)?.pending).toBe(message);
+    expect(threadStreams.peek(id)?.pending).toBe(message);
     expect(getThreads().map((t) => t.id)).toEqual([id]);
     expect(await started).toBe(id);
     expect(askedFor("threads.start")).toEqual([

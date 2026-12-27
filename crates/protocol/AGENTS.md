@@ -3,10 +3,10 @@
 The shapes that cross a boundary:
 
 - **the host API** (`registry.rs`): the methods and topics of the AI Leash that
-  runs the threads, for the desktop's window and, once phones move to it, for
-  them. How to add one is in `crates/AGENTS.md`, "The host API";
-- **protocol 1** (`remote.rs`): what the desktop and the released phone apps say
-  to each other today.
+  runs the threads, for the desktop's window and for phones. How to add one is in
+  `crates/AGENTS.md`, "The host API";
+- **protocol 1** (`remote.rs`): who a phone is and what its notifications are
+  made of. It's all that the released phone apps know.
 
 The window ships with its backend, so what only the window gets can change
 freely: the registry's `Local` lines. **A phone doesn't**: it's
@@ -50,7 +50,9 @@ new. It's what an older build sends.
 ## Protocol 1: frozen
 
 The messages in `remote.rs` stay as they were released. New things go into the
-host API; what has to change here (a fix, a refusal) follows the rules below.
+host API (`envelope.rs`), whose messages share the WebSocket: their `type`s are
+`request`, `response`, `subscribe`, `unsubscribe` and `event`. `welcome` names the
+methods and topics there are; what has to change here (a fix, a refusal) follows the rules below.
 It's written three times, and a change goes into all of them: here,
 `packages/core/src/remote/` (`messages.ts`, what each message means, and
 `read.ts`) and the phone's Kotlin (`Protocol.kt`, `HostState.kt` in
@@ -75,6 +77,16 @@ It's written three times, and a change goes into all of them: here,
   from the list either while a supported version may count on it.
 - **Never reject what you don't know**: no `deny_unknown_fields`, no `else ->
   error`.
+
+### Encryption
+
+Every connection is encrypted. It can't be a feature: `hello` has the phone's
+token, so it has to be there before anything is said. An unencrypted phone only
+hears to update, in protocol 1's `refused` (`phone_too_old`), which the released
+apps know: never change that message's shape. A phone that meets a computer that
+can't encrypt says so. It opens a plain WebSocket only to ask that, and says
+nothing over it: a computer that can encrypt says so in that handshake
+(`TLS_HEADER`).
 
 ### Breaking changes
 

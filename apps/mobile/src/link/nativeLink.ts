@@ -1,9 +1,10 @@
 // The `host-link` plugin's commands (`HostLinkPlugin.kt`). Its state comes
 // whole with every change, so there's nothing to keep in step here. What a
 // computer said is in it as it came, which can be more or less than this app
-// knows.
+// knows. Only the host API's messages come one by one (`onMessage`).
 
 import { readRemoteState } from "@ai-leash/core/remote";
+import type { FromHost } from "@ai-leash/core/types";
 import {
   addPluginListener,
   invoke,
@@ -31,6 +32,15 @@ export function createNativeLink(): HostLink {
     "state",
     setState,
   );
+  const onMessage = new Set<Parameters<HostLink["onMessage"]>[0]>();
+  const hearing: Promise<PluginListener> = addPluginListener(
+    "host-link",
+    "message",
+    ({ computerId, text }: { computerId: string; text: string }) => {
+      const message: FromHost = JSON.parse(text);
+      for (const listener of onMessage) listener(computerId, message);
+    },
+  );
   // Asked for once listening, so no change falls in between.
   listening
     .then(() => invoke<LinkState>("plugin:host-link|get_state"))
@@ -52,6 +62,10 @@ export function createNativeLink(): HostLink {
     stopDiscovery: () => call("stop_discovery"),
     send: (computerId, message) =>
       call("send_message", { computerId, message }),
+    onMessage: (listener) => {
+      onMessage.add(listener);
+      return () => onMessage.delete(listener);
+    },
     setTakeover: (computerId, isOn) =>
       call("set_takeover", { computerId, isOn }),
     setTakeoverPaused: (isPaused) => call("set_takeover_paused", { isPaused }),
@@ -61,7 +75,9 @@ export function createNativeLink(): HostLink {
     openTakeover: () => call("open_takeover"),
     closeTakeover: async () => {
       // This page goes away with its activity; the plugin stays.
-      await (await listening).unregister();
+      for (const listener of await Promise.all([listening, hearing])) {
+        await listener.unregister();
+      }
       await call("close_takeover");
     },
     runDemoEvent: (event, delayMs) =>

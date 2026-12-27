@@ -1,3 +1,4 @@
+import { ownError, useThreadStream } from "@ai-leash/client/threads";
 import { availableCommands } from "@ai-leash/core/text";
 import {
   isTurnRunning,
@@ -15,12 +16,7 @@ import {
 } from "@ai-leash/ui/thread";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { usePreference } from "../../data/preferences";
-import {
-  dismissThreadErrors,
-  ownError,
-  setPendingMessage,
-  setThreadStreamError,
-} from "../../data/threadStreams";
+import { threadStreams } from "../../data/threadStreams";
 import { stopThread, useThreadRow } from "../../data/threads";
 import { host } from "../../lib/host";
 import { useDraftCheckout } from "../../lib/useDraftCheckout";
@@ -33,7 +29,6 @@ import ThreadTranscript from "./containers/ThreadTranscript";
 import { useAgentConnection } from "./hooks/useAgentConnection";
 import { useThread } from "./hooks/useThread";
 import { TranscriptProjectContext } from "./hooks/useThreadSource";
-import { useThreadStream } from "./hooks/useThreadStream";
 
 // A thread: its stream, its session, and what a send, a stop and a local
 // command do to it. `ThreadPanel` lays it out.
@@ -84,7 +79,7 @@ export default function ThreadView({
     ? draftCheckout.worktreePath
     : (thread?.worktreePath ?? null);
 
-  const stream = useThreadStream(threadId);
+  const stream = useThreadStream(threadStreams, threadId);
   const { entries, info, pending } = stream;
   const mark = turnMark(stream);
   // The mark of the turn the user stopped: it's over for them, though its agent
@@ -128,7 +123,7 @@ export default function ThreadView({
   // much room for it.
   const { transcriptRef, onComposerHeight } = useComposerInset(compact);
 
-  // The error banners are the stream's (`threadStreams.ts`), so one that lands
+  // The error banners are the stream's (`data/threadStreams.ts`), so one that lands
   // while the thread is hidden is still there when it's shown — but a new
   // thread has no stream yet, so its errors stay here until it has an id.
   const [draftError, setDraftError] = useState<ErrorNotice | null>(null);
@@ -137,13 +132,13 @@ export default function ThreadView({
   const setThreadError = useCallback(
     (message: string | null) =>
       threadId
-        ? setThreadStreamError(threadId, message)
+        ? threadStreams.setError(threadId, message)
         : setDraftError(message === null ? null : ownError(message)),
     [threadId],
   );
   // One of them, or all.
   function clearErrors(id?: string) {
-    if (threadId) dismissThreadErrors(threadId, id);
+    if (threadId) threadStreams.dismissErrors(threadId, id);
     else setDraftError(null);
   }
 
@@ -157,7 +152,7 @@ export default function ThreadView({
   const isQueued = queue.some((m) => m.clientId === pending?.clientId);
   useEffect(() => {
     if (!threadId || !pending || !isQueued) return;
-    setPendingMessage(threadId, null);
+    threadStreams.setPending(threadId, null);
     setSent(null);
   }, [threadId, pending, isQueued]);
 
@@ -186,12 +181,12 @@ export default function ThreadView({
   // Has the host do something in this thread that isn't a message, and says
   // why if it can't.
   async function work(id: string, run: () => Promise<unknown>) {
-    dismissThreadErrors(id);
+    threadStreams.dismissErrors(id);
     setWorking(true);
     try {
       await run();
     } catch (e) {
-      setThreadStreamError(id, String(e));
+      threadStreams.setError(id, String(e));
     }
     // Not a `finally`: the React Compiler can't compile one yet, and the
     // `catch` above already swallows every error.
@@ -264,7 +259,7 @@ export default function ThreadView({
         await startDraft(message);
         return true;
       }
-      if (!isLater) setPendingMessage(threadId, message);
+      if (!isLater) threadStreams.setPending(threadId, message);
       // With what was picked just now.
       await threadReady(threadId);
       await host.request("threads.send", {
@@ -276,7 +271,7 @@ export default function ThreadView({
       });
       return true;
     } catch (e) {
-      if (threadId && !isLater) setPendingMessage(threadId, null);
+      if (threadId && !isLater) threadStreams.setPending(threadId, null);
       setSent(null);
       setThreadError(String(e));
       return false;

@@ -4,7 +4,6 @@
 
 import {
   applyHostMessage,
-  type ClientMessage,
   EMPTY_REMOTE_STATE,
   type HostMessage,
 } from "@ai-leash/core/remote";
@@ -72,7 +71,12 @@ export function createBrowserLink(): HostLink {
 
   function receive(message: HostMessage) {
     if (message.type === "welcome") {
-      setDemo({ phase: "connected", name: message.host.name, detail: null });
+      setDemo({
+        ...applyHostMessage(demo(), message),
+        phase: "connected",
+        name: message.host.name,
+        detail: null,
+      });
       return;
     }
     setDemo(applyHostMessage(demo(), message));
@@ -159,7 +163,7 @@ export function createBrowserLink(): HostLink {
     // A browser can't look around the network.
     startDiscovery: async () => {},
     stopDiscovery: async () => {},
-    send: async (_computerId, message: ClientMessage) => {
+    send: async (_computerId, message) => {
       if (demo()?.phase !== "connected") throw new Error("Not connected");
       if (
         message.type !== "answer_permission" &&
@@ -176,6 +180,8 @@ export function createBrowserLink(): HostLink {
         ),
       );
     },
+    // The demo has nothing of the host API.
+    onMessage: () => () => {},
     setTakeover: async (_computerId, isTakeoverOn) => {
       setDemo({ isTakeoverOn });
       if (isTakeoverOn) set({ isTakeoverPaused: false });
