@@ -66,7 +66,25 @@ export type AgentProgram = {
  */
 id: string, name: string, launchCommand: string, };
 
-export type AgentPrograms = { programs: Array<AgentProgram>, };
+export type AgentPrograms = { programs: Array<AgentProgram>, 
+/**
+ * Model servers that answer at their default address on this computer.
+ * Left out: none.
+ */
+servers: Array<AgentServer>, };
+
+/**
+ * A model server that's running, to add as a provider as it is.
+ */
+export type AgentServer = { 
+/**
+ * For the agent it becomes.
+ */
+id: string, name: string, 
+/**
+ * Like `localhost:11434`.
+ */
+host: string, };
 
 export type AgentSettings = { 
 /**

@@ -22,10 +22,9 @@ const STEPS = [
   { label: "Welcome", subtitle: "A few things worth knowing." },
 ];
 
-// First launch with no agent that can run (`WelcomeDialog` is for when one
-// can): only the built-in agents are listed, so this walks through
-// setting up agents (detected CLIs as one-click presets, or a custom agent
-// or provider), the per-thread preferences, and a short welcome. It can't be
+// Every first launch: walks through setting up agents (what was found on
+// this computer as one-click presets, or a custom agent or provider), the
+// per-thread preferences, and a short welcome. It can't be
 // dismissed; the last step's button finishes it.
 export function OnboardingDialog({
   isOpen,

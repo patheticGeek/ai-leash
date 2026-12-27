@@ -591,7 +591,7 @@ export function AgentsSettings({
                   "Launch command",
                   acpForm.launchCommand,
                   (launchCommand) => setAcpForm({ ...acpForm, launchCommand }),
-                  builtin?.vendorCommand ?? "gemini --experimental-acp",
+                  builtin?.vendorCommand ?? "agy acp",
                 )}
               />,
             ]),

@@ -156,9 +156,25 @@ pub struct ImportAgentsParams {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 pub struct AgentPrograms {
     pub programs: Vec<AgentProgram>,
+    /// Model servers that answer at their default address on this computer.
+    /// Left out: none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub servers: Vec<AgentServer>,
+}
+
+/// A model server that's running, to add as a provider as it is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentServer {
+    /// For the agent it becomes.
+    pub id: String,
+    pub name: String,
+    /// Like `localhost:11434`.
+    pub host: String,
 }
 
 /// One that's installed, to add as an agent as it is.

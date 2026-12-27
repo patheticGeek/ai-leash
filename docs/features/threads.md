@@ -72,18 +72,12 @@ project, in your home folder, with no worktree and branch bar (see [Threads
 without a project](./ui-shell.md#threads-without-a-project)). **Add project…** opens the folder picker and starts
 the thread in the folder you add.
 
-**First run.** A **Welcome to AI Leash** dialog opens once, at launch, until
-`onboardingDone` is set. A fresh install has only the [built-in
-agents](#built-in-agents), Claude Code and GitHub Copilot, which run as soon
-as their CLI and Node.js are installed. What the dialog shows depends on
-whether any agent can run.
-
-*An agent already works:* only the features listed under **Welcome** below,
-with no setup steps (`WelcomeDialog`). **Got it**, **×** and Esc close it, set
-`onboardingDone` and leave you where you were.
-
-*No agent can run:* the setup (`OnboardingDialog`). It can't be dismissed, and a
-stepper above its content shows three steps, with Back / Next buttons:
+**First run.** The setup (`OnboardingDialog`) opens once, at launch, until
+`onboardingDone` is set, whatever is installed, so a provider can be added
+even when an agent CLI is already found. A fresh install has only the
+[built-in agents](#built-in-agents), Claude Code and GitHub Copilot, which run
+as soon as their CLI and Node.js are installed. The setup can't be dismissed,
+and a stepper above its content shows three steps, with Back / Next buttons:
 
 1. **Agents** — explains that AI Leash drives the agent CLIs you already have
    through their ACP mode (so they keep their own login and settings), and
@@ -91,8 +85,12 @@ stepper above its content shows three steps, with Back / Next buttons:
    (an add form replaces it), what is already added on the right, where each
    built-in agent that can't run says what to install. `agents.find_programs`
    looks on `PATH` for the other agent CLIs AI Leash has presets for
-   (`gemini`), and each one found has an **Add** button that saves the
-   matching ACP preset (`acp-preset-gemini`) with its default command. A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
+   (Antigravity's `agy`), and asks Ollama's default address
+   (`localhost:11434`) whether it answers. Each one found is listed under
+   **Found on this computer** with an **Add** button: a CLI saves the matching
+   ACP preset (`acp-preset-antigravity`, `agy acp`), a running Ollama a
+   "Local Ollama" provider at that address (shown as added when an enabled
+   Ollama provider already points there). A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
    buttons adds a custom ACP command or a provider (Add Ollama opens with "Local Ollama" and `localhost:11434` filled in; the same row ends
    Settings → Agents, where detected CLIs already added are left out). Next is
    disabled until an agent or provider is enabled, and while an add form
