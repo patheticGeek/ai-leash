@@ -162,6 +162,7 @@ export function PageView({
       width: Math.ceil(box.width),
       height: Math.ceil(box.height),
       scale: window.devicePixelRatio,
+      screen: { width: window.screen.width, height: window.screen.height },
     });
   });
   const follow = useEffectEvent(() =>

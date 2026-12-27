@@ -31,7 +31,10 @@ except `apps/...` and `docs/...`.
   waits on the `Db` lock is `async` and hands the work to `state::blocking`.
 - **The Browser tab** is `core/src/browser/` (`docs/features/browser.md`): a
   Chromium-family browser found on the computer, driven over the DevTools
-  Protocol. The shell only passes on commands and events (`src/browser.rs`,
+  Protocol through pipes. Sites must see what they'd see of that browser in a
+  window of its own ("What sites see" in the doc): check it with
+  `sites_see_the_browser_as_it_is_in_a_window` when you change how it starts or
+  what a page is told. The shell only passes on commands and events (`src/browser.rs`,
   `src/commands/browser.rs`). Its tests against a real browser are ignored by
   default: `cargo test -p ai-leash-core --lib browser -- --include-ignored`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain

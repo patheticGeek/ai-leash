@@ -1,6 +1,6 @@
 //! The Browser tab: websites in a Chromium-family browser that's already on
-//! this computer (`find`), run without a window (`launch`) and driven over the
-//! Chrome DevTools Protocol (`cdp`). A tab shows a live picture of its page
+//! this computer (`find`), run out of sight (`launch`) and driven over the
+//! Chrome DevTools Protocol (`cdp`, `pipe`). A tab shows a live picture of its page
 //! (`frames`) and passes on what the user does to it (`input`). What may load
 //! is `browser_sites`. docs/features/browser.md has the rules it keeps.
 //!
@@ -14,6 +14,7 @@ mod find;
 mod frames;
 mod input;
 mod launch;
+mod pipe;
 mod tab;
 #[cfg(test)]
 mod tests;
@@ -30,7 +31,7 @@ use base64::{prelude::BASE64_STANDARD, Engine as _};
 use cdp::{Connection, Event};
 use frames::Frames;
 use input::SharedDrag;
-use launch::Process;
+use launch::{Identity, Launched, Process, Way};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -108,6 +109,14 @@ pub struct View {
     pub width: u32,
     pub height: u32,
     pub scale: f64,
+    pub screen: Screen,
+}
+
+/// The user's screen, in CSS pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Screen {
+    pub width: u32,
+    pub height: u32,
 }
 
 /// What the app hears without asking.
@@ -153,6 +162,7 @@ pub struct Browser(Arc<Shared>);
 struct Shared {
     ctx: AppContext,
     options: Options,
+    way: Way,
     /// Held while the browser is started or stopped, and while a page is made.
     changing: tokio::sync::Mutex<()>,
     /// Never held across an `await`.
@@ -177,8 +187,8 @@ struct Running {
     program: Program,
     /// The pixels its pictures have per CSS pixel (`launch`).
     scale: f64,
-    /// Its own port, which no page has any business on.
-    own: Option<Url>,
+    /// What each page and frame has to be told.
+    identity: Option<Identity>,
 }
 
 struct Entry {
@@ -194,6 +204,7 @@ struct Page {
     /// Its id, and its main frame's.
     target: String,
     session: String,
+    window: Window,
     /// Frames that run in a process of their own: session to frame.
     parts: HashMap<String, String>,
     /// Every frame in it.
@@ -227,6 +238,51 @@ const BLANK: &str = "about:blank";
 /// ask again: a frame of a 60 Hz screen, as nobody sees a shorter wait.
 const BETWEEN_PAGES: &str = "Not attached to an active page";
 const ASK_AGAIN: Duration = Duration::from_millis(16);
+
+/// The browser window a page is in. Nobody sees it, but the page can ask for its
+/// size, and a frame from another site sees no other.
+#[derive(Clone, Copy)]
+struct Window {
+    id: i64,
+    /// What it has around the page: its toolbar.
+    edges: (i64, i64),
+}
+
+impl Window {
+    /// To be asked before the page is given a size of its own.
+    async fn of(link: &Link, target: &str) -> Result<Self, String> {
+        let window = json!({ "targetId": target });
+        let window = link
+            .connection
+            .call(None, "Browser.getWindowForTarget", window)
+            .await?;
+        let layout = link.call("Page.getLayoutMetrics", json!({})).await?;
+        let page = &layout["cssLayoutViewport"];
+        let edge = |whole: &Value, page: &Value| {
+            whole.as_i64().unwrap_or_default() - page.as_i64().unwrap_or_default()
+        };
+        let whole = &window["bounds"];
+        Ok(Self {
+            id: window["windowId"].as_i64().unwrap_or_default(),
+            edges: (
+                edge(&whole["width"], &page["clientWidth"]),
+                edge(&whole["height"], &page["clientHeight"]),
+            ),
+        })
+    }
+
+    /// Gives the page the tab's size, and its window one to match.
+    fn fit(self, link: &Link, view: View) {
+        let width = i64::from(view.width) + self.edges.0;
+        let height = i64::from(view.height) + self.edges.1;
+        let bounds = json!({
+            "windowId": self.id, "bounds": { "width": width, "height": height },
+        });
+        link.connection
+            .post(None, "Browser.setWindowBounds", bounds);
+        link.post("Emulation.setDeviceMetricsOverride", metrics(view));
+    }
+}
 
 impl Page {
     fn has_session(&self, session: &str) -> bool {
@@ -298,9 +354,14 @@ impl Link {
 // What the app asks for.
 impl Browser {
     pub fn new(ctx: AppContext, options: Options) -> Self {
+        Self::hidden(Way::HERE, ctx, options)
+    }
+
+    fn hidden(way: Way, ctx: AppContext, options: Options) -> Self {
         Self(Arc::new(Shared {
             ctx,
             options,
+            way,
             changing: Default::default(),
             inner: Default::default(),
         }))
@@ -411,7 +472,10 @@ impl Browser {
                 // Filmed anew: a page that doesn't change by itself may get no
                 // picture in its new size otherwise.
                 self.stop_filming(tab_id, &link);
-                link.post("Emulation.setDeviceMetricsOverride", metrics(view));
+                let window = self.lock().page(tab_id).map(|page| page.window);
+                if let Some(window) = window {
+                    window.fit(&link, view);
+                }
             }
             self.film(tab_id, link);
         }
@@ -618,10 +682,13 @@ impl Browser {
 
     async fn start(&self, program: Program, tab_id: &str) -> Result<Connection, String> {
         let view = self.lock().entry(tab_id).view;
-        let scale = view.map_or(1.0, |view| view.scale);
         let profile = self.0.options.data_dir.join(program.profile_name());
-        let process = launch::launch(&program, &profile, scale).await?;
-        let (connection, events) = Connection::open(&process.address).await?;
+        let Launched {
+            process,
+            connection,
+            events,
+            identity,
+        } = launch::launch(&program, &profile, self.0.way, view).await?;
 
         // Every page and frame of every tab asks here before it loads, and
         // again on each redirect. Nothing is open yet that could be first.
@@ -650,10 +717,10 @@ impl Browser {
             inner.runs += 1;
             inner.running = Some(Running {
                 connection: connection.clone(),
-                own: Url::parse(&process.address.replacen("ws:", "http:", 1)).ok(),
                 process,
                 program,
-                scale,
+                scale: view.map_or(1.0, |view| view.scale),
+                identity,
             });
             inner.runs
         };
@@ -697,7 +764,13 @@ impl Browser {
 
     async fn make_page(&self, tab_id: &str, connection: Connection) -> Result<Link, String> {
         // In a window of its own: only a window's front tab is drawn.
-        let params = json!({ "url": BLANK, "newWindow": true });
+        let view = self.lock().tabs.get(tab_id).and_then(|entry| entry.view);
+        let mut params = json!({ "url": BLANK, "newWindow": true });
+        if let Some(View { screen, .. }) = view {
+            // Room enough to see what's around the page.
+            params["width"] = screen.width.into();
+            params["height"] = screen.height.into();
+        }
         let made = connection.call(None, "Target.createTarget", params).await?;
         let target = made["targetId"].as_str().unwrap_or_default().to_string();
         let params = json!({ "targetId": target, "flatten": true });
@@ -712,7 +785,8 @@ impl Browser {
             connection,
             session,
         };
-        prepare(&link).await?;
+        self.prepare(&link).await?;
+        let window = Window::of(&link, &target).await?;
         for (method, params) in [
             // Drags would otherwise wait for a pointer there isn't.
             ("Input.setInterceptDrags", json!({ "enabled": true })),
@@ -743,6 +817,7 @@ impl Browser {
             entry.page = Some(Page {
                 target,
                 session: link.session.clone(),
+                window,
                 parts: HashMap::new(),
                 frames: HashSet::new(),
                 input,
@@ -764,7 +839,7 @@ impl Browser {
             drag,
         ));
         if let Some(view) = view {
-            link.post("Emulation.setDeviceMetricsOverride", metrics(view));
+            window.fit(&link, view);
         }
         self.film(tab_id, link.clone());
         Ok(link)
@@ -815,50 +890,63 @@ impl Browser {
             }
         }
     }
-}
 
-/// Puts our scripts in a page, or in a frame with a process of its own, and
-/// has it do the same for the frames under it.
-async fn prepare(link: &Link) -> Result<(), String> {
-    let mine =
-        json!({ "source": include_str!("page.js"), "worldName": BINDING, "runImmediately": true });
-    let pages = json!({ "source": include_str!("clipboard.js"), "runImmediately": true });
-    let frames = json!({
-        "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true,
-        "filter": [{ "type": "iframe" }],
-    });
-    for (method, params) in [
-        ("Page.enable", json!({})),
-        ("Runtime.enable", json!({})),
-        (
-            "Runtime.addBinding",
-            json!({ "name": BINDING, "executionContextName": BINDING }),
-        ),
-        ("Page.addScriptToEvaluateOnNewDocument", mine),
-        ("Page.addScriptToEvaluateOnNewDocument", pages),
-        ("Target.setAutoAttach", frames),
-    ] {
-        link.call(method, params).await?;
+    /// Has a page, frame or worker give the browser's usual name.
+    async fn identify(&self, link: &Link) -> Result<(), String> {
+        let identity = {
+            let inner = self.lock();
+            let running = inner.running.as_ref();
+            running.and_then(|running| running.identity.clone())
+        };
+        if let Some(identity) = identity {
+            link.call("Emulation.setUserAgentOverride", identity.params)
+                .await?;
+        }
+        Ok(())
     }
-    Ok(())
+
+    /// Puts our scripts in a page, or in a frame with a process of its own, and
+    /// has it do the same for the frames under it.
+    async fn prepare(&self, link: &Link) -> Result<(), String> {
+        self.identify(link).await?;
+        let mine = json!({
+            "source": include_str!("page.js"), "worldName": BINDING, "runImmediately": true,
+        });
+        let pages = json!({ "source": include_str!("clipboard.js"), "runImmediately": true });
+        // Workers and worklets wait too, so none is filtered out here: one that
+        // is would wait for ever.
+        let parts = json!({ "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true });
+        for (method, params) in [
+            ("Page.enable", json!({})),
+            ("Runtime.enable", json!({})),
+            (
+                "Runtime.addBinding",
+                json!({ "name": BINDING, "executionContextName": BINDING }),
+            ),
+            ("Page.addScriptToEvaluateOnNewDocument", mine),
+            ("Page.addScriptToEvaluateOnNewDocument", pages),
+            ("Target.setAutoAttach", parts),
+        ] {
+            link.call(method, params).await?;
+        }
+        Ok(())
+    }
 }
 
 // Rules and news.
 impl Browser {
     /// Whether the tab may load `address` right now.
     fn judge(&self, tab_id: &str, address: &str) -> Verdict {
-        let (once, own) = {
+        let once = {
             let inner = self.lock();
-            let once = inner.tabs.get(tab_id).map(|entry| entry.tab.once.clone());
-            let mut own = self.0.options.own.clone();
-            own.extend(inner.running.as_ref().and_then(|r| r.own.clone()));
-            (once.unwrap_or_default(), own)
+            let entry = inner.tabs.get(tab_id);
+            entry.map(|entry| entry.tab.once.clone())
         };
         let preferences = self.0.ctx.state.device_preferences.lock().unwrap();
         Rules {
             sites: &preferences.browser_allowed_sites,
-            once: &once,
-            own: &own,
+            once: &once.unwrap_or_default(),
+            own: &self.0.options.own,
         }
         .judge(address)
     }
@@ -1311,7 +1399,8 @@ impl Browser {
                 else {
                     return;
                 };
-                if let Some(page) = self.lock().page(tab_id) {
+                let is_frame = target_info.r#type == "iframe";
+                if let Some(page) = self.lock().page(tab_id).filter(|_| is_frame) {
                     page.frames.insert(target_info.target_id.clone());
                     page.parts.insert(part.clone(), target_info.target_id);
                 }
@@ -1319,9 +1408,13 @@ impl Browser {
                     connection: connection.clone(),
                     session: part,
                 };
+                let browser = self.clone();
                 self.0.ctx.spawn(async move {
-                    // Whatever comes of it, the frame has waited for this.
-                    let _ = prepare(&link).await;
+                    // Whatever comes of it, it has waited for this.
+                    let _ = match is_frame {
+                        true => browser.prepare(&link).await,
+                        false => browser.identify(&link).await,
+                    };
                     link.post("Runtime.runIfWaitingForDebugger", json!({}));
                 });
             }

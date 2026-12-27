@@ -41,8 +41,7 @@ nucleo-matcher = "0.3.1"
 trash = "5"
 # The Browser tab's allow list (`browser_sites.rs`).
 url = "2.5"
-# The server phones connect to (`remote/`): the WebSocket (also the Browser
-# tab's, to the browser), its announcement on
+# The server phones connect to (`remote/`): the WebSocket, its announcement on
 # the local network, this computer's addresses, and pairing secrets.
 tokio-tungstenite = "0.30"
 # Its encryption: rustls with ring, no OpenSSL to build or find.
@@ -53,9 +52,15 @@ if-addrs = "0.15"
 sha2 = "0.10"
 getrandom = "0.4"
 
+[target.'cfg(unix)'.dependencies]
+# Hands the browser its pipes (`browser/pipe.rs`).
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 # Where Windows notes installed browsers (`browser/find.rs`).
 windows-registry = "0.6"
+# As `libc`.
+windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

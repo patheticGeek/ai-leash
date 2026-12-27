@@ -14,6 +14,10 @@ const VIEW: View = View {
     width: 640,
     height: 480,
     scale: 1.5,
+    screen: Screen {
+        width: 1920,
+        height: 1080,
+    },
 };
 /// Long enough for a browser that starts on a busy computer.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -58,6 +62,28 @@ fn page(path: &str, port: &str) -> String {
         "/field" => html("<style>body{margin:0}</style><input style='width:200px;height:20px' oninput=\"parent.postMessage(this.value, '*')\">"),
         "/cookie" => html("<title>x</title><script>document.title = document.cookie || 'none'; document.cookie = 'a=1;max-age=9999'</script>"),
         "/may" => html("<title>x</title><script>Promise.all(['camera','microphone','geolocation','notifications'].map(async (name) => (await navigator.permissions.query({ name })).state)).then((all) => (document.title = [...all, document.fullscreenEnabled].join()))</script>"),
+        // What it sees itself, a worker, and a frame from another site. A
+        // worklet has nothing to say, but has to load.
+        "/seen" => html(&format!("<title>x</title><script>
+            const name = 'navigator.userAgent + (navigator.userAgentData?.brands ?? []).map((b) => b.brand)';
+            const seen = () => ({{
+                name: eval(name), isDriven: navigator.webdriver,
+                hasMouse: matchMedia('(hover: hover) and (pointer: fine)').matches,
+                outer: [outerWidth, outerHeight], screen: [screen.width, screen.height],
+            }});
+            if (top !== window) top.postMessage(seen(), '*');
+            const worker = new Worker(URL.createObjectURL(new Blob([`postMessage(${{name}})`])));
+            Promise.all([
+                new Promise((done) => (worker.onmessage = (event) => done(event.data))),
+                new Promise((done) => (onmessage = (event) => done(event.data))),
+                fetch('/headers').then((answer) => answer.text()),
+                new OfflineAudioContext(1, 1, 44100).audioWorklet.addModule(URL.createObjectURL(new Blob([''], {{ type: 'text/javascript' }}))),
+            ]).then(([worker, frame, headers]) => {{
+                window.all = {{ page: seen(), frame, worker, headers }};
+                document.title = 'seen';
+            }});
+            if (top === window) document.write(`<iframe src='http://127.0.0.1:{port}/seen'></iframe>`);
+            </script>")),
         "/file" => "Content-Disposition: attachment; filename=a.bin\r\n\r\nbytes".into(),
         _ => html("<title>Lost</title>"),
     }
@@ -76,6 +102,10 @@ async fn serve(listener: TcpListener) {
                 "/away" => {
                     "HTTP/1.1 302 Found\r\nLocation: http://refused.test/\r\n\r\n".to_string()
                 }
+                "/sign-in" => "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\
+                    WWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\n\r\n"
+                    .to_string(),
+                "/headers" => format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{request}"),
                 path => format!(
                     "HTTP/1.1 200 OK\r\nConnection: close\r\n{}",
                     page(path, &port)
@@ -88,6 +118,10 @@ async fn serve(listener: TcpListener) {
 
 impl Rig {
     async fn new() -> Self {
+        Self::hidden(Way::HERE).await
+    }
+
+    async fn hidden(way: Way) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let site = format!("http://localhost:{}", listener.local_addr().unwrap().port());
         tokio::spawn(serve(listener));
@@ -99,7 +133,7 @@ impl Rig {
             own: vec![Url::parse("http://localhost:1").unwrap()],
             events: tx,
         };
-        let browser = Browser::new(context.ctx.clone(), options);
+        let browser = Browser::hidden(way, context.ctx.clone(), options);
         browser.program().await.expect("no browser to test with");
         Self {
             browser,
@@ -117,6 +151,17 @@ impl Rig {
         self.browser.navigate(tab, &url).await.unwrap();
         self.until(tab, |state| state.url == url && !state.is_loading)
             .await
+    }
+
+    /// `open`, for a page that's to be clicked: until it's painted, the browser
+    /// drops the clicks. A user doesn't see it before then either.
+    async fn open_painted(&self, path: &str) {
+        self.open("t", path).await;
+        self.becomes(
+            "performance.getEntriesByType('paint').length > 0",
+            true.into(),
+        )
+        .await;
     }
 
     async fn event<T>(&mut self, pick: impl Fn(&BrowserEvent) -> Option<T>) -> T {
@@ -302,7 +347,7 @@ async fn only_allowed_sites_load_however_a_page_gets_there() {
     assert_eq!(blocked(&state), refused(false));
 
     // A link: the page stays.
-    rig.open("t", "/one").await;
+    rig.open_painted("/one").await;
     rig.click(5.0, 30.0);
     let state = rig.until("t", |state| state.blocked.is_some()).await;
     assert_eq!(blocked(&state), refused(true));
@@ -314,12 +359,10 @@ async fn only_allowed_sites_load_however_a_page_gets_there() {
     let state = rig.browser.report("t");
     assert_eq!(blocked(&state), refused(true));
 
-    // AI Leash's own address, and the browser's.
-    let port = rig.browser.lock().running.as_ref().unwrap().own.clone();
-    for own in ["http://localhost:1/", port.unwrap().as_str()] {
-        let state = rig.browser.navigate("t", own).await.unwrap();
-        assert_eq!(blocked(&state), Some((String::new(), false)), "{own}");
-    }
+    // AI Leash's own address.
+    let own = "http://localhost:1/";
+    let state = rig.browser.navigate("t", own).await.unwrap();
+    assert_eq!(blocked(&state), Some((String::new(), false)));
 
     // On the list now, it's asked for (and there's no such server).
     rig.context
@@ -342,10 +385,10 @@ async fn only_allowed_sites_load_however_a_page_gets_there() {
 #[ignore = "needs a Chromium-family browser"]
 async fn new_windows_open_in_the_same_tab() {
     let rig = Rig::new().await;
-    rig.open("t", "/one").await;
+    rig.open_painted("/one").await;
     rig.click(5.0, 50.0);
     rig.titled("Two").await;
-    rig.open("t", "/one").await;
+    rig.open_painted("/one").await;
     rig.click(5.0, 70.0);
     let state = rig.titled("Three").await;
     assert_eq!(state.url, format!("{}/three", rig.site));
@@ -369,7 +412,7 @@ async fn new_windows_open_in_the_same_tab() {
 #[ignore = "needs a Chromium-family browser"]
 async fn the_keyboard_the_pointer_and_the_clipboard_reach_the_page() {
     let mut rig = Rig::new().await;
-    rig.open("t", "/one").await;
+    rig.open_painted("/one").await;
     rig.click(5.0, 130.0);
     let cursor = |event: &BrowserEvent| match event {
         BrowserEvent::Cursor { cursor, .. } => Some(cursor.clone()),
@@ -425,7 +468,7 @@ async fn the_keyboard_the_pointer_and_the_clipboard_reach_the_page() {
 #[ignore = "needs a Chromium-family browser"]
 async fn dialogs_menus_and_drags_work_without_a_window() {
     let rig = Rig::new().await;
-    rig.open("t", "/one").await;
+    rig.open_painted("/one").await;
     for (is_accepted, title) in [(true, "true"), (false, "false")] {
         rig.click(5.0, 90.0);
         let state = rig.until("t", |state| state.dialog.is_some()).await;
@@ -438,6 +481,11 @@ async fn dialogs_menus_and_drags_work_without_a_window() {
         let state = rig.titled(title).await;
         assert_eq!(state.dialog, None);
     }
+
+    // Nothing to print on, and nobody to ask.
+    rig.read("print()").await;
+    rig.read("document.title = 'printed'").await;
+    rig.titled("printed").await;
 
     // The menu is part of the page while it's open.
     rig.click(5.0, 190.0);
@@ -478,7 +526,7 @@ async fn what_doesnt_load_says_why_and_pages_get_no_permissions() {
     assert_eq!((state.error.unwrap(), state.url), (expected, down));
 
     // A download leaves an open page be.
-    rig.open("t", "/one").await;
+    rig.open_painted("/one").await;
     rig.click(5.0, 110.0);
     tokio::time::sleep(Duration::from_millis(500)).await;
     let state = rig.browser.report("t");
@@ -488,6 +536,12 @@ async fn what_doesnt_load_says_why_and_pages_get_no_permissions() {
     rig.browser.navigate("new", &file).await.unwrap();
     let state = rig.until("new", |state| state.error.is_some()).await;
     assert!(state.error.unwrap().contains("download"));
+
+    // Its sign-in prompt would be one that nobody sees.
+    let sign_in = format!("{}/sign-in", rig.site);
+    rig.browser.navigate("t", &sign_in).await.unwrap();
+    rig.until("t", |state| state.error.is_some() && !state.is_loading)
+        .await;
 
     rig.open("t", "/may").await;
     rig.titled("denied,denied,denied,denied,false").await;
@@ -504,6 +558,8 @@ async fn data_outlives_the_browser_until_its_cleared() {
 
     rig.open("t", "/cookie").await;
     rig.titled("a=1").await;
+    // Without the pages of last time, which nobody would see.
+    assert!(rig.browser.lock().popups.is_empty());
     // The open page loads again, signed out.
     rig.browser.clear_data().await.unwrap();
     rig.titled("none").await;
@@ -517,6 +573,58 @@ async fn data_outlives_the_browser_until_its_cleared() {
         .history("t", HistoryAction::Reload)
         .await
         .unwrap();
-    rig.titled("a=1").await;
+    // Not its cookie, which it may not have saved yet.
+    rig.becomes("location.pathname", "/cookie".into()).await;
+    assert_eq!(rig.browser.report("t").error, None);
     rig.browser.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Chromium-family browser"]
+async fn sites_see_the_browser_as_it_is_in_a_window() {
+    for way in [Way::HERE, Way::Headless] {
+        let rig = Rig::hidden(way).await;
+        rig.open("t", "/seen").await;
+        rig.titled("seen").await;
+        let all = rig.read("window.all").await;
+        let names = [&all["page"]["name"], &all["frame"]["name"], &all["worker"]];
+        for name in names.map(|name| name.as_str().unwrap()) {
+            assert!(!name.contains("Headless"), "{way:?}: {name}");
+            assert!(name.contains("Chrome/"), "{way:?}: {name}");
+            // The client hints, which an override can lose.
+            assert!(name.contains("Chromium"), "{way:?}: {name}");
+        }
+        let headers = all["headers"].as_str().unwrap().to_lowercase();
+        assert!(!headers.contains("headless"), "{way:?}: {headers}");
+        for place in ["page", "frame"] {
+            let seen = &all[place];
+            assert_eq!(seen["isDriven"], false, "{way:?}: {place}");
+            assert_eq!(seen["hasMouse"], true, "{way:?}: {place}");
+            // Brave blurs these, so not to the pixel.
+            for (side, length) in [VIEW.width, VIEW.height].into_iter().enumerate() {
+                let outer = seen["outer"][side].as_u64().unwrap();
+                assert!(outer >= length.into(), "{way:?}: {place} {seen}");
+                let screen = seen["screen"][side].as_u64().unwrap();
+                assert!(screen > length.into(), "{way:?}: {place} {seen}");
+            }
+        }
+        rig.browser.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Chromium-family browser"]
+async fn only_we_can_reach_it_and_it_ends_with_us() {
+    let program = find::find("").expect("no browser to test with");
+    let profile = tempfile::tempdir().unwrap();
+    for way in [Way::HERE, Way::Headless] {
+        let launched = launch::launch(&program, profile.path(), way, Some(VIEW)).await;
+        let mut launched = launched.unwrap();
+        // Where it notes the port it listens on.
+        assert!(!profile.path().join("DevToolsActivePort").exists());
+        // As when AI Leash is gone, without a word.
+        drop((launched.connection, launched.events));
+        let ended = timeout(PATIENCE, launched.process.ended()).await;
+        ended.expect("it runs on");
+    }
 }

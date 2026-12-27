@@ -1,7 +1,12 @@
 import type { BrowserInput, BrowserState } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const VIEW = { width: 400, height: 600, scale: 2 };
+const VIEW = {
+  width: 400,
+  height: 600,
+  scale: 2,
+  screen: { width: 1920, height: 1080 },
+};
 
 // What Rust is told, in order.
 let calls: string[] = [];

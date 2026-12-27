@@ -15,6 +15,8 @@ export interface BrowserView {
   height: number;
   /** The screen's pixels per CSS pixel. */
   scale: number;
+  /** The whole screen, in CSS pixels. */
+  screen: { width: number; height: number };
 }
 
 /** An address Rust refused to load. */

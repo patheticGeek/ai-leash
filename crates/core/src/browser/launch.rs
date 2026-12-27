@@ -1,13 +1,20 @@
-//! Starting the browser, headless and with a profile of its own, so it runs
-//! beside the user's own and never touches it.
+//! Starting the browser, out of sight and with a profile of its own, so it runs
+//! beside the user's own and never touches it. It's a person who browses in it,
+//! so sites get to see what they'd see of that browser in a window of its own.
 
-use super::{cdp::Connection, find::Program};
+use super::{
+    cdp::{Connection, Event},
+    find::Program,
+    pipe::Pipe,
+    View, ASK_AGAIN,
+};
 use crate::platform::NoWindow;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::{Child, ChildStderr, Command},
+    sync::mpsc,
     time::timeout,
 };
 
@@ -18,11 +25,7 @@ const START_TIMEOUT: Duration = Duration::from_secs(30);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Playwright 1.63's `chromiumSwitches.ts`, without what only suits tests.
-const FLAGS: [&str; 23] = [
-    "--headless=new",
-    // Any free port, on 127.0.0.1 only. A page can't talk to it: the browser
-    // turns away a WebSocket that comes from one.
-    "--remote-debugging-port=0",
+const FLAGS: [&str; 22] = [
     "--no-startup-window",
     "--no-first-run",
     "--no-default-browser-check",
@@ -51,80 +54,211 @@ const FLAGS: [&str; 23] = [
     // An `http://` that was typed stays one; a request held for the allow list
     // may be redirected; no offers to translate.
     "--disable-features=HttpsUpgrades,BlockOriginHeaderModificationOnRedirect,Translate,MediaRouter,OptimizationHints",
-    // A page that asks to fill the screen is told it can't.
-    "--blink-settings=fullscreenSupported=false",
+    // `navigator.webdriver` says that a program browses, and here a person does.
+    "--disable-blink-features=AutomationControlled",
+    // A page that asks to fill the screen is told it can't. The pointer is a
+    // mouse, which the browser would look for on a display: Chromium's
+    // `HOVER_TYPE_HOVER` and `POINTER_TYPE_FINE` (`pointer_device.h`).
+    "--blink-settings=fullscreenSupported=false,primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
 ];
+
+/// How the browser is kept from showing anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// It has no display, and is otherwise as it always is. Linux only.
+    NoDisplay,
+    /// Chromium's headless mode. It calls itself "HeadlessChrome", which many
+    /// sites turn away, so it has to be told its usual name (`Identity`).
+    Headless,
+}
+
+impl Way {
+    pub const HERE: Self = if cfg!(any(windows, target_os = "macos")) {
+        Self::Headless
+    } else {
+        Self::NoDisplay
+    };
+
+    fn set_up(self, command: &mut Command) {
+        match self {
+            Self::NoDisplay => command
+                // What `--headless` draws on, too: memory.
+                .arg("--ozone-platform=headless")
+                // Without a display it wouldn't find the GPU by itself.
+                .arg("--use-angle=gl-egl")
+                // `print()` would wait for a preview that nobody sees.
+                .arg("--disable-print-preview")
+                // Nor can the system show something for it, such as a print
+                // dialog, which it's asked for over the session bus.
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .env("DBUS_SESSION_BUS_ADDRESS", "disabled:"),
+            // The GPU: it may draw in software otherwise.
+            Self::Headless => command.args(["--headless=new", "--enable-gpu"]),
+        };
+    }
+}
+
+/// What headless Chromium has to be told to give its usual name.
+#[derive(Clone)]
+pub struct Identity {
+    user_agent: String,
+    /// For `Emulation.setUserAgentOverride`: the flag alone would leave the
+    /// client hints (`Sec-CH-UA`) empty.
+    pub params: Value,
+}
+
+impl Identity {
+    /// Asks the browser itself.
+    async fn of(connection: &Connection) -> Result<Self, String> {
+        // Pages only get the client hints on a secure page. This is its own.
+        const PAGE: &str = "chrome://version/";
+        const READ: &str = "navigator.userAgentData?.getHighEntropyValues([
+            'architecture', 'bitness', 'formFactors', 'fullVersionList', 'model',
+            'platformVersion', 'uaFullVersion', 'wow64',
+        ])";
+        let version = connection
+            .call(None, "Browser.getVersion", json!({}))
+            .await?;
+        let user_agent = version["userAgent"].as_str().unwrap_or_default();
+        let user_agent = user_agent.replace("HeadlessChrome", "Chrome");
+        let page = json!({ "url": PAGE });
+        let page = connection.call(None, "Target.createTarget", page).await?;
+        let page = json!({ "targetId": page["targetId"], "flatten": true });
+        let page = connection.call(None, "Target.attachToTarget", page).await?;
+        let read = json!({ "expression": READ, "awaitPromise": true, "returnByValue": true });
+        let hints = loop {
+            // Nothing, or an error, until the page is there.
+            let session = page["sessionId"].as_str();
+            let answer = connection.call(session, "Runtime.evaluate", read.clone());
+            match answer.await {
+                Ok(mut answer) if answer["result"]["value"].is_object() => {
+                    break answer["result"]["value"].take();
+                }
+                Err(e) if connection.is_gone() => return Err(e),
+                _ => tokio::time::sleep(ASK_AGAIN).await,
+            }
+        };
+        let mut params = json!({ "userAgent": user_agent, "userAgentMetadata": hints });
+        let full = params["userAgentMetadata"]["uaFullVersion"].take();
+        params["userAgentMetadata"]["fullVersion"] = full;
+        Ok(Self { user_agent, params })
+    }
+}
 
 /// A running browser.
 pub struct Process {
     child: Child,
-    /// `ws://127.0.0.1:<port>/devtools/browser/<id>`.
-    pub address: String,
 }
 
-/// `scale` is the screen's pixels per CSS pixel. Pictures are only as sharp as
-/// the browser was started for: a page's own setting doesn't change them.
-pub async fn launch(program: &Program, profile: &Path, scale: f64) -> Result<Process, String> {
-    let failed = |e: &dyn std::fmt::Display| format!("{} didn't start: {e}", program.name);
-    std::fs::create_dir_all(profile).map_err(|e| failed(&e))?;
-    close_leftover(profile).await;
-    let mut child = Command::new(&program.path)
+pub struct Launched {
+    pub process: Process,
+    pub connection: Connection,
+    pub events: mpsc::UnboundedReceiver<Event>,
+    /// What each of its pages has to be told.
+    pub identity: Option<Identity>,
+}
+
+/// `view` has the user's screen. Pictures are only as sharp as the browser was
+/// started for: a page's own setting doesn't change them.
+pub async fn launch(
+    program: &Program,
+    profile: &Path,
+    way: Way,
+    view: Option<View>,
+) -> Result<Launched, String> {
+    let failed = |e: String| format!("{} didn't start: {e}", program.name);
+    std::fs::create_dir_all(profile).map_err(|e| failed(e.to_string()))?;
+    let launched = start(program, profile, way, view, None);
+    let launched = launched.await.map_err(failed)?;
+    if way == Way::NoDisplay {
+        return Ok(launched);
+    }
+    // Some of its requests are nobody's page's, such as for a service worker,
+    // so the name must be there from the start.
+    let identity = timeout(START_TIMEOUT, Identity::of(&launched.connection));
+    let identity = identity.await.unwrap_or_else(|_| Err(TOO_LONG.into()));
+    let identity = identity.map_err(failed)?;
+    launched.process.close(&launched.connection).await;
+    let launched = start(program, profile, way, view, Some(&identity));
+    Ok(Launched {
+        identity: Some(identity.clone()),
+        ..launched.await.map_err(failed)?
+    })
+}
+
+const TOO_LONG: &str = "it took too long";
+
+async fn start(
+    program: &Program,
+    profile: &Path,
+    way: Way,
+    view: Option<View>,
+    identity: Option<&Identity>,
+) -> Result<Launched, String> {
+    // The pages that were open last time, which Brave opens again beside the
+    // first new one, where nobody sees them. No cookies or storage.
+    let _ = std::fs::remove_dir_all(profile.join("Default/Sessions"));
+    let mut command = Command::new(&program.path);
+    command
         .args(FLAGS)
-        .arg(format!("--force-device-scale-factor={scale}"))
         .arg(format!("--user-data-dir={}", profile.display()))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
-        .no_window()
-        .spawn()
-        .map_err(|e| failed(&e))?;
-    let stderr = child.stderr.take().ok_or_else(|| failed(&"no output"))?;
-    let address = timeout(START_TIMEOUT, listening(stderr))
-        .await
-        .map_err(|_| failed(&"it took too long"))?
-        .map_err(|said| failed(&said))?;
-    Ok(Process { child, address })
+        .no_window();
+    way.set_up(&mut command);
+    if let Some(view) = view {
+        command.args(screen_flags(view));
+    }
+    if let Some(identity) = identity {
+        command.arg(format!("--user-agent={}", identity.user_agent));
+    }
+    let pipe = Pipe::to(&mut command).map_err(|e| e.to_string())?;
+    let mut child = command.spawn().map_err(|e| e.to_string())?;
+    drop(pipe.theirs);
+    let (connection, events) = Connection::over(pipe.from_browser, pipe.to_browser);
+    // Read to the end: with nobody reading, it would block one day.
+    let said = tokio::spawn(last_line(child.stderr.take()));
+    let answer = async {
+        let version = connection.call(None, "Browser.getVersion", json!({}));
+        match version.await {
+            Ok(_) => Ok(()),
+            Err(_) => Err(said.await.ok().flatten().unwrap_or("it quit".into())),
+        }
+    };
+    let answer = timeout(START_TIMEOUT, answer).await;
+    answer.unwrap_or_else(|_| Err(TOO_LONG.into()))?;
+    Ok(Launched {
+        process: Process { child },
+        connection,
+        events,
+        identity: None,
+    })
 }
 
-/// The address it says it listens on, or the last thing it said before it quit.
-async fn listening(stderr: ChildStderr) -> Result<String, String> {
-    let mut lines = BufReader::new(stderr).lines();
-    let mut last = "it quit".to_string();
+/// Without these, it would have a screen of its own making (of one pixel, with
+/// no display), which no browser with a window has.
+fn screen_flags(View { screen, scale, .. }: View) -> [String; 2] {
+    let pixels = |length: u32| (f64::from(length) * scale).round();
+    let (width, height) = (pixels(screen.width), pixels(screen.height));
+    [
+        format!("--force-device-scale-factor={scale}"),
+        format!("--screen-info={{{width}x{height} devicePixelRatio={scale}}}"),
+    ]
+}
+
+/// The last thing it said before it quit.
+async fn last_line(stderr: Option<ChildStderr>) -> Option<String> {
+    let mut lines = BufReader::new(stderr?).lines();
+    let mut last = None;
     while let Ok(Some(line)) = lines.next_line().await {
-        if let Some(address) = line.strip_prefix("DevTools listening on ") {
-            let address = address.trim().to_string();
-            // Read to the end: with nobody reading, it would block one day.
-            tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
-            return Ok(address);
-        }
         if !line.trim().is_empty() {
-            last = line;
+            last = Some(line);
         }
     }
-    Err(last)
-}
-
-/// Ends the browser a crashed AI Leash left running. It holds the profile, so
-/// a second one would only hand over to it and quit.
-async fn close_leftover(profile: &Path) {
-    let note = profile.join("DevToolsActivePort");
-    let Ok(text) = std::fs::read_to_string(&note) else {
-        return;
-    };
-    let _ = std::fs::remove_file(&note);
-    let Some((port, path)) = text.trim().split_once('\n') else {
-        return;
-    };
-    let address = format!("ws://127.0.0.1:{port}{path}");
-    let _ = timeout(CLOSE_TIMEOUT, async {
-        // The id in the path is that browser's own, so it's no one else's.
-        let (connection, mut events) = Connection::open(&address).await?;
-        connection.post(None, "Browser.close", json!({}));
-        while events.recv().await.is_some() {}
-        Ok::<_, String>(())
-    })
-    .await;
+    last
 }
 
 impl Process {
@@ -140,5 +274,34 @@ impl Process {
     #[cfg(test)]
     pub fn crash(&mut self) {
         self.child.start_kill().unwrap();
+    }
+
+    #[cfg(test)]
+    pub async fn ended(&mut self) {
+        self.child.wait().await.unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::browser::Screen;
+
+    #[test]
+    fn the_screen_is_the_users_in_its_own_pixels() {
+        let view = View {
+            width: 640,
+            height: 480,
+            scale: 1.5,
+            screen: Screen {
+                width: 1707,
+                height: 960,
+            },
+        };
+        let expected = [
+            "--force-device-scale-factor=1.5",
+            "--screen-info={2561x1440 devicePixelRatio=1.5}",
+        ];
+        assert_eq!(screen_flags(view), expected);
     }
 }

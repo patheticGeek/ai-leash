@@ -5,7 +5,7 @@ leaving AI Leash. It's for you: agents can't see the page or control it, and
 have no tool for it.
 
 Websites need a Chromium-family browser on your computer: Chrome, Chromium,
-Brave or Edge. AI Leash runs it without a window and shows its pages in the tab.
+Brave or Edge. AI Leash runs it out of sight and shows its pages in the tab.
 It uses a profile of its own, so your bookmarks, logins and open windows in that
 browser aren't touched. [HTML files](#html-files) open without one.
 
@@ -20,7 +20,7 @@ program**. Open pages load again in it the next time you enter an address.
 If there's none, the tab says so and links to the setting.
 
 The browser starts when a tab first opens a site, not with AI Leash, and ends
-when you quit.
+when you quit, or by itself if AI Leash crashes.
 
 ## Open a page
 
@@ -167,7 +167,8 @@ own is missing:
 Pictures are as sharp as the screen the browser started on. On a screen with
 another scale, pages look softer until you restart AI Leash.
 
-Some sites turn away browsers that run without a window.
+Some sites still check that you're human, as they do in any browser with a new
+profile. Click the box they show as you would there.
 
 ## What the list doesn't protect against
 
@@ -200,13 +201,47 @@ The page runs in another program, a browser with a profile of its own, which
   (`Fetch.enable` on the whole browser, so a pop-up can't be first). Once a page
   is there its address is judged again, since a site's service worker can answer
   without a request. The frontend only shows the decision. AI Leash's own
-  address, such as the dev server's, is never allowed, nor is the port the
-  browser itself listens on.
+  address, such as the dev server's, is never allowed.
 - A frame made of `data:` or `blob:` is the page's own content, and isn't
   judged.
 
-The browser listens on a random port of `127.0.0.1`. Pages can't open it, but
-another program on your computer could.
+- AI Leash drives the browser through two pipes that only they have
+  (`--remote-debugging-pipe`, `browser/pipe.rs`). It listens on no port, so no
+  other program can attach to it. It quits once the pipes close.
+
+### What sites see
+
+Sites should see the browser you chose as it is in a window of its own, no more
+and no less: it's you who browses. It never takes the name of another browser or
+system. Many sites turn away what looks like a program instead, so
+`browser/launch.rs` sees to these:
+
+| What | How |
+| --- | --- |
+| The browser's name, in the user agent and the `Sec-CH-UA` headers | Its own. Chromium's headless mode says "HeadlessChrome", see below |
+| `navigator.webdriver` | False, as a person browses (`--disable-blink-features=AutomationControlled`) |
+| The screen and the window | Your screen (`--screen-info`), and a window as big as the tab's page with the browser's toolbar (`Browser.setWindowBounds`). A frame from another site sees the real window, so it isn't enough to tell the page |
+| The graphics card | Your own, rather than drawing in software |
+| The pointer | A mouse (`--blink-settings`) |
+| Languages, time zone, fonts, codecs | The system's, by themselves |
+
+How it's kept out of sight differs:
+
+- **Linux**: it isn't in headless mode, but has no display
+  (`--ozone-platform=headless`), so sites see the browser itself. It's also
+  started without `DISPLAY`, `WAYLAND_DISPLAY` and the session bus, so nothing
+  can show a window or a dialog for it on X11 or Wayland.
+- **macOS and Windows** have no such display, so there it's Chromium's headless
+  mode. The browser starts twice: the first time to ask it for its name and
+  client hints, the second with that name without "Headless" (`--user-agent`,
+  and `Emulation.setUserAgentOverride` for the hints). A shared worker, and a
+  service worker no page of its site is open for, still have no client hints.
+
+A page's timers and drawing aren't slowed down in a hidden tab
+(`--disable-renderer-backgrounding` and the two flags beside it).
+
+What a site can still tell: permissions and full screen are refused, as if you
+had blocked them, and `navigator.clipboard`'s functions for writing are ours.
 
 ### Pictures
 
@@ -219,9 +254,9 @@ another program on your computer could.
 | It's drawn on a canvas, one picture pixel to a screen pixel | `PageView` |
 
 A tab that's off screen has no pictures made. Each page is in a browser window of
-its own, as only a window's front tab is drawn. The scale is set as the browser
-starts (`--force-device-scale-factor`), because the pictures ignore the one a
-page is given later.
+its own, as only a window's front tab is drawn. The scale and the screen are set
+as the browser starts (`--force-device-scale-factor`), because the pictures
+ignore the scale a page is given later.
 
 ### Input
 
