@@ -792,6 +792,24 @@
       {}
     ]
   },
+  "attachments.bytes": {
+    "params": [
+      {
+        "id": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a"
+      },
+      {
+        "id": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a",
+        "offset": 393216
+      }
+    ],
+    "results": [
+      {
+        "data": "iVBORw0KGgo=",
+        "size": 8,
+        "version": "18a42-8"
+      }
+    ]
+  },
   "prompts.answer_permission": {
     "params": [
       {

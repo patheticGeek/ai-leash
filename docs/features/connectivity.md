@@ -75,7 +75,7 @@ You choose that for each phone, under **Paired devices**:
 
 | Access | The phone can |
 |---|---|
-| **Read** | see your projects, threads, boards, files, diffs, branches, worktrees and what's in terminals, and, unless you switched them off, the permission requests and questions that wait, and answer those. It changes nothing else, and doesn't get what's in files that git ignores |
+| **Read** | see your projects, threads (with the images attached in them), boards, files, diffs, branches, worktrees and what's in terminals, and, unless you switched them off, the permission requests and questions that wait, and answer those. It changes nothing else, and doesn't get what's in files that git ignores |
 | **Read & write** | also send messages, resume a thread after a usage limit, rename, finish and delete threads, remove projects from AI Leash (with their boards and threads, not their folders), start agents and tasks, change boards, files, branches, worktrees and settings, and run commands of its own: use terminals, send a `!command`, and run, add or edit Actions |
 
 The phone app has no screens yet for most of this. On **Read** it lists the projects and

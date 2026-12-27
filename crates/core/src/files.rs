@@ -507,22 +507,27 @@ impl Handle for FilesBytes {
             let root = for_files(&ctx.state, &caller, &p.checkout)?;
             let Place { path, rel } = file_of(&root, &p.path)?;
             check_open(&caller, &root, &rel)?;
-            let mut file = File::open(path).map_err(unreadable)?;
-            let (version, size) = version(&file)?;
-            let start = SeekFrom::Start(p.offset.unwrap_or(0));
-            file.seek(start).map_err(unreadable)?;
-            let mut piece = Vec::new();
-            // Base64 writes three as four.
-            let mut rest = file.take((caller.max_bytes() / 4 * 3) as u64);
-            rest.read_to_end(&mut piece).map_err(unreadable)?;
-            Ok(FileBytes {
-                data: base64::engine::general_purpose::STANDARD.encode(piece),
-                size,
-                version,
-            })
+            piece_of(&path, p.offset.unwrap_or(0), &caller)
         })
         .await
     }
+}
+
+/// The piece of the file at `path` from `offset` on that fits in a message to
+/// `caller`.
+pub(crate) fn piece_of(path: &Path, offset: u64, caller: &Caller) -> Answer<FileBytes> {
+    let mut file = File::open(path).map_err(unreadable)?;
+    let (version, size) = version(&file)?;
+    file.seek(SeekFrom::Start(offset)).map_err(unreadable)?;
+    let mut piece = Vec::new();
+    // Base64 writes three as four.
+    let mut rest = file.take((caller.max_bytes() / 4 * 3) as u64);
+    rest.read_to_end(&mut piece).map_err(unreadable)?;
+    Ok(FileBytes {
+        data: base64::engine::general_purpose::STANDARD.encode(piece),
+        size,
+        version,
+    })
 }
 
 /// The version of the file at `path`. `None`: there's none.

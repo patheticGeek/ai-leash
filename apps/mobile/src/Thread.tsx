@@ -32,6 +32,7 @@ import { rememberProject } from "./newThreadSettings";
 import { useDiffTool } from "./useDiff";
 import { filesTool, whyNoFiles } from "./useFiles";
 import { useGitTool } from "./useGit";
+import { useImages } from "./useImages";
 import type { ComputerLists } from "./useLists";
 import { useQuotas } from "./useQuotas";
 import {
@@ -189,6 +190,7 @@ export function Thread({
   const gitTool = useGitTool(computer, current, checkout, hasTools);
   const diffTool = useDiffTool(computer, current, checkout, sheet === "tools");
   const quotas = useQuotas(computer, current);
+  const loadImage = useImages(computer, supports(current, "attachments.bytes"));
 
   // One that belongs to another is in the same checkout.
   const parent = all.threads.find((t) => t.id === parentId);
@@ -242,6 +244,7 @@ export function Thread({
         diff={hasTools ? diffTool : null}
         files={hasTools ? filesTool(current, checkout) : null}
         canOpenFiles={canOpenFiles}
+        loadImage={loadImage}
         lists={all}
         subAgents={own ?? NONE}
         sideThreads={sideThreads}

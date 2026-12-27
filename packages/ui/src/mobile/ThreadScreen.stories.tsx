@@ -1032,6 +1032,68 @@ export const Mentions: Story = {
   },
 };
 
+const PIXEL =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+// Attached images are read from the computer and shown as the desktop shows
+// them: thumbnails that open in the viewer, a step of its own for Back.
+export const Images: Story = {
+  args: {
+    entries: [
+      {
+        id: "shots",
+        kind: "text",
+        role: "user",
+        content: "This is what it looks like.",
+        time: NOW_SECONDS * 1000,
+        attachments: [
+          attachment({
+            id: "shot",
+            kind: "image",
+            name: "shot.png",
+            mime: "image/png",
+          }),
+          attachment({
+            id: "gone",
+            kind: "image",
+            name: "gone.png",
+            mime: "image/png",
+          }),
+        ],
+      },
+    ],
+    loadImage: fn(async ({ id }) => {
+      if (id === "gone") throw new Error("That image is no longer there.");
+      return PIXEL;
+    }),
+  },
+  render: function OnThePhone(args) {
+    const host = createStaticUiHost({ now: useUiHost().now, assetUrl: null });
+    const [sheet, setSheet] = useSheets(args.sheet, args.onSheetChange);
+    return (
+      <UiHostProvider host={host}>
+        <ThreadScreen {...args} sheet={sheet} onSheetChange={setSheet} />
+      </UiHostProvider>
+    );
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const thumbnail = canvas.getByRole("button", { name: /shot\.png/ });
+    await waitFor(() =>
+      expect(thumbnail.querySelector("img")).toHaveAttribute("src", PIXEL),
+    );
+    await userEvent.click(thumbnail);
+    await expect(args.onSheetChange).toHaveBeenCalledWith("image");
+    const viewer = await screen.findByRole("dialog");
+    await expect(
+      within(viewer).getByRole("img", { name: "shot.png" }),
+    ).toHaveAttribute("src", PIXEL);
+    await userEvent.click(
+      within(viewer).getByRole("button", { name: /close/i }),
+    );
+    await expect(args.onSheetChange).toHaveBeenLastCalledWith(null, true);
+  },
+};
+
 export const LostConnection: Story = {
   args: {
     connection: {

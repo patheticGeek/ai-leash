@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createFakeHost } from "../testing";
-import { readFileBytes, readFolder } from "./index";
+import { readAttachmentBytes, readFileBytes, readFolder } from "./index";
 
 const checkout = { threadId: "t" };
 
@@ -47,4 +47,19 @@ it("asks for nothing more once it's stopped", async () => {
   });
   await expect(read).rejects.toThrow();
   expect(host.askedFor("files.bytes")).toHaveLength(1);
+});
+
+it("puts the pieces of an attached image together", async () => {
+  const host = createFakeHost({
+    "attachments.bytes": ({ offset = 0 }) => ({
+      data: btoa("abcd".slice(offset, offset + 3)),
+      size: 4,
+      version: "1",
+    }),
+  });
+  const bytes = await readAttachmentBytes(host, "a1");
+  expect(new TextDecoder().decode(bytes)).toBe("abcd");
+  expect(host.askedFor("attachments.bytes").map((p) => p.offset)).toEqual([
+    0, 3,
+  ]);
 });

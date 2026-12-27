@@ -131,6 +131,9 @@ methods! { $
     "uploads.finish" UploadsFinish(UploadParams) -> UploadedFile, ReadWrite;
     /// It won't be sent, whether it's all there or not.
     "uploads.discard" UploadsDiscard(DiscardUploadParams) -> Empty, ReadWrite;
+    /// A piece of an image that's attached to a message, for a client on
+    /// another computer to show it.
+    "attachments.bytes" AttachmentsBytes(AttachmentBytesParams) -> FileBytes, Read;
 
     /// Lets an agent do what it asks for, or not. `not_found` once somebody
     /// else has answered.

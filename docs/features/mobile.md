@@ -254,7 +254,11 @@ plan, **Tools** has it under **Plan**, with whether it's approved, and so does *
 in the transcript. A sub-agent's name in the transcript opens it too, and
 so does the name of another thread in the list.
 
-Images and files in a thread are only named: they stay on the computer.
+**Images** attached to a message, yours or the agent's, are thumbnails, as on the computer.
+Tap one to see it large, pinch to zoom, and swipe to the others of that message. **Back**
+closes it. They're read from the computer as you come to them and aren't kept on the phone.
+Other attached files are only named: they stay on the computer. So are images from a
+computer whose AI Leash is too old to send them.
 
 Every phone that's allowed to connect can read threads, also one on
 **Read**. It takes a recent AI Leash on the
@@ -718,6 +722,9 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   A file git ignores is refused to a phone that may only read. `Files.tsx` and `File.tsx`
   are the screens' containers, with `useFiles.ts` and `useFile.ts`; `FileLinks.tsx` opens a
   link or a mention in a thread.
+- **An attached image is `attachments.bytes`,** by the attachment's id, in pieces. Only
+  images are served: the computer's copy of any other attached file stays there.
+  `useImages.ts` reads one as its thumbnail shows and lets go of them with the thread.
 - **Branches and worktrees are `git.branches`, `git.worktrees`, `git.switch`,
   `git.create_worktree`, `git.delete_worktree` and `git.delete_branch`,** read again as the
   topic `checkout` says. Deleting is forced only after git refused (`failed`, with its
@@ -814,4 +821,3 @@ address moves it instead of listing it twice.
 - **A thread's** and a board's Actions and terminals under **Tools**.
 - **Adding a project.**
 - **Opening a thread from its notification**: that opens the app on its computer.
-- **Images** in a thread.
