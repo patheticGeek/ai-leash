@@ -625,9 +625,12 @@ can't be replaced**: Android updates an app only to one signed with the same key
 
 An APK can also be built for a pull request, with the **Android** box in its
 comment. It has the release key, but its version is `0.2.0`, so Android refuses to
-install it over a released one, and a build from `apps/mobile` with
-`android:apk` has another key altogether. Uninstall the one on the phone first; its
+install it over a released one. Uninstall the one on the phone first; its
 computers then have to be added again.
+
+A debug build (`android:apk`, `tauri android dev`) is an app of its own,
+`dev.patheticgeek.aileash.dev`, named **AI Leash (dev)**. It installs next to the
+released one, with its own computers and settings.
 
 ## How it works
 
