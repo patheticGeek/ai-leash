@@ -519,7 +519,7 @@ Anything that opens a tool tab opens the panel again if it's closed:
 a plan arriving for your approval (the Plan tab),
 opening a file from the tree, a file chip in the thread or the review drawer,
 **Open in a new terminal** on a code block, running an Action, the
-**Sub-agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
+**Sub-agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**D**/**C**/**B**, the command palette, and
 an agent's `open_file` tool showing you a file in the thread you're viewing.
 Tabs dragged into the thread area stay where they are. In code the flag is
 `sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`) is included in
@@ -816,6 +816,7 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+Shift+A** | Open the panel's **Actions** tab |
 | **Ctrl+Shift+D** | Open the panel's **[Diff](#diff)** tab |
 | **Ctrl+Shift+C** | Open a new [side thread](./threads.md#side-threads) for the thread in front |
+| **Ctrl+Shift+B** | Open a new **[Browser](./browser.md)** tab |
 | **/** | Focus the message box |
 | **R** | [Quote](./threads.md#quote-part-of-the-transcript) the transcript text you've selected into the message box, while its **Quote** button shows |
 | **S** | Quote the selected transcript text into the thread's open [side thread](./threads.md#side-threads) (a new one if none is open), while the **Side thread** button shows (not in a side thread) |

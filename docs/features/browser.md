@@ -25,7 +25,8 @@ when you quit.
 ## Open a page
 
 1. Open the tab chooser with the **+** button in the side panel and choose
-   **Browser**. Each pick opens a new tab, and you can have several.
+   **Browser**, or press **Ctrl+Shift+B** (**Command+Shift+B** on macOS). Each
+   time opens a new tab, and you can have several.
 2. Type an address and press **Enter**. `localhost:3000`, `127.0.0.1:8080/x`
    and other bare IP addresses open with http, and `example.com` with https.
    An `http://` or `https://` you type yourself is kept.
@@ -45,7 +46,7 @@ into the thread area. Switching to another tab or thread, or closing the side
 panel, hides the page and leaves it running; closing the tab ends it. After
 restarting AI Leash, a tab opens its last address again once you show it.
 
-The app's shortcuts (such as **Ctrl+K**) work while the page has the keyboard.
+The app's shortcuts (such as **Ctrl+K** and **Ctrl+Shift+B**) work while the page has the keyboard.
 All other keys go to the page, **Tab** too. Copy, cut and paste use your system's
 clipboard. Only text can be pasted.
 

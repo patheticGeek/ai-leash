@@ -22,6 +22,7 @@ export type ShortcutId =
   | "openActions"
   | "openDiff"
   | "newSideThread"
+  | "openBrowser"
   | "focusComposer"
   | "quoteSelection"
   | "quoteInSideThread"
@@ -76,6 +77,11 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
     id: "newSideThread",
     keys: "mod+shift+c",
     label: "New side thread",
+  },
+  openBrowser: {
+    id: "openBrowser",
+    keys: "mod+shift+b",
+    label: "Open Browser",
   },
   focusComposer: {
     id: "focusComposer",

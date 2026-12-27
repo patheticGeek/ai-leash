@@ -300,8 +300,9 @@ export const PICKER_TAB_KINDS = Object.values(TAB_KINDS).filter(
   (def) => def.openableFromPicker,
 ) as (TabKindDef & { kind: PanelTabKind })[];
 
-// The side-panel tools with a shortcut (⌃⇧F, T, S, A, D, C), in the tab
-// chooser's order. The shortcut for a new side thread opens a new one each time.
+// The side-panel tools with a shortcut (⌃⇧F, T, S, A, D, C, B), in the
+// tab chooser's order. The ones for a terminal, a side thread and a browser open
+// a new one each time.
 export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openFiles", "filetree"],
   ["openTerminal", "terminal"],
@@ -309,4 +310,5 @@ export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openActions", "actions"],
   ["openDiff", "diff"],
   ["newSideThread", "sidethread"],
+  ["openBrowser", "browser"],
 ];
