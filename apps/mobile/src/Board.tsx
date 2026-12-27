@@ -1,4 +1,6 @@
+import { BOARDS, useTopic } from "@ai-leash/client/topics";
 import type { BoardColumn } from "@ai-leash/core/board";
+import { supports } from "@ai-leash/core/remote";
 import { taskLabel, threadMentionText } from "@ai-leash/core/text";
 import type {
   BoardTask,
@@ -68,6 +70,12 @@ export function Board({
     includeOlderDone: view.includeOlderDone,
     isOn,
   });
+  // The real counts, once the board has more than a message holds.
+  const boards = useTopic(
+    computer.topics,
+    BOARDS,
+    isOn && board?.isCut && supports(current, "boards") ? {} : null,
+  ).value;
   const [problem, setProblem] = useState<{
     title: string;
     message: string;
@@ -167,6 +175,7 @@ export function Board({
       connection={connectionOf(current)}
       projectName={projectNameOfBoard(lists, projectId)}
       board={board}
+      counts={boards?.find((b) => b.projectId === projectId)}
       error={error}
       onReload={reload}
       cannotOpen={cannotOpen}

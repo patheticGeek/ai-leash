@@ -356,6 +356,9 @@ the column you looked at last.
   **Group by epic**, or for **Epics**, to add, rename, recolour, archive or delete them.
   Deleting one asks first, and its tasks stay.
 - **Done** has the tasks of the last 30 days, and **Load older** the rest.
+- **A board too big for one message** is cut short: the columns still say how many tasks
+  they have, and the foot of a cut one how many more are on your computer. The tasks that
+  are worked on come first.
 
 What you filter, group and look at is kept on the phone, for each project, and
 doesn't change the computer's board. What anyone does on the board, there or here,
