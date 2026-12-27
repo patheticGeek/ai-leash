@@ -22,7 +22,11 @@ enum Say {
 impl Rig {
     async fn with_tools() -> Self {
         let rig = Self::new().await;
-        let _ = rig.context.ctx.state.browser.set(rig.browser.clone());
+        let browsers = Browsers {
+            user: rig.browser.clone(),
+            agents: rig.browser.clone(),
+        };
+        let _ = rig.context.ctx.state.browsers.set(browsers);
         let folder = rig._data.path().to_str().unwrap();
         crate::db::create_thread(rig.context.ctx.db(), THREAD, folder, None);
         rig

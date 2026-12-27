@@ -334,9 +334,10 @@ pub(crate) async fn execute(
     name: &str,
     args: &Value,
 ) -> Result<ToolOutput, String> {
-    let browser = ctx.state.browser.get();
-    let page = browser
+    let browsers = ctx.state.browsers.get();
+    let page = browsers
         .ok_or("There's no browser in this AI Leash.")?
+        .agents
         .of_agent(thread_id);
     let _turn = page.turn().await;
     let call = Call {

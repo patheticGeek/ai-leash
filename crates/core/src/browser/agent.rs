@@ -1,5 +1,5 @@
-//! A page an agent uses (`tools::browser_tools`). It's a tab like the user's, in
-//! the same browser and under the same rules, that nobody else sees: a thread
+//! A page an agent uses (`tools::browser_tools`). It's a tab like the user's, under
+//! the same rules but in the agents' own browser, that nobody else sees: a thread
 //! has one of its own, and what it does never reaches the user's window,
 //! clipboard or files.
 //!
@@ -416,20 +416,26 @@ impl Browser {
 
 /// Ends the page of a thread's agent, if it has one.
 pub fn close_agents(state: &AppState, thread_id: &str) {
-    if let Some(browser) = state.browser.get() {
-        browser.close(&agent_tab(thread_id));
+    if let Some(browsers) = state.browsers.get() {
+        browsers.agents.close(&agent_tab(thread_id));
     }
 }
 
-/// No tab in the window has such an id.
+/// No tab of the user's has such an id.
+const AGENTS: &str = "agent:";
+
 fn agent_tab(thread_id: &str) -> String {
-    format!("agent:{thread_id}")
+    format!("{AGENTS}{thread_id}")
+}
+
+pub(super) fn is_agents(tab_id: &str) -> bool {
+    tab_id.starts_with(AGENTS)
 }
 
 #[derive(Clone)]
 pub struct AgentPage {
     browser: Browser,
-    tab_id: String,
+    pub(super) tab_id: String,
 }
 
 const NO_PAGE: &str = "No page is open. Open one with browser_navigate first.";

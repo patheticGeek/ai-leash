@@ -19,8 +19,9 @@ program**. Open pages load again in it the next time you enter an address.
 
 If there's none, the tab says so and links to the setting.
 
-The browser starts when a tab or an agent first opens a site, not with AI Leash,
-and ends when you quit, or by itself if AI Leash crashes.
+The browser starts when a tab first opens a site, not with AI Leash, and ends when
+you quit, or by itself if AI Leash crashes. Agents' pages open in a second one,
+which starts when an agent first needs it.
 
 ## Open a page
 
@@ -182,10 +183,11 @@ be on [the same devices](#see-a-page-as-on-a-phone) as yours. It closes when the
 agent is done with it, when you clear or delete the thread, and when AI Leash
 quits. A sub-agent has its own, which closes when it reports back.
 
-The page is in the same browser and profile as your tabs. So the agent is
-**signed in wherever you signed in with the Browser tab**, and what it does on
-such a site it does as you. **Clear browsing data** signs both of you out. Sites
-see the same browser [as they do with you](#what-sites-see).
+Agents use the same browser program as your tabs, but with a profile of their own:
+they're **signed in nowhere you haven't signed them in**, whatever you're signed in
+to in your tabs. All agents in all projects share that profile, and it's kept
+[until you clear it](#browsing-data). Sites see the same browser [as they do with
+you](#what-sites-see).
 
 ### What it may open and do
 
@@ -234,7 +236,8 @@ know, and so do the time limits (cited where they're in the code). It isn't
 Playwright itself: that would be a second browser, outside the list of sites.
 
 - `tools/browser_tools.rs` has the tools and asks you; `browser/agent.rs` is the
-  page (`AgentPage`), a tab of the same `Browser` that the window never hears of.
+  page (`AgentPage`), a tab that the window never hears of. It's in a `Browser` of
+  the agents' own (`browser/owners.rs`): another process, with its own profile.
 - The snapshot is the browser's accessibility tree (`browser/snapshot.rs`), frames
   included. An element's ref stays the same as long as the element is there, and
   is never given to another. After an action the agent gets the new snapshot.
@@ -294,7 +297,8 @@ profile. Click the box they show as you would there.
 
 Cookies, storage and cache are kept between runs, apart from your system
 browser's, so you stay signed in. **Settings > Browser > Clear browsing data**
-deletes them for every site. Your list of allowed sites stays.
+deletes them for every site you opened, and **Clear agents' browsing data** does
+for the agents' browser. Your list of allowed sites stays.
 
 ## How it's kept apart
 
@@ -304,8 +308,9 @@ The page runs in another program, a browser with a profile of its own, which
 - All the page gets from AI Leash is what you type, paste and point at, and the
   files you pick. All AI Leash takes from it is its picture, its title and
   address, the pointer's shape and what you copy.
-- The profile is in AI Leash's data folder (`browser/<name>`), a folder per
-  browser, and separate for development builds.
+- The profile is in AI Leash's data folder (`browser/<name>`, and
+  `browser-agents/<name>` for the agents), a folder per browser program, and
+  separate for development builds.
 - Rust decides what may load (`crates/core/src/browser_sites.rs`). The browser
   asks before each request for a page or a frame, and again on each redirect
   (`Fetch.enable` on the whole browser, so a pop-up can't be first). Once a page

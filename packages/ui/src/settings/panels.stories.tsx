@@ -576,6 +576,9 @@ export const BrowserClearData: Story = {
     await expect(
       await canvas.findByText("Browsing data cleared."),
     ).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("button", { name: "Clear agents' browsing data" }),
+    ).toBeInTheDocument();
   },
 };
 
