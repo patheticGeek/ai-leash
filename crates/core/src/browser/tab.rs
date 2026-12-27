@@ -56,6 +56,7 @@ impl Tab {
             url: url.to_string(),
             host: host.to_string(),
             is_in_page: false,
+            is_frame: false,
         });
     }
 
@@ -63,7 +64,7 @@ impl Tab {
     /// screen that can only be where the user went, by a redirect. The first
     /// refusal stays up until dismissed (a page full of refused frames would
     /// keep changing it), unless the user clicked something new.
-    pub fn refuse_load(&mut self, url: &str, host: &str, is_user_gesture: bool) {
+    pub fn refuse_load(&mut self, url: &str, host: &str, is_frame: bool, is_user_gesture: bool) {
         if !self.has_page {
             self.refuse_typed(url, host);
             return;
@@ -76,6 +77,7 @@ impl Tab {
             url: url.to_string(),
             host: host.to_string(),
             is_in_page: true,
+            is_frame,
         });
     }
 
@@ -266,14 +268,14 @@ mod tests {
         let mut tab = Tab::new("t");
         tab.leave();
         tab.started();
-        tab.refuse_load("http://b/", "b", false);
+        tab.refuse_load("http://b/", "b", false, false);
         tab.stopped();
         assert!(!tab.state.blocked.clone().unwrap().is_in_page);
 
         let mut tab = showing("http://a/");
         tab.leave();
         tab.started();
-        tab.refuse_load("http://b/", "b", false);
+        tab.refuse_load("http://b/", "b", false, false);
         tab.stopped();
         assert!(tab.state.blocked.clone().unwrap().is_in_page);
         assert_eq!(tab.state.url, "http://a/");
@@ -283,26 +285,26 @@ mod tests {
     #[test]
     fn refused_frames_dont_replace_each_other_but_a_click_does() {
         let mut tab = showing("http://a/");
-        tab.refuse_load("http://ad1/", "ad1", false);
-        tab.refuse_load("http://ad2/", "ad2", false);
+        tab.refuse_load("http://ad1/", "ad1", false, false);
+        tab.refuse_load("http://ad2/", "ad2", false, false);
         assert_eq!(tab.state.blocked.as_ref().unwrap().host, "ad1");
-        tab.refuse_load("http://link/", "link", true);
+        tab.refuse_load("http://link/", "link", false, true);
         assert_eq!(tab.state.blocked.as_ref().unwrap().host, "link");
     }
 
     #[test]
     fn a_dismissed_host_stays_quiet_until_the_next_page() {
         let mut tab = showing("http://a/");
-        tab.refuse_load("http://ad/", "ad", false);
+        tab.refuse_load("http://ad/", "ad", false, false);
         tab.dismiss_blocked();
-        tab.refuse_load("http://ad/", "ad", false);
+        tab.refuse_load("http://ad/", "ad", false, false);
         assert_eq!(tab.state.blocked, None);
-        tab.refuse_load("http://ad/", "ad", true);
+        tab.refuse_load("http://ad/", "ad", false, true);
         assert!(tab.state.blocked.is_some());
         tab.started();
         assert_eq!(tab.state.blocked, None);
         tab.committed("http://b/", false);
-        tab.refuse_load("http://ad/", "ad", false);
+        tab.refuse_load("http://ad/", "ad", false, false);
         assert!(tab.state.blocked.is_some());
     }
 
@@ -329,7 +331,7 @@ mod tests {
         assert_eq!(tab.state.url, "http://down/");
         assert_eq!(tab.state.title, "");
         // Refused from there: no page is open to keep.
-        tab.refuse_load("http://b/", "b", false);
+        tab.refuse_load("http://b/", "b", false, false);
         assert!(!tab.state.blocked.clone().unwrap().is_in_page);
         tab.leave();
         assert_eq!(tab.state.error, None);

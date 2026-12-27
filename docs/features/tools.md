@@ -74,6 +74,13 @@ predefined command every time.
 
 For longer-running work, see [terminal.md](./terminal.md).
 
+### Use web pages
+
+The agent can open a web page in a browser of its own, read it, click and type
+in it, take screenshots, and see its console and requests. That's how it
+checks its work on a site you're building. Which sites it may open is up to you:
+see [the agent's browser](./browser.md#the-agents-browser).
+
 ### Work with additional agent help
 
 When available, the agent can delegate separate pieces of work to background
@@ -277,7 +284,7 @@ Markdown table while the rest stays Markdown, open a document it wrote for
 you to review with `open_file`, and end each turn that did work
 with a short summary of what it did and what's left. The longer how-tos —
 [rich replies](./threads.md#rich-replies), [HTML
-previews](./threads.md#html-previews), the board and Actions — are
+previews](./threads.md#html-previews), the board, Actions and the browser — are
 [built-in guides](./context-and-memory.md#built-in-guides) the agent reads
 with `read_guide` before using the feature; the guidance names each one. Before
 those rules it's told what its thread is for — a project thread, a task's thread,
@@ -289,7 +296,7 @@ instructions are added after this guidance, so they can refine or override it.
 External agents connected over ACP get the same guidance, from the same
 builder, for the AI Leash tools they can reach (`shell` and the background
 terminal tools, Actions, memory, sub-agents, the board, `read_guide`,
-`thread_info`, `open_file`, and in a side thread `read_main_thread` and
+`thread_info`, `open_file`, the browser, and in a side thread `read_main_thread` and
 `read_main_thread_turn`), with the same "This thread" section and guide
 pointers, when they connect, including a preference for those over their own
 built-in equivalents so the work shows up in the app: they're told to
@@ -371,8 +378,10 @@ A thread and the sub-agents it started can each be waiting on you at
 the same time: their requests share one prompt, oldest first, and the prompt
 says when one comes from a sub-agent.
 
-There is no separate "always allow this action" choice on an individual
-prompt. At Ask first, later file changes and commands produce their own
+One prompt has a third choice: when the agent's browser would open a website
+that isn't on [your list](./browser.md#which-sites-open), **Always allow** (`2`,
+with **Deny** on `3`) adds it to the list. It's asked at every level and for every
+agent. Other prompts have no "always allow this action". At Ask first, later file changes and commands produce their own
 prompts, so you remain involved in each approval.
 
 The permission control beside the thread input also lets you choose a level,
@@ -381,10 +390,10 @@ the same three our ACP adapters offer:
 - **Ask first** — show a prompt before every action that needs approval.
   This is the default and gives you the most oversight.
 - **Auto-review** — file edits inside the project (`edit_file`,
-  `write_file`) run without a prompt; shell commands, memory updates and
-  new Actions still ask.
+  `write_file`), and what the agent does in its browser on sites you allowed, run
+  without a prompt; shell commands, memory updates and new Actions still ask.
 - **Full access** — automatically approve permission requests for the
-  current thread, without showing prompts. Use this only when you are
+  current thread, without showing prompts (a new website still asks). Use this only when you are
   comfortable letting the agent carry out those actions on your behalf. You
   can switch back at any time.
 
@@ -407,8 +416,8 @@ from the agent loop, `BackendKind::Acp` from `mcp_bridge::server`), and
 `request_permission` approves an ACP caller's call without a prompt
 (`tools::permissions::needs_prompt`). The level (`PermissionLevel`, kept per
 thread in `AppState::permission_levels`) applies only to native calls; a
-call says whether it only edits a file in the project, which Auto-review
-runs.
+call says whether it's of the kind Auto-review runs (`in_auto_review`). A site
+for the agent's browser goes through `ask_for_site` instead, which always asks.
 
 ## Staying in control
 

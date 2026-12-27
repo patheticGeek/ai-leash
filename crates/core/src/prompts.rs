@@ -162,6 +162,7 @@ pub fn answer_permission(
     ctx: &AppContext,
     id: &str,
     approved: bool,
+    is_always: bool,
     feedback: Option<String>,
 ) -> Answer<()> {
     let is_it =
@@ -171,6 +172,7 @@ pub fn answer_permission(
         let feedback = feedback.map(|text| text.trim().to_string());
         let _ = tx.send(PermissionAnswer {
             approved,
+            is_always,
             feedback: feedback.filter(|text| !text.is_empty()),
         });
     }
@@ -191,7 +193,7 @@ pub fn answer_question(ctx: &AppContext, id: &str, answer: QuestionAnswer) -> An
 
 impl Handle for PromptsAnswerPermission {
     async fn handle(ctx: &AppContext, _: &Caller, p: AnswerPermissionParams) -> Answer<Empty> {
-        answer_permission(ctx, &p.prompt_id, p.is_approved, p.feedback)?;
+        answer_permission(ctx, &p.prompt_id, p.is_approved, p.is_always, p.feedback)?;
         Ok(Empty {})
     }
 }

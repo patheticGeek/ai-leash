@@ -209,6 +209,8 @@ pub(crate) fn summarize_input(args: &Value) -> String {
         "pattern",
         "query",
         "url",
+        "element",
+        "key",
         "description",
         "task",
         "to",

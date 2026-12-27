@@ -404,6 +404,19 @@ fn change_device(ctx: &AppContext, changes: Map<String, Value>) -> Answer<()> {
     Ok(())
 }
 
+/// Puts a site on the Browser tab's list, as the user said when an agent asked.
+pub(crate) async fn allow_site(ctx: &AppContext, host: &str) -> Answer<()> {
+    let (ctx, host) = (ctx.clone(), host.to_string());
+    blocking(move || {
+        let current = ctx.state.device_preferences.lock().unwrap().clone();
+        let mut sites = current.browser_allowed_sites;
+        sites.push(host);
+        let changes = Map::from_iter([("browserAllowedSites".to_string(), sites.into())]);
+        change_device(&ctx, changes)
+    })
+    .await
+}
+
 impl Handle for DevicePreferencesUpdate {
     async fn handle(
         ctx: &AppContext,

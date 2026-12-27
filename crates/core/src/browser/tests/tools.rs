@@ -1,0 +1,161 @@
+//! The agent's tools (`tools::browser_tools`), in a real browser, with a user
+//! who answers.
+
+use super::*;
+use crate::{
+    prompts::answer_permission,
+    thread_context::BackendKind,
+    tools::{execute_tool, ToolOutput},
+};
+use ai_leash_protocol::prompts::{PermissionKind, PermissionRequest, Prompt};
+
+const THREAD: &str = "thread";
+
+/// How the user answers.
+#[derive(Clone, Copy)]
+enum Say {
+    Yes,
+    Always,
+    No,
+}
+
+impl Rig {
+    async fn with_tools() -> Self {
+        let rig = Self::new().await;
+        let _ = rig.context.ctx.state.browser.set(rig.browser.clone());
+        let folder = rig._data.path().to_str().unwrap();
+        crate::db::create_thread(rig.context.ctx.db(), THREAD, folder, None);
+        rig
+    }
+
+    async fn call(&self, caller: BackendKind, name: &str, args: Value) -> ToolOutput {
+        let output = self.answer(caller, name, args).await;
+        output.unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
+    async fn answer(
+        &self,
+        caller: BackendKind,
+        name: &str,
+        args: Value,
+    ) -> Result<ToolOutput, String> {
+        let ctx = &self.context.ctx;
+        let backend: Arc<dyn crate::backend::Backend> =
+            Arc::new(ctx.state.backends.lock().unwrap().default_native());
+        let output = execute_tool(ctx, caller, THREAD, None, &backend, name, &args);
+        timeout(PATIENCE, output).await.expect("it never ended")
+    }
+
+    /// `call`, with the prompts it shows answered in turn. Those are given
+    /// back, and there have to be as many.
+    async fn asked(
+        &self,
+        caller: BackendKind,
+        name: &str,
+        args: Value,
+        says: &[Say],
+    ) -> (String, Vec<PermissionRequest>) {
+        let ctx = &self.context.ctx;
+        let mut seen = Vec::new();
+        let answers = async {
+            for say in says {
+                let request = loop {
+                    if let Some(Prompt::Permission { request }) = ctx.state.prompts.list().pop() {
+                        break request;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                };
+                let (is_yes, is_always) = match say {
+                    Say::Yes => (true, false),
+                    Say::Always => (true, true),
+                    Say::No => (false, false),
+                };
+                answer_permission(ctx, &request.id, is_yes, is_always, None).unwrap();
+                seen.push(request);
+            }
+        };
+        let (output, ()) = tokio::join!(self.answer(caller, name, args), answers);
+        (output.map_or_else(|e| e, |output| output.text), seen)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Chromium-family browser"]
+async fn an_agents_tools_ask_for_a_site_that_isnt_allowed() {
+    let rig = Rig::with_tools().await;
+    // There's no such site, so an allowed one can't be found.
+    let address = "http://refused.test/two";
+    let go = |says| {
+        let args = json!({ "url": address });
+        rig.asked(BackendKind::Acp, "browser_navigate", args, says)
+    };
+
+    let (said, seen) = go(&[Say::No]).await;
+    assert!(said.contains("didn't allow refused.test"), "{said}");
+    assert!(seen[0].kind == PermissionKind::Site && seen[0].can_always_allow);
+    assert_eq!(
+        (&*seen[0].title, &*seen[0].detail),
+        ("Open refused.test", address)
+    );
+
+    // Allowed once, it isn't on the list, and another thread still has to ask.
+    let (said, _) = go(&[Say::Yes]).await;
+    assert!(said.contains("couldn't be found"), "{said}");
+    let sites = || {
+        let preferences = rig.context.ctx.state.device_preferences.lock().unwrap();
+        preferences.browser_allowed_sites.clone()
+    };
+    assert!(sites().is_empty());
+
+    rig.call(BackendKind::Acp, "browser_close", json!({})).await;
+    go(&[Say::Always]).await;
+    assert_eq!(sites(), ["refused.test"]);
+    let (said, _) = go(&[]).await;
+    assert!(said.contains("couldn't be found"), "{said}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Chromium-family browser"]
+async fn ask_first_asks_before_an_agent_acts_on_a_page() {
+    let rig = Rig::with_tools().await;
+    let native = |name: &'static str, args, says| rig.asked(BackendKind::Native, name, args, says);
+    let url = rig.at("/form");
+
+    let (said, _) = native("browser_navigate", json!({ "url": url }), &[Say::No]).await;
+    assert!(said.contains("denied"), "{said}");
+    let (said, _) = native("browser_navigate", json!({ "url": url }), &[Say::Yes]).await;
+    assert!(said.contains("- Page Title: Form"), "{said}");
+    let reference = |line: &str| {
+        let line = said.lines().find(|shown| shown.contains(line)).unwrap();
+        let (_, rest) = line.split_once("[ref=").unwrap();
+        rest.split_once(']').unwrap().0.to_string()
+    };
+
+    let name = json!({ "target": reference("textbox \"Name\""), "text": "Ada", "submit": true });
+    let (said, seen) = native("browser_type", name.clone(), &[Say::Yes]).await;
+    assert!(said.contains("Hello Ada, s"), "{said}");
+    assert_eq!(seen[0].title, "Type into textbox \"Name\" on localhost");
+    assert_eq!(seen[0].detail, "Ada");
+    assert!(seen[0].kind == PermissionKind::Acp && !seen[0].can_always_allow);
+
+    // Reading it doesn't ask, and neither does any of it for an agent that
+    // asked by itself, or at Auto-review.
+    native("browser_snapshot", json!({}), &[]).await;
+    rig.asked(BackendKind::Acp, "browser_type", name.clone(), &[])
+        .await;
+    let levels = &rig.context.ctx.state.permission_levels;
+    let level = crate::tools::PermissionLevel::AutoReview;
+    levels.lock().unwrap().insert(THREAD.into(), level);
+    native("browser_type", name, &[]).await;
+
+    // The picture is one the model can be sent.
+    let shot = rig.call(BackendKind::Native, "browser_take_screenshot", json!({}));
+    let shot = shot.await;
+    let (_, mime) = crate::attachments::fit_image(shot.images[0].clone()).unwrap();
+    assert_eq!(mime, "image/png");
+
+    // It ends with the thread.
+    crate::browser::close_agents(&rig.context.ctx.state, THREAD);
+    let said = rig.call(BackendKind::Native, "browser_close", json!({}));
+    assert_eq!(said.await.text, "No page was open.");
+}

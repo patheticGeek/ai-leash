@@ -4,6 +4,10 @@
 
 use super::*;
 use crate::app_context::tests::{test_context, TestContext};
+
+mod agent;
+mod tools;
+
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -34,6 +38,9 @@ struct Rig {
 /// The page at a path: its body, after the headers it sets.
 fn page(path: &str, port: &str) -> String {
     let html = |body: &str| format!("Content-Type: text/html\r\n\r\n<!doctype html>{body}");
+    if let Some(body) = agent::page(path, port) {
+        return html(&body);
+    }
     match path {
         "/one" => html("<title>One</title><style>body{margin:0}a,button,input,select,p{position:absolute;left:0;margin:0;height:20px;width:200px}</style>
             <a style=top:0 href=/two>two</a>
@@ -105,6 +112,14 @@ async fn serve(listener: TcpListener) {
                 "/sign-in" => "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\
                     WWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\n\r\n"
                     .to_string(),
+                "/slow" => {
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nslowly".to_string()
+                }
+                path if path.starts_with("/missing") => {
+                    "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                        .to_string()
+                }
                 "/headers" => format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{request}"),
                 path => format!(
                     "HTTP/1.1 200 OK\r\nConnection: close\r\n{}",
@@ -132,6 +147,7 @@ impl Rig {
             data_dir: data.path().join("browser"),
             own: vec![Url::parse("http://localhost:1").unwrap()],
             events: tx,
+            display: Box::new(|| None),
         };
         let browser = Browser::hidden(way, context.ctx.clone(), options);
         browser.program().await.expect("no browser to test with");
@@ -618,7 +634,7 @@ async fn only_we_can_reach_it_and_it_ends_with_us() {
     let program = find::find("").expect("no browser to test with");
     let profile = tempfile::tempdir().unwrap();
     for way in [Way::HERE, Way::Headless] {
-        let launched = launch::launch(&program, profile.path(), way, Some(VIEW)).await;
+        let launched = launch::launch(&program, profile.path(), way, Some(VIEW.display())).await;
         let mut launched = launched.unwrap();
         // Where it notes the port it listens on.
         assert!(!profile.path().join("DevToolsActivePort").exists());

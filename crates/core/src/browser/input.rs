@@ -400,6 +400,20 @@ pub async fn play(
     }
 }
 
+/// Plays one event, and waits until the page has dealt with it.
+pub async fn play_out(
+    event: &InputEvent,
+    connection: &Connection,
+    session: &str,
+    drag: &SharedDrag,
+) -> Result<(), String> {
+    let dragging = drag.lock().unwrap().commands(event);
+    for (method, params) in dragging.unwrap_or_else(|| vec![command(event)]) {
+        connection.call(Some(session), method, params).await?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

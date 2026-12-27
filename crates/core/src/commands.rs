@@ -77,6 +77,8 @@ impl Drop for SubAgentLink {
         if let Ok(mut parents) = self.state.sub_agent_parents.lock() {
             parents.remove(&self.sub_thread_id);
         }
+        // It has reported. Dozens may, and each page takes its memory.
+        crate::browser::close_agents(&self.state, &self.sub_thread_id);
     }
 }
 

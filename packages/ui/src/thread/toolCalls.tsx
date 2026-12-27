@@ -45,6 +45,9 @@ const TARGET_KEYS = [
   "pattern",
   "query",
   "url",
+  // What a browser tool acts on, or presses.
+  "element",
+  "key",
   "description",
   "name",
 ];

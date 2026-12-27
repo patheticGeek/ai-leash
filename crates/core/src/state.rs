@@ -279,6 +279,8 @@ pub struct AppStateInner {
     pub starting_thread: AsyncMutex<()>,
     /// Files that are on their way here — see `uploads.rs`.
     pub uploads: crate::uploads::Uploads,
+    /// The browser websites open in, once the host has made it.
+    pub browser: std::sync::OnceLock<crate::browser::Browser>,
 }
 
 impl AppState {
@@ -338,6 +340,7 @@ impl AppState {
             composers_told: Default::default(),
             starting_thread: Default::default(),
             uploads: Default::default(),
+            browser: Default::default(),
         }))
     }
 }

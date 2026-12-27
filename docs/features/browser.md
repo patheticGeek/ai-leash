@@ -1,8 +1,8 @@
 # Browser tab
 
 Open a website or your own dev server in a tab beside the thread, without
-leaving AI Leash. It's for you: agents can't see the page or control it, and
-have no tool for it.
+leaving AI Leash. Your tabs are yours: agents can't see or control them. An
+agent has [a page of its own](#the-agents-browser), to try out what it builds.
 
 Websites need a Chromium-family browser on your computer: Chrome, Chromium,
 Brave or Edge. AI Leash runs it out of sight and shows its pages in the tab.
@@ -19,8 +19,8 @@ program**. Open pages load again in it the next time you enter an address.
 
 If there's none, the tab says so and links to the setting.
 
-The browser starts when a tab first opens a site, not with AI Leash, and ends
-when you quit, or by itself if AI Leash crashes.
+The browser starts when a tab or an agent first opens a site, not with AI Leash,
+and ends when you quit, or by itself if AI Leash crashes.
 
 ## Open a page
 
@@ -139,6 +139,83 @@ reduced to its site, and press **Enter**. To remove one, select it and press
 
 An entry covers http and https and every port. A whole ending such as `*.com`
 isn't accepted. A change applies from the next page an open tab loads.
+
+## The agent's browser
+
+Every agent, the native one and external ones, can open web pages itself: to
+check that the change it made to your site works, to reproduce a bug, or to
+read a page that needs JavaScript. Ask for it in plain words, such as "try the
+sign-up form on localhost:3000". You can't watch the page yet: the thread shows
+each thing the agent does with it as a tool call.
+
+Each thread's agent has one page, 1280 by 720 pixels at first. It closes when the
+agent is done with it, when you clear or delete the thread, and when AI Leash
+quits. A sub-agent has its own, which closes when it reports back.
+
+The page is in the same browser and profile as your tabs. So the agent is
+**signed in wherever you signed in with the Browser tab**, and what it does on
+such a site it does as you. **Clear browsing data** signs both of you out. Sites
+see the same browser [as they do with you](#what-sites-see).
+
+### What it may open and do
+
+The [list of sites](#the-list) is the same for both. When the agent goes to a
+site that isn't on it, a prompt in the thread asks you:
+
+- **Allow once** allows the site until the agent's page closes.
+- **Always allow** adds it to your list, for your tabs too.
+- **Deny** leaves it closed, and tells the agent so.
+
+This is asked at every permission level, **Full access** included, and also for
+external agents. On your phone you can allow it once or deny it. A site that's only
+embedded in a page (a frame) stays empty without asking, and the agent is told.
+
+What the agent does on an allowed site follows [the thread's permission
+level](./tools.md#your-choices): **Ask first** asks before it opens a page,
+clicks, types, presses a key, chooses in a dropdown or answers a dialog. Reading, scrolling,
+pointing and screenshots don't ask, and neither does anything at the other
+two levels. An external agent asks as its own mode says.
+
+### Its tools
+
+| Tool | Does |
+| --- | --- |
+| `browser_navigate`, `browser_navigate_back` | Open an address, go back |
+| `browser_snapshot` | Read the page as text, with a ref for each element |
+| `browser_click`, `browser_hover`, `browser_type`, `browser_press_key`, `browser_select_option`, `browser_mouse_wheel` | Use the page |
+| `browser_handle_dialog` | Answer `alert`, `confirm` and `prompt` |
+| `browser_wait_for` | Wait for a text to come or go, or for a time |
+| `browser_take_screenshot` | A picture of the page, all of it or one element |
+| `browser_console_messages`, `browser_network_requests` | What the page logged and loaded, and what failed |
+| `browser_resize` | Another size, such as a phone's |
+| `browser_close` | Close the page |
+
+A model that doesn't take images can't be shown a screenshot, and is told so. The
+snapshot works for every model.
+
+It can't upload or download files, run scripts of its own in the page, drag, or have
+several pages open. It isn't built to get past checks that you're human.
+
+### How it's built
+
+Names, arguments and answers follow [Playwright
+MCP](https://github.com/microsoft/playwright-mcp) (0.0.88), which many agents
+know, and so do the time limits (cited where they're in the code). It isn't
+Playwright itself: that would be a second browser, outside the list of sites.
+
+- `tools/browser_tools.rs` has the tools and asks you; `browser/agent.rs` is the
+  page (`AgentPage`), a tab of the same `Browser` that the window never hears of.
+- The snapshot is the browser's accessibility tree (`browser/snapshot.rs`), frames
+  included. An element's ref stays the same as long as the element is there, and
+  is never given to another. After an action the agent gets the new snapshot.
+- An action waits until its element shows, stands still, is enabled and isn't
+  covered (`browser/element.js`), scrolls to it, and then clicks or types with the
+  same `Input` commands as your tabs. It ends once what it set off has loaded.
+- A denied site isn't a failure of the page: the refusal comes from the same
+  judge as for your tabs, and the tool asks you and goes on.
+- Screenshots reach an external agent as MCP image content. OpenAI-compatible
+  and Ollama models get them in a message after the tool's result
+  (`provider/wire.rs`), as OpenAI's API takes only text from a tool.
 
 ## What pages can't do
 

@@ -417,7 +417,7 @@ fn answer(ctx: &AppContext, text: &str) -> Option<HostMessage> {
             request_id,
             approved,
         } => {
-            let answered = answer_permission(ctx, &request_id, approved, None);
+            let answered = answer_permission(ctx, &request_id, approved, false, None);
             (request_id, answered)
         }
         ClientMessage::AnswerElicitation { request_id, answer } => {

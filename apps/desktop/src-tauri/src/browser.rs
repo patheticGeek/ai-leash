@@ -5,7 +5,7 @@
 use crate::MAIN;
 use ai_leash_core::{
     app_context::AppContext,
-    browser::{Browser, BrowserEvent, Options},
+    browser::{Browser, BrowserEvent, Display, Options, Screen},
 };
 use tauri::{utils::config::FrontendDist, AppHandle, Emitter, Manager, Url};
 use tauri_plugin_dialog::DialogExt;
@@ -25,15 +25,34 @@ pub fn manage(app: &AppHandle) {
         data_dir,
         own: Vec::from_iter(app_url(app)),
         events,
+        display: {
+            let app = app.clone();
+            Box::new(move || display(&app))
+        },
     };
     let ctx = app.state::<AppContext>().inner().clone();
-    app.manage(Browser::new(ctx.clone(), options));
+    let browser = Browser::new(ctx.clone(), options);
+    // For the agents' tools.
+    let _ = ctx.state.browser.set(browser.clone());
+    app.manage(browser);
     let app = app.clone();
     ctx.spawn(async move {
         while let Some(event) = heard.recv().await {
             hear(&app, event);
         }
     });
+}
+
+/// The screen the window is on.
+fn display(app: &AppHandle) -> Option<Display> {
+    let monitor = app.get_webview_window(MAIN)?.current_monitor().ok()??;
+    let scale = monitor.scale_factor();
+    let size = monitor.size().to_logical::<f64>(scale);
+    let screen = Screen {
+        width: size.width.round() as u32,
+        height: size.height.round() as u32,
+    };
+    Some(Display { screen, scale })
 }
 
 /// Ends the browser and waits until it has, so it's not left behind.

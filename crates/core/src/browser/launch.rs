@@ -6,7 +6,7 @@ use super::{
     cdp::{Connection, Event},
     find::Program,
     pipe::Pipe,
-    View, ASK_AGAIN,
+    Display, ASK_AGAIN,
 };
 use crate::platform::NoWindow;
 use serde_json::{json, Value};
@@ -159,17 +159,17 @@ pub struct Launched {
     pub identity: Option<Identity>,
 }
 
-/// `view` has the user's screen. Pictures are only as sharp as the browser was
+/// `display` is the user's screen. Pictures are only as sharp as the browser was
 /// started for: a page's own setting doesn't change them.
 pub async fn launch(
     program: &Program,
     profile: &Path,
     way: Way,
-    view: Option<View>,
+    display: Option<Display>,
 ) -> Result<Launched, String> {
     let failed = |e: String| format!("{} didn't start: {e}", program.name);
     std::fs::create_dir_all(profile).map_err(|e| failed(e.to_string()))?;
-    let launched = start(program, profile, way, view, None);
+    let launched = start(program, profile, way, display, None);
     let launched = launched.await.map_err(failed)?;
     if way == Way::NoDisplay {
         return Ok(launched);
@@ -180,7 +180,7 @@ pub async fn launch(
     let identity = identity.await.unwrap_or_else(|_| Err(TOO_LONG.into()));
     let identity = identity.map_err(failed)?;
     launched.process.close(&launched.connection).await;
-    let launched = start(program, profile, way, view, Some(&identity));
+    let launched = start(program, profile, way, display, Some(&identity));
     Ok(Launched {
         identity: Some(identity.clone()),
         ..launched.await.map_err(failed)?
@@ -193,7 +193,7 @@ async fn start(
     program: &Program,
     profile: &Path,
     way: Way,
-    view: Option<View>,
+    display: Option<Display>,
     identity: Option<&Identity>,
 ) -> Result<Launched, String> {
     // The pages that were open last time, which Brave opens again beside the
@@ -209,8 +209,8 @@ async fn start(
         .kill_on_drop(true)
         .no_window();
     way.set_up(&mut command);
-    if let Some(view) = view {
-        command.args(screen_flags(view));
+    if let Some(display) = display {
+        command.args(screen_flags(display));
     }
     if let Some(identity) = identity {
         command.arg(format!("--user-agent={}", identity.user_agent));
@@ -240,7 +240,7 @@ async fn start(
 
 /// Without these, it would have a screen of its own making (of one pixel, with
 /// no display), which no browser with a window has.
-fn screen_flags(View { screen, scale, .. }: View) -> [String; 2] {
+fn screen_flags(Display { screen, scale }: Display) -> [String; 2] {
     let pixels = |length: u32| (f64::from(length) * scale).round();
     let (width, height) = (pixels(screen.width), pixels(screen.height));
     [
@@ -289,9 +289,7 @@ mod tests {
 
     #[test]
     fn the_screen_is_the_users_in_its_own_pixels() {
-        let view = View {
-            width: 640,
-            height: 480,
+        let display = Display {
             scale: 1.5,
             screen: Screen {
                 width: 1707,
@@ -302,6 +300,6 @@ mod tests {
             "--force-device-scale-factor=1.5",
             "--screen-info={2561x1440 devicePixelRatio=1.5}",
         ];
-        assert_eq!(screen_flags(view), expected);
+        assert_eq!(screen_flags(display), expected);
     }
 }

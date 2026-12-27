@@ -1,6 +1,6 @@
 //! Built-in feature guides: markdown in `crates/core/guides/`, compiled in,
 //! and read on demand with the `read_guide` tool. They hold the long specs
-//! (the ```ui block format, HTML previews, the board, Actions) so the
+//! (the ```ui block format, HTML previews, the board, Actions, the browser) so the
 //! always-sent guidance (`guidance::guidance`) only needs a one-line pointer
 //! to each — the MCP bridge's `instructions` must stay short, as Claude Code
 //! cuts them off at about 4K characters. The bridge is this same binary
@@ -40,6 +40,11 @@ pub const GUIDES: &[Guide] = &[
         name: "actions",
         when: "before running a dev server, watcher or other long-running command",
         body: include_str!("../../guides/actions.md"),
+    },
+    Guide {
+        name: "browser",
+        when: "before opening or testing a web page",
+        body: include_str!("../../guides/browser.md"),
     },
 ];
 

@@ -2,8 +2,8 @@ use crate::context;
 use crate::paths::AppPaths;
 use crate::thread_context::ThreadContext;
 use crate::tools::{
-    action_tools, attach_project, board_tools, guides, main_thread, memory_tools, open_file,
-    sub_agent_tools, terminal_tools, thread_info,
+    action_tools, attach_project, board_tools, browser_tools, guides, main_thread, memory_tools,
+    open_file, sub_agent_tools, terminal_tools, thread_info,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -117,6 +117,9 @@ pub fn tool_definitions(
         arr.push(json!({ "type": "function", "function": guides::read_guide_def() }));
         arr.push(json!({ "type": "function", "function": thread_info::thread_info_def() }));
         arr.push(json!({ "type": "function", "function": open_file::open_file_def() }));
+        for definition in browser_tools::browser_defs() {
+            arr.push(json!({ "type": "function", "function": definition }));
+        }
     }
 
     // A projectless thread's root is the home directory: global skills only.

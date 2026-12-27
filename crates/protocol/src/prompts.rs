@@ -81,6 +81,11 @@ pub struct AnswerPermissionParams {
     /// `PermissionRequest.id`.
     pub prompt_id: String,
     pub is_approved: bool,
+    /// Approved from now on, for a request with `can_always_allow`. Left out,
+    /// it's only this once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>"))]
+    pub is_always: bool,
     /// What to change, with a plan that isn't approved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback: Option<String>,
@@ -138,11 +143,15 @@ pub struct PermissionRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub reason: Option<String>,
+    /// It can be approved for good (`AnswerPermissionParams::is_always`), too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub can_always_allow: bool,
 }
 
 /// What a permission prompt is about, which decides how its `detail`
 /// shows: a shell command, a file change (a unified diff), or anything else
-/// an ACP agent asks about (plain text).
+/// an agent asks about (plain text).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -155,6 +164,8 @@ pub enum PermissionKind {
     /// answers it from the thread's Plan tab, not the generic prompt, and a
     /// rejection can carry feedback.
     Plan,
+    /// A website the agent's browser would open, with its address.
+    Site,
     /// A newer host's.
     #[serde(other)]
     Unknown,

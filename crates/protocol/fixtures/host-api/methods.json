@@ -802,6 +802,11 @@
         "promptId": "r3",
         "isApproved": false,
         "feedback": "Keep the old button."
+      },
+      {
+        "promptId": "r4",
+        "isApproved": true,
+        "isAlways": true
       }
     ],
     "results": [

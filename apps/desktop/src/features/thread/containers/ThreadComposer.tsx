@@ -471,6 +471,7 @@ export default function ThreadComposer({
           <PermissionPrompt
             request={permission}
             onRespond={prompts.respondPermission}
+            onAlwaysAllow={prompts.alwaysAllow}
           />
         ) : question ? (
           <ElicitationPrompt

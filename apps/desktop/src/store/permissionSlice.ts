@@ -1,5 +1,6 @@
 import { isPlanTabRequest } from "@ai-leash/core/transcript";
 import type {
+  AnswerPermissionParams,
   Permission,
   PermissionLevel,
   PermissionRequestPayload,
@@ -102,12 +103,13 @@ export interface PermissionSlice {
   addPendingPermission: (payload: PermissionRequestPayload) => void;
   resolvePendingPermission: (id: string) => void;
   // Answers a pending request: drops it at once, without waiting for the host
-  // to say it's answered. `feedback` goes with a rejected plan. Rejects if the
-  // host no longer has it.
+  // to say it's answered. `feedback` goes with a rejected plan, `isAlways` with
+  // a request that can be approved for good. Rejects if the host no longer has
+  // it.
   answerPermission: (
     id: string,
     approved: boolean,
-    feedback?: string,
+    more?: Pick<AnswerPermissionParams, "feedback" | "isAlways">,
   ) => Promise<void>;
   // Saves a thread's level, which the host enforces from then on.
   setPermissionMode: (threadId: string, mode: PermissionMode) => void;
@@ -142,9 +144,9 @@ export const permissionSlice: StateCreator<
       return { pendingPermissions };
     }),
 
-  answerPermission: async (promptId, isApproved, feedback) => {
+  answerPermission: async (promptId, isApproved, more) => {
     get().resolvePendingPermission(promptId);
-    const answer = { promptId, isApproved, feedback };
+    const answer = { promptId, isApproved, ...more };
     await host.request("prompts.answer_permission", answer);
   },
 
