@@ -156,7 +156,7 @@ pub(super) fn touch(emulated: Option<Emulated>, is_driven: bool) -> [(&'static s
 }
 
 /// Whom a page's browser says it is: the device's, else `own`, which it only
-/// has to be told where it wouldn't say so by itself (`launch::Identity`).
+/// has to be told where it wouldn't say so by itself (`launch::identity_of`).
 pub(super) fn identity(
     emulated: Option<Emulated>,
     version: &str,

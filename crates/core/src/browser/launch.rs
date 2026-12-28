@@ -4,6 +4,7 @@
 
 use super::{
     cdp::{Connection, Event},
+    close_target,
     find::Program,
     look,
     pipe::Pipe,
@@ -70,7 +71,7 @@ pub enum Way {
     /// desktop looks is among what it can't see (`look.rs`).
     NoDisplay,
     /// Chromium's headless mode. It calls itself "HeadlessChrome", which many
-    /// sites turn away, so it has to be told its usual name (`Identity`).
+    /// sites turn away, so it's given its usual name (`identity_of`).
     Headless,
 }
 
@@ -101,51 +102,44 @@ impl Way {
     }
 }
 
-/// What headless Chromium has to be told to give its usual name.
-#[derive(Clone)]
-pub struct Identity {
-    user_agent: String,
-    /// For `Emulation.setUserAgentOverride`: the flag alone would leave the
-    /// client hints (`Sec-CH-UA`) empty.
-    pub params: Value,
-}
-
-impl Identity {
-    /// Asks the browser itself.
-    async fn of(connection: &Connection) -> Result<Self, String> {
-        // Pages only get the client hints on a secure page. This is its own.
-        const PAGE: &str = "chrome://version/";
-        const READ: &str = "navigator.userAgentData?.getHighEntropyValues([
-            'architecture', 'bitness', 'formFactors', 'fullVersionList', 'model',
-            'platformVersion', 'uaFullVersion', 'wow64',
-        ])";
-        let version = connection
-            .call(None, "Browser.getVersion", json!({}))
-            .await?;
-        let user_agent = version["userAgent"].as_str().unwrap_or_default();
-        let user_agent = user_agent.replace("HeadlessChrome", "Chrome");
-        let page = json!({ "url": PAGE });
-        let page = connection.call(None, "Target.createTarget", page).await?;
-        let page = json!({ "targetId": page["targetId"], "flatten": true });
-        let page = connection.call(None, "Target.attachToTarget", page).await?;
-        let read = json!({ "expression": READ, "awaitPromise": true, "returnByValue": true });
-        let hints = loop {
-            // Nothing, or an error, until the page is there.
-            let session = page["sessionId"].as_str();
-            let answer = connection.call(session, "Runtime.evaluate", read.clone());
-            match answer.await {
-                Ok(mut answer) if answer["result"]["value"].is_object() => {
-                    break answer["result"]["value"].take();
-                }
-                Err(e) if connection.is_gone() => return Err(e),
-                _ => tokio::time::sleep(ASK_AGAIN).await,
-            }
-        };
-        let mut params = json!({ "userAgent": user_agent, "userAgentMetadata": hints });
-        let full = params["userAgentMetadata"]["uaFullVersion"].take();
-        params["userAgentMetadata"]["fullVersion"] = full;
-        Ok(Self { user_agent, params })
+/// What its pages have to be told for the browser to go by its usual name, for
+/// `Emulation.setUserAgentOverride`. `None` when it does so by itself, as any
+/// but a headless one does.
+async fn identity_of(connection: &Connection, user_agent: &str) -> Result<Option<Value>, String> {
+    // Pages only get the client hints on a secure page. This is its own.
+    const PAGE: &str = "chrome://version/";
+    const READ: &str = "navigator.userAgentData?.getHighEntropyValues([
+        'architecture', 'bitness', 'formFactors', 'fullVersionList', 'model',
+        'platformVersion', 'uaFullVersion', 'wow64',
+    ])";
+    let usual = user_agent.replace("HeadlessChrome", "Chrome");
+    if usual == user_agent {
+        return Ok(None);
     }
+    let page = json!({ "url": PAGE });
+    let page = connection.call(None, "Target.createTarget", page).await?;
+    let target = page["targetId"].as_str().unwrap_or_default();
+    let page = json!({ "targetId": target, "flatten": true });
+    let page = connection.call(None, "Target.attachToTarget", page).await?;
+    let read = json!({ "expression": READ, "awaitPromise": true, "returnByValue": true });
+    let hints = loop {
+        // Nothing, or an error, until the page is there.
+        let session = page["sessionId"].as_str();
+        let answer = connection.call(session, "Runtime.evaluate", read.clone());
+        match answer.await {
+            Ok(mut answer) if answer["result"]["value"].is_object() => {
+                break answer["result"]["value"].take();
+            }
+            Err(e) if connection.is_gone() => return Err(e),
+            _ => tokio::time::sleep(ASK_AGAIN).await,
+        }
+    };
+    close_target(connection, target);
+    let mut identity = json!({ "userAgent": usual, "userAgentMetadata": hints });
+    // The same thing, by the name this side has for it.
+    let full = identity["userAgentMetadata"]["uaFullVersion"].take();
+    identity["userAgentMetadata"]["fullVersion"] = full;
+    Ok(Some(identity))
 }
 
 /// A running browser.
@@ -157,8 +151,7 @@ pub struct Launched {
     pub process: Process,
     pub connection: Connection,
     pub events: mpsc::UnboundedReceiver<Event>,
-    /// What each of its pages has to be told.
-    pub identity: Option<Identity>,
+    pub identity: Option<Value>,
     /// Chrome's, as it's in the user agent: "158.0.0.0".
     pub version: String,
 }
@@ -175,22 +168,8 @@ pub async fn launch(
 ) -> Result<Launched, String> {
     let failed = |e: String| format!("{} didn't start: {e}", program.name);
     std::fs::create_dir_all(profile).map_err(|e| failed(e.to_string()))?;
-    let launched = start(program, profile, way, display, is_dark, None);
-    let launched = launched.await.map_err(failed)?;
-    if way == Way::NoDisplay {
-        return Ok(launched);
-    }
-    // Some of its requests are nobody's page's, such as for a service worker,
-    // so the name must be there from the start.
-    let identity = timeout(START_TIMEOUT, Identity::of(&launched.connection));
-    let identity = identity.await.unwrap_or_else(|_| Err(TOO_LONG.into()));
-    let identity = identity.map_err(failed)?;
-    launched.process.close(&launched.connection).await;
-    let launched = start(program, profile, way, display, is_dark, Some(&identity));
-    Ok(Launched {
-        identity: Some(identity.clone()),
-        ..launched.await.map_err(failed)?
-    })
+    let launched = start(program, profile, way, display, is_dark);
+    launched.await.map_err(failed)
 }
 
 pub const TOO_LONG: &str = "it took too long";
@@ -201,7 +180,6 @@ async fn start(
     way: Way,
     display: Option<Display>,
     is_dark: bool,
-    identity: Option<&Identity>,
 ) -> Result<Launched, String> {
     // The pages that were open last time, which Brave opens again beside the
     // first new one, where nobody sees them. No cookies or storage.
@@ -225,9 +203,6 @@ async fn start(
         // that has no dark one as it is.
         command.arg("--force-dark-mode");
     }
-    if let Some(identity) = identity {
-        command.arg(format!("--user-agent={}", identity.user_agent));
-    }
     let pipe = Pipe::to(&mut command).map_err(|e| e.to_string())?;
     let mut child = command.spawn().map_err(|e| e.to_string())?;
     drop(pipe.theirs);
@@ -236,24 +211,26 @@ async fn start(
     let said = tokio::spawn(last_line(child.stderr.take()));
     let answer = async {
         let version = connection.call(None, "Browser.getVersion", json!({}));
-        match version.await {
-            Ok(version) => Ok(chrome_version(&version)),
-            Err(_) => Err(said.await.ok().flatten().unwrap_or("it quit".into())),
-        }
+        let version = match version.await {
+            Ok(version) => version,
+            Err(_) => return Err(said.await.ok().flatten().unwrap_or("it quit".into())),
+        };
+        let user_agent = version["userAgent"].as_str().unwrap_or_default();
+        let identity = identity_of(&connection, user_agent).await?;
+        Ok((chrome_version(user_agent), identity))
     };
     let answer = timeout(START_TIMEOUT, answer).await;
-    let version = answer.unwrap_or_else(|_| Err(TOO_LONG.into()))?;
+    let (version, identity) = answer.unwrap_or_else(|_| Err(TOO_LONG.into()))?;
     Ok(Launched {
         process: Process { child },
         connection,
         events,
-        identity: None,
+        identity,
         version,
     })
 }
 
-fn chrome_version(version: &Value) -> String {
-    let user_agent = version["userAgent"].as_str().unwrap_or_default();
+fn chrome_version(user_agent: &str) -> String {
     let version = user_agent.split_once("Chrome/").map(|(_, rest)| rest);
     let version = version.and_then(|rest| rest.split(' ').next());
     version.unwrap_or_default().to_string()

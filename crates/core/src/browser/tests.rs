@@ -36,6 +36,7 @@ struct Rig {
     events: mpsc::UnboundedReceiver<BrowserEvent>,
     /// `http://localhost:<port>`.
     site: String,
+    asked: Asked,
     context: TestContext,
     look: watch::Sender<Look>,
     _data: tempfile::TempDir,
@@ -44,6 +45,14 @@ struct Rig {
 /// The page at a path: its body, after the headers it sets.
 fn page(path: &str, port: &str) -> String {
     let html = |body: &str| format!("Content-Type: text/html\r\n\r\n<!doctype html>{body}");
+    let script = |body: &str| {
+        format!(
+            "Content-Type: text/javascript\r\n\r\nconst say = async (to) => {{
+                await fetch('/headers');
+                to.postMessage([navigator.userAgent, navigator.appVersion, ...navigator.userAgentData.brands.map((b) => b.brand)].join());
+            }}; {body}"
+        )
+    };
     if let Some(body) = agent::page(path, port)
         .or_else(|| devices::page(path, port))
         .or_else(|| look::page(path, port))
@@ -100,20 +109,38 @@ fn page(path: &str, port: &str) -> String {
             }});
             if (top === window) document.write(`<iframe src='http://127.0.0.1:{port}/seen'></iframe>`);
             </script>")),
+        // Its workers, each with what it sees and asks for.
+        "/workers" => html("<title>x</title><script>
+            const shared = new SharedWorker('/shared.js');
+            const { serviceWorker } = navigator;
+            const names = [
+                new Promise((done) => (shared.port.onmessage = (event) => done(event.data))),
+                new Promise((done) => (serviceWorker.onmessage = (event) => done(event.data))),
+            ];
+            serviceWorker.register('/service.js').then(() => serviceWorker.ready)
+                .then((worker) => worker.active.postMessage(''));
+            Promise.all(names).then((all) => { window.all = all; document.title = 'heard' });
+            </script>"),
+        "/shared.js" => script("onconnect = (event) => say(event.ports[0])"),
+        "/service.js" => script("onmessage = (event) => say(event.source)"),
         "/file" => "Content-Disposition: attachment; filename=a.bin\r\n\r\nbytes".into(),
         _ => html("<title>Lost</title>"),
     }
 }
 
-async fn serve(listener: TcpListener) {
+/// What was asked for: each path with its headers.
+type Asked = Arc<Mutex<Vec<(String, String)>>>;
+
+async fn serve(listener: TcpListener, asked: Asked) {
     let port = listener.local_addr().unwrap().port().to_string();
     while let Ok((mut socket, _)) = listener.accept().await {
-        let port = port.clone();
+        let (port, asked) = (port.clone(), asked.clone());
         tokio::spawn(async move {
             let mut request = vec![0; 16 * 1024];
             let length = socket.read(&mut request).await.unwrap_or(0);
             let request = String::from_utf8_lossy(&request[..length]).into_owned();
             let path = request.split(' ').nth(1).unwrap_or("/").to_string();
+            asked.lock().unwrap().push((path.clone(), request.clone()));
             let head = match path.as_str() {
                 "/away" => {
                     "HTTP/1.1 302 Found\r\nLocation: http://refused.test/\r\n\r\n".to_string()
@@ -148,7 +175,8 @@ impl Rig {
     async fn hidden(way: Way) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let site = format!("http://localhost:{}", listener.local_addr().unwrap().port());
-        tokio::spawn(serve(listener));
+        let asked = Asked::default();
+        tokio::spawn(serve(listener, asked.clone()));
         let context = test_context();
         let data = tempfile::tempdir().unwrap();
         let (tx, events) = mpsc::unbounded_channel();
@@ -166,6 +194,7 @@ impl Rig {
             browser,
             events,
             site,
+            asked,
             context,
             look,
             _data: data,
@@ -412,7 +441,12 @@ async fn only_allowed_sites_load_however_a_page_gets_there() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Chromium-family browser"]
 async fn new_windows_open_in_the_same_tab() {
-    let rig = Rig::new().await;
+    for way in [Way::HERE, Way::Headless] {
+        open_new_windows(Rig::hidden(way).await).await;
+    }
+}
+
+async fn open_new_windows(rig: Rig) {
     rig.open_painted("/one").await;
     rig.click(5.0, 50.0);
     rig.titled("Two").await;
@@ -635,6 +669,48 @@ async fn sites_see_the_browser_as_it_is_in_a_window() {
                 let screen = seen["screen"][side].as_u64().unwrap();
                 assert!(screen > length.into(), "{way:?}: {place} {seen}");
             }
+        }
+        rig.browser.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Chromium-family browser"]
+async fn workers_and_all_they_ask_for_have_the_browsers_name_too() {
+    for way in [Way::HERE, Way::Headless] {
+        let rig = Rig::hidden(way).await;
+        rig.open("t", "/workers").await;
+        rig.titled("heard").await;
+        for name in rig.read("window.all").await.as_array().unwrap() {
+            let name = name.as_str().unwrap();
+            assert!(!name.contains("Headless"), "{way:?}: {name}");
+            assert!(name.contains("Chrome/"), "{way:?}: {name}");
+            assert!(name.contains("Chromium"), "{way:?}: {name}");
+        }
+        let asked = std::mem::take(&mut *rig.asked.lock().unwrap());
+        for path in ["/workers", "/shared.js", "/service.js", "/headers"] {
+            assert!(asked.iter().any(|(asked, _)| asked == path), "{path}");
+        }
+        for (path, headers) in asked {
+            assert!(headers.contains(" Chrome/"), "{way:?}: {path} {headers}");
+        }
+
+        if way == Way::Headless {
+            // Attached to, it would run on for ever.
+            let connection = rig.browser.connection().unwrap();
+            let only = json!({ "filter": [{ "type": "service_worker" }] });
+            let left = || connection.call(None, "Target.getTargets", only.clone());
+            assert_ne!(left().await.unwrap()["targetInfos"], json!([]));
+            tokio::time::sleep(SERVICE_WORKER_IDLE * 3).await;
+            let used = left().await.unwrap();
+            assert_ne!(used["targetInfos"], json!([]), "its page is still there");
+            rig.browser.close("t");
+            let ended = timeout(PATIENCE, async {
+                while left().await.unwrap()["targetInfos"] != json!([]) {
+                    tokio::time::sleep(ASK_AGAIN).await;
+                }
+            });
+            ended.await.expect("it runs on");
         }
         rig.browser.shutdown().await;
     }

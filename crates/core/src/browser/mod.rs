@@ -49,12 +49,12 @@ use cdp::{Connection, Event};
 use drivers::Driver;
 use frames::Frames;
 use input::SharedDrag;
-use launch::{Identity, Launched, Process, Way};
+use launch::{Launched, Process, Way};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     borrow::Cow,
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
@@ -268,8 +268,8 @@ struct Running {
     program: Program,
     /// The pixels its pictures have per CSS pixel (`launch`).
     scale: f64,
-    /// What each page and frame has to be told.
-    identity: Option<Identity>,
+    /// What each page, frame and worker has to be told (`launch::identity_of`).
+    identity: Option<Value>,
     /// Chrome's, as it's in the user agent: "158.0.0.0".
     version: String,
     /// Its scheme couldn't be changed as it runs, so its pages are told.
@@ -294,6 +294,8 @@ struct Page {
     window: Window,
     /// Frames that run in a process of their own: session to frame.
     parts: HashMap<String, String>,
+    /// The service workers it uses, the same way.
+    service_workers: HashMap<String, String>,
     /// Every frame in it.
     frames: HashSet<String>,
     /// With whether it's touches there.
@@ -319,6 +321,9 @@ struct Page {
 /// How long after a press what a page does counts as the user's doing:
 /// Chromium's `kActivationLifespan` (`user_activation_state.h`).
 const ACTIVATION: Duration = Duration::from_secs(5);
+/// How long a service worker may be left without a page: Chromium's
+/// `kServiceWorkerDefaultIdleDelayInSeconds` (`service_worker.mojom`).
+const SERVICE_WORKER_IDLE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });
 /// Playwright 1.63's screencast (`screencast.ts`).
 const JPEG_QUALITY: u32 = 90;
 /// What `page.js` calls, and the world it's in.
@@ -851,8 +856,22 @@ impl Browser {
 
         // Every page and frame of every tab asks here before it loads, and
         // again on each redirect. Nothing is open yet that could be first.
-        let documents = json!({ "patterns": [{ "urlPattern": "*", "resourceType": "Document" }] });
-        connection.call(None, "Fetch.enable", documents).await?;
+        let mut asked = vec![json!({ "urlPattern": "*", "resourceType": "Document" })];
+        if identity.is_some() {
+            // Service workers' scripts are among them (`name_script`).
+            asked.push(json!({ "urlPattern": "*", "resourceType": "Other" }));
+            // And windows a page opens, which would wait for ever if left out.
+            let kinds = ["service_worker", "shared_worker", "page"];
+            let workers = json!({
+                "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true,
+                "filter": kinds.map(|kind| json!({ "type": kind })),
+            });
+            connection
+                .call(None, "Target.setAutoAttach", workers)
+                .await?;
+        }
+        let asked = json!({ "patterns": asked });
+        connection.call(None, "Fetch.enable", asked).await?;
         let refuse = json!({ "behavior": "deny", "eventsEnabled": true });
         connection
             .call(None, "Browser.setDownloadBehavior", refuse)
@@ -871,6 +890,7 @@ impl Browser {
             )
             .await?;
 
+        let is_named = identity.is_some();
         let run = {
             let mut inner = self.lock();
             inner.runs += 1;
@@ -891,7 +911,44 @@ impl Browser {
         self.0
             .ctx
             .spawn(self.clone().follow_look(run, look, shown.is_dark));
+        if is_named {
+            let browser = self.clone();
+            self.0
+                .ctx
+                .spawn(browser.rest_service_workers(run, connection.clone()));
+        }
         Ok(connection)
+    }
+
+    /// Ends the service workers no page has used for a while, as the browser
+    /// does with those nobody is attached to.
+    async fn rest_service_workers(self, run: u64, connection: Connection) {
+        let mut idle = HashSet::new();
+        loop {
+            tokio::time::sleep(SERVICE_WORKER_IDLE).await;
+            let only = json!({ "filter": [{ "type": "service_worker" }] });
+            let Ok(all) = connection.call(None, "Target.getTargets", only).await else {
+                return;
+            };
+            let all = all["targetInfos"].as_array().into_iter().flatten();
+            let mut all = HashSet::from_iter(
+                all.filter_map(|worker| Some(worker["targetId"].as_str()?.to_string())),
+            );
+            {
+                let inner = self.lock();
+                if inner.runs != run {
+                    return;
+                }
+                let pages = inner.tabs.values().filter_map(|entry| entry.page.as_ref());
+                for worker in pages.flat_map(|page| page.service_workers.values()) {
+                    all.remove(worker);
+                }
+            }
+            for worker in all.intersection(&idle) {
+                close_target(&connection, worker);
+            }
+            idle = all;
+        }
     }
 
     /// Has the browser look as the user's computer does, as they change that.
@@ -1032,6 +1089,7 @@ impl Browser {
                 session: link.session.clone(),
                 window,
                 parts: HashMap::new(),
+                service_workers: HashMap::new(),
                 frames: HashSet::new(),
                 input,
                 drag: drag.clone(),
@@ -1115,11 +1173,11 @@ impl Browser {
         let inner = self.lock();
         let running = inner.running.as_ref()?;
         let view = inner.tabs.get(tab_id).and_then(|entry| entry.view);
-        let own = running.identity.as_ref().map(|identity| &identity.params);
+        let own = running.identity.as_ref();
         devices::identity(view.and_then(|view| view.emulated), &running.version, own)
     }
 
-    /// Has a page, frame or worker say that.
+    /// Has a page or frame say that.
     async fn identify(&self, tab_id: &str, link: &Link) -> Result<(), String> {
         if let Some(identity) = self.identity(tab_id) {
             link.call("Emulation.setUserAgentOverride", identity)
@@ -1299,11 +1357,14 @@ struct RequestPaused {
     request_id: String,
     frame_id: String,
     request: PausedRequest,
+    resource_type: String,
 }
 
 #[derive(Deserialize)]
 struct PausedRequest {
     url: String,
+    #[serde(default)]
+    headers: BTreeMap<String, String>,
 }
 
 /// The events that are about a frame.
@@ -1337,6 +1398,8 @@ struct CommittedFrame {
 struct AboutTarget {
     session_id: Option<String>,
     target_info: TargetInfo,
+    #[serde(default)]
+    waiting_for_debugger: bool,
 }
 
 #[derive(Deserialize)]
@@ -1415,9 +1478,43 @@ impl Browser {
     fn hear_browser(&self, connection: &Connection, event: &Event) {
         match event.method.as_str() {
             "Fetch.requestPaused" => {
-                if let Some(paused) = event.params() {
+                let Some(paused) = event.params::<RequestPaused>() else {
+                    return;
+                };
+                if paused.resource_type == "Document" {
                     self.decide(connection, paused);
+                } else {
+                    self.name_script(connection, paused);
                 }
+            }
+            "Target.attachedToTarget" => {
+                let Some(AboutTarget {
+                    session_id: Some(session),
+                    target_info,
+                    // Not a page we attached to ourselves.
+                    waiting_for_debugger: true,
+                }) = event.params()
+                else {
+                    return;
+                };
+                let link = Link {
+                    connection: connection.clone(),
+                    session,
+                };
+                if target_info.r#type == "page" {
+                    release(&link, []);
+                    let done = json!({ "sessionId": link.session });
+                    connection.post(None, "Target.detachFromTarget", done);
+                    return;
+                }
+                let inner = self.lock();
+                let identity = inner.running.as_ref().and_then(|r| r.identity.clone());
+                let identity = identity.map(|it| ("Emulation.setUserAgentOverride", it));
+                let name = json!({ "expression": include_str!("worker.js") });
+                release(
+                    &link,
+                    identity.into_iter().chain([("Runtime.evaluate", name)]),
+                );
             }
             "Target.targetCreated" => {
                 let Some(AboutTarget { target_info, .. }) = event.params() else {
@@ -1467,6 +1564,24 @@ impl Browser {
             self.change(tab_id, |tab| tab.fail(why.into()));
         }
         lost.is_some()
+    }
+
+    /// The browser asks for a service worker's script itself, before there's a
+    /// worker that could be told what it's called. Anything else goes on as is.
+    fn name_script(&self, connection: &Connection, paused: RequestPaused) {
+        let mut headers = paused.request.headers;
+        let mut go_on = json!({ "requestId": paused.request_id });
+        if headers.contains_key("Service-Worker") {
+            let inner = self.lock();
+            let identity = inner.running.as_ref().and_then(|r| r.identity.as_ref());
+            if let Some(name) = identity.and_then(|identity| identity["userAgent"].as_str()) {
+                headers.insert("User-Agent".into(), name.into());
+                let headers = headers.iter();
+                let headers = headers.map(|(name, value)| json!({ "name": name, "value": value }));
+                go_on["headers"] = headers.collect();
+            }
+        }
+        connection.post(None, "Fetch.continueRequest", go_on);
     }
 
     /// A page, or a frame in one, asks to load a document.
@@ -1685,26 +1800,35 @@ impl Browser {
                 let Some(AboutTarget {
                     session_id: Some(part),
                     target_info,
+                    ..
                 }) = event.params()
                 else {
                     return;
                 };
                 let is_frame = target_info.r#type == "iframe";
-                if let Some(page) = self.lock().page(tab_id).filter(|_| is_frame) {
-                    page.frames.insert(target_info.target_id.clone());
-                    page.parts.insert(part.clone(), target_info.target_id);
+                if let Some(page) = self.lock().page(tab_id) {
+                    if is_frame {
+                        page.frames.insert(target_info.target_id.clone());
+                        page.parts.insert(part.clone(), target_info.target_id);
+                    } else if target_info.r#type == "service_worker" {
+                        let worker = target_info.target_id;
+                        page.service_workers.insert(part.clone(), worker);
+                    }
                 }
                 let link = Link {
                     connection: connection.clone(),
                     session: part,
                 };
+                if !is_frame {
+                    let identity = self.identity(tab_id);
+                    let identity = identity.map(|it| ("Emulation.setUserAgentOverride", it));
+                    release(&link, identity);
+                    return;
+                }
                 let (browser, tab_id) = (self.clone(), tab_id.to_string());
                 self.0.ctx.spawn(async move {
                     // Whatever comes of it, it has waited for this.
-                    let _ = match is_frame {
-                        true => browser.prepare_part(&tab_id, &link).await,
-                        false => browser.identify(&tab_id, &link).await,
-                    };
+                    let _ = browser.prepare_part(&tab_id, &link).await;
                     link.post("Runtime.runIfWaitingForDebugger", json!({}));
                 });
             }
@@ -1713,6 +1837,7 @@ impl Browser {
                 let part = part.as_ref().and_then(|p| p["sessionId"].as_str());
                 if let (Some(part), Some(page)) = (part, self.lock().page(tab_id)) {
                     page.parts.remove(part);
+                    page.service_workers.remove(part);
                 }
             }
             _ => {}
@@ -1852,6 +1977,16 @@ impl Browser {
             }
         });
     }
+}
+
+/// Tells a worker that waits what it has to know, and lets it start. All at
+/// once: one that others are attached to as well may start in between, and then
+/// never answers.
+fn release(worker: &Link, told: impl IntoIterator<Item = (&'static str, Value)>) {
+    for (method, params) in told {
+        worker.post(method, params);
+    }
+    worker.post("Runtime.runIfWaitingForDebugger", json!({}));
 }
 
 fn answer(connection: &Connection, paused: &RequestPaused, is_allowed: bool) {

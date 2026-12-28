@@ -406,7 +406,7 @@ system, unless you [put the page on a device](#page-sizes). Many sites turn away
 
 | What | How |
 | --- | --- |
-| The browser's name, in the user agent and the `Sec-CH-UA` headers | Its own. Chromium's headless mode says "HeadlessChrome", see below |
+| The browser's name, in the user agent and the `Sec-CH-UA` headers | Its own, in workers and what they ask for too. Chromium's headless mode says "HeadlessChrome", see below |
 | `navigator.webdriver` | False, as a person browses (`--disable-blink-features=AutomationControlled`) |
 | The screen and the window | Your screen (`--screen-info`), and a window as big as the tab's page with the browser's toolbar (`Browser.setWindowBounds`). A frame from another site sees the real window, so it isn't enough to tell the page |
 | The graphics card | Your own, rather than drawing in software |
@@ -421,10 +421,20 @@ How it's kept out of sight differs:
   started without `DISPLAY`, `WAYLAND_DISPLAY` and the session bus, so nothing
   can show a window or a dialog for it on X11 or Wayland.
 - **macOS and Windows** have no such display, so there it's Chromium's headless
-  mode. The browser starts twice: the first time to ask it for its name and
-  client hints, the second with that name without "Headless" (`--user-agent`,
-  and `Emulation.setUserAgentOverride` for the hints). A shared worker, and a
-  service worker no page of its site is open for, still have no client hints.
+  mode, which calls itself "HeadlessChrome".
+
+That's a difference in how it's started (`Way`) and nothing else. Once it runs,
+the browser is asked for its name, and only one that says "Headless" is given
+its usual one, taken from what it says itself:
+
+- Pages, frames and workers get it with `Emulation.setUserAgentOverride`, along
+  with the client hints from a page of the browser's own.
+- Shared and service workers belong to no page, so the browser attaches us to
+  each before it starts (`Target.setAutoAttach`). `browser/worker.js` corrects
+  the name they see there, and the request for a service worker's script, which
+  the browser makes itself, is corrected on its way out (`Fetch`).
+- A service worker we're attached to never goes to sleep, so one that no page
+  uses is ended after 30 seconds, about when the browser would have.
 
 Pages get your system's look, though AI Leash itself is always dark, and so do
 the form controls and scrollbars the browser draws for them. A page that has no
