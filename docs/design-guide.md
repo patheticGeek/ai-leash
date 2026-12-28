@@ -766,9 +766,8 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
   drawer's component, which mounts only while it has items, so a new batch
   starts open; something that must be seen (the attachments' drop target
   during a drag) forces it open through `isCollapsed`.
-- A drop that writes into the text (a mention) has no drawer: the box itself
-  gets a dashed accent outline and shows the chip to be, dashed, where it
-  will go (`MentionPill isGhost`), or says in muted text why there's none.
+- A drop that writes into the text (a mention) has no drawer and doesn't
+  mark the box: it only shows the chip to be, dashed, where it will go (`MentionPill isGhost`), or says in muted text why there's none.
 - The agent's to-do list (`TodoDrawer`) is the one drawer that starts
   collapsed: it's there to glance at while the agent works, so its
   `collapsedSummary` is a live bar (a muted `ListChecks` icon, "2 of 5 done"

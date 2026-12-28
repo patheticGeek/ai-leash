@@ -588,10 +588,6 @@ function Dragging({
   );
 }
 
-// Whether the box is marked as what a drop would go into (its outline).
-const isOutlined = (text: Element) =>
-  text.closest("[data-drop-target]") !== null;
-
 // The text as it's shown, the ghost included.
 const shown = (text: Element) => text.querySelector(".cm-line")?.textContent;
 
@@ -609,7 +605,6 @@ export const DropAtCaret: Story = {
 
     await press("Drag over");
     await expect(shown(text)).toBe("Why does it fail in Terminal 2 , again?");
-    await expect(isOutlined(text)).toBe(true);
     await expect(messageText(text)).toBe(args.value);
     await expect(args.onChange).not.toHaveBeenCalled();
     await waitFor(() =>
@@ -618,7 +613,6 @@ export const DropAtCaret: Story = {
 
     await press("Drag away");
     await expect(shown(text)).toBe(args.value);
-    await expect(isOutlined(text)).toBe(false);
 
     await press("Drag over");
     await press("Drop");
@@ -629,7 +623,6 @@ export const DropAtCaret: Story = {
     );
     await expect(text.querySelector(".al-drop-ghost")).toBeNull();
     await expect(within(text).getByText("Terminal 2")).toBeVisible();
-    await expect(isOutlined(text)).toBe(false);
   },
 };
 
@@ -672,7 +665,6 @@ export const DropOnItsOwnThread: Story = {
     await press("Drag over");
     await expect(text.querySelector(".cm-placeholder")).toHaveTextContent(why);
     await expect(text.querySelector(".al-drop-ghost")).toBeNull();
-    await expect(isOutlined(text)).toBe(false);
     await waitFor(() => expect(document.body).toHaveTextContent(why));
     await press("Drop");
     await expect(messageText(text)).toBe("");

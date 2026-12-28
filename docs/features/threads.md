@@ -2011,10 +2011,9 @@ tab** and the handle.
 
 While something you can mention is dragged over a message box (a thread, or a
 file, terminal or Browser tab, from a tab, the nav panel, the board or the file
-tree), the box gets a dashed outline and shows the chip it would add, dashed, at
-the caret, or at the end if you never put the caret anywhere else. It isn't in
-the message until you drop it, which writes it right there. Move away and both
-go. Over its own box a dragged thread shows no chip: the box says **A thread
+tree), the box shows the chip it would add, dashed, at the caret, or at the end if you never put the caret anywhere else. It isn't in
+the message until you drop it, which writes it right there. Move away and it
+goes. Over its own box a dragged thread shows no chip: the box says **A thread
 can't mention itself**, in the placeholder's place or under what you wrote, and
 dropping does nothing. A screen reader hears **Drop to mention** and the name,
 once.

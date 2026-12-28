@@ -12,11 +12,7 @@ import type {
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
 import { StackItem } from "@astryxdesign/core/Stack";
-import {
-  borderVars,
-  colorVars,
-  spacingVars,
-} from "@astryxdesign/core/theme/tokens.stylex";
+import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Clock, MessageSquare, Paperclip } from "lucide-react";
@@ -91,16 +87,6 @@ const styles = stylex.create({
   },
   column: {
     marginInline: "auto",
-  },
-  // Something that can be mentioned is over the box. An outline, so nothing
-  // moves.
-  dropTarget: {
-    outlineWidth: borderVars["--border-width"],
-    outlineStyle: "dashed",
-    outlineColor: colorVars["--color-accent"],
-    outlineOffset: `calc(-1 * ${borderVars["--border-width"]})`,
-    // A faint tint of it over the box's own colour.
-    backgroundImage: `linear-gradient(color-mix(in srgb, ${colorVars["--color-accent"]} 5%, transparent), color-mix(in srgb, ${colorVars["--color-accent"]} 5%, transparent))`,
   },
   // On a phone the row beside Send holds the review or Queue button, or the
   // context usage: with both, they cover the model picker.
@@ -369,8 +355,6 @@ export default function ComposerView({
   const box = (
     <ChatComposer
       {...controls}
-      xstyle={dropToken ? styles.dropTarget : undefined}
-      data-drop-target={dropToken ? "" : undefined}
       value={value}
       onChange={onChange}
       // Send / Stop go through `ChatSendButton` below and Enter through
