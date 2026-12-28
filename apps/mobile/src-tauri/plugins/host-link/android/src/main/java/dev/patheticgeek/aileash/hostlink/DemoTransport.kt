@@ -32,6 +32,11 @@ internal class DemoTransport(
       "hello" -> play("hello", 0)
       "answer_permission" -> answered(message, "permission_answered")
       "answer_elicitation" -> answered(message, "question_answered")
+      // A notification's reply: the page's own requests don't come here.
+      "request" -> after(0) {
+        val response = JSONObject().put("type", "response").put("id", message.getString("id"))
+        listener.onMessage(response.put("result", JSONObject()).toString())
+      }
     }
     return !isClosed
   }

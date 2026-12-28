@@ -35,7 +35,9 @@ it("follows the thread, and lets go of it", async () => {
 
   // Two computers, with a thread of the same id each.
   const [desk, laptop] = [createFakeHost(), createFakeHost()];
-  const [deskStreams, laptopStreams] = [desk, laptop].map(createThreadStreams);
+  const [deskStreams, laptopStreams] = [desk, laptop].map((h) =>
+    createThreadStreams(h),
+  );
   const [onDesk, onLaptop] = [desk, laptop].map((host) =>
     host.followers("thread", { threadId: "a" }),
   );

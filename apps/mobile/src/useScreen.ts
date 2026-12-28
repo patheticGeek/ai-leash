@@ -551,6 +551,13 @@ function screenOf(threadId: string): ThreadScreenRef | ThreadMenuRef | null {
   return "threadId" in screen && screen.threadId === threadId ? screen : null;
 }
 
+/** The thread's screen, unless it's the one that's open. */
+export function openThread(threadId: string) {
+  const screen = screenOf(threadId);
+  if (screen && "threadId" in screen) return;
+  openScreen({ threadId, parentId: null, sheet: null });
+}
+
 /** Where a step back was asked for, until the page's history has taken it. */
 let isLeaving: string | null = null;
 for (const event of EVENTS) {

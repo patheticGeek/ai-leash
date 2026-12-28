@@ -118,7 +118,6 @@ switch, or **Add a computer** for another. An installed and a development build
 on the same computer count as two.
 
 Notifications come from all of them and say which computer they're from.
-Tapping one opens the app on that computer.
 
 [The settings](#settings-of-the-phone) have what's set for each computer, and remove one.
 
@@ -149,7 +148,24 @@ Tapping one opens the app on that computer.
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
   one sent at all, use **Send to phones** in the computer's **Settings >
-  Connectivity**.
+  Connectivity**. Tapping one opens that thread.
+- **Shows what the agent said** in the notification of a finished turn, also of
+  one that's ready for review: its last reply in that turn, as plain text,
+  in place of "Finished". Expand the notification to read more of it. Android
+  cuts a notification's text at 1024 characters, so a longer one ends in "…".
+  A turn that said nothing has just "Finished". A ` ```ui ` or ` ```html ` block
+  is left out. This is with **Read** too.
+- **On the lock screen** that text shows unless you turn off sensitive content
+  there in Android's settings; then a finished turn's notification has only its
+  title and "Finished", and **Reply** waits until you unlock. Android ships with
+  sensitive content shown (AOSP's
+  `def_lock_screen_allow_private_notifications`), but your phone's maker may not.
+- **Takes a reply in the notification** of a finished turn, with **Read &
+  write**: **Reply** sends what you write to the thread as your next message,
+  without opening the app, and the notification then shows it under the agent's,
+  as a chat. If it can't be sent, the notification says why, with what you
+  wrote. A question's
+  notification has no **Reply**: answer it in the app.
 - **Stays connected in the background.** While it does, Android shows one silent
   notification: "Connected to 2 computers", or "Disconnected" with the time of
   the next try if that's a while off. It stays the same notification however
@@ -206,10 +222,20 @@ and deletes its board and every thread in it, after you confirm. The files in it
 Tap a thread to read it. It looks as on the computer: your messages on the
 right, each finished turn's work folded into one **Worked for** row, tables, code and
 charts in the replies. Code that's too wide scrolls sideways. While a turn runs
-you see it happen, and the view follows the end until you scroll up.
+you see it happen, and the view follows the end until you scroll up. As a long reply
+comes in, only what it can still change is drawn again, on the computer too.
 
 It opens at the end. What's before that loads as you scroll up. Without a
 connection you keep what was loaded, and what you missed is there once it's back.
+
+**Without a connection** you can also read the threads you've opened on the phone
+before, after closing the app or restarting the phone too. The list is as it was
+last told, and over a thread the notice that the computer can't be reached says
+**Offline · last updated** and when, in place of why. A thread has what had been
+loaded of it, without its attached images, and no turn shows as still running.
+The copies are in the app's cache folder, with no limit of the app's own:
+Android may clear them when space runs low. Removing a computer from the phone
+removes its copies.
 
 A **permission request** or **question** of the thread, or of one of its
 sub-agents, is at the bottom until somebody answers it, here or on the computer.
@@ -255,7 +281,11 @@ plan, **Tools** has it under **Plan**, with whether it's approved, and so does *
 in the transcript. A sub-agent's name in the transcript opens it too, and
 so does the name of another thread in the list.
 
-Images and files in a thread are only named: they stay on the computer.
+**Images** attached to a message, yours or the agent's, are thumbnails, as on the computer.
+Tap one to see it large, pinch to zoom, and swipe to the others of that message. **Back**
+closes it. They're read from the computer as you come to them and aren't kept on the phone.
+Other attached files are only named: they stay on the computer. So are images from a
+computer whose AI Leash is too old to send them.
 
 Every phone that's allowed to connect can read threads, also one on
 **Read**. It takes a recent AI Leash on the
@@ -357,6 +387,9 @@ the column you looked at last.
   **Group by epic**, or for **Epics**, to add, rename, recolour, archive or delete them.
   Deleting one asks first, and its tasks stay.
 - **Done** has the tasks of the last 30 days, and **Load older** the rest.
+- **A board too big for one message** is cut short: the columns still say how many tasks
+  they have, and the foot of a cut one how many more are on your computer. The tasks that
+  are worked on come first.
 
 What you filter, group and look at is kept on the phone, for each project, and
 doesn't change the computer's board. What anyone does on the board, there or here,
@@ -724,7 +757,7 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `projects` | another set of projects, or one was opened |
 | computer | `thread`, `thread_removed` | a thread changed |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
-| computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
+| computer | `turn_finished` | a turn completed (with the agent's last `reply` in it, as plain text), failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 
 These are what the notifications are made of, so the service reads them itself.
@@ -749,6 +782,10 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   covered end with that.
 - **The service passes `response` and `event` on to the page unread.** With no screen
   open there's nobody to follow anything.
+- **A reply from a notification is a `threads.send` of the service's own**
+  (`Replies.kt`), the one request it asks and reads the `response` to. Without a
+  connection it tries to connect, and gives up after a minute, as the page does.
+  One that got no answer is asked again under the same `id`.
 - **A phone can ask again.** After a lost connection it can't tell whether its request
   got through. It sends the same `id` again, and hears what came of the first one. The
   computer remembers what changed something for 5 minutes after it's done. What was
@@ -757,6 +794,8 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   more than 4 minutes after it first did. Then it says that there's no answer.
 - **The page follows only what's looked at** (`hostTransport.ts`): nothing while it's
   hidden. When it's shown again, and on each new connection, a topic starts over.
+- **What a topic tells is handed to the screens once a frame,** so a reply that comes
+  faster than the phone draws doesn't have it draw more often than that.
 - **The list and the threads are the computer's topics**: `threads` and `projects`, then
   `thread` for the open one, `sub_agents` for those it started and `background_terminals` for what
   runs under it. Until the computer
@@ -801,6 +840,9 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   A file git ignores is refused to a phone that may only read. `Files.tsx` and `File.tsx`
   are the screens' containers, with `useFiles.ts` and `useFile.ts`; `FileLinks.tsx` opens a
   link or a mention in a thread.
+- **An attached image is `attachments.bytes`,** by the attachment's id, in pieces. Only
+  images are served: the computer's copy of any other attached file stays there.
+  `useImages.ts` reads one as its thumbnail shows and lets go of them with the thread.
 - **Branches and worktrees are `git.branches`, `git.worktrees`, `git.switch`,
   `git.create_worktree`, `git.delete_worktree` and `git.delete_branch`,** read again as the
   topic `checkout` says. Deleting is forced only after git refused (`failed`, with its
@@ -812,6 +854,11 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
 - **A slow phone only slows itself.** Each topic has a queue of its own on the
   computer, and nothing more is sent before the last of it is written. What waits
   is joined, and a topic that falls far behind starts over with its state.
+- **What's read offline is kept by the page** (`link/kept.ts`), as JSON through the plugin
+  (`read_kept`, `write_kept`, `KeptCopies.kt`): the lists when they change, and a thread
+  when it's first told, when it's left, when the connection is lost and when the app is
+  put away. A sub-agent's thread is kept too, but is only reachable while the app still
+  has its thread's list of them.
 - **A photo is taken by the phone's camera app** (`takePhoto` in `HostLinkPlugin.kt`), into
   the app's cache (`Photos.kt`). The page reads it from there, in pieces, and has it
   removed. From then on it's a file like any other (`uploads.*`). In a browser, the demo
@@ -895,5 +942,3 @@ address moves it instead of listing it twice.
 ### Not done yet
 
 - **Adding a project.**
-- **Opening a thread from its notification**: that opens the app on its computer.
-- **Images** in a thread.

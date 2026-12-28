@@ -12,7 +12,7 @@ import type {
 import { DEMO_FILES, demoOptions } from "./demoAgents";
 import { type DemoDesk, STEP_MS } from "./demoDesk";
 import { type DemoPart, failed, notFound } from "./demoPart";
-import { replyStep } from "./demoThreads";
+import { DEMO_PHOTO, DEMO_PHOTO_BASE64, replyStep } from "./demoThreads";
 
 const REPLY =
   "This is the demo, so there's no agent to read that. On your own computer, the thread's agent would get to work on it now, and you'd see what it does here.";
@@ -59,7 +59,9 @@ const isSame = (a: unknown, b: unknown) =>
 /** `onChange`: something happened by itself. */
 export function writing(desk: DemoDesk, onChange: () => void): DemoPart {
   const queues = new Map<string, QueuedMessage[]>();
-  const files = new Map<string, { file: Attachment; received: number }>();
+  const files = new Map<string, { file: Attachment; bytes: string }>();
+  // The bytes of the images that are attached, to show them.
+  const images = new Map([[DEMO_PHOTO.id, atob(DEMO_PHOTO_BASE64)]]);
   const drafts = new Map<string, Draft>();
   const turns = new Map<string, ReturnType<typeof setInterval>>();
   let ids = 0;
@@ -248,27 +250,41 @@ export function writing(desk: DemoDesk, onChange: () => void): DemoPart {
       "uploads.start": ({ name, size }) => {
         const uploadId = `demo-file-${++ids}`;
         const file = { id: uploadId, name, size, ...kindOf(name) };
-        files.set(uploadId, { file, received: 0 });
+        files.set(uploadId, { file, bytes: "" });
         return { uploadId };
       },
-      // Only how much it is counts: nothing leaves the page.
+      // It's kept in the page: nothing leaves it.
       "uploads.piece": ({ uploadId, offset, data }) => {
         const upload = files.get(uploadId);
         if (!upload) throw notFound("Attach that file again.");
-        upload.received = offset + atob(data).length;
+        upload.bytes = upload.bytes.slice(0, offset) + atob(data);
         return {};
       },
       "uploads.finish": ({ uploadId }) => {
         const upload = files.get(uploadId);
         if (!upload) throw notFound("Attach that file again.");
-        if (upload.received !== upload.file.size) {
+        if (upload.bytes.length !== upload.file.size) {
           throw failed("Not all of that file has arrived.");
+        }
+        if (upload.file.kind === "image") {
+          images.set(uploadId, upload.bytes);
+          upload.file.path = `/data/attachments/${uploadId}/${upload.file.name}`;
         }
         return { attachment: upload.file };
       },
       "uploads.discard": ({ id }) => {
         files.delete(id);
         return {};
+      },
+
+      "attachments.bytes": ({ id, offset = 0 }) => {
+        const all = images.get(id);
+        if (all === undefined) throw notFound("That image is no longer there.");
+        return {
+          data: btoa(all.slice(offset)),
+          size: all.length,
+          version: "1",
+        };
       },
 
       "agents.refresh_models": () => ({}),

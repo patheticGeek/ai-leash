@@ -26,6 +26,7 @@ import {
   type ReactNode,
   useContext,
   useMemo,
+  useState,
 } from "react";
 import ReactMarkdown, {
   type Components,
@@ -40,6 +41,7 @@ import {
   type SourcePosition,
   useHtmlCodeBlock,
 } from "./HtmlCodeBlock";
+import { createBlockSplitter } from "./markdownBlocks";
 import {
   LinkBaseContext,
   MentionBadgeContext,
@@ -573,6 +575,42 @@ const tokenComponents = {
   command: CommandToken,
 } as Components;
 
+// One parse of one stretch of Markdown: a whole text, or one block of a reply
+// that's streaming. Its elements come without a wrapper, so blocks drawn one
+// after another lay out as the whole text does. `memo`'d, so a block that's
+// done isn't parsed again.
+const MarkdownPart = memo(function MarkdownPart({
+  content,
+  isStreaming,
+  plugins,
+}: {
+  content: string;
+  isStreaming: boolean;
+  plugins: ComponentProps<typeof ReactMarkdown>["remarkPlugins"];
+}) {
+  const source = useMemo(
+    () => ({ content, isStreaming }),
+    [content, isStreaming],
+  );
+  return (
+    <SourceContext.Provider value={source}>
+      <MarkdownSourceContext.Provider value={content}>
+        <ReactMarkdown
+          remarkPlugins={plugins}
+          urlTransform={urlTransform}
+          components={
+            plugins === remarkPlugins || plugins === documentPlugins
+              ? components
+              : tokenComponents
+          }
+        >
+          {content}
+        </ReactMarkdown>
+      </MarkdownSourceContext.Provider>
+    </SourceContext.Provider>
+  );
+});
+
 // A fenced ```ui block is rendered as rich UI (`UiBlock`, spec in
 // `@ai-leash/core/text`'s `uiSpec.ts`). `isStreaming` says the text is still
 // growing, so an unclosed ```ui block shows a placeholder instead of its
@@ -588,6 +626,10 @@ const tokenComponents = {
 // highlighted as a token (`CommandToken`).
 // `isDocument`: a Markdown file's contents (the file viewer's Preview),
 // where a single newline is a soft wrap, not a line break.
+//
+// A reply that streams is drawn block by block (`createBlockSplitter`), so a
+// chunk costs what its last block does, not the whole reply. It stays that
+// way once it's done, so nothing in it is drawn anew then.
 function Markdown({
   content,
   isStreaming = false,
@@ -603,10 +645,10 @@ function Markdown({
   command?: string;
   isDocument?: boolean;
 }) {
-  const source = useMemo(
-    () => ({ content, isStreaming }),
-    [content, isStreaming],
+  const [split, setSplit] = useState(() =>
+    isStreaming ? createBlockSplitter() : null,
   );
+  if (isStreaming && !split) setSplit(() => createBlockSplitter());
   // Memoized on `mentions`, `threads` and `command` by the React Compiler (a
   // sent message's lists are stable while it's on screen).
   const hasThreadMentionTokens = useContext(ThreadMentionTokenContext) !== null;
@@ -630,21 +672,25 @@ function Markdown({
   return (
     <div {...stylex.props(styles.root)}>
       <DocumentContext.Provider value={isDocument}>
-        <SourceContext.Provider value={source}>
-          <MarkdownSourceContext.Provider value={content}>
-            <ReactMarkdown
-              remarkPlugins={plugins}
-              urlTransform={urlTransform}
-              components={
-                plugins === remarkPlugins || plugins === documentPlugins
-                  ? components
-                  : tokenComponents
-              }
-            >
-              {content}
-            </ReactMarkdown>
-          </MarkdownSourceContext.Provider>
-        </SourceContext.Provider>
+        {/* A message with tokens of its own is typed, not streamed. */}
+        {split && !hasMentions && !command ? (
+          split(content).map((block, i) => (
+            <MarkdownPart
+              // biome-ignore lint/suspicious/noArrayIndexKey: blocks are only added at the end
+              key={i}
+              content={block}
+              // Only the last one can still be growing.
+              isStreaming={isStreaming}
+              plugins={plugins}
+            />
+          ))
+        ) : (
+          <MarkdownPart
+            content={content}
+            isStreaming={isStreaming}
+            plugins={plugins}
+          />
+        )}
       </DocumentContext.Provider>
     </div>
   );

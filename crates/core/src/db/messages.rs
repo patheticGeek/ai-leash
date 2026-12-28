@@ -420,6 +420,22 @@ pub fn latest_row_since_turn(
     belongs.then_some((id, content))
 }
 
+/// The last thing the agent said in `thread_id`'s latest turn. None: nothing.
+pub fn reply_of_latest_turn(db: &Db, thread_id: &str) -> Option<String> {
+    db.reader()
+        .query_row(
+            "SELECT content FROM messages
+             WHERE thread_id = ?1 AND role = 'assistant'
+             AND trim(content, ' ' || char(9) || char(10) || char(13)) != ''
+             AND id > IFNULL((SELECT max(id) FROM messages
+                 WHERE thread_id = ?1 AND role IN ('user', 'turn_start')), 0)
+             ORDER BY id DESC LIMIT 1",
+            params![thread_id],
+            |r| r.get(0),
+        )
+        .ok()
+}
+
 /// Deletes one message row (what a failed attempt at a reply left, see
 /// `thread::Reply`).
 pub fn delete_message(db: &Db, message_id: i64) {

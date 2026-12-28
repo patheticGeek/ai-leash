@@ -5,7 +5,12 @@ import {
   TASK_STATUSES,
 } from "@ai-leash/core/board";
 import { promptThreadId, type RemotePrompt } from "@ai-leash/core/remote";
-import type { Board, BoardTask, Thread } from "@ai-leash/core/types";
+import type {
+  Board,
+  BoardSummary,
+  BoardTask,
+  Thread,
+} from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -48,7 +53,7 @@ import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import { type EpicActions, EpicsSheet } from "./EpicsSheet";
 import { MobileScreen } from "./MobileScreen";
-import { PhoneRows } from "./PhoneRows";
+import { PhoneNote, PhoneRows } from "./PhoneRows";
 import type { OnSheetChange } from "./PhoneSheet";
 import { type StartingTask, StartTaskSheet } from "./StartTaskSheet";
 import { TaskMenuSheet, type TaskMenuSheetProps } from "./TaskMenuSheet";
@@ -63,6 +68,15 @@ import {
 
 /** How far a finger goes sideways for the next column, in px. */
 const SWIPE = 64;
+
+/** Where a column's tasks are counted in the host's `BoardSummary`. */
+const COUNT_KEYS = {
+  backlog: "backlog",
+  todo: "todo",
+  in_progress: "inProgress",
+  review: "review",
+  done: "done",
+} as const satisfies Record<BoardColumn, keyof BoardSummary>;
 
 const styles = stylex.create({
   fill: { height: "100%" },
@@ -94,6 +108,9 @@ export interface BoardScreenProps
   projectName: string;
   // Null until it's known, with why once that can't be.
   board: Board | null;
+  // How many tasks each column really has: asked for once the board is cut
+  // short (`Board.isCut`).
+  counts?: BoardSummary;
   error: string | null;
   onReload: () => void;
   // Why this computer has no boards for the phone at all.
@@ -140,6 +157,7 @@ export function BoardScreen({
   connection,
   projectName,
   board,
+  counts,
   error,
   onReload,
   cannotOpen,
@@ -201,11 +219,13 @@ export function BoardScreen({
   const epic = board?.epics.find((e) => e.id === epicFilter);
   const filterName =
     epic?.title ?? (epicFilter === NO_EPIC ? "No epic" : "All epics");
+  // How many there are of all epics, where the board can hold fewer.
+  const totalOf = (s: BoardColumn) =>
+    (board?.isCut ? counts?.[COUNT_KEYS[s]] : undefined) ??
+    (s === "done" ? board?.doneCount : undefined);
   const countOf = (s: BoardColumn) => {
     const shown = filtered.filter((t) => t.status === s).length;
-    return s === "done" && epicFilter === ALL_EPICS
-      ? Math.max(shown, board?.doneCount ?? 0)
-      : shown;
+    return epicFilter === ALL_EPICS ? Math.max(shown, totalOf(s) ?? 0) : shown;
   };
   return (
     <MobileScreen
@@ -333,6 +353,7 @@ export function BoardScreen({
               filtered={filtered}
               epicFilter={epicFilter}
               status={status}
+              total={totalOf(status)}
               onStatusChange={onStatusChange}
               view={view}
               onViewChange={onViewChange}
@@ -427,6 +448,7 @@ function Column({
   filtered,
   epicFilter,
   status,
+  total,
   onStatusChange,
   view,
   onViewChange,
@@ -456,6 +478,8 @@ function Column({
   // Its tasks that the epic filter lets through.
   filtered: BoardTask[];
   epicFilter: string;
+  // How many tasks the column has, also those that aren't on the board here.
+  total: number | undefined;
   waitingThreads: ReadonlyMap<string, ThreadStatus>;
   canChange: boolean;
   onAdd?: () => void;
@@ -486,10 +510,23 @@ function Column({
     },
     isDisabled: isHeld,
   });
+  const here = board.tasks.filter((t) => t.status === status).length;
+  // A board that's cut short has no room for more: loading the older ones
+  // would bring nothing.
   const olderDone =
-    status === "done" && !view.includeOlderDone
-      ? board.doneCount - board.tasks.filter((t) => t.status === "done").length
+    status === "done" && !view.includeOlderDone && !board.isCut
+      ? board.doneCount - here
       : 0;
+  // What didn't fit in a message to the phone. Without its count, the column
+  // may be one of those that are cut.
+  const hidden =
+    board.isCut && total !== undefined ? Math.max(total - here, 0) : null;
+  const cutNote =
+    !board.isCut || hidden === 0
+      ? null
+      : hidden === null || epicFilter !== ALL_EPICS
+        ? "More tasks are on your computer"
+        : `${hidden} more ${hidden === 1 ? "task" : "tasks"} on your computer`;
   const { emptyIcon, emptyTitle, tooltip } = COLUMN_META[status];
 
   const onTouchEnd = (e: TouchEvent) => {
@@ -516,7 +553,7 @@ function Column({
       }}
       onTouchEnd={onTouchEnd}
     >
-      {tasks.length === 0 ? (
+      {tasks.length === 0 && !cutNote ? (
         <PanelEmptyState
           icon={emptyIcon}
           title={emptyTitle}
@@ -526,7 +563,7 @@ function Column({
               : "Of the epic you're looking at. Others may have tasks here."
           }
         />
-      ) : (
+      ) : tasks.length === 0 ? null : (
         <VStack gap={4} {...boardProps} aria-label={label}>
           {lanes.map((lane) => (
             <VStack key={lane.key} gap={2}>
@@ -572,6 +609,7 @@ function Column({
           onClick={() => onViewChange({ includeOlderDone: true })}
         />
       )}
+      {cutNote && <PhoneNote>{cutNote}</PhoneNote>}
       {onAdd && (
         <Button
           variant="secondary"

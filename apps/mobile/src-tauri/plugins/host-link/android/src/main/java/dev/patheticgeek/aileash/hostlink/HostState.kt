@@ -78,6 +78,17 @@ internal class HostState(
 
   fun thread(id: String): JSONObject? = threads[id]
 
+  /**
+   * Whether this phone may send a message there: `whyNot` of `threads.send` in
+   * the page's `access.ts`. Null until the computer has said.
+   */
+  val canSend: Boolean?
+    get() {
+      val all = methods ?: return null
+      val isThere = (0 until all.length()).any { all.optString(it) == "threads.send" }
+      return isThere && access?.optString("level") == "read_write"
+    }
+
   /** Into a `ComputerLink` of `apps/mobile/src/link/hostLink.ts`. */
   fun putInto(link: JSONObject): JSONObject = link
     .put("projects", projects)

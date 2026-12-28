@@ -11,8 +11,11 @@ import {
   applyThreadEvents,
   askingOlderItems,
   EMPTY_THREAD_STATE,
+  isTurnRunning,
   isWaitingForTurn,
+  keptThread,
   openedThread,
+  restoredThread,
   type ThreadState,
   turnMark,
   withOlderItems,
@@ -338,5 +341,21 @@ describe("pages", () => {
     expect(far.nextCursor).toBe("90");
     expect(shown(opened({}, state))).toEqual([]);
     expect(shown(opened({ items: [user(6)] }, state))).toEqual(["u6"]);
+  });
+});
+
+describe("a kept thread", () => {
+  it("is shown again as it was, with no turn still running", () => {
+    const state = opened({
+      items: [user(1), thinking(2, "Hm")],
+      nextCursor: "1",
+      info: { runningSince: 7 },
+    });
+    const kept = JSON.parse(JSON.stringify(keptThread(state)));
+    const restored = restoredThread(EMPTY_THREAD_STATE, kept);
+    expect(restored.items).toEqual(state.items);
+    expect(restored.nextCursor).toBe("1");
+    expect(isTurnRunning(restored)).toBe(false);
+    expect(shown(restored)).toEqual(shown(state));
   });
 });

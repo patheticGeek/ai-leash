@@ -5,9 +5,13 @@ import type {
   ThreadPage,
   ThreadSnapshot,
 } from "@ai-leash/core/types";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost, type FakeHost } from "../testing";
-import { createThreadStreams, type ThreadStreams } from "./threadStreams";
+import {
+  createThreadStreams,
+  type KeptCopy,
+  type ThreadStreams,
+} from "./threadStreams";
 
 let host: FakeHost;
 let streams: ThreadStreams;
@@ -266,6 +270,99 @@ describe("the error banners", () => {
     expect(errors("o")).toEqual(["Model not found"]);
     streams.dismissErrors("o");
     expect(errors("o")).toEqual([]);
+    release();
+  });
+});
+
+describe("threadStreams that keep threads", () => {
+  const kept = new Map<string, KeptCopy>();
+
+  beforeEach(() => {
+    kept.clear();
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    streams = createThreadStreams(host, {
+      read: async (id) => kept.get(id) ?? null,
+      write: (id, copy) => void kept.set(id, copy),
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const more: ThreadEvent = {
+    type: "text",
+    itemId: { messageId: 1, part: 0 },
+    at: 5,
+    text: ", world",
+  };
+
+  it("keeps one as it's told, then as it's left", async () => {
+    const release = open("a", {
+      items: [said(1, "Hello")],
+      info: { runningSince: 7 },
+    });
+    expect(kept.get("a")).toMatchObject({ keptAt: 1000, info: {} });
+    tell("a", more);
+    vi.mocked(Date.now).mockReturnValue(2000);
+    release();
+    await tick();
+    expect(kept.get("a")).toMatchObject({
+      keptAt: 2000,
+      items: [said(1, "Hello, world")],
+    });
+    expect(kept.get("a")?.info.runningSince).toBeUndefined();
+  });
+
+  it("keeps the open ones once nothing more is told of them", async () => {
+    const release = open("a", { items: [said(1, "Hello")] });
+    tell("a", more);
+    vi.mocked(Date.now).mockReturnValue(2000);
+    streams.keep();
+    expect(streams.getState("a").keptAt).toBe(2000);
+    expect(kept.get("a")?.items).toEqual([said(1, "Hello, world")]);
+
+    // It's no newer than that until it's told again.
+    vi.mocked(Date.now).mockReturnValue(3000);
+    streams.keep();
+    release();
+    await tick();
+    expect(kept.get("a")?.keptAt).toBe(2000);
+  });
+
+  it("shows the copy until the host tells", async () => {
+    kept.set("a", {
+      keptAt: 500,
+      items: [said(1, "Hello")],
+      nextCursor: "1",
+      plans: { todo: null, proposal: null },
+      info: {},
+    });
+    const release = streams.retain("a", { start: true });
+    await tick();
+    expect(texts("a")).toEqual(["Hello"]);
+    expect(streams.getState("a")).toMatchObject({
+      isLoaded: true,
+      keptAt: 500,
+      nextCursor: "1",
+    });
+    // Nothing came of it, so there's nothing to keep.
+    streams.keep();
+    expect(kept.get("a")?.keptAt).toBe(500);
+
+    tellState("a", { items: [said(1, "Hello, world")] });
+    expect(texts("a")).toEqual(["Hello, world"]);
+    release();
+  });
+
+  it("leaves what the host told when the copy comes later", async () => {
+    kept.set("a", {
+      keptAt: 500,
+      items: [said(1, "Old")],
+      nextCursor: null,
+      plans: { todo: null, proposal: null },
+      info: {},
+    });
+    const release = open("a", { items: [said(2, "New")] });
+    await tick();
+    expect(texts("a")).toEqual(["New"]);
     release();
   });
 });

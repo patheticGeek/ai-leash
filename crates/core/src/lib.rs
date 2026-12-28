@@ -34,6 +34,7 @@ pub mod mcp_bridge;
 pub mod mentions;
 pub mod notifications;
 pub mod paths;
+mod plain_text;
 mod platform;
 pub mod preferences;
 pub mod project_icon;

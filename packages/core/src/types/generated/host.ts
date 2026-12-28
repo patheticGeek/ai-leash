@@ -216,6 +216,16 @@ path?: string,
  */
 originalPath?: string, };
 
+export type AttachmentBytesParams = { 
+/**
+ * An image attachment's, in a thread or a draft.
+ */
+id: string, 
+/**
+ * Where the piece begins. Left out: at the start.
+ */
+offset?: number, };
+
 export type AttachmentKind = "image" | "text" | "file" | "unknown";
 
 /**
@@ -2729,6 +2739,11 @@ export type HostMethods = {
    */
   "uploads.discard": { params: DiscardUploadParams; result: Empty };
   /**
+   * A piece of an image that's attached to a message, for a client on
+   * another computer to show it.
+   */
+  "attachments.bytes": { params: AttachmentBytesParams; result: FileBytes };
+  /**
    * Lets an agent do what it asks for, or not. `not_found` once somebody
    * else has answered.
    */
@@ -3113,6 +3128,7 @@ export const METHOD_ACCESS = {
   "uploads.piece": "read_write",
   "uploads.finish": "read_write",
   "uploads.discard": "read_write",
+  "attachments.bytes": "read",
   "prompts.answer_permission": "read",
   "prompts.answer_question": "read",
   "agents.refresh_models": "read",

@@ -75,13 +75,14 @@ You choose that for each phone, under **Paired devices**:
 
 | Access | The phone can |
 |---|---|
-| **Read** | see your projects, threads, boards, files, diffs, branches, worktrees, which terminals are open and what's in them, and, unless you switched them off, the permission requests and questions that wait, and answer those. It changes nothing else, and doesn't get what's in files that git ignores |
+| **Read** | see your projects, threads (with the images attached in them), boards, files, diffs, branches, worktrees, which terminals are open and what's in them, and, unless you switched them off, the permission requests and questions that wait, and answer those. It changes nothing else, and doesn't get what's in files that git ignores |
 | **Read & write** | also send messages, resume a thread after a usage limit, rename, finish and delete threads, remove projects from AI Leash (with their boards and threads, not their folders), start agents and tasks, change boards, files, branches, worktrees and settings, and run commands of its own: open, type into, name and close terminals, send a `!command`, and run, add or edit Actions |
 
 The phone app has no screens yet for most of this. On **Read** it lists the projects and
 threads, shows what's in a thread, notifies you and answers. Of what **Read & write**
 adds, it has [writing in a thread](./mobile.md#writing-in-a-thread), `!command`
-included, [starting one](./mobile.md#starting-a-thread), also in a new worktree,
+included and also from a notification,
+[starting one](./mobile.md#starting-a-thread), also in a new worktree,
 [renaming, finishing and deleting them](./mobile.md#what-you-can-do-to-a-thread),
 [resuming one](./mobile.md#usage-limits) after a usage limit,
 [the board](./mobile.md#a-projects-board), [the computer's own
@@ -104,6 +105,10 @@ up. Only this computer's own window can.
 
 Anyone holding the phone can do what it can. With **Read & write** that's running
 any command on this computer, so give it only to a phone you trust that far.
+
+The phone also [keeps what it has opened](./mobile.md#reading-a-thread), to read without
+a connection. Removing it here doesn't erase that; removing this computer on the
+phone does.
 
 This computer checks every request, whatever the phone's app thinks it may do.
 

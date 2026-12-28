@@ -33,6 +33,7 @@ import { useActions } from "./useActions";
 import { useDiffTool } from "./useDiff";
 import { filesTool, whyNoFiles } from "./useFiles";
 import { useGitTool } from "./useGit";
+import { useImages } from "./useImages";
 import type { ComputerLists } from "./useLists";
 import { useQuotas } from "./useQuotas";
 import {
@@ -192,6 +193,7 @@ export function Thread({
   // Followed while the thread is open: Tools' button says what runs.
   const actionsThere = useActions(computer, current, checkout, hasTools);
   const quotas = useQuotas(computer, current);
+  const loadImage = useImages(computer, supports(current, "attachments.bytes"));
 
   // One that belongs to another is in the same checkout.
   const parent = all.threads.find((t) => t.id === parentId);
@@ -212,6 +214,7 @@ export function Thread({
         open={open}
         entries={stream.entries}
         historyLoaded={stream.isLoaded}
+        keptAt={stream.keptAt ?? undefined}
         historyError={stream.loadError}
         onReloadHistory={stream.reload}
         older={stream.older}
@@ -281,6 +284,7 @@ export function Thread({
             : undefined
         }
         canOpenFiles={canOpenFiles}
+        loadImage={loadImage}
         lists={all}
         subAgents={own ?? NONE}
         sideThreads={sideThreads}

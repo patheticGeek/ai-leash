@@ -27,10 +27,15 @@
 //! same way, staged onto its assistant message.
 
 use crate::app_context::AppContext;
+use crate::host::{Answer, Caller, Handle};
 use crate::paths::AppPaths;
 use crate::state::blocking;
 use crate::thread::transcript::attachment;
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::files::FileBytes;
+use ai_leash_protocol::registry::AttachmentsBytes;
 use ai_leash_protocol::transcript as wire;
+use ai_leash_protocol::uploads::AttachmentBytesParams;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::{Cursor, Read};
@@ -631,6 +636,35 @@ pub async fn stage_attachment_bytes(
     blocking(move || stage_bytes(&root, &name, bytes).map(attachment)).await
 }
 
+/// An image's stored copy. Nothing else of an attachment is served: its other
+/// files are only named to a client.
+fn image_copy(root: &Path, id: &str) -> Option<PathBuf> {
+    let attachment = load(root, id).filter(|a| a.kind == AttachmentKind::Image)?;
+    let copy = PathBuf::from(attachment.stored_path?);
+    // Only what's among the attachments, whatever `meta.json` says.
+    let is_ours = copy
+        .canonicalize()
+        .ok()?
+        .starts_with(root.join(id).canonicalize().ok()?);
+    is_ours.then_some(copy)
+}
+
+impl Handle for AttachmentsBytes {
+    async fn handle(
+        ctx: &AppContext,
+        caller: &Caller,
+        p: AttachmentBytesParams,
+    ) -> Answer<FileBytes> {
+        let (root, caller) = (root(&ctx.paths), caller.clone());
+        crate::host::blocking(move || {
+            let copy = image_copy(&root, &p.id)
+                .ok_or_else(|| HostError::not_found("That image is no longer there."))?;
+            crate::files::piece_of(&copy, p.offset.unwrap_or(0), &caller)
+        })
+        .await
+    }
+}
+
 /// The file to open for an attachment, or (`reveal`) to show in the file
 /// manager — the original file if it's still there when revealing (that's
 /// the one the user knows), the stored copy otherwise.
@@ -652,6 +686,7 @@ pub fn attachment_file(ctx: &AppContext, id: &str, reveal: bool) -> Result<PathB
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
 
     fn temp_root() -> PathBuf {
         let dir =
@@ -786,5 +821,35 @@ mod tests {
     fn decodes_uri_encoded_names() {
         assert_eq!(percent_decode("my%20file%C3%A9.txt"), "my fileé.txt");
         assert_eq!(percent_decode("100%"), "100%");
+    }
+
+    #[tokio::test]
+    async fn a_phone_reads_an_image_and_nothing_else_that_is_attached() {
+        let t = crate::app_context::tests::test_context();
+        let root = root(&t.ctx.paths);
+        let image = stage_bytes(&root, "shot.png", png(8, 8)).unwrap();
+        let notes = stage_bytes(&root, "notes.md", b"token=1".to_vec()).unwrap();
+        let phone = Caller::Phone {
+            id: "p1".into(),
+            access: ai_leash_protocol::host::Access::Read,
+        };
+        let ask = |id: &str, offset| {
+            let p = AttachmentBytesParams {
+                id: id.into(),
+                offset,
+            };
+            AttachmentsBytes::handle(&t.ctx, &phone, p)
+        };
+
+        let whole = std::fs::read(image.stored_path.as_ref().unwrap()).unwrap();
+        let read = ask(&image.id, None).await.unwrap();
+        assert_eq!(read.size, whole.len() as u64);
+        assert_eq!(STANDARD.decode(read.data).unwrap(), whole);
+        let rest = ask(&image.id, Some(4)).await.unwrap();
+        assert_eq!(STANDARD.decode(rest.data).unwrap(), &whole[4..]);
+
+        assert!(ask(&notes.id, None).await.is_err());
+        assert!(ask("../x", None).await.is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

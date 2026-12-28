@@ -2,7 +2,11 @@ import { createFakeHost } from "@ai-leash/client/testing";
 import { THREADS } from "@ai-leash/client/topics";
 import { HostCallError } from "@ai-leash/core/host";
 import type { RemotePrompt } from "@ai-leash/core/remote";
-import type { StartThreadParams, Thread } from "@ai-leash/core/types";
+import type {
+  StartThreadParams,
+  Thread,
+  ThreadItem,
+} from "@ai-leash/core/types";
 import { createStaticUiHost } from "@ai-leash/ui/host";
 import { UiRoot } from "@ai-leash/ui/shell";
 import { act } from "react";
@@ -21,6 +25,7 @@ import {
   createComputerHosts,
 } from "./link/computerHosts";
 import type { ComputerLink, HostLink, LinkState } from "./link/hostLink";
+import { createKept } from "./link/kept";
 
 // The whole app against the demo's script, without a phone.
 
@@ -632,6 +637,101 @@ it("asks for what the distraction killer needs, one after another", async () => 
   expect(openSystemSetting).toHaveBeenLastCalledWith("overOtherApps");
   await press("Cancel", document.body);
   expect(cancelTakeoverAsk).toHaveBeenCalled();
+});
+
+it("opens the thread a notification was tapped for, once", async () => {
+  const threadOpened = vi.fn(async () => {});
+  const tapped = { computerId: "demo", threadId: "demo-checkout" };
+  await show({ threadToOpen: tapped }, { threadOpened });
+  await act(() =>
+    vi.waitFor(() =>
+      expect(window.location.hash).toBe("#thread?id=demo-checkout"),
+    ),
+  );
+  expect(threadOpened).toHaveBeenCalledOnce();
+});
+
+it("shows what it kept of a computer it can't reach", async () => {
+  const kept = new Map<string, string>();
+  const keeping = createKept(
+    {
+      ...link,
+      readKept: async (computerId, name) =>
+        kept.get(`${computerId}/${name}`) ?? null,
+      writeKept: async (computerId, name, text) => {
+        kept.set(`${computerId}/${name}`, text);
+      },
+    },
+    "a",
+  );
+  const project = { id: "p", name: "site", rootPath: "/site", lastOpenedAt: 1 };
+  const thread: Thread = {
+    id: "t1",
+    title: "Speed up the checkout",
+    projectId: "p",
+    state: "idle",
+    updatedAt: 1,
+  };
+  const reply: ThreadItem = {
+    type: "reply",
+    id: { messageId: 1, part: 0 },
+    at: 1,
+    text: "It loads three scripts.",
+  };
+  const open = async (
+    changes: Partial<ComputerLink>,
+    host: ReturnType<typeof createFakeHost>,
+  ) => {
+    const app = createComputerHost(host, "a", keeping);
+    const laptop = computer({ id: "a", name: "studio-laptop", ...changes });
+    await show({ computers: [laptop], currentId: "a" }, {}, "main", () => app);
+    await wait(0);
+    return app;
+  };
+
+  // Read while it's there: the lists and the thread are kept.
+  const fake = createFakeHost({});
+  const app = await open(
+    {
+      phase: "connected",
+      methods: [],
+      topics: ["threads", "projects", "thread"],
+    },
+    fake,
+  );
+  await act(async () => {
+    fake.followers("threads", {}).start({
+      threads: [thread],
+      done: { count: 0, taskCount: 0 },
+      homePath: "/home",
+    });
+    fake.followers("projects", {}).start({ projects: [project] });
+  });
+  await tap("Speed up the checkout");
+  const followers = fake.followers("thread", { threadId: "t1" });
+  await eventually(() => expect(followers.count()).toBe(1));
+  await act(async () => followers.start({ items: [reply], info: {} }));
+  await act(async () => app.streams.keep());
+
+  // The app starts again, and the computer is out of reach: it has said
+  // nothing of itself.
+  await act(async () => root.unmount());
+  root = createRoot(page);
+  window.location.hash = "";
+  await open(
+    {
+      phase: "retrying",
+      methods: null,
+      topics: null,
+      projects: [],
+      threads: [],
+      prompts: [],
+    },
+    createFakeHost({}),
+  );
+  await tap("Speed up the checkout");
+  await sees("It loads three scripts.");
+  await sees("Offline · last updated");
 });
 
 it("comes back after losing the connection", async () => {

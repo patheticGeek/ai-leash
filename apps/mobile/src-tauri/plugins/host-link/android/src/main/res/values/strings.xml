@@ -38,4 +38,9 @@
     <string name="hostlink_usage_limit_until">Usage limit reached, resets %1$s</string>
     <string name="hostlink_task_title">Task %1$d: %2$s</string>
     <string name="hostlink_new_thread">New thread</string>
+    <string name="hostlink_reply">Reply</string>
+    <!-- Who wrote what the user sent from a notification. -->
+    <string name="hostlink_you">You</string>
+    <string name="hostlink_reply_failed">Couldn\'t send: %1$s</string>
+    <string name="hostlink_reply_unreachable">Can\'t reach %1$s.</string>
 </resources>

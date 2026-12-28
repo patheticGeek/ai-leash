@@ -73,6 +73,8 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
                     per process
   Protocol          which versions of the messages it speaks
   HostState         what a computer said, message by message
+  Replies           what was written in a notification, until the computer has
+                    answered: the only requests the service makes itself
   Computer, LinkStore   what the phone remembers of each computer
   DeviceId          what it names itself to one: a secret, never shown or logged
   LinkService       the foreground service that keeps the process up
@@ -83,6 +85,8 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Discovery         the computers on the network, for the Connect screen
   Photos, PhotoProvider   what the camera app takes for an attachment, until
                     the page has read it
+  KeptCopies        what the page keeps of each computer to read offline, in
+                    the cache folder
   Notifications, Status (the ongoing one's words), Takeover, Access, HostLinkPlugin (the commands)
   Screens           what the activities tell the plugin: which computer they
                     were opened for

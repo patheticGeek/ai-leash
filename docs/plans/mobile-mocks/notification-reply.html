@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Phone: reply from a notification</title>
+<style>
+:root{--bg:#0f0f10;--card:#1f1f23;--line:#2c2c31;--text:#ececef;--sec:#a1a1aa;--acc:#93c5fd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif;padding:24px;display:flex;gap:32px;flex-wrap:wrap}
+.col{width:340px}.lbl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sec);margin:0 0 8px}
+.n{background:var(--card);border-radius:22px;padding:14px 16px;margin-bottom:12px}
+.app{font-size:12px;color:var(--sec)}.t{font-weight:600;margin-top:4px}.d{color:var(--sec)}
+.acts{display:flex;gap:22px;margin-top:12px;color:var(--acc);font-weight:600;font-size:13px}
+.field{display:flex;margin-top:12px;border:1px solid var(--line);border-radius:99px;padding:7px 14px;color:var(--sec)}
+.field b{margin-left:auto;color:var(--acc)}
+.note{color:var(--sec);font-size:12.5px;margin:4px 0 16px}
+</style></head><body>
+
+<div class="col">
+<p class="lbl">Built · a finished turn</p>
+<div class="n"><div class="app">AI Leash · studio-laptop · now</div><div class="t">#12 Speed up the checkout page</div><div class="d">Finished</div><div class="acts">Reply</div></div>
+<div class="n"><div class="app">AI Leash · studio-laptop · now</div><div class="t">#12 Speed up the checkout page</div><div class="d">Finished</div><div class="field">Reply<b>➤</b></div></div>
+<p class="note">Android's own inline reply. Once sent, the text shows under the notification.</p>
+<div class="n"><div class="app">AI Leash · studio-laptop · now</div><div class="t">#12 Speed up the checkout page</div><div class="d">Couldn't send: Can't reach studio-laptop.<br><br>Run the benchmarks again</div><div class="acts">Reply</div></div>
+</div>
+
+<div class="col">
+<p class="lbl">A question · option A (as now)</p>
+<div class="n"><div class="app">AI Leash · studio-laptop · now</div><div class="t">#12 Speed up the checkout page</div><div class="d">Asked a question</div></div>
+<p class="note">Tapping opens the thread, where the question is answered. No Reply: a message sent while a question waits only queues behind it.</p>
+
+<p class="lbl">A question · option B</p>
+<div class="n"><div class="app">AI Leash · studio-laptop · now</div><div class="t">#12 Speed up the checkout page</div><div class="d">Which payment provider should I test against?</div><div class="acts">Reply</div></div>
+<p class="note">The question in place of "Asked a question", and Reply <em>answers</em> it (Read is enough, as for any answer). Only for a single question that takes your own words: a text field, or a choice with "Other". Anything else stays as in A.</p>
+</div>
+
+</body></html>

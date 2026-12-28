@@ -4,18 +4,23 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.text.format.DateUtils
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import dev.patheticgeek.aileash.hostlink.Screens.about
+import dev.patheticgeek.aileash.hostlink.Screens.aboutThread
 import dev.patheticgeek.aileash.hostlink.Screens.resumingTakeover
 import org.json.JSONObject
 
 /**
  * The app's notifications: the ongoing one that the service runs behind, one
  * per thread that waits on the user, and one per thread for how its last turn
- * ended. Those two name the thread's computer, and open the app on it. Each kind has a channel, so it can be silenced on its own in Android's
+ * ended. Those two name the thread's computer, and open the app on that
+ * thread. Each kind has a channel, so it can be silenced on its own in Android's
  * settings.
  */
 internal object Notifications {
@@ -139,22 +144,26 @@ internal object Notifications {
       "question" -> context.getString(R.string.hostlink_asked)
       else -> context.getString(R.string.hostlink_answer_on_computer)
     }
-    val open = if (prompt.isAnswerable) {
+    val takeover = if (prompt.isAnswerable) {
       open(context, Takeover.intent(context, link.computer), link)
     } else {
-      openApp(context, link)
+      null
     }
     val notification = NotificationCompat.Builder(context, CHANNEL_PROMPTS)
       .setSmallIcon(R.drawable.hostlink_status)
       .setContentTitle(title)
       .setContentText(text)
       .setSubText(link.hostName)
-      .setContentIntent(open)
+      .setContentIntent(openThread(context, link, threadId))
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)
       .apply {
-        if (!prompt.isAnswerable || !Links.takesOver(link.computer)) return@apply
-        if (Takeover.opensInSight(context)) setSilent(true) else setFullScreenIntent(open, true)
+        if (takeover == null || !Links.takesOver(link.computer)) return@apply
+        if (Takeover.opensInSight(context)) {
+          setSilent(true)
+        } else {
+          setFullScreenIntent(takeover, true)
+        }
       }
       .build()
     post(context, tag(link, threadId), PROMPT_ID, notification)
@@ -182,17 +191,148 @@ internal object Notifications {
         }
       else -> CHANNEL_FINISHED to context.getString(R.string.hostlink_finished)
     }
-    val notification = NotificationCompat.Builder(context, channel)
-      .setSmallIcon(R.drawable.hostlink_status)
-      .setContentTitle(title)
-      .setContentText(text)
-      // An error can take more than the one line.
-      .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-      .setSubText(link.hostName)
-      .setContentIntent(openApp(context, link))
-      .setAutoCancel(true)
+    val isFinished = channel == CHANNEL_FINISHED
+    val conversation = Conversation(if (isFinished) end.optText("reply") else null)
+    val notification = turnEnd(context, link, threadId, title, channel, text)
+      .say(context, title, conversation)
+      .apply {
+        if (isFinished) hideWhenLocked(context, link, title)
+        if (isFinished && link.canSend == true) {
+          addReply(context, link, threadId, title, conversation)
+        }
+      }
       .build()
     post(context, tag(link, threadId), TURN_END_ID, notification)
+  }
+
+  /** A reply went out: it shows under what the agent said. */
+  fun replied(context: Context, link: Link, reply: Reply) {
+    val text = context.getString(R.string.hostlink_finished)
+    val conversation = reply.conversation.with(reply.text)
+    val notification =
+      turnEnd(context, link, reply.threadId, reply.title, CHANNEL_FINISHED, text)
+        .say(context, reply.title, conversation)
+        .hideWhenLocked(context, link, reply.title)
+        .setOnlyAlertOnce(true)
+        .apply {
+          if (link.canSend == true) {
+            addReply(context, link, reply.threadId, reply.title, conversation)
+          }
+        }
+        .build()
+    post(context, tag(link, reply.threadId), TURN_END_ID, notification)
+  }
+
+  /** It didn't: why, with what was written, to send again. */
+  fun replyFailed(context: Context, link: Link, reply: Reply, why: String) {
+    val text = context.getString(R.string.hostlink_reply_failed, why)
+    val unsent = "$text\n\n${reply.text}"
+    val before = reply.conversation
+    val notification =
+      turnEnd(context, link, reply.threadId, reply.title, CHANNEL_FINISHED, text)
+        .apply {
+          if (before.said != null) {
+            say(context, reply.title, before.with(unsent))
+          } else {
+            say(context, reply.title, before)
+            setStyle(NotificationCompat.BigTextStyle().bigText(unsent))
+          }
+          hideWhenLocked(context, link, reply.title)
+          // Unless the computer has said no: it was offered to begin with.
+          if (link.canSend != false) {
+            addReply(context, link, reply.threadId, reply.title, before)
+          }
+        }
+        .build()
+    post(context, tag(link, reply.threadId), TURN_END_ID, notification)
+  }
+
+  fun cancelTurnEnd(context: Context, computerId: String, threadId: String) =
+    NotificationManagerCompat.from(context).cancel("$computerId/$threadId", TURN_END_ID)
+
+  private fun turnEnd(
+    context: Context,
+    link: Link,
+    threadId: String,
+    title: String,
+    channel: String,
+    text: String,
+  ) = NotificationCompat.Builder(context, channel)
+    .setSmallIcon(R.drawable.hostlink_status)
+    .setContentTitle(title)
+    .setContentText(text)
+    // An error can take more than the one line.
+    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+    .setSubText(link.hostName)
+    .setContentIntent(openThread(context, link, threadId))
+    .setAutoCancel(true)
+
+  /**
+   * As a chat with the thread, when the agent said something: that, then the
+   * user's answers. Else the notification keeps its own words, with the answers
+   * under them.
+   */
+  private fun NotificationCompat.Builder.say(
+    context: Context,
+    title: String,
+    conversation: Conversation,
+  ): NotificationCompat.Builder {
+    val (said, sent) = conversation
+    if (said == null) {
+      // The latest first.
+      return setRemoteInputHistory(sent.reversed().toTypedArray<CharSequence>())
+    }
+    val now = System.currentTimeMillis()
+    val you = Person.Builder().setName(context.getString(R.string.hostlink_you)).build()
+    val style = NotificationCompat.MessagingStyle(you)
+      .addMessage(said, now, Person.Builder().setName(title).build())
+    // No sender: the user's own.
+    sent.forEach { style.addMessage(it, now, null as Person?) }
+    return setContentText(said).setStyle(style)
+  }
+
+  /**
+   * On a locked screen, where the user's settings for notifications there hide
+   * private content: only that the thread finished, not what was said.
+   */
+  private fun NotificationCompat.Builder.hideWhenLocked(
+    context: Context,
+    link: Link,
+    title: String,
+  ): NotificationCompat.Builder {
+    val plain = NotificationCompat.Builder(context, CHANNEL_FINISHED)
+      .setSmallIcon(R.drawable.hostlink_status)
+      .setContentTitle(title)
+      .setContentText(context.getString(R.string.hostlink_finished))
+      .setSubText(link.hostName)
+      .build()
+    return setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(plain)
+  }
+
+  /** A field to write the next message in, which the service sends. */
+  private fun NotificationCompat.Builder.addReply(
+    context: Context,
+    link: Link,
+    threadId: String,
+    title: String,
+    conversation: Conversation,
+  ) {
+    val label = context.getString(R.string.hostlink_reply)
+    val send = PendingIntent.getForegroundService(
+      context,
+      requestCode(link, threadId),
+      LinkService.replyIntent(context, link.computer.id, threadId, title, conversation),
+      // Android writes the reply into it.
+      PendingIntent.FLAG_UPDATE_CURRENT or
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
+    )
+    addAction(
+      NotificationCompat.Action.Builder(0, label, send)
+        .addRemoteInput(RemoteInput.Builder(LinkService.KEY_REPLY).setLabel(label).build())
+        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+        .setShowsUserInterface(false)
+        .build(),
+    )
   }
 
   /** The time, with the day when it isn't today. */
@@ -204,6 +344,18 @@ internal object Notifications {
     }
     return DateUtils.formatDateTime(context, ms, DateUtils.FORMAT_SHOW_TIME or day)
   }
+
+  /** On that thread. */
+  private fun openThread(context: Context, link: Link, threadId: String): PendingIntent =
+    PendingIntent.getActivity(
+      context,
+      requestCode(link, threadId),
+      launchIntent(context).about(link.computer).aboutThread(threadId),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+  /** Intents that differ only in their extras need one each. */
+  private fun requestCode(link: Link, threadId: String) = tag(link, threadId).hashCode()
 
   /** Two computers can have a thread of the same id: one's data copied. */
   private fun tag(link: Link, threadId: String) = "${link.computer.id}/$threadId"

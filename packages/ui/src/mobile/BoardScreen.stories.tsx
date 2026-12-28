@@ -563,3 +563,36 @@ export const CouldNotLoad: Story = {
     await expect(args.onReload).toHaveBeenCalled();
   },
 };
+
+// The host cut the board short: the columns say how many there really are, and
+// the foot of a cut one where the rest is.
+export const CutShort: Story = {
+  args: {
+    board: { ...BOARD, isCut: true },
+    counts: {
+      projectId: "studio",
+      backlog: 40,
+      todo: 30,
+      inProgress: 2,
+      review: 9,
+      done: 100,
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    // This one is whole.
+    await expect(canvas.queryByText(/on your computer/)).toBeNull();
+    const backlog = canvas.getByRole("button", { name: /^Backlog/ });
+    await expect(backlog).toHaveTextContent("40");
+    await userEvent.click(backlog);
+    const here = BOARD.tasks.filter((t) => t.status === "backlog").length;
+    await expect(
+      canvas.getByText(`${40 - here} more tasks on your computer`),
+    ).toBeVisible();
+    // Loading older ones would bring nothing.
+    await userEvent.click(canvas.getByRole("button", { name: /^Done/ }));
+    await expect(
+      canvas.queryByRole("button", { name: /older/ }),
+    ).not.toBeInTheDocument();
+    await expect(canvas.getByText(/more tasks on your computer/)).toBeVisible();
+  },
+};

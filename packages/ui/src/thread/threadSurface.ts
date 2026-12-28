@@ -1,5 +1,5 @@
 import { threadIdsForHandle } from "@ai-leash/core/text";
-import type { SubAgent } from "@ai-leash/core/types";
+import type { Attachment, SubAgent } from "@ai-leash/core/types";
 import type { SubAgentJob } from "@ai-leash/core/workspace";
 import {
   type ComponentType,
@@ -8,6 +8,7 @@ import {
   Fragment,
   type ReactNode,
 } from "react";
+import type { LoadImage } from "./AttachmentChips";
 
 // What a transcript's rows need from the app around them besides the entries
 // themselves: how the other threads they name are called, what this thread
@@ -98,6 +99,12 @@ export interface ThreadSurface {
   };
   /** Opens an attached file, or shows it in its folder (`isReveal`). */
   onOpenAttachment?: (id: string, isReveal: boolean) => void;
+  /** Gets an attached image that isn't a file of this computer's (the phone).
+   * Without it, and with no `assetUrl`, images are only named. */
+  loadImage?: LoadImage;
+  /** Shows a message's images in a viewer of the app's screen
+   * (`AttachmentViewer`), rather than one of the message's own. */
+  onViewImages?: (images: Attachment[], index: number) => void;
 }
 
 /** A reply that closes a turn, as its footer has it. */

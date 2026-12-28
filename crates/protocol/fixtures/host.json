@@ -171,7 +171,8 @@
   {
     "type": "turn_finished",
     "threadId": "t1",
-    "outcome": "completed"
+    "outcome": "completed",
+    "reply": "Both payment tests pass now. Should I also run the slow ones?"
   },
   {
     "type": "turn_finished",

@@ -13,6 +13,7 @@ import {
   todoSummary,
 } from "@ai-leash/core/transcript";
 import type {
+  Attachment,
   BackgroundTerminal,
   ElicitationAnswer,
   QueuedMessage,
@@ -52,6 +53,7 @@ import {
   useState,
 } from "react";
 import { UiSendContext } from "../primitives";
+import { AttachmentViewer, type LoadImage } from "../thread/AttachmentChips";
 import ElicitationPrompt from "../thread/ElicitationPrompt";
 import PermissionPrompt from "../thread/PermissionPrompt";
 import { TouchPromptsContext } from "../thread/promptContext";
@@ -181,6 +183,9 @@ export interface ThreadScreenProps
       "git" | "diff" | "files" | "actionsTool" | "terminalsTool"
     > {
   connection: MobileConnection;
+  // The transcript is as it was then (epoch ms), for while there's no
+  // connection. Left out: nothing was kept of it.
+  keptAt?: number;
   // Null until the computer has said what it is.
   open: OpenThread | null;
   // Its to-do list, and the plan it proposed.
@@ -207,6 +212,9 @@ export interface ThreadScreenProps
   cannotResume?: string;
   // Those it mentions open, through the host's `openPath`.
   canOpenFiles: boolean;
+  // Gets the thread's images from the computer. Left out where that can't:
+  // they're only named then.
+  loadImage?: LoadImage;
   // All of the computer's, for the ones it names.
   lists: Lists;
   // Those that belong to this one.
@@ -269,6 +277,7 @@ const STOPPED_SHORT =
 // thread's is the same; a sub-agent's has no message box.
 export function ThreadScreen({
   connection,
+  keptAt,
   open,
   entries,
   historyLoaded,
@@ -294,6 +303,7 @@ export function ThreadScreen({
   actionsTool,
   terminalsTool,
   canOpenFiles,
+  loadImage,
   lists,
   subAgents,
   sideThreads,
@@ -321,6 +331,11 @@ export function ThreadScreen({
 }: ThreadScreenProps) {
   const tools = toolsButton(actionsTool);
   const [reply, setReply] = useState<ReplyDetails | null>(null);
+  // The images in the viewer, and which of them it's on.
+  const [viewed, setViewed] = useState<{
+    images: Attachment[];
+    index: number;
+  } | null>(null);
   const changeSheet = useRef(onSheetChange);
   useEffect(() => {
     changeSheet.current = onSheetChange;
@@ -344,8 +359,20 @@ export function ThreadScreen({
         setReply(opened);
         changeSheet.current("reply");
       },
+      loadImage,
+      onViewImages: (images, index) => {
+        setViewed({ images, index });
+        changeSheet.current("image");
+      },
     }),
-    [subAgents, onOpenThread, onOpenRelated, canOpenFiles, currentPlanText],
+    [
+      subAgents,
+      onOpenThread,
+      onOpenRelated,
+      canOpenFiles,
+      currentPlanText,
+      loadImage,
+    ],
   );
   const worksIn = git?.checkout
     ? { ...worktreeName(git.checkout), onOpenBranch: git.onSwitch }
@@ -497,7 +524,8 @@ export function ThreadScreen({
     (sheet === "blocked" && options !== null && !options.blocked) ||
     (sheet === "review" && writing !== null && !review) ||
     (sheet === "queue" && writing !== null && queue.length === 0) ||
-    (sheet === "reply" && !reply);
+    (sheet === "reply" && !reply) ||
+    (sheet === "image" && !viewed);
   useEffect(() => {
     if (isPointless) changeSheet.current(null, true);
   }, [isPointless]);
@@ -597,6 +625,7 @@ export function ThreadScreen({
       <VStack xstyle={styles.fill}>
         <ConnectionBanner
           connection={connection}
+          keptAt={entries.length > 0 ? keptAt : undefined}
           onRetry={onRetry}
           onConnect={onConnect}
         />
@@ -678,6 +707,14 @@ export function ThreadScreen({
         sheet={sheet}
         onSheetChange={onSheetChange}
       />
+      {sheet === "image" && viewed && loadImage && (
+        <AttachmentViewer
+          {...viewed}
+          loadImage={loadImage}
+          onIndexChange={(index) => setViewed({ ...viewed, index })}
+          onClose={close}
+        />
+      )}
       {reply && (
         <ReplySheet
           isOpen={sheet === "reply"}

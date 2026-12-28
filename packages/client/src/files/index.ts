@@ -2,4 +2,9 @@
 // piece at a time and put back together.
 
 export type { ReadBytesOptions } from "./readFiles";
-export { readChanges, readFileBytes, readFolder } from "./readFiles";
+export {
+  readAttachmentBytes,
+  readChanges,
+  readFileBytes,
+  readFolder,
+} from "./readFiles";

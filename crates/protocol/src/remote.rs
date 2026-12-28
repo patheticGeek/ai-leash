@@ -355,6 +355,10 @@ pub enum HostMessage {
         /// Of a rate-limited one, in epoch seconds.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resets_at: Option<i64>,
+        /// Of a completed one: the last thing the agent said in it, as plain
+        /// text and no longer than a notification shows. Left out: nothing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reply: Option<String>,
     },
     /// A newer computer's message.
     #[serde(other)]

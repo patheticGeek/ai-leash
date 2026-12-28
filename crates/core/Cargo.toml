@@ -54,6 +54,7 @@ mdns-sd = "0.23"
 if-addrs = "0.15"
 sha2 = "0.10"
 getrandom = "0.4"
+pulldown-cmark = { version = "0.13.6", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 # Hands the browser its pipes (`browser/pipe.rs`).

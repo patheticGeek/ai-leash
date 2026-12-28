@@ -2,7 +2,8 @@
 // Made up, as all of the demo: never real names, paths or addresses.
 
 import type { ScriptEvent } from "@ai-leash/core/demo";
-import type { ThreadItem } from "@ai-leash/core/types";
+import type { Attachment, ThreadItem } from "@ai-leash/core/types";
+import { MUG_JPG } from "./demoMedia";
 
 type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
 
@@ -39,6 +40,19 @@ export const DONE_THREADS = [
     at: -259_600,
   },
 ];
+
+/** The picture that's attached in one of the threads, and its bytes. */
+export const DEMO_PHOTO: Attachment = {
+  id: "demo-photo",
+  kind: "image",
+  name: "product-photo.jpg",
+  mime: "image/jpeg",
+  size: atob(MUG_JPG).length,
+  width: 320,
+  height: 240,
+  path: "/data/attachments/demo-photo/product-photo.jpg",
+};
+export const DEMO_PHOTO_BASE64 = MUG_JPG;
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -97,7 +111,10 @@ export function replyStep(text: string): ScriptEvent[] {
 
 const CHECKOUT: DemoThread = {
   items: [
-    user(-2 * HOUR, "The checkout page feels slow. Find out why.", 74),
+    {
+      ...user(-2 * HOUR, "The checkout page feels slow. Find out why.", 74),
+      attachments: [DEMO_PHOTO],
+    } as DemoItem,
     thinking(-2 * HOUR + 4, "Measure first, then look at what's loaded."),
     tool(
       -2 * HOUR + 10,
