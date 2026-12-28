@@ -237,6 +237,7 @@ function SiteList({
           key={site}
           rowId={site}
           menuLabel="Site options"
+          isMoreHidden
           actions={[
             {
               id: "remove",

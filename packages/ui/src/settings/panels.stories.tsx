@@ -568,10 +568,19 @@ export const Browser: Story = {
     ).toBeInTheDocument();
 
     const site = (name: string) => canvas.getByRole("option", { name });
+    // One button on the row, and the menu for the keyboard and a right-click.
+    await userEvent.hover(site("example.com"));
+    await expect(canvas.getByLabelText("Remove")).toBeInTheDocument();
+    await expect(canvas.queryByLabelText("Site options")).toBeNull();
+    await userEvent.unhover(site("example.com"));
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.keyboard("{End}");
     await expect(site("example.com")).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await screen.findByRole("menuitem", { name: /^Remove/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(site("example.com")).toHaveFocus());
     await userEvent.keyboard("{Delete}");
     await waitFor(() => expect(site("docs.example.org")).toHaveFocus());
     await userEvent.keyboard("{Delete}");

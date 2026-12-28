@@ -397,7 +397,8 @@ and grid patterns, the way VS Code's lists and Linear behave.
     rows, cards). `RowFrame` draws the menu, the ⋯ and the inline buttons;
     `useRowList` gives the list's and each row's props. A row that isn't an
     Astryx control takes `rowFocusStyles.ring`, Astryx's own focus ring.
-    A card that shows its ⋯ at rest passes `isMoreAlwaysShown`. In a sortable
+    A card that shows its ⋯ at rest passes `isMoreAlwaysShown`; a row whose
+    only actions are inline has no use for a ⋯ and passes `isMoreHidden`. In a sortable
     list, dnd-kit's transform goes on an element around the `RowFrame`
     (`TaskCard`), not on the row in it.
 

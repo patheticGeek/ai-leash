@@ -171,8 +171,8 @@ A name with letters from other alphabets is shown in its encoded form
 ### The list
 
 **Settings > Browser** has the list. Type a site or paste a URL, which is
-reduced to its site, and press **Enter**. To remove one, select it and press
-**Delete**, or use its menu.
+reduced to its site, and press **Enter**. To remove one, point at it and
+click the bin, or select it and press **Delete**.
 
 | Entry | Allows |
 | --- | --- |
