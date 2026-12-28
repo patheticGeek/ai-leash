@@ -1991,7 +1991,9 @@ A chip is one character to the caret: **←** and **→** step over it,
 **Backspace** and **Delete** take it whole, copying it copies its token, and a
 pasted token becomes a chip. **Ctrl+Z** undoes all of that. A token you type
 yourself stays text until you go on past it, so it doesn't turn into a chip
-half-written.
+half-written. A pick or a drop writes a space after the token; if deleting a
+chip would leave only spaces in the box, they go with it, so the box is empty
+again.
 
 - A thread, terminal or Browser tab that's gone (a closed shell or tab, a
   deleted thread) is a dashed, muted chip with the handle: **Terminal 3f9a2c1b

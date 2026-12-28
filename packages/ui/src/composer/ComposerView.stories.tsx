@@ -1,5 +1,6 @@
 import { mentionResolver } from "@ai-leash/core/text";
 import type { Attachment } from "@ai-leash/core/types";
+import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -481,5 +482,62 @@ export const CompactFloating: Story = {
     await expect(
       canvas.getByRole("textbox", { name: "Message" }),
     ).toBeInTheDocument();
+  },
+};
+
+const OPEN_TAB = "@browser:c71b44e2 ";
+
+// A Browser tab that can be closed while its mention is in the box.
+function ClosingTab(props: ViewProps) {
+  const [isClosed, setIsClosed] = useState(false);
+  const closed = mentionResolver({
+    thread: () => undefined,
+    tabs: [],
+    shells: [],
+    background: [],
+    actions: [],
+    folder: () => undefined,
+  });
+  return (
+    <VStack gap={2}>
+      <Button label="Close the tab" onClick={() => setIsClosed(true)} />
+      <Composer
+        {...props}
+        resolveMention={isClosed ? closed : resolveMention}
+      />
+    </VStack>
+  );
+}
+
+// Deleting the last chip, gone or not, leaves nothing: not the space written
+// after it, so the placeholder is back.
+export const DeletedMention: Story = {
+  args: { value: OPEN_TAB },
+  render: (args) => <ClosingTab {...args} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const text = canvas.getByRole("textbox", { name: "Message" });
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Close the tab" }),
+    );
+    await expect(
+      within(text).getByText("Browser tab c71b44e2 (closed)"),
+    ).toBeVisible();
+
+    const end = OPEN_TAB.length - 1;
+    const deletions: [from: number, to: number, key: string][] = [
+      [end, end, "{Backspace}"],
+      [0, 0, "{Delete}"],
+      [0, end, "{Backspace}"],
+    ];
+    await userEvent.click(text);
+    for (const [from, to, key] of deletions) {
+      selectInMessage(text, from, to);
+      await userEvent.keyboard(key);
+      await waitFor(() => expect(messageText(text)).toBe(""));
+      await expect(args.onChange).toHaveBeenLastCalledWith("");
+      await expect(text.querySelector(".cm-placeholder")).not.toBeNull();
+      await userEvent.keyboard("{Control>}z{/Control}");
+      await waitFor(() => expect(messageText(text)).toBe(OPEN_TAB));
+    }
   },
 };

@@ -213,6 +213,25 @@ function chipsField(context: () => FieldContext, slots: ChipSlots) {
   });
 }
 
+// A mention is written with a space after it, which goes with the last chip
+// deleted: else the box looks empty but has no placeholder, and the caret is
+// before the space, out of Backspace's reach.
+function noSpacesLeft(chips: StateField<Chips>) {
+  return EditorState.transactionFilter.of((tr) => {
+    if (!tr.docChanged || !tr.isUserEvent("delete")) return tr;
+    const drawn = tr.startState.field(chips).chips;
+    let isChipTaken = false;
+    tr.changes.iterChangedRanges((from, to) => {
+      drawn.between(from, to, (start, end) => {
+        isChipTaken ||= start >= from && end <= to;
+      });
+    });
+    if (!isChipTaken || !/^ +$/.test(tr.newDoc.toString())) return tr;
+    const changes = { from: 0, to: tr.newDoc.length };
+    return [tr, { changes, sequential: true }];
+  });
+}
+
 // The slash command the text starts with, on the neutral fill of the
 // transcript's command token.
 function commandField(context: () => FieldContext) {
@@ -334,6 +353,7 @@ function createState(
       }),
       placeholderPart.of(placeholder(context().placeholder)),
       chips,
+      noSpacesLeft(chips),
       commandField(context),
       theme,
       EditorView.updateListener.of((update) => {
