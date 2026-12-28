@@ -244,3 +244,36 @@ export const FilePathTooltip: Story = {
     await expect(tab(/Files/)).not.toHaveAccessibleDescription();
   },
 };
+
+// A tab dragged from the other strip shows where it will land: a placeholder
+// with its icon and title, which is no tab.
+export const DropPlaceholder: Story = {
+  render: () => (
+    <TabStrip
+      name="side"
+      label="Side panel tabs"
+      tabs={TABS}
+      value="files"
+      onSelect={() => {}}
+      onClose={() => {}}
+      placeholder={{ index: 1, title: "total.ts", icon: FileCode }}
+    />
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const strip = canvasElement.querySelector('[data-tab-strip="side"]');
+    const inOrder = [
+      ...(strip?.querySelectorAll("[data-tab-value], [data-tab-placeholder]") ??
+        []),
+    ].map((el) => el.getAttribute("data-tab-value") ?? el.textContent);
+    await expect(inOrder).toEqual([
+      "agent",
+      "total.ts",
+      "files",
+      "terminal",
+      "diff",
+    ]);
+    await expect(
+      canvas.queryByRole("button", { name: /total\.ts/ }),
+    ).toBeNull();
+  },
+};

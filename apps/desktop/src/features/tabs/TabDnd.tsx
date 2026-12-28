@@ -1,10 +1,9 @@
-import { TabDragPreview } from "@ai-leash/ui/panels";
+import { TabDragPreview, tabSlotAt } from "@ai-leash/ui/panels";
 import {
   type CollisionDetection,
   DndContext,
   type DragEndEvent,
   type DragMoveEvent,
-  type DragOverEvent,
   DragOverlay,
   type DragStartEvent,
   PointerSensor,
@@ -14,17 +13,24 @@ import {
 } from "@dnd-kit/core";
 import { type ReactNode, useState } from "react";
 import {
+  type DropMention,
   dragPointer,
-  endThreadDrag,
-  moveThreadDrag,
-  startThreadDrag,
+  endMentionDrag,
+  moveMentionDrag,
+  startMentionDrag,
 } from "../../lib/threadDrop";
+import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { type TabArea, useAppStore, type WorkspaceTab } from "../../store";
-import { tabAreaOf } from "../../store/panelSlice";
+import { canLeaveCentre, tabAreaOf } from "../../store/panelSlice";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { tabIcon } from "./tabKinds";
-import { tabThreadId } from "./tabThread";
-import { AREA_PREFIX, isAreaDropId } from "./useTabDnd";
+import { tabMention } from "./tabThread";
+import {
+  AREA_PREFIX,
+  isAreaDropId,
+  type TabDropPreview,
+  TabDropPreviewContext,
+} from "./useTabDnd";
 import { useTabTitle } from "./useTabTitle";
 
 // Drag-and-drop for the centre and side tab strips: reorder within a strip,
@@ -34,16 +40,25 @@ import { useTabTitle } from "./useTabTitle";
 // intercepts. The store does the actual moving (`moveTab`); a thread's
 // Agent tab is pinned to the centre.
 //
-// A thread tab (the Agent tab, Project thread, a side thread, a sub-agent) can
-// also be dropped on any thread's composer to mention it (`@thread:<handle>`,
-// `lib/threadDrop.ts`), which then doesn't move the tab. The composer isn't a
-// dnd-kit droppable: the pointer is checked against the mounted composers on
-// every move, so the hint shows and the drop lands wherever a composer is,
-// without collision detection having to rank it against tabs and panels.
-// For that, a thread tab dragged into the other area moves there on drop
-// rather than as soon as it crosses over: moving it right away would make it
-// the area's selected tab, putting its own thread (and composer) under the
-// pointer in place of the one it's being dragged to.
+// A thread tab (the Agent tab, Project thread, a side thread, a sub-agent), a
+// file, terminal or Browser tab (an Action's or background terminal's output
+// too) can also be dropped on any thread's composer to mention what it shows
+// (`tabMention`, `lib/threadDrop.ts`), which then doesn't move the tab. The
+// composer isn't a dnd-kit droppable: the pointer is checked against the
+// mounted composers on every move, so the hint shows and the drop lands
+// wherever a composer is, without collision detection having to rank it against
+// tabs and panels.
+// Every tab dragged into the other area moves there on drop rather than as
+// soon as it crosses over: moving it right away would make it the area's
+// selected tab, changing what's under the pointer (the composer it's being
+// dragged to, say). Until then, a placeholder in that area's strip shows where
+// it will land, unless the pointer is over a composer.
+
+// So a pointer move that changes nothing doesn't render.
+function isSameSlot(a: TabDropPreview | null, b: TabDropPreview | null) {
+  if (!a || !b) return a === b;
+  return a.area === b.area && a.index === b.index;
+}
 
 // Tabs win over the panel they sit in; a panel catches drops anywhere else
 // in it.
@@ -56,9 +71,11 @@ const collisionDetection: CollisionDetection = (args) => {
 export function TabDndProvider({ children }: { children: ReactNode }) {
   const moveTab = useAppStore((s) => s.moveTab);
   const isBoard = useIsBoardView();
+  const checkoutPath = useActiveCheckout()?.path ?? null;
   const [dragging, setDragging] = useState<WorkspaceTab | null>(null);
-  // The thread the dragged tab shows, if it's a thread tab.
-  const [draggedThread, setDraggedThread] = useState<string | null>(null);
+  // What the dragged tab mentions on a composer, if it can be dropped on one.
+  const [dragged, setDragged] = useState<DropMention | null>(null);
+  const [preview, setPreview] = useState<TabDropPreview | null>(null);
   // A small threshold, so a plain click still just selects/closes a tab.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -87,51 +104,68 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
     const tab =
       [...s.threadTabs, ...s.panelTabs].find((t) => t.id === active.id) ?? null;
     setDragging(tab);
-    const thread = tab && tabThreadId(tab, s.activeThreadId, isBoard);
-    setDraggedThread(thread || null);
-    if (thread) startThreadDrag(thread);
+    const mention = tab
+      ? tabMention(tab, s.activeThreadId, isBoard, checkoutPath)
+      : null;
+    setDragged(mention);
+    if (mention) startMentionDrag(mention);
   }
 
-  // A thread tab over a composer shows its drop hint there.
+  // Where the dragged tab would land in the other area's strip, if a drop at
+  // `p` would move it there.
+  function previewAt(
+    { active, over }: DragMoveEvent,
+    p: { x: number; y: number },
+  ): TabDropPreview | null {
+    const s = useAppStore.getState();
+    const id = String(active.id);
+    const to = over && target(over.id);
+    if (!dragging || !to || to.area === tabAreaOf(s, id)) return null;
+    if (to.area !== "center" && !canLeaveCentre(s, id)) return null;
+    return {
+      tab: dragging,
+      area: to.area,
+      index: tabSlotAt(to.area, p.x, p.y),
+    };
+  }
+
+  // A tab over a composer shows the drop hint there, and elsewhere in the other
+  // area, its placeholder in that strip.
+  // Any tab: over the other area, only its placeholder there, so that area
+  // keeps showing what it showed; it moves on drop.
   function onDragMove(e: DragMoveEvent) {
-    if (!draggedThread) return;
     const p = dragPointer(e);
-    if (p) moveThreadDrag(p.x, p.y);
+    if (!p) return;
+    const next = dragged && moveMentionDrag(p.x, p.y) ? null : previewAt(e, p);
+    setPreview((last) => (isSameSlot(last, next) ? last : next));
   }
 
-  // Crossing into the other area moves the tab there right away, so it
-  // takes its place in that strip while still being dragged. Not a thread
-  // tab: that moves on drop (see above).
-  function onDragOver({ active, over }: DragOverEvent) {
-    if (!over || draggedThread) return;
-    const from = tabAreaOf(useAppStore.getState(), String(active.id));
-    const to = target(over.id);
-    if (!from || !to || to.area === from) return;
-    moveTab(String(active.id), to.area, to.index);
+  function stopDrag() {
+    setDragging(null);
+    setDragged(null);
+    setPreview(null);
   }
 
-  // Within one area, the drop reorders. A thread tab dropped on a composer
-  // is mentioned there instead; dropped in the other area, it moves there.
+  // Within one area, the drop reorders. A tab dropped on a composer is
+  // mentioned there instead; dropped in the other area, it moves there, to
+  // where its placeholder was.
   function onDragEnd(e: DragEndEvent) {
     const { active, over } = e;
-    setDragging(null);
-    setDraggedThread(null);
-    if (draggedThread) {
-      const p = dragPointer(e);
-      if (endThreadDrag(p?.x, p?.y)) return;
-    }
+    stopDrag();
+    const p = dragPointer(e);
+    if (dragged && endMentionDrag(p?.x, p?.y)) return;
     if (!over || over.id === active.id) return;
     const from = tabAreaOf(useAppStore.getState(), String(active.id));
     const to = target(over.id);
     if (!to || (to.area === from && !to.overTab)) return;
-    if (to.area !== from && !draggedThread) return;
-    moveTab(String(active.id), to.area, to.index);
+    const index =
+      to.area !== from && p ? tabSlotAt(to.area, p.x, p.y) : to.index;
+    moveTab(String(active.id), to.area, index);
   }
 
   function onDragCancel() {
-    setDragging(null);
-    setDraggedThread(null);
-    endThreadDrag();
+    stopDrag();
+    endMentionDrag();
   }
 
   return (
@@ -140,11 +174,10 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
       collisionDetection={collisionDetection}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
-      onDragOver={onDragOver}
       onDragEnd={onDragEnd}
       onDragCancel={onDragCancel}
     >
-      {children}
+      <TabDropPreviewContext value={preview}>{children}</TabDropPreviewContext>
       <DragOverlay dropAnimation={null}>
         {dragging && <DragPreview tab={dragging} isBoard={isBoard} />}
       </DragOverlay>

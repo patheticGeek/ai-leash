@@ -1,18 +1,19 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import {
+  type DropMention,
   registerThreadDropTarget,
   type ThreadDropState,
 } from "@/lib/threadDrop";
 
-// Makes a composer's dock a drop target for threads (`lib/threadDrop.ts`): a
-// nav panel row, thread tab or task card dropped on it is written in as
-// `@thread:<handle> ` (`insert`), and "Mention in thread" lands here when this
-// is the composer used last. Returns what to show while a thread is dragged
-// over it.
+// Makes a composer's dock a drop target for mentions (`lib/threadDrop.ts`): a
+// nav panel row, task card or tab (a thread's, a file's, a terminal's or a
+// Browser tab) dropped on it is written in as its token (`insert`), and
+// "Mention in thread" lands here when this is the composer used last. Returns
+// what the box shows while one is dragged over it.
 export function useThreadDropTarget(
   threadId: string | null,
   dockRef: RefObject<HTMLElement | null>,
-  insert: (threadId: string) => void,
+  insert: (mention: DropMention) => void,
 ): ThreadDropState {
   const [state, setState] = useState<ThreadDropState>(null);
   const insertRef = useRef(insert);
@@ -24,7 +25,7 @@ export function useThreadDropTarget(
       registerThreadDropTarget({
         element: () => dockRef.current,
         threadId,
-        insert: (id) => insertRef.current(id),
+        insert: (mention) => insertRef.current(mention),
         setState,
       }),
     [threadId, dockRef],

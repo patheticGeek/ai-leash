@@ -217,8 +217,11 @@ Either can be an [HTML file](#html-files) of the project: the agent opens one by
 path.
 
 So an agent can read the pages you have open there. It can't see the tabs of other
-projects, or those beside a thread without a project other than its own. A
-sub-agent and a side thread use the tabs of the thread they belong to.
+projects, or those beside a thread without a project other than its own, except
+one you [mention to the thread](./threads.md#mention-a-terminal-or-a-browser-tab):
+drag a Browser tab onto the message box to say which page you mean, and the
+agent can use exactly that tab. A sub-agent and a side thread use the tabs of the
+thread they belong to.
 
 An agent uses one tab at a time, and a tab is used by one agent at a time. It has
 the tab until its turn ends; the next turn goes on with it. A tab an agent opened
@@ -283,7 +286,7 @@ two levels. An external agent asks as its own mode says.
 
 | Tool | Does |
 | --- | --- |
-| `browser_tabs` | List the tabs, open a new one, select one, or close one |
+| `browser_tabs` | List the tabs, open a new one, select one, or close one. A tab you mentioned can be named by its handle (`tab`) |
 | `browser_navigate`, `browser_navigate_back` | Open an address, go back |
 | `browser_snapshot` | Read the page as text, with a ref for each element |
 | `browser_click`, `browser_hover`, `browser_type`, `browser_press_key`, `browser_select_option`, `browser_mouse_wheel` | Use the page |

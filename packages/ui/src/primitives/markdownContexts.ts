@@ -1,5 +1,6 @@
 import type {
   InlineMention,
+  InlineTabMention,
   InlineThreadMention,
   ThreadMentionToken,
 } from "@ai-leash/core/text";
@@ -37,6 +38,13 @@ export const LinkBaseContext = createContext<string | null>(null);
 // `Markdown` is given `threads`.
 export const ThreadMentionBadgeContext = createContext<
   ((ref: InlineThreadMention) => ReactNode) | null
+>(null);
+
+// How an inline `@terminal:<handle>` or `@browser:<handle>` mention
+// (`splitInlineMentions`'s `InlineTabMention`) is drawn — a chip, supplied by the
+// transcript. Only used when `Markdown` is given `tabs`.
+export const TabMentionBadgeContext = createContext<
+  ((mention: InlineTabMention) => ReactNode) | null
 >(null);
 
 // How an `@thread:<handle>` token in an agent's text (`remarkThreadMentionTokens`) is

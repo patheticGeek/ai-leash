@@ -66,7 +66,8 @@ pub(crate) fn browser_defs() -> Vec<Value> {
             json!({
                 "action": { "type": "string", "enum": ["list", "new", "select", "close"] },
                 "index": { "type": "integer", "description": "The tab's number in the list, for select and close. close without it closes the tab you're using" },
-                "url": { "type": "string", "description": "The address to open in the new tab, or the path of an HTML file, for new" }
+                "url": { "type": "string", "description": "The address to open in the new tab, or the path of an HTML file, for new" },
+                "tab": { "type": "string", "description": "The handle of a tab the user mentioned as @browser:<handle>, for select and close, instead of index" }
             }),
             &["action"],
         ),
@@ -229,6 +230,8 @@ enum TabAction {
 struct Tabs {
     action: TabAction,
     index: Option<usize>,
+    /// A mentioned tab's handle, instead of its index.
+    tab: Option<String>,
     url: Option<String>,
 }
 
@@ -443,6 +446,10 @@ impl<'a> Caller<'a> {
     }
 
     async fn tabs(self, tabs: &AgentTabs, args: Tabs) -> Result<ToolOutput, String> {
+        let index = match &args.tab {
+            Some(handle) => Some(tabs.index_of(handle)?),
+            None => args.index,
+        };
         let page = match args.action {
             TabAction::List => {
                 let closed = tabs.take_closed().then_some(WAS_CLOSED);
@@ -474,12 +481,12 @@ impl<'a> Caller<'a> {
                 page
             }
             TabAction::Select => {
-                let page = tabs.select(args.index.ok_or("Pass the tab's `index`.")?);
+                let page = tabs.select(index.ok_or("Pass the tab's `index`.")?);
                 let page = page.await?;
                 page.restore().await.map_err(|e| end(tabs, e))?;
                 page
             }
-            TabAction::Close => return self.close(tabs, args.index).await,
+            TabAction::Close => return self.close(tabs, index).await,
         };
         self.listed(tabs, page).await
     }
@@ -617,7 +624,15 @@ fn list(tabs: &AgentTabs, first: Option<&str>) -> String {
             (url, "") => format!("<{url}>"),
             (url, title) => format!("[{title}]({url})"),
         };
+        let mentioned = tab
+            .mentioned
+            .as_ref()
+            .map(|handle| format!("mentioned as @browser:{handle}"));
         let more = [
+            (
+                mentioned.is_some(),
+                mentioned.as_deref().unwrap_or_default(),
+            ),
             (tab.is_in_front && !tab.is_elsewhere, "in front"),
             (tab.is_elsewhere, "beside another thread"),
             (tab.is_taken, "used by another agent"),

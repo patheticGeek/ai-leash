@@ -2,7 +2,7 @@
 // or (`isCompact`) in the side panel.
 
 import type { DemoThreadState } from "@ai-leash/core/demo";
-import { insertQuote } from "@ai-leash/core/text";
+import { insertQuote, threadMentionText } from "@ai-leash/core/text";
 import { isTurnRunning } from "@ai-leash/core/transcript";
 import type { SubAgentJob } from "@ai-leash/core/workspace";
 import {
@@ -37,6 +37,7 @@ import {
   PROJECT,
   ResolveThread,
   ROOT,
+  resolveMention,
   WORKTREES,
 } from "./project";
 import { Running } from "./Running";
@@ -263,7 +264,10 @@ export function ThreadView({
           isCompact={isCompact}
           onHeightChange={onComposerHeight}
           dockRef={dockRef}
-          threadDrop={drag?.isOver ? "mention" : null}
+          drop={
+            drag?.isOver ? { token: threadMentionText(drag.mention) } : null
+          }
+          resolveMention={resolveMention}
           review={
             comments.length > 0
               ? {

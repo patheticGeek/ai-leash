@@ -43,7 +43,8 @@ export const modelSummary = (options: ComposerOptions, hasEffort = true) =>
     .filter(Boolean)
     .join(" · ");
 
-const KEYS = "@ for files/threads, / for commands, ! for shell";
+const KEYS =
+  "@ for files/threads/browser/terminal, / for commands, ! for shell";
 
 /** What the empty box says: the desktop's, without what a phone's keyboard has
  * (emoji) or does another way (sending). */

@@ -156,9 +156,9 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   around a view from `@ai-leash/ui/*`. A view that doesn't exist yet goes
   into `packages/ui` first, with its story. `main.tsx` renders the app
   inside ui's `UiRoot` (`@ai-leash/ui/shell`: the `UiHost`, the root
-  `ErrorBoundary`, the theme, the toasts' layer). xterm and CodeMirror stay
-  here too: the app mounts them into ui's `TerminalBox` and
-  `FileEditorFrame`. The page CSS (`index.css`) imports Astryx's
+  `ErrorBoundary`, the theme, the toasts' layer). xterm and the CodeMirror
+  file editor stay here too: the app mounts them into ui's `TerminalBox` and
+  `FileEditorFrame` (the message box's own CodeMirror field is ui's). The page CSS (`index.css`) imports Astryx's
   stylesheets.
 - **What ui views need from the platform comes from the `UiHost`**
   (`@ai-leash/ui/host`; `packages/ui/AGENTS.md`, "UiHost"): this app's

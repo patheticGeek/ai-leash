@@ -18,6 +18,7 @@ import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { HostLink } from "./link/hostLink";
 import { useAttaching } from "./useAttaching";
+import { useMentionLookup, useTerminalMatches } from "./useMentionLookup";
 import { useMessageOptions } from "./useMessageOptions";
 import { useReview } from "./useReview";
 import { openScreen } from "./useScreen";
@@ -58,6 +59,16 @@ export function useWriting({
   const { composerMaxRows } = useDevicePreferences();
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const mentions = useMentionSearch(host, of, mentionQuery);
+  const terminals = useTerminalMatches(computer, {
+    query: mentionQuery,
+    threadId,
+    checkout: of,
+  });
+  const resolveMention = useMentionLookup(computer, {
+    text: isOn ? draft.text : "",
+    threadId,
+    checkout: of,
+  });
   const setError = (message: string) => streams.setError(threadId, message);
   const fail = (e: unknown) => setError(explain(e));
   const { queue, picked, ...options } = useMessageOptions(computer, threadId, {
@@ -205,6 +216,8 @@ export function useWriting({
   const writing: ThreadWriting = {
     ...options,
     value: draft.text,
+    historyKey: threadId,
+    resolveMention,
     maxRows: composerMaxRows,
     onChange: setText,
     // Only an agent that runs says which commands it has. Not as soon as the
@@ -248,7 +261,7 @@ export function useWriting({
           }
         : null,
     onMentionQuery: setMentionQuery,
-    mentions,
+    mentions: { ...mentions, terminals },
     noVisionModel:
       isVisionAsked && seesImages === false
         ? (agent?.modelName ?? model)

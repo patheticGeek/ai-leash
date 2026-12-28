@@ -1,4 +1,8 @@
-import { leadingCommand } from "@ai-leash/core/text";
+import {
+  droppedChip,
+  leadingCommand,
+  type ResolveMention,
+} from "@ai-leash/core/text";
 import { showsTodoList, type TodoList } from "@ai-leash/core/transcript";
 import type {
   Attachment,
@@ -12,14 +16,7 @@ import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Clock, MessageSquare, Paperclip } from "lucide-react";
-import {
-  type ClipboardEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-} from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { transcriptWidthStyles, usePresence } from "../thread";
 import AttachmentsDrawer, { type PendingAttachment } from "./AttachmentsDrawer";
 import ComposerInput from "./ComposerInput";
@@ -29,11 +26,12 @@ import { composerControl } from "./composerControl";
 import EmojiMenu from "./EmojiMenu";
 import MentionMenu, { type MentionMenuState } from "./MentionMenu";
 import { type OpenMenu, onMenuKey } from "./menuKeys";
+import type { MessageFieldHandle } from "./messageField/editor";
 import QueuedDrawer from "./QueuedDrawer";
 import SlashCommandMenu from "./SlashCommandMenu";
-import ThreadDropDrawer, { type ThreadDrop } from "./ThreadDropDrawer";
 import TodoDrawer from "./TodoDrawer";
 import { useComposerToolbar } from "./useComposerToolbar";
+import { useDropAnnouncement } from "./useDropAnnouncement";
 import { useElementHeight } from "./useElementHeight";
 import { useEmojiPicker } from "./useEmojiPicker";
 import { useSlashCommands } from "./useSlashCommands";
@@ -130,7 +128,7 @@ export interface ComposerAttachments {
   // Opens a file that isn't an image, or shows it in its folder.
   onOpenFile?: (id: string, isReveal: boolean) => void;
   // A paste into the box; `preventDefault` when it's files.
-  onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
+  onPaste?: (e: ClipboardEvent) => void;
 }
 
 // Messages that go out once the running turn ends.
@@ -155,6 +153,13 @@ export interface ComposerMentions extends MentionMenuState {
   onDismiss: () => void;
 }
 
+// What's dragged over the composer: something a mention can be made of, by the
+// token dropping it writes, or "self", the composer's own thread, which can't
+// mention itself.
+export type ComposerDrop = { token: string } | "self";
+
+const SELF_DROP = "A thread can't mention itself";
+
 export interface ComposerViewProps {
   // The message text. The view keeps no draft of its own.
   value: string;
@@ -177,16 +182,18 @@ export interface ComposerViewProps {
   commands?: SlashCommand[];
   commandSource?: string;
   mentions?: ComposerMentions | null;
-  // Runs before the view's own keys; true if it took the key.
-  onInputKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  // What a mention in the text names, shown as its chip there.
+  resolveMention?: ResolveMention;
+  // Whose box it is, when one stands for several: undo doesn't cross over.
+  historyKey?: string;
   toolbar?: ComposerToolbarProps;
   attachments?: ComposerAttachments;
   queue?: ComposerQueue;
   review?: ComposerReview | null;
   // The agent's to-do list, pinned on top while it has work left.
   todo?: TodoList | null;
-  // A thread is dragged over the dock.
-  threadDrop?: ThreadDrop | null;
+  // Something is dragged over the dock.
+  drop?: ComposerDrop | null;
   usage?: ContextUsageProps | null;
   // Above the box: `ThreadBanners`.
   banners?: ReactNode;
@@ -201,7 +208,7 @@ export interface ComposerViewProps {
   isCompact?: boolean;
   // The transcript's column width, which it lines up with.
   width?: keyof typeof transcriptWidthStyles;
-  textareaRef?: RefObject<HTMLTextAreaElement | null>;
+  fieldRef?: RefObject<MessageFieldHandle | null>;
   // The whole dock, e.g. as a drop target.
   dockRef?: RefObject<HTMLDivElement | null>;
   // The dock's rendered height, on mount and whenever it changes, so the
@@ -210,7 +217,7 @@ export interface ComposerViewProps {
 }
 
 // The whole bottom dock of a thread, top to bottom: the banners, the Astryx
-// `ChatComposer` — our textarea in its input slot, with the `/`, `@` and `:` (emoji)
+// `ChatComposer` — our message field in its input slot, with the `/`, `@` and `:` (emoji)
 // menus above it; the to-do list, attachments, review comments and queued messages
 // in its drawers; attach and the pickers in its footer, context usage beside
 // Send — or, while the agent asks something, the prompt in its place; and
@@ -236,13 +243,14 @@ export default function ComposerView({
   commands = [],
   commandSource,
   mentions,
-  onInputKeyDown,
+  resolveMention,
+  historyKey,
   toolbar,
   attachments,
   queue,
   review,
   todo = null,
-  threadDrop,
+  drop,
   usage,
   banners,
   prompt,
@@ -250,19 +258,19 @@ export default function ComposerView({
   isFloating = false,
   isCompact = false,
   width = "md",
-  textareaRef,
+  fieldRef,
   dockRef,
   onHeightChange,
 }: ComposerViewProps) {
   const ownDockRef = useRef<HTMLDivElement>(null);
-  const ownTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const ownFieldRef = useRef<MessageFieldHandle>(null);
   const dock = dockRef ?? ownDockRef;
-  const textarea = textareaRef ?? ownTextareaRef;
+  const field = fieldRef ?? ownFieldRef;
   useElementHeight(dock, onHeightChange);
 
   const controls = useComposerToolbar();
   const slash = useSlashCommands(value, commands);
-  const emoji = useEmojiPicker(value, onChange, textarea);
+  const emoji = useEmojiPicker(value, onChange, field);
   // A dismissed menu is remembered by the query it was dismissed for — that
   // goes stale when the agent (and so its command list) changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: commandSource is a trigger-only dep — `slash.resetDismissed` is a fresh function every render and must not re-run this
@@ -270,7 +278,7 @@ export default function ComposerView({
     slash.resetDismissed();
   }, [commandSource]);
 
-  const focusText = () => textarea.current?.focus();
+  const focusText = () => field.current?.focus();
 
   function acceptCommand(command: SlashCommand) {
     onChange(`/${command.name} `);
@@ -310,8 +318,7 @@ export default function ComposerView({
           }
         : null;
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (onInputKeyDown?.(e)) return;
+  function onKeyDown(e: KeyboardEvent) {
     if (onMenuKey(openMenu, e)) return;
     if (e.key === "Enter" && !e.shiftKey) {
       const withModifier = e.ctrlKey || e.metaKey;
@@ -322,6 +329,17 @@ export default function ComposerView({
       else onSend();
     }
   }
+
+  const dropToken = drop && drop !== "self" ? drop.token : null;
+  const dropped = dropToken ? droppedChip(dropToken, resolveMention) : null;
+  useDropAnnouncement(
+    drop === "self"
+      ? SELF_DROP
+      : // Once it's known what it is.
+        dropped && dropped.chip.state !== "unknown"
+        ? `Drop to mention ${dropped.chip.label}`
+        : null,
+  );
 
   const items = attachments?.items ?? [];
   const pending = attachments?.pending ?? [];
@@ -346,11 +364,7 @@ export default function ComposerView({
       isStopShown={isRunning}
       density={isCompact ? "compact" : "balanced"}
       drawer={
-        todoPresence.value ||
-        showsQueued ||
-        review ||
-        showsAttachments ||
-        threadDrop ? (
+        todoPresence.value || showsQueued || review || showsAttachments ? (
           <>
             {todoPresence.value && (
               <TodoDrawer
@@ -359,7 +373,6 @@ export default function ComposerView({
                 onAnimationEnd={todoPresence.onAnimationEnd}
               />
             )}
-            {threadDrop && <ThreadDropDrawer state={threadDrop} />}
             {showsAttachments && (
               <AttachmentsDrawer
                 attachments={items}
@@ -391,7 +404,11 @@ export default function ComposerView({
           }}
           onKeyDown={onKeyDown}
           onPaste={attachments?.onPaste}
-          textareaRef={textarea}
+          fieldRef={field}
+          historyKey={historyKey}
+          resolveMention={resolveMention}
+          dropToken={dropToken}
+          dropNote={drop === "self" ? SELF_DROP : null}
           command={leadingCommand(value, commands)}
           // A leading space (" !") escapes out of it: that's text.
           isShellMode={value.startsWith("!")}

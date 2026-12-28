@@ -163,7 +163,7 @@ impl BgTerminals {
         self.by_id.lock().unwrap().insert(term.id.clone(), term);
     }
 
-    fn all(&self) -> Vec<Arc<BgTerminal>> {
+    pub(crate) fn all(&self) -> Vec<Arc<BgTerminal>> {
         self.by_id.lock().unwrap().values().cloned().collect()
     }
 

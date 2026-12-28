@@ -11,8 +11,8 @@ import { useProject } from "../../data/projects";
 import { useWorkingThreads } from "../../data/threads";
 import { useHasOpened } from "../../hooks/useHasOpened";
 import {
-  endThreadDrag,
-  moveThreadDrag,
+  endMentionDrag,
+  moveMentionDrag,
   startThreadDrag,
 } from "../../lib/threadDrop";
 import { useAppStore } from "../../store";
@@ -34,8 +34,8 @@ type Editing =
 // sit outside the board.
 const threadDrag: BoardThreadDrag = {
   onStart: startThreadDrag,
-  onMove: ({ x, y }) => moveThreadDrag(x, y),
-  onEnd: (point) => endThreadDrag(point?.x, point?.y),
+  onMove: ({ x, y }) => moveMentionDrag(x, y),
+  onEnd: (point) => endMentionDrag(point?.x, point?.y),
 };
 
 // A project's board, as its board thread's primary tab (titled Board in the

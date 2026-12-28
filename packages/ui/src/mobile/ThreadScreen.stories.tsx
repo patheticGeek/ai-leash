@@ -1,4 +1,4 @@
-import { formatClockTime, formatDateTime } from "@ai-leash/core/text";
+import { fileChip, formatClockTime, formatDateTime } from "@ai-leash/core/text";
 import {
   NO_PLANS,
   type PanelEntry,
@@ -13,6 +13,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { createStaticUiHost, UiHostProvider, useUiHost } from "../host";
+import { messagePlaceholder, messageText, writeMessage } from "../testing";
 import {
   attachment,
   running as runningEntries,
@@ -119,7 +120,7 @@ const writing: ThreadWriting = {
   onEdit: fn(),
   onMove: fn(),
   onMentionQuery: fn(),
-  mentions: { files: [], threads: [] },
+  mentions: { files: [], threads: [], terminals: [] },
   onPick: fn(),
   models,
   modelsError: null,
@@ -502,14 +503,13 @@ export const Writing: Story = {
     const send = canvas.getByRole("button", { name: /^Send/ });
     await expect(send).toHaveAttribute("aria-disabled", "true");
     const text = await box();
-    await expect(text).toHaveAttribute(
-      "placeholder",
-      "Ask the agent, @ for files/threads, / for commands, ! for shell",
+    await expect(messagePlaceholder(text)).toBe(
+      "Ask the agent, @ for files/threads/browser/terminal, / for commands, ! for shell",
     );
     await userEvent.click(text);
     await expect(writing.onWrite).toHaveBeenCalled();
     await userEvent.type(text, "First{Enter}second");
-    await expect(text).toHaveValue("First\nsecond");
+    await expect(messageText(text)).toBe("First\nsecond");
     await expect(writing.onSend).not.toHaveBeenCalled();
     await userEvent.click(send);
     await expect(writing.onSend).toHaveBeenCalledTimes(1);
@@ -775,7 +775,9 @@ export const Attach: Story = {
     await userEvent.click(screen.getByText("Files on this phone"));
     await expect(writing.onPickFiles).toHaveBeenCalled();
     await userEvent.click(screen.getByText("Mention a file or thread"));
-    await waitFor(async () => expect(await box()).toHaveValue("Look at @"));
+    await waitFor(async () =>
+      expect(messageText(await box())).toBe("Look at @"),
+    );
     await expect(writing.onMentionQuery).toHaveBeenLastCalledWith("");
   },
 };
@@ -825,27 +827,46 @@ export const MentionsAndCommands: Story = {
       mentions: {
         files: [{ path: "src/login.tsx" }],
         threads: [checkout],
+        terminals: [
+          { id: "terminal:5f3a9c12-0000", name: "pnpm dev", source: "shell" },
+        ],
       },
+      resolveMention: (ref) =>
+        ref.kind === "file" && ref.path === "src/login.tsx"
+          ? fileChip(ref, "file")
+          : null,
     },
   },
   render: Held,
   play: async ({ canvas, userEvent }) => {
     const text = await box();
     await userEvent.type(text, "See @log");
-    await expect(writing.onMentionQuery).toHaveBeenLastCalledWith("log");
+    // The editor reads what was typed in a moment.
+    await waitFor(() =>
+      expect(writing.onMentionQuery).toHaveBeenLastCalledWith("log"),
+    );
     await userEvent.click(await canvas.findByText("login.tsx"));
-    await waitFor(() => expect(text).toHaveValue("See @src/login.tsx "));
-    // A picked one goes as a whole.
+    await waitFor(() => expect(messageText(text)).toBe("See @src/login.tsx "));
+    await waitFor(() =>
+      expect(within(text).getByText("login.tsx")).toBeVisible(),
+    );
+    // Its chip goes as a whole.
     await waitFor(() => expect(text).toHaveFocus());
     await userEvent.keyboard("{Backspace}{Backspace}");
-    await waitFor(() => expect(text).toHaveValue("See "));
+    await waitFor(() => expect(messageText(text)).toBe("See "));
 
-    await userEvent.clear(text);
+    // A terminal is picked the same way.
+    writeMessage(text, "");
+    await userEvent.type(text, "@terminal:");
+    await userEvent.click(await canvas.findByText("pnpm dev"));
+    await waitFor(() => expect(messageText(text)).toBe("@terminal:5f3a9c12 "));
+
+    writeMessage(text, "");
     await userEvent.type(text, "/rev");
     await userEvent.click(
       await canvas.findByRole("option", { name: /review/ }),
     );
-    await expect(text).toHaveValue("/review ");
+    await expect(messageText(text)).toBe("/review ");
   },
 };
 
@@ -890,7 +911,7 @@ export const Help: Story = {
     ).toBeVisible();
     // Picked, it's there to send.
     await userEvent.click(sheet.getByText("/review"));
-    await expect(await box()).toHaveValue("/review ");
+    await expect(messageText(await box())).toBe("/review ");
   },
 };
 
@@ -1600,7 +1621,7 @@ export const Quoting: Story = {
     await select(text);
     await userEvent.click(await canvas.findByRole("button", { name: "Quote" }));
     await waitFor(async () =>
-      expect(await box()).toHaveValue(
+      expect(messageText(await box())).toBe(
         "Why this?\n\n> Do that, and add a test.\n\n",
       ),
     );

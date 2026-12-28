@@ -6,10 +6,13 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { defineTheme, Theme, useTheme } from "@astryxdesign/core/theme";
 import {
+  borderVars,
   colorVars,
+  radiusVars,
   sizeVars,
   spacingVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
@@ -58,6 +61,18 @@ const styles = stylex.create({
     "--_tab-indicator-bottom": `calc(-1 * ((${spacingVars["--spacing-9"]} - ${sizeVars["--size-element-sm"]}) / 2))`,
   },
   dragging: { opacity: 0.4 },
+  // Where a tab dragged from the other strip will land: a tab's box, dashed as
+  // a dragged board card's place is.
+  placeholder: {
+    flexShrink: 0,
+    alignSelf: "center",
+    height: sizeVars["--size-element-sm"],
+    borderRadius: radiusVars["--radius-element"],
+    borderWidth: borderVars["--border-width"],
+    borderStyle: "dashed",
+    borderColor: colorVars["--color-border-emphasized"],
+    backgroundColor: colorVars["--color-background-muted"],
+  },
   // The context menu's trigger wrapper takes no box, so the tab stays a
   // direct flex child of the strip.
   menuTrigger: { display: "contents" },
@@ -153,6 +168,14 @@ export type DrawTab = (
   changes?: Partial<Omit<StripTab, "id" | "isClosable">>,
 ) => ReactNode;
 
+// Where a tab being dragged here would land: shown among the tabs at `index`,
+// with its icon and title.
+export interface TabPlaceholder {
+  index: number;
+  title: string;
+  icon: LucideIcon;
+}
+
 export interface TabStripProps {
   tabs: readonly StripTab[];
   // The selected tab's id ("" for none).
@@ -166,6 +189,9 @@ export interface TabStripProps {
   // Lets the app make each tab draggable: draws the tab through `draw`, from
   // a component of its own that can call the drag library's hooks.
   renderTab?: (tab: StripTab, draw: DrawTab) => ReactNode;
+  // Tells strips apart for `tabSlotAt`.
+  name?: string;
+  placeholder?: TabPlaceholder | null;
 }
 
 // The tab strip of a pane: an underline `TabList` at size sm, for the pane's
@@ -181,6 +207,8 @@ export function TabStrip({
   label,
   hasScrollArrows = true,
   renderTab,
+  name,
+  placeholder = null,
 }: TabStripProps) {
   const { mode } = useTheme();
   const stripRef = useRef<HTMLElement>(null);
@@ -219,6 +247,36 @@ export function TabStrip({
       });
   }, [selectedTitle]);
 
+  const drawnTabs = tabs.map((tab, index) => {
+    const draw: DrawTab = (drag, changes) => (
+      <DrawnTab
+        key={tab.id}
+        tab={{ ...tab, ...changes }}
+        drag={drag}
+        onClose={
+          tab.isClosable
+            ? (isFocused) => {
+                if (isFocused) closedAt.current = index;
+                onClose(tab.id);
+              }
+            : undefined
+        }
+      />
+    );
+    return renderTab ? renderTab(tab, draw) : draw({});
+  });
+  if (placeholder) {
+    drawnTabs.splice(
+      Math.min(placeholder.index, drawnTabs.length),
+      0,
+      <Placeholder
+        key="placeholder"
+        title={placeholder.title}
+        icon={placeholder.icon}
+      />,
+    );
+  }
+
   const strip = (
     <TabList
       aria-label={label}
@@ -227,30 +285,14 @@ export function TabStrip({
       size="sm"
       xstyle={styles.tabList}
     >
-      {tabs.map((tab, index) => {
-        const draw: DrawTab = (drag, changes) => (
-          <DrawnTab
-            key={tab.id}
-            tab={{ ...tab, ...changes }}
-            drag={drag}
-            onClose={
-              tab.isClosable
-                ? (isFocused) => {
-                    if (isFocused) closedAt.current = index;
-                    onClose(tab.id);
-                  }
-                : undefined
-            }
-          />
-        );
-        return renderTab ? renderTab(tab, draw) : draw({});
-      })}
+      {drawnTabs}
     </TabList>
   );
 
   return (
     <StackItem
       ref={stripRef}
+      data-tab-strip={name}
       size="fill"
       xstyle={styles.strip}
       onWheel={scrollStripSideways}
@@ -263,6 +305,28 @@ export function TabStrip({
         </Theme>
       )}
     </StackItem>
+  );
+}
+
+// The place a tab dragged from the other strip would take. Not a tab: nothing to
+// select or reach by keyboard, and hidden from assistive technology, which
+// has no drag to follow.
+function Placeholder({ title, icon }: { title: string; icon: LucideIcon }) {
+  return (
+    <HStack
+      as="span"
+      aria-hidden
+      data-tab-placeholder=""
+      gap={1.5}
+      paddingInline={2}
+      vAlign="center"
+      xstyle={styles.placeholder}
+    >
+      <Icon icon={icon} size="sm" color="secondary" />
+      <Text type="label" size="xsm" color="secondary" maxLines={1}>
+        {clipTitle(title)}
+      </Text>
+    </HStack>
   );
 }
 

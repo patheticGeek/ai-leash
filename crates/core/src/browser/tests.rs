@@ -605,6 +605,37 @@ async fn what_doesnt_load_says_why_and_pages_get_no_permissions() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Chromium-family browser"]
+async fn an_address_typed_first_that_refuses_connections_says_so() {
+    let rig = Rig::new().await;
+    // A port nobody listens on.
+    let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let typed = format!("localhost:{port}");
+    rig.browser.show("t", VIEW);
+    rig.browser.navigate("t", &typed).await.unwrap();
+    let expected = format!("{typed} refused to connect. Is the server running?");
+    // The first time, and after a reload. It stays: the browser's own page
+    // would try again after a second, and take the reason off the tab.
+    for is_reload in [false, true] {
+        if is_reload {
+            let reload = rig.browser.history("t", HistoryAction::Reload);
+            reload.await.unwrap();
+            rig.until("t", |state| state.is_loading).await;
+        }
+        let state = rig
+            .until("t", |state| state.error.is_some() && !state.is_loading)
+            .await;
+        assert_eq!(state.error.as_deref(), Some(expected.as_str()));
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let state = rig.browser.report("t");
+        assert_eq!(state.error.as_deref(), Some(expected.as_str()));
+    }
+    rig.browser.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Chromium-family browser"]
 async fn data_outlives_the_browser_until_its_cleared() {
     let rig = Rig::new().await;
     rig.open("t", "/cookie").await;

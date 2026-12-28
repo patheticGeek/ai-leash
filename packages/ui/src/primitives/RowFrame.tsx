@@ -75,9 +75,6 @@ export interface RowFrameProps {
   // The ⋯ shows at rest too and takes its own room (a board card), instead
   // of appearing over the row's end. Its menu still mounts on reveal only.
   isMoreAlwaysShown?: boolean;
-  // No ⋯: for a row whose every action is inline, where its menu would only
-  // repeat the buttons beside it. A right-click and the keys still open it.
-  isMoreHidden?: boolean;
   // Shown on hovering the row (not on focus: the menu is the keyboard's).
   hoverCard?: ReactNode;
   // Extra attributes for the row's wrapper, e.g. a drag source's.
@@ -93,7 +90,6 @@ export function RowFrame({
   menuLabel,
   actions = [],
   isMoreAlwaysShown = false,
-  isMoreHidden = false,
   hoverCard,
   frameProps,
   children,
@@ -115,6 +111,9 @@ export function RowFrame({
   const isRevealed = hasActions && (isHovered || isFocused || isMenuOpen);
   const inline = actions.filter((action) => action.isInline && !action.items);
   const items = rowMenuItems(actions);
+  // No ⋯ when every action is a button on the row: its menu would only
+  // repeat them. A right-click and the keys still open it.
+  const isMoreHidden = inline.length === actions.length;
 
   const revealProps: RowRevealProps = {
     onMouseEnter: () => setIsHovered(true),

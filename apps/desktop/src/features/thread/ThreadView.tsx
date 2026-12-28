@@ -3,7 +3,7 @@ import {
   useThreadStream,
   useUserTurn,
 } from "@ai-leash/client/threads";
-import { availableCommands } from "@ai-leash/core/text";
+import { availableCommands, type Mentioned } from "@ai-leash/core/text";
 import type { PendingMessage } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
 import { UiSendContext } from "@ai-leash/ui/primitives";
@@ -217,6 +217,7 @@ export default function ThreadView({
     attachments: Attachment[] = [],
     isLater = false,
     review?: { commentIds: string[]; note: string },
+    mentioned?: Mentioned,
   ): Promise<boolean> {
     if (!isReady) return false;
     clearErrors();
@@ -224,6 +225,7 @@ export default function ThreadView({
       clientId: crypto.randomUUID(),
       text,
       attachments,
+      mentioned,
       time: Date.now(),
     };
     if (!isLater) turn.onSent(message.clientId);

@@ -1,13 +1,10 @@
 import {
   insertQuote,
   leadingCommand,
+  type MentionableTerminal,
   mentionQueryAt,
-  mentionToken,
-  pickedMentionBefore,
   placeMention,
-  rememberMention,
-  rememberThreadMention,
-  threadMentionText,
+  type ResolveMention,
   threadSourceLabel,
 } from "@ai-leash/core/text";
 import type {
@@ -38,7 +35,6 @@ import {
   Square,
 } from "lucide-react";
 import {
-  type KeyboardEvent,
   type Ref,
   type RefObject,
   useEffect,
@@ -48,8 +44,13 @@ import {
 } from "react";
 import ComposerInput from "../composer/ComposerInput";
 import { composerControl } from "../composer/composerControl";
-import MentionMenu, { type MentionOption } from "../composer/MentionMenu";
+import MentionMenu from "../composer/MentionMenu";
+import {
+  type MentionOption,
+  mentionOptionText,
+} from "../composer/mentionOption";
 import { type OpenMenu, onMenuKey } from "../composer/menuKeys";
+import type { MessageFieldHandle } from "../composer/messageField/editor";
 import SlashCommandMenu from "../composer/SlashCommandMenu";
 import { useComposerToolbar } from "../composer/useComposerToolbar";
 import { useSlashCommands } from "../composer/useSlashCommands";
@@ -160,6 +161,10 @@ export interface MessageBoxProps {
   // The message's text. The box keeps no draft of its own.
   value: string;
   onChange: (value: string) => void;
+  // Whose box it is, when one stands for several: undo doesn't cross over.
+  historyKey?: string;
+  // What a mention in the text names, shown as its chip there.
+  resolveMention?: ResolveMention;
   // Lines it grows to, where they fit.
   maxRows?: number;
   // The user is about to write one.
@@ -193,6 +198,7 @@ export interface MessageBoxProps {
   mentions: {
     files: readonly MentionableFile[];
     threads: readonly Thread[];
+    terminals: readonly MentionableTerminal[];
   };
   ref?: Ref<MessageBoxHandle>;
 }
@@ -218,6 +224,8 @@ export interface MessageBoxHandle {
 export function MessageBox({
   value,
   onChange,
+  historyKey,
+  resolveMention,
   maxRows = DEFAULT_COMPOSER_MAX_ROWS,
   onWrite,
   placeholder = PLACEHOLDER,
@@ -240,7 +248,7 @@ export function MessageBox({
   mentions,
   ref,
 }: MessageBoxProps) {
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<MessageFieldHandle>(null);
   const controls = useComposerToolbar();
   const rows = useRowsThatFit(maxRows);
   const commands = commandsOf(options);
@@ -248,17 +256,17 @@ export function MessageBox({
   const mention = useMention({
     value,
     onChange,
-    textarea,
+    field,
     onQuery: onMentionQuery,
     found: mentions,
   });
   const focusEnd = () => {
-    const el = textarea.current;
+    const el = field.current;
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
   };
   const quote = (text: string) => {
-    const el = textarea.current;
+    const el = field.current;
     const start = el?.selectionStart ?? value.length;
     const end = el?.selectionEnd ?? value.length;
     const next = insertQuote(value, start, end, text);
@@ -280,7 +288,7 @@ export function MessageBox({
     if (hasAutoFocus) focusEndRef.current();
   }, [hasAutoFocus]);
 
-  const focusText = () => textarea.current?.focus();
+  const focusText = () => field.current?.focus();
 
   function acceptCommand(command: SlashCommand) {
     onChange(`/${command.name} `);
@@ -303,9 +311,8 @@ export function MessageBox({
         }
       : null);
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (onMenuKey(openMenu, e)) return;
-    if (e.key === "Backspace" && mention.takeOut()) e.preventDefault();
+  function onKeyDown(e: KeyboardEvent) {
+    onMenuKey(openMenu, e);
   }
 
   const hasContent = value.trim().length > 0 || attachments.length > 0;
@@ -329,13 +336,15 @@ export function MessageBox({
         <VStack xstyle={styles.text}>
           <ComposerInput
             value={value}
+            historyKey={historyKey}
+            resolveMention={resolveMention}
             onChange={(next) => {
               onChange(next);
               mention.syncCaret(next);
             }}
             onKeyDown={onKeyDown}
             onFocus={onWrite}
-            textareaRef={textarea}
+            fieldRef={field}
             command={leadingCommand(value, commands)}
             isShellMode={value.startsWith("!")}
             minRows={2}
@@ -519,6 +528,7 @@ function useRowsThatFit(limit: number): number {
 const optionsFor = ({
   files,
   threads,
+  terminals,
 }: MessageBoxProps["mentions"]): MentionOption[] => [
   ...files.map(({ path, isDir = false }) => ({
     kind: "file" as const,
@@ -531,6 +541,12 @@ const optionsFor = ({
     label: threadSourceLabel(thread),
     isSide: thread.mainThreadId !== undefined,
   })),
+  ...terminals.map(({ id, name, source }) => ({
+    kind: "terminal" as const,
+    id,
+    label: name,
+    source,
+  })),
 ];
 
 // The `@` being typed: where the caret is in it, and what picking one does to
@@ -538,33 +554,39 @@ const optionsFor = ({
 function useMention({
   value,
   onChange,
-  textarea,
+  field,
   onQuery,
   found,
 }: {
   value: string;
   onChange: (value: string) => void;
-  textarea: RefObject<HTMLTextAreaElement | null>;
+  field: RefObject<MessageFieldHandle | null>;
   onQuery: (query: string | null) => void;
   found: MessageBoxProps["mentions"];
 }) {
-  const [caret, setCaret] = useState(0);
+  // Null right after a chip: nothing is being typed there.
+  const [caret, setCaret] = useState<number | null>(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [index, setIndex] = useState(0);
-  const typed = mentionQueryAt(value, caret);
+  const typed = caret === null ? null : mentionQueryAt(value, caret);
   const isOpen = typed !== null && typed.start !== dismissedAt;
   const query = isOpen ? typed.query : null;
   const matches = isOpen ? optionsFor(found) : [];
 
   // The caret moves without the text changing, too.
   useEffect(() => {
+    const el = field.current;
+    if (!el) return;
     const sync = () => {
-      const el = textarea.current;
-      if (el && document.activeElement === el) setCaret(el.selectionStart);
+      const at = el.selectionStart;
+      setCaret(el.chipEndsAt(at) ? null : at);
     };
-    document.addEventListener("selectionchange", sync);
-    return () => document.removeEventListener("selectionchange", sync);
-  }, [textarea]);
+    const events = ["select", "keyup", "click", "focus"] as const;
+    for (const e of events) el.addEventListener(e, sync);
+    return () => {
+      for (const e of events) el.removeEventListener(e, sync);
+    };
+  });
 
   const onQueryRef = useRef(onQuery);
   useEffect(() => {
@@ -584,22 +606,14 @@ function useMention({
     onChange(next.text);
     setCaret(next.caret);
     requestAnimationFrame(() => {
-      textarea.current?.focus();
-      textarea.current?.setSelectionRange(next.caret, next.caret);
+      field.current?.focus();
+      field.current?.setSelectionRange(next.caret, next.caret);
     });
   }
 
   function accept(option: MentionOption) {
-    if (!typed) return;
-    let token: string;
-    if (option.kind === "thread") {
-      rememberThreadMention(option.id);
-      token = threadMentionText(option.id);
-    } else {
-      const path = option.isDir ? `${option.path}/` : option.path;
-      rememberMention(path);
-      token = mentionToken(path);
-    }
+    if (!typed || caret === null) return;
+    const token = mentionOptionText(option);
     place(placeMention(value, typed.start, caret, token));
   }
 
@@ -620,27 +634,15 @@ function useMention({
     menu,
     accept,
     syncCaret: (next: string) =>
-      setCaret(textarea.current?.selectionStart ?? next.length),
+      setCaret(field.current?.selectionStart ?? next.length),
     start: () => {
-      const at = textarea.current?.selectionStart ?? value.length;
+      const at = field.current?.selectionStart ?? value.length;
       const before = value.slice(0, at);
       const mark = before && !/\s$/.test(before) ? " @" : "@";
       place({
         text: before + mark + value.slice(at),
         caret: at + mark.length,
       });
-    },
-    /** Backspace right after a picked one takes it out whole. */
-    takeOut: (): boolean => {
-      const el = textarea.current;
-      if (!el || el.selectionStart !== el.selectionEnd) return false;
-      const span = pickedMentionBefore(value, el.selectionStart);
-      if (!span) return false;
-      place({
-        text: value.slice(0, span.start) + value.slice(span.end),
-        caret: span.start,
-      });
-      return true;
     },
   };
 }

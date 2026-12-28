@@ -1,10 +1,12 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   dragPointer,
-  endThreadDrag,
-  moveThreadDrag,
+  dropMentionText,
+  endMentionDrag,
+  moveMentionDrag,
   registerThreadDropTarget,
-  requestThreadMention,
+  requestMention,
+  startMentionDrag,
   startThreadDrag,
   type ThreadDropState,
 } from "./threadDrop";
@@ -39,6 +41,8 @@ function composer(threadId: string | null, el: HTMLElement) {
   return { last, insert, remove };
 }
 
+const thread = (threadId: string) => ({ kind: "thread" as const, threadId });
+
 const removers: (() => void)[] = [];
 beforeAll(() => {
   vi.stubGlobal("document", {
@@ -51,20 +55,20 @@ beforeAll(() => {
   });
 });
 afterEach(() => {
-  endThreadDrag();
+  endMentionDrag();
   for (const r of removers.splice(0)) r();
 });
 
-describe("thread drops", () => {
+describe("mention drops", () => {
   it("mentions the dragged thread in the composer it's dropped on", () => {
     const main = composer("main", box(0, 0, 100, 50));
     const side = composer("side", box(200, 0, 100, 50));
     removers.push(main.remove, side.remove);
     startThreadDrag("other");
-    expect(moveThreadDrag(250, 20)).not.toBeNull();
-    expect(side.last()).toBe("mention");
-    expect(endThreadDrag(250, 20)).toBe(true);
-    expect(side.insert).toHaveBeenCalledWith("other");
+    expect(moveMentionDrag(250, 20)).not.toBeNull();
+    expect(side.last()).toEqual({ token: "@thread:other" });
+    expect(endMentionDrag(250, 20)).toBe(true);
+    expect(side.insert).toHaveBeenCalledWith(thread("other"));
     expect(main.insert).not.toHaveBeenCalled();
     expect(side.last()).toBeNull();
   });
@@ -73,9 +77,9 @@ describe("thread drops", () => {
     const main = composer("main", box(0, 0, 100, 50));
     removers.push(main.remove);
     startThreadDrag("main");
-    moveThreadDrag(10, 10);
+    moveMentionDrag(10, 10);
     expect(main.last()).toBe("self");
-    expect(endThreadDrag(10, 10)).toBe(true);
+    expect(endMentionDrag(10, 10)).toBe(true);
     expect(main.insert).not.toHaveBeenCalled();
   });
 
@@ -83,8 +87,8 @@ describe("thread drops", () => {
     const hidden = composer("main", box(0, 0, 0, 0));
     removers.push(hidden.remove);
     startThreadDrag("other");
-    expect(moveThreadDrag(0, 0)).toBeNull();
-    expect(endThreadDrag(500, 500)).toBe(false);
+    expect(moveMentionDrag(0, 0)).toBeNull();
+    expect(endMentionDrag(500, 500)).toBe(false);
     expect(hidden.insert).not.toHaveBeenCalled();
   });
 
@@ -92,12 +96,32 @@ describe("thread drops", () => {
     const main = composer("main", box(0, 0, 100, 50));
     const side = composer("side", box(200, 0, 100, 50));
     removers.push(main.remove, side.remove);
-    expect(requestThreadMention("side")).toBe(true);
-    expect(main.insert).toHaveBeenCalledWith("side");
-    expect(requestThreadMention("main")).toBe(true);
-    expect(side.insert).toHaveBeenCalledWith("main");
+    expect(requestMention(thread("side"))).toBe(true);
+    expect(main.insert).toHaveBeenCalledWith(thread("side"));
+    expect(requestMention(thread("main"))).toBe(true);
+    expect(side.insert).toHaveBeenCalledWith(thread("main"));
     side.remove();
-    expect(requestThreadMention("main")).toBe(false);
+    expect(requestMention(thread("main"))).toBe(false);
+  });
+
+  it("takes a file, terminal or Browser tab, on any thread's composer", () => {
+    const main = composer("main", box(0, 0, 100, 50));
+    removers.push(main.remove);
+    const mentions = [
+      { kind: "file", path: "src/total.ts" },
+      { kind: "terminal", id: "action:dev", title: "Dev server" },
+      { kind: "browser", id: "browser:1", title: "Docs" },
+    ] as const;
+    for (const mention of mentions) {
+      startMentionDrag(mention);
+      moveMentionDrag(10, 10);
+      expect(main.last()).toEqual({ token: dropMentionText(mention) });
+      expect(endMentionDrag(10, 10)).toBe(true);
+      expect(main.insert).toHaveBeenLastCalledWith(mention);
+      expect(main.last()).toBeNull();
+      expect(requestMention(mention)).toBe(true);
+    }
+    expect(main.insert).toHaveBeenCalledTimes(6);
   });
 
   it("finds a dnd-kit drag's pointer from where it started and its delta", () => {

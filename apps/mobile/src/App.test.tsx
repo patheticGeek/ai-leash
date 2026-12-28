@@ -9,6 +9,7 @@ import type {
 } from "@ai-leash/core/types";
 import { createStaticUiHost } from "@ai-leash/ui/host";
 import { UiRoot } from "@ai-leash/ui/shell";
+import { messageText, writeMessage } from "@ai-leash/ui/testing";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -146,11 +147,21 @@ const eventually = (check: () => void) =>
 const sees = (words: string) =>
   eventually(() => expect(text()).toContain(words));
 
-const box = () => page.querySelector("textarea");
+const box = () =>
+  page.querySelector<HTMLElement>('[role="textbox"][aria-label="Message"]');
+/** What's written in the message box. */
+const boxText = () => {
+  const at = box();
+  return at ? messageText(at) : undefined;
+};
 const type = (words: string, into = box()) =>
   act(async () => {
     if (!into) throw new Error(`No message box in: ${text()}`);
     into.focus();
+    if (!(into instanceof HTMLTextAreaElement)) {
+      writeMessage(into, words);
+      return;
+    }
     // As a key does: React listens for the element's own setter.
     const { set } = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
@@ -803,7 +814,7 @@ it("sends a message, and queues those written while a turn runs", async () => {
   await sees("It waited 50 ms for three uploads");
   await say("Is it fast?");
   await sees("Is it fast?");
-  expect(box()?.value).toBe("");
+  expect(boxText()).toBe("");
   await sees("Waiting");
   await say("And on Windows?", "Queue");
   await say("Thanks", "Queue");
@@ -833,9 +844,9 @@ it("sends a message again as the same one, after an answer that got lost", async
   });
   await say("Is it fast?");
   await sees("No answer.");
-  expect(box()?.value).toBe("Is it fast?");
+  expect(boxText()).toBe("Is it fast?");
   await press("Send");
-  await eventually(() => expect(box()?.value).toBe(""));
+  await eventually(() => expect(boxText()).toBe(""));
   expect(ids[1]).toBe(ids[0]);
   await wait(20_000);
   // The computer got that one: the same words now are another message.
@@ -847,7 +858,7 @@ it("sends a message again as the same one, after an answer that got lost", async
   await type("Is it slow?");
   await type("Is it fast?");
   await press("Send");
-  await eventually(() => expect(box()?.value).toBe(""));
+  await eventually(() => expect(boxText()).toBe(""));
   expect(ids[3]).not.toBe(ids[2]);
 });
 
@@ -891,7 +902,7 @@ it("runs the app's own commands instead of sending them", async () => {
   await sees("Waiting");
   await say("/clear", "Queue");
   await sees("/clear runs once the agent has finished this turn.");
-  expect(box()?.value).toBe("/clear");
+  expect(boxText()).toBe("/clear");
 });
 
 it("picks who answers, and Back is to the options", async () => {
@@ -918,12 +929,12 @@ it("keeps a draft until it's sent, and gives back what wasn't", async () => {
   await press("Back");
   await sees("Projects");
   await tap("Fix the flaky upload test");
-  await eventually(() => expect(box()?.value).toBe("Half a thought"));
+  await eventually(() => expect(boxText()).toBe("Half a thought"));
   await act(() => link.runDemoEvent("drop", 0));
   await wait(0);
   await press("Send");
   await sees("Not connected to studio-laptop");
-  expect(box()?.value).toBe("Half a thought");
+  expect(boxText()).toBe("Half a thought");
 });
 
 it("sends files of the phone's with a message", async () => {
@@ -999,7 +1010,7 @@ it("starts a thread, and opens it live", async () => {
   await sees("Projects");
   await press("New thread");
   await sees("What should the agent work on?");
-  expect(box()?.value).toBe("");
+  expect(boxText()).toBe("");
 });
 
 it("keeps the phone's own preferences in one place", async () => {
@@ -1161,13 +1172,14 @@ it("changes the computer's preferences", async () => {
   await sees("On this phone");
   await tap("Files", page);
   await sees("Excluded from watching");
-  expect(box()?.value).toContain(".git/objects/**");
+  const excluded = () => page.querySelector("textarea");
+  expect(excluded()?.value).toContain(".git/objects/**");
   // Saved as the page is left, without the field losing focus.
-  await type("**/dist/**");
+  await type("**/dist/**", excluded());
   await press("Back");
   await sees("On this phone");
   await tap("Files", page);
-  await eventually(() => expect(box()?.value).toBe("**/dist/**"));
+  await eventually(() => expect(excluded()?.value).toBe("**/dist/**"));
 });
 
 it("leaves the settings with the last computer", async () => {
@@ -1201,20 +1213,20 @@ it("keeps what's written for a new thread, and what's picked", async () => {
   await press("Back");
   await sees("Projects");
   await press("New thread");
-  await eventually(() => expect(box()?.value).toBe("Half a thought"));
+  await eventually(() => expect(boxText()).toBe("Half a thought"));
   await sees("task-12");
   // A worktree is one project's.
   await openPickerOf("Project: studio");
   await tap("blog");
   await eventually(() => expect(dialog()).toBeNull());
   await eventually(() => expect(hasRow("Project: blog")).toBeTruthy());
-  await eventually(() => expect(box()?.value).toBe("Half a thought"));
+  await eventually(() => expect(boxText()).toBe("Half a thought"));
   expect(text()).not.toContain("task-12");
   // Each project has its own, as in the window.
   await press("Back");
   await sees("Projects");
   await newThreadIn("studio");
-  expect(box()?.value).toBe("");
+  expect(boxText()).toBe("");
 });
 
 it("keeps the message when the thread couldn't start, and sends the same again", async () => {
@@ -1231,7 +1243,7 @@ it("keeps the message when the thread couldn't start, and sends the same again",
   );
   await say("Add a dark theme");
   await sees("Sending it again won't start it twice.");
-  expect(box()?.value).toBe("Add a dark theme");
+  expect(boxText()).toBe("Add a dark theme");
   await press("Send");
   await sees("No room");
   await press("Send");
@@ -1306,7 +1318,7 @@ it("runs a new thread's local commands itself", async () => {
   await eventually(() => expect(dialog()?.textContent).toContain("gemma3:12b"));
   await tap("gemma3:12b");
   await sees("gemma3:12b");
-  expect(box()?.value).toBe("");
+  expect(boxText()).toBe("");
   expect(threadCount()).toBe(before);
 });
 
@@ -1344,13 +1356,13 @@ it("mentions a thread in the message that was written last", async () => {
   await isHome();
   await mention("Fix the flaky upload test");
   expect(window.location.hash).toContain("id=demo-feed");
-  await eventually(() => expect(box()?.value).toBe("@thread:demo-tes "));
+  await eventually(() => expect(boxText()).toBe("@thread:demo-tes "));
   await press("Back");
   await isHome();
   // Not in its own: a new one's, in its project.
   await mention("Add an RSS feed");
   expect(window.location.hash).toBe("#new-thread");
-  await eventually(() => expect(box()?.value).toBe("@thread:demo-fee "));
+  await eventually(() => expect(boxText()).toBe("@thread:demo-fee "));
   expect(text()).toContain("blog");
 });
 
@@ -1572,7 +1584,7 @@ it("shows a task, saves what's changed and starts it at once, staying on it", as
   await sees("Register one in the settings");
   const asks = watchRequests();
   await press("Edit description");
-  await type("Only on **phones**");
+  await type("Only on **phones**", page.querySelector("textarea"));
   await press("Save");
   await sees("Only on phones");
   expect(asks).toHaveBeenCalledWith("board.update_task", {
@@ -1652,7 +1664,7 @@ it("mentions a task's thread to the project thread", async () => {
   await tap("Mention in thread", dialog() as HTMLElement);
   await isThread();
   await sees("Project thread");
-  await eventually(() => expect(box()?.value).toMatch(/^@thread:\S+ $/));
+  await eventually(() => expect(boxText()).toMatch(/^@thread:\S+ $/));
 });
 
 it("shows what changed in a thread's checkout, and sends comments on it", async () => {
@@ -1686,7 +1698,7 @@ it("shows what changed in a thread's checkout, and sends comments on it", async 
   await sees("Code review: 1 comment");
   expect(text()).toContain("Thanks");
   expect(text()).not.toContain("Send review");
-  expect(box()?.value).toBe("");
+  expect(boxText()).toBe("");
 });
 
 it("keeps a comment that couldn't be left, and the review that couldn't go", async () => {
@@ -1774,9 +1786,7 @@ it("looks through a thread's checkout, and Back keeps the place", async () => {
   await sees("upload.test.ts");
   await press("Back");
   await isThread();
-  await eventually(() =>
-    expect(box()?.value).toBe("@src/upload/upload.test.ts "),
-  );
+  await eventually(() => expect(boxText()).toBe("@src/upload/upload.test.ts "));
 });
 
 it("comments on a file's line, and shows a page as it reads", async () => {
@@ -2622,12 +2632,12 @@ it("quotes into a thread's message, and into its side thread", async () => {
   await sees("It waited 50 ms for three uploads");
   await select("It waited 50 ms for three uploads");
   await press("Quote");
-  await eventually(() => expect(box()?.value).toMatch(/^> .*It waited 50 ms/s));
+  await eventually(() => expect(boxText()).toMatch(/^> .*It waited 50 ms/s));
 
   await select("It waited 50 ms for three uploads");
   await press("Side thread");
   await sees("Ask a quick side question");
-  await eventually(() => expect(box()?.value).toMatch(/^> .*It waited 50 ms/s));
+  await eventually(() => expect(boxText()).toMatch(/^> .*It waited 50 ms/s));
   const side = window.location.hash;
   // Nor any of the checkout's tools, as on the desktop.
   await press("Tools");

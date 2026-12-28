@@ -18,6 +18,7 @@ vi.mock("../lib/host", () => import("../lib/fakeHost"));
 const { useAppStore } = await import("./index");
 const { bootThreads } = await import("../data/threads");
 const { qk } = await import("../data/keys");
+const { LS_KEYS } = await import("../lib/localStorageKeys");
 const { queryClient } = await import("../lib/queryClient");
 const { browserWindowTabs, flushTabStateWrites, PRIMARY_THREAD_TAB } =
   await import("./panelSlice");
@@ -207,5 +208,32 @@ describe("the tabs agents are told of", () => {
     useAppStore.setState({ activeThreadId: null });
     store().openPanelTab("browser");
     expect(browserWindowTabs(store())).toEqual([]);
+  });
+});
+
+// What the host resolves a `@browser:` mention against after a restart.
+describe("the tabs told when the app is opened again", () => {
+  it("are every saved thread's, shown or not", async () => {
+    const tab = {
+      id: "browser:c71b44e2-0000",
+      kind: "browser",
+      label: "Browser",
+      title: "Cart",
+      url: "http://a/",
+    };
+    const saved = {
+      panelTabs: [tab],
+      activePanelTabId: tab.id,
+      threadTabs: [PRIMARY_THREAD_TAB],
+      activeThreadTabId: "primary",
+    };
+    storage.set(LS_KEYS.tabState, JSON.stringify({ other: saved }));
+    // The store reads what was saved as it's first loaded.
+    vi.resetModules();
+    const fresh = await import("./index");
+    const { browserWindowTabs: told } = await import("./panelSlice");
+    expect(told(fresh.useAppStore.getState())).toMatchObject([
+      { tabId: tab.id, threadId: "other", title: "Cart", url: "http://a/" },
+    ]);
   });
 });

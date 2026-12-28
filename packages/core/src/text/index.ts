@@ -7,6 +7,8 @@ export * from "./emoji.ts";
 export * from "./folderName.ts";
 export * from "./format.ts";
 export * from "./fuzzyMatch.ts";
+export * from "./mentionChips.ts";
+export * from "./mentionQuery.ts";
 export * from "./mentions.ts";
 export * from "./quote.ts";
 export * from "./slashCommands.ts";

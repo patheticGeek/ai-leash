@@ -314,7 +314,7 @@ Use the stock variants only, by role:
 - Anything you can navigate to belongs in the command palette
   (`AppCommandPalette.tsx`); its matching is fuzzy (`packages/core/src/text/fuzzyMatch.ts`),
   so search by any word of a title or project.
-- Composer menus (`/` commands, `@` files and threads) and the `/help` list share the
+- Composer menus (`/` commands, `@` files, threads, terminals and Browser tabs) and the `/help` list share the
   palette's row style: icon, label in primary text, muted secondary text,
   hint or `Kbd` at the end, palette group headings and footer. Build them
   on `ComposerMenu`/`MenuRow` (`@ai-leash/ui`), not a new list.
@@ -680,23 +680,29 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
   the agent reported, and never zero ones; amounts in different units
   (money, premium requests, AI credits) each stand on their own and are
   never added up or converted (`usageFigures.ts`).
-- A sent message's file mentions and thread mentions are small `sm`
-  Astryx `Token`s in its text (`MentionToken`, `ThreadMentionChip`), one chip per
-  thing mentioned, with its full name in a tooltip. A thread's chip names it
+- A mention (a file, folder, thread, terminal or Browser tab) is one chip,
+  `MentionPill` (`@ai-leash/ui/primitives`): a small `sm` Astryx `Token` with
+  its kind's icon and its name, "Kind · full name" in a tooltip, the same in the
+  message box and in a sent message. What's gone is that chip dashed and muted,
+  never a removed one. In the box it stands for its token in the text and acts
+  as one character (the caret steps over it, Backspace takes it whole, copying
+  gives the token); don't invent another inline object that behaves otherwise.
+- A sent message's mentions are these chips in its text (`MentionToken`,
+  `ThreadMentionChip`, `TabMentionChip`), one per thing mentioned. A thread's chip names it
   as the rest of the app does (`useThreadSource`: "Task 12 · title", "Project
   thread", its title, then its project when it's another one) and opens it
   through `openThread`; a sub-agent's has the sub-agent tab's `Bot` icon and
   its description, and opens its transcript tab in the thread that spawned it;
-  one that's gone is the same chip disabled ("deleted thread"), never removed. Reuse them for anything else that points at a file
+  one that's gone is the same chip dashed ("deleted thread"), never removed. Reuse them for anything else that points at a file
   or thread in text. An agent's `@thread:<handle>` in its reply (bare, or a code
   span of just the token) is the same `ThreadMentionChip`, via `ThreadHandleChip`; a
   handle that names no one thread stays exactly as the agent wrote it, never a
-  disabled chip.
+  gone chip.
 - A message that starts with one of the thread's commands (built-in or the
   agent's, `leadingCommand`; never just any `/word`) shows the command as an
   Astryx `ThreadTokenizedText` token (a neutral Badge) once sent, through
   `Markdown`'s `command` prop, and on the same neutral fill in the message
-  box while typed (`CommandHighlight`); don't hand-roll another highlight.
+  box while typed (a mark in `MessageField`); don't hand-roll another highlight.
 
 ### Context meter
 
@@ -760,6 +766,8 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
   drawer's component, which mounts only while it has items, so a new batch
   starts open; something that must be seen (the attachments' drop target
   during a drag) forces it open through `isCollapsed`.
+- A drop that writes into the text (a mention) has no drawer and doesn't
+  mark the box: it only shows the chip to be, dashed, where it will go (`MentionPill isGhost`), or says in muted text why there's none.
 - The agent's to-do list (`TodoDrawer`) is the one drawer that starts
   collapsed: it's there to glance at while the agent works, so its
   `collapsedSummary` is a live bar (a muted `ListChecks` icon, "2 of 5 done"

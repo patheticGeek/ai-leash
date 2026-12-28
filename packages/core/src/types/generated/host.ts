@@ -1859,6 +1859,19 @@ export type SwitchBranchParams = { checkout: CheckoutRef, branch: string,
  */
 base?: string, };
 
+/**
+ * A terminal or a Browser tab a message mentions.
+ */
+export type TabMention = { 
+/**
+ * As the message has it, after `@terminal:` or `@browser:`.
+ */
+handle: string, 
+/**
+ * What it was called when the message was sent.
+ */
+title: string, };
+
 export type TaskNotice = "started" | "taken_over" | "handed_back" | "unknown";
 
 /**
@@ -2202,6 +2215,14 @@ files?: Array<string>,
  * The threads it mentions (`@thread:<start of the id>`), whole.
  */
 threads?: Array<string>, 
+/**
+ * The terminals it mentions (`@terminal:<handle>`).
+ */
+terminals?: Array<TabMention>, 
+/**
+ * The Browser tabs it mentions (`@browser:<handle>`).
+ */
+browsers?: Array<TabMention>, 
 /**
  * The thread it came from. Left out: the user wrote it.
  */

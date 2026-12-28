@@ -4,7 +4,8 @@
 
 const isWindows = (path: string) => /^([a-z]:|\\\\)/i.test(path);
 
-const isWhole = (path: string) => path.startsWith("/") || isWindows(path);
+export const isWholePath = (path: string) =>
+  path.startsWith("/") || isWindows(path);
 
 /** A whole path as the host has it in the checkout at `root`: "" for the
  * checkout itself, and still whole for one outside it. */
@@ -20,7 +21,7 @@ export function pathIn(root: string, path: string): string {
 /** The other way around. */
 export function wholePath(root: string, path: string): string {
   if (path === "") return root;
-  if (isWhole(path)) return path;
+  if (isWholePath(path)) return path;
   const separator = isWindows(root) ? "\\" : "/";
   const folder = root.endsWith(separator) ? root : root + separator;
   return folder + path.replaceAll("/", separator);

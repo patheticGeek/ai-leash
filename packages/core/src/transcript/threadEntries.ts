@@ -1,4 +1,4 @@
-import { pickedMentionsIn, pickedThreadsIn } from "../text/mentions.ts";
+import type { Mentioned } from "../text/mentionChips.ts";
 import type {
   Attachment,
   ItemId,
@@ -33,22 +33,26 @@ export interface PendingMessage {
   clientId: string;
   text: string;
   attachments: Attachment[];
+  // What its tokens name, as the app knew it when it was sent
+  // (`mentionedIn`): its chips until the host's copy is there.
+  mentioned?: Mentioned;
   // In ms.
   time: number;
 }
 
 export function pendingEntry(message: PendingMessage): TextEntry {
-  const { clientId, text, attachments, time } = message;
-  const mentions = pickedMentionsIn(text);
-  const threads = pickedThreadsIn(text);
+  const { clientId, text, attachments, mentioned = {}, time } = message;
+  const { files, threads, terminals, browsers } = mentioned;
   return {
     kind: "text",
     role: "user",
     id: clientId,
     content: text,
     time,
-    ...(mentions.length > 0 ? { mentions } : {}),
-    ...(threads.length > 0 ? { threads } : {}),
+    ...(files ? { mentions: files } : {}),
+    ...(threads ? { threads } : {}),
+    ...(terminals ? { terminals } : {}),
+    ...(browsers ? { browsers } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
   };
 }
@@ -74,7 +78,8 @@ export function entryOf(item: ThreadItem): PanelEntry | null {
   const time = item.at * 1000;
   switch (item.type) {
     case "user": {
-      const { files, threads, attachments, fromThreadId } = item;
+      const { files, threads, terminals, browsers } = item;
+      const { attachments, fromThreadId } = item;
       return {
         kind: "text",
         role: "user",
@@ -83,6 +88,8 @@ export function entryOf(item: ThreadItem): PanelEntry | null {
         time,
         ...(files ? { mentions: files } : {}),
         ...(threads ? { threads } : {}),
+        ...(terminals ? { terminals } : {}),
+        ...(browsers ? { browsers } : {}),
         ...(attachments ? { attachments } : {}),
         ...(fromThreadId ? { from: fromThreadId } : {}),
         ...turnFigures(item.report, item.turnSeconds),

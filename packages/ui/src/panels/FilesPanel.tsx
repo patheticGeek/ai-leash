@@ -89,6 +89,9 @@ export interface FilesPanelProps {
   matches: { query: string; files: readonly FileMatch[] } | "pending" | null;
   onOpen: (entry: FileEntry) => void;
   onMention: (entry: FileEntry) => void;
+  // A row is being dragged, which the composer takes as that path's mention:
+  // its path when the drag starts, null when it ends.
+  onDragMention?: (mentionPath: string | null) => void;
   // Opens the folder an entry is in (or the checkout's) in the file manager.
   onReveal: (entry: FileEntry) => void;
   onRevealRoot: () => void;
@@ -146,6 +149,7 @@ export function FilesPanel({
   matches,
   onOpen,
   onMention,
+  onDragMention,
   onReveal,
   onRevealRoot,
   onCreate,
@@ -354,6 +358,7 @@ export function FilesPanel({
       e.dataTransfer.setData(MENTION_DRAG_TYPE, mentionPath);
       e.dataTransfer.setData("text/plain", mentionToken(mentionPath));
       e.dataTransfer.effectAllowed = "copy";
+      onDragMention?.(mentionPath);
       // A match has no folders around it to drop it into.
       if (isSearching) return;
       dragged.current = path;
@@ -361,6 +366,7 @@ export function FilesPanel({
       e.dataTransfer.effectAllowed = "copyMove";
     },
     onDragEnd: () => {
+      onDragMention?.(null);
       dragged.current = null;
       setDropTarget(null);
     },

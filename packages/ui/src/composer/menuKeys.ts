@@ -1,5 +1,3 @@
-import type { KeyboardEvent } from "react";
-
 /** The open one of the message box's menus (`ComposerMenu`). */
 export interface OpenMenu {
   count: number;
@@ -11,7 +9,10 @@ export interface OpenMenu {
 
 /** Focus stays in the text, so a menu's keys come from there: ↑ ↓ move, Enter
  * and Tab pick, Esc closes. True if it took this one. */
-export function onMenuKey(menu: OpenMenu | null, e: KeyboardEvent): boolean {
+export function onMenuKey(
+  menu: OpenMenu | null,
+  e: Pick<KeyboardEvent, "key" | "preventDefault">,
+): boolean {
   if (!menu) return false;
   switch (e.key) {
     case "ArrowDown":

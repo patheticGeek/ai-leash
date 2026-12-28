@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  pickedThreadsIn,
-  rememberThreadMention,
-  splitInlineMentions,
-  splitMentions,
-  threadMentionText,
-} from "./mentions.ts";
+import { splitInlineMentions, splitMentions } from "./mentions.ts";
 
 // The trailers as `mentions.rs` and `board/thread_mentions.rs` write them.
 const threadMentions = (ids: string[], inner = "") =>
@@ -22,6 +16,8 @@ describe("splitMentions with thread mentions", () => {
       text,
       mentions: [],
       threads: ["aaaaaaaa-1111"],
+      terminals: [],
+      browsers: [],
     });
   });
 
@@ -32,6 +28,8 @@ describe("splitMentions with thread mentions", () => {
       text,
       mentions: [],
       threads: ["aaaaaaaa-1111"],
+      terminals: [],
+      browsers: [],
     });
     expect(splitInlineMentions(text, [], ["aaaaaaaa-1111"])).toEqual([
       "compare ",
@@ -46,6 +44,8 @@ describe("splitMentions with thread mentions", () => {
       text,
       mentions: [],
       threads: ["aaaaaaaa-1111"],
+      terminals: [],
+      browsers: [],
     });
   });
 
@@ -57,6 +57,8 @@ describe("splitMentions with thread mentions", () => {
       text,
       mentions: ["a.ts"],
       threads: ["aaaaaaaa-1111"],
+      terminals: [],
+      browsers: [],
     });
   });
 
@@ -65,11 +67,15 @@ describe("splitMentions with thread mentions", () => {
       text: "plain",
       mentions: [],
       threads: [],
+      terminals: [],
+      browsers: [],
     });
     expect(splitMentions(`x${files(["b/"])}`)).toEqual({
       text: "x",
       mentions: ["b/"],
       threads: [],
+      terminals: [],
+      browsers: [],
     });
   });
 });
@@ -127,14 +133,5 @@ describe("splitInlineMentions with thread mentions", () => {
     expect(
       splitInlineMentions('see @"my file.md" and @b/', ["my file.md", "b/"]),
     ).toEqual(["see ", { path: "my file.md" }, " and ", { path: "b/" }]);
-  });
-});
-
-describe("pickedThreadsIn", () => {
-  it("gives the full ids of the picked threads a text has tokens for", () => {
-    rememberThreadMention(A);
-    const text = `see ${threadMentionText(A)}. and @thread:bbbbbbbb`;
-    expect(pickedThreadsIn(text)).toEqual([A]);
-    expect(pickedThreadsIn("nothing here")).toEqual([]);
   });
 });

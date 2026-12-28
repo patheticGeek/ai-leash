@@ -7,6 +7,7 @@ import type {
   Handoff,
   Plan,
   StartedSubAgent,
+  TabMention,
   TaskNotice,
   TurnReport,
 } from "../types/generated/host.ts";
@@ -38,6 +39,10 @@ export interface TextEntry extends EntryBase {
   // The threads it mentioned (`@thread:<handle>`, user messages only), by full
   // id: chips where the text names them.
   threads?: string[];
+  // The terminals and Browser tabs it mentioned (`@terminal:`, `@browser:`,
+  // user messages only): chips where the text names them.
+  terminals?: TabMention[];
+  browsers?: TabMention[];
   // Files the user attached to it, or images an agent sent in its reply.
   attachments?: Attachment[];
   // On a message that opened a turn (user role). Shown at the turn's end, not

@@ -53,11 +53,14 @@ The agent also has:
 
 - `read_terminal`: the command's status (running, stopped, stopped by you, or
   exited with its code) and its output as plain text, colours and cursor moves removed.
-  It can ask for only the output since its last read.
+  It can ask for only the output since its last read. It also reads a terminal
+  [you mentioned](./threads.md#mention-a-terminal-or-a-browser-tab), one of
+  your shells included.
 - `write_terminal`: type into the command, such as an answer to a prompt.
   This asks for approval like a command does.
 - `stop_terminal`: stop it. Its output stays readable.
-- `list_terminals`: the thread's background terminals and their status.
+- `list_terminals`: the thread's background terminals and their status, and
+  the terminals you mentioned.
 
 Starting a command, in the foreground or the background, asks for approval
 at Ask first and Auto-review; reading, listing and stopping don't. An external agent's calls

@@ -26,7 +26,7 @@ function pathOf(
     : document
         .querySelector(`[data-row-id="${CSS.escape(mention)}"]`)
         ?.getBoundingClientRect();
-  const box = dock?.querySelector("textarea")?.getBoundingClientRect();
+  const box = dock?.querySelector("[role=textbox]")?.getBoundingClientRect();
   if (!row || !box) return null;
   return {
     from: { x: row.left, y: row.top },

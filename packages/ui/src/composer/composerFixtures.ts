@@ -6,7 +6,7 @@ import type {
   SlashCommand,
 } from "@ai-leash/core/types";
 import type { ComposerToolbarProps } from "./ComposerToolbar";
-import type { MentionOption } from "./MentionMenu";
+import type { MentionOption } from "./mentionOption";
 import { PERMISSION_LEVEL_OPTIONS } from "./permissionModes";
 
 // What the stories of this folder show.
@@ -32,6 +32,14 @@ export const mentions: MentionOption[] = [
     label: "Why does the redirect loop?",
     isSide: true,
   },
+  {
+    kind: "terminal",
+    id: "terminal:5f3a9c12-0000",
+    label: "pnpm dev",
+    source: "shell",
+  },
+  { kind: "terminal", id: "8c1d4e77-0000", label: "Test", source: "action" },
+  { kind: "browser", id: "browser:b07e2a41-0000", label: "Sign in · Acme" },
 ];
 
 export const todo: TodoList = {

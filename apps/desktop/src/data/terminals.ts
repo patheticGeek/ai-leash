@@ -25,10 +25,18 @@ const TERMINALS = followed<CheckoutRef, TerminalEntry[]>({
 
 const NONE: TerminalEntry[] = [];
 
+/** A checkout's shells, undefined until the host has told. `null`: none are
+ * wanted. */
+export function useToldTerminals(
+  checkout: CheckoutRef | null,
+): TerminalEntry[] | undefined {
+  const [told] = useFollowed(TERMINALS, checkout ? [checkout] : []);
+  return told?.value;
+}
+
 /** A checkout's shells. `null`: none are wanted. */
 export function useCheckoutTerminals(
   checkout: CheckoutRef | null,
 ): TerminalEntry[] {
-  const [told] = useFollowed(TERMINALS, checkout ? [checkout] : []);
-  return told?.value ?? NONE;
+  return useToldTerminals(checkout) ?? NONE;
 }

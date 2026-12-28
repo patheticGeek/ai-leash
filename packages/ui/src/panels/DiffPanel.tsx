@@ -320,7 +320,8 @@ function DiffFiles({
 // A file's row, in the panel lists' compact `Item` shape: its change letter
 // (its kind and staging on hover), its checkout-relative path on one line
 // (in full, with where a rename came from, on hover), +/- counts, and the
-// chevron. "Open file" shows beside it on hover or focus.
+// chevron. "Open file" shows beside it on hover or focus, and is its menu
+// (a right-click, Shift+F10) without a ⋯ that would only repeat it.
 function FileRow({
   file,
   isOpen,

@@ -31,6 +31,7 @@ import {
   rebasePath,
 } from "../../../lib/rebasePath";
 import { api } from "../../../lib/tauriApi";
+import { dragFileMention } from "../../../lib/threadDrop";
 import { useActiveCheckout } from "../../../lib/useActiveCheckout";
 import { withCleanup } from "../../../lib/withCleanup";
 import { useAppStore } from "../../../store";
@@ -229,6 +230,7 @@ function Files({ checkout }: { checkout: ShownCheckout }) {
 
   return (
     <FilesPanel
+      onDragMention={dragFileMention}
       rootPath={checkoutPath}
       entries={rowsOf(tree, "", rootEntries) ?? []}
       expandedPaths={expanded}

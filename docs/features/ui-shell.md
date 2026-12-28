@@ -393,14 +393,24 @@ reorder it there. If a Board entry's tabs all leave the thread area, it shows
 an empty state until you drag one back. While you drag, the tab under the
 pointer looks like the tab itself (its icon and title), lifted off the
 strip; the strip's scroll arrows hide so they don't read as part of the
-preview.
+preview. A tab moves into the other area when you drop it, not as soon as it
+crosses over, so what that area shows stays put while you drag. Until then, a
+dashed placeholder with the tab's icon and title in that area's tab strip
+shows where it will land: between the tabs you point at, or at the end when
+you point anywhere else in that area.
 
-A thread tab (the **Agent** tab, **Project thread**, a side thread or a
-sub-agent's thread) can also be dropped on a thread's message box to
-[mention it there](./threads.md#mention-a-thread), which leaves the tab
-where it was. So that the box you're aiming for stays put, a thread tab dragged
-into the other area moves there when you drop it, not as soon as it crosses
-over.
+Some tabs can also be dropped on a thread's message box to mention them
+there, which leaves the tab where it was: a thread tab (the **Agent** tab,
+**Project thread**, a side thread or a sub-agent's thread, see [Mention a
+thread](./threads.md#mention-a-thread)), a [file](./threads.md#mention-files-with-)
+tab, and a [terminal or Browser
+tab](./threads.md#mention-a-terminal-or-a-browser-tab), an Action's and a
+background terminal's output included. Over a message box there's no
+placeholder, only [the chip the box would
+add](./threads.md#mentions-in-the-message-box).
+
+The placeholder is `TabStrip`'s `placeholder`, placed by `tabSlotAt`
+(`@ai-leash/ui/panels`) from `TabDndProvider`.
 
 A moved tab carries on where it was: a terminal keeps its shell and
 scrollback, and a sub-agent thread keeps streaming.
@@ -870,8 +880,8 @@ A shortcut with no modifier in its keys (`/`, **R**, **Esc**) is a bare-key one.
 only with no Ctrl, Command or Alt held (Ctrl+/ isn't `/`), by the character
 typed rather than the physical key, so it follows the keyboard layout.
 `shortcutForEvent` skips it while focus is somewhere that types
-(`isTypingTarget`: input, textarea, select, contenteditable, `.xterm`,
-`.cm-editor`) or a layer is open (`isOverlayOpen`: a `<dialog open>`, or a
+(`isTypingTarget`: input, textarea, select, contenteditable (the message box
+among them), `.xterm`, the file editor's `.cm-editor`) or a layer is open (`isOverlayOpen`: a `<dialog open>`, or a
 `:popover-open` element that is or holds a dialog, menu or listbox, which
 leaves tooltips and toasts out). **/** runs `requestComposerFocus`, a counter
 in the store (`panelSlice.ts`) that the mounted `ThreadComposer` subscribes to

@@ -22,5 +22,8 @@ export default defineConfig({
     host: process.env.TAURI_DEV_HOST ?? false,
     watch: { ignored: ["**/src-tauri/**"] },
   },
-  test: { environment: "happy-dom" },
+  test: {
+    environment: "happy-dom",
+    setupFiles: ["@ai-leash/ui/testing/happy-dom"],
+  },
 });

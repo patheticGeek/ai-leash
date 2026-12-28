@@ -194,12 +194,17 @@ export function matchesShortcut(
 }
 
 // Focus inside a terminal (xterm) or the file editor (CodeMirror): those
-// keep their own keys, so only `isAllowedInEditor` shortcuts run there.
+// keep their own keys, so only `isAllowedInEditor` shortcuts run there. The
+// message box is a CodeMirror too (`data-message-field`), but not an editor.
 export function isInTerminalOrEditor(target: EventTarget | null): boolean {
   if (!target || typeof (target as Element).closest !== "function") {
     return false;
   }
-  return (target as Element).closest(".xterm, .cm-editor") !== null;
+  return (
+    (target as Element).closest(
+      ".xterm, .cm-editor:not([data-message-field])",
+    ) !== null
+  );
 }
 
 // Focus where a key types: a text field, select, anything contenteditable,

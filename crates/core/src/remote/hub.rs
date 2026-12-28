@@ -46,7 +46,7 @@ const ERROR_CHARS: usize = 160;
 /// As much of a reply as Android shows in a notification, in UTF-16 units:
 /// `Notification.MAX_CHARSEQUENCE_LENGTH`, which it cuts every text of one at
 /// (AOSP `frameworks/base`, `core/java/android/app/Notification.java`).
-const REPLY_UNITS: usize = 1024;
+pub(crate) const REPLY_UNITS: usize = 1024;
 
 /// To every connection.
 #[derive(Clone, Debug)]

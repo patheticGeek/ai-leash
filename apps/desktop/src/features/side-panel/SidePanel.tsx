@@ -108,6 +108,7 @@ export default function SidePanel() {
       ref={dropRef}
       band={
         <TabStrip
+          area="side"
           label="Side panel tabs"
           hasScrollArrows={false}
           tabs={panelTabs}
