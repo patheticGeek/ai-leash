@@ -7,11 +7,9 @@ import { tabFilePath } from "./tabFilePath";
 // thread", writes there; null for a tab that can't be mentioned. A thread tab
 // mentions its thread; a file tab its file, when it's in the checkout on screen
 // (`checkoutPath`); a terminal's, an Action output's and a background
-// terminal's tab that terminal; a Browser tab itself. `title` is the tab's, what
-// a terminal or Browser tab's chip is named until the message is sent.
+// terminal's tab that terminal; a Browser tab itself.
 export function tabMention(
   tab: WorkspaceTab,
-  title: string,
   activeThreadId: string | null,
   isBoard: boolean,
   checkoutPath: string | null,
@@ -25,9 +23,9 @@ export function tabMention(
     case "terminal":
     case "action":
     case "bgterminal":
-      return { kind: "terminal", id: tab.id, title };
+      return { kind: "terminal", id: tab.id };
     case "browser":
-      return { kind: "browser", id: tab.id, title };
+      return { kind: "browser", id: tab.id };
     default: {
       const threadId = tabThreadId(tab, activeThreadId, isBoard);
       return threadId ? { kind: "thread", threadId } : null;

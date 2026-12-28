@@ -36,6 +36,7 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   useFinishTask and newTaskDraft,
                   connection (what the screens say of it, sending an answer),
                   useWriting (the message box: sending, the queue, commands),
+                  useMentionLookup (what its mention chips name),
                   useMessageOptions, useModels (who answers), drafts (what's
                   typed), NewThread (starting one), useNewThread (the same for
                   a thread that isn't there yet) with useCheckouts,

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  isPickedMention,
-  isPickedTabMention,
-  mentionSpans,
-  pickedMentionBefore,
-  rememberTabMention,
   splitInlineMentions,
   splitMentions,
   tabHandle,
@@ -69,16 +64,5 @@ describe("terminal and Browser tab mentions", () => {
       { tab: "browser", ...page },
       ". @browser:0000",
     ]);
-  });
-
-  it("remembers the picked ones, which Backspace takes out whole", () => {
-    rememberTabMention("terminal", SHELL, "Terminal 2");
-    rememberTabMention("browser", TAB, "Cart");
-    const text = "see @terminal:1a2b3c4d and @browser:9f8e7d6c.";
-    const [span] = mentionSpans(text);
-    expect(isPickedTabMention(span.path)).toBe(true);
-    // Not a file: no file chip for it.
-    expect(isPickedMention(span.path)).toBe(false);
-    expect(pickedMentionBefore(text, span.end)).toMatchObject({ start: 4 });
   });
 });

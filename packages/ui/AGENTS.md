@@ -31,7 +31,7 @@ src/primitives/   the hand-written pieces Astryx has no component for, each
                   syntaxRoles: the editor's Lezer parsers and tag-to-role
                   map), HtmlPreview (+ htmlPreviewContext,
                   htmlPreviewDocument), UiBlock (+ uiBlockContext), Chart,
-                  MetaText, MeterBar, ProgressRing, ImageView, PdfView
+                  MetaText, MeterBar, MentionPill, ProgressRing, ImageView, PdfView
                   (+ pdfjs), MediaBar (+ zoom), json-viewer, Logo,
                   ErrorBoundary, useCopyToClipboard, and the list
                   primitives: RowList, TreeRows, ChipRows, useBoardGridFocus,
@@ -119,6 +119,8 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
                   TouchPromptsContext (thread/promptContext.ts)
+src/testing/      `@ai-leash/ui/testing`: reading and writing the message box
+                  in tests, and happy-dom's setup for it
 src/demo/         the web demo's own chrome (`apps/demo`): SceneSwitcher,
                   ThreadDragGhost, a scripted drag of a nav panel row, and
                   DemoPhone, a phone on a made-up video feed
@@ -300,6 +302,25 @@ decides what that means. It holds only what's open and highlighted: the slash
 menu is its own (`commands`), the `@` menu's matches are the app's
 (`mentions`), and it handles both menus' keys. Parts left out (`attachments`,
 `queue`, `toolbar`…) aren't there.
+
+The message box's text is `composer/messageField/`, shared with the phone's
+`MessageBox` through `ComposerInput`: a CodeMirror 6 field (not the file
+editor, which stays in `apps/desktop`) whose document is the plain message,
+drawing each mention token `resolveMention` knows as an atomic chip.
+`editor.ts` is the CodeMirror side, `MessageField.tsx` the React one. It isn't a
+`<textarea>`, so:
+
+- Code outside reads and writes it through `MessageFieldHandle`
+  (`selectionStart`, `setSelectionRange`, `setValue`, "select" events…), not a
+  DOM element.
+- Tests and play functions use `@ai-leash/ui/testing` (`messageText`,
+  `writeMessage`, `selectInMessage`…); there's no `value` to read. Under
+  happy-dom add `@ai-leash/ui/testing/happy-dom` to the setup files. What's
+  typed reaches the app a moment after the key, so `waitFor` it.
+- A chip's tooltip must stay out of the editor's DOM (`MentionPill`'s `into`):
+  CodeMirror reads anything else put in a line as typed text.
+- It carries `data-message-field`: the app's shortcuts treat every other
+  `.cm-editor` as the code editor.
 
 `ThreadPanel` (in `thread`) puts it under a `ThreadTranscript`;
 `useComposerInset` tells the transcript how much room to leave. `thread`

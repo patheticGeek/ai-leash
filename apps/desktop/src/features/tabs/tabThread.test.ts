@@ -56,7 +56,7 @@ describe("tabAttentionThreadId", () => {
 
 describe("tabMention", () => {
   const of = (t: Partial<WorkspaceTab>, checkout: string | null = "/work") =>
-    tabMention(tab(t), "Dev server", "main", false, checkout);
+    tabMention(tab(t), "main", false, checkout);
 
   it("is a thread tab's thread", () => {
     expect(of({ kind: "primary" })).toEqual({
@@ -77,7 +77,6 @@ describe("tabMention", () => {
       expect(of({ kind, id: `${kind}:1` })).toEqual({
         kind: "terminal",
         id: `${kind}:1`,
-        title: "Dev server",
       });
     }
   });
@@ -86,7 +85,6 @@ describe("tabMention", () => {
     expect(of({ kind: "browser", id: "browser:1" })).toEqual({
       kind: "browser",
       id: "browser:1",
-      title: "Dev server",
     });
   });
 

@@ -146,13 +146,13 @@ export default function ThreadComposer({
   const composerMaxRows = usePreference("composerMaxRows");
   const dockRef = useRef<HTMLDivElement>(null);
   const box = useThreadDraft(threadId);
-  const { input, setInput, setInputValue, textareaRef } = box;
+  const { input, setInput, setInputValue, fieldRef } = box;
   // Quoted transcript text: in at the caret as a Markdown quote, then the
   // caret after it, ready for the reply.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new quote object
   useEffect(() => {
     if (!quote) return;
-    const el = textareaRef.current;
+    const el = fieldRef.current;
     const value = el?.value ?? input;
     const start = el?.selectionStart ?? value.length;
     const end = el?.selectionEnd ?? value.length;
@@ -163,7 +163,7 @@ export default function ThreadComposer({
     onQuoteInserted?.();
   }, [quote]);
   // `/` from anywhere (and the palette's "Focus message box") lands here.
-  useComposerFocusRequest(textareaRef, takesFocusRequests);
+  useComposerFocusRequest(fieldRef, takesFocusRequests);
   const prompts = useThreadPrompts(threadId, onError);
   // Files attached in the box — pasted, dropped anywhere on the dock, or
   // picked with the attach button.
@@ -190,7 +190,7 @@ export default function ThreadComposer({
   const mention = useMentionPicker(
     input,
     setInputValue,
-    textareaRef,
+    fieldRef,
     threadId ? { threadId } : { projectId, worktreePath },
     threadId,
   );
@@ -203,7 +203,7 @@ export default function ThreadComposer({
     if (!prefill) return;
     const next = addPrefill(input, prefill.text);
     setInputValue(next);
-    const el = textareaRef.current;
+    const el = fieldRef.current;
     el?.focus();
     el?.setSelectionRange(next.length, next.length);
     mention.syncCaret(next);
@@ -356,14 +356,15 @@ export default function ThreadComposer({
   return (
     <ComposerView
       dockRef={dockRef}
-      textareaRef={textareaRef}
+      fieldRef={fieldRef}
+      resolveMention={resolveMention}
+      historyKey={threadId ?? `new:${projectId}`}
       onHeightChange={onHeightChange}
       isFloating={floating}
       isCompact={compact}
       width={transcriptWidth}
       value={input}
       onChange={onInputChange}
-      onInputKeyDown={mention.onKeyDown}
       onSend={() => void send()}
       onStop={() => void stop()}
       isRunning={sending}

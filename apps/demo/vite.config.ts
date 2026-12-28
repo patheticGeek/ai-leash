@@ -15,6 +15,6 @@ export default defineConfig({
   server: { port: 1430 },
   test: {
     environment: "happy-dom",
-    setupFiles: ["./vitest.setup.ts"],
+    setupFiles: ["@ai-leash/ui/testing/happy-dom", "./vitest.setup.ts"],
   },
 });

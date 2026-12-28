@@ -1,20 +1,15 @@
 import type { InlineMention, InlineTabMention } from "@ai-leash/core/text";
 import { HStack } from "@astryxdesign/core/Stack";
-import { Token } from "@astryxdesign/core/Token";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { FileText, Folder } from "lucide-react";
 import { useContext } from "react";
 import { useUiHost } from "../host";
+import MentionPill from "../primitives/MentionPill";
 import TabMentionChip from "./TabMentionChip";
 import { ThreadMentionById } from "./ThreadMentionChip";
 import { ThreadSurfaceContext } from "./threadSurface";
 
 const styles = stylex.create({
-  // Sits in a line of message text (a review's `### 1. @path:12-18`
-  // heading, say), centred on it rather than on its baseline.
-  inline: { verticalAlign: "middle" },
   row: { marginBlockStart: spacingVars["--spacing-2"] },
 });
 
@@ -40,25 +35,23 @@ export function MentionToken({
   const isDir = path.endsWith("/");
   const name = path.replace(/\/$/, "").split("/").pop() ?? path;
   return (
-    <Tooltip content={path} delay={400}>
-      <Token
-        size="sm"
-        label={`${isDir ? `${name}/` : name}${lineSuffix(mention)}`}
-        icon={isDir ? <Folder size={12} /> : <FileText size={12} />}
-        description={isDir ? `Mentioned folder ${path}` : `Open ${path}`}
-        onClick={
-          checkoutPath !== null && !isDir
-            ? () =>
-                openPath(
-                  checkoutPath ? `${checkoutPath}/${path}` : path,
-                  startLine,
-                  endLine,
-                )
-            : undefined
-        }
-        xstyle={isInline ? styles.inline : undefined}
-      />
-    </Tooltip>
+    <MentionPill
+      kind={isDir ? "folder" : "file"}
+      label={`${isDir ? `${name}/` : name}${lineSuffix(mention)}`}
+      tooltip={`${isDir ? "Folder" : "File"} · ${path}`}
+      isInline={isInline}
+      description={isDir ? `Mentioned folder ${path}` : `Open ${path}`}
+      onClick={
+        checkoutPath !== null && !isDir
+          ? () =>
+              openPath(
+                checkoutPath ? `${checkoutPath}/${path}` : path,
+                startLine,
+                endLine,
+              )
+          : undefined
+      }
+    />
   );
 }
 

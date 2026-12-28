@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  isPickedMention,
-  isPickedThreadMention,
   mentionQueryAt,
-  mentionSpans,
   mentionToken,
-  pickedMentionBefore,
   placeMention,
-  rememberMention,
-  rememberThreadMention,
   threadHandle,
   threadMentionText,
 } from "./mentions.ts";
@@ -23,16 +17,6 @@ describe("threadMentionText", () => {
 
   it("keeps a short id whole", () => {
     expect(threadMentionText("abc")).toBe("@thread:abc");
-  });
-
-  it("reads back as one token Backspace can take out whole", () => {
-    rememberThreadMention(ID);
-    const text = `see ${threadMentionText(ID)} please`;
-    const [span] = mentionSpans(text);
-    expect(span).toEqual({ path: "thread:3f2a9c1e", start: 4, end: 20 });
-    expect(isPickedThreadMention(span.path)).toBe(true);
-    // Not a file: no file chip for it.
-    expect(isPickedMention(span.path)).toBe(false);
   });
 });
 
@@ -51,13 +35,5 @@ describe("typing a mention", () => {
     expect(placeMention("see @lo now", 4, 7, mention)).toEqual(placed);
     // The caret was inside the word.
     expect(placeMention("see @login now", 4, 7, mention)).toEqual(placed);
-  });
-
-  it("finds a picked one right before the caret", () => {
-    rememberMention("src/a b.ts");
-    const text = 'see @"src/a b.ts" and @other';
-    expect(pickedMentionBefore(text, 17)).toMatchObject({ start: 4, end: 17 });
-    expect(pickedMentionBefore(text, 12)).toBeNull();
-    expect(pickedMentionBefore(text, text.length)).toBeNull();
   });
 });

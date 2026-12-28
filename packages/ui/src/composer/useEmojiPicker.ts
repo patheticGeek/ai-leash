@@ -5,6 +5,7 @@ import {
   matchEmoji,
 } from "@ai-leash/core/text";
 import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import type { MessageFieldHandle } from "./messageField/editor";
 
 const NO_EMOJI: Emoji[] = [];
 
@@ -14,7 +15,7 @@ const NO_EMOJI: Emoji[] = [];
 export function useEmojiPicker(
   value: string,
   onChange: (value: string) => void,
-  textareaRef: RefObject<HTMLTextAreaElement | null>,
+  fieldRef: RefObject<MessageFieldHandle | null>,
 ) {
   const [emoji, setEmoji] = useState(NO_EMOJI);
   const [caret, setCaret] = useState(0);
@@ -25,10 +26,10 @@ export function useEmojiPicker(
   const [placeAt, setPlaceAt] = useState<number | null>(null);
 
   // Clicks, arrow keys and focus move the caret without a change (typing goes
-  // through `syncCaret`). Re-run every render: the textarea comes and goes
+  // through `syncCaret`). Re-run every render: the field comes and goes
   // with the permission prompt.
   useEffect(() => {
-    const el = textareaRef.current;
+    const el = fieldRef.current;
     if (!el) return;
     const sync = () => setCaret(el.selectionStart);
     const events = ["select", "keyup", "click", "focus"] as const;
@@ -40,11 +41,11 @@ export function useEmojiPicker(
 
   useLayoutEffect(() => {
     if (placeAt === null) return;
-    const el = textareaRef.current;
+    const el = fieldRef.current;
     el?.focus();
     el?.setSelectionRange(placeAt, placeAt);
     setPlaceAt(null);
-  }, [placeAt, textareaRef]);
+  }, [placeAt, fieldRef]);
 
   const query = emojiQueryAt(value, caret);
   const start = query?.start ?? null;
@@ -97,6 +98,6 @@ export function useEmojiPicker(
     dismiss: () => setDismissed(start),
     /** The caret after a keystroke, from the field's change handler. */
     syncCaret: (next: string) =>
-      setCaret(textareaRef.current?.selectionStart ?? next.length),
+      setCaret(fieldRef.current?.selectionStart ?? next.length),
   };
 }

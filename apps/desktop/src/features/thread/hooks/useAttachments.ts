@@ -3,13 +3,7 @@ import type { Attachment } from "@ai-leash/core/types";
 import type { PendingAttachment } from "@ai-leash/ui/composer";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import {
-  type ClipboardEvent,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { filePathsIn } from "../../../lib/fileUris";
 import { host } from "../../../lib/host";
 import { api } from "../../../lib/tauriApi";
@@ -97,8 +91,9 @@ export function useAttachments(
   }
 
   // A paste of images or files (rather than text) attaches them.
-  function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+  function onPaste(e: ClipboardEvent) {
     const data = e.clipboardData;
+    if (!data) return;
     const files = Array.from(data.files);
     if (files.length > 0) {
       e.preventDefault();

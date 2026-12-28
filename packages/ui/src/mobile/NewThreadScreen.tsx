@@ -50,6 +50,8 @@ export interface NewThreadWriting
       MessageBoxProps,
       | "value"
       | "onChange"
+      | "historyKey"
+      | "resolveMention"
       | "maxRows"
       | "onSend"
       | "attachments"

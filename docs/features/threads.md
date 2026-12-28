@@ -1786,7 +1786,7 @@ selection and the focus. The text is taken when the selection settles, and
 `ThreadView` hands it to `ThreadComposer` as its `quote` prop (a new object each
 time, cleared through `onQuoteInserted` once it's in, so a remount or a dev
 hot reload can't insert it twice), which inserts `insertQuote`'s result (`packages/core/src/text/quote.ts`) at the
-textarea's selection and focuses the box. **R** and **Esc** are the
+message box's selection and focuses the box. **R** and **Esc** are the
 `quoteSelection` and `dismissQuote` shortcuts, handled by `QuoteSelection`'s
 own `useShortcuts` only while its button shows, so no other thread or
 `ShellCommands` claims them. The Side thread button (`quoteInSideThread`, **S**)
@@ -1916,8 +1916,9 @@ start of a folder or word come first, then shorter paths. Each word you type
 case-sensitive. The list skips what `.gitignore` ignores,
 and lists folders with a trailing `/`. Use the arrow keys and **Tab** or
 **Enter** to pick, or **Escape** to close the list. The pick is written into
-the message as `@path` (quoted, `@"my file.md"`, when the name has spaces);
-**Backspace** right after a picked mention removes it whole. You can point at
+the message as `@path` (quoted, `@"my file.md"`, when the name has spaces),
+which the box shows as a chip (see [Mentions in the message
+box](#mentions-in-the-message-box)). You can point at
 lines too, by adding them after the path, `@path:12` or `@path:12-18`, as a
 review does (see [Send a code review](#send-a-code-review)). The whole file
 is still attached, once, however many times it's mentioned.
@@ -1976,12 +1977,50 @@ code or text; a folder for a directory), its name, then its folder muted and
 truncating. The same menu lists threads after the files (see [Mention a
 thread](#mention-a-thread)).
 
+## Mentions in the message box
+
+The message box draws each mention it recognises as a chip in the line of text:
+the kind's icon and the thing's name (a file's name and lines, a folder's name,
+a thread's title, a terminal's name such as **Terminal 2**, a Browser tab's page
+title). Hovering shows the kind and the full name: a file's path, a tab's
+address. The text underneath is still the token (`@terminal:3f9a2c1b`), so
+drafts, the host API and what's sent are the same with or without chips.
+
+A chip is one character to the caret: **←** and **→** step over it,
+**Backspace** and **Delete** take it whole, copying it copies its token, and a
+pasted token becomes a chip. **Ctrl+Z** undoes all of that. A token you type
+yourself stays text until you go on past it, so it doesn't turn into a chip
+half-written.
+
+- A thread, terminal or Browser tab that's gone (a closed shell or tab, a
+  deleted thread) is a dashed, muted chip with the handle: **Terminal 3f9a2c1b
+  (closed)**, **Thread 8d21e0aa (deleted)**.
+- A token the app can't place stays text: an `@` naming no file in the working
+  directory, or an ordinary `@word`. So do paths the file tree hides, such as
+  `node_modules`.
+
+Names are looked up as the box draws, in what the app has now (its threads,
+shells, Actions, background terminals, open tabs and folder listings), not in
+anything remembered from the pick or drop that wrote the token. A draft written
+before AI Leash was reopened has its chips too. The phone's box draws the same
+chips; it has none of the computer's Browser tabs, so those show as **Browser
+tab** and the handle.
+
+The box is a CodeMirror field whose document is the plain message
+(`packages/ui/src/composer/messageField/`), with each token from
+`mentionTokens` replaced by an atomic widget. What a token names comes from the
+app as `resolveMention`: `mentionResolver`
+(`packages/core/src/text/mentionChips.ts`) over the desktop's
+`useMentionLookup` or the phone's (`apps/mobile/src/useMentionLookup.ts`).
+`MentionPill` (`@ai-leash/ui/primitives`) is the chip, in the box and in sent
+messages.
+
 ## Mention a terminal or a Browser tab
 
 To show the agent what a terminal says, or point it at a page you have open,
 drag that tab onto any thread's message box. It's written in at the caret as
-`@terminal:<handle> ` or `@browser:<handle> `, and **Backspace** right after it
-removes it whole. The terminal can be one of your shells, an Action's output
+`@terminal:<handle> ` or `@browser:<handle> `, shown as a
+[chip](#mentions-in-the-message-box). The terminal can be one of your shells, an Action's output
 tab or a background terminal's tab. **Mention in thread** in the tab's
 right-click menu does the same, into the message box you used last. While the
 tab is over a message box, the box says **Drop to mention this terminal** (or
@@ -2055,8 +2094,8 @@ To point the agent at another thread, drag the thread onto any thread's message
 box: the main thread, a task thread, a project thread or a side thread, with or
 without a project. It's written in at the caret as `@thread:<handle> `, the
 thread's handle being the first 8 characters of its id (the one `list_threads`
-shows and `read_thread` and `send_message` take). **Backspace** right after it
-removes the whole token, like a picked file. You can drag:
+shows and `read_thread` and `send_message` take), shown as a
+[chip](#mentions-in-the-message-box) with the thread's name. You can drag:
 
 - **A nav panel row**: any thread, task thread or projectless thread, from any
   project, and a project's own row (its project thread).
@@ -2088,8 +2127,7 @@ thread, which has no id yet, by its project), asked each time the menu opens. Ty
 filtered by what follows. The threads are matched with the command palette's
 fuzzy matcher (`packages/core/src/text/fuzzyMatch.ts`) on their name, most recent first among
 equals, and capped at 50 like the files (`MAX_SEARCH_RESULTS` in
-`mentions.rs`). Picking one writes its `@thread:<handle> `, which **Backspace**
-then removes whole too.
+`mentions.rs`). Picking one writes its `@thread:<handle> `.
 
 You can also type the token yourself, `@thread:` and a thread's handle:
 `compare this with @thread:1a2b3c4d`. The thread can be in any project, or in
@@ -2150,11 +2188,10 @@ title), and its tooltip says **Sub-agent of** the thread that spawned it.
 Selecting it switches to that thread, unless it's the one on screen, and opens
 the sub-agent's transcript tab there, as the **Sub-agents** tab does (or
 brings it forward if it's already open). A thread deleted since shows as a
-muted, disabled **deleted thread** chip. A
+dashed, muted **deleted thread** chip. A
 token the backend didn't resolve (this thread itself, an unknown thread) stays as
 typed, and one that only appears inside code shows as a chip under the
-message, like a file mentioned there. The message box itself is a plain text
-field with no chips, for files or threads, so there the token stays as text.
+message, like a file mentioned there.
 
 Under the hood, the stored message gets an `<ai-leash-thread-mentions>` trailer
 right after the text, before any `<ai-leash-mentions>` one:
@@ -2178,7 +2215,7 @@ its pointer there:
   (`application/x-ai-leash-thread`, the full thread id) and the token as
   `text/plain` (`threadDragSource`). Window `dragover`/`drop` listeners, added
   for that drag only, find the composer under the pointer, so the drop lands
-  there rather than as the textarea's own text drop.
+  there rather than as the message box's own text drop.
 - Tabs and task cards drag with dnd-kit, and the board has a `DndContext` of
   its own that the composers aren't in, so the composer is not a dnd-kit
   droppable. `TabDndProvider` and `BoardView` call `moveMentionDrag`/`endMentionDrag`
@@ -2557,10 +2594,8 @@ command the agent doesn't offer stays plain text. In the bubble it's
 Astryx's `ThreadTokenizedText` with the command as its token, drawn inline by
 `Markdown`'s `command` prop (`remarkLeadingCommand`); `ThreadView` hands the
 transcript the thread's commands (`ThreadTranscript`'s `commands`). In the box,
-which is a plain textarea that can't style part of its text,
-`CommandHighlight` (`ComposerInput.tsx`) lays the same neutral fill under
-the command's glyphs, following the textarea's font, text origin and
-scroll.
+the same neutral fill is a mark on the command's text in the [message
+field](#mentions-in-the-message-box).
 
 A built-in command is never sent to the agent as a prompt. Typed while a
 turn is running, it isn't queued either (**Queue** and **Ctrl+Enter**

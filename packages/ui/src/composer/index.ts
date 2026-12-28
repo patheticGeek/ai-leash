@@ -24,6 +24,7 @@ export { default as EffortPickerPopover } from "./EffortPickerPopover";
 export type { MentionOption } from "./MentionMenu";
 export type { PickerDefault, PickerOption } from "./ModelPickerPopover";
 export { default as ModelPickerPopover } from "./ModelPickerPopover";
+export type { MessageFieldHandle } from "./messageField/editor";
 export type {
   HeroHint,
   HeroProject,

@@ -1,4 +1,4 @@
-import { rememberThreadMention, threadMentionText } from "@ai-leash/core/text";
+import { threadMentionText } from "@ai-leash/core/text";
 import { useToast } from "@ai-leash/ui/primitives";
 import { whyNot } from "./access";
 import { mentionInDraft } from "./drafts";
@@ -52,7 +52,6 @@ export function useMentionThread(
 
   return (threadId) => {
     const last = lastBox.get(current.id);
-    rememberThreadMention(threadId);
     const mention = threadMentionText(threadId);
     if (last && last !== threadId && isThere(last)) {
       mentionInDraft(drafts, { threadId: last }, mention);

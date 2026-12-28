@@ -879,8 +879,8 @@ A shortcut with no modifier in its keys (`/`, **R**, **Esc**) is a bare-key one.
 only with no Ctrl, Command or Alt held (Ctrl+/ isn't `/`), by the character
 typed rather than the physical key, so it follows the keyboard layout.
 `shortcutForEvent` skips it while focus is somewhere that types
-(`isTypingTarget`: input, textarea, select, contenteditable, `.xterm`,
-`.cm-editor`) or a layer is open (`isOverlayOpen`: a `<dialog open>`, or a
+(`isTypingTarget`: input, textarea, select, contenteditable (the message box
+among them), `.xterm`, the file editor's `.cm-editor`) or a layer is open (`isOverlayOpen`: a `<dialog open>`, or a
 `:popover-open` element that is or holds a dialog, menu or listbox, which
 leaves tooltips and toasts out). **/** runs `requestComposerFocus`, a counter
 in the store (`panelSlice.ts`) that the mounted `ThreadComposer` subscribes to

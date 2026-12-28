@@ -1,9 +1,11 @@
+import { mentionResolver } from "@ai-leash/core/text";
 import type { Attachment } from "@ai-leash/core/types";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
+import { messageSelection, messageText, selectInMessage } from "../testing";
 import { attachment } from "../thread/storyFixtures";
 import ComposerView from "./ComposerView";
 import { commands, mentions, queued, todo, toolbar } from "./composerFixtures";
@@ -141,11 +143,11 @@ export const Typing: Story = {
       "true",
     );
     await userEvent.type(text, "One{Shift>}{Enter}{/Shift}two");
-    await expect(text).toHaveValue("One\ntwo");
+    await expect(messageText(text)).toBe("One\ntwo");
     await expect(args.onSend).not.toHaveBeenCalled();
     await userEvent.keyboard("{Enter}");
     await expect(args.onSend).toHaveBeenCalledTimes(1);
-    await expect(text).toHaveValue("One\ntwo");
+    await expect(messageText(text)).toBe("One\ntwo");
   },
 };
 
@@ -156,7 +158,7 @@ export const ComposeMode: Story = {
     const text = canvas.getByRole("textbox", { name: "Message" });
     await userEvent.type(text, "One{Enter}");
     await expect(args.onSend).not.toHaveBeenCalled();
-    await expect(text).toHaveValue("One\n");
+    await expect(messageText(text)).toBe("One\n");
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     await expect(args.onSend).toHaveBeenCalledTimes(1);
   },
@@ -168,10 +170,12 @@ export const Scripted: Story = {
   args: { value: "Typed by a script", isRunning: true },
   play: async ({ args, canvas, userEvent }) => {
     const text = canvas.getByRole("textbox", { name: "Message" });
-    await expect(text).toHaveValue("Typed by a script");
-    await userEvent.type(text, "!");
+    await expect(messageText(text)).toBe("Typed by a script");
+    await userEvent.click(text);
+    selectInMessage(text, messageText(text).length);
+    await userEvent.keyboard("!");
     await expect(args.onChange).toHaveBeenLastCalledWith("Typed by a script!");
-    await expect(text).toHaveValue("Typed by a script");
+    await expect(messageText(text)).toBe("Typed by a script");
     await userEvent.click(canvas.getByRole("button", { name: /stop/i }));
     await expect(args.onStop).toHaveBeenCalled();
   },
@@ -189,12 +193,12 @@ export const SlashMenu: Story = {
     await expect(text).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect(canvas.queryByText("Summarize the thread")).toBeNull();
-    await userEvent.type(text, "{Backspace}");
+    await userEvent.keyboard("{Backspace}");
     await waitFor(() =>
       expect(canvas.getByText("Summarize the thread")).toBeInTheDocument(),
     );
     await userEvent.keyboard("{ArrowDown}{Enter}");
-    await expect(text).toHaveValue("/compact ");
+    await expect(messageText(text)).toBe("/compact ");
     await expect(text).toHaveFocus();
     await expect(args.onSend).not.toHaveBeenCalled();
   },
@@ -215,7 +219,7 @@ export const MentionMenu: Story = {
     await expect(canvas.queryByText("login.ts")).toBeNull();
     await userEvent.type(text, " @");
     await userEvent.keyboard("{ArrowDown}{Tab}");
-    await expect(text).toHaveValue("@src/auth ");
+    await expect(messageText(text)).toBe("@src/auth ");
     await expect(text).toHaveFocus();
     await expect(args.onSend).not.toHaveBeenCalled();
   },
@@ -225,14 +229,12 @@ export const MentionMenu: Story = {
 // colons that aren't a shortcode's leave Enter to send.
 export const EmojiMenu: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    const text = canvas.getByRole<HTMLTextAreaElement>("textbox", {
+    const text = canvas.getByRole("textbox", {
       name: "Message",
     });
     await userEvent.type(text, "Nice work");
-    await userEvent.type(text, " :tad", {
-      initialSelectionStart: 4,
-      initialSelectionEnd: 4,
-    });
+    selectInMessage(text, 4);
+    await userEvent.keyboard(" :tad");
     await waitFor(() =>
       expect(canvas.getByText("party popper")).toBeInTheDocument(),
     );
@@ -244,8 +246,10 @@ export const EmojiMenu: Story = {
       expect(canvas.getByText("party popper")).toBeInTheDocument(),
     );
     await userEvent.keyboard("{Enter}");
-    await expect(text).toHaveValue("Nice 🎉 work");
-    await waitFor(() => expect(text.selectionStart).toBe("Nice 🎉".length));
+    await expect(messageText(text)).toBe("Nice 🎉 work");
+    await waitFor(() =>
+      expect(messageSelection(text)[0]).toBe("Nice 🎉".length),
+    );
     await expect(args.onSend).not.toHaveBeenCalled();
     await userEvent.type(text, " at 16:30{Enter}");
     await expect(args.onSend).toHaveBeenCalledTimes(1);
@@ -323,6 +327,111 @@ export const Decorated: Story = {
       canvas.getByRole("button", { name: "Send review (2)" }),
     );
     await expect(args.review?.onSend).toHaveBeenCalled();
+  },
+};
+
+// What the chips' tokens name: what an app looks up in its own data.
+const resolveMention = mentionResolver({
+  thread: (handle) =>
+    handle === "8d21e0aa"
+      ? { id: handle, label: "Fix the flaky queue test" }
+      : null,
+  tabs: [
+    { id: "terminal:3f9a2c1b", kind: "terminal", title: "Terminal 2" },
+    {
+      id: "browser:c71b44e2",
+      kind: "browser",
+      title: "AI Leash",
+      address: "http://localhost:1420/",
+    },
+  ],
+  shells: [],
+  background: [],
+  actions: [],
+  folder: (path) =>
+    path === "src" ? [{ name: "TabDnd.tsx", isDir: false }] : [],
+});
+
+const MENTIONS =
+  "See @terminal:3f9a2c1b, @thread:8d21e0aa and @src/TabDnd.tsx on " +
+  "@browser:c71b44e2 and @terminal:deadbeef";
+
+// Mentions are their tokens in the text, drawn as chips: each is one step for
+// the caret, goes whole, and copies as its token.
+export const Mentions: Story = {
+  args: { value: MENTIONS, resolveMention },
+  play: async ({ canvas, userEvent }) => {
+    const text = canvas.getByRole("textbox", { name: "Message" });
+    const inBox = within(text);
+    for (const label of [
+      "Terminal 2",
+      "Fix the flaky queue test",
+      "TabDnd.tsx",
+      "AI Leash",
+      // What's gone keeps its handle.
+      "Terminal deadbeef (closed)",
+    ]) {
+      await expect(inBox.getByText(label)).toBeVisible();
+    }
+    await expect(messageText(text)).toBe(MENTIONS);
+    // What tells the app's shortcuts this isn't the code editor.
+    await expect(text.closest(".cm-editor")).toHaveAttribute(
+      "data-message-field",
+    );
+
+    await userEvent.click(text);
+    selectInMessage(text, MENTIONS.length);
+    // One step over the whole chip, and Delete takes all of it.
+    await userEvent.keyboard("{ArrowLeft}");
+    const last = MENTIONS.length - "@terminal:deadbeef".length;
+    await waitFor(() => expect(messageSelection(text)).toEqual([last, last]));
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() =>
+      expect(messageText(text)).toBe(MENTIONS.slice(0, last)),
+    );
+    await expect(inBox.queryByText("Terminal deadbeef (closed)")).toBeNull();
+
+    // So does Backspace, and undo brings it back.
+    const from = MENTIONS.indexOf("@thread:");
+    const to = from + "@thread:8d21e0aa".length;
+    selectInMessage(text, to);
+    await userEvent.keyboard("{Backspace}");
+    await waitFor(() =>
+      expect(messageText(text)).not.toContain("@thread:8d21e0aa"),
+    );
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(() =>
+      expect(messageText(text)).toBe(MENTIONS.slice(0, last)),
+    );
+
+    selectInMessage(text, from, to);
+    const copied = await userEvent.copy();
+    await expect(copied?.getData("text/plain")).toBe("@thread:8d21e0aa");
+  },
+};
+
+// A token is text while it's being typed, a chip once the caret moves on; one
+// that's pasted is a chip at once.
+export const TypedAndPasted: Story = {
+  args: { resolveMention },
+  play: async ({ canvas, userEvent }) => {
+    const text = canvas.getByRole("textbox", { name: "Message" });
+    const inBox = within(text);
+    await userEvent.click(text);
+    await userEvent.keyboard("@terminal:3f9a2c1b");
+    await waitFor(() => expect(messageText(text)).toBe("@terminal:3f9a2c1b"));
+    await expect(inBox.queryByText("Terminal 2")).toBeNull();
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(inBox.getByText("Terminal 2")).toBeVisible());
+
+    await userEvent.paste("@browser:c71b44e2");
+    await waitFor(() => expect(inBox.getByText("AI Leash")).toBeVisible());
+    await userEvent.hover(inBox.getByText("AI Leash"));
+    await waitFor(() =>
+      expect(
+        canvas.getByText("Browser tab · http://localhost:1420/"),
+      ).toBeInTheDocument(),
+    );
   },
 };
 

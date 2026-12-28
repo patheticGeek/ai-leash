@@ -82,13 +82,7 @@ function SortableTab({
   // What the tab mentions, for its "Mention in thread".
   const activeThreadId = useAppStore((s) => s.activeThreadId);
   const title = useTabTitle(tab, isBoard);
-  const mentionable = tabMention(
-    tab,
-    title,
-    activeThreadId,
-    isBoard,
-    checkoutPath,
-  );
+  const mentionable = tabMention(tab, activeThreadId, isBoard, checkoutPath);
   const mention = useMention();
   // Amber while a program runs in a terminal tab, and while a plan waits on
   // your approval — the same tone as an Action's output tab, and as the

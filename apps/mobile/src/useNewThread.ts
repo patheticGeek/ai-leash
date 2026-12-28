@@ -38,6 +38,7 @@ import { useAnswer } from "./useAnswer";
 import { useAttaching } from "./useAttaching";
 import { useCheckouts } from "./useCheckouts";
 import type { ComputerLists } from "./useLists";
+import { useMentionLookup } from "./useMentionLookup";
 import { useModels } from "./useModels";
 
 /** The project it's for: the one picked, the last one used here, or else on the
@@ -134,6 +135,11 @@ export function useNewThread({
   const options = useOptions(computer, projectId, picks, isOn);
   const models = useModels(computer, isOn && sheet === "models");
   const mentions = useMentionSearch(host, place, mentionQuery);
+  const resolveMention = useMentionLookup(computer, {
+    text: isOn ? draft.text : "",
+    threadId: null,
+    checkout: place,
+  });
   const attaching = useAttaching({
     link,
     computer,
@@ -259,6 +265,7 @@ export function useNewThread({
   const writing: NewThreadWriting | null = isOn
     ? {
         value: draft.text,
+        resolveMention,
         maxRows: composerMaxRows,
         onChange: setText,
         onSend,

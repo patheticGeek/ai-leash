@@ -22,7 +22,7 @@ import type { DragEvent } from "react";
 export type DropMention =
   | { kind: "thread"; threadId: string }
   | { kind: "file"; path: string }
-  | { kind: "terminal" | "browser"; id: string; title: string };
+  | { kind: "terminal" | "browser"; id: string };
 
 // What a composer shows while something is dragged over it: a drop target of
 // that kind, or a note that a thread can't mention itself.
@@ -148,7 +148,7 @@ export function requestMention(mention: DropMention): boolean {
 }
 
 // HTML5 drags (nav panel rows): the composer under the pointer accepts the
-// drop, which then lands here rather than as the textarea's own text drop.
+// drop, which then lands here rather than as the message box's own text drop.
 function onDragOver(e: globalThis.DragEvent) {
   const target = moveMentionDrag(e.clientX, e.clientY);
   if (!target || !dragged) return;

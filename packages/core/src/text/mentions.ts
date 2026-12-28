@@ -100,35 +100,6 @@ export function mentionToken(path: string): string {
   return /\s/.test(path) ? `@"${path}"` : `@${path}`;
 }
 
-// The `@path` tokens in `text` (same rules as the Rust tokenizer): `@` at
-// the start or after whitespace, then a `"quoted path"` or a run of
-// non-space characters. `start`/`end` are the token's span in `text`.
-export function mentionSpans(
-  text: string,
-): { path: string; start: number; end: number }[] {
-  const out: { path: string; start: number; end: number }[] = [];
-  const re = /(^|\s)@(?:"([^"]+)"|(\S+))/g;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    const start = m.index + m[1].length;
-    out.push({ path: m[2] ?? m[3], start, end: m.index + m[0].length });
-  }
-  return out;
-}
-
-// Paths picked in a composer this session, from the `@` menu or the file
-// tree (folders end in "/"): Backspace takes one out whole, and a just-sent
-// message shows its chips before the stored copy, with the backend's own
-// list, is read back.
-const picked = new Set<string>();
-
-export function rememberMention(path: string) {
-  picked.add(path);
-}
-
-export function isPickedMention(path: string): boolean {
-  return picked.has(path);
-}
-
 // The `@query` being typed right before `caret`, if any, and where its `@` is.
 export function mentionQueryAt(
   text: string,
@@ -154,22 +125,6 @@ export function placeMention(
     text: text.slice(0, start) + token + after,
     caret: start + token.length,
   };
-}
-
-// The picked mention (a file's, a thread's, a terminal's or a Browser tab's)
-// that ends right at `caret`, which Backspace takes out whole.
-export function pickedMentionBefore(
-  text: string,
-  caret: number,
-): { start: number; end: number } | null {
-  const span = mentionSpans(text).find(
-    (s) =>
-      s.end === caret &&
-      (isPickedMention(s.path) ||
-        isPickedThreadMention(s.path) ||
-        isPickedTabMention(s.path)),
-  );
-  return span ?? null;
 }
 
 // "Mention in thread" from the file tree: the composer that's mounted (the
@@ -222,22 +177,6 @@ export function threadMentionHandle(token: string): string | null {
   return null;
 }
 
-// Thread tokens put in a composer this session (dropped, from "Mention in
-// thread" or picked in the `@` menu), by the path `mentionSpans` reads them as
-// (`thread:<handle>`), so Backspace takes one out whole like a picked file,
-// and a just-sent message shows its chips before the stored copy, with the
-// backend's own list, is read back. Kept apart from the picked paths: they
-// aren't files, so no file chip for them.
-const pickedThreads = new Map<string, string>();
-
-export function rememberThreadMention(threadId: string) {
-  pickedThreads.set(threadMentionText(threadId).slice(1), threadId);
-}
-
-export function isPickedThreadMention(path: string): boolean {
-  return pickedThreads.has(path);
-}
-
 // A terminal tab (a shell, an Action's output, a background terminal) or a
 // Browser tab, as a message mentions it.
 export type TabMentionKind = "terminal" | "browser";
@@ -253,24 +192,6 @@ export function tabHandle(tabId: string): string {
 
 export function tabMentionText(kind: TabMentionKind, tabId: string): string {
   return `@${kind}:${tabHandle(tabId)}`;
-}
-
-// Terminal and Browser tab tokens put in a composer this session, by the path
-// `mentionSpans` reads them as (`terminal:<handle>`), for what `pickedThreads`
-// is for.
-const pickedTabs = new Map<string, TabMention & { kind: TabMentionKind }>();
-
-export function rememberTabMention(
-  kind: TabMentionKind,
-  tabId: string,
-  title: string,
-) {
-  const handle = tabHandle(tabId);
-  pickedTabs.set(`${kind}:${handle}`, { kind, handle, title });
-}
-
-export function isPickedTabMention(path: string): boolean {
-  return pickedTabs.has(path);
 }
 
 // What a token's trailing punctuation is ("see @thread:1a2b3c4d."): text,

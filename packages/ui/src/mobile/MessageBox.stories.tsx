@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { CircleAlert, ListOrdered, MessageSquareText } from "lucide-react";
 import { useState } from "react";
 import { expect, fn } from "storybook/test";
+import { messagePlaceholder } from "../testing";
 import { attachment } from "../thread/storyFixtures";
 import { MessageBox, type MessageBoxProps } from "./MessageBox";
 import { options, phone } from "./storyFixtures";
@@ -68,8 +69,7 @@ export const AtRest: Story = {
     await expect(args.onOpenPermission).toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Attach" }));
     await expect(args.onAttach).toHaveBeenCalled();
-    await expect(canvas.getByRole("textbox")).toHaveAttribute(
-      "placeholder",
+    await expect(messagePlaceholder(canvas.getByRole("textbox"))).toBe(
       "Ask the agent, @ for files/threads, / for commands, ! for shell",
     );
   },
@@ -200,13 +200,11 @@ export const WithFiles: Story = {
 // It grows as far as it's told to, and scrolls from there.
 export const ThreeLines: Story = {
   args: { maxRows: 3, value: Array(8).fill("One more line").join("\n") },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
+    // The tests' page lays nothing out: what the field is told is what there
+    // is to see.
     const box = canvas.getByRole("textbox");
-    // The tests' page lays nothing out.
-    Object.assign(box.style, { lineHeight: "24px", padding: "0px" });
-    Object.defineProperty(box, "scrollHeight", { value: 8 * 24 });
-    await userEvent.type(box, "!");
-    await expect(Number.parseFloat(box.style.height)).toBeLessThan(5 * 24);
-    await expect(box.style.overflowY).toBe("auto");
+    const told = box.closest(".cm-editor")?.parentElement;
+    await expect(told?.style.getPropertyValue("--al-field-max-rows")).toBe("3");
   },
 };

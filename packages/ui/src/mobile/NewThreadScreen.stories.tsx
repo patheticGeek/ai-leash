@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { messagePlaceholder } from "../testing";
 import { attachment } from "../thread/storyFixtures";
 import type { CheckoutPick, ProjectCheckouts } from "./checkoutPick";
 import { NewThreadScreen, type NewThreadWriting } from "./NewThreadScreen";
@@ -127,8 +128,7 @@ export const Ready: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const box = canvas.getByRole("textbox", { name: "Message" });
     await expect(box).toHaveFocus();
-    await expect(box).toHaveAttribute(
-      "placeholder",
+    await expect(messagePlaceholder(box)).toBe(
       "Describe the work, @ for files/threads, / for commands, ! for shell",
     );
     await expect(

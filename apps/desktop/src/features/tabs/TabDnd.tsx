@@ -21,7 +21,7 @@ import {
 } from "../../lib/threadDrop";
 import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { type TabArea, useAppStore, type WorkspaceTab } from "../../store";
-import { canLeaveCentre, tabAreaOf, tabTitle } from "../../store/panelSlice";
+import { canLeaveCentre, tabAreaOf } from "../../store/panelSlice";
 import { useIsBoardView } from "../board/useIsBoardView";
 import { tabIcon } from "./tabKinds";
 import { tabMention } from "./tabThread";
@@ -105,13 +105,7 @@ export function TabDndProvider({ children }: { children: ReactNode }) {
       [...s.threadTabs, ...s.panelTabs].find((t) => t.id === active.id) ?? null;
     setDragging(tab);
     const mention = tab
-      ? tabMention(
-          tab,
-          tabTitle(tab, isBoard),
-          s.activeThreadId,
-          isBoard,
-          checkoutPath,
-        )
+      ? tabMention(tab, s.activeThreadId, isBoard, checkoutPath)
       : null;
     setDragged(mention);
     if (mention) startMentionDrag(mention);
