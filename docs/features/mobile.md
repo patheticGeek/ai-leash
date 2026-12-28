@@ -153,8 +153,13 @@ Notifications come from all of them and say which computer they're from.
   one that's ready for review: its last reply in that turn, as plain text,
   in place of "Finished". Expand the notification to read more of it. Android
   cuts a notification's text at 1024 characters, so a longer one ends in "…".
-  A turn that said nothing has just "Finished". This is with **Read** too. Your
-  lock screen shows it as Android's settings for notifications there say.
+  A turn that said nothing has just "Finished". A ` ```ui ` or ` ```html ` block
+  is left out. This is with **Read** too.
+- **On the lock screen** that text shows unless you turn off sensitive content
+  there in Android's settings; then a finished turn's notification has only its
+  title and "Finished", and **Reply** waits until you unlock. Android ships with
+  sensitive content shown (AOSP's
+  `def_lock_screen_allow_private_notifications`), but your phone's maker may not.
 - **Takes a reply in the notification** of a finished turn, with **Read &
   write**: **Reply** sends what you write to the thread as your next message,
   without opening the app, and the notification then shows it under the agent's,

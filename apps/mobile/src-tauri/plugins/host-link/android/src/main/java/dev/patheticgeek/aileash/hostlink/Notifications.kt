@@ -196,6 +196,7 @@ internal object Notifications {
     val notification = turnEnd(context, link, threadId, title, channel, text)
       .say(context, title, conversation)
       .apply {
+        if (isFinished) hideWhenLocked(context, link, title)
         if (isFinished && link.canSend == true) {
           addReply(context, link, threadId, title, conversation)
         }
@@ -211,6 +212,7 @@ internal object Notifications {
     val notification =
       turnEnd(context, link, reply.threadId, reply.title, CHANNEL_FINISHED, text)
         .say(context, reply.title, conversation)
+        .hideWhenLocked(context, link, reply.title)
         .setOnlyAlertOnce(true)
         .apply {
           if (link.canSend == true) {
@@ -235,6 +237,7 @@ internal object Notifications {
             say(context, reply.title, before)
             setStyle(NotificationCompat.BigTextStyle().bigText(unsent))
           }
+          hideWhenLocked(context, link, reply.title)
           // Unless the computer has said no: it was offered to begin with.
           if (link.canSend != false) {
             addReply(context, link, reply.threadId, reply.title, before)
@@ -286,6 +289,24 @@ internal object Notifications {
     // No sender: the user's own.
     sent.forEach { style.addMessage(it, now, null as Person?) }
     return setContentText(said).setStyle(style)
+  }
+
+  /**
+   * On a locked screen, where the user's settings for notifications there hide
+   * private content: only that the thread finished, not what was said.
+   */
+  private fun NotificationCompat.Builder.hideWhenLocked(
+    context: Context,
+    link: Link,
+    title: String,
+  ): NotificationCompat.Builder {
+    val plain = NotificationCompat.Builder(context, CHANNEL_FINISHED)
+      .setSmallIcon(R.drawable.hostlink_status)
+      .setContentTitle(title)
+      .setContentText(context.getString(R.string.hostlink_finished))
+      .setSubText(link.hostName)
+      .build()
+    return setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(plain)
   }
 
   /** A field to write the next message in, which the service sends. */
