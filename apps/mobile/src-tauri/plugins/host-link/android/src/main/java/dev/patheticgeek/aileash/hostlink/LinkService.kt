@@ -84,7 +84,11 @@ class LinkService : Service() {
     val computerId = intent.getStringExtra(EXTRA_COMPUTER) ?: return
     val threadId = intent.getStringExtra(EXTRA_THREAD) ?: return
     val title = intent.getStringExtra(EXTRA_TITLE) ?: return
-    if (!text.isNullOrBlank()) Links.reply(computerId, threadId, title, text)
+    val conversation = Conversation(
+      intent.getStringExtra(EXTRA_SAID),
+      intent.getStringArrayExtra(EXTRA_SENT).orEmpty().toList(),
+    )
+    if (!text.isNullOrBlank()) Links.reply(computerId, threadId, title, text, conversation)
   }
 
   override fun onDestroy() {
@@ -106,20 +110,25 @@ class LinkService : Service() {
     private const val EXTRA_COMPUTER = "computer"
     private const val EXTRA_THREAD = "thread"
     private const val EXTRA_TITLE = "title"
+    private const val EXTRA_SAID = "said"
+    private const val EXTRA_SENT = "sent"
 
     /** Where the notification's field puts what was written. */
     const val KEY_REPLY = "reply"
 
-    fun replyIntent(
+    internal fun replyIntent(
       context: Context,
       computerId: String,
       threadId: String,
       title: String,
+      conversation: Conversation,
     ): Intent = Intent(context, LinkService::class.java)
       .setAction(ACTION_REPLY)
       .putExtra(EXTRA_COMPUTER, computerId)
       .putExtra(EXTRA_THREAD, threadId)
       .putExtra(EXTRA_TITLE, title)
+      .putExtra(EXTRA_SAID, conversation.said)
+      .putExtra(EXTRA_SENT, conversation.sent.toTypedArray())
 
     fun start(context: Context) =
       ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java))

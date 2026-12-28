@@ -3,6 +3,14 @@ package dev.patheticgeek.aileash.hostlink
 import org.json.JSONObject
 import java.util.UUID
 
+/**
+ * What a finished turn's notification says beside its title: the last thing the
+ * agent said in it, if anything, and what the user has written back.
+ */
+internal data class Conversation(val said: String?, val sent: List<String> = emptyList()) {
+  fun with(text: String) = copy(sent = sent + text)
+}
+
 /** A message written in a notification, until the computer has answered. */
 internal class Reply(
   val threadId: String,
@@ -10,6 +18,8 @@ internal class Reply(
   val title: String,
   val text: String,
   val askedAt: Long,
+  /** As that notification had it, without this one. */
+  val conversation: Conversation = Conversation(null),
 ) {
   /** The host API's, and never one of the page's (`hostTransport.ts`). */
   val id = "$PREFIX${UUID.randomUUID()}"

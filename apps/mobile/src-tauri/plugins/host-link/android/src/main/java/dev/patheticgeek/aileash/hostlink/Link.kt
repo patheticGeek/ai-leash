@@ -322,8 +322,8 @@ internal class Link(private val app: Context, var computer: Computer) {
    * @param title the notification's, which may be all there is to know of the
    * thread in a process that was just started
    */
-  fun reply(threadId: String, title: String, text: String) {
-    val reply = Reply(threadId, title, text, SystemClock.elapsedRealtime())
+  fun reply(threadId: String, title: String, text: String, conversation: Conversation) {
+    val reply = Reply(threadId, title, text, SystemClock.elapsedRealtime(), conversation)
     replies.add(reply)
     // The phone may be asleep but for this.
     Awake.hold(app, Replies.RECONNECT_WITHIN_MS)

@@ -9,6 +9,7 @@ import android.text.format.DateUtils
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import dev.patheticgeek.aileash.hostlink.Screens.about
 import dev.patheticgeek.aileash.hostlink.Screens.aboutThread
@@ -190,25 +191,31 @@ internal object Notifications {
         }
       else -> CHANNEL_FINISHED to context.getString(R.string.hostlink_finished)
     }
+    val isFinished = channel == CHANNEL_FINISHED
+    val conversation = Conversation(if (isFinished) end.optText("reply") else null)
     val notification = turnEnd(context, link, threadId, title, channel, text)
+      .say(context, title, conversation)
       .apply {
-        if (channel == CHANNEL_FINISHED && link.canSend == true) {
-          addReply(context, link, threadId, title)
+        if (isFinished && link.canSend == true) {
+          addReply(context, link, threadId, title, conversation)
         }
       }
       .build()
     post(context, tag(link, threadId), TURN_END_ID, notification)
   }
 
-  /** A reply went out: it shows under its notification, as Android has it. */
+  /** A reply went out: it shows under what the agent said. */
   fun replied(context: Context, link: Link, reply: Reply) {
     val text = context.getString(R.string.hostlink_finished)
+    val conversation = reply.conversation.with(reply.text)
     val notification =
       turnEnd(context, link, reply.threadId, reply.title, CHANNEL_FINISHED, text)
-        .setRemoteInputHistory(arrayOf<CharSequence>(reply.text))
+        .say(context, reply.title, conversation)
         .setOnlyAlertOnce(true)
         .apply {
-          if (link.canSend == true) addReply(context, link, reply.threadId, reply.title)
+          if (link.canSend == true) {
+            addReply(context, link, reply.threadId, reply.title, conversation)
+          }
         }
         .build()
     post(context, tag(link, reply.threadId), TURN_END_ID, notification)
@@ -217,12 +224,21 @@ internal object Notifications {
   /** It didn't: why, with what was written, to send again. */
   fun replyFailed(context: Context, link: Link, reply: Reply, why: String) {
     val text = context.getString(R.string.hostlink_reply_failed, why)
+    val unsent = "$text\n\n${reply.text}"
+    val before = reply.conversation
     val notification =
       turnEnd(context, link, reply.threadId, reply.title, CHANNEL_FINISHED, text)
-        .setStyle(NotificationCompat.BigTextStyle().bigText("$text\n\n${reply.text}"))
         .apply {
+          if (before.said != null) {
+            say(context, reply.title, before.with(unsent))
+          } else {
+            say(context, reply.title, before)
+            setStyle(NotificationCompat.BigTextStyle().bigText(unsent))
+          }
           // Unless the computer has said no: it was offered to begin with.
-          if (link.canSend != false) addReply(context, link, reply.threadId, reply.title)
+          if (link.canSend != false) {
+            addReply(context, link, reply.threadId, reply.title, before)
+          }
         }
         .build()
     post(context, tag(link, reply.threadId), TURN_END_ID, notification)
@@ -248,18 +264,43 @@ internal object Notifications {
     .setContentIntent(openThread(context, link, threadId))
     .setAutoCancel(true)
 
+  /**
+   * As a chat with the thread, when the agent said something: that, then the
+   * user's answers. Else the notification keeps its own words, with the answers
+   * under them.
+   */
+  private fun NotificationCompat.Builder.say(
+    context: Context,
+    title: String,
+    conversation: Conversation,
+  ): NotificationCompat.Builder {
+    val (said, sent) = conversation
+    if (said == null) {
+      // The latest first.
+      return setRemoteInputHistory(sent.reversed().toTypedArray<CharSequence>())
+    }
+    val now = System.currentTimeMillis()
+    val you = Person.Builder().setName(context.getString(R.string.hostlink_you)).build()
+    val style = NotificationCompat.MessagingStyle(you)
+      .addMessage(said, now, Person.Builder().setName(title).build())
+    // No sender: the user's own.
+    sent.forEach { style.addMessage(it, now, null as Person?) }
+    return setContentText(said).setStyle(style)
+  }
+
   /** A field to write the next message in, which the service sends. */
   private fun NotificationCompat.Builder.addReply(
     context: Context,
     link: Link,
     threadId: String,
     title: String,
+    conversation: Conversation,
   ) {
     val label = context.getString(R.string.hostlink_reply)
     val send = PendingIntent.getForegroundService(
       context,
       requestCode(link, threadId),
-      LinkService.replyIntent(context, link.computer.id, threadId, title),
+      LinkService.replyIntent(context, link.computer.id, threadId, title, conversation),
       // Android writes the reply into it.
       PendingIntent.FLAG_UPDATE_CURRENT or
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,

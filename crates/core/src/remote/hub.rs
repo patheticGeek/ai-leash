@@ -16,6 +16,7 @@
 use crate::app_context::AppContext;
 use crate::db::{self, ThreadSummary};
 use crate::notifications::{one_line, TurnOutcome};
+use crate::plain_text;
 use crate::projects;
 use crate::state::AppState;
 use crate::thread::list::{running_under_threads, RunningUnder};
@@ -41,6 +42,11 @@ const BACKLOG: usize = 256;
 /// A failed turn's error can be a whole log; a notification shows a few lines
 /// of it at most.
 const ERROR_CHARS: usize = 160;
+
+/// As much of a reply as Android shows in a notification, in UTF-16 units:
+/// `Notification.MAX_CHARSEQUENCE_LENGTH`, which it cuts every text of one at
+/// (AOSP `frameworks/base`, `core/java/android/app/Notification.java`).
+const REPLY_UNITS: usize = 1024;
 
 /// To every connection.
 #[derive(Clone, Debug)]
@@ -286,11 +292,17 @@ impl Hub {
                 drop(live);
                 self.send_threads(state, Some(&thread_id));
                 if is_sent && is_news {
+                    let reply = (outcome == Outcome::Completed)
+                        .then(|| db::reply_of_latest_turn(&state.db, &thread_id))
+                        .flatten()
+                        .map(|text| plain_text::of_markdown(&text, REPLY_UNITS))
+                        .filter(|text| !text.is_empty());
                     self.tell(Event::Message(HostMessage::TurnFinished {
                         thread_id,
                         outcome,
                         error,
                         resets_at,
+                        reply,
                     }));
                 }
             }
@@ -899,6 +911,51 @@ mod tests {
         assert_eq!(heard(), [finished, limited]);
         send(|s| s.usage_limit = false);
         assert_eq!(heard(), [finished, failed]);
+    }
+
+    #[test]
+    fn a_finished_turn_is_told_with_what_the_agent_last_said_in_it() {
+        let state = crate::thread::tests::test_state();
+        let hub = &state.remote.hub;
+        let save = |role: &str, content: &str| {
+            let message = crate::thread::ChatMessage {
+                role: role.into(),
+                content: content.into(),
+                tool_calls: None,
+                attachments: vec![],
+            };
+            db::save_message(&state.db, "t1", "/code/studio", &message);
+        };
+        let mut phone = hub.subscribe();
+        let mut told = |outcome: TurnOutcome| {
+            hub.apply(
+                &state,
+                Change::Finished {
+                    thread_id: "t1".into(),
+                    outcome,
+                    is_news: true,
+                },
+            );
+            drain(&mut phone)
+                .into_iter()
+                .find_map(|message| match message {
+                    HostMessage::TurnFinished { reply, .. } => Some(reply),
+                    _ => None,
+                })
+        };
+        save("user", "Fix the build");
+        save("assistant", "Looking.");
+        save("assistant", "**Fixed.** Push it?");
+        // A call of a tool that said nothing with it.
+        save("assistant", "\n\n");
+        assert_eq!(
+            told(TurnOutcome::Completed),
+            Some(Some("Fixed. Push it?".into()))
+        );
+        assert_eq!(told(TurnOutcome::Failed("Broke".into())), Some(None));
+        // Not what an earlier turn said.
+        save("user", "Push it");
+        assert_eq!(told(TurnOutcome::Completed), Some(None));
     }
 
     /// The phone still lists the thread as waiting, without what it asks.

@@ -169,11 +169,17 @@ internal object Links {
   fun send(id: String, message: JSONObject) = links[id]?.send(message) == true
 
   /** What the user wrote in a thread's notification. */
-  fun reply(id: String, threadId: String, title: String, text: String) {
+  fun reply(
+    id: String,
+    threadId: String,
+    title: String,
+    text: String,
+    conversation: Conversation,
+  ) {
     val link = links[id]
     // The computer was removed: nothing left to answer.
     if (link == null) Notifications.cancelTurnEnd(app, id, threadId)
-    else link.reply(threadId, title, text)
+    else link.reply(threadId, title, text, conversation)
   }
 
   /** The thread a notification was tapped for, until the page has opened it. */

@@ -185,7 +185,8 @@
     {
       "type": "turn_finished",
       "threadId": "demo-search",
-      "outcome": "completed"
+      "outcome": "completed",
+      "reply": "The gallery has search now: by file name and by tag, as you type. Should it also search the captions?"
     }
   ],
   "failed": [
@@ -250,7 +251,8 @@
     {
       "type": "turn_finished",
       "threadId": "demo-checkout",
-      "outcome": "completed"
+      "outcome": "completed",
+      "reply": "The checkout page paints about a second sooner: two of the three scripts load later now. Want me to look at the third?"
     }
   ],
   "question_answered": [
@@ -271,7 +273,8 @@
     {
       "type": "turn_finished",
       "threadId": "demo-search",
-      "outcome": "completed"
+      "outcome": "completed",
+      "reply": "Done: search matches tags too, and the tests pass."
     }
   ]
 }

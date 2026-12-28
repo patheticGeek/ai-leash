@@ -61,4 +61,16 @@ class RepliesTest {
     assertEquals(listOf(old, new), given)
     assertTrue(replies.isEmpty)
   }
+
+  @Test
+  fun keepsTheConversationItWasWrittenIn() {
+    val first = Conversation("Push it?")
+    val written = Reply("t1", "Fix the tests", "Yes", 0, first)
+    replies.add(written)
+    val (answered) = replies.answeredBy(response(written.id))!!
+    val next = answered.conversation.with(answered.text)
+    assertEquals(Conversation("Push it?", listOf("Yes")), next)
+    assertEquals(listOf("Yes", "And tag it"), next.with("And tag it").sent)
+    assertEquals(emptyList<String>(), first.sent)
+  }
 }

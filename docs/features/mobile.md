@@ -149,10 +149,17 @@ Notifications come from all of them and say which computer they're from.
   question. Android's settings can silence each of these four kinds. To not have
   one sent at all, use **Send to phones** in the computer's **Settings >
   Connectivity**. Tapping one opens that thread.
+- **Shows what the agent said** in the notification of a finished turn, also of
+  one that's ready for review: its last reply in that turn, as plain text,
+  in place of "Finished". Expand the notification to read more of it. Android
+  cuts a notification's text at 1024 characters, so a longer one ends in "…".
+  A turn that said nothing has just "Finished". This is with **Read** too. Your
+  lock screen shows it as Android's settings for notifications there say.
 - **Takes a reply in the notification** of a finished turn, with **Read &
   write**: **Reply** sends what you write to the thread as your next message,
-  without opening the app, and the notification then shows it. If it can't be
-  sent, the notification says why, with what you wrote. A question's
+  without opening the app, and the notification then shows it under the agent's,
+  as a chat. If it can't be sent, the notification says why, with what you
+  wrote. A question's
   notification has no **Reply**: answer it in the app.
 - **Stays connected in the background.** While it does, Android shows one silent
   notification: "Connected to 2 computers", or "Disconnected" with the time of
@@ -670,7 +677,7 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `projects` | another set of projects, or one was opened |
 | computer | `thread`, `thread_removed` | a thread changed |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
-| computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
+| computer | `turn_finished` | a turn completed (with the agent's last `reply` in it, as plain text), failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 
 These are what the notifications are made of, so the service reads them itself.

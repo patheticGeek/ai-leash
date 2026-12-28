@@ -175,7 +175,14 @@ export type HostMessage =
   | { type: "prompt_resolved"; requestId: string }
   // What the desktop would notify about (its `notifications.rs` rules: not a
   // turn the user stopped, nor a sub-agent's).
-  | { type: "turn_finished"; threadId: string; outcome: "completed" }
+  | {
+      type: "turn_finished";
+      threadId: string;
+      outcome: "completed";
+      /** The last thing the agent said in it, as plain text and no longer than
+       * a notification shows. */
+      reply?: string;
+    }
   | {
       type: "turn_finished";
       threadId: string;
