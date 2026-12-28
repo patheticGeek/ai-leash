@@ -5,7 +5,8 @@ import {
   insertQuote,
   localCommandIn,
   localCommandsFor,
-  rememberMention,
+  type Mentioned,
+  mentionedIn,
   shellCommandIn,
 } from "@ai-leash/core/text";
 import type { Attachment, ContextUsage, RateLimit } from "@ai-leash/core/types";
@@ -38,6 +39,7 @@ import {
 import ReviewDrawer from "../../review/ReviewDrawer";
 import { useAttachments } from "../hooks/useAttachments";
 import { useComposerFocusRequest } from "../hooks/useComposerFocusRequest";
+import { useMentionLookup } from "../hooks/useMentionLookup";
 import { useMentionPicker } from "../hooks/useMentionPicker";
 import type { ThreadControls } from "../hooks/useThread";
 import { useThreadDraft } from "../hooks/useThreadDraft";
@@ -90,6 +92,8 @@ interface ThreadComposerProps {
     attachments: Attachment[],
     isLater?: boolean,
     review?: { commentIds: string[]; note: string },
+    // What `text` mentions, for its chips until the host's copy is there.
+    mentioned?: Mentioned,
   ) => Promise<boolean>;
   onRunShell: (command: string) => Promise<boolean>;
   onCommand: (name: string) => Promise<void>;
@@ -190,6 +194,8 @@ export default function ThreadComposer({
     threadId ? { threadId } : { projectId, worktreePath },
     threadId,
   );
+  // What the text's mention tokens name now.
+  const resolveMention = useMentionLookup(input, threadId);
   // A new-thread hint put text in the box, after anything already typed there:
   // focus with the caret at the end, where `@thread:` opens its menu.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new prefill object
@@ -231,9 +237,11 @@ export default function ThreadComposer({
   // Hands over what's in the box, or puts it back if the host doesn't take it:
   // in the box it was sent from, as another can be here by then.
   async function submit(text: string, isLater = false) {
+    const mentioned = mentionedIn(text, resolveMention);
     setInputValue("");
     const attachments = attach.take();
-    if (await onSubmit(text, attachments, isLater)) return;
+    if (await onSubmit(text, attachments, isLater, undefined, mentioned))
+      return;
     giveBack(box.of, { text, attachments });
   }
 
@@ -295,14 +303,18 @@ export default function ThreadComposer({
     if (comments.length === 0) return;
     const note = input.trim();
     setHelpOpen(false);
+    const noted = mentionedIn(note, resolveMention);
     setInputValue("");
     const attachments = attach.take();
-    // The files it attaches show as chips on the sent message, like picked
-    // `@` mentions.
-    for (const path of reviewMentions(comments)) rememberMention(path);
     const text = formatReview(comments, note);
     const review = { commentIds: comments.map((c) => c.id), note };
-    if (await onSubmit(text, attachments, false, review)) return;
+    // The files the comments are on show as chips on the sent message, as
+    // those the note mentions do.
+    const files = [
+      ...new Set([...reviewMentions(comments), ...(noted.files ?? [])]),
+    ];
+    const mentioned = { ...noted, files };
+    if (await onSubmit(text, attachments, false, review, mentioned)) return;
     giveBack(box.of, { text: note, attachments });
   }
 

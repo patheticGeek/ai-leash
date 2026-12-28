@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { rememberMention } from "../text/mentions.ts";
+import {
+  fileChip,
+  mentionedIn,
+  type ResolveMention,
+  terminalChip,
+} from "../text/mentionChips.ts";
 import type { Attachment, ThreadItem } from "../types/generated/host.ts";
 import type { AgentSwitch } from "./panelEntry.ts";
 import { agentSwitchLabel, entryOf, pendingEntry } from "./threadEntries.ts";
@@ -152,22 +157,32 @@ describe("agentSwitchLabel", () => {
 });
 
 describe("pendingEntry", () => {
-  it("shows what was just sent as the saved one will", () => {
-    rememberMention("src/a.ts");
-    expect(
-      pendingEntry({
-        clientId: "mine",
-        text: "See @src/a.ts",
-        attachments: [],
-        time: 5,
-      }),
-    ).toEqual({
-      kind: "text",
-      role: "user",
-      id: "mine",
-      content: "See @src/a.ts",
-      time: 5,
+  const message = {
+    clientId: "mine",
+    text: "See @src/a.ts in @terminal:3f9a2c1b",
+    attachments: [],
+    time: 5,
+  };
+  const shown = {
+    kind: "text",
+    role: "user",
+    id: "mine",
+    content: message.text,
+    time: 5,
+  };
+
+  // A draft written before a restart: nothing here saw its mentions picked.
+  it("has the chips it was sent with, however the text got there", () => {
+    const resolve: ResolveMention = (ref) =>
+      ref.kind === "file"
+        ? fileChip(ref, "file")
+        : terminalChip("3f9a2c1b", "Terminal 2");
+    const mentioned = mentionedIn(message.text, resolve);
+    expect(pendingEntry({ ...message, mentioned })).toEqual({
+      ...shown,
       mentions: ["src/a.ts"],
+      terminals: [{ handle: "3f9a2c1b", title: "Terminal 2" }],
     });
+    expect(pendingEntry(message)).toEqual(shown);
   });
 });

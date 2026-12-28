@@ -6,7 +6,6 @@ import {
   mentionSpans,
   mentionToken,
   pickedMentionBefore,
-  pickedMentionsIn,
   placeMention,
   rememberMention,
   rememberThreadMention,
@@ -34,7 +33,6 @@ describe("threadMentionText", () => {
     expect(isPickedThreadMention(span.path)).toBe(true);
     // Not a file: no file chip for it.
     expect(isPickedMention(span.path)).toBe(false);
-    expect(pickedMentionsIn(text)).toEqual([]);
   });
 });
 

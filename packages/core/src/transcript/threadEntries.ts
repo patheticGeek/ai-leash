@@ -1,8 +1,4 @@
-import {
-  pickedMentionsIn,
-  pickedTabsIn,
-  pickedThreadsIn,
-} from "../text/mentions.ts";
+import type { Mentioned } from "../text/mentionChips.ts";
 import type {
   Attachment,
   ItemId,
@@ -37,25 +33,26 @@ export interface PendingMessage {
   clientId: string;
   text: string;
   attachments: Attachment[];
+  // What its tokens name, as the app knew it when it was sent
+  // (`mentionedIn`): its chips until the host's copy is there.
+  mentioned?: Mentioned;
   // In ms.
   time: number;
 }
 
 export function pendingEntry(message: PendingMessage): TextEntry {
-  const { clientId, text, attachments, time } = message;
-  const mentions = pickedMentionsIn(text);
-  const threads = pickedThreadsIn(text);
-  const { terminals, browsers } = pickedTabsIn(text);
+  const { clientId, text, attachments, mentioned = {}, time } = message;
+  const { files, threads, terminals, browsers } = mentioned;
   return {
     kind: "text",
     role: "user",
     id: clientId,
     content: text,
     time,
-    ...(mentions.length > 0 ? { mentions } : {}),
-    ...(threads.length > 0 ? { threads } : {}),
-    ...(terminals.length > 0 ? { terminals } : {}),
-    ...(browsers.length > 0 ? { browsers } : {}),
+    ...(files ? { mentions: files } : {}),
+    ...(threads ? { threads } : {}),
+    ...(terminals ? { terminals } : {}),
+    ...(browsers ? { browsers } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
   };
 }

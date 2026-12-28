@@ -531,6 +531,49 @@ mod tests {
         let _ = ctx.state.browser.set(browser);
     }
 
+    /// A draft's mentions are sent after AI Leash was opened again: no shell has
+    /// been started since, and no page opened.
+    #[test]
+    fn mentions_resolve_after_a_restart() {
+        let t = crate::app_context::tests::test_context();
+        let ctx = &t.ctx;
+        let folder = crate::test_support::scratch_dir()
+            .join(format!("al-tab-mentions-restart-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&folder).unwrap();
+        db::create_thread(ctx.db(), ME, folder.to_str().unwrap(), None);
+        let root = root_of(&ctx.state, ME);
+        db::start_terminal(ctx.db(), SHELL, Some(ME));
+        db::place_terminal(ctx.db(), SHELL, root.to_str().unwrap(), 2, None);
+        db::save_terminal_output(ctx.db(), SHELL, b"$ make\r\n");
+        actions::create_action_tool(ctx, &root, "Dev", "true").unwrap();
+        let action = actions::load_actions(&root)[0].id.clone();
+        // The window tells of every saved tab, shown or not.
+        with_a_tab(ctx);
+
+        let text = format!(
+            "@terminal:1a2b3c4d @terminal:{} @browser:9f8e7d6c @terminal:cafe0123",
+            &action[..8]
+        );
+        let found = resolve(&ctx.state, ME, &text);
+        let titles: Vec<&str> = found.iter().map(|m| m.named.title.as_str()).collect();
+        // Not the agent's terminal, which ended with the app.
+        assert_eq!(titles, ["Terminal 2", "Dev", "The app"]);
+        assert!(
+            found[0].context.contains("---\n$ make"),
+            "{}",
+            found[0].context
+        );
+        assert!(found[2].context.contains("Address: http://localhost:3000/"));
+        let (terminals, browsers) = told(&attach_context(&text, &found));
+        assert_eq!((terminals.len(), browsers.len()), (2, 1));
+
+        // And the agent has the tab it was told of.
+        let stored = message(&attach_context(&text, &found));
+        db::save_message(ctx.db(), ME, root.to_str().unwrap(), &stored);
+        let tabs = ctx.state.browser.get().unwrap().agent(ME);
+        assert_eq!(tabs.index_of("9f8e7d6c"), Ok(0));
+    }
+
     #[tokio::test]
     async fn a_mention_lets_its_thread_read_the_terminal_and_use_the_tab() {
         let t = crate::app_context::tests::test_context();

@@ -129,18 +129,6 @@ export function isPickedMention(path: string): boolean {
   return picked.has(path);
 }
 
-export function pickedMentionsIn(text: string): string[] {
-  const seen = new Set<string>();
-  for (const { path } of mentionSpans(text)) {
-    const clean = path.replace(/[,.;:!?)'"]+$/, "");
-    // `@path:12` / `@path:12-18` (a review comment's lines) is the file.
-    const unranged = clean.replace(/:\d+(-\d+)?$/, "");
-    const hit = [path, clean, unranged].find((p) => picked.has(p));
-    if (hit) seen.add(hit);
-  }
-  return [...seen];
-}
-
 // The `@query` being typed right before `caret`, if any, and where its `@` is.
 export function mentionQueryAt(
   text: string,
@@ -250,16 +238,6 @@ export function isPickedThreadMention(path: string): boolean {
   return pickedThreads.has(path);
 }
 
-// The full ids of the picked threads `text` has a token for.
-export function pickedThreadsIn(text: string): string[] {
-  const seen = new Set<string>();
-  for (const { path } of mentionSpans(text)) {
-    const id = pickedThreads.get(path.replace(/[,.;:!?)'"]+$/, ""));
-    if (id) seen.add(id);
-  }
-  return [...seen];
-}
-
 // A terminal tab (a shell, an Action's output, a background terminal) or a
 // Browser tab, as a message mentions it.
 export type TabMentionKind = "terminal" | "browser";
@@ -293,26 +271,6 @@ export function rememberTabMention(
 
 export function isPickedTabMention(path: string): boolean {
   return pickedTabs.has(path);
-}
-
-// The picked terminals and Browser tabs `text` has a token for.
-export function pickedTabsIn(text: string): {
-  terminals: TabMention[];
-  browsers: TabMention[];
-} {
-  const seen = new Set<string>();
-  for (const { path } of mentionSpans(text)) {
-    const token = path.replace(TRAILING_PUNCTUATION, "");
-    if (pickedTabs.has(token)) seen.add(token);
-  }
-  const of = (kind: TabMentionKind) =>
-    [...seen].flatMap((token) => {
-      const tab = pickedTabs.get(token);
-      return tab?.kind === kind
-        ? [{ handle: tab.handle, title: tab.title }]
-        : [];
-    });
-  return { terminals: of("terminal"), browsers: of("browser") };
 }
 
 // What a token's trailing punctuation is ("see @thread:1a2b3c4d."): text,

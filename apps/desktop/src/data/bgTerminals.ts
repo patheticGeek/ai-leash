@@ -25,12 +25,19 @@ const BG_TERMINALS = followed<string, BackgroundTerminal[]>({
 
 const NONE: BackgroundTerminal[] = [];
 
+/** A thread's background terminals, undefined until the host has told. */
+export function useToldBgTerminals(
+  ownerId: string | null,
+): BackgroundTerminal[] | undefined {
+  const owners = ownerId === null ? [] : [ownerId];
+  const [told] = useFollowed(BG_TERMINALS, owners);
+  return told?.value;
+}
+
 // The running banner above the composer and each terminal's output tab read
 // this.
 export function useBgTerminals(ownerId: string | null): BackgroundTerminal[] {
-  const owners = ownerId === null ? [] : [ownerId];
-  const [told] = useFollowed(BG_TERMINALS, owners);
-  return told?.value ?? NONE;
+  return useToldBgTerminals(ownerId) ?? NONE;
 }
 
 // What the UI calls a background terminal: the short title the agent gave

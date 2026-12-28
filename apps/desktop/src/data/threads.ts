@@ -1,5 +1,5 @@
 import { createThreadLoader } from "@ai-leash/client/topics";
-import { threadIdsForHandle } from "@ai-leash/core/text";
+import { threadIdsForHandle, threadSourceLabel } from "@ai-leash/core/text";
 import type {
   FoundThread,
   SetDoneResult,
@@ -19,6 +19,7 @@ import {
   keepPreviousData,
   queryOptions,
   skipToken,
+  useQueries,
   useQuery,
 } from "@tanstack/react-query";
 import { host } from "../lib/host";
@@ -44,6 +45,9 @@ function setKnown(threads: KnownThreads): void {
 
 const NONE: Thread[] = [];
 const NO_IDS: string[] = [];
+const NO_ROWS: (Thread | undefined)[] = [];
+const foundData = (results: { data?: FoundThread }[]) =>
+  results.map((result) => result.data);
 
 /** Every thread for a list: those that aren't done, and the done ones loaded
  * so far. */
@@ -76,6 +80,38 @@ export function useIdsForHandle(handle: string): string[] {
     select: ({ byId }) => threadIdsForHandle(handle, [...byId.keys()]),
   });
   return data ?? NO_IDS;
+}
+
+/** The threads or sub-agents that `@thread:` handles name, in their order, by
+ * what they're called: null for one that names none, undefined until the host
+ * has said. */
+export function useThreadsByHandle(
+  handles: readonly string[],
+): ({ id: string; label: string } | null | undefined)[] {
+  const { data: rows = NO_ROWS } = useQuery({
+    ...KNOWN,
+    select: ({ byId }) =>
+      handles.map((handle) => {
+        const ids = threadIdsForHandle(handle, byId.keys());
+        return ids.length === 1 ? byId.get(ids[0]) : undefined;
+      }),
+  });
+  // One this window wasn't told of (done long ago, say) is asked for.
+  const unknown = handles.filter((_, i) => !rows[i]);
+  const found = useQueries({
+    queries: unknown.map(foundThreadQuery),
+    combine: foundData,
+  });
+  return handles.map((handle, i) => {
+    const row = rows[i];
+    if (row) return { id: row.id, label: threadSourceLabel(row) };
+    const answer = found[unknown.indexOf(handle)];
+    if (!answer) return undefined;
+    const { thread, subAgent } = answer;
+    if (thread) return { id: thread.id, label: threadSourceLabel(thread) };
+    if (subAgent) return { id: subAgent.id, label: subAgent.description };
+    return null;
+  });
 }
 
 /** `useThreadRow` for several threads, in `ids`' order. */

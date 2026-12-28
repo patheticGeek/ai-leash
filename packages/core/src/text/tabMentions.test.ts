@@ -4,7 +4,6 @@ import {
   isPickedTabMention,
   mentionSpans,
   pickedMentionBefore,
-  pickedTabsIn,
   rememberTabMention,
   splitInlineMentions,
   splitMentions,
@@ -76,10 +75,6 @@ describe("terminal and Browser tab mentions", () => {
     rememberTabMention("terminal", SHELL, "Terminal 2");
     rememberTabMention("browser", TAB, "Cart");
     const text = "see @terminal:1a2b3c4d and @browser:9f8e7d6c.";
-    expect(pickedTabsIn(text)).toEqual({
-      terminals: [shell],
-      browsers: [page],
-    });
     const [span] = mentionSpans(text);
     expect(isPickedTabMention(span.path)).toBe(true);
     // Not a file: no file chip for it.

@@ -1950,6 +1950,14 @@ to them and selects them. An `@` that doesn't name an attached file stays as
 you typed it. A mention that only appears inside code, where it can't be a
 badge, shows as a chip under the message instead.
 
+A just-sent message shows its chips before the host's copy is back. The app
+looks up what each token names as it sends (`useMentionLookup`, over
+`mentionResolver` and `mentionedIn` in
+`packages/core/src/text/mentionChips.ts`): in the threads, shells, Actions,
+background terminals, tabs and folders it has at that moment. Nothing is
+remembered from the pick or drop that wrote the token, so this holds for a
+draft written before AI Leash was reopened, or on the phone.
+
 Under the hood, the stored message ends in an `<ai-leash-mentions>` trailer
 naming the paths (and, for the native agent, holding the contents). The
 transcript hides it and the thread title ignores it. The picker uses
@@ -2005,6 +2013,13 @@ sends, or that an agent writes to its sub-agent, opens nothing.
 In the sent message the token shows as a chip with the tab's title; the chip
 only names it. A token that names nothing, such as a tab closed before you
 sent, stays as text. The `@` menu doesn't list terminals or Browser tabs.
+
+A draft's mentions still resolve after AI Leash is reopened. A shell that
+hasn't been started since is read from what was saved of it, and a Browser tab
+is one the window kept: it tells the backend of every saved tab at startup,
+shown or not, and the agent's first use of it opens its page again. What ends
+with the app stays text: a background terminal, and the shells and tabs of a
+new thread that was never sent.
 
 Under the hood, the stored message gets an `<ai-leash-terminal-mentions>` and
 an `<ai-leash-browser-mentions>` trailer, after the thread mentions' and before
@@ -2201,9 +2216,7 @@ Opening goes through `showThread` (`features/thread/showThread.ts`), which for a
 side thread or a sub-agent waits for `openThread` on the thread it belongs to and
 then opens its tab there. The chip and
 `showThread` are meant to be reused by Markdown thread links (Task 147). A
-just-sent message shows its chips at once for the threads you dropped or
-picked (`pickedThreadsIn`), before the stored copy with the backend's own list
-is read back.
+just-sent message gets its chips as a file's mention does (above).
 
 ### Threads an agent names
 
