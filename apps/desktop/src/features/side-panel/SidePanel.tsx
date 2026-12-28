@@ -33,10 +33,8 @@ function useTabTools(): TabTool[] {
       icon: tile.icon,
       keys: keys && kbdKeys(keys),
       runningCount: tile.kind === "subagents" ? runningSubAgents : undefined,
-      // A still-unsent new thread has nothing to ask about yet, and no agent.
-      isDisabled:
-        (tile.kind === "sidethread" || tile.kind === "agentbrowser") &&
-        !activeThreadId,
+      // A still-unsent new thread has nothing to ask about yet.
+      isDisabled: tile.kind === "sidethread" && !activeThreadId,
     };
   });
 }

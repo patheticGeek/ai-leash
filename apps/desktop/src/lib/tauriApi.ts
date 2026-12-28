@@ -6,6 +6,7 @@ import type {
   BrowserProgram,
   BrowserState,
   BrowserView,
+  BrowserWindowTab,
   CheckoutRef,
   FontFamilyInfo,
   UpdateInfo,
@@ -99,15 +100,14 @@ export const api = {
     isAccepted: boolean,
     text: string | null,
   ) => invoke<void>("browser_answer_dialog", { tabId, isAccepted, text }),
-  // What there is to know of a tab's page; null when it has none.
-  browserState: (tabId: string) =>
-    invoke<BrowserState | null>("browser_state", { tabId }),
-  // An agent's page, by the thread of the agent. Answers once the agent has
-  // finished what it had begun.
-  browserTakeOver: (threadId: string) =>
-    invoke<void>("browser_take_over", { threadId }),
-  browserHandBack: (threadId: string) =>
-    invoke<void>("browser_hand_back", { threadId }),
+  // All there are, whenever that changes: the agents use them, too.
+  browserSetTabs: (tabs: BrowserWindowTab[]) =>
+    invoke<void>("browser_set_tabs", { tabs }),
+  // A tab an agent uses. Answers once the agent has finished what it had begun.
+  browserTakeOver: (tabId: string) =>
+    invoke<void>("browser_take_over", { tabId }),
+  browserHandBack: (tabId: string) =>
+    invoke<void>("browser_hand_back", { tabId }),
   browserClose: (tabId: string) => invoke<void>("browser_close", { tabId }),
   browserClearData: () => invoke<void>("browser_clear_data"),
 };

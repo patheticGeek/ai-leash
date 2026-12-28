@@ -28,6 +28,20 @@ impl Rig {
         rig
     }
 
+    /// What the window says of its tabs: each with its thread, and whether it's
+    /// in front there.
+    pub(super) fn beside(&self, tabs: &[(&str, &str, bool)]) {
+        let tab = |(tab_id, thread_id, is_in_front): &(&str, &str, bool)| WindowTab {
+            tab_id: tab_id.to_string(),
+            thread_id: thread_id.to_string(),
+            url: String::new(),
+            title: String::new(),
+            is_in_front: *is_in_front,
+            is_new: false,
+        };
+        self.browser.set_tabs(tabs.iter().map(tab).collect());
+    }
+
     async fn call(&self, caller: BackendKind, name: &str, args: Value) -> ToolOutput {
         let output = self.answer(caller, name, args).await;
         output.unwrap_or_else(|e| panic!("{name}: {e}"))
@@ -154,10 +168,25 @@ async fn ask_first_asks_before_an_agent_acts_on_a_page() {
     let (_, mime) = crate::attachments::fit_image(shot.images[0].clone()).unwrap();
     assert_eq!(mime, "image/png");
 
-    // It ends with the thread.
-    crate::browser::close_agents(&rig.context.ctx.state, THREAD);
-    let said = rig.call(BackendKind::Native, "browser_close", json!({}));
-    assert_eq!(said.await.text, "No page was open.");
+    // Its own tab it may close, but one of the user's is theirs to give up.
+    levels.lock().unwrap().clear();
+    native("browser_close", json!({}), &[]).await;
+    rig.beside(&[("t", THREAD, true)]);
+    rig.open("t", "/two").await;
+    native("browser_snapshot", json!({}), &[]).await;
+    let (said, seen) = native("browser_close", json!({}), &[Say::No]).await;
+    assert!(said.contains("denied"), "{said}");
+    assert_eq!(seen[0].title, "Close the Browser tab Two");
+    // Nor does a page open by way of a new tab.
+    let new = json!({ "action": "new", "url": url });
+    let (said, _) = native("browser_tabs", new, &[Say::No]).await;
+    assert!(said.contains("denied"), "{said}");
+    let said = rig.call(
+        BackendKind::Native,
+        "browser_tabs",
+        json!({ "action": "list" }),
+    );
+    assert_eq!(said.await.text.lines().count(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

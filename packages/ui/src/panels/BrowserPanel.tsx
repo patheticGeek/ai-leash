@@ -65,7 +65,7 @@ export interface BrowserPanelProps {
   /** The devices it can be shown as on. */
   devices: BrowserDevice[];
   onPageSize: (size: BrowserPageSize | null) => void;
-  /** It's an agent's page, which the user watches and can take over. */
+  /** An agent uses the tab: the user watches, and can take over. */
   agent?: AgentLineProps;
   onGo: (url: string) => void;
   /** The address entered is a file on this computer, as a `file:` URL. */
@@ -92,15 +92,6 @@ export function BrowserPanel(props: BrowserPanelProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const box = useBoxSize(bodyRef);
   const zoom = zoomIn(pageSize, box);
-  if (agent && isNew && error === null && !blocked) {
-    return (
-      <PanelEmptyState
-        icon={Bot}
-        title="No page is open"
-        description="The next page the agent opens shows here."
-      />
-    );
-  }
   return (
     <VStack xstyle={styles.host}>
       <BrowserToolbar {...props} box={box} zoom={zoom} isWatched={isWatched} />
@@ -131,6 +122,12 @@ export function BrowserPanel(props: BrowserPanelProps) {
               onRetry={isWatched ? undefined : props.onRetry}
             />
           </Message>
+        ) : isNew && isWatched ? (
+          <PanelEmptyState
+            icon={Bot}
+            title="No page is open"
+            description="The next page the agent opens shows here."
+          />
         ) : isNew ? (
           <PanelEmptyState
             icon={Globe}
@@ -211,7 +208,6 @@ function BrowserToolbar({
   pageSize,
   devices,
   onPageSize,
-  agent,
   box,
   zoom,
   isWatched,
@@ -222,7 +218,7 @@ function BrowserToolbar({
 }) {
   return (
     <AddressBar
-      label={agent ? "Agent's browser" : "Browser"}
+      label="Browser"
       url={url}
       isReadOnly={isWatched}
       onGo={onGo}
@@ -266,20 +262,17 @@ function BrowserToolbar({
             box={box}
             zoom={zoom}
             onSize={onPageSize}
-            isAlwaysSized={agent !== undefined}
             isZoomOnly={isWatched}
           />
-          {!agent && (
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label="Open in system browser"
-              tooltip="Open in system browser"
-              isDisabled={url === ""}
-              icon={<ExternalLink size={13} />}
-              onClick={onOpenExternal}
-            />
-          )}
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="Open in system browser"
+            tooltip="Open in system browser"
+            isDisabled={url === ""}
+            icon={<ExternalLink size={13} />}
+            onClick={onOpenExternal}
+          />
         </>
       }
     />

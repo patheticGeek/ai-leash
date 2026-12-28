@@ -92,7 +92,7 @@ export function OpenPlanButton({ text }: { text: string }) {
 }
 
 // On a call of the agent's browser tools: that it waits for the user, and the
-// way to the page. Like Preview, it keeps its click and keys to itself.
+// way to its tab. Like Preview, it keeps its click and keys to itself.
 export function BrowserCallExtras({ isRunning }: { isRunning: boolean }) {
   const { browser } = useContext(ThreadSurfaceContext);
   if (!browser) return null;

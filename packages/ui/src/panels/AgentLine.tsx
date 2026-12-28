@@ -20,8 +20,6 @@ const styles = stylex.create({
 
 export interface AgentLineProps
   extends Pick<BrowserAgentState, "control" | "isWaiting" | "lastAction"> {
-  /** The agent's turn is running. */
-  isRunning: boolean;
   onTakeOver: () => void;
   onHandBack: () => void;
 }
@@ -32,12 +30,7 @@ interface Said {
   what: string;
 }
 
-function said({
-  control,
-  isWaiting,
-  isRunning,
-  lastAction,
-}: AgentLineProps): Said {
+function said({ control, isWaiting, lastAction }: AgentLineProps): Said {
   if (control === "user") {
     return isWaiting
       ? { dot: "warning", who: "The agent is waiting", what: "for the page" }
@@ -47,7 +40,6 @@ function said({
           what: "The agent can't see or use the page",
         };
   }
-  const what = lastAction?.text ?? "";
   if (control === "taking") {
     return {
       dot: "accent",
@@ -55,12 +47,10 @@ function said({
       what: "Finishing what it began, then it's yours",
     };
   }
-  return isRunning
-    ? { dot: "accent", who: "Agent", what }
-    : { dot: "neutral", who: "Agent", what: what && `${what} · done` };
+  return { dot: "accent", who: "Agent", what: lastAction?.text ?? "" };
 }
 
-/** Who has an agent's page and what the agent did last, with the button that
+/** Who has the tab an agent uses and what the agent did last, with the button that
  * gives the page to the other. */
 export function AgentLine({
   isNudged,

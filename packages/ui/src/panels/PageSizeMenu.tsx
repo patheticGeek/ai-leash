@@ -44,9 +44,7 @@ interface PageSizeMenuProps {
   /** How big the page is drawn. */
   zoom: number;
   onSize: (size: BrowserPageSize | null) => void;
-  /** It has a size of its own whatever its tab's: an agent's page. */
-  isAlwaysSized?: boolean;
-  /** Only how big it's drawn can be chosen. */
+  /** Only how big it's drawn can be chosen, if it has a size of its own. */
   isZoomOnly?: boolean;
 }
 
@@ -91,6 +89,7 @@ export function PageSizeMenu(props: PageSizeMenuProps) {
         size="sm"
         label={label}
         tooltip={label}
+        isDisabled={props.isZoomOnly && !size}
         isIconOnly={!size || isNarrow}
         icon={<MonitorSmartphone size={13} />}
       >
@@ -109,13 +108,7 @@ const CUSTOM = "custom";
 // No device is called that.
 const deviceKey = (name: string) => `device:${name}`;
 
-function PageSizeForm({
-  size,
-  devices,
-  box,
-  onSize,
-  isAlwaysSized,
-}: PageSizeMenuProps) {
+function PageSizeForm({ size, devices, box, onSize }: PageSizeMenuProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const picked = devices.find((device) => device.name === size?.device);
   const [hasMore, setHasMore] = useState(picked?.isCommon === false);
@@ -169,7 +162,7 @@ function PageSizeForm({
           value={key}
           onChange={pick}
         >
-          {!isAlwaysSized && <RadioListItem value={FIT} label="Fit tab" />}
+          <RadioListItem value={FIT} label="Fit tab" />
           <RadioListItem value={CUSTOM} label="Custom" />
           {rows(
             "Phones",

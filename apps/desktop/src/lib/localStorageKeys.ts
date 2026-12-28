@@ -59,9 +59,6 @@ export const LS_KEYS = {
   // have actually been sent (listed in `threads`); a new, unsent
   // thread's tabs live in memory only and are gone on the next restart.
   tabState: "ai-leash:tabState",
-  // The threads whose agent's browser tab has opened by itself, which it does
-  // once in each: `panelSlice.ts`'s `followAgentBrowser`.
-  agentBrowserShown: "ai-leash:agentBrowserShown",
   debugPanelWidth: "ai-leash:debugPanelWidth",
   // The rest of the floating ACP Events panel's persisted geometry — see
   // `useFloatingDebugPanel.ts`. `debugPanelWidth` predates it being

@@ -56,6 +56,17 @@ pub struct Emulated {
     pub has_touch: bool,
 }
 
+/// A size a page was given, for the window.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageSize {
+    pub device: Option<&'static str>,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
+    pub has_touch: bool,
+}
+
 fn by_name<'de, D: Deserializer<'de>>(name: D) -> Result<Option<&'static Device>, D::Error> {
     let name = Option::<String>::deserialize(name)?;
     Ok(name.and_then(|name| device(&name)))
@@ -98,15 +109,12 @@ fn any_phone(today: chrono::NaiveDate) -> (String, Option<Value>) {
 }
 
 /// For `Emulation.setDeviceMetricsOverride`.
-pub(super) fn metrics(view: View, is_agents: bool) -> Value {
+pub(super) fn metrics(view: View) -> Value {
     let (width, height) = (view.width.max(1), view.height.max(1));
     let Some(emulated) = view.emulated else {
-        // 0: as many pixels as the browser was started for (`launch`). An
-        // agent's pictures have one per CSS pixel, as Playwright's do by
-        // default, and don't depend on the user's screen.
+        // 0: as many pixels as the browser was started for (`launch`).
         return json!({
-            "width": width, "height": height,
-            "deviceScaleFactor": u8::from(is_agents), "mobile": false,
+            "width": width, "height": height, "deviceScaleFactor": 0, "mobile": false,
         });
     };
     let is_mobile = emulated.is_mobile();

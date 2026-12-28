@@ -76,11 +76,11 @@ For longer-running work, see [terminal.md](./terminal.md).
 
 ### Use web pages
 
-The agent can open a web page in a browser of its own, read it, click and type
+The agent can open a web page in a [Browser tab](./browser.md), read it, click and type
 in it, take screenshots, and see its console and requests. That's how it
 checks its work on a site you're building. You can watch the page in a tab beside
 the thread, and take it over, to sign in for example. Which sites it may open is up to you:
-see [the agent's browser](./browser.md#the-agents-browser).
+see [Agents in the browser](./browser.md#agents-in-the-browser).
 
 ### Work with additional agent help
 
@@ -379,7 +379,7 @@ A thread and the sub-agents it started can each be waiting on you at
 the same time: their requests share one prompt, oldest first, and the prompt
 says when one comes from a sub-agent.
 
-One prompt has a third choice: when the agent's browser would open a website
+One prompt has a third choice: when the agent would open a website
 that isn't on [your list](./browser.md#which-sites-open), **Always allow** (`2`,
 with **Deny** on `3`) adds it to the list. It's asked at every level and for every
 agent. Other prompts have no "always allow this action". At Ask first, later file changes and commands produce their own
@@ -418,7 +418,7 @@ from the agent loop, `BackendKind::Acp` from `mcp_bridge::server`), and
 (`tools::permissions::needs_prompt`). The level (`PermissionLevel`, kept per
 thread in `AppState::permission_levels`) applies only to native calls; a
 call says whether it's of the kind Auto-review runs (`in_auto_review`). A site
-for the agent's browser goes through `ask_for_site` instead, which always asks.
+for the browser goes through `ask_for_site` instead, which always asks.
 
 ## Staying in control
 

@@ -34,11 +34,11 @@ except `apps/...` and `docs/...`.
   Protocol through pipes. Sites must see what they'd see of that browser in a
   window of its own ("What sites see" in the doc): check it with
   `sites_see_the_browser_as_it_is_in_a_window` when you change how it starts or
-  what a page is told. An agent's page (`browser/agent.rs`, its tools in
-  `tools/browser_tools.rs`) is a tab of the same browser under the same rules.
-  The user can watch it and take it over: whatever
-  a tool does to it goes through `AgentPage::turn` (`browser/control.rs`), which
-  waits while they have it. The shell only passes on commands and events (`src/browser.rs`,
+  what a page is told. Agents use the same tabs under the same rules
+  (`browser/drivers.rs`: which one; `browser/agent.rs`: what they do there; the
+  tools: `tools/browser_tools.rs`). The user can watch and take a tab over: every
+  tool call goes through `AgentTabs::turn` (`browser/control.rs`), which waits
+  while they have it. The shell only passes on commands and events (`src/browser.rs`,
   `src/commands/browser.rs`). Its tests against a real browser are ignored by
   default: `cargo test -p ai-leash-core --lib browser -- --include-ignored`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain

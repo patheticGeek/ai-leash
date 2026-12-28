@@ -1,9 +1,9 @@
-import type { BrowserPageSize } from "@ai-leash/core/types";
+import type { BrowserPageSize, BrowserWindowTab } from "@ai-leash/core/types";
 import { isHtmlFile, isSvgFile } from "@ai-leash/core/workspace";
 import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
 import { deleteThread, getThread } from "../data/threads";
-import { closeBrowserPage, handBackAgentPage } from "../lib/browserPages";
+import { closeBrowserPage } from "../lib/browserPages";
 import { host } from "../lib/host";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import type { PageTrail } from "../lib/pageTrail";
@@ -28,8 +28,7 @@ export type PanelTabKind =
   | "sidethread"
   | "diff"
   | "plan"
-  | "browser"
-  | "agentbrowser";
+  | "browser";
 
 // Every tab kind, either area: the panel kinds above plus the thread kinds
 // `CenterPanel` has always shown. Any tab can be dragged between the centre
@@ -61,7 +60,6 @@ const KNOWN_TAB_KINDS = {
   diff: true,
   plan: true,
   browser: true,
-  agentbrowser: true,
   primary: true,
   subagent: true,
   preview: true,
@@ -83,9 +81,7 @@ export interface WorkspaceTab {
   path?: string;
   /** Terminal tabs only: text typed (not executed) at the prompt on open. */
   command?: string;
-  /** Sub-agent tabs: the sub-agent session whose transcript it shows. Agent's
-   * browser tabs: the sub-agent or side thread whose page it is, when it isn't
-   * the thread's own agent's. */
+  /** Sub-agent tabs: the sub-agent session whose transcript it shows. */
   subThreadId?: string;
   /** Preview tabs of a thread's ```html block: the HTML itself (a file preview
    * has `path` instead). */
@@ -93,11 +89,10 @@ export interface WorkspaceTab {
   /** Browser tabs: the page's address, or the one asked for while there's no
    * page, to open again after a restart. */
   url?: string;
-  /** Browser tabs: the size the user gave the page; absent: the tab's. An
-   * agent's page has a size of its own, and only the zoom is read. */
+  /** Browser tabs: the size the user or an agent gave the page; absent: the
+   * tab's. */
   pageSize?: BrowserPageSize;
-  /** Side thread tabs: the main thread it was opened from. Agent's browser tabs:
-   * the thread of the agent whose page it is. */
+  /** Side thread tabs: the main thread it was opened from. */
   threadId?: string;
   /** File preview tabs: counts the times it was opened again while open, so
    * the tab reads the file afresh. */
@@ -328,29 +323,6 @@ export function withoutTabs(
   };
 }
 
-// The tab a thread's agent's page is in, which is the page's id in Rust, too
-// (`browser/agent.rs`).
-export const agentBrowserTabId = (threadId: string) => `agent:${threadId}`;
-
-function agentBrowserTab(owner: string, inThread: string): WorkspaceTab {
-  const isOwn = owner === inThread;
-  const label = isOwn
-    ? "Agent's browser"
-    : getThread(owner)
-      ? "Side thread's browser"
-      : "Sub-agent's browser";
-  return {
-    id: agentBrowserTabId(owner),
-    kind: "agentbrowser",
-    threadId: owner,
-    subThreadId: isOwn ? undefined : owner,
-    label,
-  };
-}
-
-const readAgentBrowserShown = () =>
-  localStorageJson.read<string[]>(LS_KEYS.agentBrowserShown, []);
-
 // The tabs of a thread that isn't on screen, with `tab` in its side panel, open
 // and in front; or in front where it already is.
 function withTabInFront(
@@ -380,18 +352,62 @@ function withTabInFront(
 }
 
 // Ends what `tabs` keep running outside React for good: a terminal's shell and
-// saved output, a browser tab's page, the user's hold on an agent's page. For
-// tabs that are being thrown away (a closed tab, a deleted thread, an unsent new
-// thread left behind).
+// saved output, a browser tab's page. For tabs that are being thrown away (a
+// closed tab, a deleted thread, an unsent new thread left behind).
 export function endTabs(tabs: WorkspaceTab[]) {
   for (const t of tabs) {
     if (t.kind === "browser") closeBrowserPage(t.id);
-    if (t.kind === "agentbrowser" && t.threadId) {
-      handBackAgentPage(t.id, t.threadId);
-    }
     if (t.kind !== "terminal") continue;
     endTerminal(t.id).catch(console.error);
   }
+}
+
+// Every Browser tab there is, for the agents (`browser/drivers.rs`): those of the
+// thread on screen, and the saved ones of the others.
+export function browserWindowTabs(
+  s: Pick<
+    PanelSlice,
+    | "panelTabs"
+    | "activePanelTabId"
+    | "sidePanelOpen"
+    | "defaultSidePanelOpen"
+    | "threadTabs"
+    | "activeThreadTabId"
+    | "panelStateByThread"
+    | "threadTabsByThread"
+  > &
+    Pick<AppStore, "activeThreadId">,
+): BrowserWindowTab[] {
+  const tabsOf = (
+    threadId: string,
+    side: Partial<ThreadPanelState> = {},
+    centre: Partial<ThreadTabsState> = {},
+  ) => {
+    // One in the side panel goes before one in the centre.
+    const { panelTabs = [], activePanelTabId } = side;
+    const sidePanelOpen = side.sidePanelOpen ?? s.defaultSidePanelOpen;
+    const { threadTabs = [], activeThreadTabId } = centre;
+    const inFront = [sidePanelOpen && activePanelTabId, activeThreadTabId];
+    return [...panelTabs, ...threadTabs]
+      .filter((t) => t.kind === "browser")
+      .map((t) => ({
+        tabId: t.id,
+        threadId,
+        url: t.url ?? "",
+        title: t.title ?? "",
+        isInFront: inFront.includes(t.id),
+      }));
+  };
+  const { activeThreadId, panelStateByThread, threadTabsByThread } = s;
+  const others = Object.keys({ ...panelStateByThread, ...threadTabsByThread });
+  return [
+    ...(activeThreadId ? tabsOf(activeThreadId, s, s) : []),
+    ...others
+      .filter((id) => id !== activeThreadId)
+      .flatMap((id) =>
+        tabsOf(id, panelStateByThread[id], threadTabsByThread[id]),
+      ),
+  ];
 }
 
 export function panelTabIdFor(kind: PanelTabKind, path?: string): string {
@@ -666,12 +682,10 @@ export interface PanelSlice {
   openPlanTab: (threadId: string) => void;
   // Adds a tab to the saved ones of a thread that isn't on screen, in front.
   openTabOffScreen: (threadId: string, tab: WorkspaceTab) => void;
-  // The page of `owner`'s agent, in the tabs of the thread on screen: that
-  // thread, or a sub-agent or side thread of it.
-  openAgentBrowser: (owner: string) => void;
-  // A thread's agent has a page: its tab opens by itself, the first time in that
-  // thread. For one that isn't on screen, it goes into that thread's saved tabs.
-  followAgentBrowser: (threadId: string) => void;
+  // An agent opened a Browser tab beside `threadId`, or closed one, wherever it
+  // is. Like `openAgentFile`, whether or not that thread is on screen.
+  openAgentsBrowserTab: (threadId: string, id: string) => void;
+  closeAgentsBrowserTab: (id: string) => void;
   // Both take a tab in either area.
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
@@ -681,6 +695,9 @@ export interface PanelSlice {
   // Closes the tab of a side thread or a sub-agent that's gone, whichever
   // thread's tabs it's in.
   closeThreadTabs: (threadId: string) => void;
+  // Removes the tabs that match, whichever thread's they are. What they keep
+  // running is the caller's to end (`endTabs`).
+  dropTabs: (isOf: (tab: WorkspaceTab) => boolean) => void;
   // Drops a deleted thread's saved panel-/thread-tab snapshots, both the
   // in-memory maps and their disk-persisted entry (`threadSlice.forgetThread`).
   forgetThreadPanelState: (threadId: string) => void;
@@ -831,11 +848,6 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       get().persistActiveThreadTabState();
       return;
     }
-    if (kind === "agentbrowser") {
-      const owner = get().activeThreadId;
-      if (owner) get().openAgentBrowser(owner);
-      return;
-    }
     const id =
       kind === "file" || kind === "action" || kind === "bgterminal"
         ? panelTabIdFor(kind, opts?.path)
@@ -860,7 +872,6 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       diff: "Diff",
       plan: "Plan",
       browser: "Browser",
-      agentbrowser: "Agent's browser",
     };
     const tab: WorkspaceTab = {
       id,
@@ -981,28 +992,15 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       };
     }),
 
-  openAgentBrowser: (owner) => {
-    const main = get().activeThreadId;
-    if (!main) return;
-    const tab = agentBrowserTab(owner, main);
-    if (!tabAreaOf(get(), tab.id)) {
-      set((s) => ({ panelTabs: [...s.panelTabs, tab] }));
+  openAgentsBrowserTab: (threadId, id) => {
+    const tab: WorkspaceTab = { id, kind: "browser", label: "Browser" };
+    if (get().activeThreadId !== threadId) {
+      get().openTabOffScreen(threadId, tab);
+      return;
     }
+    set((s) => ({ panelTabs: [...s.panelTabs, tab] }));
     // Opens the panel and saves the tabs, too.
-    get().activateTab(tab.id);
-  },
-
-  followAgentBrowser: (threadId) => {
-    const thread = getThread(threadId);
-    // A side thread's or a sub-agent's is there to be opened.
-    if (!thread || thread.mainThreadId !== undefined) return;
-    const shown = readAgentBrowserShown();
-    if (shown.includes(threadId)) return;
-    localStorageJson.write(LS_KEYS.agentBrowserShown, [...shown, threadId]);
-    if (get().activeThreadId === threadId) get().openAgentBrowser(threadId);
-    else {
-      get().openTabOffScreen(threadId, agentBrowserTab(threadId, threadId));
-    }
+    get().activateTab(id);
   },
 
   openThreadTab: (subThreadId, label) => {
@@ -1223,9 +1221,17 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     get().persistActiveThreadTabState();
   },
 
-  closeThreadTabs: (threadId) => {
-    const isOf = (t: WorkspaceTab) =>
-      t.sideThreadId === threadId || t.subThreadId === threadId;
+  closeThreadTabs: (threadId) =>
+    get().dropTabs(
+      (t) => t.sideThreadId === threadId || t.subThreadId === threadId,
+    ),
+
+  closeAgentsBrowserTab: (id) => {
+    closeBrowserPage(id);
+    get().dropTabs((t) => t.id === id);
+  },
+
+  dropTabs: (isOf) => {
     set((s) => withoutTabs(s, isOf));
     get().persistActiveThreadTabState();
     // And in the tabs of threads that aren't on screen.
@@ -1282,11 +1288,6 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       };
     });
     queueTabStateWrite(threadId, null);
-    const shown = readAgentBrowserShown();
-    if (shown.includes(threadId)) {
-      const left = shown.filter((id) => id !== threadId);
-      localStorageJson.write(LS_KEYS.agentBrowserShown, left);
-    }
     removePersistedResizableWidth(rightPanelWidthStorageKey(threadId));
   },
 

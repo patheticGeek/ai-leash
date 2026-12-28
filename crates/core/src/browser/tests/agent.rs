@@ -1,4 +1,4 @@
-//! The page of an agent, in a real browser.
+//! What an agent does in a tab, in a real browser.
 
 use super::*;
 use crate::browser::{AgentPage, Level};
@@ -59,8 +59,9 @@ pub(super) fn page(path: &str, port: &str) -> Option<String> {
 }
 
 impl Rig {
-    pub(super) fn agent(&self) -> AgentPage {
-        self.browser.of_agent("thread")
+    /// A tab an agent opened.
+    pub(super) async fn agent(&self) -> AgentPage {
+        self.browser.agent("thread").open().await.unwrap()
     }
 
     pub(super) fn at(&self, path: &str) -> String {
@@ -92,7 +93,7 @@ async fn click(page: &AgentPage, line: &str) -> Result<(), String> {
 #[ignore = "needs a browser"]
 async fn an_agent_reads_a_page_and_fills_it_in() {
     let rig = Rig::new().await;
-    let page = rig.agent();
+    let page = rig.agent().await;
     let error = page.snapshot(None, None).await.unwrap_err();
     assert!(error.contains("browser_navigate"), "{error}");
     page.go(&rig.at("/form")).await.unwrap();
@@ -132,7 +133,7 @@ async fn an_agent_reads_a_page_and_fills_it_in() {
 #[ignore = "needs a browser"]
 async fn a_click_waits_until_it_can_be_made_and_for_what_comes_of_it() {
     let rig = Rig::new().await;
-    let page = rig.agent();
+    let page = rig.agent().await;
     page.go(&rig.at("/form")).await.unwrap();
     let error = click(&page, "button \"Never\"").await.unwrap_err();
     assert!(
@@ -171,7 +172,7 @@ async fn a_click_waits_until_it_can_be_made_and_for_what_comes_of_it() {
 #[ignore = "needs a browser"]
 async fn an_agents_page_goes_where_the_user_allows() {
     let mut rig = Rig::new().await;
-    let page = rig.agent();
+    let page = rig.agent().await;
     page.go("http://refused.test/").await.unwrap();
     let blocked = page.take_blocked().unwrap();
     assert_eq!(
@@ -210,14 +211,14 @@ async fn an_agents_page_goes_where_the_user_allows() {
     assert!(page.label(&old).unwrap_err().contains("newest snapshot"));
     page.back().await.unwrap();
     assert_eq!(page.state().title, "Form");
-    assert!(page.close() && !page.close());
+    rig.browser.agent("thread").close(&page);
 
-    // The window hears of the page, and that it's gone, but gets no use of it.
+    // The window hears of the tab, and that it's gone, but gets no use of it.
     let mut last = None;
     while let Ok(event) = rig.events.try_recv() {
         assert!(matches!(
             event,
-            BrowserEvent::State { .. } | BrowserEvent::Closed { .. }
+            BrowserEvent::State { .. } | BrowserEvent::Opened { .. } | BrowserEvent::Closed { .. }
         ));
         last = Some(event);
     }
@@ -228,7 +229,7 @@ async fn an_agents_page_goes_where_the_user_allows() {
 #[ignore = "needs a browser"]
 async fn an_agent_reaches_into_frames() {
     let rig = Rig::new().await;
-    let page = rig.agent();
+    let page = rig.agent().await;
     page.go(&rig.at("/outer")).await.unwrap();
     let blocked = page.take_blocked().unwrap();
     assert!(blocked.is_frame, "{blocked:?}");
@@ -275,7 +276,7 @@ async fn an_agent_reaches_into_frames() {
 #[ignore = "needs a browser"]
 async fn an_agent_hears_what_the_page_says_and_asks_for() {
     let rig = Rig::new().await;
-    let page = rig.agent();
+    let page = rig.agent().await;
     page.go(&rig.at("/noisy")).await.unwrap();
     page.until(PATIENCE, |agent, _| agent.said().len() >= 5)
         .await;
@@ -308,7 +309,7 @@ async fn an_agent_sees_the_page_in_css_pixels() {
     let rig = Rig::new().await;
     // The user's own tab is on a screen with more of them.
     rig.open("t", "/two").await;
-    let page = rig.agent();
+    let page = rig.agent().await;
     page.go(&rig.at("/tall")).await.unwrap();
     let picture = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().into_rgb8();
     let seen = page.picture(None, false, false).await.unwrap();
@@ -325,7 +326,7 @@ async fn an_agent_sees_the_page_in_css_pixels() {
     let small = page.picture(None, false, false).await.unwrap();
     assert_eq!(picture(&small).dimensions(), (400, 300));
     page.scroll(0.0, 250.0).await.unwrap();
-    let link = rig.browser.link("agent:thread").unwrap();
+    let link = rig.browser.link(&page.tab_id).unwrap();
     let read = json!({ "expression": "[scrollY, innerWidth, Math.fround(devicePixelRatio).toFixed(3)]", "returnByValue": true });
     let read = link.call("Runtime.evaluate", read).await.unwrap();
     assert_eq!(read["result"]["value"], json!([250, 400, "1.000"]));

@@ -4,9 +4,9 @@
 //! (`frames`) and passes on what the user does to it (`input`). What may load
 //! is `browser_sites`. docs/features/browser.md has the rules it keeps.
 //!
-//! One browser serves the whole app, with a page ("target") per tab, and one per
-//! thread whose agent uses it (`agent`). It starts when the first of them goes
-//! to a site. The page is untrusted, and it's in another
+//! One browser serves the whole app, with a page ("target") per tab. It starts
+//! when the first of them goes to a site. Agents use the same tabs (`drivers`,
+//! `agent`). The page is untrusted, and it's in another
 //! process, with a profile of its own: all it ever gets from the app is input,
 //! and all the app takes from it is a picture and a few words (`page.js`).
 
@@ -14,6 +14,7 @@ mod agent;
 mod cdp;
 mod control;
 mod devices;
+mod drivers;
 mod find;
 mod frames;
 mod input;
@@ -25,9 +26,11 @@ mod tab;
 #[cfg(test)]
 mod tests;
 
-pub use agent::{close_agents, AgentPage, Click, Level, Message, Request, SIZES};
+pub use agent::{AgentPage, Click, Level, Message, Request, SIZES};
 pub use control::{AgentState, Control};
-pub use devices::{device, devices, Device, Emulated};
+pub use devices::{device, devices, Device, Emulated, PageSize};
+pub(crate) use drivers::{forget, rest};
+pub use drivers::{AgentTabs, Came, Listed, CLOSED_MEANWHILE};
 pub use find::Program;
 pub use frames::Frame;
 pub use input::InputEvent;
@@ -37,9 +40,10 @@ use crate::{
     app_context::AppContext,
     browser_sites::{normalize_host, typed_address, Rules, Verdict},
 };
-use agent::{Agent, FIRST_VIEW};
+use agent::Agent;
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use cdp::{Connection, Event};
+use drivers::Driver;
 use frames::Frames;
 use input::SharedDrag;
 use launch::{Identity, Launched, Process, Way};
@@ -72,7 +76,7 @@ pub struct BrowserState {
     pub blocked: Option<Blocked>,
     /// What the page asks, and waits for the answer to.
     pub dialog: Option<Dialog>,
-    /// For an agent's page.
+    /// While an agent uses it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentState>,
 }
@@ -165,9 +169,19 @@ pub enum BrowserEvent {
     State {
         state: Box<BrowserState>,
     },
-    /// An agent's page is gone. The user closes their own in the window.
+    /// An agent opened a tab, beside this thread.
+    Opened {
+        tab_id: String,
+        thread_id: String,
+    },
+    /// An agent closed one.
     Closed {
         tab_id: String,
+    },
+    /// An agent gave a tab's page a size.
+    Sized {
+        tab_id: String,
+        size: PageSize,
     },
     /// The pointer's shape over the page, a CSS keyword.
     Cursor {
@@ -184,6 +198,22 @@ pub enum BrowserEvent {
         tab_id: String,
         is_multiple: bool,
     },
+}
+
+/// A Browser tab as the window has it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowTab {
+    pub tab_id: String,
+    /// The thread it's beside.
+    pub thread_id: String,
+    pub url: String,
+    pub title: String,
+    /// It's the one that shows, or would if its thread did.
+    pub is_in_front: bool,
+    /// An agent opened it, and the window has yet to say it's there.
+    #[serde(skip)]
+    pub is_new: bool,
 }
 
 pub struct Options {
@@ -221,6 +251,10 @@ struct Inner {
     /// Windows that pages opened, and by whom (when the browser says). Each
     /// goes as soon as it knows where to: its address opens in a tab.
     popups: HashMap<String, Option<String>>,
+    /// The tabs in the window, whether or not they've had a page here.
+    window_tabs: Vec<WindowTab>,
+    /// By thread.
+    drivers: HashMap<String, Driver>,
 }
 
 struct Running {
@@ -241,8 +275,8 @@ struct Entry {
     is_shown: bool,
     frames: Frames,
     page: Option<Page>,
-    /// It's an agent's.
-    agent: Option<Agent>,
+    /// What an agent needs of it, whichever uses it.
+    agent: Agent,
 }
 
 /// A tab's page in the browser. A session is how it's spoken to.
@@ -321,7 +355,7 @@ impl Window {
     }
 
     /// Gives the page the tab's size, and its window one to match.
-    fn fit(self, link: &Link, view: View, is_agents: bool) {
+    fn fit(self, link: &Link, view: View) {
         let width = i64::from(view.width) + self.edges.0;
         let height = i64::from(view.height) + self.edges.1;
         let bounds = json!({
@@ -329,7 +363,7 @@ impl Window {
         });
         link.connection
             .post(None, "Browser.setWindowBounds", bounds);
-        let metrics = devices::metrics(view, is_agents);
+        let metrics = devices::metrics(view);
         link.post("Emulation.setDeviceMetricsOverride", metrics);
     }
 }
@@ -355,16 +389,8 @@ impl Inner {
                 is_shown: false,
                 frames: Frames::default(),
                 page: None,
-                agent: None,
+                agent: Agent::default(),
             })
-    }
-
-    /// An agent's tab, made if it has none.
-    fn agent_entry(&mut self, tab_id: &str) -> (&BrowserState, &mut Agent) {
-        let entry = self.entry(tab_id);
-        entry.view.get_or_insert(FIRST_VIEW);
-        let agent = entry.agent.get_or_insert_default();
-        (&entry.tab.state, agent)
     }
 
     fn tab_with(&self, is_it: impl Fn(&Page) -> bool) -> Option<String> {
@@ -392,16 +418,8 @@ impl Inner {
     fn touched(&self, tab_id: &str) -> (Option<Emulated>, bool) {
         let entry = self.tabs.get(tab_id);
         let view = entry.and_then(|entry| entry.view);
-        let is_driven = entry.is_some_and(Entry::is_driven);
+        let is_driven = entry.is_some_and(|entry| entry.agent.hold.is_driven());
         (view.and_then(|view| view.emulated), is_driven)
-    }
-
-    fn agent(&mut self, tab_id: &str) -> Option<&mut Agent> {
-        self.tabs.get_mut(tab_id)?.agent.as_mut()
-    }
-
-    fn is_agents(&self, tab_id: &str) -> bool {
-        self.tabs.get(tab_id).is_some_and(|e| e.agent.is_some())
     }
 }
 
@@ -468,10 +486,14 @@ impl Browser {
         found.await.ok()?
     }
 
-    /// Loads `url` in a tab that has no page yet. One that does keeps it.
+    /// Loads `url` in a tab that has no page yet. One that does keeps it, and an
+    /// agent that uses it sees to that itself.
     pub async fn open(&self, tab_id: &str, url: &str) -> Result<BrowserState, String> {
-        let has_page = self.lock().page(tab_id).is_some();
-        if has_page || url.trim().is_empty() {
+        let is_seen_to = {
+            let mut inner = self.lock();
+            inner.page(tab_id).is_some() || inner.touched(tab_id).1
+        };
+        if is_seen_to || url.trim().is_empty() {
             return Ok(self.report(tab_id));
         }
         self.navigate(tab_id, url).await
@@ -549,14 +571,7 @@ impl Browser {
 
     /// The tab is on screen, in a box this big.
     pub fn show(&self, tab_id: &str, view: View) {
-        let view = {
-            let mut inner = self.lock();
-            let Some(view) = inner.wanted_view(tab_id, view) else {
-                return;
-            };
-            inner.entry(tab_id).is_shown = true;
-            view
-        };
+        self.lock().entry(tab_id).is_shown = true;
         self.resize(tab_id, view);
         if let Some(link) = self.link(tab_id) {
             self.film(tab_id, link);
@@ -569,11 +584,9 @@ impl Browser {
             let mut inner = self.lock();
             let entry = inner.entry(tab_id);
             let before = entry.view.replace(view);
-            let is_agents = entry.agent.is_some();
-            let page = entry.page.as_ref();
-            (before, page.map(|page| (page.window, is_agents)))
+            (before, entry.page.as_ref().map(|page| page.window))
         };
-        let (Some((window, is_agents)), Some(link)) = (page, self.link(tab_id)) else {
+        let (Some(window), Some(link)) = (page, self.link(tab_id)) else {
             return;
         };
         if before == Some(view) {
@@ -582,7 +595,7 @@ impl Browser {
         // Filmed anew: a page that doesn't change by itself may get no picture
         // in its new size otherwise.
         self.stop_filming(tab_id, &link);
-        window.fit(&link, view, is_agents);
+        window.fit(&link, view);
         if before.and_then(|before| before.emulated) == view.emulated {
             return;
         }
@@ -592,8 +605,6 @@ impl Browser {
             part.post("Emulation.setUserAgentOverride", identity.clone());
         }
         self.apply_touch(tab_id);
-        // An agent's is shown with its size.
-        self.report(tab_id);
     }
 
     /// The page's own link, and those of the frames that have one.
@@ -651,6 +662,9 @@ impl Browser {
         if is_driven {
             return;
         }
+        if let Some(entry) = inner.tabs.get_mut(tab_id) {
+            entry.agent.hold.was_used |= event.is_gesture();
+        }
         let is_touch = emulated.is_some_and(|emulated| emulated.has_touch);
         if let Some(page) = inner.used(tab_id, &event) {
             let _ = page.input.send((event.on_page(page.shrunk), is_touch));
@@ -693,16 +707,7 @@ impl Browser {
     /// Ends the tab's page, and forgets what was allowed once in it.
     pub fn close(&self, tab_id: &str) {
         let connection = self.connection();
-        let page = {
-            let mut inner = self.lock();
-            let Some(entry) = inner.tabs.remove(tab_id) else {
-                return;
-            };
-            if let Some(news) = control::closed(tab_id) {
-                let _ = self.0.options.events.send(news);
-            }
-            entry.page
-        };
+        let page = self.lock().forget_tab(tab_id);
         if let (Some(connection), Some(page)) = (connection, page) {
             self.close_popups(&connection, &page.target);
             close_target(&connection, &page.target);
@@ -823,10 +828,7 @@ impl Browser {
     }
 
     async fn start(&self, program: Program, tab_id: &str) -> Result<Connection, String> {
-        let view = match self.lock().entry(tab_id) {
-            Entry { agent: Some(_), .. } => None,
-            Entry { view, .. } => *view,
-        };
+        let view = self.lock().tabs.get(tab_id).and_then(|entry| entry.view);
         let display = view.map(View::display);
         let display = display.or_else(|| (self.0.options.display)());
         let profile = self.0.options.data_dir.join(program.profile_name());
@@ -956,16 +958,14 @@ impl Browser {
 
         let (input, events) = mpsc::unbounded_channel();
         let drag = SharedDrag::default();
-        let view = {
+        let (view, is_heard) = {
             let mut inner = self.lock();
             inner.popups.remove(&target);
             let Some(entry) = inner.tabs.get_mut(tab_id) else {
                 close_target(&link.connection, &target);
                 return Err("The tab was closed.".into());
             };
-            if let Some(agent) = &mut entry.agent {
-                agent.lose_page();
-            }
+            entry.agent.lose_page();
             entry.page = Some(Page {
                 target,
                 session: link.session.clone(),
@@ -983,7 +983,7 @@ impl Browser {
                 dialog_session: None,
                 chooser: None,
             });
-            entry.view.map(|view| (view, entry.agent.is_some()))
+            (entry.view, entry.agent.is_heard)
         };
         self.0.ctx.spawn(input::play(
             events,
@@ -991,8 +991,11 @@ impl Browser {
             link.session.clone(),
             drag,
         ));
-        if let Some((view, is_agents)) = view {
-            window.fit(&link, view, is_agents);
+        if let Some(view) = view {
+            window.fit(&link, view);
+        }
+        if is_heard {
+            link.call("Network.enable", json!({})).await?;
         }
         self.film(tab_id, link.clone());
         Ok(link)
@@ -1076,6 +1079,8 @@ impl Browser {
         for (method, params) in [
             ("Page.enable", json!({})),
             ("Runtime.enable", json!({})),
+            // Files that didn't load, for an agent that comes to look.
+            ("Log.enable", json!({})),
             (
                 "Runtime.addBinding",
                 json!({ "name": BINDING, "executionContextName": BINDING }),
@@ -1092,9 +1097,17 @@ impl Browser {
                 link.call(method, params).await?;
             }
         }
-        if self.lock().is_agents(tab_id) {
-            // What it can ask for, and what tells that the page has settled.
-            link.call("Log.enable", json!({})).await?;
+        Ok(())
+    }
+
+    async fn prepare_part(&self, tab_id: &str, link: &Link) -> Result<(), String> {
+        self.prepare(tab_id, link).await?;
+        let is_heard = {
+            let inner = self.lock();
+            let entry = inner.tabs.get(tab_id);
+            entry.is_some_and(|entry| entry.agent.is_heard)
+        };
+        if is_heard {
             link.call("Network.enable", json!({})).await?;
         }
         Ok(())
@@ -1148,9 +1161,7 @@ impl Browser {
         };
         f(&mut entry.tab);
         entry.tab.state.agent = entry.agent_state();
-        if let Some(agent) = &entry.agent {
-            agent.tell();
-        }
+        entry.agent.tell();
         if let Some(state) = entry.tab.take_change() {
             // Under the lock, so the last one sent is the last one made.
             let state = Box::new(state);
@@ -1502,7 +1513,7 @@ impl Browser {
                 if let (Some(running), Some(entry)) = (&inner.running, inner.tabs.get(tab_id)) {
                     entry.frames.put(running.scale as f32, jpeg);
                 }
-                let is_moved = before != Some(shrunk) && inner.is_agents(tab_id);
+                let is_moved = before != Some(shrunk);
                 drop(inner);
                 if is_moved {
                     self.report(tab_id);
@@ -1579,12 +1590,11 @@ impl Browser {
                     page.chooser = Some((session.to_string(), node));
                 }
                 // The user isn't asked for files a page wants from an agent.
-                let is_driven = self.lock().touched(tab_id).1;
-                if is_driven {
-                    if let Some(agent) = self.lock().agent(tab_id) {
-                        agent.want_file();
+                if let Some(entry) = self.lock().tabs.get_mut(tab_id) {
+                    if entry.agent.hold.is_driven() {
+                        entry.agent.want_file();
+                        return;
                     }
-                    return;
                 }
                 let _ = self.0.options.events.send(BrowserEvent::ChooseFiles {
                     tab_id: tab_id.to_string(),
@@ -1627,7 +1637,7 @@ impl Browser {
                 self.0.ctx.spawn(async move {
                     // Whatever comes of it, it has waited for this.
                     let _ = match is_frame {
-                        true => browser.prepare(&tab_id, &link).await,
+                        true => browser.prepare_part(&tab_id, &link).await,
                         false => browser.identify(&tab_id, &link).await,
                     };
                     link.post("Runtime.runIfWaitingForDebugger", json!({}));

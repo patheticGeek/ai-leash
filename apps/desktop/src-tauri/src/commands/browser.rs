@@ -3,7 +3,7 @@
 //! calls the next (`src/lib/browserPages.ts`).
 
 use ai_leash_core::browser::{
-    self, Browser, BrowserState, Device, HistoryAction, InputEvent, Program, View,
+    self, Browser, BrowserState, Device, HistoryAction, InputEvent, Program, View, WindowTab,
 };
 use tauri::{ipc::Response, State};
 
@@ -25,7 +25,7 @@ pub async fn browser_open(
     tab_id: String,
     url: String,
 ) -> Result<BrowserState, String> {
-    browser.for_user(&tab_id)?.open(&tab_id, &url).await
+    browser.open(&tab_id, &url).await
 }
 
 #[tauri::command]
@@ -111,23 +111,20 @@ pub async fn browser_clear_data(browser: State<'_, Browser>) -> Result<(), Strin
     browser.clear_data().await
 }
 
-/// What there is to know of a tab, for a window that has only just opened;
-/// after that it's told of each change.
+/// The Browser tabs there are now, for the agents to use.
 #[tauri::command]
-pub fn browser_state(browser: State<Browser>, tab_id: String) -> Option<BrowserState> {
-    browser.state(&tab_id)
+pub fn browser_set_tabs(browser: State<Browser>, tabs: Vec<WindowTab>) {
+    browser.set_tabs(tabs);
 }
 
-/// Gives the user an agent's page, once the agent has finished what it had begun.
+/// Gives the user a tab an agent uses, once that has finished what it had begun.
 #[tauri::command]
-pub async fn browser_take_over(
-    browser: State<'_, Browser>,
-    thread_id: String,
-) -> Result<(), String> {
-    browser.of_agent(&thread_id).take_over().await
+pub async fn browser_take_over(browser: State<'_, Browser>, tab_id: String) -> Result<(), String> {
+    browser.take_over(&tab_id).await;
+    Ok(())
 }
 
 #[tauri::command]
-pub fn browser_hand_back(browser: State<Browser>, thread_id: String) {
-    browser.of_agent(&thread_id).hand_back();
+pub fn browser_hand_back(browser: State<Browser>, tab_id: String) {
+    browser.hand_back(&tab_id);
 }

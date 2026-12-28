@@ -90,7 +90,7 @@ export interface ThreadSurface {
   /** Opens what there is to know of a reply and to do with it. With it a
    * reply's footer is a phone's: the time, the model, Copy, and this. */
   onOpenReply?: (reply: ReplyDetails) => void;
-  /** The page of this thread's agent, while it has one. */
+  /** The Browser tab this thread's agent uses, while it does. */
   browser?: {
     onShow: () => void;
     /** The user has the page, and the agent's calls wait for it. */

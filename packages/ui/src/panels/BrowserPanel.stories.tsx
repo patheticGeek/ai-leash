@@ -598,13 +598,12 @@ const AGENTS_SIZE = {
 const agent = {
   control: "agent",
   isWaiting: false,
-  isRunning: true,
   lastAction: { text: 'Clicked button "Save"', number: 3, at: [640, 360] },
   onTakeOver: fn(),
   onHandBack: fn(),
 } satisfies BrowserPanelProps["agent"];
 
-// An agent's page can only be looked at until it's taken over, and again once
+// A tab an agent uses can only be looked at until it's taken over, and again once
 // it's handed back. Clicking it says so, and no input gets to the page.
 export const AgentsPage: Story = {
   args: { pageSize: AGENTS_SIZE, agent },
@@ -663,13 +662,10 @@ export const AgentWaits: Story = {
   },
 };
 
-export const AgentIsDone: Story = {
-  args: { pageSize: AGENTS_SIZE, agent: { ...agent, isRunning: false } },
+// How big it's drawn is the user's, whoever has the page.
+export const AgentsPageSize: Story = {
+  args: { pageSize: AGENTS_SIZE, agent },
   play: async ({ canvas, userEvent }) => {
-    await expect(
-      canvas.getByText('Clicked button "Save" · done'),
-    ).toBeVisible();
-    // How big it's drawn is the user's, whoever has the page.
     await userEvent.click(canvas.getByRole("button", { name: /^Page size/ }));
     const body = within(document.body);
     await expect(await body.findByRole("radio", { name: "50%" })).toBeVisible();
@@ -678,11 +674,20 @@ export const AgentIsDone: Story = {
   },
 };
 
+// It has opened the tab, and not yet a page in it.
 export const AgentHasNoPage: Story = {
   args: { url: "", isNew: true, title: "", agent },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("No page is open")).toBeVisible();
-    await expect(canvas.queryByRole("button")).toBeNull();
+    // The user may be typing a message.
+    await expect(canvas.getByLabelText("Address")).not.toHaveFocus();
+    // As big as the tab, which leaves nothing to choose.
+    await expect(
+      canvas.getByRole("button", { name: /^Page size/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      canvas.getByRole("button", { name: "Take over" }),
+    ).toBeVisible();
   },
 };
 

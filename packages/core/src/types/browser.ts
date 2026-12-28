@@ -82,18 +82,19 @@ export interface BrowserState {
   error: string | null;
   blocked: BrowserBlocked | null;
   dialog: BrowserDialog | null;
-  /** On an agent's page. */
+  /** While an agent uses the tab. */
   agent?: BrowserAgentState;
 }
 
-/** What there is to know of an agent's page besides the page. */
+/** What there is to know of the agent that uses a tab. */
 export interface BrowserAgentState {
+  /** The agent's thread. */
+  threadId: string;
   /** Who has the page. `taking`: the user wants it, and the agent finishes what
    * it had begun. */
   control: "agent" | "taking" | "user";
   /** Something the agent wants of the page waits for the user to hand it back. */
   isWaiting: boolean;
-  size: Omit<BrowserPageSize, "zoom">;
   lastAction?: BrowserAgentAction;
 }
 
@@ -111,10 +112,25 @@ export type BrowserHistoryAction = "back" | "forward" | "reload" | "stop";
 /** `browser://event`. */
 export type BrowserEvent =
   | { type: "state"; state: BrowserState }
-  /** An agent's page is gone. */
+  /** An agent opened a tab, to go beside this thread. */
+  | { type: "opened"; tabId: string; threadId: string }
+  /** An agent closed one. */
   | { type: "closed"; tabId: string }
+  /** An agent gave a tab's page a size. */
+  | { type: "sized"; tabId: string; size: Omit<BrowserPageSize, "zoom"> }
   /** The pointer's shape over the page, a CSS keyword. */
   | { type: "cursor"; tabId: string; cursor: string };
+
+/** A Browser tab as the agents are told of it. */
+export interface BrowserWindowTab {
+  tabId: string;
+  /** The thread it's beside. */
+  threadId: string;
+  url: string;
+  title: string;
+  /** It's the one that shows, or would if its thread did. */
+  isInFront: boolean;
+}
 
 export interface BrowserModifiers {
   alt: boolean;

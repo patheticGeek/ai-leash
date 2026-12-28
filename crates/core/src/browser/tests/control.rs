@@ -1,18 +1,30 @@
-//! The user watches an agent's page and takes it over, in a real browser.
+//! The user watches an agent in a tab and takes it over, in a real browser.
 
 use super::{tools::THREAD, *};
-use crate::{browser::Control, thread_context::BackendKind};
-
-const TAB: &str = "agent:thread";
+use crate::{browser::AgentTabs, thread_context::BackendKind};
 
 impl Rig {
-    async fn tool(&self, name: &str, args: Value) -> String {
+    /// The user's tab "t", in front beside a thread whose agent is at work.
+    pub(super) async fn with_a_tab(path: &str) -> Self {
+        let rig = Self::with_tools().await;
+        rig.runs(THREAD);
+        rig.beside(&[("t", THREAD, true)]);
+        rig.open_painted(path).await;
+        rig
+    }
+
+    pub(super) fn runs(&self, thread_id: &str) {
+        let generating = &self.context.ctx.state.generating;
+        generating.lock().unwrap().insert(thread_id.into());
+    }
+
+    pub(super) async fn tool(&self, name: &str, args: Value) -> String {
         let said = self.answer(BackendKind::Acp, name, args).await;
         said.unwrap_or_else(|e| panic!("{name}: {e}")).text
     }
 
-    fn shown(&self) -> Value {
-        json!(self.browser.report(TAB))["agent"].take()
+    pub(super) fn shown(&self) -> Value {
+        json!(self.browser.report("t"))["agent"].take()
     }
 
     async fn becomes_shown(&self, field: &str, value: Value) {
@@ -25,23 +37,14 @@ impl Rig {
         panic!("{field} isn't {value} in {}", self.shown());
     }
 
-    async fn on_page(&self, expression: &str) -> Value {
-        let link = self.browser.link(TAB).unwrap();
-        let read = json!({ "expression": expression, "returnByValue": true });
-        let mut read = link.call("Runtime.evaluate", read).await.unwrap();
-        read["result"]["value"].take()
+    fn agents(&self) -> AgentTabs {
+        self.browser.agent(THREAD)
     }
 
-    fn click_there(&self, x: f64, y: f64) {
-        for (action, buttons) in [("move", 0), ("down", 1), ("up", 0)] {
-            let event = json!({
-                "type": "mouse", "action": action, "x": x, "y": y, "button": 0,
-                "buttons": buttons, "clicks": 1,
-                "modifiers": { "alt": false, "ctrl": false, "meta": false, "shift": false },
-            });
-            self.browser
-                .input(TAB, serde_json::from_value(event).unwrap());
-        }
+    /// The user presses Take over.
+    fn takes(&self) -> tokio::task::JoinHandle<()> {
+        let browser = self.browser.clone();
+        tokio::spawn(async move { browser.take_over("t").await })
     }
 }
 
@@ -52,122 +55,131 @@ fn target(said: &str) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a browser"]
-async fn the_user_takes_an_agents_page_over() {
-    let mut rig = Rig::with_tools().await;
-    let page = rig.browser.of_agent(THREAD);
-    assert!(page.take_over().await.is_err());
+async fn the_user_takes_over_a_tab_an_agent_uses() {
+    let rig = Rig::with_a_tab("/device-wide").await;
+    // Nobody uses it, so there's nothing to take.
+    rig.takes().await.unwrap();
+    assert_eq!(rig.shown(), Value::Null);
 
-    let url = rig.at("/device-wide");
-    let said = rig.tool("browser_navigate", json!({ "url": url })).await;
-    let target = target(&said);
-    rig.browser.show(TAB, VIEW);
-    // It keeps its own size, whatever the tab's.
-    assert_eq!(rig.shown()["size"]["width"], 1280);
-    let picture = rig.browser.next_frame(TAB, 0).await.unwrap();
-    assert_eq!(pixels(&picture).0 as f32, 1280.0 * picture.scale);
-
-    let click = json!({ "element": "The button", "target": target });
+    let said = rig.tool("browser_snapshot", json!({})).await;
+    assert!(said.contains("the user has in front"), "{said}");
+    assert!(said.contains("- Page Size: 640 by 480"), "{said}");
+    let shown = rig.shown();
+    assert_eq!(
+        (&shown["control"], &shown["threadId"]),
+        (&"agent".into(), &THREAD.into())
+    );
+    let click = json!({ "element": "The button", "target": target(&said) });
     rig.tool("browser_click", click.clone()).await;
     let action = rig.shown()["lastAction"].take();
     assert_eq!(action["text"], "Clicked button \"tap\"");
     assert_eq!(action["at"], json!([80.0, 120.0]));
-    assert_eq!(rig.on_page("heard.length").await, 2);
+    assert_eq!(rig.read("heard.length").await, 2);
     // The user only watches.
-    rig.click_there(80.0, 120.0);
+    rig.click(80.0, 120.0);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(rig.on_page("heard.length").await, 2);
+    assert_eq!(rig.read("heard.length").await, 2);
+    assert!(rig.browser.for_user("t").is_err());
 
     // What the agent had begun is finished first.
-    let turn = page.turn().await;
-    let taking = tokio::spawn({
-        let page = page.clone();
-        async move { page.take_over().await }
-    });
+    let turn = rig.agents().turn().await;
+    let taking = rig.takes();
     rig.becomes_shown("control", "taking".into()).await;
     drop(turn);
-    taking.await.unwrap().unwrap();
+    taking.await.unwrap();
     assert_eq!(rig.shown()["control"], "user");
 
     let (said, ()) = tokio::join!(rig.tool("browser_click", click), async {
         rig.becomes_shown("isWaiting", true.into()).await;
-        rig.click_there(80.0, 120.0);
-        for _ in 0..100 {
-            if rig.on_page("heard.length").await == 4 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        assert_eq!(rig.on_page("heard.length").await, 4);
-        page.hand_back();
+        rig.click(80.0, 120.0);
+        rig.becomes("heard.length", 4.into()).await;
+        rig.browser.hand_back("t");
     });
     // It isn't clicked again on a page the agent hasn't seen.
     assert!(said.contains("wasn't done") && said.contains("### Snapshot"));
-    assert_eq!(rig.on_page("heard.length").await, 4);
+    assert_eq!(rig.read("heard.length").await, 4);
     let shown = rig.shown();
-    assert_eq!(shown["control"], json!(Control::Agent));
+    assert_eq!(shown["control"], "agent");
     assert_eq!(shown["isWaiting"], false);
 
     // Thought better of while the agent was busy, it's not taken.
-    let turn = page.turn().await;
-    let taking = tokio::spawn({
-        let page = page.clone();
-        async move { page.take_over().await }
-    });
+    let turn = rig.agents().turn().await;
+    let taking = rig.takes();
     rig.becomes_shown("control", "taking".into()).await;
-    page.hand_back();
+    rig.browser.hand_back("t");
     drop(turn);
-    taking.await.unwrap().unwrap();
+    taking.await.unwrap();
     let said = rig.tool("browser_snapshot", json!({})).await;
-    assert!(!said.contains("The user had the page"));
+    assert!(!said.contains("The user used the page"));
 
-    // The page goes while the user has it: the agent's call goes on.
-    page.take_over().await.unwrap();
-    let (said, ()) = tokio::join!(rig.tool("browser_close", json!({})), async {
-        rig.becomes_shown("isWaiting", true.into()).await;
-        rig.browser.close(TAB);
-    });
-    assert_eq!(said, "No page was open.");
-    let is_closed = |event: &BrowserEvent| {
-        let is_it = matches!(event, BrowserEvent::Closed { tab_id } if tab_id == TAB);
-        is_it.then_some(())
-    };
-    rig.event(is_closed).await;
+    // The user closes it while they have it: the agent's call hears so, once.
+    rig.takes().await.unwrap();
+    let (said, ()) = tokio::join!(
+        rig.answer(BackendKind::Acp, "browser_snapshot", json!({})),
+        async {
+            rig.becomes_shown("isWaiting", true.into()).await;
+            rig.browser.close("t");
+        }
+    );
+    assert!(said.unwrap_err().contains("was closed"));
+    let next = rig.answer(BackendKind::Acp, "browser_snapshot", json!({}));
+    let said = next.await.unwrap_err();
+    assert!(said.contains("this is a new one"), "{said}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a browser"]
-async fn an_agents_page_is_touched_only_by_the_user() {
-    let rig = Rig::with_tools().await;
-    let page = rig.browser.of_agent(THREAD);
+async fn a_tab_is_the_users_again_when_the_agents_turn_ends() {
+    let rig = Rig::with_a_tab("/device-wide").await;
+    let said = rig.tool("browser_snapshot", json!({})).await;
+    let click = json!({ "element": "The button", "target": target(&said) });
+    crate::browser::rest(&rig.context.ctx.state, THREAD);
+    assert_eq!(rig.shown(), Value::Null);
+    rig.click(80.0, 120.0);
+    rig.becomes("heard.length", 2.into()).await;
+
+    // The next turn goes on with it, but not with what the user has changed.
+    let said = rig.tool("browser_click", click.clone()).await;
+    assert!(said.contains("wasn't done") && !said.contains("in front"));
+    rig.tool("browser_click", click).await;
+    assert_eq!(rig.read("heard.length").await, 4);
+    // It ends while the user has the tab.
+    rig.takes().await.unwrap();
+    crate::browser::rest(&rig.context.ctx.state, THREAD);
+    assert_eq!(rig.shown(), Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a browser"]
+async fn a_page_on_a_phone_is_touched_only_by_the_user() {
+    let mut rig = Rig::with_a_tab("/two").await;
     rig.tool("browser_resize", json!({ "device": "Pixel 9" }))
         .await;
+    // The window keeps the size, and shows the tab in it.
+    let sized = |event: &BrowserEvent| match event {
+        BrowserEvent::Sized { tab_id, size } if tab_id == "t" => Some(size.clone()),
+        _ => None,
+    };
+    let size = rig.event(sized).await;
+    assert_eq!((size.device, size.width), (Some("Pixel 9"), 412));
     let url = rig.at("/device");
     let said = rig.tool("browser_navigate", json!({ "url": url })).await;
-    rig.browser.show(TAB, VIEW);
+    assert!(
+        said.contains("- Page Size: 412 by 924 on Pixel 9"),
+        "{said}"
+    );
     let click = json!({ "element": "The button", "target": target(&said) });
     rig.tool("browser_click", click).await;
-    assert_eq!(rig.on_page("heard.join()").await, "mousemove,click");
-    page.take_over().await.unwrap();
-    rig.on_page("heard = []").await;
-    rig.click_there(80.0, 120.0);
-    for _ in 0..100 {
-        if rig.on_page("heard.length").await == 4 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    let heard = rig.on_page("heard.join()").await;
-    assert_eq!(heard, "touchstart,touchend,mousemove,click");
+    assert_eq!(rig.read("heard.join()").await, "mousemove,click");
+    rig.takes().await.unwrap();
+    rig.read("heard = []").await;
+    rig.click(80.0, 120.0);
+    let touched = "touchstart,touchend,mousemove,click";
+    rig.becomes("heard.join()", touched.into()).await;
 
     // The user may give it another size, for the agent too.
-    let view = View {
-        width: 500,
-        height: 400,
-        emulated: None,
-        ..VIEW
-    };
-    rig.browser.show(TAB, view);
-    page.hand_back();
-    assert_eq!(rig.shown()["size"]["width"], 500);
-    assert_eq!(rig.shown()["size"]["device"], Value::Null);
+    rig.browser.show("t", VIEW);
+    rig.browser.hand_back("t");
+    let said = rig.tool("browser_snapshot", json!({})).await;
+    assert!(said.contains("- Page Size: 640 by 480\n"), "{said}");
 }

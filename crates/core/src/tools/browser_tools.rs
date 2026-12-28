@@ -1,7 +1,7 @@
-//! The agent's browser: tools to open a page, read it and act on it
+//! The agents' tools for the Browser tabs: to open a page, read it and act on it
 //! (`browser::AgentPage`). Names, arguments and answers follow Playwright MCP
-//! (0.0.88), which agents know; what it has beyond these (tabs, uploads,
-//! scripts, traces) isn't here.
+//! (0.0.88), which agents know; what it has beyond these (uploads, scripts,
+//! traces) isn't here.
 //!
 //! The user keeps which sites open (`browser_sites`). One that isn't allowed is
 //! asked for here, whoever calls and at any permission level: the list isn't
@@ -13,7 +13,10 @@ use super::{
 };
 use crate::{
     app_context::AppContext,
-    browser::{device, devices, held, AgentPage, Blocked, Click, Device, Level, MODIFIERS, SIZES},
+    browser::{
+        device, devices, held, AgentPage, AgentTabs, Blocked, Came, Click, Device, Level,
+        CLOSED_MEANWHILE, MODIFIERS, SIZES,
+    },
     thread_context::BackendKind,
 };
 use serde::{de::DeserializeOwned, Deserialize};
@@ -22,6 +25,7 @@ use std::{fmt::Write as _, time::Duration};
 
 /// The names of every browser tool.
 pub(crate) const BROWSER_TOOLS: &[&str] = &[
+    "browser_tabs",
     "browser_navigate",
     "browser_navigate_back",
     "browser_snapshot",
@@ -57,8 +61,18 @@ pub(crate) fn browser_defs() -> Vec<Value> {
     let devices = format!("One of Chrome DevTools' devices, with its size, touch and user agent: {common}, or another of its list. Give its `width` and `height` too to turn it on its side. Without it the page is on a computer again.");
     vec![
         def(
+            "browser_tabs",
+            "List, open, select or close AI Leash's Browser tabs. They're the user's too: you see the pages they have open, and they see what you do. The other browser tools act on the tab you selected or opened last; without one, on the tab the user has in front beside this thread, or on a new one.",
+            json!({
+                "action": { "type": "string", "enum": ["list", "new", "select", "close"] },
+                "index": { "type": "integer", "description": "The tab's number in the list, for select and close. close without it closes the tab you're using" },
+                "url": { "type": "string", "description": "The address to open in the new tab, for new" }
+            }),
+            &["action"],
+        ),
+        def(
             "browser_navigate",
-            "Open an address in this thread's own browser page, and get a snapshot of it. Use it to look at and try out web pages, such as the app you're working on at localhost:3000. The user is asked before a site opens that they haven't allowed.",
+            "Open an address in the Browser tab you're using, and get a snapshot of it. Use it to look at and try out web pages, such as the app you're working on at localhost:3000. The user is asked before a site opens that they haven't allowed.",
             json!({ "url": { "type": "string", "description": "The address to open" } }),
             &["url"],
         ),
@@ -176,7 +190,7 @@ pub(crate) fn browser_defs() -> Vec<Value> {
         ),
         def(
             "browser_resize",
-            "Give the page another size, in CSS pixels, or make it be on a phone or another device. It starts at 1280 by 720.",
+            "Give the page another size, in CSS pixels, or make it be on a phone or another device. Until then it's as big as its tab, which may be narrow.",
             json!({
                 "device": { "type": "string", "description": devices },
                 "width": { "type": "integer", "minimum": SIZES.start(), "maximum": SIZES.end() },
@@ -186,7 +200,7 @@ pub(crate) fn browser_defs() -> Vec<Value> {
         ),
         def(
             "browser_close",
-            "Close the page when you're done with it.",
+            "Close the Browser tab you're using, when you opened it and are done with it.",
             json!({}),
             &[],
         ),
@@ -200,6 +214,22 @@ fn read<T: DeserializeOwned>(args: &Value) -> Result<T, String> {
         args.clone()
     };
     serde_json::from_value(args).map_err(|e| format!("The arguments aren't right: {e}"))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TabAction {
+    List,
+    New,
+    Select,
+    Close,
+}
+
+#[derive(Deserialize)]
+struct Tabs {
+    action: TabAction,
+    index: Option<usize>,
+    url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -319,11 +349,17 @@ fn known_device(name: &str) -> Result<&'static Device, String> {
     })
 }
 
-/// One call: who makes it, and the page it's about.
-struct Call<'a> {
+/// Who makes a call.
+#[derive(Clone, Copy)]
+struct Caller<'a> {
     ctx: &'a AppContext,
-    caller: BackendKind,
+    kind: BackendKind,
     thread_id: &'a str,
+}
+
+/// One call about a page.
+struct Call<'a> {
+    by: Caller<'a>,
     page: AgentPage,
 }
 
@@ -335,31 +371,207 @@ pub(crate) async fn execute(
     args: &Value,
 ) -> Result<ToolOutput, String> {
     let browser = ctx.state.browser.get();
-    let page = browser
+    let tabs = browser
         .ok_or("There's no browser in this AI Leash.")?
-        .of_agent(thread_id);
-    // While the user has the page this waits, whatever the call is.
-    let _turn = page.turn().await;
-    let was_used = page.was_used();
-    let call = Call {
+        .agent(thread_id);
+    // While the user has the agent's tab this waits, whatever the call is.
+    let _turn = tabs.turn().await;
+    let by = Caller {
         ctx,
-        caller,
+        kind: caller,
         thread_id,
-        page,
     };
-    if was_used && ACTS.contains(&name) {
-        // What it was meant for may be gone, or done by the user.
-        return Ok(truncate(call.arrive(Some(NOT_DONE)).await?).into());
-    }
-    let mut output = call.run(name, args).await?;
-    if was_used {
-        output.text = format!("{WAS_USED}\n\n{}", output.text);
-    }
-    Ok(output)
+    let output = match name {
+        "browser_tabs" => by.tabs(&tabs, read(args)?).await,
+        "browser_close" => by.close(&tabs, None).await,
+        name => by.on_page(&tabs, name, args).await,
+    };
+    tabs.rest_after_turn();
+    output
 }
 
-const WAS_USED: &str = "The user had the page meanwhile, and gave it back as it is now.";
-const NOT_DONE: &str = "The user had the page meanwhile, and gave it back as it is now. So this wasn't done: look at the page, and do it if it's still needed.";
+const WAS_USED: &str = "The user used the page since your last call, so it may have changed.";
+const NOT_DONE: &str = "The user used the page since your last call, so this wasn't done: look at how it is now, and do it if it's still needed.";
+const NOT_SEEN: &str =
+    "You hadn't seen this page yet, so this wasn't done: look at it first, and do it if it's still needed.";
+const IN_FRONT: &str =
+    "You weren't using a Browser tab, so this is the one the user has in front beside this thread.";
+const IS_NEW: &str = "You weren't using a Browser tab, so this is a new one.";
+const WAS_CLOSED: &str = "The Browser tab you were using was closed.";
+
+impl<'a> Caller<'a> {
+    /// Ask first asks before what changes something; the other levels don't.
+    async fn may(self, title: String, detail: String) -> bool {
+        request_permission(
+            self.ctx,
+            self.kind,
+            self.thread_id,
+            PermissionKind::Acp,
+            true,
+            title,
+            detail,
+        )
+        .await
+    }
+
+    /// Whether to go to an address. A site that isn't allowed is asked for
+    /// anyway, once it's refused.
+    async fn may_open(self, tabs: &AgentTabs, url: &str, is_new: bool) -> bool {
+        !tabs.may_go(url, is_new) || self.may("Open a page".into(), url.into()).await
+    }
+
+    async fn tabs(self, tabs: &AgentTabs, args: Tabs) -> Result<ToolOutput, String> {
+        let page = match args.action {
+            TabAction::List => {
+                let closed = tabs.take_closed().then_some(WAS_CLOSED);
+                return Ok(truncate(list(tabs, closed)).into());
+            }
+            TabAction::New => {
+                let url = args.url.filter(|url| !url.trim().is_empty());
+                if let Some(url) = &url {
+                    if !self.may_open(tabs, url, true).await {
+                        return Ok(DENIED.into());
+                    }
+                }
+                let page = tabs.open().await?;
+                let Some(url) = url else {
+                    return Ok(list(tabs, Some("Opened a new tab.")).into());
+                };
+                if let Err(e) = page.go(&url).await {
+                    return Err(end(tabs, e));
+                }
+                page
+            }
+            TabAction::Select => {
+                let page = tabs.select(args.index.ok_or("Pass the tab's `index`.")?);
+                let page = page.await?;
+                page.restore().await.map_err(|e| end(tabs, e))?;
+                page
+            }
+            TabAction::Close => return self.close(tabs, args.index).await,
+        };
+        let call = Call { by: self, page };
+        call.page.was_used();
+        let arrived = call.arrive(None).await.map_err(|e| end(tabs, e))?;
+        if tabs.take_closed() {
+            return Err(CLOSED_MEANWHILE.into());
+        }
+        Ok(truncate(format!("{}\n\n{arrived}", list(tabs, None))).into())
+    }
+
+    async fn close(self, tabs: &AgentTabs, index: Option<usize>) -> Result<ToolOutput, String> {
+        if index.is_none() && tabs.take_closed() {
+            return Ok(list(tabs, Some(WAS_CLOSED)).into());
+        }
+        let (page, is_agents) = tabs.to_close(index)?;
+        if !is_agents {
+            // It's the user's own.
+            let (url, title) = page.named();
+            let title = if title.is_empty() { &url } else { &title };
+            let what = format!("Close the Browser tab {title}")
+                .trim_end()
+                .to_string();
+            if !self.may(what, url).await {
+                return Ok(DENIED.into());
+            }
+        }
+        tabs.close(&page);
+        Ok(truncate(list(tabs, Some("Closed the tab."))).into())
+    }
+
+    /// Any of the tools that are about the tab the agent uses.
+    async fn on_page(
+        self,
+        tabs: &AgentTabs,
+        name: &str,
+        args: &Value,
+    ) -> Result<ToolOutput, String> {
+        let mut notes = Vec::new();
+        let is_navigate = name == "browser_navigate";
+        if is_navigate {
+            // It doesn't matter what became of the tab it had.
+            notes.extend(tabs.take_closed().then_some(WAS_CLOSED));
+            let Navigate { url } = read(args)?;
+            if !self.may_open(tabs, &url, false).await {
+                return Ok(DENIED.into());
+            }
+        }
+        let (page, came) = tabs.page().await?;
+        notes.extend(match came {
+            Came::Before => None,
+            Came::Front => Some(IN_FRONT),
+            Came::New => Some(IS_NEW),
+        });
+        let was_used = page.was_used();
+        let call = Call { by: self, page };
+        let work = async {
+            if !is_navigate {
+                call.page.restore().await?;
+            }
+            let is_act = ACTS.contains(&name);
+            if is_act && (was_used || came == Came::Front) {
+                // What it was meant for may be gone, or done by the user.
+                let why = if was_used { NOT_DONE } else { NOT_SEEN };
+                return Ok(truncate(call.arrive(Some(why)).await?).into());
+            }
+            if was_used {
+                notes.push(WAS_USED);
+            }
+            call.run(name, args).await
+        };
+        let output = work.await;
+        if tabs.take_closed() {
+            return Err(CLOSED_MEANWHILE.into());
+        }
+        let noted = |text: String| match notes.is_empty() {
+            true => text,
+            false => format!("{}\n\n{text}", notes.join(" ")),
+        };
+        let output = output.map_err(&noted)?;
+        Ok(ToolOutput {
+            text: noted(output.text),
+            ..output
+        })
+    }
+}
+
+/// Why a call failed, unless it's that the tab was closed.
+fn end(tabs: &AgentTabs, error: String) -> String {
+    match tabs.take_closed() {
+        true => CLOSED_MEANWHILE.into(),
+        false => error,
+    }
+}
+
+/// The tabs there are, as Playwright MCP lists them.
+fn list(tabs: &AgentTabs, first: Option<&str>) -> String {
+    let listed = tabs.list().into_iter().enumerate().map(|(index, tab)| {
+        let current = if tab.is_selected { " (current)" } else { "" };
+        let page = match (tab.url.as_str(), tab.title.as_str()) {
+            ("", _) => "No page".into(),
+            (url, "") => format!("<{url}>"),
+            (url, title) => format!("[{title}]({url})"),
+        };
+        let more = [
+            (tab.is_in_front && !tab.is_elsewhere, "in front"),
+            (tab.is_elsewhere, "beside another thread"),
+            (tab.is_taken, "used by another agent"),
+        ];
+        let more = more.iter().filter(|(is_so, _)| *is_so);
+        let more = Vec::from_iter(more.map(|(_, what)| *what)).join(", ");
+        let more = if more.is_empty() {
+            more
+        } else {
+            format!(" ({more})")
+        };
+        format!("- {index}:{current} {page}{more}")
+    });
+    let listed = or_none(listed.collect(), "No Browser tabs are open.");
+    let first = first
+        .map(|first| format!("{first}\n\n"))
+        .unwrap_or_default();
+    format!("{first}### Open tabs\n{listed}")
+}
 
 /// What's done to the page as the agent last saw it.
 const ACTS: &[&str] = &[
@@ -397,15 +609,11 @@ impl Call<'_> {
         let text = match name {
             "browser_navigate" => {
                 let Navigate { url } = read(args)?;
-                // A site that isn't allowed is asked for anyway.
-                if page.may_go(&url) && !self.may("Open a page".into(), url.clone()).await {
-                    return Ok(DENIED.into());
-                }
                 page.go(&url).await?;
                 self.arrive(None).await?
             }
             "browser_navigate_back" => {
-                if !self.may(self.on_page("Go back"), String::new()).await {
+                if !self.by.may(self.on_page("Go back"), String::new()).await {
                     return Ok(DENIED.into());
                 }
                 page.back().await?;
@@ -421,7 +629,7 @@ impl Call<'_> {
             "browser_click" => {
                 let click: ClickOn = read(args)?;
                 let title = format!("Click {}", page.label(&click.target)?);
-                if !self.may(self.on_page(&title), String::new()).await {
+                if !self.by.may(self.on_page(&title), String::new()).await {
                     return Ok(DENIED.into());
                 }
                 let how = Click {
@@ -440,7 +648,7 @@ impl Call<'_> {
             "browser_type" => {
                 let typed: Type = read(args)?;
                 let title = format!("Type into {}", page.label(&typed.target)?);
-                if !self.may(self.on_page(&title), typed.text.clone()).await {
+                if !self.by.may(self.on_page(&title), typed.text.clone()).await {
                     return Ok(DENIED.into());
                 }
                 page.fill(&typed.target, &typed.text, typed.slowly, typed.submit)
@@ -449,10 +657,8 @@ impl Call<'_> {
             }
             "browser_press_key" => {
                 let Press { key } = read(args)?;
-                if !self
-                    .may(self.on_page(&format!("Press {key}")), String::new())
-                    .await
-                {
+                let title = self.on_page(&format!("Press {key}"));
+                if !self.by.may(title, String::new()).await {
                     return Ok(DENIED.into());
                 }
                 page.press(&key).await?;
@@ -461,7 +667,7 @@ impl Call<'_> {
             "browser_select_option" => {
                 let Select { target, values } = read(args)?;
                 let title = format!("Choose in {}", page.label(&target)?);
-                if !self.may(self.on_page(&title), values.join("\n")).await {
+                if !self.by.may(self.on_page(&title), values.join("\n")).await {
                     return Ok(DENIED.into());
                 }
                 page.choose(&target, &values).await?;
@@ -480,7 +686,7 @@ impl Call<'_> {
                 let asked = page.state().dialog.map(|dialog| dialog.message);
                 let answer = if accept { "Accept" } else { "Dismiss" };
                 let title = self.on_page(&format!("{answer} a dialog"));
-                if !self.may(title, asked.unwrap_or_default()).await {
+                if !self.by.may(title, asked.unwrap_or_default()).await {
                     return Ok(DENIED.into());
                 }
                 page.answer(accept, prompt_text).await?;
@@ -575,27 +781,9 @@ impl Call<'_> {
                 }
                 text
             }
-            "browser_close" => match page.close() {
-                true => "Closed the page.".into(),
-                false => "No page was open.".into(),
-            },
             other => return Err(format!("unknown tool `{other}`")),
         };
         Ok(truncate(text).into())
-    }
-
-    /// Ask first asks before what changes something; the other levels don't.
-    async fn may(&self, title: String, detail: String) -> bool {
-        request_permission(
-            self.ctx,
-            self.caller,
-            self.thread_id,
-            PermissionKind::Acp,
-            true,
-            title,
-            detail,
-        )
-        .await
     }
 
     /// `what`, with the site it's done on.
@@ -656,10 +844,10 @@ impl Call<'_> {
                 "The page has a frame from {host}, which stays empty: the user hasn't allowed that site."
             )));
         }
-        match ask_for_site(self.ctx, self.thread_id, host, url).await {
+        match ask_for_site(self.by.ctx, self.by.thread_id, host, url).await {
             SiteAnswer::Once => self.page.allow_once(host)?,
             SiteAnswer::Always => {
-                let allowed = crate::preferences::allow_site(self.ctx, host).await;
+                let allowed = crate::preferences::allow_site(self.by.ctx, host).await;
                 allowed.map_err(|e| e.message)?;
             }
             SiteAnswer::No => {
@@ -677,6 +865,13 @@ impl Call<'_> {
         let mut about = format!("### Page\n- Page URL: {}", state.url);
         if !state.title.is_empty() {
             let _ = write!(about, "\n- Page Title: {}", state.title);
+        }
+        if let Some(view) = self.page.view() {
+            let _ = write!(about, "\n- Page Size: {} by {}", view.width, view.height);
+            let device = view.emulated.and_then(|emulated| emulated.device);
+            if let Some(device) = device {
+                let _ = write!(about, " on {}", device.name);
+            }
         }
         if let Some((code, text)) = self.page.status().filter(|(code, _)| *code >= 300) {
             let _ = write!(about, "\n- HTTP status: {code} {text}");
@@ -701,7 +896,7 @@ impl Call<'_> {
     }
 
     async fn shoot(&self, shot: Shot) -> Result<ToolOutput, String> {
-        if !takes_images(self.ctx, self.caller, self.thread_id) {
+        if !takes_images(self.by.ctx, self.by.kind, self.by.thread_id) {
             return Err("You can't be shown pictures here: this agent doesn't take images. Use browser_snapshot, which describes the page as text.".into());
         }
         if shot.full_page && shot.target.is_some() {

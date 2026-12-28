@@ -351,7 +351,7 @@ stays a play icon, since the tab isn't a stop control), a lightning bolt for
 a page with plus and minus for **Diff**,
 a prompt symbol for one background terminal's output (blue while it runs,
 green or red once it exited), an eye for a preview, a globe for
-**Browser**, a robot for the **Agent's browser** too, two speech bubbles for a side thread, a speech bubble
+**Browser**, two speech bubbles for a side thread, a speech bubble
 for **Agent** and **Project thread**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
 
@@ -379,7 +379,7 @@ focus. Tab enters the strip once; **← →** move between its tabs. Pressing th
 except **Agent** (on a board, **Board** and **Project thread**) can be
 closed; their icons never turn into a **×**. Reopen **Files** (or any
 other tool) from the right-hand panel's **+** button. Closing a
-[side thread](./threads.md#side-threads)'s tab throws the side thread away, and closing a browser tab ends its page (the [agent's](./browser.md#watch-it-and-take-over) goes on without its tab).
+[side thread](./threads.md#side-threads)'s tab throws the side thread away, and closing a browser tab ends its page, also when [an agent uses it](./browser.md#watch-it-and-take-over).
 
 ### Moving tabs between the thread area and the tool panel
 
@@ -772,8 +772,8 @@ keep an eye on it without losing your other terminal sessions. See
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
 the panel: a list with one row each for Files, Terminal, Sub-agents, Actions,
-Diff, Plan, Side thread, Browser and Agent's browser, each with a short description and its shortcut. Every tool is
-always listed; one that can't be used right now is greyed out (Side thread and Agent's browser in a
+Diff, Plan, Side thread and Browser, each with a short description and its shortcut. Every tool is
+always listed; one that can't be used right now is greyed out (Side thread in a
 new thread that hasn't been sent yet). Each Side thread or Browser pick opens a new one.
 The Sub-agents row shows how many sub-agents are running in this
 thread. Choosing a row opens that tab; switching to another tab closes

@@ -7,7 +7,6 @@
 import type {
   BrowserBlocked,
   BrowserInput,
-  BrowserPageSize,
   BrowserState,
   BrowserView,
 } from "@ai-leash/core/types";
@@ -31,9 +30,6 @@ export interface BrowserPage {
   pending: Pending | null;
   /** The pointer's shape over the page, a CSS keyword. */
   cursor: string;
-  /** Another number: another page, for a tab whose page can end before it does
-   * (an agent's). */
-  run: number;
 }
 
 type Draw = (picture: PagePicture) => Promise<void>;
@@ -61,13 +57,7 @@ interface Entry {
   version: number;
 }
 
-const EMPTY: BrowserPage = {
-  state: null,
-  pending: null,
-  cursor: "default",
-  run: 0,
-};
-let runs = 0;
+const EMPTY: BrowserPage = { state: null, pending: null, cursor: "default" };
 
 const entries = new Map<string, Entry>();
 // Tab ids are never used twice. A closed tab's view may measure once more
@@ -83,7 +73,7 @@ function entryOf(tabId: string): Entry {
       setHasView = resolve;
     });
     entry = {
-      page: { ...EMPTY, run: ++runs },
+      page: EMPTY,
       loads: createInOrder(),
       places: createInOrder(),
       view: null,
@@ -111,6 +101,13 @@ export function subscribeBrowserPages(listener: () => void): () => void {
 
 export function getBrowserPage(tabId: string): BrowserPage {
   return entries.get(tabId)?.page ?? EMPTY;
+}
+
+/** The tab a thread's agent uses now. */
+export function agentsTabId(threadId: string): string | undefined {
+  for (const [tabId, { page }] of entries) {
+    if (page.state?.agent?.threadId === threadId) return tabId;
+  }
 }
 
 function change(entry: Entry, patch: Partial<BrowserPage>) {
@@ -148,22 +145,14 @@ function setState(entry: Entry, state: BrowserState) {
 }
 
 /** The page's news (`browser://event`). One that's closed, or that no view has
- * shown yet, is nobody's, but for an agent's: its thread shows it, too. */
+ * shown yet, is nobody's, unless an agent uses it: that shows in its thread. */
 export function receiveBrowserState(state: BrowserState) {
-  const entry = state.agent ? entryOf(state.tabId) : entries.get(state.tabId);
+  const { tabId, agent } = state;
+  if (closed.has(tabId)) return;
+  const entry = agent ? entryOf(tabId) : entries.get(tabId);
   if (!entry) return;
   entry.version++;
   setState(entry, state);
-}
-
-/** An agent's page is gone. Its tab stays, for the next one. */
-export function receiveBrowserClosed(tabId: string) {
-  const entry = entries.get(tabId);
-  if (!entry) return;
-  entries.delete(tabId);
-  entry.isClosed = true;
-  entry.pictures = null;
-  for (const listener of listeners) listener();
 }
 
 export function receiveBrowserCursor(tabId: string, cursor: string) {
@@ -215,17 +204,6 @@ export function restoreBrowserPage(tabId: string, url: string) {
   load(tabId, url, () => api.browserOpen(tabId, url));
 }
 
-/** Looks up an agent's page that was there before this window was. */
-export function findAgentPage(tabId: string) {
-  if (getBrowserPage(tabId).state) return;
-  api
-    .browserState(tabId)
-    .then((state) => {
-      if (state && !getBrowserPage(tabId).state) receiveBrowserState(state);
-    })
-    .catch(report(tabId));
-}
-
 /** Where the user asked to go. */
 export function goToAddress(tabId: string, url: string) {
   load(tabId, url, () => api.browserNavigate(tabId, url));
@@ -270,24 +248,6 @@ export function viewBrowserPage(tabId: string, view: BrowserView) {
       if (!entry.pictures) follow(tabId, entry).catch(report(tabId));
     })
     .catch(report(tabId));
-}
-
-/** Gives an agent's page that's on screen another size. */
-export function resizeAgentPage(
-  tabId: string,
-  { device, width, height, scale, hasTouch }: BrowserPageSize,
-) {
-  const view = entries.get(tabId)?.view;
-  if (!view) return;
-  const emulated = { device, scale, hasTouch };
-  viewBrowserPage(tabId, { ...view, width, height, emulated });
-}
-
-/** Gives an agent its page back, if the user has it or is about to. */
-export function handBackAgentPage(tabId: string, threadId: string) {
-  const agent = getBrowserPage(tabId).state?.agent;
-  if (!agent || agent.control === "agent") return;
-  api.browserHandBack(threadId).catch(report(tabId));
 }
 
 async function follow(tabId: string, entry: Entry) {
@@ -346,5 +306,6 @@ export function closeBrowserPage(tabId: string) {
   entries.delete(tabId);
   closed.add(tabId);
   if (entry) entry.isClosed = true;
+  if (entry?.page.state?.agent) for (const listener of listeners) listener();
   api.browserClose(tabId).catch(report(tabId));
 }

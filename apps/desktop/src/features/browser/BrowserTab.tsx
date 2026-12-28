@@ -1,25 +1,18 @@
 import { webAddressHost } from "@ai-leash/core/text";
-import type {
-  BrowserHistoryAction,
-  BrowserPageSize,
-} from "@ai-leash/core/types";
+import type { BrowserHistoryAction } from "@ai-leash/core/types";
 import { useUiHost } from "@ai-leash/ui/host";
 import { BrowserPanel, BrowserUnavailable } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useBrowserDevices, useBrowserProgram } from "../../data/browser";
 import { getPreferences } from "../../data/preferences";
-import { useSubAgent } from "../../data/subAgents";
-import { useThreadRow } from "../../data/threads";
 import {
-  findAgentPage,
   followBrowserPictures,
   getBrowserPage,
   goToAddress,
   hasPage,
   openBlockedOnce,
   refusedPage,
-  resizeAgentPage,
   restoreBrowserPage,
   sendBrowserInput,
   stopBrowserPage,
@@ -41,13 +34,7 @@ export default function BrowserTab({ tab }: { tab: WorkspaceTab }) {
   const program = useBrowserProgram();
   const openSettings = useAppStore((s) => s.openSettings);
   if (program === undefined) return null;
-  if (program !== null) {
-    return tab.kind === "agentbrowser" && tab.threadId ? (
-      <AgentsBrowser tab={tab} threadId={tab.threadId} />
-    ) : (
-      <Browser tab={tab} />
-    );
-  }
+  if (program !== null) return <Browser tab={tab} />;
   return (
     <BrowserUnavailable
       onOpenSettings={() => openSettings("browser", "Browser program")}
@@ -55,41 +42,10 @@ export default function BrowserTab({ tab }: { tab: WorkspaceTab }) {
   );
 }
 
-// The page of a thread's agent, which the user can take over.
-function AgentsBrowser({
-  tab,
-  threadId,
-}: {
-  tab: WorkspaceTab;
-  threadId: string;
-}) {
-  const { id } = tab;
-  const run = useSyncExternalStore(
-    subscribeBrowserPages,
-    () => getBrowserPage(id).run,
-  );
-  const thread = useThreadRow(threadId);
-  const subAgent = useSubAgent(threadId);
-  useEffect(() => findAgentPage(id), [id]);
-  return (
-    <Browser
-      key={run}
-      tab={tab}
-      agent={{
-        threadId,
-        isRunning:
-          thread?.runningSince !== undefined || subAgent?.status === "running",
-      }}
-    />
-  );
-}
-
 function Browser({
   tab: { id, url: savedUrl = "", pageSize },
-  agent,
 }: {
   tab: WorkspaceTab;
-  agent?: { threadId: string; isRunning: boolean };
 }) {
   const devices = useBrowserDevices();
   const page = useSyncExternalStore(subscribeBrowserPages, () =>
@@ -111,8 +67,8 @@ function Browser({
   }, [id, savedUrl]);
 
   const { state, pending, cursor } = page;
-  const held = state?.agent;
-  const isWatched = agent !== undefined && held?.control !== "user";
+  const agent = state?.agent;
+  const isWatched = agent !== undefined && agent.control !== "user";
   // Whoever asked for a page, or took one over, gets its keyboard with it,
   // unless they've gone elsewhere meanwhile.
   useEffect(() => {
@@ -133,8 +89,7 @@ function Browser({
 
   function go(to: string) {
     // A tab with no page yet keeps what was asked for.
-    if (!agent && !state?.url)
-      setBrowserTab(id, { url: to, title: webAddressHost(to) });
+    if (!state?.url) setBrowserTab(id, { url: to, title: webAddressHost(to) });
     askedFrom.current = document.activeElement;
     goToAddress(id, to);
   }
@@ -143,19 +98,14 @@ function Browser({
     command.catch((e) => showToast({ type: "error", body: String(e) }));
   }
 
-  function takeOver(threadId: string) {
+  function takeOver() {
     askedFrom.current = document.activeElement;
-    run(api.browserTakeOver(threadId));
+    run(api.browserTakeOver(id));
   }
 
-  function handBack(threadId: string) {
-    run(api.browserHandBack(threadId));
+  function handBack() {
+    run(api.browserHandBack(id));
     requestComposerFocus();
-  }
-
-  function onPageSize(size: BrowserPageSize | null) {
-    setBrowserTab(id, { pageSize: size ?? undefined });
-    if (agent && size) resizeAgentPage(id, size);
   }
 
   function onHistory(action: BrowserHistoryAction) {
@@ -195,23 +145,10 @@ function Browser({
       error={pending ? null : (state?.error ?? null)}
       blocked={pending ? null : (state?.blocked ?? null)}
       dialog={state?.dialog ?? null}
-      pageSize={
-        held
-          ? { ...held.size, zoom: pageSize?.zoom ?? null }
-          : (pageSize ?? null)
-      }
+      pageSize={pageSize ?? null}
       devices={devices}
-      onPageSize={onPageSize}
-      agent={
-        agent && {
-          control: held?.control ?? "agent",
-          isWaiting: held?.isWaiting ?? false,
-          lastAction: held?.lastAction,
-          isRunning: agent.isRunning,
-          onTakeOver: () => takeOver(agent.threadId),
-          onHandBack: () => handBack(agent.threadId),
-        }
-      }
+      onPageSize={(size) => setBrowserTab(id, { pageSize: size ?? undefined })}
+      agent={agent && { ...agent, onTakeOver: takeOver, onHandBack: handBack }}
       view={{
         fieldRef,
         cursor,

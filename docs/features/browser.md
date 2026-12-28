@@ -1,9 +1,9 @@
 # Browser tab
 
 Open a website or your own dev server in a tab beside the thread, without
-leaving AI Leash. Your tabs are yours: agents can't see or control them. An
-agent has [a page of its own](#the-agents-browser), to try out what it builds,
-which you can watch and take over.
+leaving AI Leash. [Agents use the same tabs](#agents-in-the-browser), to try out
+what they build: one of yours or one they open, which you can watch and take
+over.
 
 Websites need a Chromium-family browser on your computer: Chrome, Chromium,
 Brave or Edge. AI Leash runs it out of sight and shows its pages in the tab.
@@ -46,7 +46,8 @@ The tab is named after the page, and pointing at it shows the full address.
 Like any tab, it can be [dragged](./ui-shell.md#moving-tabs-between-the-thread-area-and-the-tool-panel)
 into the thread area. Switching to another tab or thread, or closing the side
 panel, hides the page and leaves it running; closing the tab ends it. After
-restarting AI Leash, a tab opens its last address again once you show it.
+restarting AI Leash, a tab opens its last address again once you show it, or
+once an agent uses it.
 
 The app's shortcuts (such as **Ctrl+K** and **Ctrl+Shift+B**) work while the page has the keyboard.
 All other keys go to the page, **Tab** too. Copy, cut and paste use your system's
@@ -145,7 +146,7 @@ starts out empty.
 
 When you go to any other site, the tab shows which site it is and asks:
 
-- **Allow once** opens it in this tab, until you close the tab.
+- **Allow once** opens it in this tab, until the tab closes.
 - **Always allow** adds it to your list.
 
 If the open page tries to go to a site that isn't allowed (a link, a redirect,
@@ -170,64 +171,69 @@ reduced to its site, and press **Enter**. To remove one, select it and press
 An entry covers http and https and every port. A whole ending such as `*.com`
 isn't accepted. A change applies from the next page an open tab loads.
 
-## The agent's browser
+## Agents in the browser
 
-Every agent, the native one and external ones, can open web pages itself: to
+Every agent, the native one and external ones, can use the Browser tabs: to
 check that the change it made to your site works, to reproduce a bug, or to
 read a page that needs JavaScript. Ask for it in plain words, such as "try the
-sign-up form on localhost:3000". The thread shows each thing the agent does with
-it as a tool call, and you can [watch the page](#watch-it-and-take-over).
+sign-up form on localhost:3000", or "look at the page I have open". The thread
+shows each thing the agent does there as a tool call.
 
-Each thread's agent has one page, 1280 by 720 pixels at first. It can be made to
-be on [the same devices](#see-a-page-as-on-a-phone) as yours. It closes when the
-agent is done with it, when you clear or delete the thread, and when AI Leash
-quits. A sub-agent has its own, which closes when it reports back.
+There's one kind of tab. An agent can:
 
-The page is in the same browser and profile as your tabs. So the agent is
+- **use a tab you have open**, beside its thread or beside another thread that
+  works in the same checkout. It doesn't ask for that first. If you don't say
+  which one, it takes the Browser tab in front beside its thread.
+- **open a new one**, beside its thread. It comes to the front as a file the agent
+  shows you does, and is yours to use too.
+
+So an agent can read the pages you have open there. It can't see the tabs of other
+projects, or those beside a thread without a project other than its own. A
+sub-agent and a side thread use the tabs of the thread they belong to.
+
+An agent uses one tab at a time, and a tab is used by one agent at a time. It has
+the tab until its turn ends; the next turn goes on with it. A tab an agent opened
+stays until you or the agent close it, a sub-agent's too.
+
+All tabs are in the same browser with the same profile. So an agent is
 **signed in wherever you signed in with the Browser tab**, and what it does on
-such a site it does as you. **Clear browsing data** signs both of you out. Sites
-see the same browser [as they do with you](#what-sites-see).
+such a site it does as you.
 
 ### Watch it and take over
 
-The first time a thread's agent opens a page, the **Agent's browser** tab opens
-beside the thread. If you close it, it doesn't open by itself again in that thread.
-**Agent's browser** in the tab chooser brings it back, and so does the globe on the
-agent's browser calls while it has a page. A sub-agent's page doesn't open by
-itself: use the globe in the sub-agent's own tab.
-
-You see the page as the agent does, at the size it has there, with a pointer where
-the agent last did something. The line above it says what that was. You can only
-look: the page's zoom is yours to choose, and the rest is the agent's.
+While an agent uses a tab, a line under the address says so and what it did last,
+and a pointer shows where on the page. The globe on the agent's browser calls
+brings the tab forward. You can only look: how big the page is drawn is yours to
+choose, and the rest is the agent's. When its turn ends, the tab is as it was
+before, with the page as the agent left it.
 
 **Take over** gives you the page, for example to sign in, to get past a check
 that you're human, or to show the agent what you mean:
 
 1. Choose **Take over**. The agent finishes what it had begun first.
-2. Use the page as in a tab of your own, with its toolbar and
+2. Use the page as always, with its toolbar and
    [size](#see-a-page-as-on-a-phone).
 3. Choose **Hand back**. The agent goes on with the page as you left it.
 
 While you have the page, the agent can't use it **or see it**, so it doesn't see a
-password you type. Whatever it wants of the page waits, and its tool call says
-**Waiting for you to hand back**. Afterwards it's told that you had
-the page, not what you did there, and it sees the page as you left it. An action that had to wait isn't carried out, since the
-page may be another one by then: the agent looks again and decides.
+password you type. Whatever it wants of the browser waits, and its tool call says
+**Waiting for you to hand back**. Afterwards it's told that you used the page, not
+what you did there, and it sees the page as you left it. An action that had to wait
+isn't carried out, since the page may be another one by then: the agent looks again
+and decides. The same goes for what you did there between two of its turns.
 
-Closing the tab while you have the page hands it back.
+If you close the tab, the agent is told with its next call, and can go on in
+another.
 
-Where you sign in, you and every agent stay signed in, until you [clear the
-browsing data](#browsing-data).
-
-The phone doesn't show the agent's page.
+The phone doesn't show Browser tabs.
 
 ### What it may open and do
 
-The [list of sites](#the-list) is the same for both. When the agent goes to a
+The [list of sites](#the-list) is the same for agents and for you. When the agent goes to a
 site that isn't on it, a prompt in the thread asks you:
 
-- **Allow once** allows the site until the agent's page closes.
-- **Always allow** adds it to your list, for your tabs too.
+- **Allow once** allows the site in that tab, until the tab closes.
+- **Always allow** adds it to your list.
 - **Deny** leaves it closed, and tells the agent so.
 
 This is asked at every permission level, **Full access** included, and also for
@@ -236,7 +242,8 @@ embedded in a page (a frame) stays empty without asking, and the agent is told.
 
 What the agent does on an allowed site follows [the thread's permission
 level](./tools.md#your-choices): **Ask first** asks before it opens a page,
-clicks, types, presses a key, chooses in a dropdown or answers a dialog. Reading, scrolling,
+clicks, types, presses a key, chooses in a dropdown, answers a dialog, or closes a
+tab it didn't open. Reading, scrolling, changing to another tab,
 pointing and screenshots don't ask, and neither does anything at the other
 two levels. An external agent asks as its own mode says.
 
@@ -244,6 +251,7 @@ two levels. An external agent asks as its own mode says.
 
 | Tool | Does |
 | --- | --- |
+| `browser_tabs` | List the tabs, open a new one, select one, or close one |
 | `browser_navigate`, `browser_navigate_back` | Open an address, go back |
 | `browser_snapshot` | Read the page as text, with a ref for each element |
 | `browser_click`, `browser_hover`, `browser_type`, `browser_press_key`, `browser_select_option`, `browser_mouse_wheel` | Use the page |
@@ -252,13 +260,21 @@ two levels. An external agent asks as its own mode says.
 | `browser_take_screenshot` | A picture of the page, all of it or one element |
 | `browser_console_messages`, `browser_network_requests` | What the page logged and loaded, and what failed |
 | `browser_resize` | Another size, or a device by its name, such as `iPhone 16` |
-| `browser_close` | Close the page |
+| `browser_close` | Close the tab it uses |
+
+All but `browser_tabs` are about the tab the agent uses: the one it selected or
+opened last. Without one, they take the Browser tab in front beside the thread, or
+open a new one, and say which. An action isn't carried out on a page the agent
+hasn't seen yet: it gets the page to look at first.
 
 A model that doesn't take images can't be shown a screenshot, and is told so. The
 snapshot works for every model.
 
-It can't upload or download files, run scripts of its own in the page, drag, or have
-several pages open. It isn't built to get past checks that you're human.
+A new tab is as big as the side panel leaves it, so a page may show as on a narrow
+screen until the agent gives it a size with `browser_resize`. That's the tab's
+[page size](#see-a-page-as-on-a-phone), so you can change it back.
+
+It can't upload or download files, run scripts of its own in the page, or drag. It isn't built to get past checks that you're human.
 
 ### How it's built
 
@@ -267,26 +283,32 @@ MCP](https://github.com/microsoft/playwright-mcp) (0.0.88), which many agents
 know, and so do the time limits (cited where they're in the code). It isn't
 Playwright itself: that would be a second browser, outside the list of sites.
 
-- `tools/browser_tools.rs` has the tools and asks you; `browser/agent.rs` is the
-  page (`AgentPage`), a tab of the same `Browser` with the id
-  `agent:<thread>`.
+- `tools/browser_tools.rs` has the tools and asks you; `browser/agent.rs` is what
+  they do in a tab (`AgentPage`).
+- `browser/drivers.rs` has which tab each thread's agent uses (`AgentTabs`). The
+  tabs are the window's: it tells Rust of all of them whenever they change
+  (`browser_set_tabs`, from `followTabs` in `useBrowserEvents.ts`). A tab an agent
+  opens, closes or resizes goes the other way, as `opened`, `closed` and `sized` on
+  `browser://event`.
+- An agent lets go of its tab where its turn ends (`thread::turn_ended`, and for a
+  sub-agent the end of its `SubAgentLink`), and still has it selected.
+- What a page writes to its console is kept for every tab, so an agent that comes
+  later can read it. Its requests are only listened to once an agent uses the tab.
 - The snapshot is the browser's accessibility tree (`browser/snapshot.rs`), frames
   included. An element's ref stays the same as long as the element is there, and
   is never given to another. After an action the agent gets the new snapshot.
 - An action waits until its element shows, stands still, is enabled and isn't
   covered (`browser/element.js`), scrolls to it, and then clicks or types with the
   same `Input` commands as your tabs. It ends once what it set off has loaded.
-- `browser/control.rs` has who holds the page. Every call first waits for its turn
-  (`AgentPage::turn`), and taking over waits for the turn of the call that runs. What
-  the user does to an agent's page is refused in Rust while the agent has it
-  (`Browsers::for_user`).
-- The window gets the page the way it gets yours, on `browser://event` and
-  `browser_next_frame`; `BrowserState.agent` has the rest (who has it, its size, the
-  last action). In the window it's an `agentbrowser` tab: `BrowserTab` with
-  `BrowserPanel`'s `agent`, which adds `AgentLine` and, over the picture,
-  `AgentMark`. The site never sees the mark.
+- `browser/control.rs` has who holds a tab. Every call first waits for its turn
+  (`AgentTabs::turn`), and taking over waits for the turn of the call that runs. What
+  the user does to a page is refused in Rust while an agent has it
+  (`Browser::for_user`).
+- `BrowserState.agent` is there while an agent uses the tab: who has it, and the
+  last action. `BrowserTab` passes it on as `BrowserPanel`'s `agent`, which adds
+  `AgentLine` and, over the picture, `AgentMark`. The site never sees the mark.
 - A denied site isn't a failure of the page: the refusal comes from the same
-  judge as for your tabs, and the tool asks you and goes on.
+  judge as when you go somewhere, and the tool asks you and goes on.
 - Its screenshots have one pixel per CSS pixel, on a phone too, and its clicks
   there are a mouse's (Playwright does both): the browser doesn't answer a touch
   while nobody looks at the page.

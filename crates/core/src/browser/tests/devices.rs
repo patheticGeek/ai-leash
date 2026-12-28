@@ -119,7 +119,7 @@ async fn a_page_can_be_as_on_another_device() {
 #[ignore = "needs a browser"]
 async fn an_agents_page_can_be_as_on_another_device() {
     let rig = Rig::new().await;
-    let page = rig.agent();
+    let page = rig.agent().await;
     let phone = device("Pixel 9").unwrap();
     page.resize(phone.width, phone.height, Some(phone));
     let size = async |target: Option<&str>, is_full| {
@@ -141,7 +141,7 @@ async fn an_agents_page_can_be_as_on_another_device() {
             modifiers: Default::default(),
         };
         page.click(&target, click).await.unwrap();
-        let link = rig.browser.link("agent:thread").unwrap();
+        let link = rig.browser.link(&page.tab_id).unwrap();
         let read = json!({ "expression": "heard.join()", "returnByValue": true });
         let heard = link.call("Runtime.evaluate", read).await.unwrap();
         assert_eq!(heard["result"]["value"], "mousemove,click");

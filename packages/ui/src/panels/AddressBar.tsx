@@ -12,6 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -114,10 +115,14 @@ function AddressField({
   const isFocusingPress = useRef(false);
   const isEditing = draft !== null;
 
-  // Each time the tab shows with nothing in it, not only the first.
+  // Each time the tab shows with nothing in it, not only the first. One an
+  // agent uses leaves the keyboard where it is, also when the agent is done.
   const isEmpty = url === "";
+  const askForAddress = useEffectEvent(() => {
+    if (!isReadOnly) inputRef.current?.focus();
+  });
   useEffect(() => {
-    if (isEmpty) inputRef.current?.focus();
+    if (isEmpty) askForAddress();
   }, [isEmpty]);
 
   // Once the field holds the whole URL. Not on the first letter typed: a

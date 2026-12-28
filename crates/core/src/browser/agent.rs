@@ -1,24 +1,22 @@
-//! A page an agent uses (`tools::browser_tools`). It's a tab like the user's, under
-//! the same rules and in the same browser: a thread has one of its own. The
-//! user can watch it and take it over (`control`); what the agent does there never
-//! reaches their clipboard or files.
+//! What an agent does in a tab (`tools::browser_tools`). It's any Browser tab, under
+//! the same rules as for the user (`drivers` has which). They can watch it and
+//! take it over (`control`); what the agent does there never reaches their
+//! clipboard or files.
 //!
 //! How long things may take and when a page has settled is Playwright MCP's
 //! (0.0.88, with Playwright 1.66): `config.ts`, `tab.ts`, `utils.ts`.
 
 use super::{
     control::Hold,
+    devices::PageSize,
     input::{self, InputEvent, Modifiers, Mouse, MouseAction, Wheel},
     keys, server_of,
     snapshot::{self, AxNode, Place, Refs, Tree},
     tab::{describe_error, Tab},
-    Blocked, Browser, BrowserState, Device, Emulated, Event, HistoryAction, Link, Screen, View,
-    BINDING,
+    Blocked, Browser, BrowserEvent, BrowserState, Device, Display, Emulated, Event, HistoryAction,
+    Link, Screen, View, BINDING,
 };
-use crate::{
-    browser_sites::{typed_address, Verdict},
-    state::AppState,
-};
+use crate::browser_sites::{typed_address, Verdict};
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -26,7 +24,6 @@ use std::{
     collections::{HashSet, VecDeque},
     future::Future,
     pin::Pin,
-    sync::Arc,
     time::Duration,
 };
 use tokio::{
@@ -59,14 +56,17 @@ pub const SIZES: std::ops::RangeInclusive<u32> = 50..=9999;
 /// Playwright MCP's, for a JPEG.
 const JPEG_QUALITY: u32 = 90;
 
-/// What's kept of a page for its agent.
+/// What's kept of a tab for the agent that uses it.
 #[derive(Default)]
 pub(super) struct Agent {
     /// Told of every change here and in the tab's state.
     pub(super) changed: watch::Sender<()>,
-    /// Held during a call, as an agent may make several at once.
-    pub(super) turn: Arc<tokio::sync::Mutex<()>>,
     pub(super) hold: Hold,
+    /// One has used it, so its requests are heard. Until then the browser needn't
+    /// tell of each.
+    pub(super) is_heard: bool,
+    /// An agent opened it, not the user.
+    pub(super) is_opened_by_one: bool,
     refs: Refs,
     /// The snapshot it was last given.
     pub(super) given: Option<String>,
@@ -230,6 +230,19 @@ struct Answered {
     status_text: String,
 }
 
+/// The events an agent is told of, or waits for.
+const HEARD: &[&str] = &[
+    "Page.frameNavigated",
+    "Page.domContentEventFired",
+    "Runtime.consoleAPICalled",
+    "Runtime.exceptionThrown",
+    "Log.entryAdded",
+    "Network.requestWillBeSent",
+    "Network.responseReceived",
+    "Network.loadingFinished",
+    "Network.loadingFailed",
+];
+
 impl Agent {
     /// The page is gone, with all that was known of it.
     pub(super) fn lose_page(&mut self) {
@@ -260,6 +273,10 @@ impl Agent {
 
     /// An event of its page, or of a frame in it with a process of its own.
     fn hear(&mut self, is_whole: bool, event: &Event) {
+        // The user's tabs are heard too, and pictures are most of what they say.
+        if !HEARD.contains(&event.method.as_str()) {
+            return;
+        }
         let Some(said) = event.params::<Value>() else {
             return;
         };
@@ -396,44 +413,17 @@ pub struct Click {
 }
 
 impl Browser {
-    /// The page of a thread's agent, which there needn't be yet.
-    pub fn of_agent(&self, thread_id: &str) -> AgentPage {
-        AgentPage {
-            browser: self.clone(),
-            tab_id: agent_tab(thread_id),
-        }
-    }
-
     pub(super) fn hear_agent(&self, tab_id: &str, session: &str, event: &Event) {
         let mut inner = self.lock();
         let Some(entry) = inner.tabs.get_mut(tab_id) else {
             return;
         };
         let is_whole = entry.page.as_ref().is_some_and(|p| p.session == session);
-        if let Some(agent) = &mut entry.agent {
-            agent.hear(is_whole, event);
-        }
+        entry.agent.hear(is_whole, event);
     }
 }
 
-/// Ends the page of a thread's agent, if it has one.
-pub fn close_agents(state: &AppState, thread_id: &str) {
-    if let Some(browser) = state.browser.get() {
-        browser.close(&agent_tab(thread_id));
-    }
-}
-
-/// No tab of the user's has such an id.
-const AGENTS: &str = "agent:";
-
-fn agent_tab(thread_id: &str) -> String {
-    format!("{AGENTS}{thread_id}")
-}
-
-pub(super) fn is_agents(tab_id: &str) -> bool {
-    tab_id.starts_with(AGENTS)
-}
-
+/// A tab, for the agent that uses it. The user may close it at any time.
 #[derive(Clone)]
 pub struct AgentPage {
     pub(super) browser: Browser,
@@ -475,8 +465,11 @@ impl AgentPage {
     /// Something of what's known now.
     pub(super) fn read<T>(&self, read: impl FnOnce(&mut Agent, &BrowserState) -> T) -> T {
         let mut inner = self.browser.lock();
-        let (state, agent) = inner.agent_entry(&self.tab_id);
-        read(agent, state)
+        match inner.tabs.get_mut(&self.tab_id) {
+            Some(entry) => read(&mut entry.agent, &entry.tab.state),
+            // It was closed.
+            None => read(&mut Agent::default(), &BrowserState::default()),
+        }
     }
 
     pub fn state(&self) -> BrowserState {
@@ -510,8 +503,11 @@ impl AgentPage {
         blocked
     }
 
-    /// Lets this page, until it's closed, open `host`.
+    /// Lets this tab, until it's closed, open `host`.
     pub fn allow_once(&self, host: &str) -> Result<(), String> {
+        if !self.browser.lock().tabs.contains_key(&self.tab_id) {
+            return Ok(());
+        }
         self.browser.allow_once(&self.tab_id, host).map(|_| ())
     }
 
@@ -545,12 +541,13 @@ impl AgentPage {
         let waits = async {
             while !self.read(|agent, state| is_so(agent, state)) {
                 if changed.changed().await.is_err() {
-                    // The page was closed.
-                    std::future::pending::<()>().await;
+                    // The tab was closed.
+                    return false;
                 }
             }
+            true
         };
-        timeout(limit, waits).await.is_ok()
+        timeout(limit, waits).await == Ok(true)
     }
 
     /// `work`, unless the page asks something, which it does nothing before.
@@ -572,17 +569,10 @@ impl AgentPage {
         }
     }
 
-    /// Whether an address opens without asking the user about its site.
-    pub fn may_go(&self, address: &str) -> bool {
-        let judge = |url: url::Url| self.browser.judge(&self.tab_id, url.as_str());
-        typed_address(address).map(judge) == Some(Verdict::Allowed)
-    }
-
     /// Goes to an address. Refused, that's in `take_blocked`.
     pub async fn go(&self, address: &str) -> Result<(), String> {
         let url = typed_address(address).ok_or("That isn't a web address.")?;
         let (browser, tab_id) = (&self.browser, &self.tab_id);
-        self.read(|_, _| ());
         if let Verdict::Refused { host } = browser.judge(tab_id, url.as_str()) {
             browser.change(tab_id, |tab| tab.refuse_typed(url.as_str(), &host));
             return Ok(());
@@ -630,6 +620,11 @@ impl AgentPage {
             self.loaded(LOAD).await;
         }
         Ok(())
+    }
+
+    /// Waits for a page the user has only just gone to.
+    pub(super) async fn first_load(&self) {
+        self.loaded(NAVIGATION).await;
     }
 
     async fn loaded(&self, limit: Duration) {
@@ -1038,25 +1033,38 @@ impl AgentPage {
         height: u32,
         device: Option<&'static Device>,
     ) -> Option<&'static Device> {
-        let view = {
-            let mut inner = self.browser.lock();
-            inner.agent_entry(&self.tab_id);
-            inner.entry(&self.tab_id).view.unwrap_or(FIRST_VIEW)
-        };
+        let view = self.view()?;
         let before = view.emulated.and_then(|emulated| emulated.device);
-        let emulated = device.map(|device| Emulated {
-            device: Some(device),
-            scale: device.scale,
-            has_touch: device.has_touch,
-        });
+        let emulated = Emulated {
+            device,
+            scale: device.map_or(view.scale, |device| device.scale),
+            has_touch: device.is_some_and(|device| device.has_touch),
+        };
         let view = View {
             width,
             height,
-            emulated,
+            emulated: Some(emulated),
             ..view
         };
         self.browser.resize(&self.tab_id, view);
+        // The window has the tab's size, and gives it again when it shows it.
+        let sized = BrowserEvent::Sized {
+            tab_id: self.tab_id.clone(),
+            size: PageSize {
+                device: device.map(|device| device.name.as_str()),
+                width,
+                height,
+                scale: emulated.scale,
+                has_touch: emulated.has_touch,
+            },
+        };
+        let _ = self.browser.0.options.events.send(sized);
         before
+    }
+
+    /// How big its page is, and on what.
+    pub fn view(&self) -> Option<View> {
+        self.browser.lock().tabs.get(&self.tab_id)?.view
     }
 
     /// The page as text, or the part of it in `target`.
@@ -1122,14 +1130,15 @@ impl AgentPage {
         let (seen, all) = (&layout["cssVisualViewport"], &layout["cssContentSize"]);
         let from = |edge: &str| seen[edge].as_f64().unwrap_or_default();
         // One pixel per CSS pixel on every device (Playwright's `scale: "css"`).
-        let view = self
-            .browser
-            .lock()
-            .tabs
-            .get(&self.tab_id)
-            .and_then(|e| e.view);
-        let emulated = view.and_then(|view| view.emulated);
-        let scale = 1.0 / emulated.map_or(1.0, |emulated| emulated.scale);
+        let view = self.view().ok_or(NO_PAGE)?;
+        let pixels = view.emulated.map_or_else(
+            || {
+                let inner = self.browser.lock();
+                inner.running.as_ref().map_or(1.0, |running| running.scale)
+            },
+            |emulated| emulated.scale,
+        );
+        let scale = 1.0 / pixels;
         if let Some(area) = area {
             params["clip"] = json!({
                 "x": area.left + from("pageX"), "y": area.top + from("pageY"),
@@ -1140,11 +1149,14 @@ impl AgentPage {
                 "x": 0, "y": 0, "width": all["width"], "height": all["height"], "scale": scale,
             });
             params["captureBeyondViewport"] = true.into();
-        } else if emulated.is_some() {
+        } else if pixels != 1.0 {
+            // With its scroll bars, which a phone has none of.
+            let shrunk = from("scale");
             params["clip"] = json!({
                 "x": from("pageX"), "y": from("pageY"),
-                "width": from("clientWidth"), "height": from("clientHeight"),
-                "scale": scale * from("scale"),
+                "width": f64::from(view.width) / shrunk,
+                "height": f64::from(view.height) / shrunk,
+                "scale": scale * shrunk,
             });
         }
         let taken = timeout(ANSWER, link.call("Page.captureScreenshot", params));
@@ -1153,13 +1165,6 @@ impl AgentPage {
         let taken = taken.map_err(|_| "The page didn't draw itself in time.")??;
         let picture = BASE64_STANDARD.decode(taken["data"].as_str().unwrap_or_default());
         picture.map_err(|e| e.to_string())
-    }
-
-    /// Closes the page. Whether there was one.
-    pub fn close(&self) -> bool {
-        let is_open = self.browser.link(&self.tab_id).is_some();
-        self.browser.close(&self.tab_id);
-        is_open
     }
 }
 
@@ -1216,15 +1221,19 @@ fn read_tree<'a>(
     })
 }
 
-/// What an agent's page starts with. The user's screen is the browser's
-/// (`Options::screen`); this one only has to have room for the page's window.
-pub(super) const FIRST_VIEW: View = View {
-    width: SIZE.0,
-    height: SIZE.1,
-    scale: 1.0,
-    screen: Screen {
-        width: SIZE.0,
-        height: SIZE.1,
-    },
-    emulated: None,
-};
+/// What a tab has until the window shows it, which gives it its box.
+pub(super) fn first_view(browser: &Browser) -> View {
+    let (width, height) = SIZE;
+    let display = (browser.0.options.display)().unwrap_or(Display {
+        // Room enough for the page's window.
+        screen: Screen { width, height },
+        scale: 1.0,
+    });
+    View {
+        width,
+        height,
+        scale: display.scale,
+        screen: display.screen,
+        emulated: None,
+    }
+}
