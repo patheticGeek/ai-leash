@@ -7,9 +7,12 @@ import {
   useTopic,
 } from "@ai-leash/client/topics";
 import {
+  type MentionableTerminal,
+  mentionableTerminals,
   mentionNeeds,
   mentionResolver,
   type ResolveMention,
+  tabsForQuery,
   threadIdsForHandle,
   threadSourceLabel,
 } from "@ai-leash/core/text";
@@ -19,22 +22,77 @@ import type { ComputerHost } from "./link/computerHosts";
 
 type Named = { id: string; label: string } | null;
 
+// What the computer tells of its terminals: the shells and Actions of
+// `checkout`, and the background terminals of `threadId`. Read only while
+// `isNeeded`.
+function useTerminalSources(
+  { topics }: ComputerHost,
+  {
+    isNeeded,
+    threadId,
+    checkout,
+  }: { isNeeded: boolean; threadId: string | null; checkout: CheckoutRef },
+) {
+  const known = useTopic(
+    topics,
+    THREADS,
+    isNeeded && threadId ? {} : null,
+  ).value;
+  const shells = useTopic(
+    topics,
+    TERMINALS,
+    isNeeded ? { checkout } : null,
+  ).value;
+  // A side thread's are its main thread's.
+  const owner = threadId && (known?.byId.get(threadId)?.mainThreadId ?? null);
+  const background = useTopic(
+    topics,
+    BACKGROUND_TERMINALS,
+    isNeeded && threadId ? { threadId: owner ?? threadId } : null,
+  ).value;
+  const actions = useTopic(topics, ACTIONS, isNeeded ? checkout : null).value;
+  // A new thread has no background ones.
+  return { shells, background: threadId ? background : [], actions };
+}
+
+/** The terminals the `@query` being typed may mean, for the message box's
+ * menu; none while nothing is. */
+export function useTerminalMatches(
+  computer: ComputerHost,
+  {
+    query,
+    threadId,
+    checkout,
+  }: { query: string | null; threadId: string | null; checkout: CheckoutRef },
+): MentionableTerminal[] {
+  const isNeeded = query !== null;
+  const sources = useTerminalSources(computer, {
+    isNeeded,
+    threadId,
+    checkout,
+  });
+  return isNeeded
+    ? tabsForQuery("terminal", query, mentionableTerminals(sources))
+    : [];
+}
+
 /** What the mention tokens in `text` name on the computer, for the chips of the
  * message box of `threadId` (null: the new thread's) in `checkout`. The phone
  * has none of the computer's Browser tabs, so those keep their handle. */
 export function useMentionLookup(
-  { host, topics, loader }: ComputerHost,
+  computer: ComputerHost,
   {
     text,
     threadId,
     checkout,
   }: { text: string; threadId: string | null; checkout: CheckoutRef },
 ): ResolveMention {
+  const { host, topics, loader } = computer;
   const needs = mentionNeeds(text);
   const known = useTopic(
     topics,
     THREADS,
-    needs.threads.length > 0 || needs.terminals ? {} : null,
+    needs.threads.length > 0 ? {} : null,
   ).value;
   const rows = needs.threads.map((handle) => {
     if (!known) return undefined;
@@ -64,23 +122,11 @@ export function useMentionLookup(
     }
   }, [loader, missing]);
 
-  const shells = useTopic(
-    topics,
-    TERMINALS,
-    needs.terminals ? { checkout } : null,
-  ).value;
-  // A side thread's are its main thread's.
-  const owner = (threadId && known?.byId.get(threadId)?.mainThreadId) || null;
-  const background = useTopic(
-    topics,
-    BACKGROUND_TERMINALS,
-    needs.terminals && threadId ? { threadId: owner ?? threadId } : null,
-  ).value;
-  const actions = useTopic(
-    topics,
-    ACTIONS,
-    needs.terminals ? checkout : null,
-  ).value;
+  const { shells, background, actions } = useTerminalSources(computer, {
+    isNeeded: needs.terminals,
+    threadId,
+    checkout,
+  });
 
   // Read again when the folders asked about change, not on each keystroke.
   const [listed, setListed] = useState<Record<string, FolderEntry[]>>({});
@@ -107,8 +153,7 @@ export function useMentionLookup(
         : found[handle];
     },
     shells,
-    // A new thread has none.
-    background: threadId ? background : [],
+    background,
     actions,
     folder: (path) => listed[JSON.stringify([checkout, path])],
   });

@@ -1975,7 +1975,8 @@ popover above the input, so their rows, highlight and footer match the
 palette's. A file row shows the file's tab icon (`features/tabs/fileIcon.ts`:
 code or text; a folder for a directory), its name, then its folder muted and
 truncating. The same menu lists threads after the files (see [Mention a
-thread](#mention-a-thread)).
+thread](#mention-a-thread)), then [terminals and Browser
+tabs](#mention-a-terminal-or-a-browser-tab).
 
 ## Mentions in the message box
 
@@ -2026,6 +2027,19 @@ right-click menu does the same, into the message box you used last. While the
 tab is over a message box, the box says **Drop to mention this terminal** (or
 **this Browser tab**), and the tab stays where it was.
 
+Or pick it from the `@` menu, which writes the same. After the files and threads
+it lists, each with its tab's icon and name:
+
+- **Terminals**: the shells of the thread's working directory, the Actions there
+  that have output (run since AI Leash was started), and the thread's background
+  terminals. A side thread's are its main thread's. A tab needn't be open.
+- **Browser tabs**: those open on this thread, in the middle or the side panel.
+
+What you type after the `@` is matched against the names. `@terminal:` lists
+only terminals and `@browser:` only Browser tabs (`@term` and `@brow` list all
+of that kind too), filtered by what follows. The phone's menu has the
+terminals, but no Browser tabs, since it has none of the computer's.
+
 When you send:
 
 - **A terminal**: the agent gets what it shows at that moment. For a shell,
@@ -2051,7 +2065,7 @@ sends, or that an agent writes to its sub-agent, opens nothing.
 
 In the sent message the token shows as a chip with the tab's title; the chip
 only names it. A token that names nothing, such as a tab closed before you
-sent, stays as text. The `@` menu doesn't list terminals or Browser tabs.
+sent, stays as text.
 
 A draft's mentions still resolve after AI Leash is reopened. A shell that
 hasn't been started since is read from what was saved of it, and a Browser tab

@@ -4,6 +4,7 @@ import {
   fileChip,
   handleNames,
   type MentionData,
+  mentionableTerminals,
   mentionedIn,
   mentionNeeds,
   mentionResolver,
@@ -196,5 +197,34 @@ describe("mentionResolver", () => {
       terminals: false,
       browsers: false,
     });
+  });
+});
+
+describe("mentionableTerminals", () => {
+  it("lists shells, Actions with output and background terminals by their chips' names", () => {
+    const action = { id: "dev", name: "Dev", command: "pnpm dev" };
+    const run = { terminalId: "r", status: "running", startedAt: 1 } as const;
+    const data: MentionData = {
+      ...reopened,
+      actions: [
+        { ...action, run },
+        { ...action, id: "test", name: "Test" },
+      ],
+      background: [
+        {
+          id: RUN,
+          threadId: "t",
+          command: "sleep 9",
+          cwd: "/r",
+          status: "running",
+          startedAt: 1,
+        },
+      ],
+    };
+    expect(mentionableTerminals(data)).toEqual([
+      { id: SHELL, name: "Terminal 2", source: "shell" },
+      { id: "dev", name: "Dev", source: "action" },
+      { id: RUN, name: "sleep 9", source: "background" },
+    ]);
   });
 });

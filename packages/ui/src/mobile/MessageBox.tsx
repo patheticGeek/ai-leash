@@ -1,11 +1,10 @@
 import {
   insertQuote,
   leadingCommand,
+  type MentionableTerminal,
   mentionQueryAt,
-  mentionToken,
   placeMention,
   type ResolveMention,
-  threadMentionText,
   threadSourceLabel,
 } from "@ai-leash/core/text";
 import type {
@@ -45,7 +44,11 @@ import {
 } from "react";
 import ComposerInput from "../composer/ComposerInput";
 import { composerControl } from "../composer/composerControl";
-import MentionMenu, { type MentionOption } from "../composer/MentionMenu";
+import MentionMenu from "../composer/MentionMenu";
+import {
+  type MentionOption,
+  mentionOptionText,
+} from "../composer/mentionOption";
 import { type OpenMenu, onMenuKey } from "../composer/menuKeys";
 import type { MessageFieldHandle } from "../composer/messageField/editor";
 import SlashCommandMenu from "../composer/SlashCommandMenu";
@@ -195,6 +198,7 @@ export interface MessageBoxProps {
   mentions: {
     files: readonly MentionableFile[];
     threads: readonly Thread[];
+    terminals: readonly MentionableTerminal[];
   };
   ref?: Ref<MessageBoxHandle>;
 }
@@ -524,6 +528,7 @@ function useRowsThatFit(limit: number): number {
 const optionsFor = ({
   files,
   threads,
+  terminals,
 }: MessageBoxProps["mentions"]): MentionOption[] => [
   ...files.map(({ path, isDir = false }) => ({
     kind: "file" as const,
@@ -535,6 +540,12 @@ const optionsFor = ({
     id: thread.id,
     label: threadSourceLabel(thread),
     isSide: thread.mainThreadId !== undefined,
+  })),
+  ...terminals.map(({ id, name, source }) => ({
+    kind: "terminal" as const,
+    id,
+    label: name,
+    source,
   })),
 ];
 
@@ -602,10 +613,7 @@ function useMention({
 
   function accept(option: MentionOption) {
     if (!typed || caret === null) return;
-    const token =
-      option.kind === "thread"
-        ? threadMentionText(option.id)
-        : mentionToken(option.isDir ? `${option.path}/` : option.path);
+    const token = mentionOptionText(option);
     place(placeMention(value, typed.start, caret, token));
   }
 

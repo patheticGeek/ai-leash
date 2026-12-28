@@ -1,20 +1,23 @@
 import {
-  isThreadQuery,
+  isFileQuery,
   MENTION_DRAG_TYPE,
+  mentionableTerminals,
   mentionQueryAt,
   mentionToken,
   onMentionRequest,
   placeMention,
   tabMentionText,
+  tabsForQuery,
   threadMentionText,
   threadSourceLabel,
   threadsForQuery,
 } from "@ai-leash/core/text";
 import type { CheckoutRef } from "@ai-leash/core/types";
-import type {
-  ComposerMentions,
-  MentionOption,
-  MessageFieldHandle,
+import {
+  type ComposerMentions,
+  type MentionOption,
+  type MessageFieldHandle,
+  mentionOptionText,
 } from "@ai-leash/ui/composer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type RefObject, useEffect, useRef, useState } from "react";
@@ -23,6 +26,7 @@ import { useMentionThreads } from "../../../data/threads";
 import { host } from "../../../lib/host";
 import type { DropMention } from "../../../lib/threadDrop";
 import { fileIcon } from "../../tabs/fileIcon";
+import { useMentionSources } from "./useMentionLookup";
 
 // The `@` file picker's data for `ThreadComposer` (#24), which `ComposerView`
 // shows as its `mentions`: typing `@` (at the start or after a space) opens it
@@ -39,7 +43,10 @@ import { fileIcon } from "../../tabs/fileIcon";
 // `threadId`'s project and its own side threads (`useMentionThreads`; those of
 // `checkout`'s project for a new thread, which has no id yet), and
 // picking one writes its `@thread:<handle> `; a query
-// starting `thread:` lists threads only.
+// starting `thread:` lists threads only. Then the terminals there are (the
+// checkout's shells and Actions' output, the thread's background terminals) and
+// the Browser tabs on this thread's strips; picking one writes what dropping its
+// tab does, and `terminal:` or `browser:` lists that kind only.
 export function useMentionPicker(
   input: string,
   setInputValue: (value: string) => void,
@@ -88,8 +95,7 @@ export function useMentionPicker(
   }, [query]);
 
   const open = query !== null && dismissed !== tokenStart;
-  const isThreadsOnly = isThreadQuery(debounced);
-  const searchFiles = open && !isThreadsOnly;
+  const searchFiles = open && isFileQuery(debounced);
   const search = useQuery({
     queryKey: qk.mentionFiles(checkout, debounced),
     queryFn: () =>
@@ -118,7 +124,35 @@ export function useMentionPicker(
         isSide: c.mainThreadId !== undefined,
       }))
     : [];
-  const matches = [...files, ...threads];
+  const sources = useMentionSources(threadId, {
+    terminals: open,
+    browsers: open,
+  });
+  const terminals: MentionOption[] = open
+    ? tabsForQuery(
+        "terminal",
+        debounced,
+        mentionableTerminals({ ...sources, tabs: sources.tabs.all }),
+      ).map(({ id, name, source }) => ({
+        kind: "terminal",
+        id,
+        label: name,
+        source,
+      }))
+    : [];
+  const browsers: MentionOption[] = open
+    ? tabsForQuery(
+        "browser",
+        debounced,
+        sources.tabs.onScreen
+          .filter((tab) => tab.kind === "browser")
+          .map(({ id, title, address }) => ({
+            id,
+            name: title || address || "New tab",
+          })),
+      ).map(({ id, name }) => ({ kind: "browser", id, label: name }))
+    : [];
+  const matches = [...files, ...threads, ...terminals, ...browsers];
   const showPopover = open && matches.length > 0;
   const activeIndex = Math.min(index, matches.length - 1);
 
@@ -142,14 +176,10 @@ export function useMentionPicker(
     });
   }
 
-  // Replaces the `@query` being typed with the picked file's or thread's
-  // token.
+  // Replaces the `@query` being typed with the picked row's token.
   function accept(option: MentionOption) {
     if (tokenStart < 0 || caret === null) return;
-    const mention =
-      option.kind === "thread"
-        ? threadMentionText(option.id)
-        : mentionToken(option.isDir ? `${option.path}/` : option.path);
+    const mention = mentionOptionText(option);
     const placed = placeMention(input, tokenStart, caret, mention);
     place(placed.text, placed.caret);
   }

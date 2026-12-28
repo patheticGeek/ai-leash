@@ -314,7 +314,7 @@ Use the stock variants only, by role:
 - Anything you can navigate to belongs in the command palette
   (`AppCommandPalette.tsx`); its matching is fuzzy (`packages/core/src/text/fuzzyMatch.ts`),
   so search by any word of a title or project.
-- Composer menus (`/` commands, `@` files and threads) and the `/help` list share the
+- Composer menus (`/` commands, `@` files, threads, terminals and Browser tabs) and the `/help` list share the
   palette's row style: icon, label in primary text, muted secondary text,
   hint or `Kbd` at the end, palette group headings and footer. Build them
   on `ComposerMenu`/`MenuRow` (`@ai-leash/ui`), not a new list.

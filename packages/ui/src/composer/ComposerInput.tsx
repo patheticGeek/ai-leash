@@ -70,7 +70,7 @@ const styles = stylex.create({
 
 // The `/`-to-focus key isn't here: the `/` hint at the box's end shows it.
 const placeholderText = (sendKeys: string) =>
-  `Ask the agent, @ for files/threads, / for commands, : for emoji, ! for shell\n${sendKeys} to send`;
+  `Ask the agent, @ for files/threads/browser/terminal, / for commands, : for emoji, ! for shell\n${sendKeys} to send`;
 
 // The message field in `ComposerView`'s input slot (the Astryx composer's
 // custom-input contract — `useChatComposerContext`) rather than the stock

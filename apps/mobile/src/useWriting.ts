@@ -18,7 +18,7 @@ import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { HostLink } from "./link/hostLink";
 import { useAttaching } from "./useAttaching";
-import { useMentionLookup } from "./useMentionLookup";
+import { useMentionLookup, useTerminalMatches } from "./useMentionLookup";
 import { useMessageOptions } from "./useMessageOptions";
 import { useReview } from "./useReview";
 import { openScreen } from "./useScreen";
@@ -59,6 +59,11 @@ export function useWriting({
   const { composerMaxRows } = useDevicePreferences();
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const mentions = useMentionSearch(host, of, mentionQuery);
+  const terminals = useTerminalMatches(computer, {
+    query: mentionQuery,
+    threadId,
+    checkout: of,
+  });
   const resolveMention = useMentionLookup(computer, {
     text: isOn ? draft.text : "",
     threadId,
@@ -256,7 +261,7 @@ export function useWriting({
           }
         : null,
     onMentionQuery: setMentionQuery,
-    mentions,
+    mentions: { ...mentions, terminals },
     noVisionModel:
       isVisionAsked && seesImages === false
         ? (agent?.modelName ?? model)

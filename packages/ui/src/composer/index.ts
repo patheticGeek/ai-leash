@@ -21,9 +21,10 @@ export type { CheckoutBarProps } from "./checkout/CheckoutBar";
 export { default as CheckoutBar } from "./checkout/CheckoutBar";
 export type { WorktreePickerProps } from "./checkout/WorktreePicker";
 export { default as EffortPickerPopover } from "./EffortPickerPopover";
-export type { MentionOption } from "./MentionMenu";
 export type { PickerDefault, PickerOption } from "./ModelPickerPopover";
 export { default as ModelPickerPopover } from "./ModelPickerPopover";
+export type { MentionOption } from "./mentionOption";
+export { mentionOptionText } from "./mentionOption";
 export type { MessageFieldHandle } from "./messageField/editor";
 export type {
   HeroHint,

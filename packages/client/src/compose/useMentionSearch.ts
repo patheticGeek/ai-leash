@@ -1,5 +1,5 @@
 import type { HostClient } from "@ai-leash/core/host";
-import { isThreadQuery, threadsForQuery } from "@ai-leash/core/text";
+import { isFileQuery, threadsForQuery } from "@ai-leash/core/text";
 import type {
   CheckoutRef,
   HostMethods,
@@ -48,7 +48,7 @@ export function useMentionSearch(
   }, [host, place, isOpen]);
 
   useEffect(() => {
-    if (query === null || isThreadQuery(query)) {
+    if (query === null || !isFileQuery(query)) {
       setFiles(NO_FILES);
       return;
     }

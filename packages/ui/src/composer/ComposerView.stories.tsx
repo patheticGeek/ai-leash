@@ -9,6 +9,7 @@ import { messageSelection, messageText, selectInMessage } from "../testing";
 import { attachment } from "../thread/storyFixtures";
 import ComposerView from "./ComposerView";
 import { commands, mentions, queued, todo, toolbar } from "./composerFixtures";
+import { mentionOptionText } from "./mentionOption";
 
 type ViewProps = ComponentProps<typeof ComposerView>;
 
@@ -58,9 +59,7 @@ function Composer(props: ViewProps) {
               activeIndex: active,
               onActiveIndexChange: setActive,
               onSelect: (option) => {
-                setValue(
-                  option.kind === "file" ? `@${option.path} ` : "@thread:t1 ",
-                );
+                setValue(`${mentionOptionText(option)} `);
               },
               onDismiss: () => setIsDismissed(true),
             }
@@ -131,6 +130,22 @@ export const Toolbar: Story = {
     await expect(args.attachments?.onAttach).toHaveBeenCalled();
     await userEvent.tab({ shift: true });
     await expect(text).toHaveFocus();
+  },
+};
+
+// Empty, the caret is one line tall beside a placeholder of two lines or more:
+// that's floated, so it's not in the caret's line (nothing measures a caret).
+export const Empty: Story = {
+  args: { value: "" },
+  play: async ({ canvas }) => {
+    const text = canvas.getByRole("textbox", { name: "Message" });
+    const placeholder = text.querySelector(".cm-placeholder");
+    await expect(placeholder).toHaveTextContent(
+      "@ for files/threads/browser/terminal",
+    );
+    const style = getComputedStyle(placeholder as Element);
+    await expect(style.float).toBe("left");
+    await expect(style.marginInlineEnd).toBe("-100%");
   },
 };
 
@@ -219,8 +234,16 @@ export const MentionMenu: Story = {
     await expect(canvas.queryByText("login.ts")).toBeNull();
     await userEvent.type(text, " @");
     await userEvent.keyboard("{ArrowDown}{Tab}");
-    await expect(messageText(text)).toBe("@src/auth ");
+    await expect(messageText(text)).toBe("@src/auth/ ");
     await expect(text).toHaveFocus();
+    // Terminals and Browser tabs follow the threads, under their headings.
+    await userEvent.keyboard("@");
+    await waitFor(() =>
+      expect(canvas.getByText("Terminals")).toBeInTheDocument(),
+    );
+    await expect(canvas.getByText("Browser tabs")).toBeInTheDocument();
+    await userEvent.click(canvas.getByText("pnpm dev"));
+    await waitFor(() => expect(messageText(text)).toBe("@terminal:5f3a9c12 "));
     await expect(args.onSend).not.toHaveBeenCalled();
   },
 };

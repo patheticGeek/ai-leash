@@ -38,7 +38,7 @@ const writing: NewThreadWriting = {
   onCancelUpload: fn(),
   onRemoveAttachment: fn(),
   onMentionQuery: fn(),
-  mentions: { files: [], threads: [] },
+  mentions: { files: [], threads: [], terminals: [] },
   error: null,
   onDismissError: fn(),
   options,
@@ -129,7 +129,7 @@ export const Ready: Story = {
     const box = canvas.getByRole("textbox", { name: "Message" });
     await expect(box).toHaveFocus();
     await expect(messagePlaceholder(box)).toBe(
-      "Describe the work, @ for files/threads, / for commands, ! for shell",
+      "Describe the work, @ for files/threads/browser/terminal, / for commands, ! for shell",
     );
     await expect(
       canvas.getByRole("button", {

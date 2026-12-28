@@ -120,7 +120,7 @@ const writing: ThreadWriting = {
   onEdit: fn(),
   onMove: fn(),
   onMentionQuery: fn(),
-  mentions: { files: [], threads: [] },
+  mentions: { files: [], threads: [], terminals: [] },
   onPick: fn(),
   models,
   modelsError: null,
@@ -504,7 +504,7 @@ export const Writing: Story = {
     await expect(send).toHaveAttribute("aria-disabled", "true");
     const text = await box();
     await expect(messagePlaceholder(text)).toBe(
-      "Ask the agent, @ for files/threads, / for commands, ! for shell",
+      "Ask the agent, @ for files/threads/browser/terminal, / for commands, ! for shell",
     );
     await userEvent.click(text);
     await expect(writing.onWrite).toHaveBeenCalled();
@@ -827,6 +827,9 @@ export const MentionsAndCommands: Story = {
       mentions: {
         files: [{ path: "src/login.tsx" }],
         threads: [checkout],
+        terminals: [
+          { id: "terminal:5f3a9c12-0000", name: "pnpm dev", source: "shell" },
+        ],
       },
       resolveMention: (ref) =>
         ref.kind === "file" && ref.path === "src/login.tsx"
@@ -851,6 +854,12 @@ export const MentionsAndCommands: Story = {
     await waitFor(() => expect(text).toHaveFocus());
     await userEvent.keyboard("{Backspace}{Backspace}");
     await waitFor(() => expect(messageText(text)).toBe("See "));
+
+    // A terminal is picked the same way.
+    writeMessage(text, "");
+    await userEvent.type(text, "@terminal:");
+    await userEvent.click(await canvas.findByText("pnpm dev"));
+    await waitFor(() => expect(messageText(text)).toBe("@terminal:5f3a9c12 "));
 
     writeMessage(text, "");
     await userEvent.type(text, "/rev");

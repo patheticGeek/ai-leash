@@ -239,8 +239,55 @@ export function mentionNeeds(text: string) {
   };
 }
 
-// What a terminal is called: what its tab shows, else what the host lists it
-// as. A background terminal ends with the app, whatever tab is left of it.
+// A shell is called what its tab shows, else what the host lists it as.
+function shellName(shell: TerminalEntry, tab: MentionTab | undefined): string {
+  const numbered = shell.number ? `Terminal ${shell.number}` : "Terminal";
+  return tab?.title || shell.name || shell.title || numbered;
+}
+
+const runName = (run: BackgroundTerminal) => run.title ?? run.command;
+
+/** A terminal there is to mention, called what its chip will say. `source`: one
+ * of the user's shells, an Action's output or an agent's background terminal. */
+export interface MentionableTerminal {
+  id: string;
+  name: string;
+  source: "shell" | "action" | "background";
+}
+
+/** The terminals there are to mention, as the `@` menu lists them: the shells,
+ * the Actions that have output to read, and the background terminals. */
+export function mentionableTerminals({
+  tabs = [],
+  shells = [],
+  actions = [],
+  background = [],
+}: Pick<
+  MentionData,
+  "tabs" | "shells" | "actions" | "background"
+>): MentionableTerminal[] {
+  return [
+    ...shells.map((shell) => ({
+      id: shell.terminalId,
+      name: shellName(
+        shell,
+        tabs.find((t) => t.id === shell.terminalId),
+      ),
+      source: "shell" as const,
+    })),
+    ...actions
+      .filter((action) => action.run)
+      .map(({ id, name }) => ({ id, name, source: "action" as const })),
+    ...background.map((run) => ({
+      id: run.id,
+      name: runName(run),
+      source: "background" as const,
+    })),
+  ];
+}
+
+// What the terminal a token names is called. A background terminal ends with
+// the app, whatever tab is left of it.
 function terminalName(
   data: MentionData,
   handle: string,
@@ -250,12 +297,9 @@ function terminalName(
     (t) => t.kind !== "browser" && handleNames(handle, t.id),
   );
   const shell = shells?.find((s) => handleNames(handle, s.terminalId));
-  if (shell) {
-    const numbered = shell.number ? `Terminal ${shell.number}` : "Terminal";
-    return tab?.title || shell.name || shell.title || numbered;
-  }
+  if (shell) return shellName(shell, tab);
   const run = background?.find((t) => handleNames(handle, t.id));
-  if (run) return run.title ?? run.command;
+  if (run) return runName(run);
   const action = actions?.find((a) => handleNames(handle, a.id));
   if (action) return action.name;
   // A shell of another checkout, which the host reads all the same.

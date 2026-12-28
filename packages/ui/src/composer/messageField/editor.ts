@@ -251,7 +251,16 @@ const theme = EditorView.theme({
     minHeight: "calc(var(--al-field-min-rows) * 1lh + 2 * var(--spacing-1))",
   },
   ".cm-line": { padding: "0" },
-  ".cm-placeholder": { color: "var(--color-text-secondary)" },
+  // The placeholder is often two lines or more. Floated, with no width left
+  // taken, it's not in the caret's line, so the caret is one line tall beside
+  // it; the line still grows to hold it (`flow-root`), and so does the box.
+  ".cm-line:has(> .cm-placeholder)": { display: "flow-root" },
+  ".cm-placeholder": {
+    color: "var(--color-text-secondary)",
+    float: "left",
+    width: "100%",
+    marginInlineEnd: "-100%",
+  },
   // Padded a step past the text each side, the margin taking it back so the
   // text doesn't move.
   ".al-command": {
