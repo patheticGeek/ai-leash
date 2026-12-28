@@ -33,9 +33,24 @@ pub struct BridgeRequest {
     pub arguments: Value,
 }
 
+/// An image as MCP has it (`ImageContent`).
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeImage {
+    /// Base64.
+    pub data: String,
+    pub mime_type: String,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum BridgeResponse {
-    Ok { result: String },
-    Err { message: String },
+    Ok {
+        result: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<BridgeImage>,
+    },
+    Err {
+        message: String,
+    },
 }

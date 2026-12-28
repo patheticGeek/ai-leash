@@ -29,6 +29,24 @@ except `apps/...` and `docs/...`.
   this crate, that's a `pub` function here with the command's name and owned
   arguments. One that reads files, runs git or
   waits on the `Db` lock is `async` and hands the work to `state::blocking`.
+- **The Browser tab** is `core/src/browser/` (`docs/features/browser.md`): a
+  Chromium-family browser found on the computer, driven over the DevTools
+  Protocol through pipes. Sites must see what they'd see of that browser in a
+  window of its own ("What sites see" in the doc): check it with
+  `sites_see_the_browser_as_it_is_in_a_window` when you change how it starts or
+  what a page is told. Agents use the same tabs under the same rules
+  (`browser/drivers.rs`: which one; `browser/agent.rs`: what they do there; the
+  tools: `tools/browser_tools.rs`). The user can watch and take a tab over: every
+  tool call goes through `AgentTabs::turn` (`browser/control.rs`), which waits
+  while they have it. The shell passes on commands and events (`src/browser.rs`,
+  `src/commands/browser.rs`), and how the system looks
+  (`src/desktop_look/`, a reader per system). It runs headless, the same way on
+  every system: keep what differs to a launch flag (`HEADLESS` in `launch.rs`).
+  An HTML file's tab is one of these too: `browser/files.rs` answers its requests
+  with what `project_pages.rs` finds, so no port is open. Which files a page gets
+  is decided there and nowhere else; what it loads from the web is its own affair.
+  Its tests against a real browser are ignored by default:
+  `cargo test -p ai-leash-core --lib browser -- --include-ignored`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain
   thread can reach: `tokio::spawn` panics off the runtime.
 - The app's own files are found through `ctx.paths`, so a test gets its own.

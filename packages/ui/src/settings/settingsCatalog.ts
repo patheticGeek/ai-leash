@@ -7,6 +7,7 @@
 
 import type { IconType } from "@astryxdesign/core/Icon";
 import {
+  AppWindow,
   Bell,
   Bot,
   Bug,
@@ -15,6 +16,7 @@ import {
   Code,
   Eraser,
   EyeOff,
+  FileCode,
   Fingerprint,
   FolderTree,
   Gauge,
@@ -107,7 +109,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         id: "files",
         label: "Files",
         icon: FolderTree,
-        description: "What the Files tab watches for changes.",
+        description: "How files open, and what the Files tab watches.",
       },
       {
         id: "terminal",
@@ -119,7 +121,8 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         id: "browser",
         label: "Browser",
         icon: Globe,
-        description: "The sites the browser tab opens, and their data.",
+        description:
+          "What the browser tab runs in, the sites it opens and their data.",
       },
       {
         id: "connectivity",
@@ -352,6 +355,13 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     keywords: "ide vscode code zed cursor open",
   },
   {
+    title: "HTML files open by default as",
+    description: "Preview the page, or open its source in the editor",
+    panel: "files",
+    icon: FileCode,
+    keywords: "html htm page browser preview source editor open files",
+  },
+  {
     title: "Excluded from watching",
     description: "Glob patterns the Files tab doesn't watch for changes",
     panel: "files",
@@ -366,6 +376,14 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: ScrollText,
     row: "Scrollback",
     keywords: "history buffer lines output shell",
+  },
+  {
+    title: "Browser program",
+    description: "The browser on this computer that the browser tab runs in",
+    panel: "browser",
+    icon: AppWindow,
+    keywords:
+      "chrome chromium brave edge executable binary path web engine website",
   },
   {
     title: "Allowed sites",

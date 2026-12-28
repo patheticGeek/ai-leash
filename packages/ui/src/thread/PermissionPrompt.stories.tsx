@@ -89,6 +89,39 @@ export const FocusElsewhere: Story = {
   },
 };
 
+const siteRequest = {
+  ...shellRequest,
+  id: "ask-site",
+  kind: "site" as const,
+  title: "Open developer.mozilla.org",
+  detail: "https://developer.mozilla.org/en-US/docs/Web/CSS/gap",
+  canAlwaysAllow: true,
+};
+
+// A site can be allowed for good, where the app can pass that on.
+export const Site: Story = {
+  args: { requests: [siteRequest], onAlwaysAllow: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Wants to open a website")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /Always allow/ }));
+    await expect(args.onAlwaysAllow).toHaveBeenCalledWith("ask-site");
+    await waitFor(async () => {
+      await userEvent.keyboard("2");
+      await expect(args.onAlwaysAllow).toHaveBeenCalledTimes(2);
+    });
+    await expect(args.onRespond).not.toHaveBeenCalled();
+    await userEvent.keyboard("3");
+    await expect(args.onRespond).toHaveBeenCalledWith(false, "ask-site");
+  },
+};
+
+export const SiteWithoutAlways: Story = {
+  args: { requests: [siteRequest] },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button", { name: /Always/ })).toBeNull();
+  },
+};
+
 // `]` steps to the second; Escape denies the one on screen.
 export const Several: Story = {
   args: { requests: [shellRequest, editRequest] },

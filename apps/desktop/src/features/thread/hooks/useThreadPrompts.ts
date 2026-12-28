@@ -31,6 +31,9 @@ export function useThreadPrompts(
     respondPermission: (isApproved: boolean, requestId: string) => {
       answerPermission(requestId, isApproved).catch(report);
     },
+    alwaysAllow: (requestId: string) => {
+      answerPermission(requestId, true, { isAlways: true }).catch(report);
+    },
     respondQuestion: (answer: ElicitationAnswer, requestId: string) => {
       answerElicitation(requestId, answer).catch(report);
     },

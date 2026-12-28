@@ -22,6 +22,9 @@ export interface PermissionPromptProps {
   // `requestId`: the request on screen, which the user may have stepped to.
   // `feedback`: what to change, with a plan that's turned down.
   onRespond: (approved: boolean, requestId: string, feedback?: string) => void;
+  // Approves one that can be for good (`canAlwaysAllow`) from now on. Without
+  // it, that isn't offered.
+  onAlwaysAllow?: (requestId: string) => void;
   // On the phone, which has its plans here: the computer takes the feedback.
   canRejectWithFeedback?: boolean;
   // The last one was answered, so the composer is about to be back: where
@@ -38,6 +41,7 @@ const KIND_HEADING: Partial<Record<PermissionRequestPayload["kind"], string>> =
     // On the desktop, shown here only where no plan view answers it (a side
     // thread, a sub-agent); the phone has `PlanApproval` for any.
     plan: "Wants to start on a plan",
+    site: "Wants to open a website",
   };
 
 // A long command or diff shows this many lines until "Show all".
@@ -47,15 +51,6 @@ const styles = stylex.create({
   // The agent's reason in full, its line breaks kept (plain text).
   reason: { whiteSpace: "pre-wrap" },
 });
-
-// The options, in number-key order. The backend answers yes or no: an ACP
-// agent's own options collapse to allow-once (or allow-always if that's all
-// it offers) and a cancel (`acp/permissions.rs`), so there's no "always"
-// here to offer yet.
-const OPTIONS = [
-  { approved: true, label: "Allow once" },
-  { approved: false, label: "Deny" },
-] as const;
 
 // The permission ask, in the composer's place on its card surface (see
 // `PromptCard`). Always shown while there's a request (no open/close state
@@ -73,6 +68,7 @@ export default function PermissionPrompt({
 function PermissionQueue({
   queue,
   onRespond,
+  onAlwaysAllow,
   canRejectWithFeedback = false,
   onAnswered,
 }: Omit<PermissionPromptProps, "requests"> & {
@@ -91,10 +87,27 @@ function PermissionQueue({
     ? { text: shown.detail, hiddenLines: 0 }
     : truncateLines(shown.detail, COLLAPSED_LINES);
 
-  function respond(approved: boolean, feedback?: string) {
-    onRespond(approved, shown.id, ...(feedback ? [feedback] : []));
+  function answered() {
     if (queue.length <= 1) onAnswered?.();
   }
+  function respond(approved: boolean, feedback?: string) {
+    onRespond(approved, shown.id, ...(feedback ? [feedback] : []));
+    answered();
+  }
+  function allowAlways() {
+    onAlwaysAllow?.(shown.id);
+    answered();
+  }
+
+  // In number-key order. An ACP agent's own options collapse to allow-once (or
+  // allow-always if that's all it offers) and a cancel (`acp/permissions.rs`),
+  // so its requests have no "always".
+  const hasAlways = Boolean(shown.canAlwaysAllow && onAlwaysAllow);
+  const options = [
+    () => respond(true),
+    ...(hasAlways ? [allowAlways] : []),
+    () => respond(false),
+  ];
 
   const isSubAgent = shown.ownerThreadId != null;
   const who = isSubAgent ? "A sub-agent" : "The agent";
@@ -116,11 +129,20 @@ function PermissionQueue({
       onClick={() => respond(true)}
     />
   );
+  const always = hasAlways && (
+    <PromptButton
+      variant="secondary"
+      label="Always allow"
+      tooltip="Always allow (2)"
+      keys="2"
+      onClick={allowAlways}
+    />
+  );
   const deny = (
     <PromptButton
       variant="secondary"
       label="Deny"
-      tooltip="Deny (Esc or 2)"
+      tooltip={`Deny (Esc or ${options.length})`}
       keys="escape"
       onClick={() => respond(false)}
     />
@@ -161,24 +183,23 @@ function PermissionQueue({
       detail={from}
       announcement={`${who} needs approval: ${shown.title}. Enter allows once, Escape denies.`}
       queue={place}
-      optionCount={OPTIONS.length}
+      optionCount={options.length}
       onKeyAction={(action) => {
         if (action.type === "primary") respond(true);
         else if (action.type === "refuse") respond(false);
-        else {
-          const option = OPTIONS[action.index];
-          if (option) respond(option.approved);
-        }
+        else if (action.type === "option") options[action.index]?.();
       }}
       actions={
         isTouch ? (
           <>
             {deny}
+            {always}
             {allow}
           </>
         ) : (
           <>
             {allow}
+            {always}
             {deny}
           </>
         )

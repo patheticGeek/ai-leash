@@ -204,6 +204,7 @@ pub fn close(state: &AppState, thread_id: &str, forget_permission_mode: bool) {
     crate::acp::rate_limit::cancel_timer(state, thread_id);
     // Cleared or deleted: its background terminals end with it.
     crate::bg_terminals::kill_for_session(state, thread_id, true);
+    crate::browser::forget(state, thread_id);
     if forget_permission_mode {
         state.permission_levels.lock().unwrap().remove(thread_id);
     }

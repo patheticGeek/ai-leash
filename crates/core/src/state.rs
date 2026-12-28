@@ -142,8 +142,6 @@ impl WeakState {
 }
 
 pub struct AppStateInner {
-    /// The HTML files opened as pages — see `project_pages.rs`.
-    pub project_pages: crate::project_pages::ProjectPages,
     /// Per-thread working directory, keyed by top-level thread_id —
     /// see `commands::get_thread_root`. Set when one is made or attached to a
     /// project; for any other its saved row says it.
@@ -279,6 +277,8 @@ pub struct AppStateInner {
     pub starting_thread: AsyncMutex<()>,
     /// Files that are on their way here — see `uploads.rs`.
     pub uploads: crate::uploads::Uploads,
+    /// The browser websites open in, once the host has made it.
+    pub browser: std::sync::OnceLock<crate::browser::Browser>,
 }
 
 impl AppState {
@@ -291,7 +291,6 @@ impl AppState {
     pub fn new(db: Db) -> Self {
         AppState(Arc::new(AppStateInner {
             db,
-            project_pages: Default::default(),
             thread_roots: Default::default(),
             sub_agent_parents: Default::default(),
             sub_agent_backends: Default::default(),
@@ -338,6 +337,7 @@ impl AppState {
             composers_told: Default::default(),
             starting_thread: Default::default(),
             uploads: Default::default(),
+            browser: Default::default(),
         }))
     }
 }

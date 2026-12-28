@@ -251,6 +251,14 @@ fn decode_upright(
     Ok(img)
 }
 
+/// A PNG or JPEG file as an agent can be sent it: within the limits an attached
+/// image is brought to. With its mime type.
+pub fn fit_image(bytes: Vec<u8>) -> Result<(Vec<u8>, &'static str), String> {
+    let format = image_format(&bytes).ok_or("That isn't an image.")?;
+    let fit = prepare_image(bytes, format)?;
+    Ok((fit.bytes, image_mime(fit.format)))
+}
+
 fn prepare_image(bytes: Vec<u8>, format: image::ImageFormat) -> Result<PreparedImage, String> {
     let reader = image::ImageReader::with_format(Cursor::new(&bytes), format);
     let (width, height) = reader

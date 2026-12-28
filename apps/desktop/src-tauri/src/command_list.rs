@@ -10,12 +10,13 @@ const HOST: &str = "host_request host_subscribe host_unsubscribe host_ack";
 /// What needs this app's window, or this computer's screen, dialogs and other
 /// apps. What the window alone has with the backend is a `Local` method instead.
 const WINDOW_ONLY: &str = "
-    browser_allow_once browser_clear_data browser_close browser_dismiss_blocked browser_focus
-    browser_history browser_navigate browser_open browser_set_bounds browser_set_visible
-    browser_snapshot browser_supported
+    browser_allow_once browser_answer_dialog browser_clear_data browser_close
+    browser_devices browser_dismiss_blocked browser_hand_back browser_hide browser_history
+    browser_input browser_navigate browser_next_frame browser_open browser_open_file browser_program browser_set_tabs
+    browser_show browser_take_over
     check_for_update clear_crash_log get_crash_log list_system_fonts report_frontend_crash
-    find_project_page_file open_attachment open_checkout_folder open_file_externally open_in_ide
-    open_path_externally open_project_page read_file_bytes reveal_checkout_entry save_text_file_as
+    open_attachment open_checkout_folder open_file_externally open_in_ide
+    open_path_externally read_file_bytes reveal_checkout_entry save_text_file_as
     stage_attachment_bytes stage_attachment_path
 ";
 

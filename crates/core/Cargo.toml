@@ -10,9 +10,10 @@ edition.workspace = true
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 infer = "0.19"
+percent-encoding = "2"
 ai-leash-protocol.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 tokio = { version = "1", features = ["full"] }
 reqwest.workspace = true
 futures = "0.3"
@@ -51,6 +52,16 @@ mdns-sd = "0.23"
 if-addrs = "0.15"
 sha2 = "0.10"
 getrandom = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+# Hands the browser its pipes (`browser/pipe.rs`).
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Where Windows notes installed browsers (`browser/find.rs`).
+windows-registry = "0.6"
+# As `libc`.
+windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

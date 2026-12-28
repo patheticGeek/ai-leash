@@ -1,6 +1,7 @@
 use super::live::{self, Writing};
 use super::{history, list, ChatMessage};
 use crate::app_context::AppContext;
+use crate::attachments::{self, Attachment};
 use crate::backend::{Backend, NativeBackend};
 use crate::commands;
 use crate::context;
@@ -225,6 +226,7 @@ pub(super) async fn run_agent_loop(
                     "You already called `{}` with these exact same arguments and got the result above. Repeating it again will not help. Use what you already know to take a different, concrete action now (e.g. call edit_file to make the change), or tell the user what's blocking you.",
                     call.function.name
                 )
+                .into()
             } else {
                 tools::execute_tool(
                     ctx,
@@ -236,12 +238,13 @@ pub(super) async fn run_agent_loop(
                     &call.function.arguments,
                 )
                 .await
-                .unwrap_or_else(|e| format!("Error: {e}"))
+                .unwrap_or_else(|e| format!("Error: {e}").into())
             };
             last_call = Some((call.function.name.clone(), call.function.arguments.clone()));
 
             let answers = message_id.map(|id| db::call_item(id, nth));
-            push_result(state, thread_id, answers, result);
+            let images = stage_images(ctx, result.images).await;
+            push_result_with(state, thread_id, answers, result.text, images);
         }
     }
 
@@ -374,11 +377,34 @@ pub(crate) fn push_result(
     answers: Option<ItemId>,
     result: String,
 ) {
+    push_result_with(state, thread_id, answers, result, Vec::new());
+}
+
+/// Keeps the images a tool gave as an attached one is kept, for each request
+/// to have them again. One that can't be is left out.
+async fn stage_images(ctx: &AppContext, images: Vec<Vec<u8>>) -> Vec<Attachment> {
+    let root = attachments::root(&ctx.paths);
+    let stage = move || {
+        let staged = images
+            .into_iter()
+            .filter_map(|image| attachments::stage_bytes(&root, "screenshot", image).ok());
+        Ok(staged.collect())
+    };
+    crate::state::blocking(stage).await.unwrap_or_default()
+}
+
+fn push_result_with(
+    state: &AppState,
+    thread_id: &str,
+    answers: Option<ItemId>,
+    result: String,
+    attachments: Vec<Attachment>,
+) {
     let message = ChatMessage {
         role: "tool".into(),
         content: result,
         tool_calls: None,
-        attachments: Vec::new(),
+        attachments,
     };
     let beside = Beside {
         answers,

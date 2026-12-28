@@ -638,6 +638,7 @@ mod tests {
         ];
         let rejected = PermissionAnswer {
             approved: false,
+            is_always: false,
             feedback: Some("Use SQLite".into()),
         };
         assert_eq!(

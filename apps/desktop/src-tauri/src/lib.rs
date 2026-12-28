@@ -1,14 +1,9 @@
-#[cfg(target_os = "linux")]
-mod asset_protocol;
 mod browser;
 #[cfg(test)]
 mod command_list;
 mod commands;
-#[cfg(target_os = "linux")]
-mod edge_resize;
-mod ipc_guard;
+mod desktop_look;
 mod os_notifications;
-mod page_protocol;
 mod updates;
 
 use ai_leash_core::app_context::AppContext;
@@ -20,6 +15,9 @@ use ai_leash_core::{
 };
 use std::sync::Arc;
 use tauri::Manager;
+
+/// The window's label, and its webview's.
+const MAIN: &str = "main";
 
 /// "dev" for a `cargo tauri dev` build, "PR" for a CI build off a pull
 /// request (`AI_LEASH_BUILD_CHANNEL`, set in `.github/workflows/build-desktop.yml`
@@ -85,15 +83,7 @@ pub fn run() {
     *state.device_preferences.lock().unwrap() = device;
     *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
-    let builder = tauri::Builder::default().register_asynchronous_uri_scheme_protocol(
-        ai_leash_core::project_pages::SCHEME,
-        page_protocol::respond,
-    );
-    // Only where another webview could ask; elsewhere Tauri's own serves it.
-    #[cfg(target_os = "linux")]
-    let builder =
-        builder.register_asynchronous_uri_scheme_protocol("asset", asset_protocol::respond);
-    let app = builder
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -147,11 +137,10 @@ pub fn run() {
             ctx.spawn_blocking(move || {
                 project_icon::refresh_all(&icons_ctx);
             });
-            browser::setup(app.handle());
 
             Ok(())
         })
-        .invoke_handler(ipc_guard::main_only(tauri::generate_handler![
+        .invoke_handler(tauri::generate_handler![
             commands::host::host_request,
             commands::host::host_subscribe,
             commands::host::host_unsubscribe,
@@ -161,8 +150,6 @@ pub fn run() {
             commands::attachments::stage_attachment_path,
             commands::attachments::stage_attachment_bytes,
             commands::attachments::open_attachment,
-            commands::files::open_project_page,
-            commands::files::find_project_page_file,
             commands::files::open_path_externally,
             commands::files::read_file_bytes,
             commands::files::open_file_externally,
@@ -173,19 +160,25 @@ pub fn run() {
             commands::app::get_crash_log,
             commands::app::clear_crash_log,
             updates::check_for_update,
-            commands::browser::browser_supported,
+            commands::browser::browser_program,
+            commands::browser::browser_devices,
             commands::browser::browser_open,
+            commands::browser::browser_open_file,
             commands::browser::browser_navigate,
             commands::browser::browser_history,
             commands::browser::browser_allow_once,
             commands::browser::browser_dismiss_blocked,
-            commands::browser::browser_set_bounds,
-            commands::browser::browser_set_visible,
-            commands::browser::browser_focus,
-            commands::browser::browser_snapshot,
+            commands::browser::browser_show,
+            commands::browser::browser_hide,
+            commands::browser::browser_next_frame,
+            commands::browser::browser_input,
+            commands::browser::browser_answer_dialog,
             commands::browser::browser_close,
             commands::browser::browser_clear_data,
-        ]))
+            commands::browser::browser_set_tabs,
+            commands::browser::browser_take_over,
+            commands::browser::browser_hand_back,
+        ])
         .build(context)
         .expect("error while building tauri application");
     // The notifier needs the app's handle, so only now. Still before any window
@@ -198,6 +191,7 @@ pub fn run() {
         Arc::new(os_notifications::OsNotifier(app.handle().clone())),
         tauri::async_runtime::handle().inner().clone(),
     ));
+    browser::manage(app.handle());
     app.run(|app_handle, event| {
         if let tauri::RunEvent::WindowEvent {
             event: tauri::WindowEvent::Focused(focused),
@@ -211,7 +205,7 @@ pub fn run() {
             return;
         }
         if let tauri::RunEvent::Exit = event {
-            browser::shutdown();
+            browser::shutdown(app_handle);
             let state = &app_handle.state::<AppContext>().state;
             // What the shells said was saved as the window closed.
             terminals::finish_all(state);

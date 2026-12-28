@@ -1,8 +1,13 @@
 import type {
   Attachment,
-  BrowserBounds,
+  BrowserDevice,
   BrowserHistoryAction,
+  BrowserInput,
+  BrowserProgram,
   BrowserState,
+  BrowserTrail,
+  BrowserView,
+  BrowserWindowTab,
   CheckoutRef,
   FontFamilyInfo,
   UpdateInfo,
@@ -19,16 +24,6 @@ export const api = {
     invoke<void>("open_checkout_folder", { checkout }),
   revealCheckoutEntry: (checkout: CheckoutRef, path: string) =>
     invoke<void>("reveal_checkout_entry", { checkout, path }),
-  // An address for an `.html` file and what it links to
-  // (`crates/core/src/project_pages.rs`).
-  openProjectPage: (checkout: CheckoutRef, path: string) =>
-    invoke<{ origin: string; path: string }>("open_project_page", {
-      checkout,
-      path,
-    }),
-  // The full path of the file behind an address on such a page.
-  findProjectPageFile: (origin: string, path: string) =>
-    invoke<string>("find_project_page_file", { origin, path }),
   // An image's or PDF's bytes (`MediaFileTab`) as they are, which the host
   // API's `files.bytes` has only as text.
   readFileBytes: (checkout: CheckoutRef, path: string) =>
@@ -64,14 +59,30 @@ export const api = {
     invoke<void>("report_frontend_crash", { kind, message, stack }),
   getCrashLog: () => invoke<string>("get_crash_log"),
   clearCrashLog: () => invoke<void>("clear_crash_log"),
-  // The Browser tab (`src-tauri/src/browser`). Rust decides what may load, and
-  // reports every change of a tab's page on `browser://state`. Pages are
+  // The Browser tab (`crates/core/src/browser`). Rust decides what may load, and
+  // reports every change of a tab's page on `browser://event`. Pages are
   // driven through `lib/browserPages.ts`, which puts these in order.
-  browserSupported: () => invoke<boolean>("browser_supported"),
-  // Makes the page if the tab has none, unless `url` is refused; else shows
-  // the one it has and ignores `url`.
-  browserOpen: (tabId: string, url: string, bounds: BrowserBounds) =>
-    invoke<BrowserState>("browser_open", { tabId, url, bounds }),
+  browserProgram: () => invoke<BrowserProgram | null>("browser_program"),
+  browserDevices: () => invoke<BrowserDevice[]>("browser_devices"),
+  // Loads `url` if the tab has no page yet; one that does keeps it.
+  browserOpen: (tabId: string, url: string) =>
+    invoke<BrowserState>("browser_open", { tabId, url }),
+  // The same for an HTML file, at the page its `trail` is on. `again`: a tab
+  // that has its page reads it again.
+  browserOpenFile: (
+    tabId: string,
+    checkout: CheckoutRef,
+    path: string,
+    trail: BrowserTrail | undefined,
+    again: boolean,
+  ) =>
+    invoke<BrowserState>("browser_open_file", {
+      tabId,
+      checkout,
+      path,
+      trail,
+      again,
+    }),
   browserNavigate: (tabId: string, url: string) =>
     invoke<BrowserState>("browser_navigate", { tabId, url }),
   browserHistory: (tabId: string, action: BrowserHistoryAction) =>
@@ -81,14 +92,29 @@ export const api = {
     invoke<BrowserState>("browser_allow_once", { tabId, host }),
   browserDismissBlocked: (tabId: string) =>
     invoke<void>("browser_dismiss_blocked", { tabId }),
-  browserSetBounds: (tabId: string, bounds: BrowserBounds) =>
-    invoke<void>("browser_set_bounds", { tabId, bounds }),
-  browserSetVisible: (tabId: string, visible: boolean) =>
-    invoke<void>("browser_set_visible", { tabId, visible }),
-  browserFocus: (tabId: string) => invoke<void>("browser_focus", { tabId }),
-  // What's on screen in the page, as a JPEG or PNG.
-  browserSnapshot: (tabId: string) =>
-    invoke<ArrayBuffer>("browser_snapshot", { tabId }),
+  // The tab is on screen, in a box this big; or no longer is.
+  browserShow: (tabId: string, view: BrowserView) =>
+    invoke<void>("browser_show", { tabId, view }),
+  browserHide: (tabId: string) => invoke<void>("browser_hide", { tabId }),
+  // Waits for a picture after number `seen` (`lib/browserPicture.ts` reads it);
+  // empty once the tab is off screen.
+  browserNextFrame: (tabId: string, seen: number) =>
+    invoke<ArrayBuffer>("browser_next_frame", { tabId, seen }),
+  browserInput: (tabId: string, events: BrowserInput[]) =>
+    invoke<void>("browser_input", { tabId, events }),
+  browserAnswerDialog: (
+    tabId: string,
+    isAccepted: boolean,
+    text: string | null,
+  ) => invoke<void>("browser_answer_dialog", { tabId, isAccepted, text }),
+  // All there are, whenever that changes: the agents use them, too.
+  browserSetTabs: (tabs: BrowserWindowTab[]) =>
+    invoke<void>("browser_set_tabs", { tabs }),
+  // A tab an agent uses. Answers once the agent has finished what it had begun.
+  browserTakeOver: (tabId: string) =>
+    invoke<void>("browser_take_over", { tabId }),
+  browserHandBack: (tabId: string) =>
+    invoke<void>("browser_hand_back", { tabId }),
   browserClose: (tabId: string) => invoke<void>("browser_close", { tabId }),
   browserClearData: () => invoke<void>("browser_clear_data"),
 };

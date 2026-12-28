@@ -5,6 +5,7 @@ import {
   groupEntries,
   hiddenSteps,
   isBackgroundResult,
+  isBrowserCall,
   isOutgoing,
   isOutgoingMessage,
   isSubAgentEntry,
@@ -232,6 +233,20 @@ describe("outgoing messages", () => {
       { kind: "work", indices: [1], replyIndex: null },
       { kind: "single", index: 2 },
     ]);
+  });
+
+  it("tell a call of the browser tools by any of its names", () => {
+    for (const name of [
+      "browser_click",
+      "mcp__ai-leash__browser_take_screenshot",
+      "ai-leash: browser_navigate",
+      "browser_snapshot (MCP)",
+    ]) {
+      expect(isBrowserCall(tool(name)), name).toBe(true);
+    }
+    expect(isBrowserCall(tool("Load mcp__ai-leash__browser_click"))).toBe(
+      false,
+    );
   });
 
   it("include a message continuing a sub-agent, outside the fold", () => {

@@ -1,10 +1,15 @@
 import { DEFAULT_WATCHER_EXCLUDE } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { EyeOff } from "lucide-react";
+import { EyeOff, FileCode } from "lucide-react";
 import { useState } from "react";
+import type { PreferencesProps } from "./preferencesProps";
 import { SettingsCard, SettingsRow } from "./SettingsCard";
 
 const toText = (patterns: string[]) => patterns.join("\n");
@@ -19,9 +24,11 @@ const sameList = (a: string[], b: string[]) =>
   a.length === b.length && a.every((p, i) => p === b[i]);
 
 export function FilesSettings({
+  values,
+  onChange,
   watcherExclude: saved,
   onSave,
-}: {
+}: PreferencesProps<"htmlOpensAs"> & {
   watcherExclude: string[];
   /** Saves the list, rejecting with the message to show under the field when
    * a pattern isn't a valid glob. */
@@ -52,6 +59,26 @@ export function FilesSettings({
 
   return (
     <VStack gap={5}>
+      <SettingsCard title="Opening files">
+        <SettingsRow
+          title="HTML files open by default as"
+          icon={FileCode}
+          description="Preview shows the page, with View source in its bar. Source opens the file in the editor, with a Preview button. A link to particular lines always opens Source."
+          control={
+            <SegmentedControl
+              label="HTML files open by default as"
+              size="sm"
+              value={values.htmlOpensAs}
+              onChange={(v) =>
+                onChange({ htmlOpensAs: v === "source" ? "source" : "preview" })
+              }
+            >
+              <SegmentedControlItem value="preview" label="Preview" />
+              <SegmentedControlItem value="source" label="Source" />
+            </SegmentedControl>
+          }
+        />
+      </SettingsCard>
       <SettingsCard title="File watcher">
         <SettingsRow
           title="Excluded from watching"

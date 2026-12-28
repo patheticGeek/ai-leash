@@ -9,16 +9,18 @@ vi.stubGlobal("localStorage", {
 });
 
 const closeBrowserPage = vi.fn();
-vi.mock("../lib/browserPages", () => ({ closeBrowserPage }));
+vi.mock("../lib/browserPages", () => ({
+  closeBrowserPage,
+  reopenFilePage: vi.fn(),
+}));
 vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const { useAppStore } = await import("./index");
 const { bootThreads } = await import("../data/threads");
 const { qk } = await import("../data/keys");
 const { queryClient } = await import("../lib/queryClient");
-const { flushTabStateWrites, PRIMARY_THREAD_TAB } = await import(
-  "./panelSlice"
-);
+const { browserWindowTabs, flushTabStateWrites, PRIMARY_THREAD_TAB } =
+  await import("./panelSlice");
 
 const store = () => useAppStore.getState();
 const browserIds = () =>
@@ -110,6 +112,27 @@ describe("browser tabs", () => {
     expect([...storage.values()].join()).toContain("http://localhost:3000/");
   });
 
+  it("saves the size the user gave a page, until it's the tab's again", () => {
+    store().openPanelTab("browser");
+    const [id] = browserIds();
+    const pageSize = {
+      device: "Pixel 9",
+      width: 412,
+      height: 924,
+      scale: 2.625,
+      hasTouch: true,
+      zoom: null,
+    };
+    store().setBrowserTab(id, { pageSize });
+    store().setBrowserTab(id, { url: "http://a/", title: "A" });
+    expect(store().panelTabs[0]).toMatchObject({ url: "http://a/", pageSize });
+    flushTabStateWrites();
+    expect([...storage.values()].join()).toContain("Pixel 9");
+    store().setBrowserTab(id, { pageSize: undefined });
+    expect(store().panelTabs[0].pageSize).toBeUndefined();
+    expect(store().panelTabs[0].url).toBe("http://a/");
+  });
+
   it("follows the page of a thread that isn't on screen", () => {
     useAppStore.setState({
       panelStateByThread: {
@@ -127,5 +150,62 @@ describe("browser tabs", () => {
     expect(store().panelTabs).toEqual([]);
     flushTabStateWrites();
     expect([...storage.values()].join()).toContain("http://a/");
+  });
+});
+
+describe("a browser tab an agent opens", () => {
+  const tab = { id: "browser:a", kind: "browser", label: "Browser" };
+
+  it("comes in front in its thread, in an open panel, until it's closed", () => {
+    useAppStore.setState({ sidePanelOpen: false });
+    store().openAgentsBrowserTab("main", tab.id);
+    expect(store().panelTabs).toEqual([tab]);
+    expect(store().activePanelTabId).toBe(tab.id);
+    expect(store().sidePanelOpen).toBe(true);
+    store().closeAgentsBrowserTab(tab.id);
+    expect(store().panelTabs).toEqual([]);
+    expect(closeBrowserPage).toHaveBeenCalledExactlyOnceWith(tab.id);
+  });
+
+  it("goes into the tabs of a thread that isn't on screen", () => {
+    store().openAgentsBrowserTab("other", tab.id);
+    expect(store().panelTabs).toEqual([]);
+    expect(store().panelStateByThread.other).toMatchObject({
+      panelTabs: [tab],
+      activePanelTabId: tab.id,
+      sidePanelOpen: true,
+    });
+    store().closeAgentsBrowserTab(tab.id);
+    expect(store().panelStateByThread.other.panelTabs).toEqual([]);
+  });
+});
+
+describe("the tabs agents are told of", () => {
+  it("are every thread's, with the ones in front", () => {
+    store().openPanelTab("browser", { url: "http://a/" });
+    store().openPanelTab("browser");
+    const [first, second] = browserIds();
+    store().openAgentsBrowserTab("other", "browser:o");
+    const page = { url: "", title: "" };
+    const all = [
+      { ...page, tabId: first, threadId: "main", url: "http://a/" },
+      { ...page, tabId: second, threadId: "main" },
+      { ...page, tabId: "browser:o", threadId: "other" },
+    ];
+    const inFront = () =>
+      browserWindowTabs(store()).flatMap((t) => (t.isInFront ? t.tabId : []));
+    expect(browserWindowTabs(store())).toMatchObject(all);
+    expect(inFront()).toEqual([second, "browser:o"]);
+    // Nothing is in front in a closed panel.
+    store().setSidePanelOpen(false);
+    expect(inFront()).toEqual(["browser:o"]);
+    store().moveTab(first, "center", 1);
+    expect(inFront()).toEqual([first, "browser:o"]);
+  });
+
+  it("aren't those of a thread that hasn't been sent", () => {
+    useAppStore.setState({ activeThreadId: null });
+    store().openPanelTab("browser");
+    expect(browserWindowTabs(store())).toEqual([]);
   });
 });

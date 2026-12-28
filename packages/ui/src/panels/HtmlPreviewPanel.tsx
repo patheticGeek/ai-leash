@@ -19,7 +19,7 @@ export interface HtmlPreviewPanelProps {
 }
 
 // A thread's ```html block, full size in a tab of its own. Same sandbox as the
-// inline preview (see `HtmlPreview.tsx`). A file's is `HtmlFilePanel`.
+// inline preview (see `HtmlPreview.tsx`).
 export function HtmlPreviewPanel({
   title,
   html,

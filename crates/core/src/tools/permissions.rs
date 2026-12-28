@@ -10,6 +10,8 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PermissionAnswer {
     pub approved: bool,
+    /// Not only this once, where that was offered.
+    pub is_always: bool,
     pub feedback: Option<String>,
 }
 
@@ -17,7 +19,7 @@ impl PermissionAnswer {
     pub fn approved() -> Self {
         Self {
             approved: true,
-            feedback: None,
+            ..Self::default()
         }
     }
 }
@@ -31,8 +33,9 @@ pub enum PermissionLevel {
     /// Asks before every action that needs approval.
     #[default]
     AskFirst,
-    /// File edits inside the project run without asking; shell commands,
-    /// memory and Actions still ask.
+    /// File edits inside the project, and what's done in the agent's browser on
+    /// sites the user allowed, run without asking; shell commands, memory and
+    /// Actions still ask.
     AutoReview,
     /// Runs everything without asking.
     FullAccess,
@@ -91,18 +94,18 @@ pub(crate) fn set_level(state: &AppState, thread_id: &str, level: PermissionLeve
 /// Whether a tool call from `caller` waits on the user's answer. Only our
 /// own native loop asks: an ACP agent calls AI Leash's tools through the MCP
 /// bridge, and its own permission level (or its own prompt) already gated
-/// that call, so asking again would ask twice. `project_edit`: the call only
-/// changes a file inside the project, which Auto-review runs.
+/// that call, so asking again would ask twice. `in_auto_review`: the call is of
+/// the kind Auto-review runs.
 pub(crate) fn needs_prompt(
     caller: BackendKind,
     level: PermissionLevel,
-    project_edit: bool,
+    in_auto_review: bool,
 ) -> bool {
     match caller {
         BackendKind::Acp => false,
         BackendKind::Native => match level {
             PermissionLevel::AskFirst => true,
-            PermissionLevel::AutoReview => !project_edit,
+            PermissionLevel::AutoReview => !in_auto_review,
             PermissionLevel::FullAccess => false,
         },
     }
@@ -116,17 +119,16 @@ pub(crate) async fn request_permission(
     caller: BackendKind,
     thread_id: &str,
     kind: PermissionKind,
-    project_edit: bool,
+    in_auto_review: bool,
     title: String,
     detail: String,
 ) -> bool {
     let state = &ctx.state;
-    if !needs_prompt(caller, level_of(state, thread_id), project_edit) {
+    if !needs_prompt(caller, level_of(state, thread_id), in_auto_review) {
         return true;
     }
-    prompt(ctx, thread_id, kind, title, detail, None)
-        .await
-        .approved
+    let request = request(ctx, thread_id, kind, title, detail);
+    prompt(ctx, request).await.approved
 }
 
 /// An ACP agent's own `session/request_permission` (`acp::permissions`),
@@ -145,28 +147,66 @@ pub(crate) async fn request_permission_with_reason(
     if level_of(state, thread_id) == PermissionLevel::FullAccess {
         return PermissionAnswer::approved();
     }
-    prompt(ctx, thread_id, kind, title, detail, reason).await
+    let request = PermissionRequest {
+        reason,
+        ..request(ctx, thread_id, kind, title, detail)
+    };
+    prompt(ctx, request).await
 }
 
-/// Shows the prompt and waits for its answer. Without one it's a no.
-async fn prompt(
+pub(crate) enum SiteAnswer {
+    Once,
+    Always,
+    No,
+}
+
+/// Asks whether the agent's browser may open a site that isn't on the user's
+/// list. It always asks: that list is the user's own, and says nothing about
+/// what an agent may do otherwise.
+pub(crate) async fn ask_for_site(
+    ctx: &AppContext,
+    thread_id: &str,
+    host: &str,
+    url: &str,
+) -> SiteAnswer {
+    let title = format!("Open {host}");
+    let request = PermissionRequest {
+        can_always_allow: true,
+        ..request(ctx, thread_id, PermissionKind::Site, title, url.into())
+    };
+    match prompt(ctx, request).await {
+        PermissionAnswer {
+            approved: false, ..
+        } => SiteAnswer::No,
+        PermissionAnswer {
+            is_always: true, ..
+        } => SiteAnswer::Always,
+        _ => SiteAnswer::Once,
+    }
+}
+
+fn request(
     ctx: &AppContext,
     thread_id: &str,
     kind: PermissionKind,
     title: String,
     detail: String,
-    reason: Option<String>,
-) -> PermissionAnswer {
-    crate::notifications::on_permission(ctx, thread_id, &title);
-    let request = PermissionRequest {
+) -> PermissionRequest {
+    PermissionRequest {
         id: Uuid::new_v4().to_string(),
         thread_id: thread_id.to_string(),
         owner_thread_id: crate::commands::owner_thread_id(&ctx.state, thread_id),
         kind,
         title,
         detail,
-        reason,
-    };
+        reason: None,
+        can_always_allow: false,
+    }
+}
+
+/// Shows the prompt and waits for its answer. Without one it's a no.
+async fn prompt(ctx: &AppContext, request: PermissionRequest) -> PermissionAnswer {
+    crate::notifications::on_permission(ctx, &request.thread_id, &request.title);
     let answer = prompts::ask_permission(ctx, request).await;
     answer.unwrap_or_default()
 }

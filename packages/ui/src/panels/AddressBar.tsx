@@ -12,6 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -32,6 +33,8 @@ interface AddressBarProps {
   /** What the field reads until it's focused; without it, a web address from
    * the site's real name on (see `displayWebAddress`). */
   restingText?: string;
+  /** It only shows where the page is. */
+  isReadOnly?: boolean;
   onGo: (url: string) => void;
   /** The address entered is a file on this computer, as a `file:` URL. */
   onOpenFile: (fileUrl: string) => void;
@@ -93,11 +96,15 @@ export function AddressBar({
 function AddressField({
   url,
   restingText = displayWebAddress(url),
+  isReadOnly = false,
   problem,
   onProblem,
   onGo,
   onOpenFile,
-}: Pick<AddressBarProps, "url" | "restingText" | "onGo" | "onOpenFile"> & {
+}: Pick<
+  AddressBarProps,
+  "url" | "restingText" | "isReadOnly" | "onGo" | "onOpenFile"
+> & {
   problem: string | null;
   onProblem: (problem: string | null) => void;
 }) {
@@ -108,10 +115,14 @@ function AddressField({
   const isFocusingPress = useRef(false);
   const isEditing = draft !== null;
 
-  // Each time the tab shows with nothing in it, not only the first.
+  // Each time the tab shows with nothing in it, not only the first. One an
+  // agent uses leaves the keyboard where it is, also when the agent is done.
   const isEmpty = url === "";
+  const askForAddress = useEffectEvent(() => {
+    if (!isReadOnly) inputRef.current?.focus();
+  });
   useEffect(() => {
-    if (isEmpty) inputRef.current?.focus();
+    if (isEmpty) askForAddress();
   }, [isEmpty]);
 
   // Once the field holds the whole URL. Not on the first letter typed: a
@@ -124,6 +135,7 @@ function AddressField({
   }, [isEditing]);
 
   function go() {
+    if (isReadOnly) return;
     const typed = draft ?? url;
     const fileUrl = parseFileAddress(typed);
     if (fileUrl !== null) {
@@ -159,6 +171,7 @@ function AddressField({
       width="100%"
       placeholder="Enter an address"
       value={draft ?? restingText}
+      isReadOnly={isReadOnly}
       autoComplete="off"
       hasSpellCheck={false}
       status={

@@ -27,7 +27,7 @@ The guides below explain what each part of the app does and how to use it:
   editor while you work with an agent.
 - [Terminal](./terminal.md): run your own commands and watch ongoing work.
 - [Browser tab](./browser.md): open your dev server and the sites you allow
-  beside the thread (Linux only for now).
+  beside the thread, and let agents try them out.
 - [Actions](./actions.md): save and manage project commands you use often.
 - [Instructions, memory, and skills](./context-and-memory.md): give agents
   durable project guidance and specialized workflows.

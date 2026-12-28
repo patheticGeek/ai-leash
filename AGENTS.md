@@ -32,7 +32,7 @@ apps/desktop/     the Tauri app (@ai-leash/desktop)
   src/            React frontend (Vite): app/, features/, lib/, store/,
                   data/, hooks/
 crates/core/      ai-leash-core: the Rust backend, with no tauri dependency:
-                  thread/, tools/, provider/, acp/, backend/, board/, db/,
+                  thread/, tools/, provider/, acp/, backend/, board/, browser/, db/,
                   mcp_bridge/, remote/, actions.rs, commands.rs, context.rs,
                   pty.rs, state.rs, app_context.rs (what a host builds and passes in),
                   guides/ (the agents' built-in guides)

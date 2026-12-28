@@ -17,7 +17,7 @@ export default function ReviewDrawer({
   onError: (message: string) => void;
 }) {
   const checkoutPath = useActiveCheckout()?.path ?? null;
-  const openFile = useAppStore((s) => s.openFile);
+  const openInEditor = useAppStore((s) => s.openInEditor);
   const openPanelTab = useAppStore((s) => s.openPanelTab);
   return (
     <ReviewDrawerView
@@ -27,7 +27,8 @@ export default function ReviewDrawer({
         if (c.isRemoved) openPanelTab("diff");
         else if (checkoutPath) {
           const path = wholePath(checkoutPath, c.path);
-          openFile(path, baseName(path)).catch((e) => onError(String(e)));
+          // The editor has the comments.
+          openInEditor(path, baseName(path)).catch((e) => onError(String(e)));
         }
       }}
       onDelete={(c) =>

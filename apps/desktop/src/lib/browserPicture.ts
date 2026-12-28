@@ -1,33 +1,18 @@
-// The DOM half of standing a picture in for a Browser tab's page
-// (`browserPages.ts`).
+import type { PagePicture } from "@ai-leash/ui/panels";
 
-export interface Picture {
-  url: string;
-  release: () => void;
-}
-
-/** A page's picture, decoded, so it's on screen as soon as it's drawn. */
-export async function loadPicture(bytes: ArrayBuffer): Promise<Picture> {
-  const url = URL.createObjectURL(new Blob([bytes]));
-  const image = new Image();
-  image.src = url;
-  try {
-    await image.decode();
-  } catch (e) {
-    URL.revokeObjectURL(url);
-    throw e;
-  }
-  return { url, release: () => URL.revokeObjectURL(url) };
-}
-
-// No frames come while the window is minimised.
-const NO_FRAMES_MS = 100;
-
-/** Resolves once what React has just been given is on screen: the frame that
- * draws it has been and gone. */
-export function painted(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, NO_FRAMES_MS);
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  });
+/** A picture as Rust sends it (`Frame::to_bytes` in
+ * `crates/core/src/browser/frames.rs`): its number and its scale, four bytes
+ * each, then the JPEG. */
+export function readPicture(bytes: ArrayBuffer): {
+  number: number;
+  picture: PagePicture;
+} {
+  const head = new DataView(bytes, 0, 8);
+  return {
+    number: head.getUint32(0, true),
+    picture: {
+      image: new Blob([new Uint8Array(bytes, 8)], { type: "image/jpeg" }),
+      scale: head.getFloat32(4, true),
+    },
+  };
 }

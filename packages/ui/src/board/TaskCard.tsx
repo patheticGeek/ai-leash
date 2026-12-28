@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import { memo, type ReactNode } from "react";
 import MetaText from "../primitives/MetaText";
-import { floatingLayer } from "../primitives/overlayWatch";
 import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import type { RowProps } from "../primitives/useRowList";
@@ -280,13 +279,7 @@ export function FloatingTaskCard({
   width,
 }: FloatingTaskCardProps) {
   return (
-    <Card
-      {...floatingLayer}
-      padding={3}
-      elevation="high"
-      width={width}
-      xstyle={styles.floating}
-    >
+    <Card padding={3} elevation="high" width={width} xstyle={styles.floating}>
       <TaskCardBody
         task={task}
         epic={epic}

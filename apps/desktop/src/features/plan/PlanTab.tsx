@@ -25,8 +25,8 @@ export default function PlanTab() {
       requestId={request?.id ?? null}
       onAnswer={(approved, feedback) => {
         if (!request || !threadId) return;
-        answerPermission(request.id, approved, feedback).catch((e: unknown) =>
-          threadStreams.setError(threadId, String(e)),
+        answerPermission(request.id, approved, { feedback }).catch(
+          (e: unknown) => threadStreams.setError(threadId, String(e)),
         );
       }}
       onAnswered={focusComposerAfterAnswer}

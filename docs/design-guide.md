@@ -397,7 +397,8 @@ and grid patterns, the way VS Code's lists and Linear behave.
     rows, cards). `RowFrame` draws the menu, the ⋯ and the inline buttons;
     `useRowList` gives the list's and each row's props. A row that isn't an
     Astryx control takes `rowFocusStyles.ring`, Astryx's own focus ring.
-    A card that shows its ⋯ at rest passes `isMoreAlwaysShown`. In a sortable
+    A card that shows its ⋯ at rest passes `isMoreAlwaysShown`; a row whose
+    only actions are inline has no use for a ⋯ and passes `isMoreHidden`. In a sortable
     list, dnd-kit's transform goes on an element around the `RowFrame`
     (`TaskCard`), not on the row in it.
 
@@ -824,23 +825,17 @@ gives the file the whole tab and floats its few controls over it:
   in default app) on failure; a calm **Binary file** note for a file that
   can't be shown at all.
 
-### Native views
+### Pages in a tab
 
-The [Browser tab](features/browser.md)'s page is a native view that the system
-draws above all HTML, whatever its z-index or top layer.
+The [Browser tab](features/browser.md)'s page is a picture on a canvas, so
+menus, dialogs and toasts go over it like over anything else.
 
-- Never design something to sit on top of the page: no floating controls,
-  badges or messages over it. They go in a row above it, which makes the page
-  smaller (the toolbar, the blocked bar, an address error).
-- Menus, dialogs, tooltips and toasts that reach over it work by themselves.
-  `createOverlayWatch` (`@ai-leash/ui/primitives`) finds what's in the
-  browser's top layer over the page, and the app swaps the page for a picture
-  of it until that has closed and faded out. Don't wire a component to it.
-- Something of our own that floats with `position: fixed` or `absolute`
-  instead (a drag preview, a floating panel) isn't in the top layer: spread
-  `floatingLayer` on it, or the page covers it.
-- The picture is still, so keep what covers the page short-lived, and open a
-  toolbar's tooltips away from the page.
+- Nothing of the app's floats over the page to stay: it would hide part of a
+  site the user came for. Messages about it, and what it asks, go in a row above
+  it, which makes the page smaller (the blocked bar, an address error, a page's
+  `confirm`).
+- What a page asks never opens a dialog of the app's: a page mustn't hold up
+  what's outside its tab.
 
 ### Motion
 

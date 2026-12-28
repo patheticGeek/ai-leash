@@ -43,6 +43,7 @@ const DEVICE_PREFERENCES: States["device_preferences"] = {
   sidebarTaskThreads: "all",
   sidebarLayout: "project",
   terminalScrollbackLines: 5000,
+  htmlOpensAs: "preview",
   showUsageInSidebar: true,
   sidebarUsageAgents: null,
   notificationsEnabled: true,
@@ -53,6 +54,7 @@ const DEVICE_PREFERENCES: States["device_preferences"] = {
   notificationSound: true,
   notifyAttention: true,
   browserAllowedSites: [],
+  browserProgram: "",
 };
 
 const states: States = {

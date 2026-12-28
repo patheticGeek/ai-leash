@@ -1,9 +1,10 @@
-use super::{BridgeRequest, BridgeResponse, McpBridgeInfo};
+use super::{BridgeImage, BridgeRequest, BridgeResponse, McpBridgeInfo};
 use crate::acp::AcpBackend;
 use crate::app_context::AppContext;
 use crate::backend::Backend;
 use crate::thread_context::BackendKind;
-use crate::tools;
+use crate::tools::{self, ToolOutput};
+use base64::{prelude::BASE64_STANDARD, Engine as _};
 use std::io;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -111,7 +112,10 @@ const RELAYED_TOOLS: &[&str] = &[
 
 async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
     let name = req.name.as_str();
-    if !RELAYED_TOOLS.contains(&name) && !tools::board_tools::BOARD_TOOLS.contains(&name) {
+    let is_relayed = RELAYED_TOOLS.contains(&name)
+        || tools::board_tools::BOARD_TOOLS.contains(&name)
+        || tools::browser_tools::BROWSER_TOOLS.contains(&name);
+    if !is_relayed {
         return BridgeResponse::Err {
             message: format!("tool `{}` is not relayed over the bridge", req.name),
         };
@@ -123,21 +127,16 @@ async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
         let root = crate::commands::get_thread_cwd(state, &req.thread_id).unwrap_or_default();
         let result =
             tools::thread_info::thread_info(&state.db, &req.thread_id, &root, BackendKind::Acp);
-        return BridgeResponse::Ok { result };
+        return Ok(result).into();
     }
     // Needs no ACP session either, and mustn't depend on one: it drops it.
     if name == "attach_to_project" {
-        return match tools::attach_project::attach_to_project(ctx, &req.thread_id, &req.arguments) {
-            Ok(result) => BridgeResponse::Ok { result },
-            Err(message) => BridgeResponse::Err { message },
-        };
+        return tools::attach_project::attach_to_project(ctx, &req.thread_id, &req.arguments)
+            .into();
     }
     // Database reads too, so no ACP session is needed.
     if tools::main_thread::MAIN_THREAD_TOOLS.contains(&name) {
-        return match tools::main_thread::execute(state, &req.thread_id, name, &req.arguments) {
-            Ok(result) => BridgeResponse::Ok { result },
-            Err(message) => BridgeResponse::Err { message },
-        };
+        return tools::main_thread::execute(state, &req.thread_id, name, &req.arguments).into();
     }
 
     let Some(session) = state
@@ -159,7 +158,7 @@ async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
         mode_value: None,
         native: session.native,
     });
-    match tools::execute_tool(
+    let output = tools::execute_tool(
         ctx,
         BackendKind::Acp,
         &req.thread_id,
@@ -168,10 +167,34 @@ async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
         &req.name,
         &req.arguments,
     )
-    .await
-    {
-        Ok(result) => BridgeResponse::Ok { result },
+    .await;
+    match output {
+        Ok(ToolOutput { text, images }) => BridgeResponse::Ok {
+            result: text,
+            images: images.into_iter().filter_map(bridged).collect(),
+        },
         Err(message) => BridgeResponse::Err { message },
+    }
+}
+
+fn bridged(image: Vec<u8>) -> Option<BridgeImage> {
+    let (bytes, mime) = crate::attachments::fit_image(image).ok()?;
+    Some(BridgeImage {
+        data: BASE64_STANDARD.encode(bytes),
+        mime_type: mime.into(),
+    })
+}
+
+/// For what's only text.
+impl From<Result<String, String>> for BridgeResponse {
+    fn from(output: Result<String, String>) -> Self {
+        match output {
+            Ok(result) => Self::Ok {
+                result,
+                images: Vec::new(),
+            },
+            Err(message) => Self::Err { message },
+        }
     }
 }
 
@@ -184,6 +207,18 @@ mod tests {
         for tool in crate::tools::terminal_tools::TERMINAL_TOOLS {
             assert!(RELAYED_TOOLS.contains(tool), "{tool}");
         }
+    }
+
+    #[test]
+    fn a_tools_images_go_along_as_mcp_has_them() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        let dot = image::DynamicImage::new_rgb8(1, 1);
+        dot.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let image = super::bridged(png.into_inner()).unwrap();
+        let sent = serde_json::to_value(image).unwrap();
+        assert_eq!(sent["mimeType"], "image/png");
+        assert!(sent["data"].as_str().unwrap().starts_with("iVBOR"));
+        assert!(super::bridged(b"text".to_vec()).is_none());
     }
 
     /// Regression test for a real startup panic: tokio refuses (as of

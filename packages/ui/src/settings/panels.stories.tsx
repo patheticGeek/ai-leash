@@ -36,6 +36,7 @@ const PREFERENCES = {
   debugShowIds: false,
   ideCommand: "",
   terminalScrollbackLines: 5000,
+  htmlOpensAs: "preview",
   uiFontFamily: "",
   codeFontFamily: "",
   uiFontSize: 14,
@@ -168,14 +169,28 @@ const saveExclude = fn(async (patterns: string[]) => {
   if (patterns.includes("[")) throw "“[” isn't a valid pattern";
 });
 
-// Saves when the field loses focus; a rejected pattern is said under it.
+// HTML opens as Preview until it's switched, with the arrows. The patterns save
+// when their field loses focus; a rejected one is said under it.
 export const Files: Story = {
   args: {
-    panel: () => (
-      <FilesSettings watcherExclude={["dist/**"]} onSave={saveExclude} />
+    panel: (props) => (
+      <FilesSettings
+        {...props}
+        watcherExclude={["dist/**"]}
+        onSave={saveExclude}
+      />
     ),
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, userEvent, args }) => {
+    const choice = (name: string) => canvas.getByRole("radio", { name });
+    await expect(choice("Preview")).toBeChecked();
+    await userEvent.tab();
+    await expect(choice("Preview")).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(args.onChange).toHaveBeenLastCalledWith({
+      htmlOpensAs: "source",
+    });
+    await expect(choice("Source")).toBeChecked();
     await userEvent.tab();
     const field = canvas.getByLabelText("Excluded from watching");
     await expect(field).toHaveFocus();
@@ -509,9 +524,18 @@ export const About: Story = {
 // Keeps the list as Rust would: sorted, once each.
 function BrowserDemo({ initial }: { initial: string[] }) {
   const [sites, setSites] = useState(initial);
+  const [path, setPath] = useState("");
   return (
     <BrowserSettings
-      isSupported
+      program={
+        path === ""
+          ? { name: "Brave", path: "/usr/bin/brave" }
+          : path === "/opt/chromium/chrome"
+            ? { name: "Google Chrome", path }
+            : null
+      }
+      programPath={path}
+      onProgramPath={setPath}
       sites={sites}
       onSave={async (next) => {
         const kept = [...new Set(next)].sort();
@@ -544,10 +568,19 @@ export const Browser: Story = {
     ).toBeInTheDocument();
 
     const site = (name: string) => canvas.getByRole("option", { name });
+    // One button on the row, and the menu for the keyboard and a right-click.
+    await userEvent.hover(site("example.com"));
+    await expect(canvas.getByLabelText("Remove")).toBeInTheDocument();
+    await expect(canvas.queryByLabelText("Site options")).toBeNull();
+    await userEvent.unhover(site("example.com"));
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.keyboard("{End}");
     await expect(site("example.com")).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await screen.findByRole("menuitem", { name: /^Remove/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(site("example.com")).toHaveFocus());
     await userEvent.keyboard("{Delete}");
     await waitFor(() => expect(site("docs.example.org")).toHaveFocus());
     await userEvent.keyboard("{Delete}");
@@ -570,17 +603,20 @@ export const BrowserClearData: Story = {
   },
 };
 
-export const BrowserUnsupported: Story = {
-  render: () => (
-    <BrowserSettings
-      isSupported={false}
-      sites={[]}
-      onSave={async (sites) => sites}
-      onClearData={async () => {}}
-    />
-  ),
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/only available on Linux/)).toBeVisible();
-    await expect(canvas.queryByLabelText("Add a site")).toBeNull();
+// What's typed is looked for once the field is done with.
+export const BrowserProgram: Story = {
+  render: () => <BrowserDemo initial={[]} />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/^Using Brave/)).toBeInTheDocument();
+    const field = canvas.getByLabelText("Browser program");
+    await userEvent.click(field);
+    await userEvent.keyboard("/opt/chrome");
+    await expect(canvas.getByText(/^Using Brave/)).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText(/no program at this path/)).toBeVisible();
+    await userEvent.clear(field);
+    await userEvent.keyboard("/opt/chromium/chrome");
+    await userEvent.tab();
+    await expect(canvas.getByText(/^Using Google Chrome/)).toBeInTheDocument();
   },
 };

@@ -10,6 +10,7 @@ import { drafts } from "../data/drafts";
 import { readText } from "../data/files";
 import { addProject } from "../data/projects";
 import { getThread } from "../data/threads";
+import { reopenFilePage } from "../lib/browserPages";
 import { pathIn } from "../lib/checkoutPaths";
 import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
@@ -21,7 +22,12 @@ import {
 } from "../lib/rebasePath";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
-import { panelTabIdFor, type WorkspaceTab } from "./panelSlice";
+import {
+  opensAsPage,
+  pageTabFromStart,
+  panelTabIdFor,
+  type WorkspaceTab,
+} from "./panelSlice";
 
 // What a file tab holds: text for the editor, or a file it shows another
 // way — an image or PDF in a viewer (`MediaFileTab`, which reads the bytes
@@ -212,14 +218,14 @@ export interface ProjectSlice {
   // `NoProjectState`'s CTA) and starts a
   // fresh thread for it — see `threadSlice.startNewThread`.
   addProject: (dir: string) => Promise<void>;
-  // `lines`: also scroll to and select those lines (1-based, inclusive) —
-  // an inline `@path:12-18` badge's click. `FileEditorTab` picks it up from
-  // `revealLines` and clears it.
-  openFile: (
-    path: string,
-    name: string,
-    lines?: { startLine: number; endLine: number },
-  ) => Promise<void>;
+  // Opens a file as one (the Files tab, a mention, a link…): an `.html` file
+  // as its page, unless Settings > Files says Source or `lines` are asked for,
+  // which only the editor shows; anything else in `openInEditor`.
+  openFile: (path: string, name: string, lines?: Lines) => Promise<void>;
+  // In a file tab, whatever it is. `lines`: also scroll to and select those
+  // lines (1-based, inclusive) — an inline `@path:12-18` badge's click.
+  // `FileEditorTab` picks it up from `revealLines` and clears it.
+  openInEditor: (path: string, name: string, lines?: Lines) => Promise<void>;
   revealLines: { path: string; startLine: number; endLine: number } | null;
   clearRevealLines: () => void;
   // A Markdown file's Preview/Source switch in its editor tab, by path —
@@ -263,6 +269,8 @@ export interface ProjectSlice {
 
 export type FileViewMode = "preview" | "source";
 
+type Lines = { startLine: number; endLine: number };
+
 export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   set,
   get,
@@ -296,6 +304,14 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   },
 
   openFile: async (path, name, lines) => {
+    if (!lines && opensAsPage(path)) {
+      get().openPreviewTab({ path });
+      return;
+    }
+    await get().openInEditor(path, name, lines);
+  },
+
+  openInEditor: async (path, name, lines) => {
     const checkout = shownCheckout(get());
     if (!checkout) return;
     if (!get().openFiles.some((f) => f.path === path)) {
@@ -311,12 +327,15 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   },
 
   followMovedPath: (from, to) => {
+    const before = [...get().panelTabs, ...get().threadTabs];
     set((s) => {
       const move = (p: string | undefined) =>
         p === undefined ? null : rebasePath(p, from, to);
       const tab = (t: WorkspaceTab): WorkspaceTab => {
-        const path = t.kind === "file" ? move(t.path) : null;
+        const isOfFile = t.kind === "file" || t.kind === "browser";
+        const path = isOfFile ? move(t.path) : null;
         if (!path) return t;
+        if (t.kind === "browser") return pageTabFromStart(t, path);
         return {
           ...t,
           id: panelTabIdFor("file", path),
@@ -349,10 +368,21 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
         ),
       };
     });
+    for (const t of [...get().panelTabs, ...get().threadTabs]) {
+      if (t.kind !== "browser" || !t.path) continue;
+      const { path } = before.find(({ id }) => id === t.id) ?? t;
+      if (path !== t.path) reopenFilePage(t.id, t.path);
+    }
     get().persistActiveThreadTabState();
   },
 
   handleDeletedPath: (path) => {
+    // A page of a file that's gone has nothing to show.
+    for (const t of [...get().threadTabs, ...get().panelTabs]) {
+      if (t.kind === "browser" && t.path && isSameOrUnder(t.path, path)) {
+        get().closeTab(t.id);
+      }
+    }
     const gone = get().openFiles.filter((f) => isSameOrUnder(f.path, path));
     if (gone.length === 0) return;
     const kept = new Set(gone.filter((f) => f.dirty).map((f) => f.path));

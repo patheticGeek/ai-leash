@@ -45,6 +45,7 @@ pub const DEFAULT_WATCHER_EXCLUDE: &[&str] = &[
 pub const SIDEBAR_TASK_THREADS: &[&str] = &["all", "top", "hide"];
 pub const SIDEBAR_LAYOUTS: &[&str] = &["project", "flat"];
 pub const TRANSCRIPT_WIDTHS: &[&str] = &["sm", "md", "lg", "xl", "full"];
+pub const HTML_OPENS_AS: &[&str] = &["preview", "source"];
 
 /// The computer's until the user changes them.
 pub fn defaults() -> HostPreferences {
@@ -248,6 +249,9 @@ fn sanitized(mut preferences: DevicePreferences) -> DevicePreferences {
     if !TRANSCRIPT_WIDTHS.contains(&preferences.transcript_width.as_str()) {
         preferences.transcript_width = defaults.transcript_width;
     }
+    if !HTML_OPENS_AS.contains(&preferences.html_opens_as.as_str()) {
+        preferences.html_opens_as = defaults.html_opens_as;
+    }
     // Each agent once, at most the cap.
     if let Some(agents) = preferences.sidebar_usage_agents.take() {
         let mut seen = HashSet::new();
@@ -404,6 +408,19 @@ fn change_device(ctx: &AppContext, changes: Map<String, Value>) -> Answer<()> {
     Ok(())
 }
 
+/// Puts a site on the Browser tab's list, as the user said when an agent asked.
+pub(crate) async fn allow_site(ctx: &AppContext, host: &str) -> Answer<()> {
+    let (ctx, host) = (ctx.clone(), host.to_string());
+    blocking(move || {
+        let current = ctx.state.device_preferences.lock().unwrap().clone();
+        let mut sites = current.browser_allowed_sites;
+        sites.push(host);
+        let changes = Map::from_iter([("browserAllowedSites".to_string(), sites.into())]);
+        change_device(&ctx, changes)
+    })
+    .await
+}
+
 impl Handle for DevicePreferencesUpdate {
     async fn handle(
         ctx: &AppContext,
@@ -479,6 +496,8 @@ pub(crate) mod tests {
     /// default.
     #[test]
     fn the_one_file_there_was_is_split_with_every_value_kept() {
+        /// Came after the split, so that file never had them.
+        const NEWER: [&str; 2] = ["browserProgram", "htmlOpensAs"];
         let mut old = json!({
             "composeMode": true, "composerMaxRows": 9, "transcriptWidth": "xl",
             "collapseFinishedTurns": false, "showNewThreadHints": false,
@@ -515,6 +534,9 @@ pub(crate) mod tests {
         let mut kept = Map::new();
         for (now, defaults) in sides {
             for (key, value) in now.as_object().unwrap() {
+                if NEWER.contains(&key.as_str()) {
+                    continue;
+                }
                 assert_ne!(*value, defaults[key], "{key} is at its default");
                 assert!(kept.insert(key.clone(), value.clone()).is_none(), "{key}");
             }
@@ -712,10 +734,13 @@ pub(crate) mod tests {
     fn an_unknown_option_falls_back_to_its_default() {
         let changes = json!({
             "sidebarLayout": "tree", "sidebarTaskThreads": "nope", "transcriptWidth": "default",
+            "htmlOpensAs": "code",
         });
         assert_eq!(device(changes).unwrap(), DevicePreferences::default());
         let flat = device(json!({ "sidebarLayout": "flat" })).unwrap();
         assert_eq!(flat.sidebar_layout, "flat");
+        let source = device(json!({ "htmlOpensAs": "source" })).unwrap();
+        assert_eq!(source.html_opens_as, "source");
         for width in TRANSCRIPT_WIDTHS {
             let next = device(json!({ "transcriptWidth": width })).unwrap();
             assert_eq!(next.transcript_width, *width);

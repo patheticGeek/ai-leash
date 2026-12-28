@@ -231,9 +231,9 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     hint: "Ask a side question about this thread",
     icon: MessagesSquare,
   },
-  // A website, drawn by a native view over the tab (`lib/browserPages.ts`),
-  // which lives on while the tab is hidden: pausing it tears down the effect
-  // that keeps the page in place, and so hides it. Each pick opens a new one.
+  // A website, in a browser that Rust runs (`lib/browserPages.ts`), which lives
+  // on while the tab is hidden: pausing it ends the effect that fetches the
+  // page's pictures. Each pick opens a new one.
   browser: {
     kind: "browser",
     render: (tab) => createElement(BrowserTab, { tab }),
@@ -255,7 +255,7 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     icon: FileText,
   },
   // Active-only: moving an iframe in the DOM reloads it anyway, and its
-  // HTML (or file path) lives on the tab.
+  // HTML lives on the tab.
   preview: {
     kind: "preview",
     render: (tab) => createElement(HtmlPreviewTab, { tab }),
@@ -290,7 +290,6 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
  * board's for the primary tab of a project's board view (`isBoard`). */
 export function tabIcon(tab: WorkspaceTab, isBoard = false): LucideIcon {
   if (tab.kind === "file" && tab.path) return fileIcon(tab.path);
-  if (tab.kind === "preview" && tab.path) return Globe;
   if (tab.kind === "primary" && isBoard) return SquareKanban;
   return TAB_KINDS[tab.kind].icon;
 }
@@ -300,8 +299,9 @@ export const PICKER_TAB_KINDS = Object.values(TAB_KINDS).filter(
   (def) => def.openableFromPicker,
 ) as (TabKindDef & { kind: PanelTabKind })[];
 
-// The side-panel tools with a shortcut (⌃⇧F, T, S, A, D, C), in the tab
-// chooser's order. The shortcut for a new side thread opens a new one each time.
+// The side-panel tools with a shortcut (⌃⇧F, T, S, A, D, C, B), in the
+// tab chooser's order. The ones for a terminal, a side thread and a browser open
+// a new one each time.
 export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openFiles", "filetree"],
   ["openTerminal", "terminal"],
@@ -309,4 +309,5 @@ export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openActions", "actions"],
   ["openDiff", "diff"],
   ["newSideThread", "sidethread"],
+  ["openBrowser", "browser"],
 ];

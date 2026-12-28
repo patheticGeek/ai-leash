@@ -155,6 +155,11 @@ export type AnswerPermissionParams = {
  */
 promptId: string, isApproved: boolean, 
 /**
+ * Approved from now on, for a request with `can_always_allow`. Left out,
+ * it's only this once.
+ */
+isAlways?: boolean, 
+/**
  * What to change, with a plan that isn't approved.
  */
 feedback?: string, };
@@ -1120,9 +1125,9 @@ export type Permission = "ask_first" | "auto_review" | "full_access" | "unknown"
 /**
  * What a permission prompt is about, which decides how its `detail`
  * shows: a shell command, a file change (a unified diff), or anything else
- * an ACP agent asks about (plain text).
+ * an agent asks about (plain text).
  */
-export type PermissionKind = "shell" | "edit" | "acp" | "plan" | "unknown";
+export type PermissionKind = "shell" | "edit" | "acp" | "plan" | "site" | "unknown";
 
 /**
  * A tool call waiting on the user.
@@ -1147,7 +1152,11 @@ ownerThreadId: string | null, kind: PermissionKind, title: string, detail: strin
  * Why the agent wants this, when it said (an ACP tool call's own text
  * next to its command); shown as a muted line under the detail.
  */
-reason?: string, };
+reason?: string, 
+/**
+ * It can be approved for good (`AnswerPermissionParams::is_always`), too.
+ */
+canAlwaysAllow?: boolean, };
 
 /**
  * What's left out stays as it is, and `null` clears it: it's then what threads

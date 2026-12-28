@@ -185,6 +185,7 @@ when it's about to use the feature:
 | `html-previews` | showing a prototype or mockup as a ` ```html ` block or `.html` file |
 | `board` | planning work as tasks, starting tasks, or finishing one |
 | `actions` | running a dev server, watcher or other long-running command |
+| `browser` | opening or testing a web page |
 
 They're markdown files in `crates/core/guides/`, compiled into the app with
 `include_str!` and listed in `crates/core/src/tools/guides.rs`. Every agent

@@ -768,6 +768,21 @@
         }
       },
       {
+        "type": "asked",
+        "prompt": {
+          "kind": "permission",
+          "request": {
+            "id": "r4",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "ownerThreadId": null,
+            "kind": "site",
+            "title": "Open example.com",
+            "detail": "https://example.com/docs",
+            "canAlwaysAllow": true
+          }
+        }
+      },
+      {
         "type": "resolved",
         "promptId": "r1"
       }

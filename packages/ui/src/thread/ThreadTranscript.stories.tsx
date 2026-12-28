@@ -331,6 +331,41 @@ export const RunningMessageInPlace: Story = {
   },
 };
 
+const onShowBrowser = fn();
+
+// The user has the agent's page: the call that wants it says what it waits for.
+export const BrowserIsTaken: Story = {
+  args: {
+    collapseFinishedTurns: false,
+    sending: true,
+    surface: { ...surface, browser: { onShow: onShowBrowser, isTaken: true } },
+    entries: named("browser", [
+      { kind: "text", role: "user", content: "Try the form.", time: NOW },
+      {
+        kind: "tool",
+        name: "mcp__ai-leash__browser_navigate",
+        args: { url: "http://localhost:3000" },
+        result: "Opened",
+      },
+      {
+        kind: "tool",
+        name: "browser_click",
+        args: { element: "Save", target: "e12" },
+      },
+    ]),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(
+      await canvas.findByText("Waiting for you to hand back"),
+    ).toBeVisible();
+    await userEvent.click(
+      canvas.getAllByRole("button", { name: "Show the browser" })[0],
+    );
+    await expect(onShowBrowser).toHaveBeenCalled();
+    await expect(canvasElement).toBeInTheDocument();
+  },
+};
+
 // Other threads and sub-agents by name, each opened through the surface.
 export const BetweenThreads: Story = {
   args: { entries: betweenThreads },

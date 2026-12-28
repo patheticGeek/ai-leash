@@ -11,7 +11,7 @@ import {
   ThreadSettings,
 } from "@ai-leash/ui/settings";
 import { useQuery } from "@tanstack/react-query";
-import { useBrowserSupported } from "../../../data/browser";
+import { useBrowserProgram } from "../../../data/browser";
 import { qk } from "../../../data/keys";
 import {
   savePreferences,
@@ -103,6 +103,8 @@ export function EditorPanel() {
 export function FilesPanel() {
   return (
     <FilesSettings
+      values={usePreferences("htmlOpensAs")}
+      onChange={setPreferences}
       watcherExclude={usePreference("watcherExclude") ?? []}
       // The host says which pattern isn't a valid glob.
       onSave={(watcherExclude) => savePreferences({ watcherExclude })}
@@ -120,12 +122,14 @@ export function TerminalPanel() {
 }
 
 export function BrowserPanel() {
-  const isSupported = useBrowserSupported();
+  const program = useBrowserProgram();
+  const programPath = usePreference("browserProgram");
   const sites = usePreference("browserAllowedSites");
-  if (isSupported === undefined) return null;
   return (
     <BrowserSettings
-      isSupported={isSupported}
+      program={program}
+      programPath={programPath}
+      onProgramPath={(browserProgram) => setPreferences({ browserProgram })}
       sites={sites}
       onSave={saveAllowedSites}
       onClearData={api.browserClearData}

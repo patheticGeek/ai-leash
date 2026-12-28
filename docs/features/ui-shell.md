@@ -379,7 +379,7 @@ focus. Tab enters the strip once; **← →** move between its tabs. Pressing th
 except **Agent** (on a board, **Board** and **Project thread**) can be
 closed; their icons never turn into a **×**. Reopen **Files** (or any
 other tool) from the right-hand panel's **+** button. Closing a
-[side thread](./threads.md#side-threads)'s tab throws the side thread away, and closing a browser tab ends its page.
+[side thread](./threads.md#side-threads)'s tab throws the side thread away, and closing a browser tab ends its page, also when [an agent uses it](./browser.md#watch-it-and-take-over).
 
 ### Moving tabs between the thread area and the tool panel
 
@@ -519,7 +519,7 @@ Anything that opens a tool tab opens the panel again if it's closed:
 a plan arriving for your approval (the Plan tab),
 opening a file from the tree, a file chip in the thread or the review drawer,
 **Open in a new terminal** on a code block, running an Action, the
-**Sub-agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
+**Sub-agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**D**/**C**/**B**, the command palette, and
 an agent's `open_file` tool showing you a file in the thread you're viewing.
 Tabs dragged into the thread area stay where they are. In code the flag is
 `sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`) is included in
@@ -775,7 +775,6 @@ the panel: a list with one row each for Files, Terminal, Sub-agents, Actions,
 Diff, Plan, Side thread and Browser, each with a short description and its shortcut. Every tool is
 always listed; one that can't be used right now is greyed out (Side thread in a
 new thread that hasn't been sent yet). Each Side thread or Browser pick opens a new one.
-[Browser](./browser.md) is only listed on Linux.
 The Sub-agents row shows how many sub-agents are running in this
 thread. Choosing a row opens that tab; switching to another tab closes
 the chooser.
@@ -817,6 +816,7 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+Shift+A** | Open the panel's **Actions** tab |
 | **Ctrl+Shift+D** | Open the panel's **[Diff](#diff)** tab |
 | **Ctrl+Shift+C** | Open a new [side thread](./threads.md#side-threads) for the thread in front |
+| **Ctrl+Shift+B** | Open a new **[Browser](./browser.md)** tab |
 | **/** | Focus the message box |
 | **R** | [Quote](./threads.md#quote-part-of-the-transcript) the transcript text you've selected into the message box, while its **Quote** button shows |
 | **S** | Quote the selected transcript text into the thread's open [side thread](./threads.md#side-threads) (a new one if none is open), while the **Side thread** button shows (not in a side thread) |
@@ -948,7 +948,7 @@ button pinned to the panel's top corner. The nav has three groups:
   [Threads](./threads.md#native-agent-providers).
 - **Preferences**: **Thread**, **Usage** (see [Usage](#usage)), **Fonts**,
   **External editor**, **Files**, **Terminal**, **Browser** (see
-  [Browser tab](./browser.md#the-list)) and **Debug** (below).
+  [Browser tab](./browser.md#the-browser-it-uses)) and **Debug** (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
   **About** (version, commit, app id, and links to the source code and
   website).
@@ -1050,8 +1050,8 @@ builds, as they belong to two things (`crates/core/src/preferences.rs`):
   setup is done. They're about the threads and their agents, so they're the same
   from wherever you use them.
 - **This window's** (`device-preferences.json`, the topic `device_preferences`):
-  how it looks and behaves, its notifications and the Browser tab's allowed
-  sites. Another device has its own.
+  how it looks and behaves, how HTML files open, its notifications, and the
+  Browser tab's allowed sites and browser. Another device has its own.
 
 The window shows both as one (`data/preferences.ts`). A change shows at once, and
 as the host keeps it once it's saved.

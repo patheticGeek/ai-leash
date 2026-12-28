@@ -9,13 +9,13 @@ const tab = (t: Partial<WorkspaceTab>): WorkspaceTab => ({
   ...t,
 });
 
-it("is a file tab's or a file preview's path in the project", () => {
+it("is a file tab's or an HTML page's path in the project", () => {
   expect(tabFilePath(tab({ path: "/repo/src/a.ts" }), "/repo")).toBe(
     "src/a.ts",
   );
-  const preview = tab({ kind: "preview", path: "mockups/login.html" });
-  expect(tabFilePath(preview, "/repo")).toBe("mockups/login.html");
-  expect(tabFilePath(preview, null)).toBe("mockups/login.html");
+  const page = tab({ kind: "browser", path: "mockups/login.html" });
+  expect(tabFilePath(page, "/repo")).toBe("mockups/login.html");
+  expect(tabFilePath(page, null)).toBe("mockups/login.html");
 });
 
 it("is the full path of a file outside the project", () => {
@@ -28,7 +28,7 @@ it("is the full path of a file outside the project", () => {
 });
 
 it("is nothing for a tab that shows no file", () => {
-  expect(tabFilePath(tab({ kind: "preview" }), "/repo")).toBeUndefined();
+  expect(tabFilePath(tab({ kind: "browser" }), "/repo")).toBeUndefined();
   // An Action's `path` is its id.
   expect(
     tabFilePath(tab({ kind: "action", path: "dev" }), "/repo"),

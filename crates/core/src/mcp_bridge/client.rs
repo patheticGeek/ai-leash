@@ -1,11 +1,12 @@
-use super::{BridgeRequest, BridgeResponse};
+use super::{BridgeImage, BridgeRequest, BridgeResponse};
 use crate::actions;
 use crate::context;
 use crate::paths::AppPaths;
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use crate::tools::{
-    action_tools, attach_project, board_tools, guidance, guides, main_thread, memory_tools,
-    needs_project, open_file, sub_agent_tools, terminal_tools, thread_info, ACTION_TOOLS,
+    action_tools, attach_project, board_tools, browser_tools, guidance, guides, main_thread,
+    memory_tools, needs_project, open_file, sub_agent_tools, terminal_tools, thread_info,
+    ACTION_TOOLS,
 };
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Write};
@@ -187,6 +188,7 @@ fn tools_list_result(root: &Path, thread: &ThreadContext) -> Value {
     tools.push(mcp_tool(guides::read_guide_def()));
     tools.push(mcp_tool(thread_info::thread_info_def()));
     tools.push(mcp_tool(open_file::open_file_def()));
+    tools.extend(browser_tools::browser_defs().into_iter().map(mcp_tool));
 
     // Gated like the native list: only worth a tool slot if there's a skill
     // to load. A snapshot from connect time, same as the instructions' count.
@@ -296,7 +298,7 @@ fn tools_call_result(
         .cloned()
         .unwrap_or_else(|| json!({}));
 
-    let outcome: Result<String, String> = match name {
+    let outcome: Result<BridgeResponse, String> = match name {
         sub if SUB_AGENT_TOOLS.contains(&sub) && !thread.allows_sub_agents() => {
             Err("this thread can't spawn or manage sub-agents: it is a sub-agent itself".to_string())
         }
@@ -325,11 +327,11 @@ fn tools_call_result(
         } else {
             "Only the projectless thread itself can be attached to a project, not its sub-agents or side threads.".to_string()
         }),
-        "read_memory" => read_memory_tool(root, &arguments),
-        "load_skill" => load_skill_tool(project_scope(root, thread), &arguments),
-        "list_skills" => list_skills_tool(project_scope(root, thread)),
-        "read_guide" => guides::read_guide(&arguments),
-        "update_memory" => update_memory_tool(root, &arguments),
+        "read_memory" => Ok(read_memory_tool(root, &arguments).into()),
+        "load_skill" => Ok(load_skill_tool(project_scope(root, thread), &arguments).into()),
+        "list_skills" => Ok(list_skills_tool(project_scope(root, thread)).into()),
+        "read_guide" => Ok(guides::read_guide(&arguments).into()),
+        "update_memory" => Ok(update_memory_tool(root, &arguments).into()),
         "spawn_sub_agent" | "message_sub_agent" | "list_sub_agents" | "read_sub_agent"
         | "list_agent_options" | "create_action" | "run_action" | "stop_action" | "list_actions" | "read_action"
         // Run in the app, where the background terminals live.
@@ -348,6 +350,9 @@ fn tools_call_result(
                 None => relay_over_tcp(port, token, thread_id, name, arguments),
             }
         }
+        browser if browser_tools::BROWSER_TOOLS.contains(&browser) => {
+            relay_over_tcp(port, token, thread_id, name, arguments)
+        }
         other => Err(format!("unknown tool `{other}`")),
     };
 
@@ -355,12 +360,15 @@ fn tools_call_result(
     // as `isError: true`, per MCP convention — a JSON-RPC-level error is
     // reserved for protocol failures (unknown method, malformed request),
     // not a tool doing something the model asked wrong.
-    match outcome {
-        Ok(text) => RpcOutcome::Result(json!({
-            "content": [{ "type": "text", "text": text }],
-            "isError": false
-        })),
-        Err(message) => RpcOutcome::Result(json!({
+    match outcome.unwrap_or_else(|message| BridgeResponse::Err { message }) {
+        BridgeResponse::Ok { result, images } => {
+            let mut content = vec![json!({ "type": "text", "text": result })];
+            for BridgeImage { data, mime_type } in images {
+                content.push(json!({ "type": "image", "data": data, "mimeType": mime_type }));
+            }
+            RpcOutcome::Result(json!({ "content": content, "isError": false }))
+        }
+        BridgeResponse::Err { message } => RpcOutcome::Result(json!({
             "content": [{ "type": "text", "text": message }],
             "isError": true
         })),
@@ -426,7 +434,7 @@ fn relay_over_tcp(
     thread_id: &str,
     name: &str,
     arguments: Value,
-) -> Result<String, String> {
+) -> Result<BridgeResponse, String> {
     let mut stream = TcpStream::connect(("127.0.0.1", port))
         .map_err(|e| format!("bridge connect failed: {e}"))?;
     let req = BridgeRequest {
@@ -445,10 +453,7 @@ fn relay_over_tcp(
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     reader.read_line(&mut line).map_err(|e| e.to_string())?;
-    match serde_json::from_str::<BridgeResponse>(&line).map_err(|e| e.to_string())? {
-        BridgeResponse::Ok { result } => Ok(result),
-        BridgeResponse::Err { message } => Err(message),
-    }
+    serde_json::from_str(&line).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

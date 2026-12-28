@@ -1,4 +1,5 @@
 import {
+  isBrowserCall,
   isToolError,
   type PanelEntry,
   type QuestionCall,
@@ -12,6 +13,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Markdown } from "../primitives";
 import {
+  BrowserCallExtras,
   OpenPlanButton,
   PlanDetail,
   PreviewFileButton,
@@ -45,6 +47,9 @@ const TARGET_KEYS = [
   "pattern",
   "query",
   "url",
+  // What a browser tool acts on, or presses.
+  "element",
+  "key",
   "description",
   "name",
 ];
@@ -192,14 +197,18 @@ export function toolCallFor(entry: PanelEntry): ChatToolCallItem | null {
   const failed = isToolError(entry.result);
   const htmlFile =
     entry.result !== undefined && !failed ? htmlFileOf(entry) : undefined;
+  const isRunning = entry.result === undefined;
   return {
     key,
     name: entry.name,
     target: targetOf(entry),
-    status:
-      entry.result === undefined ? "running" : failed ? "error" : "complete",
+    status: isRunning ? "running" : failed ? "error" : "complete",
     errorMessage: failed ? firstLine(entry.result ?? "") : undefined,
-    stats: htmlFile ? <PreviewFileButton path={htmlFile} /> : undefined,
+    stats: htmlFile ? (
+      <PreviewFileButton path={htmlFile} />
+    ) : isBrowserCall(entry) ? (
+      <BrowserCallExtras isRunning={isRunning} />
+    ) : undefined,
     resultDetail: <ToolDetail entry={entry} />,
   };
 }

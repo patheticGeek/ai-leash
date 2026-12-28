@@ -103,6 +103,7 @@ pub(crate) fn turn_ended(
     if state.reconnect_after_turn.lock().unwrap().remove(thread_id) {
         crate::backend::disconnect(state, thread_id);
     }
+    crate::browser::rest(state, thread_id);
     live::turn_ended(state, thread_id, outcome, error);
     list::turn_changed(ctx, thread_id, false);
 }
@@ -128,6 +129,15 @@ pub(crate) fn reconnect_after_turn(state: &AppState, thread_id: &str) {
 /// Whether `thread_id` has a turn in flight.
 pub(crate) fn is_generating(state: &AppState, thread_id: &str) -> bool {
     state.generating.lock().unwrap().contains(thread_id)
+}
+
+/// The same for a sub-agent's thread too, whose turns are its owner's.
+pub(crate) fn is_running(state: &AppState, thread_id: &str) -> bool {
+    let is_sub_agent = || {
+        let parents = state.sub_agent_parents.lock().unwrap();
+        parents.contains_key(thread_id)
+    };
+    is_generating(state, thread_id) || is_sub_agent()
 }
 
 /// Stops `thread_id`'s turn.

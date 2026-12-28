@@ -177,6 +177,9 @@ pub struct DevicePreferences {
     /// Lines a terminal keeps above its screen, also the most it saves to show
     /// again after a restart.
     pub terminal_scrollback_lines: u32,
+    /// How an `.html` file opens: as its page, or as its source in the editor.
+    #[cfg_attr(test, ts(type = "\"preview\" | \"source\""))]
+    pub html_opens_as: String,
     /// The agents' quota bars at the foot of the nav panel.
     pub show_usage_in_sidebar: bool,
     /// The agents (ids) whose quota card the nav panel shows, at most two.
@@ -196,6 +199,10 @@ pub struct DevicePreferences {
     /// hosts, `*.` in front for every subdomain too. This device's, so that no
     /// phone can let a site in here.
     pub browser_allowed_sites: Vec<String>,
+    /// The browser the Browser tab runs its pages in: a path, or a name on
+    /// `PATH`. Empty: the first one found. This device's, so that no phone can
+    /// have a program started here.
+    pub browser_program: String,
 }
 
 impl Default for DevicePreferences {
@@ -215,6 +222,7 @@ impl Default for DevicePreferences {
             sidebar_task_threads: "all".to_string(),
             sidebar_layout: "project".to_string(),
             terminal_scrollback_lines: 5000,
+            html_opens_as: "preview".to_string(),
             show_usage_in_sidebar: true,
             sidebar_usage_agents: None,
             notifications_enabled: true,
@@ -225,6 +233,7 @@ impl Default for DevicePreferences {
             notification_sound: false,
             notify_attention: true,
             browser_allowed_sites: Vec::new(),
+            browser_program: String::new(),
         }
     }
 }

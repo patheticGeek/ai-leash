@@ -90,7 +90,9 @@ describe("plan approvals", () => {
   it("resolve the pending request at once, with the feedback", async () => {
     const { addPendingPermission, answerPermission } = useAppStore.getState();
     addPendingPermission(plan("on-screen"));
-    await answerPermission("on-screen-plan", false, "Split it in two");
+    await answerPermission("on-screen-plan", false, {
+      feedback: "Split it in two",
+    });
     expect(useAppStore.getState().pendingPermissions).toEqual({});
     expect(askedFor("prompts.answer_permission")).toEqual([
       {

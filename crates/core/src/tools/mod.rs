@@ -1,6 +1,7 @@
 pub(crate) mod action_tools;
 pub(crate) mod attach_project;
 pub(crate) mod board_tools;
+pub(crate) mod browser_tools;
 mod fs_tools;
 pub(crate) mod guidance;
 pub(crate) mod guides;
@@ -48,6 +49,23 @@ pub struct ToolCallFunction {
     pub name: String,
     #[serde(default)]
     pub arguments: Value,
+}
+
+/// What a tool gives back to the agent that called it.
+#[derive(Debug, Default)]
+pub struct ToolOutput {
+    pub text: String,
+    /// PNG or JPEG files, each whole.
+    pub images: Vec<Vec<u8>>,
+}
+
+impl<T: Into<String>> From<T> for ToolOutput {
+    fn from(text: T) -> Self {
+        Self {
+            text: text.into(),
+            images: Vec::new(),
+        }
+    }
 }
 
 /// What a tool that needs a project says in a projectless thread (see
@@ -150,7 +168,7 @@ pub async fn execute_tool(
     backend: &Arc<dyn Backend>,
     name: &str,
     args: &Value,
-) -> Result<String, String> {
+) -> Result<ToolOutput, String> {
     let state = &ctx.state;
     let root = commands::get_thread_cwd(state, thread_id)?;
 
@@ -178,7 +196,11 @@ pub async fn execute_tool(
         return Err(needs_project("Actions"));
     }
 
-    match name {
+    if browser_tools::BROWSER_TOOLS.contains(&name) {
+        return browser_tools::execute(ctx, caller, thread_id, name, args).await;
+    }
+
+    let text = match name {
         "read_file" => fs_tools::read_file(state, thread_id, &root, args),
         "list_dir" => fs_tools::list_dir(state, thread_id, &root, args),
         "grep" => fs_tools::grep(state, thread_id, &root, args),
@@ -214,5 +236,6 @@ pub async fn execute_tool(
             board_tools::execute(ctx, thread_id, board, args).await
         }
         other => Err(format!("unknown tool `{other}`")),
-    }
+    };
+    text.map(ToolOutput::from)
 }

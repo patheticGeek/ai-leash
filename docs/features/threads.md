@@ -239,7 +239,10 @@ file path, a command, a search. Every row, and the **Worked for** row, spans
 the transcript's width, so its hover highlight and its opened detail are the
 same width all the way down. Click a row to open its detail: the thought
 itself, or a tool's input and output. A failed tool call keeps its output
-(titled **Error**) available for inspection.
+(titled **Error**) available for inspection. While the agent uses a [Browser
+tab](./browser.md), its browser calls have a globe that shows
+[it](./browser.md#watch-it-and-take-over); one that has to wait because you
+took the page over says **Waiting for you to hand back**.
 
 Three or more consecutive thinking and tool steps form a group, shown as its
 latest step with a muted **Show N more** under it (one or two steps in a row
@@ -433,7 +436,8 @@ instead of the browser:
 - **Where they open**: a file opens in the side panel like a click in the
   file tree (code and text in the editor, Markdown in Preview, images and
   PDFs in their viewers); an `.html`/`.htm` file opens in a [browser
-  tab](./browser.md#html-files), the same one a tool call's **Preview** button opens. A
+  tab](./browser.md#html-files), the same one a tool call's **Preview** button
+  opens, or in the editor if you've set HTML files to open as source. A
   `#L12` or `#L12-L20` anchor opens the file at those lines in Source; any
   other anchor is ignored.
 - **Outside the checkout**: a path outside it isn't read into the app. A
@@ -2731,14 +2735,16 @@ for one complete, self-contained document in a fenced block tagged `html`.
   the side panel, beside the thread; **Save as file** writes it wherever you pick in a Save dialog;
   **Copy** copies the HTML.
 - **Files.** The agent can open an `.html` / `.htm` file it wrote in a
-  [browser tab](./browser.md#html-files) in the side panel with [`open_file`](./tools.md#show-you-a-file). A tool
+  [browser tab](./browser.md#html-files) in the side panel with [`open_file`](./tools.md#show-you-a-file)
+  (in the editor, if you've set HTML files to open as source). A tool
   call that wrote (or read) one has a **Preview** button on its row, as does
   [the file's own tab](./editor.md#preview-html), which opens that file from the
   thread's checkout in a browser tab there too, with **Reload** to pick up
   later edits and **View source** to open the file in the editor. One that's already open comes forward where it is, even if
   you dragged it to the centre. Its links, CSS, scripts and images
-  from the project work there; it doesn't run in the sandbox below, but in [one
-  of its own](./browser.md#how-html-files-are-kept-apart).
+  from the project work there, and so does what it loads from the web: it doesn't
+  run in the sandbox below, but as [a page like any
+  other](./browser.md#how-html-files-are-kept-apart).
 
 ### The sandbox
 

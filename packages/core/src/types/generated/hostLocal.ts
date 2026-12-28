@@ -218,6 +218,10 @@ sidebarLayout: "project" | "flat",
  */
 terminalScrollbackLines: number, 
 /**
+ * How an `.html` file opens: as its page, or as its source in the editor.
+ */
+htmlOpensAs: "preview" | "source", 
+/**
  * The agents' quota bars at the foot of the nav panel.
  */
 showUsageInSidebar: boolean, 
@@ -243,7 +247,13 @@ notifyAttention: boolean,
  * hosts, `*.` in front for every subdomain too. This device's, so that no
  * phone can let a site in here.
  */
-browserAllowedSites: Array<string>, };
+browserAllowedSites: Array<string>, 
+/**
+ * The browser the Browser tab runs its pages in: a path, or a name on
+ * `PATH`. Empty: the first one found. This device's, so that no phone can
+ * have a program started here.
+ */
+browserProgram: string, };
 
 export type DevicePreferencesEvent = { "type": "changed", preferences: DevicePreferences, };
 

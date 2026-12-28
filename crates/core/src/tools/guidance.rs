@@ -95,9 +95,7 @@ fn guide_line() -> String {
 /// text, not only in the tool's schema — Claude Code defers MCP tool
 /// schemas until it goes looking for a tool.
 fn guide_pointers() -> String {
-    let mut out = String::from(
-        "Each thread feature beyond Markdown has a short guide; call `read_guide` with its topic first:\n",
-    );
+    let mut out = String::from("Call `read_guide` with the topic first:\n");
     for g in guides::GUIDES {
         out.push_str(&format!("\n- `{}`: {}", g.name, g.when));
     }

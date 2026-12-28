@@ -38,8 +38,7 @@ export default function GlobalSubscriptions() {
   // Always on — a phone may ask to connect at any time.
   useEffect(followConnectivity, []);
   useConnectRequests();
-  // Always on — a browser tab's page loads on while it's hidden, and hands
-  // the app its shortcuts.
+  // Always on — a browser tab's page loads on while it's hidden.
   useBrowserEvents();
   return null;
 }

@@ -191,6 +191,13 @@ export function isSubAgentSpawn(entry: PanelEntry): boolean {
   return isSubAgentEntry(entry) && !isSubAgentResult(entry);
 }
 
+// Something this thread's agent did with its browser page (`BROWSER_TOOLS`).
+const BROWSER_CALL = ourTool("browser_\\w+");
+
+export function isBrowserCall(entry: PanelEntry): boolean {
+  return entry.kind === "tool" && BROWSER_CALL.test(entry.name);
+}
+
 // What this thread sends elsewhere — a message to another thread, sub-agents'
 // jobs, a message continuing a sub-agent — shown as lines of their own on
 // the left (`Outgoing.tsx`), never inside a group or a fold.

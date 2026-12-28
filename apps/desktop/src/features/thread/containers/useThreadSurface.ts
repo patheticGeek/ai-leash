@@ -1,11 +1,17 @@
 import { useThreadStreamField } from "@ai-leash/client/threads";
 import type { ThreadSurface } from "@ai-leash/ui/thread";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useSubAgents } from "@/data/subAgents";
+import {
+  agentsTabId,
+  getBrowserPage,
+  subscribeBrowserPages,
+} from "@/lib/browserPages";
 import { api } from "@/lib/tauriApi";
 import { useActiveCheckout } from "@/lib/useActiveCheckout";
 import { useAppStore } from "@/store";
 import { threadStreams } from "../../../data/threadStreams";
+import { showBrowserTab } from "../../browser/showBrowserTab";
 import { showThread } from "../showThread";
 import ResolveThread from "./ResolveThread";
 
@@ -14,13 +20,30 @@ const onOpenThread = (id: string) => void showThread(id);
 const onOpenAttachment = (id: string, isReveal: boolean) =>
   void api.openAttachment(id, isReveal).catch(() => {});
 
+// The Browser tab a thread's agent uses now, and whether the user has taken it.
+function useAgentsTab(threadId: string | undefined) {
+  const tabId = useSyncExternalStore(subscribeBrowserPages, () =>
+    threadId ? agentsTabId(threadId) : undefined,
+  );
+  const isTaken = useSyncExternalStore(
+    subscribeBrowserPages,
+    () =>
+      tabId !== undefined &&
+      getBrowserPage(tabId).state?.agent?.control === "user",
+  );
+  return { tabId, isTaken };
+}
+
 // What a transcript's rows reach in the desktop app (`ThreadSurface`): the
 // threads and sub-agents they name, and the tabs that opening one, a mention,
 // a preview or the plan goes to. All of it is the thread on screen's, for a
-// side thread's or a sub-agent's transcript too, since their tabs open in it.
+// side thread's or a sub-agent's transcript too, since their tabs open in it;
+// but for the Browser tab, which is the one the transcript's own agent (`ownId`)
+// uses.
 // Kept stable between changes, so a streamed chunk doesn't re-render every
 // row that reads it.
-export function useThreadSurface(): ThreadSurface {
+export function useThreadSurface(ownId: string | undefined): ThreadSurface {
+  const { tabId, isTaken } = useAgentsTab(ownId);
   const threadId = useAppStore((s) => s.activeThreadId);
   const openThreadTab = useAppStore((s) => s.openThreadTab);
   const openPreviewTab = useAppStore((s) => s.openPreviewTab);
@@ -45,8 +68,14 @@ export function useThreadSurface(): ThreadSurface {
       currentPlanText,
       onOpenPlan: threadId ? () => openPlanTab(threadId) : undefined,
       onOpenAttachment,
+      browser:
+        tabId === undefined
+          ? undefined
+          : { onShow: () => void showBrowserTab(tabId), isTaken },
     }),
     [
+      tabId,
+      isTaken,
       threadId,
       subAgents,
       checkoutPath,
