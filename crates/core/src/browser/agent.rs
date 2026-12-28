@@ -73,6 +73,8 @@ pub(super) struct Agent {
     pointer: (f64, f64),
     log: Log,
     wants_file: bool,
+    /// Where a link led that doesn't open in an HTML file's tab.
+    link: Option<String>,
 }
 
 /// What the page that's open has said and asked for.
@@ -253,6 +255,7 @@ impl Agent {
             ..Log::default()
         };
         self.wants_file = false;
+        self.link = None;
         self.pointer = (0.0, 0.0);
         self.tell();
     }
@@ -264,6 +267,11 @@ impl Agent {
 
     pub(super) fn tell(&self) {
         self.changed.send_replace(());
+    }
+
+    pub(super) fn follow(&mut self, link: String) {
+        self.link = Some(link);
+        self.tell();
     }
 
     pub(super) fn want_file(&mut self) {
@@ -412,6 +420,14 @@ pub struct Click {
     pub modifiers: Modifiers,
 }
 
+/// The last part of a file's address.
+fn file_name(url: &str) -> String {
+    let url = url.split(['?', '#']).next().unwrap_or(url);
+    let name = url.rsplit('/').next().unwrap_or(url);
+    let name = percent_encoding::percent_decode_str(name);
+    name.decode_utf8_lossy().into_owned()
+}
+
 impl Browser {
     pub(super) fn hear_agent(&self, tab_id: &str, session: &str, event: &Event) {
         let mut inner = self.lock();
@@ -472,6 +488,15 @@ impl AgentPage {
         }
     }
 
+    /// Where it's done, in a few words: the site, or the project's page.
+    pub fn whereabouts(&self) -> Option<String> {
+        let url = url::Url::parse(&self.state().url).ok()?;
+        match url.scheme() {
+            "file" => Some(file_name(url.as_str())),
+            _ => url.host_str().map(str::to_string),
+        }
+    }
+
     pub fn state(&self) -> BrowserState {
         self.read(|_, state| state.clone())
     }
@@ -493,6 +518,11 @@ impl AgentPage {
     /// Whether the page has asked for a file since this was last asked.
     pub fn take_file_wish(&self) -> bool {
         self.read(|agent, _| std::mem::take(&mut agent.wants_file))
+    }
+
+    /// Where a link led that didn't open, since this was last asked.
+    pub fn take_link(&self) -> Option<String> {
+        self.read(|agent, _| agent.link.take())
     }
 
     /// What was refused since this was last asked.
@@ -573,6 +603,10 @@ impl AgentPage {
     pub async fn go(&self, address: &str) -> Result<(), String> {
         let url = typed_address(address).ok_or("That isn't a web address.")?;
         let (browser, tab_id) = (&self.browser, &self.tab_id);
+        let name = match browser.shown(tab_id, url.as_str()) {
+            file if file.starts_with("file:") => file_name(&file),
+            address => server_of(&address),
+        };
         if let Verdict::Refused { host } = browser.judge(tab_id, url.as_str()) {
             browser.change(tab_id, |tab| tab.refuse_typed(url.as_str(), &host));
             return Ok(());
@@ -591,8 +625,7 @@ impl AgentPage {
             None => return Ok(()),
             Some(Err(_)) => {
                 return Err(format!(
-                    "{} didn't answer within {} seconds.",
-                    server_of(url.as_str()),
+                    "{name} didn't answer within {} seconds.",
                     NAVIGATION.as_secs()
                 ))
             }
@@ -601,14 +634,14 @@ impl AgentPage {
         if self.state().blocked.is_some() {
             return Ok(());
         }
-        self.show(format!("Opened {}", server_of(url.as_str())), None);
+        self.show(format!("Opened {name}"), None);
         match answer["errorText"].as_str().unwrap_or_default() {
             "" => {}
             // It's no page: a download, or no content.
             "net::ERR_ABORTED" => {
                 return Err("That address doesn't open a page; it may be a download, which can't be opened here.".into())
             }
-            error => return Err(describe_error(error, &server_of(url.as_str()))),
+            error => return Err(describe_error(error, &name)),
         }
         if let Some(loader) = answer["loaderId"].as_str() {
             let is_there = |agent: &Agent, state: &BrowserState| {

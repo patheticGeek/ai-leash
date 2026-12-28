@@ -69,10 +69,23 @@ export interface BrowserDialog {
   defaultText: string;
 }
 
+/** The pages an HTML file's tab has been to, for its Back and Forward. */
+export interface BrowserTrail {
+  pages: {
+    /** Path, query and hash. */
+    url: string;
+    /** The file it is, from the project's folder (`/docs/index.html`). */
+    path: string;
+  }[];
+  /** The one shown. */
+  at: number;
+}
+
 /** One Browser tab's page. */
 export interface BrowserState {
   tabId: string;
-  /** The page shown now; "" before anything has loaded. */
+  /** The page shown now, an HTML file's as a `file:` URL; "" before anything
+   * has loaded. */
   url: string;
   title: string;
   isLoading: boolean;
@@ -82,6 +95,8 @@ export interface BrowserState {
   error: string | null;
   blocked: BrowserBlocked | null;
   dialog: BrowserDialog | null;
+  /** Where an HTML file's tab has been; a website's has none. */
+  trail?: BrowserTrail;
   /** While an agent uses the tab. */
   agent?: BrowserAgentState;
 }
@@ -112,8 +127,12 @@ export type BrowserHistoryAction = "back" | "forward" | "reload" | "stop";
 /** `browser://event`. */
 export type BrowserEvent =
   | { type: "state"; state: BrowserState }
-  /** An agent opened a tab, to go beside this thread. */
-  | { type: "opened"; tabId: string; threadId: string }
+  /** An agent opened a tab, to go beside this thread. `path`: the HTML file
+   * it's for. */
+  | { type: "opened"; tabId: string; threadId: string; path?: string }
+  /** The user followed a link in an HTML file's page to something that isn't
+   * one: a website, another file, or another app's. */
+  | { type: "link"; tabId: string; url: string }
   /** An agent closed one. */
   | { type: "closed"; tabId: string }
   /** An agent gave a tab's page a size. */
@@ -128,6 +147,9 @@ export interface BrowserWindowTab {
   threadId: string;
   url: string;
   title: string;
+  /** The HTML file it was opened for. */
+  path?: string;
+  trail?: BrowserTrail;
   /** It's the one that shows, or would if its thread did. */
   isInFront: boolean;
 }

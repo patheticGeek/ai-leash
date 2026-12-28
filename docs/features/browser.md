@@ -1,14 +1,14 @@
 # Browser tab
 
-Open a website or your own dev server in a tab beside the thread, without
-leaving AI Leash. [Agents use the same tabs](#agents-in-the-browser), to try out
+Open a website, your own dev server or an [HTML file](#html-files) in a tab beside
+the thread, without leaving AI Leash. [Agents use the same tabs](#agents-in-the-browser), to try out
 what they build: one of yours or one they open, which you can watch and take
 over.
 
-Websites need a Chromium-family browser on your computer: Chrome, Chromium,
-Brave or Edge. AI Leash runs it out of sight and shows its pages in the tab.
+It needs a Chromium-family browser on your computer: Chrome, Chromium, Brave or
+Edge. AI Leash runs it out of sight and shows its pages in the tab.
 It uses a profile of its own, so your bookmarks, logins and open windows in that
-browser aren't touched. [HTML files](#html-files) open without one.
+browser aren't touched.
 
 ## The browser it uses
 
@@ -112,43 +112,57 @@ project, then in the opened file's folder and the ones above it, so a built site
 in `dist/` works too.
 
 - A link to a website opens in a browser tab of its own, by [the same
-  rules](#which-sites-open) as any other. Where the app can't open websites,
-  it asks before opening your system browser.
+  rules](#which-sites-open) as any other.
 - A link to another kind of file, such as Markdown or a PDF, opens it in the
   app.
+- A script can't do either by itself: it takes a click or key press.
 
-The address shows the file's path in the project; click it for the full path.
+The tab is like any other browser tab: it has the [page
+sizes](#see-a-page-as-on-a-phone), and [agents](#agents-in-the-browser) can use
+it. The address shows the file's path in the project; click it for the full path.
 **View source**, next to it, opens the file in the editor, and **Reload** loads
-the page again. Enter a web address there and the site opens in a tab of its
-own, or in your system browser where the app can't open websites.
+the page again. Enter a web address there and the site opens in a tab of its own.
 
-The page has no network: anything it loads from another site, such as a script
-or a font from a CDN, doesn't load. Files outside the project, and those that
-start with a dot or are in such a folder (`.env`, `.git/`), aren't served, though
-a page that's in a hidden folder itself has what's in there. What it keeps in
-`localStorage` lasts until you quit AI Leash. **Open in system browser** opens
-it without those limits.
+Like any page, it can load from the web and send to it: fonts, scripts and
+images from a CDN work, and so do requests to your own dev server. A website in a
+frame has to be [allowed](#which-sites-open). Its scripts can read the project's
+other files too, so open only pages you trust with those.
+
+Files outside the project, and those that start with a dot or are in such a
+folder (`.env`, `.git/`), aren't served, though a page that's in a hidden folder
+itself has what's in there. What a page keeps in `localStorage` or cookies lasts
+until you quit AI Leash.
+
+Without a [browser on your computer](#the-browser-it-uses), the tab offers **View
+source** and **Open in system browser** instead.
 
 ### How HTML files are kept apart
 
-A page can read the project, so it must have no way to send it anywhere:
+Nothing keeps a page off the web. What's kept is which files it gets, and what
+it shares with websites:
 
-- It's served over `project-page://<token>.localhost/`, with the checkout's paths
-  (`crates/core/src/project_pages.rs`, `page_protocol.rs` in the shell). The
-  token is random, so a page can't ask for another project's files.
-- Each response's Content Security Policy allows that origin only.
-- `frame-src` in `apps/desktop/index.html` keeps the frame from being navigated
-  to a website, which a page's own policy can't.
-- The frame is sandboxed: it can't navigate the app, open windows or show
-  dialogs. Its origin isn't the app's, so the app's page and commands are out of
-  reach.
-- A script put in front of each page reports its address and passes on the links
-  the frame can't follow. The app acts on a link only right after a click or key
-  press.
+- **Only the project's files.** Each opened file has an address of its own,
+  `http://project-<token>.localhost/`, with the checkout's paths. No server is
+  behind it, and no port is open: the browser asks AI Leash before each request
+  (`Fetch.requestPaused`), which answers with the file (`Fetch.fulfillRequest`;
+  `crates/core/src/browser/files.rs`). `crates/core/src/project_pages.rs` says
+  which file that is, and refuses the rest.
+- **Not for websites.** The token is random and new in each run. A website can't
+  go to such an address or have it in a frame, can't read what's there, and can't
+  use it as an image or script either (`Cross-Origin-Resource-Policy`).
+- **A tab for one or the other.** A website never opens in an HTML file's tab,
+  nor the other way round. So **Back** can't mix them, and an agent is told when
+  it's in another tab for that reason.
+- **Storage of their own.** The pages are in a browser context of their own, in
+  memory. They don't have your logins on websites, and leave nothing behind.
 
-In code it's a `preview` tab with a `path` (`HtmlPreviewTab`), drawn by
-`HtmlFilePanel` with the same `AddressBar` as `BrowserPanel`, around a
-`ProjectPageFrame`. `WorkspaceTab.trail` has the pages for Back and Forward.
+In code it's a `browser` tab with a `path`. `WorkspaceTab.trail` has the pages for
+Back and Forward, which Rust keeps in step with the browser's history
+(`browser/trail.rs`), so they're there after a restart too.
+
+A thread's ```` ```html ```` block isn't one of these. It has no file, and it opens
+in the [sandbox](./threads.md#the-sandbox) that it has in the thread, without
+network. **Save** makes it a file, which opens here.
 
 ## Which sites open
 
@@ -198,6 +212,9 @@ There's one kind of tab. An agent can:
   which one, it takes the Browser tab in front beside its thread.
 - **open a new one**, beside its thread. It comes to the front as a file the agent
   shows you does, and is yours to use too.
+
+Either can be an [HTML file](#html-files) of the project: the agent opens one by its
+path.
 
 So an agent can read the pages you have open there. It can't see the tabs of other
 projects, or those beside a thread without a project other than its own. A

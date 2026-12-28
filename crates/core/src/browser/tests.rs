@@ -9,6 +9,7 @@ mod agent;
 mod control;
 mod devices;
 mod drivers;
+mod files;
 mod look;
 mod tools;
 

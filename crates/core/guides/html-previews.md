@@ -9,6 +9,6 @@ In a block, put all CSS and JavaScript inline, and images as inline SVG or `data
 
 A file runs as a page of the project: links to other pages, and its own stylesheets, scripts, images and `fetch`es of project files, all work. Files and folders starting with a dot aren't served.
 
-Neither has network access: no CDNs, web fonts, remote images or remote `fetch`.
+A block has no network access: no CDNs, web fonts, remote images or `fetch`. A file has: it can load what any web page can, but keep to the project's own files where you can, so it works offline too. To see how a file looks and works yourself, open its path with `browser_navigate` (`browser` guide).
 
 Don't re-create a page in the thread any other way: not as a ```ui block (that's for data, see the `rich-replies` guide), a table or prose.

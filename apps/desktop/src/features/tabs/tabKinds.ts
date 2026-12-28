@@ -255,7 +255,7 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     icon: FileText,
   },
   // Active-only: moving an iframe in the DOM reloads it anyway, and its
-  // HTML (or file path) lives on the tab.
+  // HTML lives on the tab.
   preview: {
     kind: "preview",
     render: (tab) => createElement(HtmlPreviewTab, { tab }),
@@ -290,7 +290,6 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
  * board's for the primary tab of a project's board view (`isBoard`). */
 export function tabIcon(tab: WorkspaceTab, isBoard = false): LucideIcon {
   if (tab.kind === "file" && tab.path) return fileIcon(tab.path);
-  if (tab.kind === "preview" && tab.path) return Globe;
   if (tab.kind === "primary" && isBoard) return SquareKanban;
   return TAB_KINDS[tab.kind].icon;
 }

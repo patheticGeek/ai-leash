@@ -30,7 +30,6 @@ notify-rust = "4.18"
 serde.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
-percent-encoding = "2"
 tokio = { version = "1", features = ["sync"] }
 
 # What was copied in the Browser tab goes on the clipboard (`src/browser.rs`):

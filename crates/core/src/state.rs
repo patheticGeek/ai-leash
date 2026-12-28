@@ -142,8 +142,6 @@ impl WeakState {
 }
 
 pub struct AppStateInner {
-    /// The HTML files opened as pages — see `project_pages.rs`.
-    pub project_pages: crate::project_pages::ProjectPages,
     /// Per-thread working directory, keyed by top-level thread_id —
     /// see `commands::get_thread_root`. Set when one is made or attached to a
     /// project; for any other its saved row says it.
@@ -293,7 +291,6 @@ impl AppState {
     pub fn new(db: Db) -> Self {
         AppState(Arc::new(AppStateInner {
             db,
-            project_pages: Default::default(),
             thread_roots: Default::default(),
             sub_agent_parents: Default::default(),
             sub_agent_backends: Default::default(),

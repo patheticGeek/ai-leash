@@ -10,6 +10,7 @@ edition.workspace = true
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 infer = "0.19"
+percent-encoding = "2"
 ai-leash-protocol.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }

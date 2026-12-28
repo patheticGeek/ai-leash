@@ -2,9 +2,15 @@
 //! typed, a tab hidden and shown again) the window waits for one before it
 //! calls the next (`src/lib/browserPages.ts`).
 
-use ai_leash_core::browser::{
-    self, Browser, BrowserState, Device, HistoryAction, InputEvent, Program, View, WindowTab,
+use ai_leash_core::{
+    app_context::AppContext,
+    browser::{
+        self, Browser, BrowserState, Device, HistoryAction, InputEvent, Program, Trail, View,
+        WindowTab,
+    },
+    checkouts,
 };
+use ai_leash_protocol::checkouts::CheckoutRef;
 use tauri::{ipc::Response, State};
 
 /// The browser that pages open in, if one was found.
@@ -26,6 +32,26 @@ pub async fn browser_open(
     url: String,
 ) -> Result<BrowserState, String> {
     browser.open(&tab_id, &url).await
+}
+
+/// Opens an HTML file of a checkout. A tab that has its page keeps it, unless
+/// it's opened `again`.
+#[tauri::command]
+pub async fn browser_open_file(
+    ctx: State<'_, AppContext>,
+    browser: State<'_, Browser>,
+    tab_id: String,
+    checkout: CheckoutRef,
+    path: String,
+    trail: Option<Trail>,
+    again: bool,
+) -> Result<BrowserState, String> {
+    let root = checkouts::folder(&ctx, checkout).await?;
+    let browser = match again {
+        true => browser.for_user(&tab_id)?,
+        false => &browser,
+    };
+    browser.open_file(&tab_id, &root, &path, trail, again).await
 }
 
 #[tauri::command]

@@ -9,7 +9,10 @@ vi.stubGlobal("localStorage", {
 });
 
 const closeBrowserPage = vi.fn();
-vi.mock("../lib/browserPages", () => ({ closeBrowserPage }));
+vi.mock("../lib/browserPages", () => ({
+  closeBrowserPage,
+  reopenFilePage: vi.fn(),
+}));
 vi.mock("../lib/host", () => import("../lib/fakeHost"));
 
 const { useAppStore } = await import("./index");

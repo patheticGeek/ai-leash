@@ -8,7 +8,9 @@ import type {
   BrowserBlocked,
   BrowserInput,
   BrowserState,
+  BrowserTrail,
   BrowserView,
+  CheckoutRef,
 } from "@ai-leash/core/types";
 import type { PagePicture } from "@ai-leash/ui/panels";
 import { readPicture } from "./browserPicture";
@@ -36,6 +38,8 @@ type Draw = (picture: PagePicture) => Promise<void>;
 
 interface Entry {
   page: BrowserPage;
+  /** Where its HTML file is, if it shows one. */
+  checkout?: CheckoutRef;
   /** Loads go one at a time, each after the one before was answered. */
   loads: ReturnType<typeof createInOrder>;
   /** So do shows and hides, or a tab could end up as it was before the last. */
@@ -202,6 +206,45 @@ export function restoreBrowserPage(tabId: string, url: string) {
   const { page } = entryOf(tabId);
   if (page.state || page.pending) return;
   load(tabId, url, () => api.browserOpen(tabId, url));
+}
+
+/** Opens an HTML file at the page its `trail` is on, unless the tab already has
+ * its page. */
+export function restoreFilePage(
+  tabId: string,
+  checkout: CheckoutRef,
+  path: string,
+  trail?: BrowserTrail,
+) {
+  const entry = entryOf(tabId);
+  entry.checkout = checkout;
+  if (entry.page.state || entry.page.pending) return;
+  loadFile(tabId, path, trail, false);
+}
+
+/** Reads an HTML file again, if its tab has been opened in this run: at the page
+ * its `trail` is on, else from the start. An agent that uses it isn't disturbed. */
+export function reopenFilePage(
+  tabId: string,
+  path: string,
+  trail?: BrowserTrail,
+) {
+  const agent = entries.get(tabId)?.page.state?.agent;
+  if (agent && agent.control !== "user") return;
+  loadFile(tabId, path, trail, true);
+}
+
+function loadFile(
+  tabId: string,
+  path: string,
+  trail: BrowserTrail | undefined,
+  again: boolean,
+) {
+  const checkout = entries.get(tabId)?.checkout;
+  if (!checkout) return;
+  load(tabId, path, () =>
+    api.browserOpenFile(tabId, checkout, path, trail, again),
+  );
 }
 
 /** Where the user asked to go. */

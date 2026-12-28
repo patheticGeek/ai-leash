@@ -8,12 +8,16 @@ use super::{
 };
 use crate::{
     browser_sites::{typed_address, Verdict},
-    commands, db,
+    commands, db, project_pages,
     state::AppState,
     thread,
 };
 use serde_json::json;
-use std::sync::Arc;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use url::Url;
 
 /// Kept for each thread whose agent has used the browser.
 #[derive(Default)]
@@ -57,6 +61,17 @@ pub enum Came {
     /// It's the one in front beside the thread.
     Front,
     New,
+    /// The one it had is for something else: websites and the project's files
+    /// have tabs of their own.
+    Apart,
+}
+
+/// An HTML file of the project that an agent gave the address of.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileAddress {
+    pub path: PathBuf,
+    /// Its query and hash.
+    rest: String,
 }
 
 /// A tab as an agent is told of it.
@@ -175,6 +190,11 @@ impl AgentTabs {
 
     /// Opens one more, beside the agent's thread.
     pub async fn open(&self) -> Result<AgentPage, String> {
+        self.open_for(None).await
+    }
+
+    /// `path`: the HTML file it's for.
+    async fn open_for(&self, path: Option<String>) -> Result<AgentPage, String> {
         let tab_id = format!("browser:{}", uuid::Uuid::new_v4());
         let thread_id = window_thread(self.state(), &self.thread_id);
         {
@@ -188,6 +208,8 @@ impl AgentTabs {
                 thread_id: thread_id.clone(),
                 url: String::new(),
                 title: String::new(),
+                path: path.clone(),
+                trail: None,
                 is_in_front: true,
                 is_new: true,
             });
@@ -196,7 +218,11 @@ impl AgentTabs {
         let page = self.drive(&tab_id).await?;
         // The window has heard by now that it's an agent's, and doesn't put the
         // keyboard in it.
-        let opened = BrowserEvent::Opened { tab_id, thread_id };
+        let opened = BrowserEvent::Opened {
+            tab_id,
+            thread_id,
+            path,
+        };
         let _ = self.browser.0.options.events.send(opened);
         Ok(page)
     }
@@ -219,6 +245,110 @@ impl AgentTabs {
         }
     }
 
+    /// `page`, to open a website in.
+    pub async fn page_for_site(&self) -> Result<(AgentPage, Came), String> {
+        let selected = self.browser.lock().driver(&self.thread_id).selected.clone();
+        let has_one = selected.tab().is_some();
+        match selected.tab().map(str::to_string).or_else(|| self.front()) {
+            Some(tab_id) if self.is_file(&tab_id) => {
+                let came = if has_one { Came::Apart } else { Came::New };
+                Ok((self.open().await?, came))
+            }
+            _ => self.page().await,
+        }
+    }
+
+    /// The tab for one of the project's HTML files, and its address in there:
+    /// the agent's, if that has the project's pages; the one the file is open
+    /// in; or a new one.
+    pub async fn page_for_file(
+        &self,
+        file: &FileAddress,
+    ) -> Result<(AgentPage, Came, String), String> {
+        let root = self.root();
+        let path = file.path.to_string_lossy().into_owned();
+        let selected = self.browser.lock().driver(&self.thread_id).selected.clone();
+        let own = selected.tab().filter(|tab_id| {
+            let inner = self.browser.lock();
+            let pages = inner.pages(tab_id);
+            let folder = root.canonicalize();
+            pages.is_some_and(|pages| folder.is_ok_and(|root| root == pages.site.root()))
+        });
+        let (page, came, address) = if let Some(tab_id) = own {
+            let page = self.drive(tab_id).await?;
+            let address = self.browser.lock().address_of(tab_id, &file.path);
+            (page, Came::Before, address.ok_or("invalid path")?)
+        } else {
+            let opened = self.known().into_iter().find(|(tab, _)| {
+                let opened = tab.path.as_ref().map(|path| root.join(path));
+                let is_taken = || {
+                    let inner = self.browser.lock();
+                    let entry = inner.tabs.get(&tab.tab_id);
+                    entry.is_some_and(|e| e.agent.hold.is_anothers(&self.thread_id))
+                };
+                opened.is_some_and(|opened| opened == file.path) && !is_taken()
+            });
+            let (page, came) = match opened {
+                Some((tab, _)) => (self.drive(&tab.tab_id).await?, Came::Before),
+                None => {
+                    let has_one = selected.tab().is_some();
+                    let came = if has_one { Came::Apart } else { Came::New };
+                    (self.open_for(Some(path.clone())).await?, came)
+                }
+            };
+            let turned = self.browser.turn_to(&page.tab_id, &root, &path, None);
+            (page.clone(), came, turned.await?)
+        };
+        Ok((page, came, format!("{address}{}", file.rest)))
+    }
+
+    fn is_file(&self, tab_id: &str) -> bool {
+        let inner = self.browser.lock();
+        let mut tabs = inner.window_tabs.iter();
+        inner.pages(tab_id).is_some() || tabs.any(|tab| tab.tab_id == tab_id && tab.path.is_some())
+    }
+
+    /// The folder the agent works in.
+    fn root(&self) -> PathBuf {
+        let root = commands::get_thread_cwd(self.state(), &self.thread_id);
+        root.unwrap_or_default()
+    }
+
+    /// The HTML file an address is, when it's one: a `file:` URL, or a path as
+    /// the agent's other tools take it. An error: another file.
+    pub fn file_at(&self, address: &str) -> Result<Option<FileAddress>, String> {
+        const OTHER: &str = "The browser opens the project's HTML files and web pages. Read other files with your own tools.";
+        let address = address.trim();
+        let (path, rest) = match Url::parse(address) {
+            Ok(url) if url.scheme() == "file" => {
+                let path = url.to_file_path().map_err(|()| OTHER)?;
+                let rest = &url[url::Position::AfterPath..];
+                (path, rest.to_string())
+            }
+            // Its drive reads as a scheme.
+            Ok(_) if !Path::new(address).is_absolute() => return Ok(None),
+            _ => {
+                let path = self.root().join(address);
+                if !path.is_file() || !project_pages::is_page(&path) {
+                    return Ok(None);
+                }
+                (path, String::new())
+            }
+        };
+        if !project_pages::is_page(&path) {
+            return Err(OTHER.into());
+        }
+        Ok(Some(FileAddress { path, rest }))
+    }
+
+    /// The address its tab's pages have in front, which says nothing to anyone.
+    pub fn origin(&self) -> Option<String> {
+        let mut inner = self.browser.lock();
+        let selected = inner.driver(&self.thread_id).selected.clone();
+        let pages = inner.pages(selected.tab()?)?;
+        Some(pages.origin.clone())
+    }
+
     /// The tab in front beside the thread, unless another agent has it.
     fn front(&self) -> Option<String> {
         let mut known = self.known().into_iter();
@@ -238,6 +368,8 @@ impl AgentTabs {
             Selected::Tab(tab_id) => Some(tab_id.clone()),
             Selected::None | Selected::Closed => self.front(),
         };
+        // It opens in another then.
+        let tab_id = tab_id.filter(|tab_id| !self.is_file(tab_id));
         let tab_id = tab_id.unwrap_or_default();
         let judge = |url: url::Url| self.browser.judge(&tab_id, url.as_str());
         typed_address(address).map(judge) == Some(Verdict::Allowed)
@@ -409,6 +541,18 @@ impl AgentPage {
             self.first_load().await;
             return Ok(());
         }
+        let kept = {
+            let inner = self.browser.lock();
+            let mut tabs = inner.window_tabs.iter();
+            tabs.find(|tab| tab.tab_id == self.tab_id).cloned()
+        };
+        if let Some((path, tab)) = kept.and_then(|tab| Some((tab.path.clone()?, tab))) {
+            let root = commands::get_thread_cwd(&self.browser.0.ctx.state, &tab.thread_id)?;
+            let turned = self
+                .browser
+                .turn_to(&self.tab_id, Path::new(&root), &path, tab.trail);
+            return self.go(&turned.await?).await;
+        }
         match self.named().0.as_str() {
             "" => Ok(()),
             url => self.go(url).await,
@@ -429,8 +573,12 @@ impl Inner {
         }
         let mut tabs = self.window_tabs.iter();
         let tab = tabs.find(|tab| tab.tab_id == tab_id);
-        tab.map(|tab| (tab.url.clone(), tab.title.clone()))
-            .unwrap_or_default()
+        let tab = tab.map(|tab| {
+            let path = || tab.path.clone().unwrap_or_default();
+            let url = Some(tab.url.clone()).filter(|url| !url.is_empty());
+            (url.unwrap_or_else(path), tab.title.clone())
+        });
+        tab.unwrap_or_default()
     }
 
     /// Whoever used it finds it closed. Its page, if it has one.

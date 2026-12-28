@@ -262,6 +262,26 @@ export const Page: Story = {
 
 // A device brings its size, pixels and touch; typing a size makes it one of the
 // user's own, and the page can go back to its tab's.
+// An HTML file of the project: its path for an address, and its source.
+export const HtmlFile: Story = {
+  args: {
+    url: "/home/me/shop/mockups/login.html",
+    file: { shownPath: "mockups/login.html", onViewSource: fn() },
+    title: "Log in",
+  },
+  play: async ({ canvas, userEvent, args }) => {
+    const address = canvas.getByLabelText<HTMLInputElement>("Address");
+    await expect(address).toHaveValue("mockups/login.html");
+    await userEvent.click(address);
+    await expect(address).toHaveValue("/home/me/shop/mockups/login.html");
+    await expect(
+      canvas.getByRole("button", { name: /^Page size/ }),
+    ).toBeEnabled();
+    await userEvent.click(canvas.getByRole("button", { name: "View source" }));
+    await expect(args.file?.onViewSource).toHaveBeenCalled();
+  },
+};
+
 export const PageSize: Story = {
   play: async ({ canvas, userEvent, args }) => {
     const body = within(document.body);
@@ -700,5 +720,23 @@ export const Unavailable: Story = {
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     await expect(args.onOpenSettings).toHaveBeenCalled();
+  },
+};
+
+export const UnavailableForAFile: Story = {
+  args: { file: { shownPath: "", onViewSource: fn() } },
+  render: ({ onOpenSettings, onOpenExternal, file }) => (
+    <BrowserUnavailable
+      onOpenSettings={onOpenSettings}
+      file={file && { ...file, onOpenExternal }}
+    />
+  ),
+  play: async ({ canvas, userEvent, args }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "View source" }));
+    await expect(args.file?.onViewSource).toHaveBeenCalled();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Open in system browser" }),
+    );
+    await expect(args.onOpenExternal).toHaveBeenCalled();
   },
 };

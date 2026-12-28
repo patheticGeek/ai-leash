@@ -39,8 +39,6 @@ export type {
 export { BinaryFileView, FileEditorFrame, MediaFileView } from "./FileView";
 export type { FileEntry, FileMatch } from "./fileRows";
 export { TabSlotBox, TerminalBox } from "./HostBox";
-export type { HtmlFilePanelProps } from "./HtmlFilePanel";
-export { HtmlFilePanel } from "./HtmlFilePanel";
 export type { HtmlPreviewPanelProps } from "./HtmlPreviewPanel";
 export { HtmlPreviewPanel } from "./HtmlPreviewPanel";
 export { OpenInEditorButton } from "./OpenInEditorButton";

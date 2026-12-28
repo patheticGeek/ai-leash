@@ -60,7 +60,9 @@ async fn an_agent_lists_opens_and_closes_tabs() {
     };
     assert!(rig.event(used).await);
     let opened = |event: &BrowserEvent| match event {
-        BrowserEvent::Opened { tab_id, thread_id } => Some((tab_id.clone(), thread_id.clone())),
+        BrowserEvent::Opened {
+            tab_id, thread_id, ..
+        } => Some((tab_id.clone(), thread_id.clone())),
         _ => None,
     };
     let (new, thread) = rig.event(opened).await;
@@ -134,7 +136,7 @@ async fn an_agent_goes_on_where_the_window_left_off() {
         url: rig.at("/two"),
         title: "Two".into(),
         is_in_front: true,
-        is_new: false,
+        ..WindowTab::default()
     }]);
     let said = rig.tool("browser_snapshot", json!({})).await;
     assert!(said.contains("- Page Title: Two") && said.contains("### Snapshot"));

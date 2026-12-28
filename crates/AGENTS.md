@@ -42,6 +42,9 @@ except `apps/...` and `docs/...`.
   `src/commands/browser.rs`), and how the system looks
   (`src/desktop_look/`, a reader per system). It runs headless, the same way on
   every system: keep what differs to a launch flag (`HEADLESS` in `launch.rs`).
+  An HTML file's tab is one of these too: `browser/files.rs` answers its requests
+  with what `project_pages.rs` finds, so no port is open. Which files a page gets
+  is decided there and nowhere else; what it loads from the web is its own affair.
   Its tests against a real browser are ignored by default:
   `cargo test -p ai-leash-core --lib browser -- --include-ignored`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain

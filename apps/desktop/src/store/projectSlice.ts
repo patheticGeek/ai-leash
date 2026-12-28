@@ -10,6 +10,7 @@ import { drafts } from "../data/drafts";
 import { readText } from "../data/files";
 import { addProject } from "../data/projects";
 import { getThread } from "../data/threads";
+import { reopenFilePage } from "../lib/browserPages";
 import { pathIn } from "../lib/checkoutPaths";
 import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
@@ -22,8 +23,8 @@ import {
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 import {
-  movedPreviewTab,
   opensAsPage,
+  pageTabFromStart,
   panelTabIdFor,
   type WorkspaceTab,
 } from "./panelSlice";
@@ -326,14 +327,15 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
   },
 
   followMovedPath: (from, to) => {
+    const before = [...get().panelTabs, ...get().threadTabs];
     set((s) => {
       const move = (p: string | undefined) =>
         p === undefined ? null : rebasePath(p, from, to);
       const tab = (t: WorkspaceTab): WorkspaceTab => {
-        const isOfFile = t.kind === "file" || t.kind === "preview";
+        const isOfFile = t.kind === "file" || t.kind === "browser";
         const path = isOfFile ? move(t.path) : null;
         if (!path) return t;
-        if (t.kind === "preview") return movedPreviewTab(t, path);
+        if (t.kind === "browser") return pageTabFromStart(t, path);
         return {
           ...t,
           id: panelTabIdFor("file", path),
@@ -366,13 +368,18 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
         ),
       };
     });
+    for (const t of [...get().panelTabs, ...get().threadTabs]) {
+      if (t.kind !== "browser" || !t.path) continue;
+      const { path } = before.find(({ id }) => id === t.id) ?? t;
+      if (path !== t.path) reopenFilePage(t.id, t.path);
+    }
     get().persistActiveThreadTabState();
   },
 
   handleDeletedPath: (path) => {
     // A page of a file that's gone has nothing to show.
     for (const t of [...get().threadTabs, ...get().panelTabs]) {
-      if (t.kind === "preview" && t.path && isSameOrUnder(t.path, path)) {
+      if (t.kind === "browser" && t.path && isSameOrUnder(t.path, path)) {
         get().closeTab(t.id);
       }
     }

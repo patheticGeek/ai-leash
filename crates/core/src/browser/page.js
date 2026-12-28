@@ -1,7 +1,7 @@
 // Runs in every page and frame of the Browser tab, in a world of its own: the
 // page can't see it or call `aiLeash`, which `mod.rs` listens to. It says what
 // a picture of the page doesn't: the title, the pointer's shape, what was
-// copied. It also draws a `<select>`'s menu in the page.
+// copied, links it can't open. It also draws a `<select>`'s menu in the page.
 (() => {
   const say = (kind, value) => globalThis.aiLeash?.(JSON.stringify([kind, value]));
 
@@ -20,6 +20,17 @@
     });
     tell();
   }
+
+  // A link the browser has no use for: to another file, or for another app. The
+  // page's own handlers have had it by now.
+  addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    const [target] = event.composedPath();
+    const link = target instanceof Element && target.closest("a[href]");
+    if (link && !/^(https?|javascript|about|blob|data):/i.test(link.href)) {
+      say("link", link.href);
+    }
+  });
 
   // The pointer's shape. "auto" is the browser's to work out: over text it's
   // the text cursor.

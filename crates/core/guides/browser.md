@@ -3,6 +3,7 @@
 AI Leash has Browser tabs, which you and the user both use: to check how your change looks and works, reproduce a bug, or read a page that needs JavaScript. For plain text off the web, your own fetch or search is quicker.
 
 1. **Open** an address with `browser_navigate`, such as `http://localhost:3000`. It opens in the tab you're using; without one, in the Browser tab the user has in front beside this thread, or else in a new one, and the answer says which. Start the dev server first (`actions` guide). Servers on this computer always open; for any other site the user is asked, so don't open sites the task doesn't need. If they say no, go on without it.
+   An HTML file of the project opens by its path (`mockups/login.html`), without a server and with no site to allow. Websites and HTML files don't share a tab.
 2. **Read** the snapshot you get back: a line per element, `- button "Save" [ref=e12]`, with its state (`[checked]`, `[disabled]`, `[active]` for the one with the focus) and, after a colon, its text or value.
 3. **Act** on an element by its ref: `browser_click`, `browser_type`, `browser_select_option`, `browser_hover`. Pass the ref as `target` and, as `element`, a few words for the user. `browser_press_key` goes wherever the focus is.
 4. **Look again.** Each action waits for what it set off and gives you the new snapshot. A ref lasts as long as its element; after another page opens, only the new ones work. If something takes longer, `browser_wait_for` a text.

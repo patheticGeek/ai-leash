@@ -5,6 +5,7 @@ import type {
   BrowserInput,
   BrowserProgram,
   BrowserState,
+  BrowserTrail,
   BrowserView,
   BrowserWindowTab,
   CheckoutRef,
@@ -23,16 +24,6 @@ export const api = {
     invoke<void>("open_checkout_folder", { checkout }),
   revealCheckoutEntry: (checkout: CheckoutRef, path: string) =>
     invoke<void>("reveal_checkout_entry", { checkout, path }),
-  // An address for an `.html` file and what it links to
-  // (`crates/core/src/project_pages.rs`).
-  openProjectPage: (checkout: CheckoutRef, path: string) =>
-    invoke<{ origin: string; path: string }>("open_project_page", {
-      checkout,
-      path,
-    }),
-  // The full path of the file behind an address on such a page.
-  findProjectPageFile: (origin: string, path: string) =>
-    invoke<string>("find_project_page_file", { origin, path }),
   // An image's or PDF's bytes (`MediaFileTab`) as they are, which the host
   // API's `files.bytes` has only as text.
   readFileBytes: (checkout: CheckoutRef, path: string) =>
@@ -76,6 +67,22 @@ export const api = {
   // Loads `url` if the tab has no page yet; one that does keeps it.
   browserOpen: (tabId: string, url: string) =>
     invoke<BrowserState>("browser_open", { tabId, url }),
+  // The same for an HTML file, at the page its `trail` is on. `again`: a tab
+  // that has its page reads it again.
+  browserOpenFile: (
+    tabId: string,
+    checkout: CheckoutRef,
+    path: string,
+    trail: BrowserTrail | undefined,
+    again: boolean,
+  ) =>
+    invoke<BrowserState>("browser_open_file", {
+      tabId,
+      checkout,
+      path,
+      trail,
+      again,
+    }),
   browserNavigate: (tabId: string, url: string) =>
     invoke<BrowserState>("browser_navigate", { tabId, url }),
   browserHistory: (tabId: string, action: BrowserHistoryAction) =>

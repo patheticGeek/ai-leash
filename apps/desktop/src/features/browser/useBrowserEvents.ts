@@ -13,10 +13,17 @@ import { browserWindowTabs } from "../../store/panelSlice";
 
 // The tab keeps the address of the page it shows, and is named after it. One
 // without a site (nothing loaded yet, `about:blank`) leaves the tab as it is.
-function nameTab({ tabId, url, title }: BrowserState) {
+// An HTML file's keeps where it has been, and has the name of the file shown.
+function nameTab({ tabId, url, title, trail }: BrowserState) {
+  const { setBrowserTab } = useAppStore.getState();
+  if (trail) {
+    const name = trail.pages[trail.at]?.path.split("/").pop() || undefined;
+    setBrowserTab(tabId, { trail, title: name });
+    return;
+  }
   const host = webAddressHost(url);
   if (host === "") return;
-  useAppStore.getState().setBrowserTab(tabId, { url, title: title || host });
+  setBrowserTab(tabId, { url, title: title || host });
 }
 
 function receive(event: BrowserEvent) {
@@ -25,7 +32,11 @@ function receive(event: BrowserEvent) {
     case "cursor":
       return receiveBrowserCursor(event.tabId, event.cursor);
     case "opened":
-      return store.openAgentsBrowserTab(event.threadId, event.tabId);
+      return store.openAgentsBrowserTab(
+        event.threadId,
+        event.tabId,
+        event.path,
+      );
     case "closed":
       return store.closeAgentsBrowserTab(event.tabId);
     case "sized":

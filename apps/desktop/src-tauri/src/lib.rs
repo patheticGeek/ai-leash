@@ -4,7 +4,6 @@ mod command_list;
 mod commands;
 mod desktop_look;
 mod os_notifications;
-mod page_protocol;
 mod updates;
 
 use ai_leash_core::app_context::AppContext;
@@ -85,10 +84,6 @@ pub fn run() {
     *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
     let app = tauri::Builder::default()
-        .register_asynchronous_uri_scheme_protocol(
-            ai_leash_core::project_pages::SCHEME,
-            page_protocol::respond,
-        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -155,8 +150,6 @@ pub fn run() {
             commands::attachments::stage_attachment_path,
             commands::attachments::stage_attachment_bytes,
             commands::attachments::open_attachment,
-            commands::files::open_project_page,
-            commands::files::find_project_page_file,
             commands::files::open_path_externally,
             commands::files::read_file_bytes,
             commands::files::open_file_externally,
@@ -170,6 +163,7 @@ pub fn run() {
             commands::browser::browser_program,
             commands::browser::browser_devices,
             commands::browser::browser_open,
+            commands::browser::browser_open_file,
             commands::browser::browser_navigate,
             commands::browser::browser_history,
             commands::browser::browser_allow_once,

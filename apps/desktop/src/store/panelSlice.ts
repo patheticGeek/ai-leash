@@ -1,13 +1,16 @@
-import type { BrowserPageSize, BrowserWindowTab } from "@ai-leash/core/types";
+import type {
+  BrowserPageSize,
+  BrowserTrail,
+  BrowserWindowTab,
+} from "@ai-leash/core/types";
 import { isHtmlFile, isSvgFile } from "@ai-leash/core/workspace";
 import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
 import { getPreferences } from "../data/preferences";
 import { deleteThread, getThread } from "../data/threads";
-import { closeBrowserPage } from "../lib/browserPages";
+import { closeBrowserPage, reopenFilePage } from "../lib/browserPages";
 import { host } from "../lib/host";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
-import type { PageTrail } from "../lib/pageTrail";
 import {
   persistResizableWidth,
   readPersistedResizableWidth,
@@ -78,14 +81,14 @@ export interface WorkspaceTab {
   kind: TabKind;
   /** Also doubles as the Action id when kind is "action", and the
    * background terminal's id when kind is "bgterminal", same as it already
-   * doubles as a filesystem path when kind is "file". */
+   * doubles as a filesystem path when kind is "file", or "browser" for an HTML
+   * file's page. */
   path?: string;
   /** Terminal tabs only: text typed (not executed) at the prompt on open. */
   command?: string;
   /** Sub-agent tabs: the sub-agent session whose transcript it shows. */
   subThreadId?: string;
-  /** Preview tabs of a thread's ```html block: the HTML itself (a file preview
-   * has `path` instead). */
+  /** Preview tabs: the HTML of a thread's ```html block. */
   html?: string;
   /** Browser tabs: the page's address, or the one asked for while there's no
    * page, to open again after a restart. */
@@ -95,11 +98,9 @@ export interface WorkspaceTab {
   pageSize?: BrowserPageSize;
   /** Side thread tabs: the main thread it was opened from. */
   threadId?: string;
-  /** File preview tabs: counts the times it was opened again while open, so
-   * the tab reads the file afresh. */
-  reloads?: number;
-  /** File preview tabs: the pages gone to from `path`, for Back and Forward. */
-  trail?: PageTrail;
+  /** Browser tabs of an HTML file: the pages gone to from `path`, for Back and
+   * Forward. */
+  trail?: BrowserTrail;
   /** Side thread tabs only: the side thread's own thread (`SideThreadTab`). */
   sideThreadId?: string;
   /** The fallback title: "Terminal 2", a file's name, an Action's name. */
@@ -107,7 +108,7 @@ export interface WorkspaceTab {
   /** Terminal tabs: the title the shell or a program set, else what
    * `TerminalPanel` derived (running program, opening command, cwd). Kept so
    * a restored tab shows it until the new shell sets its own.
-   * Browser tabs: the page's title, else its host. */
+   * Browser tabs: the page's title, else its host; an HTML file's name. */
   title?: string;
   /** Terminal tabs: the name the user gave it, over any other title. */
   userTitle?: string;
@@ -138,39 +139,32 @@ function hashText(text: string): string {
   return (h >>> 0).toString(36);
 }
 
-const previewFileTabId = (path: string) => `preview:file:${path}`;
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+// The Browser tab of the HTML file at `path`.
+const isPageOf = (path: string) => (t: WorkspaceTab) =>
+  t.kind === "browser" && t.path === path;
+
+const newPageTab = (path: string, label = fileName(path)): WorkspaceTab => ({
+  id: panelTabIdFor("browser"),
+  kind: "browser",
+  path,
+  label,
+});
 
 // Whether opening `path` as a file shows its page rather than the editor
 // (Settings > Files).
 export const opensAsPage = (path: string) =>
   isHtmlFile(path) && getPreferences().htmlOpensAs === "preview";
 
-// A file's preview tab after the file moved to `path`: the pages it had been
-// through were the old one's.
-export function movedPreviewTab(tab: WorkspaceTab, path: string): WorkspaceTab {
-  return {
-    ...tab,
-    id: previewFileTabId(path),
-    path,
-    label: path.split(/[\\/]/).pop() ?? path,
-    trail: undefined,
-    title: undefined,
-  };
-}
-
-// The same tabs, with file preview `id` told to read its file again, from the
-// file it was opened on.
-function withReload(tabs: WorkspaceTab[], id: string): WorkspaceTab[] {
-  return tabs.map((t) =>
-    t.id === id && t.path
-      ? {
-          ...t,
-          reloads: (t.reloads ?? 0) + 1,
-          trail: undefined,
-          title: undefined,
-        }
-      : t,
-  );
+// An HTML file's tab, back at the file it was opened for, or at `path` now that
+// it has moved there: the pages it had been through were the old one's.
+export function pageTabFromStart(
+  tab: WorkspaceTab,
+  path = tab.path,
+): WorkspaceTab {
+  const label = path === undefined ? tab.label : fileName(path);
+  return { ...tab, path, label, trail: undefined, title: undefined };
 }
 
 // `panelTabs` is the side area, `threadTabs` the centre area — named for what
@@ -258,13 +252,13 @@ export function tabAreaOf(s: TabState, id: string): TabArea | null {
 }
 
 // The file the file tree highlights: the active tab of `preferred` if it's a
-// file or a file's preview, else the other area's active tab if that one is.
+// file or an HTML file's page, else the other area's active tab if that one is.
 function activePathFor(s: TabState, preferred: TabArea): string | null {
   const center = s.threadTabs.find((t) => t.id === s.activeThreadTabId);
   const side = s.panelTabs.find((t) => t.id === s.activePanelTabId);
   const order = preferred === "center" ? [center, side] : [side, center];
   const isOfFile = (t?: WorkspaceTab) =>
-    t?.kind === "file" || t?.kind === "preview";
+    t?.kind === "file" || t?.kind === "browser";
   return order.find((t) => isOfFile(t) && t?.path)?.path ?? null;
 }
 
@@ -416,6 +410,8 @@ export function browserWindowTabs(
         threadId,
         url: t.url ?? "",
         title: t.title ?? "",
+        path: t.path,
+        trail: t.trail,
         isInFront: inFront.includes(t.id),
       }));
   };
@@ -469,7 +465,7 @@ function loadPersistedTabState(): Record<string, PersistedTabState> {
   return Object.fromEntries(
     Object.entries(map).map(([id, v]) => [
       id,
-      withKnownTabs(fromPreThreadNames(v)),
+      withKnownTabs(withPageTabs(id, fromPreThreadNames(v))),
     ]),
   );
 }
@@ -530,6 +526,41 @@ export function fromPreThreadNames(
   next.activeThreadTabId = newTabId(next.activeThreadTabId);
   next.activePanelTabId = newTabId(next.activePanelTabId);
   return next as unknown as PersistedTabState;
+}
+
+// An HTML file's page used to be a "preview" tab. It gets the same new id each
+// time it's read, until it's written.
+export function withPageTabs(
+  threadId: string,
+  v: PersistedTabState,
+): PersistedTabState {
+  const ids = new Map<string, string>();
+  const tabs = (list: WorkspaceTab[]) =>
+    Array.isArray(list)
+      ? list.map((tab): WorkspaceTab => {
+          const { id, kind, path, label, trail, title, userTitle } = tab;
+          if (kind !== "preview" || path === undefined) return tab;
+          const newId = `browser:${threadId}:${path}`;
+          ids.set(id, newId);
+          return {
+            id: newId,
+            kind: "browser",
+            path,
+            label,
+            trail,
+            title,
+            userTitle,
+          };
+        })
+      : list;
+  const active = (id: string) => ids.get(id) ?? id;
+  return {
+    ...v,
+    panelTabs: tabs(v.panelTabs),
+    threadTabs: tabs(v.threadTabs),
+    activePanelTabId: v.activePanelTabId && active(v.activePanelTabId),
+    activeThreadTabId: active(v.activeThreadTabId),
+  };
 }
 
 function withKnownTabs(v: PersistedTabState): PersistedTabState {
@@ -667,13 +698,11 @@ export interface PanelSlice {
   // bringing the automatic title back).
   setTabTitle: (id: string, title: string | undefined) => void;
   renameTab: (id: string, userTitle: string | null) => void;
-  // A file preview went to another page: its name becomes the tab's title.
-  setPageTrail: (id: string, trail: PageTrail) => void;
   // A browser tab's page moved on, or got another size. The tab may be another
   // thread's: a page goes on loading while it's hidden.
   setBrowserTab: (
     id: string,
-    page: Partial<Pick<WorkspaceTab, "url" | "title" | "pageSize">>,
+    page: Partial<Pick<WorkspaceTab, "url" | "title" | "trail" | "pageSize">>,
   ) => void;
   // Terminal tab id → a program is running in it (not idle at a prompt).
   // In memory only; `TerminalPanel` keeps it current.
@@ -684,14 +713,14 @@ export interface PanelSlice {
   setRenamingTabId: (id: string | null) => void;
   // Same, for a sub-agent's transcript, opening in the centre area.
   openThreadTab: (subThreadId: string, label: string) => void;
-  // Same, for an HTML preview (a ```html block or an `.html` file), always
+  // Same, for a ```html block's preview or an `.html` file's page, always
   // opening in the side panel, which opens if it's collapsed. One that's
   // already open comes forward in whichever area it's in, and a file's reads
   // the file again.
   openPreviewTab: (source: PreviewSource) => void;
   // The agent's `open_file` tool (`followOpenedFiles`): opens `path` in `threadId`'s side panel — the
   // file's own tab, landing in Preview for Markdown, or in Source at
-  // `line`. An HTML file opens as its live preview instead, unless there's a
+  // `line`. An HTML file opens as a page instead, unless there's a
   // `line`. For a thread that isn't on screen, it's added to that
   // thread's saved tabs, so it's there when it's next opened.
   openAgentFile: (threadId: string, path: string, line?: number) => void;
@@ -705,7 +734,7 @@ export interface PanelSlice {
   openTabOffScreen: (threadId: string, tab: WorkspaceTab) => void;
   // An agent opened a Browser tab beside `threadId`, or closed one, wherever it
   // is. Like `openAgentFile`, whether or not that thread is on screen.
-  openAgentsBrowserTab: (threadId: string, id: string) => void;
+  openAgentsBrowserTab: (threadId: string, id: string, path?: string) => void;
   closeAgentsBrowserTab: (id: string) => void;
   // Both take a tab in either area.
   activateTab: (id: string) => void;
@@ -919,8 +948,8 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   },
 
   openAgentFile: (threadId, path, line) => {
-    const name = path.split(/[\\/]/).pop() ?? path;
-    const isPreview = !line && opensAsPage(path);
+    const name = fileName(path);
+    const isPage = !line && opensAsPage(path);
     set((s) => ({
       fileViewModes: {
         ...s.fileViewModes,
@@ -940,13 +969,18 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       );
       return;
     }
-    const tab: WorkspaceTab = isPreview
-      ? {
-          id: previewFileTabId(path),
-          kind: "preview",
-          path,
-          label: name,
-        }
+    const saved = [
+      ...(get().panelStateByThread[threadId]?.panelTabs ?? []),
+      ...(get().threadTabsByThread[threadId]?.threadTabs ?? []),
+    ];
+    const open = isPage ? saved.find(isPageOf(path)) : undefined;
+    if (open) {
+      const { id } = open;
+      get().setBrowserTab(id, { trail: undefined, title: undefined });
+      reopenFilePage(id, path);
+    }
+    const tab: WorkspaceTab = isPage
+      ? (open ?? newPageTab(path))
       : { id: panelTabIdFor("file", path), kind: "file", path, label: name };
     const { id } = tab;
     set((s) => {
@@ -1009,8 +1043,9 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
       };
     }),
 
-  openAgentsBrowserTab: (threadId, id) => {
-    const tab: WorkspaceTab = { id, kind: "browser", label: "Browser" };
+  openAgentsBrowserTab: (threadId, id, path) => {
+    const label = path === undefined ? "Browser" : fileName(path);
+    const tab: WorkspaceTab = { id, kind: "browser", path, label };
     if (get().activeThreadId !== threadId) {
       get().openTabOffScreen(threadId, tab);
       return;
@@ -1037,36 +1072,29 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   },
 
   openPreviewTab: (source) => {
-    const id =
-      "html" in source
-        ? `preview:${hashText(source.html)}`
-        : previewFileTabId(source.path);
-    if (tabAreaOf(get(), id)) {
-      set((s) => ({
-        threadTabs: withReload(s.threadTabs, id),
-        panelTabs: withReload(s.panelTabs, id),
-      }));
-      get().activateTab(id);
-      return;
-    }
     const tab: WorkspaceTab =
       "html" in source
         ? {
-            id,
+            id: `preview:${hashText(source.html)}`,
             kind: "preview",
             html: source.html,
             label: source.label ?? "Preview",
           }
-        : {
-            id,
-            kind: "preview",
-            path: source.path,
-            label:
-              source.label ?? source.path.split(/[\\/]/).pop() ?? "Preview",
-          };
-    set((s) => ({ panelTabs: [...s.panelTabs, tab] }));
+        : newPageTab(source.path, source.label);
+    const { threadTabs, panelTabs } = get();
+    const isSame =
+      "html" in source
+        ? (t: WorkspaceTab) => t.id === tab.id
+        : isPageOf(source.path);
+    const open = [...threadTabs, ...panelTabs].find(isSame);
+    if (!open) {
+      set((s) => ({ panelTabs: [...s.panelTabs, tab] }));
+    } else if (open.path !== undefined) {
+      get().setBrowserTab(open.id, { trail: undefined, title: undefined });
+      reopenFilePage(open.id, open.path);
+    }
     // Opens the panel and saves the tabs, too.
-    get().activateTab(id);
+    get().activateTab(open?.id ?? tab.id);
   },
 
   activateTab: (id) => {
@@ -1117,17 +1145,6 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     get().persistActiveThreadTabState();
   },
 
-  setPageTrail: (id, trail) => {
-    const title = trail.pages[trail.at]?.path.split("/").pop() || undefined;
-    const update = (tabs: WorkspaceTab[]) =>
-      tabs.map((t) => (t.id === id ? { ...t, trail, title } : t));
-    set((s) => ({
-      threadTabs: update(s.threadTabs),
-      panelTabs: update(s.panelTabs),
-    }));
-    get().persistActiveThreadTabState();
-  },
-
   renameTab: (id, userTitle) => {
     const name = userTitle?.trim() || undefined;
     const update = (tabs: WorkspaceTab[]) =>
@@ -1145,7 +1162,8 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
   setBrowserTab: (id, page) => {
     const keys = Object.keys(page) as (keyof typeof page)[];
     const isStale = (t: WorkspaceTab) =>
-      t.id === id && keys.some((key) => t[key] !== page[key]);
+      t.id === id &&
+      keys.some((key) => JSON.stringify(t[key]) !== JSON.stringify(page[key]));
     const update = (tabs: WorkspaceTab[]) =>
       tabs.map((t) => (isStale(t) ? { ...t, ...page } : t));
     const s = get();

@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Bot,
+  Code,
   ExternalLink,
   Globe,
   RotateCw,
@@ -44,9 +45,17 @@ const styles = stylex.create({
   scroll: { height: "100%", overflowY: "auto" },
 });
 
+export interface BrowserFile {
+  /** The path from the project's folder, when the file is in it. */
+  shownPath: string;
+  onViewSource: () => void;
+}
+
 export interface BrowserPanelProps {
   /** The page shown, or where the user last tried to go; "" on a new tab. */
   url: string;
+  /** The page is an HTML file's; `url` is its full path. */
+  file?: BrowserFile;
   /** Nothing has been opened in this tab yet. */
   isNew: boolean;
   title: string;
@@ -117,7 +126,11 @@ export function BrowserPanel(props: BrowserPanelProps) {
         ) : error !== null ? (
           <Message>
             <PanelErrorState
-              title="Couldn't open this page"
+              title={
+                props.file
+                  ? "Couldn't open this file"
+                  : "Couldn't open this page"
+              }
               error={error}
               onRetry={isWatched ? undefined : props.onRetry}
             />
@@ -162,16 +175,43 @@ function useNudge(): [boolean, () => void] {
   return [count > 0, () => setCount((n) => n + 1)];
 }
 
+interface BrowserUnavailableProps {
+  onOpenSettings: () => void;
+  /** An HTML file's tab: what can still be done with the file. */
+  file?: Pick<BrowserFile, "onViewSource"> & { onOpenExternal: () => void };
+}
+
 /** The tab on a computer with no browser to run the page in. */
 export function BrowserUnavailable({
   onOpenSettings,
-}: Pick<BrowserPanelProps, "onOpenSettings">) {
+  file,
+}: BrowserUnavailableProps) {
   return (
     <PanelEmptyState
       icon={Globe}
       title="No browser to open pages with"
       description="This tab uses Chrome, Chromium, Brave or Edge, and none was found on this computer. If you have one, set its path in the settings."
-      action={<SettingsButton onOpenSettings={onOpenSettings} />}
+      action={
+        <HStack gap={2} wrap="wrap" hAlign="center">
+          {file && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                label="View source"
+                onClick={file.onViewSource}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                label="Open in system browser"
+                onClick={file.onOpenExternal}
+              />
+            </>
+          )}
+          <SettingsButton onOpenSettings={onOpenSettings} />
+        </HStack>
+      }
     />
   );
 }
@@ -197,6 +237,7 @@ function Message({ children }: { children: ReactNode }) {
 
 function BrowserToolbar({
   url,
+  file,
   isNew,
   isLoading,
   canGoBack,
@@ -220,6 +261,7 @@ function BrowserToolbar({
     <AddressBar
       label="Browser"
       url={url}
+      restingText={file?.shownPath}
       isReadOnly={isWatched}
       onGo={onGo}
       onOpenFile={onOpenFile}
@@ -264,6 +306,16 @@ function BrowserToolbar({
             onSize={onPageSize}
             isZoomOnly={isWatched}
           />
+          {file && (
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label="View source"
+              tooltip="View source"
+              icon={<Code size={13} />}
+              onClick={file.onViewSource}
+            />
+          )}
           <IconButton
             variant="ghost"
             size="sm"
@@ -421,7 +473,7 @@ function DialogBar({
         title={
           kind === "beforeunload"
             ? "Leave this page?"
-            : `${webAddressHost(url)} says`
+            : `${webAddressHost(url) || "This page"} says`
         }
         description={
           kind === "beforeunload" ? "What you entered may be lost." : message

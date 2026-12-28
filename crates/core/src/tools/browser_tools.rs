@@ -14,8 +14,8 @@ use super::{
 use crate::{
     app_context::AppContext,
     browser::{
-        device, devices, held, AgentPage, AgentTabs, Blocked, Came, Click, Device, Level, UserDid,
-        CLOSED_MEANWHILE, MODIFIERS, SIZES,
+        device, devices, held, AgentPage, AgentTabs, Blocked, Came, Click, Device, FileAddress,
+        Level, UserDid, CLOSED_MEANWHILE, MODIFIERS, SIZES,
     },
     thread_context::BackendKind,
 };
@@ -66,14 +66,14 @@ pub(crate) fn browser_defs() -> Vec<Value> {
             json!({
                 "action": { "type": "string", "enum": ["list", "new", "select", "close"] },
                 "index": { "type": "integer", "description": "The tab's number in the list, for select and close. close without it closes the tab you're using" },
-                "url": { "type": "string", "description": "The address to open in the new tab, for new" }
+                "url": { "type": "string", "description": "The address to open in the new tab, or the path of an HTML file, for new" }
             }),
             &["action"],
         ),
         def(
             "browser_navigate",
-            "Open an address in the Browser tab you're using, and get a snapshot of it. Use it to look at and try out web pages, such as the app you're working on at localhost:3000. The user is asked before a site opens that they haven't allowed.",
-            json!({ "url": { "type": "string", "description": "The address to open" } }),
+            "Open an address in the Browser tab you're using, and get a snapshot of it. Use it to look at and try out web pages, such as the app you're working on at localhost:3000 or an HTML file of the project. The user is asked before a site opens that they haven't allowed.",
+            json!({ "url": { "type": "string", "description": "The address to open, or the path of an HTML file in the project" } }),
             &["url"],
         ),
         def(
@@ -391,8 +391,17 @@ pub(crate) async fn execute(
         "browser_close" => by.close(&tabs, None).await,
         name => by.on_page(&tabs, name, args).await,
     };
+    let origin = tabs.origin();
     tabs.rest_after_turn();
-    output
+    // A page of the project reads as if its folder were the site's top.
+    let Some(origin) = origin else {
+        return output;
+    };
+    let output = output.map_err(|e| e.replace(&origin, ""))?;
+    Ok(ToolOutput {
+        text: output.text.replace(&origin, ""),
+        ..output
+    })
 }
 
 const WAS_USED: &str = "The user used the page since your last call, so it may have changed.";
@@ -404,6 +413,7 @@ const NOT_SEEN: &str =
 const IN_FRONT: &str =
     "You weren't using a Browser tab, so this is the one the user has in front beside this thread.";
 const IS_NEW: &str = "You weren't using a Browser tab, so this is a new one.";
+const IS_APART: &str = "Websites and the project's HTML files don't share a tab, so this is another one: browser_tabs has the one you had.";
 const WAS_CLOSED: &str = "The Browser tab you were using was closed.";
 
 impl<'a> Caller<'a> {
@@ -427,6 +437,11 @@ impl<'a> Caller<'a> {
         !tabs.may_go(url, is_new) || self.may("Open a page".into(), url.into()).await
     }
 
+    async fn may_open_file(self, file: &FileAddress) -> bool {
+        let path = file.path.display().to_string();
+        self.may("Open a page".into(), path).await
+    }
+
     async fn tabs(self, tabs: &AgentTabs, args: Tabs) -> Result<ToolOutput, String> {
         let page = match args.action {
             TabAction::List => {
@@ -435,6 +450,15 @@ impl<'a> Caller<'a> {
             }
             TabAction::New => {
                 let url = args.url.filter(|url| !url.trim().is_empty());
+                let file = url.as_deref().map(|url| tabs.file_at(url)).transpose()?;
+                if let Some(file) = file.flatten() {
+                    if !self.may_open_file(&file).await {
+                        return Ok(DENIED.into());
+                    }
+                    let (page, _, address) = tabs.page_for_file(&file).await?;
+                    page.go(&address).await.map_err(|e| end(tabs, e))?;
+                    return self.listed(tabs, page).await;
+                }
                 if let Some(url) = &url {
                     if !self.may_open(tabs, url, true).await {
                         return Ok(DENIED.into());
@@ -457,6 +481,11 @@ impl<'a> Caller<'a> {
             }
             TabAction::Close => return self.close(tabs, args.index).await,
         };
+        self.listed(tabs, page).await
+    }
+
+    /// The tabs there are now, and the page of the one the agent has come to.
+    async fn listed(self, tabs: &AgentTabs, page: AgentPage) -> Result<ToolOutput, String> {
         let call = Call { by: self, page };
         call.page.user_did();
         let arrived = call.arrive(None).await.map_err(|e| end(tabs, e))?;
@@ -495,19 +524,33 @@ impl<'a> Caller<'a> {
     ) -> Result<ToolOutput, String> {
         let mut notes = Vec::new();
         let is_navigate = name == "browser_navigate";
-        if is_navigate {
+        let mut goes_to = String::new();
+        let (page, came) = if is_navigate {
             // It doesn't matter what became of the tab it had.
             notes.extend(tabs.take_closed().then_some(WAS_CLOSED));
             let Navigate { url } = read(args)?;
-            if !self.may_open(tabs, &url, false).await {
-                return Ok(DENIED.into());
+            if let Some(file) = tabs.file_at(&url)? {
+                if !self.may_open_file(&file).await {
+                    return Ok(DENIED.into());
+                }
+                let (page, came, address) = tabs.page_for_file(&file).await?;
+                goes_to = address;
+                (page, came)
+            } else {
+                if !self.may_open(tabs, &url, false).await {
+                    return Ok(DENIED.into());
+                }
+                goes_to = url;
+                tabs.page_for_site().await?
             }
-        }
-        let (page, came) = tabs.page().await?;
+        } else {
+            tabs.page().await?
+        };
         notes.extend(match came {
             Came::Before => None,
             Came::Front => Some(IN_FRONT),
             Came::New => Some(IS_NEW),
+            Came::Apart => Some(IS_APART),
         });
         let user_did = page.user_did();
         let call = Call { by: self, page };
@@ -530,6 +573,10 @@ impl<'a> Caller<'a> {
                 UserDid::Used => Some(WAS_USED),
                 UserDid::HandedBack => Some(HANDED_BACK),
             });
+            if is_navigate {
+                call.page.go(&goes_to).await?;
+                return Ok(truncate(call.arrive(None).await?).into());
+            }
             call.run(name, args).await
         };
         let output = work.await;
@@ -625,11 +672,6 @@ impl Call<'_> {
     async fn run(&self, name: &str, args: &Value) -> Result<ToolOutput, String> {
         let page = &self.page;
         let text = match name {
-            "browser_navigate" => {
-                let Navigate { url } = read(args)?;
-                page.go(&url).await?;
-                self.arrive(None).await?
-            }
             "browser_navigate_back" => {
                 if !self.by.may(self.on_page("Go back"), String::new()).await {
                     return Ok(DENIED.into());
@@ -806,9 +848,8 @@ impl Call<'_> {
 
     /// `what`, with the site it's done on.
     fn on_page(&self, what: &str) -> String {
-        let url = url::Url::parse(&self.page.state().url).ok();
-        match url.as_ref().and_then(|url| url.host_str()) {
-            Some(host) => format!("{what} on {host}"),
+        match self.page.whereabouts() {
+            Some(place) => format!("{what} on {place}"),
             None => what.into(),
         }
     }
@@ -826,6 +867,12 @@ impl Call<'_> {
                 }
                 None => self.page.go(&blocked.url).await?,
             }
+        }
+        if let Some(link) = self.page.take_link() {
+            said.push(match link.strip_prefix("file:") {
+                Some(_) => format!("That leads to {link}, which isn't a page: it opens in AI Leash for the user, and you can read it with your own tools."),
+                None => format!("That leads to {link}, which doesn't open in an HTML file's tab. browser_navigate opens it in one of its own, if you need it."),
+            });
         }
         if self.page.take_file_wish() {
             said.push(

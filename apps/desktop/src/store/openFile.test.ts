@@ -57,7 +57,7 @@ describe("opening an HTML file", () => {
 
   it("shows its page, which the file tree highlights", async () => {
     await store().openFile(page, "index.html");
-    expect(tabs()).toEqual([`preview:file:${page}`]);
+    expect(store().panelTabs).toMatchObject([{ kind: "browser", path: page }]);
     expect(store().activePath).toBe(page);
     expect(store().openFiles).toEqual([]);
   });
@@ -82,8 +82,8 @@ describe("opening an HTML file", () => {
     await store().openFile(page, "index.html");
     const moved = `${root}/dist/index.html`;
     store().followMovedPath(`${root}/site`, `${root}/dist`);
-    expect(tabs()).toEqual([`preview:file:${moved}`]);
-    expect(store().activePanelTabId).toBe(`preview:file:${moved}`);
+    expect(store().panelTabs).toMatchObject([{ path: moved }]);
+    expect(store().activePanelTabId).toBe(tabs()[0]);
 
     store().handleDeletedPath(`${root}/dist`);
     expect(tabs()).toEqual([]);

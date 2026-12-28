@@ -2742,8 +2742,9 @@ for one complete, self-contained document in a fenced block tagged `html`.
   thread's checkout in a browser tab there too, with **Reload** to pick up
   later edits and **View source** to open the file in the editor. One that's already open comes forward where it is, even if
   you dragged it to the centre. Its links, CSS, scripts and images
-  from the project work there; it doesn't run in the sandbox below, but in [one
-  of its own](./browser.md#how-html-files-are-kept-apart).
+  from the project work there, and so does what it loads from the web: it doesn't
+  run in the sandbox below, but as [a page like any
+  other](./browser.md#how-html-files-are-kept-apart).
 
 ### The sandbox
 

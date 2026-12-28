@@ -34,10 +34,8 @@ impl Rig {
         let tab = |(tab_id, thread_id, is_in_front): &(&str, &str, bool)| WindowTab {
             tab_id: tab_id.to_string(),
             thread_id: thread_id.to_string(),
-            url: String::new(),
-            title: String::new(),
             is_in_front: *is_in_front,
-            is_new: false,
+            ..WindowTab::default()
         };
         self.browser.set_tabs(tabs.iter().map(tab).collect());
     }

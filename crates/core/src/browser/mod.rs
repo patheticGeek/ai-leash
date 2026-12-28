@@ -16,6 +16,7 @@ mod cdp;
 mod control;
 mod devices;
 mod drivers;
+mod files;
 mod find;
 mod frames;
 mod input;
@@ -27,26 +28,30 @@ mod snapshot;
 mod tab;
 #[cfg(test)]
 mod tests;
+mod trail;
 
 pub use agent::{AgentPage, Click, Level, Message, Request, SIZES};
 pub use control::{AgentState, Control, UserDid};
 pub use devices::{device, devices, Device, Emulated, PageSize};
 pub(crate) use drivers::{forget, rest};
-pub use drivers::{AgentTabs, Came, Listed, CLOSED_MEANWHILE};
+pub use drivers::{AgentTabs, Came, FileAddress, Listed, CLOSED_MEANWHILE};
 pub use find::Program;
 pub use frames::Frame;
 pub use input::InputEvent;
 pub use keys::{held, MODIFIERS};
 pub use look::Look;
+pub use trail::Trail;
 
 use crate::{
     app_context::AppContext,
     browser_sites::{normalize_host, typed_address, Rules, Verdict},
+    project_pages::{self, Sites},
 };
 use agent::Agent;
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use cdp::{Connection, Event};
 use drivers::Driver;
+use files::Pages;
 use frames::Frames;
 use input::SharedDrag;
 use launch::{Launched, Process};
@@ -68,7 +73,8 @@ use url::Url;
 #[serde(rename_all = "camelCase")]
 pub struct BrowserState {
     pub tab_id: String,
-    /// The page shown now; empty before anything has loaded.
+    /// The page shown now, one of the project's as a `file:` URL; empty before
+    /// anything has loaded.
     pub url: String,
     pub title: String,
     pub is_loading: bool,
@@ -79,6 +85,9 @@ pub struct BrowserState {
     pub blocked: Option<Blocked>,
     /// What the page asks, and waits for the answer to.
     pub dialog: Option<Dialog>,
+    /// Where an HTML file's tab has been. A website's has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trail: Option<Trail>,
     /// While an agent uses it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentState>,
@@ -176,6 +185,15 @@ pub enum BrowserEvent {
     Opened {
         tab_id: String,
         thread_id: String,
+        /// The HTML file it's for.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
+    /// The user followed a link in an HTML file's page to something that isn't
+    /// one: a website, or another file.
+    Link {
+        tab_id: String,
+        url: String,
     },
     /// An agent closed one.
     Closed {
@@ -204,7 +222,7 @@ pub enum BrowserEvent {
 }
 
 /// A Browser tab as the window has it.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowTab {
     pub tab_id: String,
@@ -212,6 +230,11 @@ pub struct WindowTab {
     pub thread_id: String,
     pub url: String,
     pub title: String,
+    /// The HTML file it was opened for.
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub trail: Option<Trail>,
     /// It's the one that shows, or would if its thread did.
     pub is_in_front: bool,
     /// An agent opened it, and the window has yet to say it's there.
@@ -257,6 +280,7 @@ struct Inner {
     popups: HashMap<String, Option<String>>,
     /// The tabs in the window, whether or not they've had a page here.
     window_tabs: Vec<WindowTab>,
+    sites: Sites,
     /// By thread.
     drivers: HashMap<String, Driver>,
 }
@@ -273,10 +297,14 @@ struct Running {
     version: String,
     /// Its scheme couldn't be changed as it runs, so its pages are told.
     is_scheme_told: bool,
+    /// Where the pages of HTML files are (`files`), once there's one.
+    files: Option<String>,
 }
 
 struct Entry {
     tab: Tab,
+    /// An HTML file's tab has these. That's for good.
+    pages: Option<Pages>,
     view: Option<View>,
     is_shown: bool,
     frames: Frames,
@@ -396,6 +424,7 @@ impl Inner {
             .entry(tab_id.to_string())
             .or_insert_with(|| Entry {
                 tab: Tab::new(tab_id),
+                pages: None,
                 view: None,
                 is_shown: false,
                 frames: Frames::default(),
@@ -527,8 +556,7 @@ impl Browser {
     pub async fn history(&self, tab_id: &str, action: HistoryAction) -> Result<(), String> {
         let Some(link) = self.link(tab_id) else {
             // The page is gone (it crashed, or the browser did).
-            let entry = self.lock().tabs.get(tab_id).map(|e| e.tab.state.clone());
-            let url = entry.unwrap_or_default().url;
+            let url = self.lock().address(tab_id).unwrap_or_default();
             if action == HistoryAction::Reload && !url.is_empty() {
                 self.navigate(tab_id, &url).await?;
             }
@@ -537,7 +565,12 @@ impl Browser {
         let step = match action {
             HistoryAction::Stop => {
                 link.post("Page.stopLoading", json!({}));
-                self.change(tab_id, Tab::stopped);
+                self.change(tab_id, |tab| {
+                    tab.stopped();
+                    if let Some(trail) = &mut tab.state.trail {
+                        trail.stop();
+                    }
+                });
                 return Ok(());
             }
             HistoryAction::Reload => {
@@ -549,6 +582,10 @@ impl Browser {
             HistoryAction::Forward => 1,
         };
         let history = History::of(&link).await?;
+        if self.lock().pages(tab_id).is_some() {
+            self.go_along(tab_id, &link, &history, step);
+            return Ok(());
+        }
         let Some(entry) = history.step(step) else {
             return Ok(());
         };
@@ -556,12 +593,13 @@ impl Browser {
             self.change(tab_id, |tab| tab.refuse_typed(&entry.url, &host));
             return Ok(());
         }
-        self.change(tab_id, Tab::revisit);
-        link.post(
-            "Page.navigateToHistoryEntry",
-            json!({ "entryId": entry.id }),
-        );
+        self.revisit(tab_id, &link, entry.id);
         Ok(())
+    }
+
+    fn revisit(&self, tab_id: &str, link: &Link, entry: i64) {
+        self.change(tab_id, Tab::revisit);
+        link.post("Page.navigateToHistoryEntry", json!({ "entryId": entry }));
     }
 
     /// Lets the tab, until it closes, open `host`.
@@ -573,6 +611,35 @@ impl Browser {
 
     pub fn dismiss_blocked(&self, tab_id: &str) {
         self.change(tab_id, Tab::dismiss_blocked);
+    }
+
+    /// Back or Forward in an HTML file's tab, along its trail.
+    fn go_along(&self, tab_id: &str, link: &Link, history: &History, by: i64) {
+        let step = {
+            let mut inner = self.lock();
+            let pages = inner.pages(tab_id).cloned();
+            let trail = inner.entry(tab_id).tab.state.trail.as_mut();
+            trail.zip(pages).and_then(|(trail, pages)| {
+                // It may have just moved.
+                trail.follow(history, |address| pages.place(address));
+                let (at, page) = trail.step(by as isize)?;
+                let step = (page.entry, format!("{}{}", pages.origin, page.url));
+                trail.going = Some(at);
+                Some(step)
+            })
+        };
+        let Some((entry, address)) = step else {
+            return;
+        };
+        let has = |id: &i64| history.entries.iter().any(|entry| entry.id == *id);
+        match (entry.filter(has), Url::parse(&address)) {
+            (Some(entry), _) => self.revisit(tab_id, link, entry),
+            (None, Ok(url)) => {
+                self.change(tab_id, Tab::leave);
+                self.load(tab_id, link.clone(), url);
+            }
+            (None, Err(_)) => {}
+        }
     }
 
     /// The tab is on screen, in a box this big.
@@ -750,6 +817,33 @@ fn close_target(connection: &Connection, target: &str) {
     connection.post(None, "Target.closeTarget", json!({ "targetId": target }));
 }
 
+/// What the pages of a context may do.
+async fn restrict(
+    connection: &Connection,
+    context: Option<&str>,
+    also: &[&str],
+) -> Result<(), String> {
+    // Refuses all the others: camera, microphone, location, notifications. The
+    // first one is a page's Copy button.
+    let granted = [&["clipboardSanitizedWrite"], also].concat();
+    for (method, mut params) in [
+        (
+            "Browser.setDownloadBehavior",
+            json!({ "behavior": "deny", "eventsEnabled": true }),
+        ),
+        (
+            "Browser.grantPermissions",
+            json!({ "permissions": granted }),
+        ),
+    ] {
+        if let Some(context) = context {
+            params["browserContextId"] = context.into();
+        }
+        connection.call(None, method, params).await?;
+    }
+    Ok(())
+}
+
 /// The host, and the port if it isn't the usual one.
 fn server_of(url: &str) -> String {
     let Ok(url) = Url::parse(url) else {
@@ -854,8 +948,12 @@ impl Browser {
         // Every page and frame of every tab asks here before it loads, and
         // again on each redirect. Nothing is open yet that could be first.
         // Service workers' scripts are among the others (`name_script`).
-        let kinds = ["Document", "Other"];
-        let asked = kinds.map(|kind| json!({ "urlPattern": "*", "resourceType": kind }));
+        // The files of the project's pages come from here altogether (`files`).
+        let asked = json!([
+            { "urlPattern": "*", "resourceType": "Document" },
+            { "urlPattern": "*", "resourceType": "Other" },
+            { "urlPattern": project_pages::PATTERN },
+        ]);
         connection
             .call(None, "Fetch.enable", json!({ "patterns": asked }))
             .await?;
@@ -869,16 +967,7 @@ impl Browser {
         connection
             .call(None, "Target.setAutoAttach", waiting)
             .await?;
-        let refuse = json!({ "behavior": "deny", "eventsEnabled": true });
-        connection
-            .call(None, "Browser.setDownloadBehavior", refuse)
-            .await?;
-        // Refuses all the others: camera, microphone, location, notifications.
-        // This one is a page's Copy button.
-        let only = json!({ "permissions": ["clipboardSanitizedWrite"] });
-        connection
-            .call(None, "Browser.grantPermissions", only)
-            .await?;
+        restrict(&connection, None, &[]).await?;
         connection
             .call(
                 None,
@@ -898,6 +987,7 @@ impl Browser {
                 identity,
                 version,
                 is_scheme_told: false,
+                files: None,
             });
             inner.runs
         };
@@ -958,10 +1048,12 @@ impl Browser {
                 is_dark = now.is_dark;
                 self.set_scheme(run, is_dark).await;
             }
-            let media = self.media();
             let tabs = Vec::from_iter(self.lock().tabs.keys().cloned());
-            for link in tabs.iter().flat_map(|tab_id| self.links(tab_id)) {
-                link.post("Emulation.setEmulatedMedia", media.clone());
+            for tab_id in tabs {
+                let media = self.media(&tab_id);
+                for link in self.links(&tab_id) {
+                    link.post("Emulation.setEmulatedMedia", media.clone());
+                }
             }
         }
     }
@@ -994,10 +1086,12 @@ impl Browser {
         changed.unwrap_or_else(|_| Err(launch::TOO_LONG.into()))
     }
 
-    /// What each page and frame is told of the user's look.
-    fn media(&self) -> Value {
+    /// What each page and frame is told of the user's look. The setting that
+    /// tells websites isn't the files' context's.
+    fn media(&self, tab_id: &str) -> Value {
         let inner = self.lock();
         let is_scheme_told = inner.running.as_ref().is_some_and(|r| r.is_scheme_told);
+        let is_scheme_told = is_scheme_told || inner.pages(tab_id).is_some();
         self.0.options.look.borrow().media(is_scheme_told)
     }
 
@@ -1010,9 +1104,12 @@ impl Browser {
             inner.runs += 1;
             inner.popups.clear();
             let mut open = Vec::new();
-            for (tab_id, entry) in &mut inner.tabs {
-                if entry.page.take().is_some() && !entry.tab.state.url.is_empty() {
-                    open.push((tab_id.clone(), entry.tab.state.url.clone()));
+            let tabs = Vec::from_iter(inner.tabs.keys().cloned());
+            for tab_id in tabs {
+                let address = inner.address(&tab_id).unwrap_or_default();
+                let page = inner.tabs.get_mut(&tab_id).and_then(|e| e.page.take());
+                if page.is_some() && !address.is_empty() {
+                    open.push((tab_id, address));
                 }
             }
             (running, open)
@@ -1035,8 +1132,15 @@ impl Browser {
 
     async fn make_page(&self, tab_id: &str, connection: Connection) -> Result<Link, String> {
         // In a window of its own: only a window's front tab is drawn.
-        let view = self.lock().tabs.get(tab_id).and_then(|entry| entry.view);
+        let (view, is_file) = {
+            let inner = self.lock();
+            let view = inner.tabs.get(tab_id).and_then(|entry| entry.view);
+            (view, inner.pages(tab_id).is_some())
+        };
         let mut params = json!({ "url": BLANK, "newWindow": true });
+        if is_file {
+            params["browserContextId"] = self.files_context(&connection).await?.into();
+        }
         if let Some(View { screen, .. }) = view {
             // Room enough to see what's around the page.
             params["width"] = screen.width.into();
@@ -1086,6 +1190,9 @@ impl Browser {
                 return Err("The tab was closed.".into());
             };
             entry.agent.lose_page();
+            if let Some(trail) = &mut entry.tab.state.trail {
+                trail.forget_entries();
+            }
             entry.page = Some(Page {
                 target,
                 session: link.session.clone(),
@@ -1118,10 +1225,24 @@ impl Browser {
         if is_heard {
             link.call("Network.enable", json!({})).await?;
         }
-        link.call("Emulation.setEmulatedMedia", self.media())
+        link.call("Emulation.setEmulatedMedia", self.media(tab_id))
             .await?;
         self.film(tab_id, link.clone());
         Ok(link)
+    }
+
+    /// Where the pages of HTML files are, made for the first. What's set for the
+    /// whole browser is each context's own.
+    async fn files_context(&self, connection: &Connection) -> Result<String, String> {
+        let made = self.lock().running.as_ref().and_then(|r| r.files.clone());
+        if let Some(made) = made {
+            return Ok(made);
+        }
+        let context = files::make_context(connection).await?;
+        if let Some(running) = &mut self.lock().running {
+            running.files = Some(context.clone());
+        }
+        Ok(context)
     }
 
     /// Starts the tab's pictures, if it's on screen and they aren't coming.
@@ -1226,7 +1347,7 @@ impl Browser {
 
     async fn prepare_part(&self, tab_id: &str, link: &Link) -> Result<(), String> {
         self.prepare(tab_id, link).await?;
-        link.call("Emulation.setEmulatedMedia", self.media())
+        link.call("Emulation.setEmulatedMedia", self.media(tab_id))
             .await?;
         let is_heard = {
             let inner = self.lock();
@@ -1244,11 +1365,35 @@ impl Browser {
 impl Browser {
     /// Whether the tab may load `address` right now.
     fn judge(&self, tab_id: &str, address: &str) -> Verdict {
+        let pages = self.lock().pages(tab_id).cloned();
+        match pages {
+            Some(pages) if pages.has(address) => Verdict::Allowed,
+            Some(_) => Verdict::Refused {
+                host: String::new(),
+            },
+            None => self.judge_site(tab_id, address),
+        }
+    }
+
+    /// `judge` for a frame in the tab's page.
+    fn judge_frame(&self, tab_id: &str, address: &str) -> Verdict {
+        let pages = self.lock().pages(tab_id).cloned();
+        match pages {
+            Some(pages) if pages.has(address) => Verdict::Allowed,
+            _ => self.judge_site(tab_id, address),
+        }
+    }
+
+    fn judge_site(&self, tab_id: &str, address: &str) -> Verdict {
         let once = {
             let inner = self.lock();
             let entry = inner.tabs.get(tab_id);
             entry.map(|entry| entry.tab.once.clone())
         };
+        if Url::parse(address).is_ok_and(|url| project_pages::is_address(&url)) {
+            let host = String::new();
+            return Verdict::Refused { host };
+        }
         let preferences = self.0.ctx.state.device_preferences.lock().unwrap();
         Rules {
             sites: &preferences.browser_allowed_sites,
@@ -1261,7 +1406,16 @@ impl Browser {
     /// `judge` for something a page is about to do: a refusal is reported.
     /// `frame`: the frame it's for.
     fn may_load(&self, tab_id: &str, frame: &str, address: &str) -> bool {
-        let Verdict::Refused { host } = self.judge(tab_id, address) else {
+        let (pages, is_main) = {
+            let mut inner = self.lock();
+            let pages = inner.pages(tab_id).cloned();
+            let page = inner.page(tab_id);
+            (pages, page.is_none_or(|page| page.target == frame))
+        };
+        if let Some(pages) = pages.filter(|_| is_main) {
+            return self.may_turn(tab_id, &pages, address);
+        }
+        let Verdict::Refused { host } = self.judge_frame(tab_id, address) else {
             return true;
         };
         let (pressed_at, is_frame) = {
@@ -1484,8 +1638,11 @@ impl Browser {
                 let Some(paused) = event.params::<RequestPaused>() else {
                     return;
                 };
+                let url = Url::parse(&paused.request.url).ok();
                 if paused.resource_type == "Document" {
                     self.decide(connection, paused);
+                } else if url.is_some_and(|url| project_pages::is_address(&url)) {
+                    self.serve(connection, paused);
                 } else {
                     self.name_script(connection, paused);
                 }
@@ -1608,12 +1765,14 @@ impl Browser {
         };
         if let Some(tab_id) = tab_id {
             let is_allowed = self.may_load(&tab_id, frame, &paused.request.url);
-            answer(connection, &paused, is_allowed);
+            self.answer(connection, paused, is_allowed);
         } else if let Some(opener) = popup {
-            answer(connection, &paused, false);
-            close_target(connection, frame);
+            let url = paused.request.url.clone();
+            let frame = frame.clone();
+            self.answer(connection, paused, false);
+            close_target(connection, &frame);
             if let Some(opener) = opener {
-                self.open_in_place(&opener, &paused.request.url);
+                self.open_in_place(&opener, &url);
             }
         } else {
             let (browser, connection) = (self.clone(), connection.clone());
@@ -1624,8 +1783,22 @@ impl Browser {
                 } = &paused;
                 let is_allowed =
                     tab_id.is_some_and(|tab_id| browser.may_load(&tab_id, frame_id, &request.url));
-                answer(&connection, &paused, is_allowed);
+                browser.answer(&connection, paused, is_allowed);
             });
+        }
+    }
+
+    fn answer(&self, connection: &Connection, paused: RequestPaused, is_allowed: bool) {
+        let id = &paused.request_id;
+        let url = Url::parse(&paused.request.url).ok();
+        if !is_allowed {
+            // Aborted, so the page that asked stays as it is.
+            let refusal = json!({ "requestId": id, "errorReason": "Aborted" });
+            connection.post(None, "Fetch.failRequest", refusal);
+        } else if url.is_some_and(|url| project_pages::is_address(&url)) {
+            self.serve(connection, paused);
+        } else {
+            connection.post(None, "Fetch.continueRequest", json!({ "requestId": id }));
         }
     }
 
@@ -1733,7 +1906,8 @@ impl Browser {
             "Page.navigatedWithinDocument" => {
                 let frame = event.params::<AboutFrame>();
                 if let Some(frame) = frame.filter(|frame| is_main(&frame.frame_id)) {
-                    self.change(tab_id, |tab| tab.moved(&frame.url));
+                    let url = self.shown(tab_id, &frame.url);
+                    self.change(tab_id, |tab| tab.moved(&url));
                     self.look_up_history(tab_id, false);
                 }
             }
@@ -1852,6 +2026,14 @@ impl Browser {
         let is_driven = self.lock().touched(tab_id).1;
         let tab_id = tab_id.to_string();
         let news = match kind {
+            // One the browser wouldn't follow, in any tab.
+            "link" => {
+                let is_file = self.lock().pages(&tab_id).is_some();
+                if is_file {
+                    self.lead_to(&tab_id, value);
+                }
+                return;
+            }
             "title" => {
                 let is_whole = self
                     .lock()
@@ -1897,7 +2079,11 @@ impl Browser {
         let is_web = frame.url.starts_with("http:") || frame.url.starts_with("https:");
         // It made no request that could be refused: a site can answer for
         // itself, from what it stored here while it was still allowed.
-        let refused = match self.judge(tab_id, &frame.url) {
+        let verdict = match is_main {
+            true => self.judge(tab_id, &frame.url),
+            false => self.judge_frame(tab_id, &frame.url),
+        };
+        let refused = match verdict {
             Verdict::Refused { host } if is_web => Some(host),
             _ => None,
         };
@@ -1915,8 +2101,9 @@ impl Browser {
         }
         let url = frame.unreachable_url.as_deref().unwrap_or(&frame.url);
         let is_error = frame.unreachable_url.is_some();
+        let shown = self.shown(tab_id, url);
         self.change(tab_id, |tab| {
-            tab.committed(url, is_error);
+            tab.committed(&shown, is_error);
             if let Some(host) = &refused {
                 tab.refuse_shown(url, host);
             }
@@ -1973,7 +2160,14 @@ impl Browser {
                     .await;
             }
             if let Ok(history) = History::of(&link).await {
+                let pages = browser.lock().pages(&tab_id).cloned();
                 browser.change(&tab_id, |tab| {
+                    if let (Some(trail), Some(pages)) = (&mut tab.state.trail, &pages) {
+                        trail.follow(&history, |address| pages.place(address));
+                        tab.state.can_go_back = trail.step(-1).is_some();
+                        tab.state.can_go_forward = trail.step(1).is_some();
+                        return;
+                    }
                     tab.state.can_go_back = history.step(-1).is_some();
                     tab.state.can_go_forward = history.step(1).is_some();
                 });
@@ -1990,15 +2184,4 @@ fn release(worker: &Link, told: impl IntoIterator<Item = (&'static str, Value)>)
         worker.post(method, params);
     }
     worker.post("Runtime.runIfWaitingForDebugger", json!({}));
-}
-
-fn answer(connection: &Connection, paused: &RequestPaused, is_allowed: bool) {
-    let id = &paused.request_id;
-    if is_allowed {
-        connection.post(None, "Fetch.continueRequest", json!({ "requestId": id }));
-    } else {
-        // Aborted, so the page that asked stays as it is.
-        let refusal = json!({ "requestId": id, "errorReason": "Aborted" });
-        connection.post(None, "Fetch.failRequest", refusal);
-    }
 }

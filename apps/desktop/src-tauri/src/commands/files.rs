@@ -1,33 +1,11 @@
 //! A checkout's files, where only this computer will do: opening them in other
-//! apps, as pages, and as raw bytes. The rest is the host API's (`files.…`).
+//! apps, and as raw bytes. The rest is the host API's (`files.…`).
 
 use super::{open, reveal};
-use ai_leash_core::{
-    app_context::AppContext,
-    checkouts, commands, files,
-    project_pages::{self, ProjectPage},
-};
+use ai_leash_core::{app_context::AppContext, checkouts, commands, files};
 use ai_leash_protocol::checkouts::CheckoutRef;
 use std::path::PathBuf;
 use tauri::{ipc::Response, AppHandle, State};
-
-#[tauri::command]
-pub async fn open_project_page(
-    ctx: State<'_, AppContext>,
-    checkout: CheckoutRef,
-    path: String,
-) -> Result<ProjectPage, String> {
-    project_pages::open_project_page(&ctx, checkout, path).await
-}
-
-#[tauri::command]
-pub async fn find_project_page_file(
-    ctx: State<'_, AppContext>,
-    origin: String,
-    path: String,
-) -> Result<String, String> {
-    project_pages::find_project_page_file(&ctx, origin, path).await
-}
 
 #[tauri::command]
 pub async fn save_text_file_as(path: String, contents: String) -> Result<(), String> {
