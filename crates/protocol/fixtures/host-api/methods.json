@@ -116,6 +116,27 @@
         "items": [
           {
             "id": {
+              "messageId": 40,
+              "part": 0
+            },
+            "at": 1766699900,
+            "type": "user",
+            "text": "Why does @terminal:1a2b3c4d say that about @browser:9f8e7d6c?",
+            "terminals": [
+              {
+                "handle": "1a2b3c4d",
+                "title": "Dev server"
+              }
+            ],
+            "browsers": [
+              {
+                "handle": "9f8e7d6c",
+                "title": "Cart"
+              }
+            ]
+          },
+          {
+            "id": {
               "messageId": 41,
               "part": 0
             },

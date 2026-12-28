@@ -7,7 +7,9 @@ import {
   pickedMentionBefore,
   placeMention,
   rememberMention,
+  rememberTabMention,
   rememberThreadMention,
+  tabMentionText,
   threadMentionText,
   threadSourceLabel,
   threadsForQuery,
@@ -25,6 +27,7 @@ import {
 import { qk } from "../../../data/keys";
 import { useMentionThreads } from "../../../data/threads";
 import { host } from "../../../lib/host";
+import type { DropMention } from "../../../lib/threadDrop";
 import { fileIcon } from "../../tabs/fileIcon";
 
 // The `@` file picker's data for `ThreadComposer` (#24), which `ComposerView`
@@ -34,8 +37,10 @@ import { fileIcon } from "../../tabs/fileIcon";
 // caret. Picking writes `@path ` into the text — the message's token for it,
 // which Backspace removes whole. Also takes paths from outside the box: the
 // file tree's "Mention in thread" (`requestMention`) and a row dropped on it,
-// and writes in a mentioned thread's `@thread:<handle> ` (`insertThreadMention`, for a
-// thread dropped on the composer or "Mention in thread", `lib/threadDrop.ts`).
+// and writes in what's dropped on the composer or sent by "Mention in thread"
+// (`insertMention`, `lib/threadDrop.ts`): a thread's `@thread:<handle> `, a
+// file tab's `@path `, a terminal's `@terminal:<handle> ` or a Browser tab's
+// `@browser:<handle> `.
 // After the files it lists the threads whose title matches: the threads of
 // `threadId`'s project and its own side threads (`useMentionThreads`; those of
 // `checkout`'s project for a new thread, which has no id yet), and
@@ -176,9 +181,16 @@ export function useMentionPicker(
     insertToken(mentionToken(path));
   }
 
-  function insertThreadMention(threadId: string) {
-    rememberThreadMention(threadId);
-    insertToken(threadMentionText(threadId));
+  function insertMention(mention: DropMention) {
+    if (mention.kind === "file") {
+      insertPath(mention.path);
+    } else if (mention.kind === "thread") {
+      rememberThreadMention(mention.threadId);
+      insertToken(threadMentionText(mention.threadId));
+    } else {
+      rememberTabMention(mention.kind, mention.id, mention.title);
+      insertToken(tabMentionText(mention.kind, mention.id));
+    }
   }
 
   // The file tree's "Mention in thread".
@@ -209,8 +221,8 @@ export function useMentionPicker(
     };
   });
 
-  // Backspace right after a picked mention's token (a file's or a thread's)
-  // takes the whole token out. True if it did (the key is handled).
+  // Backspace right after a picked mention's token (a file's, a thread's, a
+  // terminal's or a Browser tab's) takes the whole token out. True if it did (the key is handled).
   function backspace(): boolean {
     const el = textareaRef.current;
     if (!el || el.selectionStart !== el.selectionEnd) return false;
@@ -238,5 +250,5 @@ export function useMentionPicker(
       }
     : null;
 
-  return { menu, syncCaret, onKeyDown, insertThreadMention };
+  return { menu, syncCaret, onKeyDown, insertMention };
 }

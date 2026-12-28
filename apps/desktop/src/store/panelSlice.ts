@@ -207,7 +207,10 @@ export const PROJECT_THREAD_TAB: WorkspaceTab = {
 
 // Whether tab `id` may move out of the centre: any but the primary tab,
 // which may only on a project's board (where it's the Board, not a thread).
-function canLeaveCentre(s: Pick<AppStore, "activeThreadId">, id: string) {
+export function canLeaveCentre(
+  s: Pick<AppStore, "activeThreadId">,
+  id: string,
+) {
   if (id !== PRIMARY_TAB_ID) return true;
   const active = s.activeThreadId && getThread(s.activeThreadId);
   if (!active) return false;

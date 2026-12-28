@@ -510,6 +510,24 @@ fn complete(
     }
 }
 
+/// The contents of the messages the user sent `thread_id` that have `needle`,
+/// oldest first: not what another thread sent it.
+pub fn own_messages_containing(db: &Db, thread_id: &str, needle: &str) -> Vec<String> {
+    let conn = db.0.lock().unwrap();
+    let Ok(mut query) = conn.prepare(
+        "SELECT content FROM messages
+         WHERE thread_id = ?1 AND role = 'user' AND from_thread_id IS NULL
+           AND instr(content, ?2) > 0
+         ORDER BY id",
+    ) else {
+        return Vec::new();
+    };
+    query
+        .query_map(params![thread_id, needle], |row| row.get(0))
+        .map(|rows| rows.flatten().collect())
+        .unwrap_or_default()
+}
+
 /// Loads a thread's full history, oldest first, timestamps attached —
 /// used both to re-seed `thread_messages` (so the thread can continue)
 /// and for its transcript (`thread::transcript`).

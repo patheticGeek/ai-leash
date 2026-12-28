@@ -63,9 +63,11 @@ export type {
   StripTab,
   TabDragProps,
   TabIconTone,
+  TabPlaceholder,
   TabStripProps,
 } from "./TabStrip";
 export { TabStrip } from "./TabStrip";
+export { tabSlotAt } from "./tabSlot";
 export type { TerminalColors } from "./terminalColors";
 export { terminalColors, terminalFont } from "./terminalColors";
 export {

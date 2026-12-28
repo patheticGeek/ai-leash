@@ -10,7 +10,7 @@ use crate::{
     browser_sites::{typed_address, Verdict},
     commands, db, project_pages,
     state::AppState,
-    thread,
+    tab_mentions, thread,
 };
 use serde_json::json;
 use std::{
@@ -82,6 +82,9 @@ pub struct Listed {
     pub is_in_front: bool,
     /// It's beside another thread that works in the same checkout.
     pub is_elsewhere: bool,
+    /// The handle the user mentioned it to the agent's thread by
+    /// (`tab_mentions`).
+    pub mentioned: Option<String>,
     /// Another agent has it.
     pub is_taken: bool,
 }
@@ -92,6 +95,13 @@ pub const CLOSED_MEANWHILE: &str = "The Browser tab was closed while you were us
 const TAKEN: &str =
     "Another agent is using that tab. Use another one, or open one with browser_tabs.";
 
+/// The handle a tab's `@browser:` mention goes by, as the composer writes it
+/// (`packages/core/src/text/mentions.ts`).
+fn tab_handle(tab_id: &str) -> String {
+    let bare = tab_id.rsplit(':').next().unwrap_or(tab_id);
+    bare.chars().take(8).collect()
+}
+
 /// The thread whose tabs are beside this one: a side thread or a sub-agent has
 /// none of its own.
 fn window_thread(state: &AppState, thread_id: &str) -> String {
@@ -100,6 +110,17 @@ fn window_thread(state: &AppState, thread_id: &str) -> String {
 }
 
 impl Browser {
+    /// Every Browser tab in the window, with its address and title.
+    pub(crate) fn window_pages(&self) -> Vec<(String, String, String)> {
+        let inner = self.lock();
+        let tabs = inner.window_tabs.iter();
+        tabs.map(|tab| {
+            let (url, title) = inner.named(&tab.tab_id);
+            (tab.tab_id.clone(), url, title)
+        })
+        .collect()
+    }
+
     pub fn agent(&self, thread_id: &str) -> AgentTabs {
         AgentTabs {
             browser: self.clone(),
@@ -128,20 +149,22 @@ impl AgentTabs {
     }
 
     /// The tabs it may use: those beside its thread, then those beside the
-    /// others that work in the same checkout.
+    /// others that work in the same checkout, and any the user mentioned to it.
     fn known(&self) -> Vec<(WindowTab, bool)> {
         let state = self.state();
         let own = window_thread(state, &self.thread_id);
         let folder = commands::get_thread_cwd(state, &own).ok();
         // Threads without a project all run in the same folder, and share nothing.
         let folder = folder.filter(|folder| *folder != commands::threads_root());
+        let mentioned = tab_mentions::browser_tabs_of(state, &self.thread_id);
         let tabs = self.browser.lock().window_tabs.clone();
         let shares = |thread_id: &str| {
             folder.is_some() && commands::get_thread_cwd(state, thread_id).ok() == folder
         };
         let mut known = Vec::from_iter(tabs.into_iter().filter_map(|tab| {
             let is_elsewhere = tab.thread_id != own;
-            (!is_elsewhere || shares(&tab.thread_id)).then_some((tab, is_elsewhere))
+            let may = !is_elsewhere || shares(&tab.thread_id) || mentioned.contains(&tab.tab_id);
+            may.then_some((tab, is_elsewhere))
         }));
         known.sort_by_key(|(_, is_elsewhere)| *is_elsewhere);
         known
@@ -150,6 +173,7 @@ impl AgentTabs {
     /// The tabs there are, by the index the agent has them at from now on.
     pub fn list(&self) -> Vec<Listed> {
         let known = self.known();
+        let mentioned = tab_mentions::browser_tabs_of(self.state(), &self.thread_id);
         let mut inner = self.browser.lock();
         let driver = inner.driver(&self.thread_id);
         driver.listed = known.iter().map(|(tab, _)| tab.tab_id.clone()).collect();
@@ -161,6 +185,9 @@ impl AgentTabs {
                 is_selected: selected.tab() == Some(&tab.tab_id),
                 is_in_front: tab.is_in_front,
                 is_elsewhere,
+                mentioned: mentioned
+                    .contains(&tab.tab_id)
+                    .then(|| tab_handle(&tab.tab_id)),
                 is_taken: entry.is_some_and(|e| e.agent.hold.is_anothers(&self.thread_id)),
                 url,
                 title,
@@ -186,6 +213,26 @@ impl AgentTabs {
     pub async fn select(&self, index: usize) -> Result<AgentPage, String> {
         let WindowTab { tab_id, .. } = self.at(index)?;
         self.drive(&tab_id).await
+    }
+
+    /// The index of the tab the user mentioned as `@browser:<handle>`.
+    pub fn index_of(&self, handle: &str) -> Result<usize, String> {
+        let handle = handle
+            .trim_start_matches('@')
+            .trim_start_matches("browser:");
+        let known = self.known();
+        let mut found = known
+            .iter()
+            .enumerate()
+            .filter(|(_, (tab, _))| tab_mentions::names(handle, &tab.tab_id));
+        let index = found.next().map(|(index, _)| index);
+        let index = index.filter(|_| found.next().is_none());
+        // What `at` goes by.
+        let listed = known.iter().map(|(tab, _)| tab.tab_id.clone()).collect();
+        self.browser.lock().driver(&self.thread_id).listed = listed;
+        index.ok_or_else(|| {
+            format!("There's no tab `{handle}`. browser_tabs lists the ones that are open.")
+        })
     }
 
     /// Opens one more, beside the agent's thread.

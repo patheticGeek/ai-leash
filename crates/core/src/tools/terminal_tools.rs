@@ -7,13 +7,19 @@
 //! (`bg_terminals.rs` holds the terminals themselves). When a background
 //! command ends on its own, its thread is told with a new turn
 //! (`watch_exit`), so the agent never has to poll.
+//!
+//! A terminal the user mentioned to a thread (`@terminal:`, `tab_mentions`),
+//! the user's own shells included, can be read with `read_terminal` there, and
+//! only read.
 
 use super::{request_permission, shell_tools, MAX_TOOL_OUTPUT};
 use crate::app_context::AppContext;
 use crate::backend::{Backend, BackgroundResult};
 use crate::bg_terminals::{self, BgTerminal, Origin};
 use crate::pty::PtyCommand;
+use crate::run::Run;
 use crate::state::AppState;
+use crate::tab_mentions;
 use crate::thread_context::BackendKind;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -213,17 +219,53 @@ fn header(term: &BgTerminal) -> String {
     }
 }
 
+/// The `id` argument, also when it's given as the whole mention.
+fn mentioned_handle(args: &Value) -> Option<&str> {
+    let id = args.get("id")?.as_str()?.trim_start_matches('@');
+    Some(id.strip_prefix("terminal:").unwrap_or(id))
+}
+
 fn read_terminal(state: &AppState, thread_id: &str, args: &Value) -> Result<String, String> {
-    let term = find(state, thread_id, args)?;
     let since = args.get("since").and_then(Value::as_u64);
-    Ok(read_text(&term, since))
+    let missing = match find(state, thread_id, args) {
+        Ok(term) => return Ok(read_text(&term, since)),
+        Err(missing) => missing,
+    };
+    let handle = mentioned_handle(args).ok_or_else(|| missing.clone())?;
+    let named = tab_mentions::granted(state, thread_id, handle).ok_or(missing)?;
+    tab_mentions::read(state, thread_id, &named, since)
+}
+
+/// Why `args` names no terminal the caller may type into or stop.
+fn not_its_own(state: &AppState, thread_id: &str, args: &Value, missing: String) -> String {
+    let handle = mentioned_handle(args).unwrap_or_default();
+    match tab_mentions::granted(state, thread_id, handle) {
+        Some(_) => format!(
+            "The user mentioned terminal `{handle}` to you: you can read it with read_terminal, \
+             but not type into it or stop it."
+        ),
+        None => missing,
+    }
 }
 
 /// `read_terminal`'s reply: a status header, then the output from byte
 /// offset `since` on as plain text. Over the tool-output cap it keeps the
 /// end — the newest lines say whether a server is up or a build failed.
-fn read_text(term: &BgTerminal, since: Option<u64>) -> String {
-    let (from, end, mut text) = term.plain_output(since);
+pub(crate) fn read_text(term: &BgTerminal, since: Option<u64>) -> String {
+    let (from, end, text) = term.plain_output(since);
+    reply(&header(term), from, end, since, text)
+}
+
+/// `read_text` of any other run (a mentioned Action's).
+pub(crate) fn read_run(header: &str, run: &Run, since: Option<u64>) -> String {
+    let end = run.output_end();
+    let (from, bytes) = run.output.since(since);
+    let from = from.min(end);
+    let text = bg_terminals::plain_text(&bytes[..(end - from) as usize]);
+    reply(header, from, end, since, text)
+}
+
+fn reply(header: &str, from: u64, end: u64, since: Option<u64>, mut text: String) -> String {
     let mut notes = Vec::new();
     if since.is_some_and(|s| s < from) {
         notes.push("older output was already discarded");
@@ -231,7 +273,7 @@ fn read_text(term: &BgTerminal, since: Option<u64>) -> String {
     if bg_terminals::keep_tail(&mut text, MAX_TOOL_OUTPUT) {
         notes.push("only the newest part is shown");
     }
-    let mut out = format!("{}\nOutput bytes {from}-{end}", header(term));
+    let mut out = format!("{header}\nOutput bytes {from}-{end}");
     if !notes.is_empty() {
         out.push_str(&format!(" ({})", notes.join("; ")));
     }
@@ -253,7 +295,8 @@ async fn write_terminal(
     args: &Value,
 ) -> Result<String, String> {
     let state = &ctx.state;
-    let term = find(state, thread_id, args)?;
+    let term = find(state, thread_id, args)
+        .map_err(|missing| not_its_own(state, thread_id, args, missing))?;
     let input = args
         .get("input")
         .and_then(Value::as_str)
@@ -281,7 +324,8 @@ async fn write_terminal(
 
 fn stop_terminal(ctx: &AppContext, thread_id: &str, args: &Value) -> Result<String, String> {
     let state = &ctx.state;
-    let term = find(state, thread_id, args)?;
+    let term = find(state, thread_id, args)
+        .map_err(|missing| not_its_own(state, thread_id, args, missing))?;
     // The agent asked for this; it needn't be told the command ended.
     term.silence();
     if bg_terminals::stop(ctx, &term) {
@@ -303,18 +347,30 @@ fn list_terminals(state: &AppState, thread_id: &str) -> String {
         .get(thread_id)
         .cloned()
         .unwrap_or_else(|| thread_id.to_string());
-    let list: Vec<String> = app_state
+    let own: Vec<Arc<BgTerminal>> = app_state
         .bg_terminals
         .for_owner(&owner)
-        .iter()
+        .into_iter()
         .filter(|t| t.thread_id == thread_id || t.owner_id == thread_id)
-        .map(|t| format!("- {}", header(t)))
         .collect();
-    if list.is_empty() {
-        "No background terminals in this thread. Start one with shell and background: true.".into()
+    let mut out = if own.is_empty() {
+        "No background terminals in this thread. Start one with shell and background: true."
+            .to_string()
     } else {
-        list.join("\n")
+        let lines: Vec<String> = own.iter().map(|t| format!("- {}", header(t))).collect();
+        lines.join("\n")
+    };
+    let is_own = |handle: &str| own.iter().any(|t| t.id == handle);
+    let mentioned: Vec<String> = tab_mentions::terminals_of(state, thread_id)
+        .iter()
+        .filter(|m| !is_own(&m.handle))
+        .map(|m| format!("- Terminal `{}` \"{}\"", m.handle, m.title))
+        .collect();
+    if !mentioned.is_empty() {
+        out.push_str("\n\nMentioned by the user (read with read_terminal):\n");
+        out.push_str(&mentioned.join("\n"));
     }
+    out
 }
 
 /// The definitions of every terminal tool, shared by the native tool list
@@ -337,11 +393,11 @@ pub(crate) fn terminal_defs() -> Vec<Value> {
         }),
         json!({
             "name": "read_terminal",
-            "description": "Read a background terminal's status (running, stopped, stopped by the user, or exited with its exit code) and its output as plain text. The header gives byte offsets: pass `since` from a previous read to get only newer output. You don't need it to learn that a command ended: that arrives as a message.",
+            "description": "Read a background terminal's status (running, stopped, stopped by the user, or exited with its exit code) and its output as plain text. It also reads a terminal the user mentioned to you as @terminal:<handle> (one of their own shells: its screen and scrollback as they are now; an Action's output; another background terminal), by that handle. The header gives byte offsets: pass `since` from a previous read to get only newer output. You don't need it to learn that a command ended: that arrives as a message.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "The terminal's id, from shell or list_terminals" },
+                    "id": { "type": "string", "description": "The terminal's id, from shell or list_terminals, or a mentioned terminal's handle" },
                     "since": { "type": "integer", "description": "Optional byte offset from a previous read_terminal's header; returns only output after it" }
                 },
                 "required": ["id"]

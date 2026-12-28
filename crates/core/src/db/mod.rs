@@ -45,10 +45,10 @@ pub use epics::{
 pub use messages::{
     call_item, consecutive_agent_messages, delete_after_last_user_message, delete_message,
     find_call, finish_streaming_message, latest_opener, latest_row_since_turn, load_message,
-    load_messages, opens_turn, referenced_attachment_ids, reply_of_latest_turn, results_of,
-    save_message, save_message_with, set_message_attachments, set_turn_seconds,
-    start_streaming_message, update_streaming_message, update_tool_call, Beside, PersistedMessage,
-    StreamingWrite,
+    load_messages, opens_turn, own_messages_containing, referenced_attachment_ids,
+    reply_of_latest_turn, results_of, save_message, save_message_with, set_message_attachments,
+    set_turn_seconds, start_streaming_message, update_streaming_message, update_tool_call, Beside,
+    PersistedMessage, StreamingWrite,
 };
 #[cfg(test)]
 pub use paired_phones::{break_phones, set_last_seen};

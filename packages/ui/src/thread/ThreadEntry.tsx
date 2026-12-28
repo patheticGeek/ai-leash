@@ -1,9 +1,12 @@
 import {
   type InlineMention,
+  type InlineTabMention,
   type InlineThreadMention,
+  isInlineTabMention,
   isInlineThreadMention,
   leadingCommand,
   splitInlineMentions,
+  tabMentionsOf,
 } from "@ai-leash/core/text";
 import {
   type AgentSwitch,
@@ -26,6 +29,7 @@ import { memo, useContext } from "react";
 import {
   Markdown,
   MentionBadgeContext,
+  TabMentionBadgeContext,
   ThreadMentionBadgeContext,
   ThreadMentionTokenContext,
 } from "../primitives";
@@ -40,6 +44,7 @@ import {
 } from "./Outgoing";
 import SubAgentResult from "./SubAgentResult";
 import SystemNotice from "./SystemNotice";
+import TabMentionChip from "./TabMentionChip";
 import TerminalExit from "./TerminalExit";
 import { ThreadMentionById } from "./ThreadMentionChip";
 import TouchMessageFooter from "./TouchMessageFooter";
@@ -136,22 +141,32 @@ function renderThreadMentionBadge(ref: InlineThreadMention) {
   return <ThreadMentionById id={ref.thread} isInline />;
 }
 
-// The mentions and thread mentions a user message's text doesn't tag
-// outside code (where `Markdown` draws them as inline badges), for the chip
-// row under it.
-function notInline(content: string, mentions: string[], threads: string[]) {
+function renderTabMentionBadge(mention: InlineTabMention) {
+  return <TabMentionChip mention={mention} isInline />;
+}
+
+// The mentions a user message's text doesn't tag outside code (where
+// `Markdown` draws them as inline badges), for the chip row under it.
+function notInline(
+  content: string,
+  mentions: string[],
+  threads: string[],
+  tabs: InlineTabMention[],
+) {
   const prose = content
     .replace(/(`{3,})[\s\S]*?\1/g, "")
     .replace(/`[^`\n]*`/g, "");
   const inline = new Set<string>();
-  for (const part of splitInlineMentions(prose, mentions, threads)) {
+  for (const part of splitInlineMentions(prose, mentions, threads, tabs)) {
     if (typeof part === "string") continue;
-    inline.add(isInlineThreadMention(part) ? part.thread : part.path);
+    if (isInlineTabMention(part)) inline.add(`${part.tab}:${part.handle}`);
+    else inline.add(isInlineThreadMention(part) ? part.thread : part.path);
   }
   // Lines from wherever else the text tagged it (inside code, say).
   const tagged = new Map<string, InlineMention>();
   for (const part of splitInlineMentions(content, mentions)) {
     if (typeof part === "string" || isInlineThreadMention(part)) continue;
+    if (isInlineTabMention(part)) continue;
     if (!tagged.has(part.path)) tagged.set(part.path, part);
   }
   return {
@@ -159,6 +174,7 @@ function notInline(content: string, mentions: string[], threads: string[]) {
       .filter((p) => !inline.has(p))
       .map((path) => tagged.get(path) ?? { path }),
     threads: threads.filter((id) => !inline.has(id)),
+    tabs: tabs.filter((t) => !inline.has(`${t.tab}:${t.handle}`)),
   };
 }
 
@@ -272,31 +288,42 @@ function ThreadEntry({
       />
     );
     if (isUser) {
+      const tabs = tabMentionsOf(entry.terminals, entry.browsers);
       const chips =
-        entry.mentions || entry.threads
-          ? notInline(entry.content, entry.mentions ?? [], entry.threads ?? [])
+        entry.mentions || entry.threads || tabs.length > 0
+          ? notInline(
+              entry.content,
+              entry.mentions ?? [],
+              entry.threads ?? [],
+              tabs,
+            )
           : null;
       return (
         <ChatMessageBubble metadata={footer}>
           <MentionBadgeContext.Provider value={renderMentionBadge}>
-            <ThreadMentionBadgeContext.Provider
-              value={renderThreadMentionBadge}
-            >
-              {/* Only the threads its trailer lists are chips (`threads`); a
-                  token typed for anything else stays text. */}
-              <ThreadMentionTokenContext.Provider value={null}>
-                <Markdown
-                  content={entry.content}
-                  mentions={entry.mentions}
-                  threads={entry.threads}
-                  command={leadingCommand(entry.content, commands) ?? undefined}
-                />
-              </ThreadMentionTokenContext.Provider>
-            </ThreadMentionBadgeContext.Provider>
+            <TabMentionBadgeContext.Provider value={renderTabMentionBadge}>
+              <ThreadMentionBadgeContext.Provider
+                value={renderThreadMentionBadge}
+              >
+                {/* Only the threads its trailer lists are chips (`threads`); a
+                    token typed for anything else stays text. */}
+                <ThreadMentionTokenContext.Provider value={null}>
+                  <Markdown
+                    content={entry.content}
+                    mentions={entry.mentions}
+                    threads={entry.threads}
+                    tabs={tabs}
+                    command={
+                      leadingCommand(entry.content, commands) ?? undefined
+                    }
+                  />
+                </ThreadMentionTokenContext.Provider>
+              </ThreadMentionBadgeContext.Provider>
+            </TabMentionBadgeContext.Provider>
           </MentionBadgeContext.Provider>
-          {chips && chips.mentions.length + chips.threads.length > 0 && (
-            <MentionChips mentions={chips.mentions} threads={chips.threads} />
-          )}
+          {chips &&
+            chips.mentions.length + chips.threads.length + chips.tabs.length >
+              0 && <MentionChips {...chips} />}
           {entry.attachments && entry.attachments.length > 0 && (
             <EntryAttachments attachments={entry.attachments} />
           )}

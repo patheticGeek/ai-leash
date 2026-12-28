@@ -243,6 +243,13 @@ so you can keep your command-line work next to the relevant agent
 thread. A thread's terminals keep running while you work in
 another one.
 
+To show the agent what a terminal says, drag its tab onto the message box, or
+choose **Mention in thread** in the tab's menu (see [Mention a terminal or a
+Browser tab](./threads.md#mention-a-terminal-or-a-browser-tab)). That works for
+your shells, an Action's output and a background terminal. The agent gets what
+it shows and can read it again with `read_terminal`, but can't type into it or
+stop it.
+
 ## How it works
 
 - **One topic for whatever runs in a terminal.** A shell, an Action's run and an
@@ -394,6 +401,12 @@ another one.
   native agent and the MCP bridge. `read_terminal`'s text is
   `bg_terminals::plain_text`: escape sequences dropped, `\r\n` as `\n`, a
   line redrawn with `\r` kept as its last state.
+- `read_terminal` also reads a terminal you [mentioned to the
+  thread](./threads.md#mention-a-terminal-or-a-browser-tab), by the mention's
+  handle, and `list_terminals` lists those. A mentioned shell is read as its
+  screen and scrollback now (`since` is ignored; `Screen::text`), or what was
+  saved of it when it isn't running. `write_terminal` and `stop_terminal`
+  refuse a mentioned terminal that isn't the thread's own.
 - ACP terminals (`crates/core/src/acp/terminals.rs`), on ACP v1
   connections only (`acp/connection_v1.rs`): the client advertises
   `clientCapabilities.terminal`; `terminal/create` starts a background

@@ -128,6 +128,11 @@ fn run_key(root: &Path, action_id: &str) -> (String, String) {
     (root.display().to_string(), action_id.to_string())
 }
 
+/// The latest run of an Action of the checkout in `root`, if it was run.
+pub(crate) fn run_of(state: &AppState, root: &Path, action_id: &str) -> Option<RunHandle> {
+    state.runs.get(&run_key(root, action_id))
+}
+
 /// Starts an action's command in a background pty, unless it's already
 /// running — re-running a live action is a deliberate no-op (not a
 /// restart), so a stray duplicate call (agent or user) can't kill a

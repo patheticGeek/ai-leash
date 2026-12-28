@@ -202,12 +202,12 @@ export default function ThreadComposer({
     el?.setSelectionRange(next.length, next.length);
     mention.syncCaret(next);
   }, [prefill]);
-  // A thread dragged onto the dock (or "Mention in thread") is written in as
-  // `@thread:<handle> `; `threadDrop` is the hint shown while one is over it.
+  // A thread or tab dragged onto the dock (or "Mention in thread") is written
+  // in as its token; `threadDrop` is the hint shown while one is over it.
   const threadDrop = useThreadDropTarget(
     threadId,
     dockRef,
-    mention.insertThreadMention,
+    mention.insertMention,
   );
 
   // Local commands run entirely client-side — never sent to the model/agent

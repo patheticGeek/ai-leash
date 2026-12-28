@@ -1,6 +1,8 @@
 import {
   type InlineMention,
+  type InlineTabMention,
   type InlineThreadMention,
+  isInlineTabMention,
   isInlineThreadMention,
   remarkThreadMentionTokens,
   splitInlineMentions,
@@ -46,6 +48,7 @@ import {
   LinkBaseContext,
   MentionBadgeContext,
   RunCommandContext,
+  TabMentionBadgeContext,
   ThreadMentionBadgeContext,
   ThreadMentionTokenContext,
 } from "./markdownContexts";
@@ -463,17 +466,23 @@ interface MdNode {
   children?: MdNode[];
   data?: {
     hName: string;
-    hProperties: InlineMention | InlineThreadMention | { command: string };
+    hProperties:
+      | InlineMention
+      | InlineThreadMention
+      | InlineTabMention
+      | { command: string };
   };
 }
 
 // Remark step: the `@path` tokens in plain text (not code) that name one
 // of `mentions` become `mention` elements, drawn by `MentionBadge`, and the
 // `@thread:<handle>` ones naming one of `threads` become `threadmention` elements,
-// drawn by `ThreadMentionBadge`.
+// drawn by `ThreadMentionBadge`, and the `@terminal:` and `@browser:` ones naming
+// one of `tabs` become `tabmention` elements, drawn by `TabMentionBadge`.
 function remarkMentions(
   mentions: readonly string[],
   threads: readonly string[],
+  tabs: readonly InlineTabMention[],
 ) {
   function walk(node: MdNode) {
     if (!node.children) return;
@@ -482,9 +491,14 @@ function remarkMentions(
         walk(child);
         return [child];
       }
-      return splitInlineMentions(child.value, mentions, threads).map((part) => {
+      const parts = splitInlineMentions(child.value, mentions, threads, tabs);
+      return parts.map((part) => {
         if (typeof part === "string") return { type: "text", value: part };
-        const name = isInlineThreadMention(part) ? "threadmention" : "mention";
+        const name = isInlineThreadMention(part)
+          ? "threadmention"
+          : isInlineTabMention(part)
+            ? "tabmention"
+            : "mention";
         return {
           type: name,
           children: [],
@@ -506,6 +520,12 @@ function ThreadMentionBadge({ node }: { node?: { properties?: unknown } }) {
   const render = useContext(ThreadMentionBadgeContext);
   const ref = node?.properties as InlineThreadMention | undefined;
   return ref && render ? render(ref) : null;
+}
+
+function TabMentionBadge({ node }: { node?: { properties?: unknown } }) {
+  const render = useContext(TabMentionBadgeContext);
+  const mention = node?.properties as InlineTabMention | undefined;
+  return mention && render ? render(mention) : null;
 }
 
 // An `@thread:<handle>` token in an agent's text (`remarkThreadMentionTokens`), drawn by
@@ -565,12 +585,13 @@ function CommandToken({ node }: { node?: { properties?: unknown } }) {
   );
 }
 
-// `mention`, `threadmention` and `command` aren't HTML tags, so they're outside
+// `mention`, `threadmention`, `tabmention` and `command` aren't HTML tags, so they're outside
 // `Components`' keys.
 const tokenComponents = {
   ...components,
   mention: MentionBadge,
   threadmention: ThreadMentionBadge,
+  tabmention: TabMentionBadge,
   threadmentiontoken: ThreadMentionTokenBadge,
   command: CommandToken,
 } as Components;
@@ -619,6 +640,8 @@ const MarkdownPart = memo(function MarkdownPart({
 // badges (via `MentionBadgeContext`) where the text tags them.
 // `threads`: the threads it mentions (`@thread:<handle>`), likewise drawn inline
 // as chips (via `ThreadMentionBadgeContext`).
+// `tabs`: the terminals and Browser tabs it mentions (`tabMentionsOf`), the same
+// way (via `TabMentionBadgeContext`).
 // Agent-written text, under a `ThreadMentionTokenContext` provider: its
 // `@thread:<handle>` tokens, bare or as a code span of their own, are drawn
 // through it (`remarkThreadMentionTokens`), as chips for the threads it resolves.
@@ -635,6 +658,7 @@ function Markdown({
   isStreaming = false,
   mentions,
   threads,
+  tabs,
   command,
   isDocument = false,
 }: {
@@ -642,6 +666,7 @@ function Markdown({
   isStreaming?: boolean;
   mentions?: readonly string[];
   threads?: readonly string[];
+  tabs?: readonly InlineTabMention[];
   command?: string;
   isDocument?: boolean;
 }) {
@@ -649,19 +674,20 @@ function Markdown({
     isStreaming ? createBlockSplitter() : null,
   );
   if (isStreaming && !split) setSplit(() => createBlockSplitter());
-  // Memoized on `mentions`, `threads` and `command` by the React Compiler (a
+  // Memoized on `mentions`, `threads`, `tabs` and `command` by the React Compiler (a
   // sent message's lists are stable while it's on screen).
   const hasThreadMentionTokens = useContext(ThreadMentionTokenContext) !== null;
   const hasMentions =
     (mentions !== undefined && mentions.length > 0) ||
-    (threads !== undefined && threads.length > 0);
+    (threads !== undefined && threads.length > 0) ||
+    (tabs !== undefined && tabs.length > 0);
   const plugins = isDocument
     ? documentPlugins
     : hasMentions || command
       ? [
           ...remarkPlugins,
           ...(hasMentions
-            ? [remarkMentions(mentions ?? NONE, threads ?? NONE)]
+            ? [remarkMentions(mentions ?? NONE, threads ?? NONE, tabs ?? [])]
             : []),
           ...(command ? [remarkLeadingCommand(command)] : []),
           ...(hasThreadMentionTokens ? [remarkThreadMentionTokens] : []),

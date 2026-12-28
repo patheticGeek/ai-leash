@@ -99,6 +99,26 @@ fn now() -> i64 {
     since.map_or(0, |since| since.as_secs() as i64)
 }
 
+/// What the shell with this id shows, as plain text, and how it is, for an
+/// agent that was given its mention (`tab_mentions`). `None`: it was closed.
+pub(crate) fn shown(state: &AppState, id: &str) -> Option<(String, String)> {
+    if let Some(shell) = state.terminals.get(id) {
+        let mut run = shell.run.lock().unwrap();
+        let info = run.info();
+        let status = match info.program {
+            Some(program) => format!("{}, running `{program}`", run.describe_status()),
+            None => run.describe_status(),
+        };
+        let text = run.screen.as_mut().map(|screen| screen.text());
+        return Some((status, text.unwrap_or_default()));
+    }
+    // Not started again since AI Leash did: what was saved of it.
+    let saved = db::load_terminal(&state.db, id)?;
+    let mut screen = Screen::new(run::SIZE, scrollback(state));
+    screen.feed(&saved.scrollback);
+    Some(("not running".into(), screen.text()))
+}
+
 /// What runs, or ran, in the terminal with this id.
 fn find(state: &AppState, id: &str) -> Option<RunHandle> {
     let shell = state.terminals.get(id).map(|shell| shell.run.clone());

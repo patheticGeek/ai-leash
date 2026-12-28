@@ -105,20 +105,27 @@ impl Backend for AcpBackend {
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let sender = self.connect_with_picks(ctx, thread_id);
-            // `@thread:` mentions and `@path` mentions go as content
-            // blocks after the text; the stored message only names them
-            // (see `crate::board::thread_mentions` and `crate::mentions`).
+            // `@thread:`, `@terminal:`, `@browser:` and `@path` mentions go
+            // as content blocks after the text; the stored message only names
+            // them (see `crate::board::thread_mentions`, `crate::tab_mentions`
+            // and `crate::mentions`).
             let state = &ctx.state;
             let from = crate::commands::top_level_thread_id(state, thread_id);
             let refs = crate::board::thread_mentions::resolve(state, &from, &message);
+            let tabs = crate::tab_mentions::resolve(state, thread_id, &message);
             let mentions = crate::commands::get_thread_cwd(state, thread_id)
                 .map(|root| crate::mentions::resolve(&root, &message))
                 .unwrap_or_default();
             let stored = crate::mentions::with_paths_only(
-                &crate::board::thread_mentions::with_ids_only(&message, &refs),
+                &crate::tab_mentions::with_names_only(
+                    &crate::board::thread_mentions::with_ids_only(&message, &refs),
+                    &tabs,
+                ),
                 &mentions,
             );
-            let thread_mentions = crate::board::thread_mentions::acp_blocks(refs);
+            // The text blocks that say what was mentioned.
+            let mut thread_mentions = crate::board::thread_mentions::acp_blocks(refs);
+            thread_mentions.extend(crate::tab_mentions::acp_blocks(tabs));
             // Board notes that arrived since its last turn ride along with
             // this prompt; the transcript keeps them as their own rows.
             let prompt =

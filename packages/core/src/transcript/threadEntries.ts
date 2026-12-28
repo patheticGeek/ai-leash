@@ -1,4 +1,8 @@
-import { pickedMentionsIn, pickedThreadsIn } from "../text/mentions.ts";
+import {
+  pickedMentionsIn,
+  pickedTabsIn,
+  pickedThreadsIn,
+} from "../text/mentions.ts";
 import type {
   Attachment,
   ItemId,
@@ -41,6 +45,7 @@ export function pendingEntry(message: PendingMessage): TextEntry {
   const { clientId, text, attachments, time } = message;
   const mentions = pickedMentionsIn(text);
   const threads = pickedThreadsIn(text);
+  const { terminals, browsers } = pickedTabsIn(text);
   return {
     kind: "text",
     role: "user",
@@ -49,6 +54,8 @@ export function pendingEntry(message: PendingMessage): TextEntry {
     time,
     ...(mentions.length > 0 ? { mentions } : {}),
     ...(threads.length > 0 ? { threads } : {}),
+    ...(terminals.length > 0 ? { terminals } : {}),
+    ...(browsers.length > 0 ? { browsers } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
   };
 }
@@ -74,7 +81,8 @@ export function entryOf(item: ThreadItem): PanelEntry | null {
   const time = item.at * 1000;
   switch (item.type) {
     case "user": {
-      const { files, threads, attachments, fromThreadId } = item;
+      const { files, threads, terminals, browsers } = item;
+      const { attachments, fromThreadId } = item;
       return {
         kind: "text",
         role: "user",
@@ -83,6 +91,8 @@ export function entryOf(item: ThreadItem): PanelEntry | null {
         time,
         ...(files ? { mentions: files } : {}),
         ...(threads ? { threads } : {}),
+        ...(terminals ? { terminals } : {}),
+        ...(browsers ? { browsers } : {}),
         ...(attachments ? { attachments } : {}),
         ...(fromThreadId ? { from: fromThreadId } : {}),
         ...turnFigures(item.report, item.turnSeconds),

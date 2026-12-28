@@ -282,6 +282,8 @@ fn items(message: PersistedMessage, around: &mut Around) -> Vec<ThreadItem> {
     let (id, at, text) = (message.id, message.created_at, message.content);
     let entry = match message.role.as_str() {
         "user" => ThreadEntry::User {
+            terminals: crate::tab_mentions::told(&text).0,
+            browsers: crate::tab_mentions::told(&text).1,
             files: crate::mentions::paths(&text),
             threads: crate::board::thread_mentions::ids(&text),
             text: crate::mentions::strip_trailer(&text).to_string(),

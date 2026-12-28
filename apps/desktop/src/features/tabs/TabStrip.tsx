@@ -14,14 +14,15 @@ import {
   SortableContext,
 } from "@dnd-kit/sortable";
 import { AtSign, Pencil, RotateCcw } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import { useBgTerminals } from "@/data/bgTerminals";
 import { useThreadAttention } from "@/data/threadAttention";
 import { useThreadRow } from "@/data/threads";
-import { useMentionThread } from "@/features/thread/hooks/useMentionThread";
+import { useMention } from "@/features/thread/hooks/useMentionThread";
 import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import {
   planRequestFor,
+  type TabArea,
   tabTitle,
   useAppStore,
   type WorkspaceTab,
@@ -32,8 +33,8 @@ import { useIsBoardView } from "../board/useIsBoardView";
 import { useShownSubAgents } from "../thread/hooks/useShownSubAgents";
 import { tabFilePath } from "./tabFilePath";
 import { tabIcon } from "./tabKinds";
-import { tabAttentionThreadId, tabThreadId } from "./tabThread";
-import { useSortableTab } from "./useTabDnd";
+import { tabAttentionThreadId, tabMention } from "./tabThread";
+import { TabDropPreviewContext, useSortableTab } from "./useTabDnd";
 import { useTabTitle } from "./useTabTitle";
 
 // An Action output tab's icon carries its run state, from the same list the
@@ -58,29 +59,37 @@ function bgTerminalTone(
 
 // One tab: makes it draggable, and adds what it takes a hook per tab to know
 // (a side thread's title, its running turn, the program in its terminal,
-// whether its thread waits for the user) and its menu.
+// whether its thread waits for the user) and its menu. `checkoutPath` is the
+// checkout on screen, for a file tab's "Mention in thread".
 function SortableTab({
   tab,
   isBoard,
   isShining,
   isSelected,
+  checkoutPath,
   draw,
 }: {
   tab: WorkspaceTab;
   isBoard: boolean;
   isShining: boolean;
   isSelected: boolean;
+  checkoutPath: string | null;
   draw: DrawTab;
 }) {
   const drag = useSortableTab(tab.id);
   const setRenamingTabId = useAppStore((s) => s.setRenamingTabId);
   const renameTab = useAppStore((s) => s.renameTab);
-  // A thread tab's thread, for its "Mention in thread".
-  const threadId = useAppStore((s) =>
-    tabThreadId(tab, s.activeThreadId, isBoard),
-  );
-  const mentionThread = useMentionThread();
+  // What the tab mentions, for its "Mention in thread".
+  const activeThreadId = useAppStore((s) => s.activeThreadId);
   const title = useTabTitle(tab, isBoard);
+  const mentionable = tabMention(
+    tab,
+    title,
+    activeThreadId,
+    isBoard,
+    checkoutPath,
+  );
+  const mention = useMention();
   // Amber while a program runs in a terminal tab, and while a plan waits on
   // your approval — the same tone as an Action's output tab, and as the
   // nav panel row and the transcript's Plan row.
@@ -104,14 +113,14 @@ function SortableTab({
   const attention = isSelected ? null : waitingFor;
 
   const actions: RowAction[] = [];
-  if (threadId) {
-    // Its `@thread:` token into the message box used last (`useMentionThread`),
-    // the menu path beside dragging it onto a composer.
+  if (mentionable) {
+    // Its token into the message box used last (`useMention`), the menu path
+    // beside dragging it onto a composer.
     actions.push({
       id: "mention",
       label: "Mention in thread",
       icon: AtSign,
-      onSelect: () => mentionThread(threadId),
+      onSelect: () => mention(mentionable),
     });
   }
   const isTerminal = tab.kind === "terminal";
@@ -151,6 +160,7 @@ function SortableTab({
 // toggle); `endContent` follows them at the band's end (the centre's
 // actions and panel toggle, the side panel's + and the window controls).
 export default function TabStrip({
+  area,
   tabs,
   value,
   onSelect,
@@ -159,6 +169,7 @@ export default function TabStrip({
   endContent,
   hasScrollArrows = true,
 }: {
+  area: TabArea;
   tabs: WorkspaceTab[];
   /** The selected tab id ("" for none). */
   value: string;
@@ -182,6 +193,10 @@ export default function TabStrip({
   // that runs is its project thread tab.
   const isBoard = useIsBoardView();
   const checkoutPath = useActiveCheckout()?.path ?? null;
+  // A tab dragged from the other strip that will land in this one.
+  const preview = useContext(TabDropPreviewContext);
+  const dropped = preview?.area === area ? preview : null;
+  const droppedTitle = useTabTitle(dropped?.tab ?? null, isBoard);
   const { actions } = useActions();
   const bgTerminals = useBgTerminals(activeThreadId);
   const { jobs: subAgentTasks } = useShownSubAgents();
@@ -239,6 +254,14 @@ export default function TabStrip({
               onSelect={onSelect}
               onClose={closeTab}
               label={label}
+              name={area}
+              placeholder={
+                dropped && {
+                  index: dropped.index,
+                  title: droppedTitle,
+                  icon: tabIcon(dropped.tab, isBoard),
+                }
+              }
               hasScrollArrows={hasScrollArrows && !active}
               renderTab={(stripTab, draw) => {
                 const tab = tabs.find((t) => t.id === stripTab.id);
@@ -250,6 +273,7 @@ export default function TabStrip({
                       isBoard={isBoard}
                       isShining={!!stripTab.isShining}
                       isSelected={tab.id === value}
+                      checkoutPath={checkoutPath}
                       draw={draw}
                     />
                   )

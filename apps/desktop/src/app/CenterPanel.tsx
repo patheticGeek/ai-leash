@@ -48,6 +48,7 @@ export default function CenterPanel() {
       ref={dropRef}
       band={
         <TabStrip
+          area="center"
           label="Thread tabs"
           tabs={threadTabs}
           value={activeThreadTabId}

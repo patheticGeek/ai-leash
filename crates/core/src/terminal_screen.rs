@@ -8,6 +8,7 @@
 //! The screen goes to a client as escape sequences (`snapshot`). What a program
 //! asks its terminal is answered by the client that shows it, not here.
 
+use crate::bg_terminals::plain_text;
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Grid, GridCell};
 use alacritty_terminal::index::{Column, Line};
@@ -175,6 +176,20 @@ impl Screen {
             out.push_str("\x1b[?25l");
         }
         out
+    }
+
+    /// What it shows as plain text, for an agent to read: the scrollback and
+    /// the screen, then what a full-screen program draws while one is up.
+    pub fn text(&mut self) -> String {
+        let mut text = plain_text(self.lines().as_bytes());
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            let mut out = String::new();
+            let rows = self.term.screen_lines() as i32;
+            write_lines(&mut out, self.term.grid(), rows - 1);
+            text.push_str("\n--- a full-screen program is on it, showing ---\n");
+            text.push_str(&plain_text(out.as_bytes()));
+        }
+        text.trim_end().to_string()
     }
 
     /// Its lines with their colours and no cursor moves, for after a restart:
@@ -447,6 +462,16 @@ mod tests {
         assert_eq!(cells(&to), cells(&from));
         assert_eq!(cells(&to)[0], "$ vim");
         assert_eq!(cursor(&to), cursor(&from));
+    }
+
+    #[test]
+    fn its_text_has_the_scrollback_and_a_full_screen_program() {
+        let mut shell = screen((20, 3), "one\ntwo\n\x1b[31mthree\x1b[0m\nfour\n$ ");
+        assert_eq!(shell.text(), "one\ntwo\nthree\nfour\n$");
+        shell.feed(b"vim\n\x1b[?1049h\x1b[2J\x1b[H~ editing");
+        let text = shell.text();
+        assert!(text.contains("$ vim"), "{text}");
+        assert!(text.ends_with("showing ---\n~ editing"), "{text}");
     }
 
     #[test]

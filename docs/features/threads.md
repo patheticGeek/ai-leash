@@ -1923,7 +1923,10 @@ review does (see [Send a code review](#send-a-code-review)). The whole file
 is still attached, once, however many times it's mentioned.
 
 You can also right-click a file or folder in the Files tab and choose
-**Mention in thread**, or drag it from the tree onto the message box.
+**Mention in thread**, or drag it from the tree onto the message box. An open
+file's tab works the same way: drag it onto a message box, or choose **Mention
+in thread** in its right-click menu. That's for a file in the thread's working
+directory; the tab of a file outside it only moves.
 
 When you send, every `@path` in the message that names something inside the
 working directory goes to the agent with it:
@@ -1964,6 +1967,54 @@ palette's. A file row shows the file's tab icon (`features/tabs/fileIcon.ts`:
 code or text; a folder for a directory), its name, then its folder muted and
 truncating. The same menu lists threads after the files (see [Mention a
 thread](#mention-a-thread)).
+
+## Mention a terminal or a Browser tab
+
+To show the agent what a terminal says, or point it at a page you have open,
+drag that tab onto any thread's message box. It's written in at the caret as
+`@terminal:<handle> ` or `@browser:<handle> `, and **Backspace** right after it
+removes it whole. The terminal can be one of your shells, an Action's output
+tab or a background terminal's tab. **Mention in thread** in the tab's
+right-click menu does the same, into the message box you used last. While the
+tab is over a message box, the box says **Drop to mention this terminal** (or
+**this Browser tab**), and the tab stays where it was.
+
+When you send:
+
+- **A terminal**: the agent gets what it shows at that moment. For a shell,
+  that's its screen and recent scrollback as plain text (and, under a
+  full-screen program, both the program's screen and what was there before);
+  for an Action or a background terminal, its status and output. The limit is
+  the one of a tool's output (20 KB), for each terminal, keeping the newest
+  part. The agent can read it again later with `read_terminal`, and can't type
+  into it or stop it. An Action stands for its latest run in the thread's
+  working directory.
+- **A Browser tab**: the agent is told its title and address, and that it can
+  use exactly that tab: it selects it with `browser_tabs` (`tab`), then the
+  other browser tools act on it (see [Agents in the
+  browser](./browser.md#agents-in-the-browser)). This works for a tab of
+  another project too.
+
+Both kinds of agent get the same: the native agent in the message itself,
+which the history and a retry keep, and an external ACP agent as a text block
+each in the prompt. What a mention opens to the agent lasts as long as the
+message that has it: retrying from an earlier message or clearing the thread
+takes it away. Only your own messages give it, so a token that another thread
+sends, or that an agent writes to its sub-agent, opens nothing.
+
+In the sent message the token shows as a chip with the tab's title; the chip
+only names it. A token that names nothing, such as a tab closed before you
+sent, stays as text. The `@` menu doesn't list terminals or Browser tabs.
+
+Under the hood, the stored message gets an `<ai-leash-terminal-mentions>` and
+an `<ai-leash-browser-mentions>` trailer, after the thread mentions' and before
+the file mentions'. Each names what was mentioned
+(`items='[{"handle", "title", "kind", "id"}]'`) and, for the native agent,
+holds what the agent got. The transcript and thread titles hide them
+(`mentions::strip_trailer`, `splitMentions`), and a user entry carries the
+chips' handles and titles (`terminals`, `browsers`). The code is
+`crates/core/src/tab_mentions.rs`; a handle is the first 8 characters of the
+terminal's or tab's id.
 
 ## Insert an emoji with :
 
@@ -2102,7 +2153,9 @@ reply quoting a trailer can't be taken for one. The code is
 `crates/core/src/board/thread_mentions.rs`, which shares
 `read_thread`'s header (`board/read_thread.rs`).
 
-Dragging works like this: every mounted composer registers its dock as a drop target in
+Dragging works like this, for threads and for the other tabs a message box takes
+([files](#mention-files-with-), [terminals and Browser
+tabs](#mention-a-terminal-or-a-browser-tab)): every mounted composer registers its dock as a drop target in
 `apps/desktop/src/lib/threadDrop.ts` (`useThreadDropTarget`), and each drag reports
 its pointer there:
 
@@ -2113,12 +2166,14 @@ its pointer there:
   there rather than as the textarea's own text drop.
 - Tabs and task cards drag with dnd-kit, and the board has a `DndContext` of
   its own that the composers aren't in, so the composer is not a dnd-kit
-  droppable. `TabDndProvider` and `BoardView` call `moveThreadDrag`/`endThreadDrag`
+  droppable. `TabDndProvider` and `BoardView` call `moveMentionDrag`/`endMentionDrag`
   from `onDragMove`/`onDragEnd` with the pointer; a drop on a composer skips the
-  tab's or card's own move. A thread tab dragged into the other area moves
-  there on drop instead of as soon as it crosses over, as other tabs do:
-  moving it at once would make it that area's selected tab and put its own
-  composer under the pointer.
+  tab's or card's own move. A tab that a message box takes (`tabMention`) moves
+  into the other area on drop instead of as soon as it crosses over, as other
+  tabs do: moving it at once would make it that area's selected tab and change
+  what's under the pointer. A placeholder in that area's strip shows where it
+  will land (see [Moving
+  tabs](./ui-shell.md#moving-tabs-between-the-thread-area-and-the-tool-panel)).
 
 The token comes from `threadMentionToken` in `packages/core/src/text/mentions.ts`
 (its length matches `messaging::HANDLE_LEN`), and `useMentionPicker`'s

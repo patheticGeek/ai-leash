@@ -8,8 +8,9 @@
 //! Either way the stored message ends in a trailer (`MENTIONS_OPEN`) naming
 //! the mentioned paths, which the transcript strips and shows as chips
 //! (`packages/core/src/text/mentions.ts`) and `title_from_message` ignores.
-//! `@thread:` mentions (`crate::board::thread_mentions`) work the same way,
-//! with a trailer of their own that `strip_trailer` strips too.
+//! `@thread:` mentions (`crate::board::thread_mentions`) and `@terminal:` and
+//! `@browser:` ones (`crate::tab_mentions`) work the same way, with trailers of
+//! their own that `strip_trailer` strips too.
 
 use crate::file_context::{self, rel_string, Budget, FileContext};
 use crate::files::IGNORED_NAMES;
@@ -198,10 +199,18 @@ pub fn with_paths_only(message: &str, mentions: &[FileContext]) -> String {
 }
 
 /// `content` without its trailers, if it has any: this file mentions one,
-/// and the thread mentions one before it (`board::thread_mentions`).
+/// and before it the thread mentions one (`board::thread_mentions`) and the
+/// terminal and Browser tab ones (`tab_mentions`).
 pub fn strip_trailer(content: &str) -> &str {
     use crate::board::thread_mentions::{LEGACY_THREAD_MENTIONS_OPENS, THREAD_MENTIONS_OPEN};
-    let end = [MENTIONS_OPEN, THREAD_MENTIONS_OPEN]
+    use crate::tab_mentions::{BROWSER_MENTIONS_OPEN, TERMINAL_MENTIONS_OPEN};
+    let opens = [
+        MENTIONS_OPEN,
+        THREAD_MENTIONS_OPEN,
+        TERMINAL_MENTIONS_OPEN,
+        BROWSER_MENTIONS_OPEN,
+    ];
+    let end = opens
         .iter()
         .chain(LEGACY_THREAD_MENTIONS_OPENS.iter())
         .filter_map(|open| content.find(open))

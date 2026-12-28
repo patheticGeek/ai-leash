@@ -471,6 +471,29 @@ export const WithAttachments: Story = {
 };
 
 // A side thread's narrow column.
+// A terminal and a Browser tab the user mentioned: a chip in place of the
+// token, and one under the message for a token that's only inside code.
+export const MentionedTabs: Story = {
+  args: {
+    entries: [
+      {
+        id: "tabs.0",
+        kind: "text",
+        role: "user",
+        content: "Why did @terminal:1a2b3c4d fail? See `@browser:9f8e7d6c`.",
+        time: NOW,
+        terminals: [{ handle: "1a2b3c4d", title: "Dev server" }],
+        browsers: [{ handle: "9f8e7d6c", title: "Sign-up form" }],
+      },
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Dev server")).toBeVisible();
+    await expect(canvas.getByText("Sign-up form")).toBeVisible();
+    await expect(canvas.queryByText("@terminal:1a2b3c4d")).toBeNull();
+  },
+};
+
 export const Compact: Story = { args: { isCompact: true } };
 
 // The fixture's turns over and over, each time with ids of their own.
