@@ -406,26 +406,22 @@ system, unless you [put the page on a device](#page-sizes). Many sites turn away
 
 | What | How |
 | --- | --- |
-| The browser's name, in the user agent and the `Sec-CH-UA` headers | Its own, in workers and what they ask for too. Chromium's headless mode says "HeadlessChrome", see below |
+| The browser's name, in the user agent and the `Sec-CH-UA` headers | Its own, in workers and what they ask for too. Headless, it would say "HeadlessChrome", see below |
 | `navigator.webdriver` | False, as a person browses (`--disable-blink-features=AutomationControlled`) |
 | The screen and the window | Your screen (`--screen-info`), and a window as big as the tab's page with the browser's toolbar (`Browser.setWindowBounds`). A frame from another site sees the real window, so it isn't enough to tell the page |
-| The graphics card | Your own, rather than drawing in software |
+| The graphics card | Your own, rather than drawing in software (`--enable-gpu`) |
 | The pointer | A mouse (`--blink-settings`) |
 | Light or dark, less motion, more contrast | The system's, and they follow it when it changes, see below |
 | Languages, time zone, fonts, codecs | The system's, by themselves: a new time zone at once, another language when the browser next starts |
 
-How it's kept out of sight differs:
+It's kept out of sight by Chromium's headless mode, on every system: it shows no
+window, dialog or print preview. On Linux it's told where to find the graphics
+card (`--use-angle=gl-egl`), which it wouldn't without a display; nothing else
+in how it's started depends on the system. It's also started without `DISPLAY`,
+`WAYLAND_DISPLAY` and the session bus, so nothing can show for it by another way.
 
-- **Linux**: it isn't in headless mode, but has no display
-  (`--ozone-platform=headless`), so sites see the browser itself. It's also
-  started without `DISPLAY`, `WAYLAND_DISPLAY` and the session bus, so nothing
-  can show a window or a dialog for it on X11 or Wayland.
-- **macOS and Windows** have no such display, so there it's Chromium's headless
-  mode, which calls itself "HeadlessChrome".
-
-That's a difference in how it's started (`Way`) and nothing else. Once it runs,
-the browser is asked for its name, and only one that says "Headless" is given
-its usual one, taken from what it says itself:
+Headless, it calls itself "HeadlessChrome", so once it runs it's asked for its
+name and told to use its usual one, taken from what it says itself:
 
 - Pages, frames and workers get it with `Emulation.setUserAgentOverride`, along
   with the client hints from a page of the browser's own.

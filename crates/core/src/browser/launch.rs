@@ -63,57 +63,31 @@ const FLAGS: [&str; 22] = [
     "--blink-settings=fullscreenSupported=false,primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
 ];
 
-/// How the browser is kept from showing anything.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Way {
-    /// It has no display, and is otherwise as it always is. Linux only.
-    NoDisplay,
-    /// Chromium's headless mode. It calls itself "HeadlessChrome", which many
-    /// sites turn away, so it's given its usual name (`identity_of`).
-    Headless,
-}
-
-impl Way {
-    pub const HERE: Self = if cfg!(any(windows, target_os = "macos")) {
-        Self::Headless
-    } else {
-        Self::NoDisplay
-    };
-
-    fn set_up(self, command: &mut Command) {
-        match self {
-            Self::NoDisplay => command
-                // What `--headless` draws on, too: memory.
-                .arg("--ozone-platform=headless")
-                // Without a display it wouldn't find the GPU by itself.
-                .arg("--use-angle=gl-egl")
-                // `print()` would wait for a preview that nobody sees.
-                .arg("--disable-print-preview")
-                // Nor can the system show something for it, such as a print
-                // dialog, which it's asked for over the session bus.
-                .env_remove("DISPLAY")
-                .env_remove("WAYLAND_DISPLAY")
-                .env("DBUS_SESSION_BUS_ADDRESS", "disabled:"),
-            // The GPU: it may draw in software otherwise.
-            Self::Headless => command.args(["--headless=new", "--enable-gpu"]),
-        };
-    }
-}
+/// Chromium's headless mode, which shows nothing: no window, dialog or print
+/// preview. It calls itself "HeadlessChrome", which many sites turn away, so it's
+/// given its usual name (`identity_of`).
+const HEADLESS: &[&str] = &[
+    "--headless=new",
+    // `print()` does nothing here. With a preview to wait for, the page would
+    // never hear that it's over (`afterprint`).
+    "--disable-print-preview",
+    // It may draw in software otherwise.
+    "--enable-gpu",
+    // Where it finds the GPU without a display. The other systems' own choice is
+    // right there.
+    #[cfg(target_os = "linux")]
+    "--use-angle=gl-egl",
+];
 
 /// What its pages have to be told for the browser to go by its usual name, for
-/// `Emulation.setUserAgentOverride`. `None` when it does so by itself, as any
-/// but a headless one does.
-async fn identity_of(connection: &Connection, user_agent: &str) -> Result<Option<Value>, String> {
+/// `Emulation.setUserAgentOverride`.
+async fn identity_of(connection: &Connection, user_agent: &str) -> Result<Value, String> {
     // Pages only get the client hints on a secure page. This is its own.
     const PAGE: &str = "chrome://version/";
     const READ: &str = "navigator.userAgentData?.getHighEntropyValues([
         'architecture', 'bitness', 'formFactors', 'fullVersionList', 'model',
         'platformVersion', 'uaFullVersion', 'wow64',
     ])";
-    let usual = user_agent.replace("HeadlessChrome", "Chrome");
-    if usual == user_agent {
-        return Ok(None);
-    }
     let page = json!({ "url": PAGE });
     let page = connection.call(None, "Target.createTarget", page).await?;
     let target = page["targetId"].as_str().unwrap_or_default();
@@ -133,11 +107,12 @@ async fn identity_of(connection: &Connection, user_agent: &str) -> Result<Option
         }
     };
     close_target(connection, target);
+    let usual = user_agent.replace("HeadlessChrome", "Chrome");
     let mut identity = json!({ "userAgent": usual, "userAgentMetadata": hints });
     // The same thing, by the name this side has for it.
     let full = identity["userAgentMetadata"]["uaFullVersion"].take();
     identity["userAgentMetadata"]["fullVersion"] = full;
-    Ok(Some(identity))
+    Ok(identity)
 }
 
 /// A running browser.
@@ -149,7 +124,8 @@ pub struct Launched {
     pub process: Process,
     pub connection: Connection,
     pub events: mpsc::UnboundedReceiver<Event>,
-    pub identity: Option<Value>,
+    /// What its pages have to be told (`identity_of`).
+    pub identity: Value,
     /// Chrome's, as it's in the user agent: "158.0.0.0".
     pub version: String,
 }
@@ -159,12 +135,11 @@ pub struct Launched {
 pub async fn launch(
     program: &Program,
     profile: &Path,
-    way: Way,
     display: Option<Display>,
 ) -> Result<Launched, String> {
     let failed = |e: String| format!("{} didn't start: {e}", program.name);
     std::fs::create_dir_all(profile).map_err(|e| failed(e.to_string()))?;
-    let launched = start(program, profile, way, display);
+    let launched = start(program, profile, display);
     launched.await.map_err(failed)
 }
 
@@ -173,7 +148,6 @@ pub const TOO_LONG: &str = "it took too long";
 async fn start(
     program: &Program,
     profile: &Path,
-    way: Way,
     display: Option<Display>,
 ) -> Result<Launched, String> {
     // The pages that were open last time, which Brave opens again beside the
@@ -182,13 +156,18 @@ async fn start(
     let mut command = Command::new(&program.path);
     command
         .args(FLAGS)
+        .args(HEADLESS)
         .arg(format!("--user-data-dir={}", profile.display()))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
+        // On Linux nothing can show for it by any other way either, such as a
+        // dialog it asks the desktop for over the session bus.
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env("DBUS_SESSION_BUS_ADDRESS", "disabled:")
         .kill_on_drop(true)
         .no_window();
-    way.set_up(&mut command);
     if let Some(display) = display {
         command.args(screen_flags(display));
     }
@@ -225,8 +204,8 @@ fn chrome_version(user_agent: &str) -> String {
     version.unwrap_or_default().to_string()
 }
 
-/// Without these, it would have a screen of its own making (of one pixel, with
-/// no display), which no browser with a window has.
+/// Without these, it would have a screen of its own making (800 by 600), which
+/// no browser with a window has.
 fn screen_flags(Display { screen, scale }: Display) -> [String; 2] {
     let pixels = |length: u32| (f64::from(length) * scale).round();
     let (width, height) = (pixels(screen.width), pixels(screen.height));

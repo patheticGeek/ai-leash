@@ -49,7 +49,7 @@ use cdp::{Connection, Event};
 use drivers::Driver;
 use frames::Frames;
 use input::SharedDrag;
-use launch::{Launched, Process, Way};
+use launch::{Launched, Process};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -239,7 +239,6 @@ pub struct Browser(Arc<Shared>);
 struct Shared {
     ctx: AppContext,
     options: Options,
-    way: Way,
     /// Held while the browser is started or stopped, and while a page is made.
     changing: tokio::sync::Mutex<()>,
     /// Never held across an `await`.
@@ -269,7 +268,7 @@ struct Running {
     /// The pixels its pictures have per CSS pixel (`launch`).
     scale: f64,
     /// What each page, frame and worker has to be told (`launch::identity_of`).
-    identity: Option<Value>,
+    identity: Value,
     /// Chrome's, as it's in the user agent: "158.0.0.0".
     version: String,
     /// Its scheme couldn't be changed as it runs, so its pages are told.
@@ -470,14 +469,9 @@ impl Link {
 // What the app asks for.
 impl Browser {
     pub fn new(ctx: AppContext, options: Options) -> Self {
-        Self::hidden(Way::HERE, ctx, options)
-    }
-
-    fn hidden(way: Way, ctx: AppContext, options: Options) -> Self {
         Self(Arc::new(Shared {
             ctx,
             options,
-            way,
             changing: Default::default(),
             inner: Default::default(),
         }))
@@ -611,10 +605,10 @@ impl Browser {
         if before.and_then(|before| before.emulated) == view.emulated {
             return;
         }
-        let own = json!({ "userAgent": "" });
-        let identity = self.identity(tab_id).unwrap_or(own);
-        for part in self.links(tab_id) {
-            part.post("Emulation.setUserAgentOverride", identity.clone());
+        if let Some(identity) = self.identity(tab_id) {
+            for part in self.links(tab_id) {
+                part.post("Emulation.setUserAgentOverride", identity.clone());
+            }
         }
         self.apply_touch(tab_id);
     }
@@ -853,26 +847,26 @@ impl Browser {
             events,
             identity,
             version,
-        } = launch::launch(&program, &profile, self.0.way, display).await?;
+        } = launch::launch(&program, &profile, display).await?;
 
         // Every page and frame of every tab asks here before it loads, and
         // again on each redirect. Nothing is open yet that could be first.
-        let mut asked = vec![json!({ "urlPattern": "*", "resourceType": "Document" })];
-        if identity.is_some() {
-            // Service workers' scripts are among them (`name_script`).
-            asked.push(json!({ "urlPattern": "*", "resourceType": "Other" }));
-            // And windows a page opens, which would wait for ever if left out.
-            let kinds = ["service_worker", "shared_worker", "page"];
-            let workers = json!({
-                "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true,
-                "filter": kinds.map(|kind| json!({ "type": kind })),
-            });
-            connection
-                .call(None, "Target.setAutoAttach", workers)
-                .await?;
-        }
-        let asked = json!({ "patterns": asked });
-        connection.call(None, "Fetch.enable", asked).await?;
+        // Service workers' scripts are among the others (`name_script`).
+        let kinds = ["Document", "Other"];
+        let asked = kinds.map(|kind| json!({ "urlPattern": "*", "resourceType": kind }));
+        connection
+            .call(None, "Fetch.enable", json!({ "patterns": asked }))
+            .await?;
+        // Workers of no page in particular, to be told the browser's name. And
+        // windows a page opens, which would wait for ever if left out.
+        let kinds = ["service_worker", "shared_worker", "page"];
+        let waiting = json!({
+            "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true,
+            "filter": kinds.map(|kind| json!({ "type": kind })),
+        });
+        connection
+            .call(None, "Target.setAutoAttach", waiting)
+            .await?;
         let refuse = json!({ "behavior": "deny", "eventsEnabled": true });
         connection
             .call(None, "Browser.setDownloadBehavior", refuse)
@@ -891,7 +885,6 @@ impl Browser {
             )
             .await?;
 
-        let is_named = identity.is_some();
         let run = {
             let mut inner = self.lock();
             inner.runs += 1;
@@ -915,12 +908,9 @@ impl Browser {
         self.0
             .ctx
             .spawn(self.clone().follow_look(run, look, is_dark));
-        if is_named {
-            let browser = self.clone();
-            self.0
-                .ctx
-                .spawn(browser.rest_service_workers(run, connection.clone()));
-        }
+        self.0
+            .ctx
+            .spawn(self.clone().rest_service_workers(run, connection.clone()));
         Ok(connection)
     }
 
@@ -1178,13 +1168,14 @@ impl Browser {
         }
     }
 
-    /// Whom a tab's pages say they're shown by, if that has to be said.
+    /// Whom a tab's pages say they're shown by.
     fn identity(&self, tab_id: &str) -> Option<Value> {
         let inner = self.lock();
         let running = inner.running.as_ref()?;
         let view = inner.tabs.get(tab_id).and_then(|entry| entry.view);
-        let own = running.identity.as_ref();
-        devices::identity(view.and_then(|view| view.emulated), &running.version, own)
+        let emulated = view.and_then(|view| view.emulated);
+        let own = &running.identity;
+        Some(devices::identity(emulated, &running.version, own))
     }
 
     /// Has a page or frame say that.
@@ -1518,7 +1509,7 @@ impl Browser {
                     return;
                 }
                 let inner = self.lock();
-                let identity = inner.running.as_ref().and_then(|r| r.identity.clone());
+                let identity = inner.running.as_ref().map(|r| r.identity.clone());
                 let identity = identity.map(|it| ("Emulation.setUserAgentOverride", it));
                 let name = json!({ "expression": include_str!("worker.js") });
                 release(
@@ -1583,8 +1574,8 @@ impl Browser {
         let mut go_on = json!({ "requestId": paused.request_id });
         if headers.contains_key("Service-Worker") {
             let inner = self.lock();
-            let identity = inner.running.as_ref().and_then(|r| r.identity.as_ref());
-            if let Some(name) = identity.and_then(|identity| identity["userAgent"].as_str()) {
+            let running = inner.running.as_ref();
+            if let Some(name) = running.and_then(|r| r.identity["userAgent"].as_str()) {
                 headers.insert("User-Agent".into(), name.into());
                 let headers = headers.iter();
                 let headers = headers.map(|(name, value)| json!({ "name": name, "value": value }));

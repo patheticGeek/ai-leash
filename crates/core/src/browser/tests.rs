@@ -169,10 +169,6 @@ async fn serve(listener: TcpListener, asked: Asked) {
 
 impl Rig {
     async fn new() -> Self {
-        Self::hidden(Way::HERE).await
-    }
-
-    async fn hidden(way: Way) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let site = format!("http://localhost:{}", listener.local_addr().unwrap().port());
         let asked = Asked::default();
@@ -188,7 +184,7 @@ impl Rig {
             display: Box::new(|| None),
             look: seen,
         };
-        let browser = Browser::hidden(way, context.ctx.clone(), options);
+        let browser = Browser::new(context.ctx.clone(), options);
         browser.program().await.expect("no browser to test with");
         Self {
             browser,
@@ -441,12 +437,7 @@ async fn only_allowed_sites_load_however_a_page_gets_there() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Chromium-family browser"]
 async fn new_windows_open_in_the_same_tab() {
-    for way in [Way::HERE, Way::Headless] {
-        open_new_windows(Rig::hidden(way).await).await;
-    }
-}
-
-async fn open_new_windows(rig: Rig) {
+    let rig = Rig::new().await;
     rig.open_painted("/one").await;
     rig.click(5.0, 50.0);
     rig.titled("Two").await;
@@ -545,8 +536,9 @@ async fn dialogs_menus_and_drags_work_without_a_window() {
     }
 
     // Nothing to print on, and nobody to ask.
+    rig.read("onafterprint = () => (document.title = 'printed')")
+        .await;
     rig.read("print()").await;
-    rig.read("document.title = 'printed'").await;
     rig.titled("printed").await;
 
     // The menu is part of the page while it's open.
@@ -644,76 +636,76 @@ async fn data_outlives_the_browser_until_its_cleared() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Chromium-family browser"]
 async fn sites_see_the_browser_as_it_is_in_a_window() {
-    for way in [Way::HERE, Way::Headless] {
-        let rig = Rig::hidden(way).await;
-        rig.open("t", "/seen").await;
-        rig.titled("seen").await;
-        let all = rig.read("window.all").await;
-        let names = [&all["page"]["name"], &all["frame"]["name"], &all["worker"]];
-        for name in names.map(|name| name.as_str().unwrap()) {
-            assert!(!name.contains("Headless"), "{way:?}: {name}");
-            assert!(name.contains("Chrome/"), "{way:?}: {name}");
-            // The client hints, which an override can lose.
-            assert!(name.contains("Chromium"), "{way:?}: {name}");
-        }
-        let headers = all["headers"].as_str().unwrap().to_lowercase();
-        assert!(!headers.contains("headless"), "{way:?}: {headers}");
-        for place in ["page", "frame"] {
-            let seen = &all[place];
-            assert_eq!(seen["isDriven"], false, "{way:?}: {place}");
-            assert_eq!(seen["hasMouse"], true, "{way:?}: {place}");
-            // Brave blurs these, so not to the pixel.
-            for (side, length) in [VIEW.width, VIEW.height].into_iter().enumerate() {
-                let outer = seen["outer"][side].as_u64().unwrap();
-                assert!(outer >= length.into(), "{way:?}: {place} {seen}");
-                let screen = seen["screen"][side].as_u64().unwrap();
-                assert!(screen > length.into(), "{way:?}: {place} {seen}");
-            }
-        }
-        rig.browser.shutdown().await;
+    let rig = Rig::new().await;
+    rig.open("t", "/seen").await;
+    rig.titled("seen").await;
+    let all = rig.read("window.all").await;
+    let names = [&all["page"]["name"], &all["frame"]["name"], &all["worker"]];
+    for name in names.map(|name| name.as_str().unwrap()) {
+        assert!(!name.contains("Headless"), "{name}");
+        assert!(name.contains("Chrome/"), "{name}");
+        // The client hints, which an override can lose.
+        assert!(name.contains("Chromium"), "{name}");
     }
+    // Drawn by the graphics card, or the system's stand-in for one.
+    let graphics = rig.read("(() => { const gl = document.createElement('canvas').getContext('webgl');
+        return gl?.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL) })()");
+    let graphics = graphics.await;
+    let graphics = graphics.as_str().expect("no WebGL");
+    assert!(!graphics.contains("SwiftShader"), "{graphics}");
+    let headers = all["headers"].as_str().unwrap().to_lowercase();
+    assert!(!headers.contains("headless"), "{headers}");
+    for place in ["page", "frame"] {
+        let seen = &all[place];
+        assert_eq!(seen["isDriven"], false, "{place}");
+        assert_eq!(seen["hasMouse"], true, "{place}");
+        // Brave blurs these, so not to the pixel.
+        for (side, length) in [VIEW.width, VIEW.height].into_iter().enumerate() {
+            let outer = seen["outer"][side].as_u64().unwrap();
+            assert!(outer >= length.into(), "{place} {seen}");
+            let screen = seen["screen"][side].as_u64().unwrap();
+            assert!(screen > length.into(), "{place} {seen}");
+        }
+    }
+    rig.browser.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Chromium-family browser"]
 async fn workers_and_all_they_ask_for_have_the_browsers_name_too() {
-    for way in [Way::HERE, Way::Headless] {
-        let rig = Rig::hidden(way).await;
-        rig.open("t", "/workers").await;
-        rig.titled("heard").await;
-        for name in rig.read("window.all").await.as_array().unwrap() {
-            let name = name.as_str().unwrap();
-            assert!(!name.contains("Headless"), "{way:?}: {name}");
-            assert!(name.contains("Chrome/"), "{way:?}: {name}");
-            assert!(name.contains("Chromium"), "{way:?}: {name}");
-        }
-        let asked = std::mem::take(&mut *rig.asked.lock().unwrap());
-        for path in ["/workers", "/shared.js", "/service.js", "/headers"] {
-            assert!(asked.iter().any(|(asked, _)| asked == path), "{path}");
-        }
-        for (path, headers) in asked {
-            assert!(headers.contains(" Chrome/"), "{way:?}: {path} {headers}");
-        }
-
-        if way == Way::Headless {
-            // Attached to, it would run on for ever.
-            let connection = rig.browser.connection().unwrap();
-            let only = json!({ "filter": [{ "type": "service_worker" }] });
-            let left = || connection.call(None, "Target.getTargets", only.clone());
-            assert_ne!(left().await.unwrap()["targetInfos"], json!([]));
-            tokio::time::sleep(SERVICE_WORKER_IDLE * 3).await;
-            let used = left().await.unwrap();
-            assert_ne!(used["targetInfos"], json!([]), "its page is still there");
-            rig.browser.close("t");
-            let ended = timeout(PATIENCE, async {
-                while left().await.unwrap()["targetInfos"] != json!([]) {
-                    tokio::time::sleep(ASK_AGAIN).await;
-                }
-            });
-            ended.await.expect("it runs on");
-        }
-        rig.browser.shutdown().await;
+    let rig = Rig::new().await;
+    rig.open("t", "/workers").await;
+    rig.titled("heard").await;
+    for name in rig.read("window.all").await.as_array().unwrap() {
+        let name = name.as_str().unwrap();
+        assert!(!name.contains("Headless"), "{name}");
+        assert!(name.contains("Chrome/"), "{name}");
+        assert!(name.contains("Chromium"), "{name}");
     }
+    let asked = std::mem::take(&mut *rig.asked.lock().unwrap());
+    for path in ["/workers", "/shared.js", "/service.js", "/headers"] {
+        assert!(asked.iter().any(|(asked, _)| asked == path), "{path}");
+    }
+    for (path, headers) in asked {
+        assert!(headers.contains(" Chrome/"), "{path} {headers}");
+    }
+
+    // Attached to, it would run on for ever.
+    let connection = rig.browser.connection().unwrap();
+    let only = json!({ "filter": [{ "type": "service_worker" }] });
+    let left = || connection.call(None, "Target.getTargets", only.clone());
+    assert_ne!(left().await.unwrap()["targetInfos"], json!([]));
+    tokio::time::sleep(SERVICE_WORKER_IDLE * 3).await;
+    let used = left().await.unwrap();
+    assert_ne!(used["targetInfos"], json!([]), "its page is still there");
+    rig.browser.close("t");
+    let ended = timeout(PATIENCE, async {
+        while left().await.unwrap()["targetInfos"] != json!([]) {
+            tokio::time::sleep(ASK_AGAIN).await;
+        }
+    });
+    ended.await.expect("it runs on");
+    rig.browser.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -721,14 +713,12 @@ async fn workers_and_all_they_ask_for_have_the_browsers_name_too() {
 async fn only_we_can_reach_it_and_it_ends_with_us() {
     let program = find::find("").expect("no browser to test with");
     let profile = tempfile::tempdir().unwrap();
-    for way in [Way::HERE, Way::Headless] {
-        let launched = launch::launch(&program, profile.path(), way, Some(VIEW.display())).await;
-        let mut launched = launched.unwrap();
-        // Where it notes the port it listens on.
-        assert!(!profile.path().join("DevToolsActivePort").exists());
-        // As when AI Leash is gone, without a word.
-        drop((launched.connection, launched.events));
-        let ended = timeout(PATIENCE, launched.process.ended()).await;
-        ended.expect("it runs on");
-    }
+    let launched = launch::launch(&program, profile.path(), Some(VIEW.display())).await;
+    let mut launched = launched.unwrap();
+    // Where it notes the port it listens on.
+    assert!(!profile.path().join("DevToolsActivePort").exists());
+    // As when AI Leash is gone, without a word.
+    drop((launched.connection, launched.events));
+    let ended = timeout(PATIENCE, launched.process.ended()).await;
+    ended.expect("it runs on");
 }

@@ -1,6 +1,6 @@
 //! How the user has their computer look, as the shell reads it, and how the
-//! browser is told. It isn't left to find out by itself on any system: without a
-//! display it can't (`launch::Way`).
+//! browser is told. It isn't left to find out by itself on any system: headless
+//! on Linux it can't.
 
 use super::{cdp::Connection, ASK_AGAIN};
 use serde_json::{json, Value};

@@ -155,19 +155,14 @@ pub(super) fn touch(emulated: Option<Emulated>, is_driven: bool) -> [(&'static s
     ]
 }
 
-/// Whom a page's browser says it is: the device's, else `own`, which it only
-/// has to be told where it wouldn't say so by itself (`launch::identity_of`).
-pub(super) fn identity(
-    emulated: Option<Emulated>,
-    version: &str,
-    own: Option<&Value>,
-) -> Option<Value> {
+/// Whom a page's browser says it is: the device's, else `own`, its usual name
+/// (`launch::identity_of`).
+pub(super) fn identity(emulated: Option<Emulated>, version: &str, own: &Value) -> Value {
     let Some(mut identity) = emulated.and_then(|emulated| emulated.identity(version)) else {
-        return own.cloned();
+        return own.clone();
     };
     // Left out, these are the browser's, which headless are the wrong ones.
-    let hints = identity.get_mut("userAgentMetadata");
-    if let (Some(Value::Object(hints)), Some(own)) = (hints, own) {
+    if let Some(Value::Object(hints)) = identity.get_mut("userAgentMetadata") {
         for name in ["brands", "fullVersionList", "fullVersion"] {
             let own = &own["userAgentMetadata"][name];
             if !own.is_null() {
@@ -175,7 +170,7 @@ pub(super) fn identity(
             }
         }
     }
-    Some(identity)
+    identity
 }
 
 #[cfg(test)]
@@ -221,10 +216,9 @@ mod tests {
     #[test]
     fn a_headless_browser_keeps_its_usual_brands() {
         let own = json!({ "userAgent": "x", "userAgentMetadata": { "brands": ["Brave"] } });
-        let told = identity(Some(on("Pixel 9")), "1", Some(&own)).unwrap();
+        let told = identity(Some(on("Pixel 9")), "1", &own);
         assert_eq!(told["userAgentMetadata"]["brands"], json!(["Brave"]));
         assert_eq!(told["userAgentMetadata"]["model"], "Pixel 9");
-        assert_eq!(identity(None, "1", Some(&own)), Some(own));
-        assert_eq!(identity(None, "1", None), None);
+        assert_eq!(identity(None, "1", &own), own);
     }
 }
