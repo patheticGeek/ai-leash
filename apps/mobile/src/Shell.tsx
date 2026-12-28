@@ -69,7 +69,7 @@ export function Shell({
   const checkout = useCheckoutRef(shellOf);
   const cannotUse =
     whyNot(current, "terminals.stop", "use its terminals") ?? undefined;
-  const { boxRef, term, isAtEnd, scrollToEnd, text, measure, refitBy } =
+  const { boxRef, term, isAtEnd, scrollToEnd, text, measure, setRefit } =
     useTerminalView({ isReadOnly: cannotUse !== undefined });
   const [info, setInfo] = useState<TerminalInfo | null>(null);
   const [said, setSaid] = useState<string>();
@@ -129,12 +129,12 @@ export function Shell({
       isFlowControlled: true,
     });
     stop.current = opened.stop;
-    refitBy.current = opened.refit;
+    setRefit(opened.refit);
     return () => {
-      refitBy.current = null;
+      setRefit(null);
       opened.stop();
     };
-  }, [host, term, terminalId, isThere, hold, measure, refitBy]);
+  }, [host, term, terminalId, isThere, hold, measure, setRefit]);
 
   // Ended, here or on another device, or an old address.
   const isGone = isClosed || (list !== undefined && !isListed && !isNew);

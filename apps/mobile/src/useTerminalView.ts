@@ -85,6 +85,18 @@ export function useTerminalView({ isReadOnly }: { isReadOnly: boolean }) {
     setIsAtEnd(true);
   }, [term]);
   const text = useCallback(() => (term ? textOf(term) : ""), [term]);
+  // What a shell passes in to take over refitting, and `null` to give it back.
+  const setRefit = useCallback((refit: (() => void) | null) => {
+    refitBy.current = refit;
+  }, []);
 
-  return { boxRef: setBox, term, isAtEnd, scrollToEnd, text, measure, refitBy };
+  return {
+    boxRef: setBox,
+    term,
+    isAtEnd,
+    scrollToEnd,
+    text,
+    measure,
+    setRefit,
+  };
 }
