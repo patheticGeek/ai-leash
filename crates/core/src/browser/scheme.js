@@ -10,12 +10,17 @@ async (isDark) => {
   } = await import(
     'chrome://resources/cr_components/customize_color_scheme_mode/customize_color_scheme_mode.mojom-webui.js'
   );
-  const handler = new Handler();
+  const [handler, client] = [new Handler(), new Client()];
   Factory.getRemote().createCustomizeColorSchemeModeHandler(
-    new Client().$.bindNewPipeAndPassRemote(),
+    client.$.bindNewPipeAndPassRemote(),
     handler.$.bindNewPipeAndPassReceiver(),
   );
-  handler.setColorSchemeMode(isDark ? ColorSchemeMode.kDark : ColorSchemeMode.kLight);
+  const kept = new Promise((done) => client.setColorSchemeMode.addListener(done));
+  const mode = isDark ? ColorSchemeMode.kDark : ColorSchemeMode.kLight;
+  handler.setColorSchemeMode(mode);
+  // Asks for the one it has now. A company's rules may not let it change.
+  handler.initializeColorSchemeMode();
+  if ((await kept) !== mode) throw new Error('it keeps another');
   // This page follows it like any other.
   while (matchMedia('(prefers-color-scheme: dark)').matches !== isDark) {
     await new Promise((done) => setTimeout(done, 16));

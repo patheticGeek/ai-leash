@@ -228,7 +228,7 @@ pub struct Options {
     /// The user's screen, for a browser that starts for an agent: a tab of the
     /// user's says itself.
     pub display: Box<dyn Fn() -> Option<Display> + Send + Sync>,
-    /// How the user has their computer look, where the browser can't see it.
+    /// How the user has their computer look, which sites are told.
     pub look: watch::Receiver<Look>,
 }
 
@@ -845,14 +845,15 @@ impl Browser {
         let display = display.or_else(|| (self.0.options.display)());
         let profile = self.0.options.data_dir.join(program.profile_name());
         let mut look = self.0.options.look.clone();
-        let shown = *look.borrow_and_update();
+        let is_dark = look.borrow_and_update().is_dark;
+        let is_as_kept = look::kept_scheme(&profile) == Some(is_dark);
         let Launched {
             process,
             connection,
             events,
             identity,
             version,
-        } = launch::launch(&program, &profile, self.0.way, display, shown.is_dark).await?;
+        } = launch::launch(&program, &profile, self.0.way, display).await?;
 
         // Every page and frame of every tab asks here before it loads, and
         // again on each redirect. Nothing is open yet that could be first.
@@ -908,9 +909,12 @@ impl Browser {
         self.0
             .ctx
             .spawn(self.clone().listen(run, connection.clone(), events));
+        if !is_as_kept {
+            self.set_scheme(run, is_dark).await;
+        }
         self.0
             .ctx
-            .spawn(self.clone().follow_look(run, look, shown.is_dark));
+            .spawn(self.clone().follow_look(run, look, is_dark));
         if is_named {
             let browser = self.clone();
             self.0
@@ -960,22 +964,28 @@ impl Browser {
             }
             if now.is_dark != is_dark {
                 is_dark = now.is_dark;
-                if let Err(e) = self.change_scheme(is_dark).await {
-                    eprintln!("[browser] its pages are told the scheme, as it wouldn't: {e}");
-                    let mut inner = self.lock();
-                    if inner.runs != run {
-                        return;
-                    }
-                    if let Some(running) = &mut inner.running {
-                        running.is_scheme_told = true;
-                    }
-                }
+                self.set_scheme(run, is_dark).await;
             }
             let media = self.media();
             let tabs = Vec::from_iter(self.lock().tabs.keys().cloned());
             for link in tabs.iter().flat_map(|tab_id| self.links(tab_id)) {
                 link.post("Emulation.setEmulatedMedia", media.clone());
             }
+        }
+    }
+
+    /// Changes the browser's own setting, or else has its pages told.
+    async fn set_scheme(&self, run: u64, is_dark: bool) {
+        let Err(e) = self.change_scheme(is_dark).await else {
+            return;
+        };
+        let mut inner = self.lock();
+        if inner.runs != run {
+            return;
+        }
+        if let Some(running) = &mut inner.running {
+            eprintln!("[browser] its pages are told the scheme, as it wouldn't take it: {e}");
+            running.is_scheme_told = true;
         }
     }
 

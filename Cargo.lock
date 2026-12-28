@@ -96,8 +96,11 @@ dependencies = [
  "ai-leash-core",
  "ai-leash-protocol",
  "arboard",
+ "block2",
  "gtk",
  "notify-rust",
+ "objc2-app-kit",
+ "objc2-foundation",
  "percent-encoding",
  "reqwest 0.12.28",
  "serde",
@@ -108,6 +111,8 @@ dependencies = [
  "tauri-plugin-opener",
  "tempfile",
  "tokio",
+ "windows-registry",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

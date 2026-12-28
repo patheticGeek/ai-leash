@@ -438,21 +438,27 @@ its usual one, taken from what it says itself:
 
 Pages get your system's look, though AI Leash itself is always dark, and so do
 the form controls and scrollbars the browser draws for them. A page that has no
-dark side stays as it is. All tabs follow a change right away, agents' too:
+dark side stays as it is. All tabs follow a change right away, agents' too. It
+works the same everywhere, and the browser is never left to find out by itself:
 
-- **macOS and Windows**: the browser reads these settings itself.
-- **Linux**: without a display it can't, so AI Leash reads them
-  (`src/desktop_look.rs` in the shell) from where a Chromium with a window does:
-  light or dark and contrast from the desktop's settings portal
-  (`org.freedesktop.appearance`), motion and high-contrast themes from GTK's
-  settings. The portal's reduced motion counts too.
-- **Telling the browser** (`browser/look.rs`): it starts with
-  `--force-dark-mode` when the system is dark, which only sets what pages are
-  told you prefer. When that changes, its own light and dark setting is changed
-  in a settings page nobody sees, and forgotten again before the next start.
-  Telling the pages instead (`Emulation.setEmulatedMedia`) would make the frames
-  in a light page dark, so that's only for a browser whose settings don't have
-  it. Motion and contrast are told that way, as they're the same in every frame.
+1. AI Leash reads it from the system (`src/desktop_look/` in the shell):
+
+   | | Light or dark | Less motion | More contrast |
+   | --- | --- | --- | --- |
+   | Linux | Settings portal, or else GTK | GTK's animations, or the portal | Portal, or a high-contrast GTK theme |
+   | macOS | `AppleInterfaceStyle` | Reduce motion | Increase contrast |
+   | Windows | Apps' theme, or how dark a contrast theme's background is | Animation effects | A contrast theme |
+
+2. Light or dark is set in the browser's own settings (`browser/look.rs`), in a
+   page nobody sees. It keeps that, so it's only set again when it has changed.
+   Telling the pages instead (`Emulation.setEmulatedMedia`) would make the
+   frames in a light page dark, so that's only for a browser that won't take the
+   setting.
+3. Motion and contrast are told to the pages, as they're the same in every
+   frame.
+
+The colours of a Windows contrast theme (`forced-colors`) aren't among these:
+only the browser can apply them.
 
 The size of the system's text and a 12 or 24-hour clock change nothing for
 sites in a Chromium with a window either: they get the browser's own text size,

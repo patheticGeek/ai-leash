@@ -2,7 +2,7 @@
 //! `ai_leash_core::browser`, and this tells the window what it says, and does
 //! for it what needs a desktop (the clipboard, a file dialog).
 
-use crate::MAIN;
+use crate::{desktop_look, MAIN};
 use ai_leash_core::{
     app_context::AppContext,
     browser::{Browser, BrowserEvent, Display, Options, Screen},
@@ -29,11 +29,7 @@ pub fn manage(app: &AppHandle) {
             let app = app.clone();
             Box::new(move || display(&app))
         },
-        #[cfg(target_os = "linux")]
-        look: crate::desktop_look::watch(),
-        // There the browser sees it by itself, in headless mode too.
-        #[cfg(not(target_os = "linux"))]
-        look: tokio::sync::watch::channel(Default::default()).1,
+        look: desktop_look::watch(),
     };
     let ctx = app.state::<AppContext>().inner().clone();
     let browser = Browser::new(ctx.clone(), options);

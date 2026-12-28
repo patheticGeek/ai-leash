@@ -6,7 +6,6 @@ use super::{
     cdp::{Connection, Event},
     close_target,
     find::Program,
-    look,
     pipe::Pipe,
     Display, ASK_AGAIN,
 };
@@ -67,8 +66,7 @@ const FLAGS: [&str; 22] = [
 /// How the browser is kept from showing anything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Way {
-    /// It has no display, and is otherwise as it always is. Linux only. How the
-    /// desktop looks is among what it can't see (`look.rs`).
+    /// It has no display, and is otherwise as it always is. Linux only.
     NoDisplay,
     /// Chromium's headless mode. It calls itself "HeadlessChrome", which many
     /// sites turn away, so it's given its usual name (`identity_of`).
@@ -157,18 +155,16 @@ pub struct Launched {
 }
 
 /// `display` is the user's screen. Pictures are only as sharp as the browser was
-/// started for: a page's own setting doesn't change them. `is_dark`: what sites
-/// are told the user prefers, until `look::change_scheme`.
+/// started for: a page's own setting doesn't change them.
 pub async fn launch(
     program: &Program,
     profile: &Path,
     way: Way,
     display: Option<Display>,
-    is_dark: bool,
 ) -> Result<Launched, String> {
     let failed = |e: String| format!("{} didn't start: {e}", program.name);
     std::fs::create_dir_all(profile).map_err(|e| failed(e.to_string()))?;
-    let launched = start(program, profile, way, display, is_dark);
+    let launched = start(program, profile, way, display);
     launched.await.map_err(failed)
 }
 
@@ -179,12 +175,10 @@ async fn start(
     profile: &Path,
     way: Way,
     display: Option<Display>,
-    is_dark: bool,
 ) -> Result<Launched, String> {
     // The pages that were open last time, which Brave opens again beside the
     // first new one, where nobody sees them. No cookies or storage.
     let _ = std::fs::remove_dir_all(profile.join("Default/Sessions"));
-    look::forget_scheme(profile);
     let mut command = Command::new(&program.path);
     command
         .args(FLAGS)
@@ -197,11 +191,6 @@ async fn start(
     way.set_up(&mut command);
     if let Some(display) = display {
         command.args(screen_flags(display));
-    }
-    if is_dark {
-        // Not what it says: it's the scheme sites are told, and leaves a page
-        // that has no dark one as it is.
-        command.arg("--force-dark-mode");
     }
     let pipe = Pipe::to(&mut command).map_err(|e| e.to_string())?;
     let mut child = command.spawn().map_err(|e| e.to_string())?;

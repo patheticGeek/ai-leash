@@ -1,8 +1,8 @@
-//! How the user has their Linux desktop look, for the Browser tab's browser
-//! (`browser::Look`), which has no display and so doesn't know. It's what a
-//! Chromium with a window goes by: the desktop's portal for the scheme and the
-//! contrast, and GTK's settings for the rest, which KDE keeps up to date too.
+//! From where a Chromium with a window has it on Linux: the desktop's portal for
+//! the scheme and the contrast, and GTK's settings for the rest, which KDE keeps
+//! up to date too.
 
+use super::told;
 use ai_leash_core::browser::Look;
 use gtk::{
     gio::{prelude::*, BusType, DBusCallFlags, DBusProxy, DBusProxyFlags},
@@ -10,7 +10,7 @@ use gtk::{
     prelude::GtkSettingsExt,
 };
 use std::{cell::Cell, rc::Rc};
-use tokio::sync::watch;
+use tokio::sync::watch::{channel, Receiver};
 
 /// What the portal says of the look:
 /// https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html
@@ -37,9 +37,9 @@ impl Portal {
 
 /// To be called on the main thread, before there's a window: AI Leash's own look
 /// is dark, which it has GTK say for the whole app.
-pub fn watch() -> watch::Receiver<Look> {
+pub fn watch() -> Receiver<Look> {
     let Some(settings) = gtk::Settings::default() else {
-        return watch::channel(Look::default()).1;
+        return channel(Look::default()).1;
     };
     let is_gtk_dark = settings.is_gtk_application_prefer_dark_theme();
     let portal = Rc::new(Cell::new(Portal::default()));
@@ -57,11 +57,8 @@ pub fn watch() -> watch::Receiver<Look> {
             }
         }
     };
-    let (tx, rx) = watch::channel(look());
-    let tell = Rc::new(move || {
-        let look = look();
-        tx.send_if_modified(|told| std::mem::replace(told, look) != look);
-    });
+    let (tell, look) = told(look);
+    let tell = Rc::new(tell);
     let changed = tell.clone();
     settings.connect_gtk_enable_animations_notify(move |_| changed());
     let changed = tell.clone();
@@ -71,7 +68,7 @@ pub fn watch() -> watch::Receiver<Look> {
             eprintln!("[browser] the desktop doesn't say how it looks: {e}");
         }
     });
-    rx
+    look
 }
 
 async fn follow_portal(

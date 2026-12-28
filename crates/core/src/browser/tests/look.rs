@@ -66,10 +66,16 @@ async fn pages_have_the_users_scheme_and_follow_it() {
     // Only the tab's page is left.
     assert!(rig.browser.lock().popups.is_empty());
 
-    // A browser that starts again goes by what it is then, not by the change it
-    // was last told of.
+    // A browser that starts again goes by what it is then, not by what it kept.
     rig.browser.shutdown().await;
     rig.look.send_replace(DARK);
+    rig.open("t", "/look").await;
+    rig.sees("true,false,false", "true,false,false").await;
+    // Nor does it have to be told again when it's the same.
+    rig.browser.shutdown().await;
+    let mut profiles = std::fs::read_dir(rig._data.path().join("browser")).unwrap();
+    let profile = profiles.next().unwrap().unwrap().path();
+    assert_eq!(super::super::look::kept_scheme(&profile), Some(true));
     rig.open("t", "/look").await;
     rig.sees("true,false,false", "true,false,false").await;
 }

@@ -39,9 +39,13 @@ except `apps/...` and `docs/...`.
   tools: `tools/browser_tools.rs`). The user can watch and take a tab over: every
   tool call goes through `AgentTabs::turn` (`browser/control.rs`), which waits
   while they have it. The shell passes on commands and events (`src/browser.rs`,
-  `src/commands/browser.rs`), and how a Linux desktop looks
-  (`src/desktop_look.rs`). Its tests against a real browser are ignored by
-  default: `cargo test -p ai-leash-core --lib browser -- --include-ignored`.
+  `src/commands/browser.rs`), and how the system looks
+  (`src/desktop_look/`, a reader per system). Keep it one way for every system:
+  only the launch flags may differ (`launch.rs`, `Way`), and what follows from
+  them is decided by what the running browser says. Its tests against a real
+  browser are ignored by default:
+  `cargo test -p ai-leash-core --lib browser -- --include-ignored`. What macOS
+  and Windows use is tried on Linux too, with `Way::Headless`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain
   thread can reach: `tokio::spawn` panics off the runtime.
 - The app's own files are found through `ctx.paths`, so a test gets its own.

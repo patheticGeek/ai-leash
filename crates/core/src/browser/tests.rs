@@ -722,8 +722,7 @@ async fn only_we_can_reach_it_and_it_ends_with_us() {
     let program = find::find("").expect("no browser to test with");
     let profile = tempfile::tempdir().unwrap();
     for way in [Way::HERE, Way::Headless] {
-        let launched =
-            launch::launch(&program, profile.path(), way, Some(VIEW.display()), false).await;
+        let launched = launch::launch(&program, profile.path(), way, Some(VIEW.display())).await;
         let mut launched = launched.unwrap();
         // Where it notes the port it listens on.
         assert!(!profile.path().join("DevToolsActivePort").exists());

@@ -2,7 +2,6 @@ mod browser;
 #[cfg(test)]
 mod command_list;
 mod commands;
-#[cfg(target_os = "linux")]
 mod desktop_look;
 mod os_notifications;
 mod page_protocol;
