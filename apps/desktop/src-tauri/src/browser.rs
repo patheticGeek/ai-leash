@@ -5,35 +5,36 @@
 use crate::MAIN;
 use ai_leash_core::{
     app_context::AppContext,
-    browser::{BrowserEvent, Browsers, Display, Options, Screen},
+    browser::{Browser, BrowserEvent, Display, Options, Screen},
 };
 use tauri::{utils::config::FrontendDist, AppHandle, Emitter, Manager, Url};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::mpsc;
 
-/// Makes the browsers there to ask for. One doesn't start before a tab of its
-/// goes somewhere.
+/// Makes the browser there to ask for. It doesn't start before a tab goes
+/// somewhere.
 pub fn manage(app: &AppHandle) {
     let (events, mut heard) = mpsc::unbounded_channel();
     // Under the app's identifier, which a dev build has its own of (`lib.rs`).
     let data_dir = app
         .path()
         .app_local_data_dir()
-        .expect("no folder for the app's data");
-    let options = |data_dir| Options {
+        .expect("no folder for the app's data")
+        .join("browser");
+    let options = Options {
         data_dir,
         own: Vec::from_iter(app_url(app)),
-        events: events.clone(),
+        events,
         display: {
             let app = app.clone();
             Box::new(move || display(&app))
         },
     };
     let ctx = app.state::<AppContext>().inner().clone();
-    let browsers = Browsers::new(&ctx, &data_dir, options);
+    let browser = Browser::new(ctx.clone(), options);
     // For the agents' tools.
-    let _ = ctx.state.browsers.set(browsers.clone());
-    app.manage(browsers);
+    let _ = ctx.state.browser.set(browser.clone());
+    app.manage(browser);
     let app = app.clone();
     ctx.spawn(async move {
         while let Some(event) = heard.recv().await {
@@ -54,9 +55,9 @@ fn display(app: &AppHandle) -> Option<Display> {
     Some(Display { screen, scale })
 }
 
-/// Ends the browsers and waits until they have, so none is left behind.
+/// Ends the browser and waits until it has, so it's not left behind.
 pub fn shutdown(app: &AppHandle) {
-    tauri::async_runtime::block_on(app.state::<Browsers>().shutdown());
+    tauri::async_runtime::block_on(app.state::<Browser>().shutdown());
 }
 
 /// The address the frontend is loaded from when that's a server: the dev one,
@@ -109,7 +110,7 @@ fn choose_files(app: &AppHandle, tab_id: String, is_multiple: bool) {
     if let Some(window) = app.get_webview_window(MAIN) {
         dialog = dialog.set_parent(&window);
     }
-    let browser = app.state::<Browsers>().of(&tab_id).clone();
+    let browser = app.state::<Browser>().inner().clone();
     if is_multiple {
         dialog.pick_files(move |picked| {
             let files = picked.unwrap_or_default().into_iter();

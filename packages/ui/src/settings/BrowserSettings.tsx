@@ -1,5 +1,5 @@
 import { parseAllowedSite } from "@ai-leash/core/text";
-import type { BrowserOwner, BrowserProgram } from "@ai-leash/core/types";
+import type { BrowserProgram } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -26,7 +26,7 @@ export interface BrowserSettingsProps {
   /** Saves the list and resolves to it as it was kept: normalised, sorted,
    * without what isn't a site. */
   onSave: (sites: string[]) => Promise<string[]>;
-  onClearData: (owner: BrowserOwner) => Promise<void>;
+  onClearData: () => Promise<void>;
 }
 
 // Settings > Browser: what the browser tab runs in, the sites it may open, and
@@ -64,20 +64,7 @@ export function BrowserSettings({
         />
       </SettingsCard>
       <SettingsCard title="Data">
-        <ClearData
-          title="Clear browsing data"
-          description="Deletes the cookies, storage and cache of every site opened in the browser tab."
-          warning="You're signed out of the sites you opened in the browser tab. Your allowed sites stay."
-          done="Browsing data cleared."
-          onClear={() => onClearData("user")}
-        />
-        <ClearData
-          title="Clear agents' browsing data"
-          description="Deletes the cookies, storage and cache of every site agents opened in their own browser."
-          warning="Agents are signed out of the sites you signed them in to. Your allowed sites stay."
-          done="Agents' browsing data cleared."
-          onClear={() => onClearData("agents")}
-        />
+        <ClearData onClearData={onClearData} />
       </SettingsCard>
     </VStack>
   );
@@ -284,21 +271,7 @@ function SiteList({
   );
 }
 
-function ClearData({
-  title,
-  description,
-  warning,
-  done,
-  onClear,
-}: {
-  title: string;
-  description: string;
-  /** Before it's done. */
-  warning: string;
-  /** Once it is. */
-  done: string;
-  onClear: () => Promise<void>;
-}) {
+function ClearData({ onClearData }: Pick<BrowserSettingsProps, "onClearData">) {
   const [isAsking, setIsAsking] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
@@ -307,9 +280,9 @@ function ClearData({
     setIsAsking(false);
     setIsClearing(true);
     setOutcome(null);
-    onClear()
+    onClearData()
       .then(
-        () => setOutcome(done),
+        () => setOutcome("Browsing data cleared."),
         (e) => setOutcome(`Couldn't clear browsing data: ${messageOf(e)}`),
       )
       .then(() => setIsClearing(false));
@@ -318,14 +291,14 @@ function ClearData({
   return (
     <>
       <SettingsRow
-        title={title}
+        title="Clear browsing data"
         icon={Eraser}
-        description={description}
+        description="Deletes the cookies, storage and cache of every site opened in the browser tab."
         control={
           <Button
             variant="secondary"
             size="sm"
-            label={title}
+            label="Clear browsing data"
             isLoading={isClearing}
             onClick={() => setIsAsking(true)}
           >
@@ -345,8 +318,8 @@ function ClearData({
       <AlertDialog
         isOpen={isAsking}
         onOpenChange={setIsAsking}
-        title={`${title}?`}
-        description={warning}
+        title="Clear browsing data?"
+        description="You're signed out of the sites you opened in the browser tab. Your allowed sites stay."
         actionLabel="Clear"
         onAction={clear}
       />

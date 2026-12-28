@@ -1,5 +1,5 @@
 //! A page an agent uses (`tools::browser_tools`). It's a tab like the user's, under
-//! the same rules but in the agents' own browser: a thread has one of its own. The
+//! the same rules and in the same browser: a thread has one of its own. The
 //! user can watch it and take it over (`control`); what the agent does there never
 //! reaches their clipboard or files.
 //!
@@ -418,8 +418,8 @@ impl Browser {
 
 /// Ends the page of a thread's agent, if it has one.
 pub fn close_agents(state: &AppState, thread_id: &str) {
-    if let Some(browsers) = state.browsers.get() {
-        browsers.agents.close(&agent_tab(thread_id));
+    if let Some(browser) = state.browser.get() {
+        browser.close(&agent_tab(thread_id));
     }
 }
 

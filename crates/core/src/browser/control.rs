@@ -4,7 +4,7 @@
 
 use super::{
     agent::{is_agents, AgentPage},
-    BrowserEvent, BrowserState, Browsers, Emulated, Entry, Inner, View,
+    Browser, BrowserEvent, BrowserState, Emulated, Entry, Inner, View,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -124,26 +124,20 @@ impl Inner {
     }
 }
 
-impl Browsers {
-    /// `of`, for something the user does there: not while an agent has the page.
-    pub fn for_user(&self, tab_id: &str) -> Result<&super::Browser, String> {
-        let browser = self.of(tab_id);
-        let is_driven = browser
-            .lock()
-            .tabs
-            .get(tab_id)
-            .is_some_and(Entry::is_driven);
+impl Browser {
+    /// The browser, for something the user does there: not while an agent has the page.
+    pub fn for_user(&self, tab_id: &str) -> Result<&Self, String> {
+        let is_driven = self.lock().tabs.get(tab_id).is_some_and(Entry::is_driven);
         match is_driven {
             true => Err("The agent has this page. Take it over to use it.".into()),
-            false => Ok(browser),
+            false => Ok(self),
         }
     }
 
     /// What there is to know of a tab, if it has a page.
     pub fn state(&self, tab_id: &str) -> Option<BrowserState> {
-        let browser = self.of(tab_id);
-        let is_there = browser.lock().tabs.contains_key(tab_id);
-        is_there.then(|| browser.report(tab_id))
+        let is_there = self.lock().tabs.contains_key(tab_id);
+        is_there.then(|| self.report(tab_id))
     }
 }
 

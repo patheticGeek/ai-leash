@@ -4,9 +4,9 @@
 //! (`frames`) and passes on what the user does to it (`input`). What may load
 //! is `browser_sites`. docs/features/browser.md has the rules it keeps.
 //!
-//! One browser serves all of the user's tabs, with a page ("target") each, and
-//! another the agents, with one per thread (`owners`, `agent`). It starts when the
-//! first of them goes to a site. The page is untrusted, and it's in another
+//! One browser serves the whole app, with a page ("target") per tab, and one per
+//! thread whose agent uses it (`agent`). It starts when the first of them goes
+//! to a site. The page is untrusted, and it's in another
 //! process, with a profile of its own: all it ever gets from the app is input,
 //! and all the app takes from it is a picture and a few words (`page.js`).
 
@@ -19,7 +19,6 @@ mod frames;
 mod input;
 mod keys;
 mod launch;
-mod owners;
 mod pipe;
 mod snapshot;
 mod tab;
@@ -33,7 +32,6 @@ pub use find::Program;
 pub use frames::Frame;
 pub use input::InputEvent;
 pub use keys::{held, MODIFIERS};
-pub use owners::{Browsers, Owner};
 
 use crate::{
     app_context::AppContext,

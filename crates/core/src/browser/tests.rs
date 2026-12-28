@@ -647,20 +647,3 @@ async fn only_we_can_reach_it_and_it_ends_with_us() {
         ended.expect("it runs on");
     }
 }
-
-#[test]
-fn agents_have_a_browser_of_their_own() {
-    let context = test_context();
-    let (events, _) = mpsc::unbounded_channel();
-    let browsers = Browsers::new(&context.ctx, "data".as_ref(), |data_dir| Options {
-        data_dir,
-        own: Vec::new(),
-        events: events.clone(),
-        display: Box::new(|| None),
-    });
-    let page = browsers.agents.of_agent("thread");
-    let folder = |browser: &Browser| browser.0.options.data_dir.clone();
-    assert_eq!(folder(browsers.of(&page.tab_id)), folder(&browsers.agents));
-    assert_eq!(folder(browsers.of("browser:1")), folder(&browsers.user));
-    assert_ne!(folder(&browsers.user), folder(&browsers.agents));
-}

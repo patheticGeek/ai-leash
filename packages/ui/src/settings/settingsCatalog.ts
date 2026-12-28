@@ -393,13 +393,6 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     keywords: "sign out log out logins sessions history web website",
   },
   {
-    title: "Clear agents' browsing data",
-    description: "Delete the cookies, storage and cache of the agents' browser",
-    panel: "browser",
-    icon: Eraser,
-    keywords: "sign out log out logins sessions history web website",
-  },
-  {
     title: "Device name",
     description: "What other devices call this computer",
     panel: "connectivity",

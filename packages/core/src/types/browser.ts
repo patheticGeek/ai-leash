@@ -9,10 +9,6 @@ export interface BrowserProgram {
   path: string;
 }
 
-/** Whose cookies and storage: the user's tabs and the agents' pages each have
- * their own. */
-export type BrowserOwner = "user" | "agents";
-
 /** A phone, tablet or other screen a page can be shown as on. */
 export interface BrowserDevice {
   name: string;

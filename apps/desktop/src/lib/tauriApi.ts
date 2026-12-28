@@ -3,7 +3,6 @@ import type {
   BrowserDevice,
   BrowserHistoryAction,
   BrowserInput,
-  BrowserOwner,
   BrowserProgram,
   BrowserState,
   BrowserView,
@@ -110,6 +109,5 @@ export const api = {
   browserHandBack: (threadId: string) =>
     invoke<void>("browser_hand_back", { threadId }),
   browserClose: (tabId: string) => invoke<void>("browser_close", { tabId }),
-  browserClearData: (owner: BrowserOwner) =>
-    invoke<void>("browser_clear_data", { owner }),
+  browserClearData: () => invoke<void>("browser_clear_data"),
 };

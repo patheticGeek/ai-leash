@@ -63,9 +63,6 @@ describe("settings search catalog", () => {
   const rows = new Set([
     ...titles("row"),
     ...THREAD_DEFAULT_ROLES.map((r) => r.title),
-    // `BrowserSettings`'s two `ClearData`s.
-    "Clear browsing data",
-    "Clear agents' browsing data",
   ]);
   const anchors = new Set([
     ...rows,
