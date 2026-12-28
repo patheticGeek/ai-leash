@@ -54,6 +54,8 @@ const meta = {
     git: { checkout: main, hasWorktrees: true, onOpen: fn() },
     diff: { diff, onOpen: fn() },
     files: { onOpen: fn() },
+    actionsTool: { onOpen: fn() },
+    terminalsTool: { onOpen: fn() },
     starting: {
       picks,
       opensThread: false,
@@ -463,6 +465,29 @@ export const ReadOnly: Story = {
     const menu = await sheetOf("Task 4: Extract the composer");
     await expect(menu.getAllByRole("option")).toHaveLength(1);
     await expect(menu.getByText(READ_ONLY)).toBeVisible();
+  },
+};
+
+export const ActionRunning: Story = {
+  args: {
+    actionsTool: {
+      actions: [
+        {
+          id: "dev",
+          name: "dev",
+          command: "pnpm dev",
+          run: { terminalId: "r1", status: "running", startedAt: 1 },
+        },
+      ],
+      onOpen: fn(),
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Tools: dev running" }),
+    );
+    const row = rowOf(await sheetOf("Tools"), "Actions");
+    await expect(within(row).getByText("dev")).toBeVisible();
   },
 };
 

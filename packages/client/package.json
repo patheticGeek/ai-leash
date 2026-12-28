@@ -32,6 +32,10 @@
       "types": "./src/board/index.ts",
       "default": "./src/board/index.ts"
     },
+    "./terminals": {
+      "types": "./src/terminals/index.ts",
+      "default": "./src/terminals/index.ts"
+    },
     "./testing": {
       "types": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"
@@ -52,6 +56,7 @@
   "devDependencies": {
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
+    "@xterm/xterm": "^6.0.0",
     "happy-dom": "^21.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

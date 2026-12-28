@@ -1,4 +1,6 @@
 import {
+  ACTIONS_SHEETS,
+  type ActionsSheet,
   BOARD_SHEETS,
   type BoardSheet,
   COMMENT_SHEETS,
@@ -12,12 +14,16 @@ import {
   type NewTaskSheet,
   type NewThreadSheet,
   type OnSheetChange,
+  OUTPUT_SHEETS,
+  type OutputSheet,
   PROJECT_ACTION_SHEETS,
   type ProjectActionSheet,
   SETTINGS_SHEETS,
   type SettingsSheet,
   TASK_SHEETS,
   type TaskSheet,
+  TERMINAL_SHEETS,
+  type TerminalSheet,
   THREAD_ACTION_SHEETS,
   type ThreadActionSheet,
   type ThreadSheet,
@@ -135,6 +141,32 @@ export interface DiffScreenRef {
   sheet?: DiffSheet | null;
 }
 
+/** A checkout's Actions. */
+export interface ActionsScreenRef {
+  actionsOf: CheckoutOf;
+  sheet: ActionsSheet | null;
+}
+
+/** A checkout's terminals. */
+export interface TerminalsScreenRef {
+  terminalsOf: CheckoutOf;
+}
+
+/** One of the user's own shells. */
+export interface ShellScreenRef {
+  shellOf: CheckoutOf;
+  terminalId: string;
+  sheet: TerminalSheet | null;
+}
+
+/** What one of those says: an Action's run, or a background terminal. */
+export interface OutputScreenRef {
+  outputOf: CheckoutOf;
+  actionId?: string;
+  terminalId?: string;
+  sheet: OutputSheet | null;
+}
+
 const named = <S extends string>(sheets: readonly S[], name: string | null) =>
   sheets.find((sheet) => sheet === name) ?? null;
 
@@ -152,6 +184,10 @@ type Screen =
   | FilesScreenRef
   | FileScreenRef
   | GitScreenRef
+  | ActionsScreenRef
+  | TerminalsScreenRef
+  | OutputScreenRef
+  | ShellScreenRef
   | null;
 
 const isActionSheet = (sheet: string | null): sheet is ThreadActionSheet =>
@@ -215,6 +251,32 @@ function parse(hash: string): Screen {
     const sheet = named(GIT_SHEETS, params.get("sheet"));
     const isPicking = params.has("pick");
     return gitOf && { gitOf, sheet, ...(isPicking ? { isPicking } : {}) };
+  }
+  if (name === "actions") {
+    const params = new URLSearchParams(query);
+    const actionsOf = parseCheckout(params);
+    const sheet = named(ACTIONS_SHEETS, params.get("sheet"));
+    return actionsOf && { actionsOf, sheet };
+  }
+  if (name === "terminals") {
+    const terminalsOf = parseCheckout(new URLSearchParams(query));
+    return terminalsOf && { terminalsOf };
+  }
+  if (name === "shell") {
+    const params = new URLSearchParams(query);
+    const shellOf = parseCheckout(params);
+    const terminalId = params.get("terminal");
+    const sheet = named(TERMINAL_SHEETS, params.get("sheet"));
+    return shellOf && terminalId ? { shellOf, terminalId, sheet } : null;
+  }
+  if (name === "output") {
+    const params = new URLSearchParams(query);
+    const outputOf = parseCheckout(params);
+    const actionId = params.get("action");
+    const terminalId = params.get("terminal");
+    const sheet = named(OUTPUT_SHEETS, params.get("sheet"));
+    const of = actionId ? { actionId } : terminalId ? { terminalId } : null;
+    return outputOf && of && { outputOf, ...of, sheet };
   }
   if (name === "file") {
     const params = new URLSearchParams(query);
@@ -341,6 +403,37 @@ function write(screen: NonNullable<Screen>): string {
     });
     return `#file?${params}`;
   }
+  if ("actionsOf" in screen) {
+    const { actionsOf, sheet } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(actionsOf),
+      ...(sheet ? { sheet } : {}),
+    });
+    return `#actions?${params}`;
+  }
+  if ("terminalsOf" in screen) {
+    const params = new URLSearchParams(writeCheckout(screen.terminalsOf));
+    return `#terminals?${params}`;
+  }
+  if ("shellOf" in screen) {
+    const { shellOf, terminalId, sheet } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(shellOf),
+      terminal: terminalId,
+      ...(sheet ? { sheet } : {}),
+    });
+    return `#shell?${params}`;
+  }
+  if ("outputOf" in screen) {
+    const { outputOf, actionId, terminalId, sheet } = screen;
+    const params = new URLSearchParams({
+      ...writeCheckout(outputOf),
+      ...(actionId ? { action: actionId } : {}),
+      ...(terminalId ? { terminal: terminalId } : {}),
+      ...(sheet ? { sheet } : {}),
+    });
+    return `#output?${params}`;
+  }
   if (!("threadId" in screen)) return writeBoardScreen(screen);
   const params = new URLSearchParams({ id: screen.threadId });
   if (screen.parentId) params.set("of", screen.parentId);
@@ -361,6 +454,7 @@ function hasSheet(screen: Screen): boolean {
   }
   if ("newThread" in screen) return screen.newThread.sheet !== null;
   if ("filesOf" in screen) return screen.isMenuOpen === true;
+  if ("terminalsOf" in screen) return false;
   return !!screen.sheet;
 }
 
@@ -389,7 +483,11 @@ export function openScreen(
     | DiffScreenRef
     | FilesScreenRef
     | FileScreenRef
-    | GitScreenRef,
+    | GitScreenRef
+    | ActionsScreenRef
+    | TerminalsScreenRef
+    | OutputScreenRef
+    | ShellScreenRef,
 ) {
   const depth = hasSheet(screen) ? sheetDepth() + 1 : 0;
   window.location.hash = write(screen);
@@ -412,7 +510,11 @@ export function replaceScreen(
     | DiffScreenRef
     | FilesScreenRef
     | FileScreenRef
-    | GitScreenRef,
+    | GitScreenRef
+    | ActionsScreenRef
+    | TerminalsScreenRef
+    | OutputScreenRef
+    | ShellScreenRef,
 ) {
   const state = hasSheet(screen) ? window.history.state : null;
   window.history.replaceState(state, "", write(screen));

@@ -255,24 +255,25 @@ methods! { $
     "actions.stop" ActionsStop(ActionParams) -> Empty, ReadWrite;
 
     /// Starts a shell. One that was there before AI Leash was last started has
-    /// its last screen back (`TerminalState.earlier`).
+    /// its last screen back, above the new one's.
     "terminals.start" TerminalsStart(StartTerminalParams) -> StartTerminalResult, ReadWrite;
     /// Types into a terminal, whatever runs in it.
     "terminals.write" TerminalsWrite(WriteTerminalParams) -> Empty, ReadWrite;
     /// Has what runs in it draw for another size, for all who see it.
     "terminals.resize" TerminalsResize(ResizeTerminalParams) -> Empty, ReadWrite;
-    /// Saves what a shell's terminal is called, for when it's started again.
+    /// Saves what a shell's terminal is titled, for when it's started again.
     "terminals.set_title" TerminalsSetTitle(SetTerminalTitleParams) -> Empty, ReadWrite;
+    /// The user's name for a shell, or none.
+    "terminals.set_name" TerminalsSetName(SetTerminalNameParams) -> Empty, ReadWrite;
     /// Ends a shell with all that runs in it. Nothing of it is kept.
     "terminals.close" TerminalsClose(TerminalParams) -> Empty, ReadWrite;
     /// Stops what an agent left running. What it said stays, and the agent is
     /// told who stopped it.
     "terminals.stop" TerminalsStop(TerminalParams) -> Empty, ReadWrite;
-    /// Saves what a shell's terminal shows, for after a restart. Only the one
-    /// that draws it can say that.
+    /// Does nothing: the host keeps what a shell shows. Here for a window that
+    /// still says.
     "terminals.save_screen" TerminalsSaveScreen(SaveScreenParams) -> Empty, Local;
-    /// Forgets the shells that don't run and aren't among these: the window has
-    /// no tab for them any more.
+    /// Does nothing: a shell is kept until it's closed, in whoever's tab it is.
     "terminals.keep" TerminalsKeep(KeepTerminalsParams) -> Empty, Local;
 
     /// What a thread spent, and what its side threads and sub-agents did.
@@ -341,7 +342,9 @@ topics! { $
     "actions" ActionsTopic(CheckoutRef) -> Actions, ActionsEvent, Read;
     /// What's in a terminal: a shell's, an Action's run or one that an agent
     /// left running.
-    "terminal" TerminalTopic(TerminalParams) -> TerminalState, TerminalEvent, Read;
+    "terminal" TerminalTopic(FollowTerminalParams) -> TerminalState, TerminalEvent, Read;
+    /// The user's shells, on every device.
+    "terminals" TerminalsTopic(TerminalsParams) -> TerminalList, TerminalListEvent, Read;
     /// What a thread's agent runs in the background, and its sub-agents.
     "background_terminals" BackgroundTerminalsTopic(ThreadParams) -> BackgroundTerminals, BackgroundTerminalsEvent, Read;
     /// The sub-agents a thread started.

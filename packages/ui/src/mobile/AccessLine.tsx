@@ -8,20 +8,13 @@ import { ChevronRight, Lock } from "lucide-react";
 import { PhoneNote } from "./PhoneRows";
 import { PhoneSheet, SheetForm } from "./PhoneSheet";
 import { phoneRow } from "./phoneRowStyles";
+import { splitReason } from "./splitReason";
 
 const styles = stylex.create({
   row: { minWidth: 0 },
   // The row's name gives way before what it leads to does.
   more: { flexShrink: 0 },
 });
-
-/** "This phone can only read. Give it …": what's so, and what to do about it. */
-function split(reason: string): [string, string | undefined] {
-  const at = reason.indexOf(". ");
-  return at < 0
-    ? [reason, undefined]
-    : [reason.slice(0, at), reason.slice(at + 2)];
-}
 
 // Why something can't be done from this phone, on one line where the buttons
 // for it would be. What to do about it is a tap away.
@@ -34,7 +27,7 @@ export function AccessLine({
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }) {
-  const [what, how] = split(reason);
+  const [what, how] = splitReason(reason);
   if (!how) {
     return (
       <HStack align="center" xstyle={[phoneRow.base, styles.row]}>

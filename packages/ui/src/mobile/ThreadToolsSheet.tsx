@@ -3,6 +3,7 @@ import type { SubAgent, Thread } from "@ai-leash/core/types";
 import { ClipboardList, MessagesSquare, Wrench } from "lucide-react";
 import { PanelEmptyState } from "../panels/PanelStates";
 import { useHostClock } from "../thread/useHostClock";
+import { type ActionsTool, actionsToolRow } from "./actionsTool";
 import type { Usage } from "./contextUsage";
 import { type DiffTool, diffToolRow } from "./diffTool";
 
@@ -12,15 +13,19 @@ import { sideThreadTitle, subAgentModel, subAgentState } from "./openThread";
 import { PhoneRows, PhoneSection } from "./PhoneRows";
 import { PhoneSheet } from "./PhoneSheet";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
+import { type TerminalsTool, terminalsToolRow } from "./terminalsTool";
 import { UsageParts } from "./UsageParts";
 
 export interface ThreadToolsSheetProps extends Pick<Usage, "usage" | "quotas"> {
   isOpen: boolean;
   onClose: () => void;
-  // Null for a thread with no checkout of its own, all three.
+  // Null for a thread with no checkout of its own, all four.
   git: GitTool | null;
   diff: DiffTool | null;
   files: FilesTool | null;
+  actionsTool: ActionsTool | null;
+  // Null for one that has none of its own.
+  terminalsTool: TerminalsTool | null;
   subAgents: readonly SubAgent[];
   // Left out while the thread has no plan.
   onOpenPlan?: () => void;
@@ -28,14 +33,17 @@ export interface ThreadToolsSheetProps extends Pick<Usage, "usage" | "quotas"> {
   onOpenThread: (id: string) => void;
 }
 
-// What goes with a thread: its diff, files and branches, the threads that belong
-// to it, and what it has used where there's no message box to say so.
+// What goes with a thread: its diff, files, Actions, terminals and branches, the
+// threads that belong to it, and what it has used where there's no message box to
+// say so.
 export function ThreadToolsSheet({
   isOpen,
   onClose,
   git,
   diff,
   files,
+  actionsTool,
+  terminalsTool,
   subAgents,
   onOpenPlan,
   sideThreads,
@@ -48,11 +56,12 @@ export function ThreadToolsSheet({
     git,
     diff,
     files,
+    actions: actionsTool,
+    terminals: terminalsTool,
   };
+  const hasTools = git || diff || files || actionsTool || terminalsTool;
   const isEmpty =
-    !git &&
-    !diff &&
-    !files &&
+    !hasTools &&
     !onOpenPlan &&
     subAgents.length + sideThreads.length === 0 &&
     !usage &&
@@ -67,12 +76,14 @@ export function ThreadToolsSheet({
           description="Sub-agents and side threads of this thread show up here."
         />
       )}
-      {(git || diff || files) && (
+      {hasTools && (
         <PhoneRows
           label="Tools"
           rows={[
             ...(diff ? [diffToolRow(diff)] : []),
             ...(files ? [filesToolRow(files)] : []),
+            ...(actionsTool ? [actionsToolRow(actionsTool)] : []),
+            ...(terminalsTool ? [terminalsToolRow(terminalsTool)] : []),
             ...(git ? [gitToolRow(git)] : []),
           ]}
           onActivate={(id) => tools[id]?.onOpen()}

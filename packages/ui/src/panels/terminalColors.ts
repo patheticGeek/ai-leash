@@ -38,6 +38,25 @@ const COLORS = {
 // An xterm `ITheme`, without the dependency on xterm.
 export type TerminalColors = Record<keyof typeof COLORS, string>;
 
+/** The code font and size where `host` is, as an xterm takes them: it
+ * measures them itself, which it can't with a CSS variable. */
+export function terminalFont(host: HTMLElement): {
+  fontFamily?: string;
+  fontSize?: number;
+} {
+  const probe = document.createElement("span");
+  probe.style.fontFamily = "var(--al-font-mono)";
+  probe.style.fontSize = "var(--al-code-size)";
+  host.appendChild(probe);
+  const { fontFamily, fontSize } = getComputedStyle(probe);
+  probe.remove();
+  const size = Number.parseFloat(fontSize);
+  return {
+    ...(fontFamily && { fontFamily }),
+    ...(size > 0 && { fontSize: size }),
+  };
+}
+
 // xterm.js takes concrete colours, not CSS, so the tokens are resolved
 // through a probe element inside `host` (the theme's values are
 // `light-dark(...)`, which only a computed style resolves).

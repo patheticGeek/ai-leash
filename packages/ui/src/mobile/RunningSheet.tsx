@@ -17,6 +17,8 @@ export interface RunningSheetProps {
   onStopSubAgent?: (id: string) => void;
   onForgetLimit?: (id: string) => void;
   onStopTerminal?: (id: string) => void;
+  // Left out where what they said can't be looked at from here.
+  onOpenTerminal?: (id: string) => void;
 }
 
 type Terminal = RunningUnder["own"][number];
@@ -24,7 +26,7 @@ type Terminal = RunningUnder["own"][number];
 // What runs under a thread: what the desktop's `RunningBanner` opens to
 // (`RunningTree`). Its sub-agents, oldest first, with those that stopped at a
 // usage limit, each with the background terminals it started under it. Then the
-// thread's own, which are only there to stop: a tap does nothing.
+// thread's own. A tap opens a sub-agent's thread, or what a terminal said.
 export function RunningSheet({
   isOpen,
   onClose,
@@ -34,6 +36,7 @@ export function RunningSheet({
   onStopSubAgent,
   onForgetLimit,
   onStopTerminal,
+  onOpenTerminal,
 }: RunningSheetProps) {
   const now = useHostClock(isOpen ? 1000 : null);
   const elapsed = (startedAt: number) =>
@@ -99,7 +102,11 @@ export function RunningSheet({
         label="Running sub-agents and background terminals"
         isTree
         onActivate={(id) => {
-          if (running.agents.some(({ agent }) => agent.subThreadId === id)) {
+          if (id.startsWith("terminal:")) {
+            onOpenTerminal?.(id.slice("terminal:".length));
+          } else if (
+            running.agents.some(({ agent }) => agent.subThreadId === id)
+          ) {
             onOpenThread(id);
           }
         }}

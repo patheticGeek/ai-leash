@@ -40,6 +40,7 @@ import {
 } from "../panels/PanelStates";
 import { useBoardGridFocus } from "../primitives/useBoardGridFocus";
 import { AccessLine } from "./AccessLine";
+import { toolsButton } from "./actionsTool";
 import { BoardFilterSheet } from "./BoardFilterSheet";
 import { BoardToolsSheet, type BoardToolsSheetProps } from "./BoardToolsSheet";
 import type { BoardSheet, BoardView } from "./boardSheets";
@@ -82,7 +83,12 @@ export interface BoardScreenProps
   extends Pick<TaskMenuSheetProps, "onMentionThread" | "onMove">,
     Pick<
       BoardToolsSheetProps,
-      "onOpenProjectThread" | "git" | "diff" | "files"
+      | "onOpenProjectThread"
+      | "git"
+      | "diff"
+      | "files"
+      | "actionsTool"
+      | "terminalsTool"
     > {
   connection: MobileConnection;
   projectName: string;
@@ -162,6 +168,8 @@ export function BoardScreen({
   git,
   diff,
   files,
+  actionsTool,
+  terminalsTool,
   starting,
   finish,
   epics: epicActions,
@@ -170,6 +178,7 @@ export function BoardScreen({
   onRetry,
   onConnect,
 }: BoardScreenProps) {
+  const tools = toolsButton(actionsTool);
   const [epicFilter, pickEpic] = useEpicFilter(board, view.epicFilter);
   const filtered = filterByEpic(board?.tasks ?? [], epicFilter);
   const canChange = !cannotChange && !cannotOpen;
@@ -210,10 +219,10 @@ export function BoardScreen({
           <IconButton
             variant="ghost"
             size="lg"
-            label="Tools"
+            label={tools.label}
             aria-haspopup="dialog"
             aria-expanded={sheet === "tools"}
-            icon={<Wrench size={24} />}
+            icon={<Icon icon={Wrench} size="lg" color={tools.color} />}
             onClick={() => onSheetChange("tools")}
           />
           {canChange && (
@@ -400,6 +409,8 @@ export function BoardScreen({
         git={git}
         diff={diff}
         files={files}
+        actionsTool={actionsTool}
+        terminalsTool={terminalsTool}
       />
       <FinishTaskDialog
         {...finish}

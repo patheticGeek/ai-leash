@@ -90,8 +90,9 @@ pub use tasks::{
     AgentDefaults, DonePlace, NewTask, Task, TaskPatch, TASK_PRIORITIES, TASK_SIZES, TASK_STATUSES,
 };
 pub use terminals::{
-    delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
-    set_terminal_title, start_terminal,
+    delete_terminal, drop_orphan_terminals, end_terminal, free_terminal_number, list_terminals,
+    load_terminal, place_terminal, save_terminal_output, set_terminal_name, set_terminal_title,
+    start_terminal, TerminalRow,
 };
 pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{

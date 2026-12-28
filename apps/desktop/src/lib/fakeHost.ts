@@ -59,6 +59,7 @@ const DEVICE_PREFERENCES: States["device_preferences"] = {
 
 const states: States = {
   projects: { projects: [] },
+  terminals: { terminals: [] },
   threads: {
     threads: [],
     done: { count: 0, taskCount: 0 },

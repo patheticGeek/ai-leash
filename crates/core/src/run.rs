@@ -9,6 +9,7 @@
 
 use crate::pty;
 use crate::state::AppState;
+use crate::terminal_screen::Screen;
 use ai_leash_protocol::registry::TerminalTopic;
 use ai_leash_protocol::terminals::{self, TerminalEvent, TerminalInfo, TerminalOutput};
 use std::collections::HashMap;
@@ -97,6 +98,11 @@ impl RunOutput {
         self.append(line.as_bytes());
     }
 
+    /// Whether everything from `offset` on is still here.
+    pub fn holds(&self, offset: u64) -> bool {
+        (self.dropped..=self.end()).contains(&offset)
+    }
+
     /// Offset just past the last byte captured so far.
     pub fn end(&self) -> u64 {
         self.dropped + self.held().len() as u64
@@ -139,8 +145,16 @@ pub struct Run {
     /// above the output. Kept here because an Action's command can be edited
     /// after it ran. `None` for a shell.
     pub command: Option<String>,
-    /// What a shell's tab is called.
+    /// What a shell's tab is titled, as last saved.
     pub title: Option<String>,
+    /// What the user named a shell.
+    pub name: Option<String>,
+    /// The N of a shell's "Terminal N".
+    pub number: Option<u32>,
+    /// What a shell shows. `None` for anything else.
+    pub screen: Option<Box<Screen>>,
+    /// The client whose size it has (`TerminalInfo.sized_by`).
+    pub sized_by: Option<String>,
     /// How large it draws, in columns and rows.
     pub size: (u16, u16),
     /// What goes on in a shell.
@@ -183,6 +197,10 @@ impl Run {
             label: "action",
             command: None,
             title: None,
+            name: None,
+            number: None,
+            screen: None,
+            sized_by: None,
             size: SIZE,
             activity: Activity::default(),
             content_end: None,
@@ -291,6 +309,10 @@ impl Run {
             is_busy: is_busy && is_running,
             program: program.filter(|_| is_running),
             cwd,
+            name: self.name.clone(),
+            number: self.number,
+            osc: self.screen.as_ref().and_then(|screen| screen.title()),
+            sized_by: self.sized_by.clone(),
         }
     }
 
@@ -300,6 +322,13 @@ impl Run {
         TerminalOutput {
             offset,
             data: data.to_vec(),
+        }
+    }
+
+    /// Has its screen take in what it said from `offset` on.
+    fn show(&mut self, offset: u64) {
+        if let Some(screen) = &mut self.screen {
+            screen.feed(self.output.since(Some(offset)).1);
         }
     }
 
@@ -314,10 +343,22 @@ impl Run {
 pub fn say(state: &AppState, run: &RunHandle, chunk: &[u8]) {
     let mut run = run.lock().unwrap();
     let said = run.output.end();
+    let title = run.screen.as_ref().and_then(|screen| screen.title());
     run.output.append(chunk);
+    // All of it, though the output may have been cut to less.
+    if let Some(screen) = &mut run.screen {
+        screen.feed(chunk);
+    }
     if state.topics.is_followed::<TerminalTopic>(&run.id) {
         let output = run.output_since(Some(said));
         run.tell(state, TerminalEvent::Output { output });
+        if run.screen.as_ref().and_then(|screen| screen.title()) != title {
+            let info = run.info();
+            run.tell(state, TerminalEvent::Info { info });
+        }
+    }
+    if run.screen.as_ref().and_then(|screen| screen.title()) != title {
+        state.terminals.list_is_stale();
     }
 }
 
@@ -350,6 +391,7 @@ pub fn change<R>(state: &AppState, run: &RunHandle, change: impl FnOnce(&mut Run
     let result = change(&mut run);
     // An end line.
     if run.output.end() > said {
+        run.show(said);
         let output = run.output_since(Some(said));
         run.tell(state, TerminalEvent::Output { output });
     }

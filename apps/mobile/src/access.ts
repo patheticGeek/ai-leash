@@ -41,3 +41,11 @@ export const knownAccess = ({
   phase === "connected" || (methods && phase !== "off" && phase !== "refused")
     ? access.level
     : undefined;
+
+/** Why this computer has no Actions for the phone. */
+export const whyNoActions = (computer: ComputerLink) =>
+  whyTooOld(computer, "actions.run", "see its Actions") ?? undefined;
+
+/** Why this computer has no terminals for the phone. */
+export const whyNoTerminals = (computer: ComputerLink) =>
+  whyTooOld(computer, "terminals.stop", "see its terminals") ?? undefined;

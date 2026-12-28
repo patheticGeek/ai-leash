@@ -36,6 +36,12 @@ src/topics/    what the host tells of anything else: createTopicStore (one per
 src/board/     moveTask: a card that's in its new place at once, in
                whatever the app keeps the board in, and back if the host
                says no. The board itself is a topic (BOARD, BOARDS)
+src/terminals/ followTerminal (what a terminal on a host says, each byte
+               once), terminalInput (typing into it and sizing it, one request
+               after the other) and showRun (an Action's run or an agent's
+               background terminal in an xterm, which the app makes), and
+               watchTerminalSize (when to refit that), and openShell (a shell
+               of the user's in an xterm)
 src/review/    readReviewFiles and readReviewLines: what changed in a
                checkout, its pages put together (the desktop's too)
 src/files/     readFolder, readChanges and readFileBytes: a checkout's
@@ -45,7 +51,8 @@ src/testing/   createFakeHost, a host in memory for tests
 
 Consumers import only `@ai-leash/client/threads`, `@ai-leash/client/compose`,
 `@ai-leash/client/topics`, `@ai-leash/client/board`, `@ai-leash/client/review`,
-`@ai-leash/client/files` and `@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
+`@ai-leash/client/files`, `@ai-leash/client/terminals` and
+`@ai-leash/client/testing`. It ships `.ts` source, compiled by each app, as
 `@ai-leash/ui` does; relative imports have no extension.
 
 ```bash

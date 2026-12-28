@@ -3,6 +3,8 @@
 // them are the desktop's own.
 
 export { VISIBLE_DONE } from "../nav/navRows";
+export type { ActionsScreenProps } from "./ActionsScreen";
+export { ActionsScreen } from "./ActionsScreen";
 export type {
   ComputerUpdateBlockProps,
   UpdateBannerProps,
@@ -17,6 +19,8 @@ export {
   UpdateReminderDialog,
   UpdateRequiredScreen,
 } from "./AppUpdate";
+export type { ActionsSheet, ActionsTool } from "./actionsTool";
+export { ACTIONS_SHEETS } from "./actionsTool";
 export type { BoardScreenProps } from "./BoardScreen";
 export { BoardScreen } from "./BoardScreen";
 export type {
@@ -67,6 +71,8 @@ export type {
 export { NewThreadScreen } from "./NewThreadScreen";
 export type { NewThreadSheet } from "./newThreadSheets";
 export { NEW_THREAD_SHEETS } from "./newThreadSheets";
+export type { OutputScreenProps, OutputSubject } from "./OutputScreen";
+export { OutputScreen } from "./OutputScreen";
 export type { OpenThread } from "./openThread";
 export type { PairingScreenProps } from "./PairingScreen";
 export { PairingScreen } from "./PairingScreen";
@@ -85,6 +91,10 @@ export { TakeoverScreen } from "./TakeoverScreen";
 export type { TaskAgentPicks } from "./TaskAgent";
 export type { TaskScreenProps } from "./TaskScreen";
 export { TaskScreen } from "./TaskScreen";
+export type { TerminalScreenProps } from "./TerminalScreen";
+export { TerminalScreen } from "./TerminalScreen";
+export type { PhoneShell, TerminalsScreenProps } from "./TerminalsScreen";
+export { TerminalsScreen } from "./TerminalsScreen";
 export type {
   ThreadActionsProps,
   ThreadActionsSheetsProps,
@@ -98,6 +108,10 @@ export type {
 export { ThreadScreen } from "./ThreadScreen";
 export type { ThreadSearch, ThreadsScreenProps } from "./ThreadsScreen";
 export { ThreadsScreen } from "./ThreadsScreen";
+export type { TerminalSheet } from "./terminalSheets";
+export { TERMINAL_SHEETS } from "./terminalSheets";
+export type { OutputSheet, TerminalsTool } from "./terminalsTool";
+export { OUTPUT_SHEETS } from "./terminalsTool";
 export type { ThreadActionSheet } from "./threadActionSheets";
 export { THREAD_ACTION_SHEETS } from "./threadActionSheets";
 export type { ThreadsView } from "./threadRows";

@@ -241,7 +241,8 @@ here, in the same order. Tap it for the rest:
   stopped at a usage limit, each with the background terminals it started under it. Then come the
   thread's own. A sub-agent that's done, but left one running, says **Waiting**. Tap a sub-agent to
   open its thread. With **Read & write** each has **Stop sub-agent** or **Stop terminal**, or
-  **Remove from the list** for one at its limit. What a terminal printed is only on the computer.
+  **Remove from the list** for one at its limit, and a tap on a terminal opens
+  [what it printed](#actions-and-terminals).
 - **2 of 5 done**: the agent's to-do list, with what it's on. It's there until all of it is done
   and the turn is over.
 
@@ -375,8 +376,8 @@ works on it is changed in the thread from then on.
 What you've typed stays on the phone until you create it.
 
 **Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
-the project's [branches and worktrees](#branches-and-worktrees), and the [diff](#what-changed)
-and the [files](#files) of its main checkout.
+the project's [branches and worktrees](#branches-and-worktrees), and the [diff](#what-changed),
+the [files](#files) and the [Actions and terminals](#actions-and-terminals) of its main checkout.
 **Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
 the project thread waits for you, the board says so.
 
@@ -454,6 +455,59 @@ The last two need **Read & write**. Looking at files doesn't, except for those g
 locked, and say to give the phone **Read & write**. The same goes for their lines in a diff
 or a comment. In a project that doesn't use git nothing is ignored, so all of it opens.
 With an AI Leash on the computer that's too old for this, **Tools** says what to update.
+
+## Actions and terminals
+
+**Actions** and **Terminals**, under **Tools** in a thread, are those of the thread's
+checkout. A board has those of the project's main checkout.
+
+**Actions** are the [Actions tab](./actions.md)'s: each with its dot, its name and command,
+a play or stop button, and **⋯** with **Edit** and **Delete**. **Add action** is at the bottom.
+Running one opens what it says, and tapping one opens what its current or last run said.
+
+While any of the checkout's Actions runs, the **Tools** button is amber, and so is **Actions**
+under it, with the running one's name. With several it's the one the
+[computer's top bar shows](./actions.md#run-an-action), the one run last, or else the one
+started last.
+
+**Terminals** has **Yours**, the checkout's shells, whichever device opened them (the tabs
+of the computer's terminals among them), and those **Started by the
+agent**: its background terminals, with how long each has run, and **Stop terminal**.
+
+What an Action or a terminal says is shown as it comes, under its command, and stays where you
+scrolled to. Drag to look back, and tap the arrow at the bottom to follow the end again.
+**Copy output** copies all of it that the phone has. It's only to look at: unlike on the computer,
+nothing you type reaches the command. It also keeps the size it has on the computer, so long lines
+wrap.
+
+### A terminal of your own
+
+**+** opens a shell on the computer, in the thread's checkout, and you type straight into it.
+Over the keyboard is a row with the keys it lacks: **Esc**, **Tab**, **Ctrl**, **Alt**, the
+arrows, **/ - | ~**, **Home**, **End**, **PgUp** and **PgDn**. It scrolls sideways. **Ctrl** and
+**Alt** stay on for the next key only. Drag on the terminal to look back; in a full-screen
+program such as `less` the drag presses the arrows.
+
+The shell goes on when you leave the screen, until it's closed, its thread is deleted or AI
+Leash on the computer quits. It's titled as a [terminal tab](./terminal.md#terminal-titles) is, and its
+icon is amber while a program runs in it. **⋯** has **Rename terminal…**, **Use automatic
+title**, **Copy output** and **Close terminal**, and **+** beside it opens another.
+
+The shells are [the computer's and every device's](./terminal.md#terminals-on-your-other-devices):
+one you open here can be opened there, a name is the same on both, and **Close terminal** ends
+it on both. A screen showing a shell that's closed elsewhere goes back to the list. The shell
+has the size of the device that typed in it or opened it last: while that's the computer, drag
+sideways to see the rest of its width. After AI Leash on the computer restarts, opening one
+starts a new shell below what the old one had printed. **Yours** needs an AI Leash on the
+computer that lists its shells; with an older one there's no **+**.
+
+A command that prints faster than the phone takes it in isn't sent whole: the phone stops
+listening until it has caught up, and then shows the last of what was said, as much as the
+computer keeps.
+
+On **Read** you can see the Actions and what they printed, but not run, add or change them.
+**Terminals** says to give the phone **Read & write**. With an AI Leash on the computer that's
+too old for either, **Tools** says what to update.
 
 ## Branches and worktrees
 
@@ -606,8 +660,9 @@ lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
 rename, finish and delete its threads as well, and have one that reached the usage limit
-resume. Two of its threads have changed files, to comment on, and its projects have files to open and
-branches and worktrees to change. All of that lasts until you leave the demo.
+resume. Two of its threads have changed files, to comment on, its projects have files to open and
+branches and worktrees to change, and one has Actions to run. All of that lasts until you leave the
+demo.
 
 ## Releases
 
@@ -700,6 +755,17 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   task is the topic `composer`, asked for a task: the computer works it out, as a phone
   can't read the settings it comes from. A new task that isn't created yet is kept on
   the phone (`newTaskDraft.ts`).
+- **A checkout's Actions are the topic `actions`**, and everything done to one is an
+  `actions.*` method. What one of them or a background terminal says is the topic `terminal`,
+  followed only while it's on screen (`showRun` in `@ai-leash/client/terminals`, the window's
+  own too), in an xterm.js the app fills `OutputScreen` with.
+- **A shell is `terminals.*` and the same topic** (`openShell`): `terminals.start` with an id
+  the phone made, when the computer has nothing under it, then typing and sizing. Which shells
+  there are is the topic `terminals {checkout}`, and `terminals.set_name` names one.
+- **Flow control is the phone's** (`followTerminal`): with more than 100,000 bytes not taken in
+  by xterm it unsubscribes, and below 10,000 it subscribes again, which brings the last of the
+  output from where it was. The marks are
+  [xterm.js's](https://xtermjs.org/docs/guides/flowcontrol/).
 - **What changed in a checkout is `review.files` and `review.file`,** read again as the topic
   `checkout` says that something may be different. The list and a file's lines come a page
   at a time, which `packages/client` puts together (`review/`, the window's too). Comments
@@ -808,7 +874,6 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **A thread's** and a board's Actions and terminals under **Tools**.
 - **Adding a project.**
 - **Opening a thread from its notification**: that opens the app on its computer.
 - **Images** in a thread.

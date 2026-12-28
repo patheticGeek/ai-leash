@@ -1,4 +1,5 @@
 import type {
+  Action,
   AgentList,
   AgentQuota,
   BackgroundTerminal,
@@ -12,6 +13,7 @@ import type {
   Project,
   ReviewComment,
   SubAgent,
+  TerminalEntry,
   ThreadsEvent,
 } from "@ai-leash/core/types";
 import {
@@ -63,6 +65,20 @@ export const BACKGROUND_TERMINALS = kept<
   begin: (state) => state.terminals,
   next: (terminals, events) =>
     events.findLast((e) => e.type === "changed")?.terminals ?? terminals,
+});
+
+/** The user's shells, whoever opened them: a checkout's, or all there are. */
+export const TERMINALS = kept<"terminals", TerminalEntry[]>("terminals", {
+  begin: (state) => state.terminals,
+  next: (terminals, events) =>
+    events.findLast((e) => e.type === "changed")?.terminals ?? terminals,
+});
+
+/** A checkout's Actions, in the order they were added. */
+export const ACTIONS = kept<"actions", Action[]>("actions", {
+  begin: (state) => state.actions,
+  next: (actions, events) =>
+    events.findLast((e) => e.type === "changed")?.actions ?? actions,
 });
 
 /** The computer's preferences. */

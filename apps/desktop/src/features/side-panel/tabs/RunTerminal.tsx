@@ -1,3 +1,4 @@
+import { showRun } from "@ai-leash/client/terminals";
 import { TerminalBox, terminalColors } from "@ai-leash/ui/panels";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -9,7 +10,7 @@ import {
   fontStack,
   watchTerminalFonts,
 } from "../../../lib/fontPreferences";
-import { showRun } from "../../../lib/runTerminal";
+import { host } from "../../../lib/host";
 import { terminalKeyFilter } from "../../../lib/shortcuts";
 import { enableTerminalLinks } from "../../../lib/terminalLinks";
 
@@ -46,7 +47,9 @@ export default function RunTerminal({
       fit.fit();
       run?.tellSize();
     };
-    if (terminalId !== null) run = showRun(term, terminalId, refit);
+    if (terminalId !== null) {
+      run = showRun(host, term, terminalId, { onRunning: refit });
+    }
     refit();
     const resizeObserver = new ResizeObserver(refit);
     resizeObserver.observe(containerRef.current);

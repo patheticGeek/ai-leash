@@ -185,6 +185,8 @@ pub(crate) async fn delete(ctx: &AppContext, thread_id: &str) {
         crate::terminals::close_of_thread(state, id);
     }
     db::delete_thread(&state.db, thread_id);
+    // Its shells went with its rows, those that weren't running too.
+    crate::terminals::changed(state);
     for id in &ids {
         super::live::forget(state, id);
         changed(ctx, id);

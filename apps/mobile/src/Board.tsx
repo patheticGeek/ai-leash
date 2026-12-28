@@ -14,7 +14,7 @@ import {
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useEffect, useState } from "react";
-import { whyNot } from "./access";
+import { whyNoActions, whyNoTerminals, whyNot } from "./access";
 import { boardAccess, projectNameOfBoard } from "./boardAccess";
 import { connectAgain, connectionOf } from "./connection";
 import { mentionInDraft } from "./drafts";
@@ -22,6 +22,7 @@ import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { prepareNewTask } from "./newTaskDraft";
+import { useActions } from "./useActions";
 import { useBoard } from "./useBoard";
 import { useBoardView } from "./useBoardView";
 import { useDiffTool } from "./useDiff";
@@ -157,6 +158,8 @@ export function Board({
 
   const diff = useDiffTool(computer, current, { projectId }, sheet === "tools");
   const git = useGitTool(computer, current, { projectId }, sheet === "tools");
+  // Followed while the board is open: Tools' button says what runs.
+  const { actions } = useActions(computer, current, { projectId }, isOn);
   const epics = useEpicActions(computer, projectId);
   const canWrite =
     current.methods !== null &&
@@ -216,6 +219,16 @@ export function Board({
       git={git}
       diff={diff}
       files={filesTool(current, { projectId })}
+      actionsTool={{
+        actions,
+        cannotOpen: whyNoActions(current),
+        // In the sheet's place: Back is to the board.
+        onOpen: () => replaceScreen({ actionsOf: { projectId }, sheet: null }),
+      }}
+      terminalsTool={{
+        cannotOpen: whyNoTerminals(current),
+        onOpen: () => replaceScreen({ terminalsOf: { projectId } }),
+      }}
       starting={{
         ...starting,
         onStart: () =>

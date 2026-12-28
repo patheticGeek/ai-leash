@@ -9,6 +9,7 @@ export type { Told, TopicStore } from "./topicStore";
 export { createTopicStore } from "./topicStore";
 export type { KeptTopic } from "./topics";
 export {
+  ACTIONS,
   AGENTS,
   BACKGROUND_TERMINALS,
   BOARD,
@@ -20,6 +21,7 @@ export {
   QUOTAS,
   REVIEW_COMMENTS,
   SUB_AGENTS,
+  TERMINALS,
   THREADS,
 } from "./topics";
 export { useTopic } from "./useTopic";

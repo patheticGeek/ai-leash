@@ -401,13 +401,12 @@ export type HostLocalMethods = {
    */
   "review.import_comments": { params: ImportCommentsParams; result: Empty };
   /**
-   * Saves what a shell's terminal shows, for after a restart. Only the one
-   * that draws it can say that.
+   * Does nothing: the host keeps what a shell shows. Here for a window that
+   * still says.
    */
   "terminals.save_screen": { params: SaveScreenParams; result: Empty };
   /**
-   * Forgets the shells that don't run and aren't among these: the window has
-   * no tab for them any more.
+   * Does nothing: a shell is kept until it's closed, in whoever's tab it is.
    */
   "terminals.keep": { params: KeepTerminalsParams; result: Empty };
   /**

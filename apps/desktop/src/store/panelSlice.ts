@@ -9,14 +9,17 @@ import type { StateCreator } from "zustand";
 import { getPreferences } from "../data/preferences";
 import { deleteThread, getThread } from "../data/threads";
 import { closeBrowserPage, reopenFilePage } from "../lib/browserPages";
-import { host } from "../lib/host";
 import { LS_KEYS, rightPanelWidthStorageKey } from "../lib/localStorageKeys";
 import {
   persistResizableWidth,
   readPersistedResizableWidth,
   removePersistedResizableWidth,
 } from "../lib/resizableStorage";
-import { endTerminal, saveTerminalTitle } from "../lib/terminalSessions";
+import {
+  dropTerminal,
+  endTerminal,
+  saveTerminalName,
+} from "../lib/terminalSessions";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
 
@@ -112,6 +115,9 @@ export interface WorkspaceTab {
   title?: string;
   /** Terminal tabs: the name the user gave it, over any other title. */
   userTitle?: string;
+  /** Terminal tabs: another device started the shell, so only closing the tab
+   * ends it. */
+  isFromElsewhere?: boolean;
 }
 
 /** What a tab shows as its title: "Board" for the primary tab of a project's
@@ -367,13 +373,15 @@ function withTabInFront(
 }
 
 // Ends what `tabs` keep running outside React for good: a terminal's shell and
-// saved output, a browser tab's page. For tabs that are being thrown away (a
-// closed tab, a deleted thread, an unsent new thread left behind).
-export function endTabs(tabs: WorkspaceTab[]) {
+// saved output, a browser tab's page. For tabs that are going: `isClosed` by the
+// user, else with their thread or unsent draft, which leaves another device's
+// shell running.
+export function endTabs(tabs: WorkspaceTab[], isClosed = false) {
   for (const t of tabs) {
     if (t.kind === "browser") closeBrowserPage(t.id);
     if (t.kind !== "terminal") continue;
-    endTerminal(t.id).catch(console.error);
+    if (t.isFromElsewhere && !isClosed) dropTerminal(t.id);
+    else endTerminal(t.id).catch(console.error);
   }
 }
 
@@ -617,17 +625,64 @@ if (typeof window !== "undefined") {
 
 const persistedTabState = loadPersistedTabState();
 
-// Saved terminal output whose tab isn't among the saved tabs (a never-sent
-// new thread's terminals, say) can't come back.
-host
-  .request("terminals.keep", {
-    terminalIds: Object.values(persistedTabState).flatMap((v) =>
-      [...(v.panelTabs ?? []), ...(v.threadTabs ?? [])]
-        .filter((t) => t.kind === "terminal")
-        .map((t) => t.id),
-    ),
-  })
-  .catch(console.error);
+// What's kept of the tabs of each thread that has some, besides the one on
+// screen.
+function savedTabs(
+  s: Pick<AppStore, "panelStateByThread" | "threadTabsByThread">,
+) {
+  const ids = Object.keys({
+    ...s.panelStateByThread,
+    ...s.threadTabsByThread,
+  });
+  return ids.map((id) => {
+    const saved: PersistedTabState = {
+      ...(s.panelStateByThread[id] ?? {
+        panelTabs: [],
+        activePanelTabId: null,
+      }),
+      ...(s.threadTabsByThread[id] ?? {
+        threadTabs: [PRIMARY_THREAD_TAB],
+        activeThreadTabId: PRIMARY_TAB_ID,
+      }),
+    };
+    return [id, saved] as const;
+  });
+}
+
+function withSavedTabs(s: AppStore, id: string, next: PersistedTabState) {
+  queueTabStateWrite(id, next);
+  const { threadTabs, activeThreadTabId, ...panel } = next;
+  return {
+    panelStateByThread: { ...s.panelStateByThread, [id]: panel },
+    threadTabsByThread: {
+      ...s.threadTabsByThread,
+      [id]: { threadTabs, activeThreadTabId },
+    },
+  };
+}
+
+/** Every tab of every thread, on screen or not. */
+export function allTabs(
+  s: Pick<
+    AppStore,
+    "threadTabs" | "panelTabs" | "panelStateByThread" | "threadTabsByThread"
+  >,
+): WorkspaceTab[] {
+  return [
+    ...s.threadTabs,
+    ...s.panelTabs,
+    ...savedTabs(s).flatMap(([, saved]) => [
+      ...saved.panelTabs,
+      ...saved.threadTabs,
+    ]),
+  ];
+}
+
+/** The shells that have a tab here. */
+export function terminalTabIds(s: Parameters<typeof allTabs>[0]): string[] {
+  const terminals = allTabs(s).filter((t) => t.kind === "terminal");
+  return [...new Set(terminals.map((t) => t.id))];
+}
 
 export interface PanelSlice {
   settingsModalOpen: boolean;
@@ -745,6 +800,19 @@ export interface PanelSlice {
   // Closes the tab of a side thread or a sub-agent that's gone, whichever
   // thread's tabs it's in.
   closeThreadTabs: (threadId: string) => void;
+  // Opens a tab for a shell that runs without one here (one opened on a
+  // phone), in the side panel.
+  openTerminalTab: (
+    tab: Pick<WorkspaceTab, "id" | "label" | "title" | "userTitle">,
+  ) => void;
+  // Closes the tab of a shell that was ended from elsewhere, whichever
+  // thread's tabs it's in.
+  closeTerminalTab: (terminalId: string) => void;
+  // What the host says a shell is named and numbered, in whichever tabs.
+  syncTerminalTab: (
+    terminalId: string,
+    patch: Partial<Pick<WorkspaceTab, "label" | "userTitle">>,
+  ) => void;
   // Removes the tabs that match, whichever thread's they are. What they keep
   // running is the caller's to end (`endTabs`).
   dropTabs: (isOf: (tab: WorkspaceTab) => boolean) => void;
@@ -1124,6 +1192,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     // closing a browser tab ends its page; a thread switch leaves both be.
     endTabs(
       [...get().threadTabs, ...get().panelTabs].filter((t) => t.id === id),
+      true,
     );
     set((s) => withoutTabs(s, (t) => t.id === id));
     get().persistActiveThreadTabState();
@@ -1156,7 +1225,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     get().persistActiveThreadTabState();
     const s = get();
     const tab = [...s.threadTabs, ...s.panelTabs].find((t) => t.id === id);
-    if (tab?.kind === "terminal") saveTerminalTitle(id, tabTitle(tab));
+    if (tab?.kind === "terminal") saveTerminalName(id, name);
   },
 
   setBrowserTab: (id, page) => {
@@ -1256,6 +1325,54 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     get().persistActiveThreadTabState();
   },
 
+  openTerminalTab: (tab) => {
+    if (tabAreaOf(get(), tab.id)) {
+      get().activateTab(tab.id);
+      return;
+    }
+    set((s) => ({
+      panelTabs: [
+        ...s.panelTabs,
+        { ...tab, kind: "terminal", isFromElsewhere: true },
+      ],
+    }));
+    // Opens the panel and saves the tabs, too.
+    get().activateTab(tab.id);
+    get().setSidePanelOpen(true);
+  },
+
+  closeTerminalTab: (terminalId) => {
+    const isIt = (t: WorkspaceTab) =>
+      t.kind === "terminal" && t.id === terminalId;
+    const all = allTabs(get());
+    if (!all.some(isIt)) return;
+    // Its xterm goes too.
+    endTabs(all.filter(isIt).slice(0, 1), true);
+    get().dropTabs(isIt);
+  },
+
+  syncTerminalTab: (terminalId, patch) => {
+    const update = (tabs: WorkspaceTab[]) =>
+      tabs.some((t) => t.id === terminalId)
+        ? tabs.map((t) => (t.id === terminalId ? { ...t, ...patch } : t))
+        : tabs;
+    const s = get();
+    set({
+      threadTabs: update(s.threadTabs),
+      panelTabs: update(s.panelTabs),
+    });
+    get().persistActiveThreadTabState();
+    // And in the tabs of threads that aren't on screen.
+    for (const [id, saved] of savedTabs(get())) {
+      const threadTabs = update(saved.threadTabs);
+      const panelTabs = update(saved.panelTabs);
+      if (threadTabs === saved.threadTabs && panelTabs === saved.panelTabs) {
+        continue;
+      }
+      set((s) => withSavedTabs(s, id, { ...saved, threadTabs, panelTabs }));
+    }
+  },
+
   closeThreadTabs: (threadId) =>
     get().dropTabs(
       (t) => t.sideThreadId === threadId || t.subThreadId === threadId,
@@ -1270,31 +1387,10 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
     set((s) => withoutTabs(s, isOf));
     get().persistActiveThreadTabState();
     // And in the tabs of threads that aren't on screen.
-    const { panelStateByThread, threadTabsByThread } = get();
-    const ids = Object.keys({ ...panelStateByThread, ...threadTabsByThread });
-    for (const id of ids) {
-      const saved = {
-        ...(panelStateByThread[id] ?? {
-          panelTabs: [],
-          activePanelTabId: null,
-        }),
-        ...(threadTabsByThread[id] ?? {
-          threadTabs: [PRIMARY_THREAD_TAB],
-          activeThreadTabId: PRIMARY_TAB_ID,
-        }),
-      };
+    for (const [id, saved] of savedTabs(get())) {
       const { left, removed } = tabsLeft(saved, isOf);
       if (removed.length === 0) continue;
-      const next = { ...saved, ...left };
-      queueTabStateWrite(id, next);
-      const { threadTabs, activeThreadTabId, ...panel } = next;
-      set((s) => ({
-        panelStateByThread: { ...s.panelStateByThread, [id]: panel },
-        threadTabsByThread: {
-          ...s.threadTabsByThread,
-          [id]: { threadTabs, activeThreadTabId },
-        },
-      }));
+      set((s) => withSavedTabs(s, id, { ...saved, ...left }));
     }
   },
 
