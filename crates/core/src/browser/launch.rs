@@ -26,7 +26,7 @@ pub const START_TIMEOUT: Duration = Duration::from_secs(30);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Playwright 1.63's `chromiumSwitches.ts`, without what only suits tests.
-const FLAGS: [&str; 22] = [
+const FLAGS: [&str; 23] = [
     "--no-startup-window",
     "--no-first-run",
     "--no-default-browser-check",
@@ -50,6 +50,10 @@ const FLAGS: [&str; 22] = [
     // No question from the system's keychain.
     "--password-store=basic",
     "--use-mock-keychain",
+    // Its page about a server that doesn't answer would load it again by
+    // itself, taking the reason off the tab, and commits nothing new when that
+    // fails too.
+    "--disable-auto-reload",
     // Edge starting itself anew would lose us.
     "--edge-skip-compat-layer-relaunch",
     // An `http://` that was typed stays one; a request held for the allow list
