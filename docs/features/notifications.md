@@ -9,7 +9,7 @@ for the native agent and external (ACP) agents alike.
 
 | Event | Notification | On by default |
 |---|---|---|
-| A turn finishes and the agent waits for you | **Finished**, or **Ready for review** for a task thread whose task is in Review | Yes |
+| A turn finishes and the agent waits for you | What the agent last wrote, as plain text (Markdown marks dropped, cut like the phone's), or **Finished** when it wrote nothing. **Ready for review** for a task thread whose task is in Review, with its last message under it | Yes |
 | The agent asks you a question | **Asked a question** | Yes |
 | A tool call needs your approval | **Needs permission:** and what it wants to do, such as **Needs permission: Run shell command** | Yes |
 | A phone asks to connect ([Connectivity](./connectivity.md)) | **Pixel 9 is trying to connect** (the phone's name) | Yes, while notifications are on |

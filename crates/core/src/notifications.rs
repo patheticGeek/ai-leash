@@ -103,6 +103,9 @@ const COALESCE: Duration = Duration::from_secs(5);
 /// A permission request's title can be a whole command.
 const TITLE_CHARS: usize = 60;
 
+/// A turn that ended well, with nothing else to say about it.
+const FINISHED: &str = "Finished";
+
 /// In-memory, in `AppState::notifications`.
 pub struct NotificationState {
     /// Whether the app's window has focus (`set_focused`).
@@ -174,11 +177,29 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
         return;
     }
     let news = turn_news(&state.db, thread_id, &outcome, continues);
+    let body =
+        news.map(|(trigger, reason)| (trigger, with_reply(&state.db, thread_id, &outcome, reason)));
     // Settings > Connectivity has its own switches for the phones: the user
     // may be away from this window, or have its notifications off.
     crate::remote::on_turn_finished(ctx, thread_id, outcome, news.is_some());
-    if let Some((trigger, reason)) = news {
-        notify(ctx, thread_id, trigger, reason.to_string());
+    if let Some((trigger, body)) = body {
+        notify(ctx, thread_id, trigger, body);
+    }
+}
+
+/// A finished turn's notification says what the agent last wrote, as the
+/// phone's does (`remote::hub`): "Finished" alone tells the user nothing to
+/// answer. Other news keeps its words, with the reply under them.
+fn with_reply(db: &db::Db, thread_id: &str, outcome: &TurnOutcome, reason: &str) -> String {
+    let reply = matches!(outcome, TurnOutcome::Completed)
+        .then(|| db::reply_of_latest_turn(db, thread_id))
+        .flatten()
+        .map(|text| crate::plain_text::of_markdown(&text, crate::remote::REPLY_UNITS))
+        .filter(|text| !text.is_empty());
+    match reply {
+        None => reason.to_string(),
+        Some(reply) if reason == FINISHED => reply,
+        Some(reply) => format!("{reason}\n{reply}"),
     }
 }
 
@@ -205,7 +226,7 @@ fn turn_news(
             if task.is_some_and(|t| t.started_by_project) {
                 return None;
             }
-            Some((Trigger::Complete, "Finished"))
+            Some((Trigger::Complete, FINISHED))
         }
     }
 }

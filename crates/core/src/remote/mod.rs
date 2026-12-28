@@ -20,6 +20,7 @@ mod discovery;
 #[cfg(test)]
 mod end_to_end;
 mod hub;
+pub(crate) use hub::REPLY_UNITS;
 mod pairing;
 mod server;
 mod tls;
