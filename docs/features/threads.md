@@ -436,7 +436,8 @@ instead of the browser:
 - **Where they open**: a file opens in the side panel like a click in the
   file tree (code and text in the editor, Markdown in Preview, images and
   PDFs in their viewers); an `.html`/`.htm` file opens in a [browser
-  tab](./browser.md#html-files), the same one a tool call's **Preview** button opens. A
+  tab](./browser.md#html-files), the same one a tool call's **Preview** button
+  opens, or in the editor if you've set HTML files to open as source. A
   `#L12` or `#L12-L20` anchor opens the file at those lines in Source; any
   other anchor is ignored.
 - **Outside the checkout**: a path outside it isn't read into the app. A
@@ -2734,7 +2735,8 @@ for one complete, self-contained document in a fenced block tagged `html`.
   the side panel, beside the thread; **Save as file** writes it wherever you pick in a Save dialog;
   **Copy** copies the HTML.
 - **Files.** The agent can open an `.html` / `.htm` file it wrote in a
-  [browser tab](./browser.md#html-files) in the side panel with [`open_file`](./tools.md#show-you-a-file). A tool
+  [browser tab](./browser.md#html-files) in the side panel with [`open_file`](./tools.md#show-you-a-file)
+  (in the editor, if you've set HTML files to open as source). A tool
   call that wrote (or read) one has a **Preview** button on its row, as does
   [the file's own tab](./editor.md#preview-html), which opens that file from the
   thread's checkout in a browser tab there too, with **Reload** to pick up

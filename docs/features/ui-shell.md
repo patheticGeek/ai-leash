@@ -1050,8 +1050,8 @@ builds, as they belong to two things (`crates/core/src/preferences.rs`):
   setup is done. They're about the threads and their agents, so they're the same
   from wherever you use them.
 - **This window's** (`device-preferences.json`, the topic `device_preferences`):
-  how it looks and behaves, its notifications, and the Browser tab's allowed
-  sites and browser. Another device has its own.
+  how it looks and behaves, how HTML files open, its notifications, and the
+  Browser tab's allowed sites and browser. Another device has its own.
 
 The window shows both as one (`data/preferences.ts`). A change shows at once, and
 as the host keeps it once it's saved.

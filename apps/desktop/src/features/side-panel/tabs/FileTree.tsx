@@ -82,6 +82,7 @@ function Files({ checkout }: { checkout: ShownCheckout }) {
   const { ref, path: checkoutPath } = checkout;
   const whole = (path: string) => wholePath(checkoutPath, path);
   const openFile = useAppStore((s) => s.openFile);
+  const openInEditor = useAppStore((s) => s.openInEditor);
   const activePath = useAppStore((s) => s.activePath);
   const followMovedPath = useAppStore((s) => s.followMovedPath);
   const handleDeletedPath = useAppStore((s) => s.handleDeletedPath);
@@ -176,7 +177,8 @@ function Files({ checkout }: { checkout: ShownCheckout }) {
       return { isDone: false };
     }
     filesChangedHere(checkout);
-    if (!isDir) void openFile(path, baseName(path));
+    // An empty file is there to be written, not looked at.
+    if (!isDir) void openInEditor(path, baseName(path));
     return { isDone: true, path };
   }
 

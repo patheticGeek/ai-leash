@@ -87,9 +87,21 @@ show. A frame from another site keeps your screen's pixel ratio.
 ## HTML files
 
 An `.html` or `.htm` file from your project opens as a page in a browser tab of
-its own: when the agent shows you one with
-[`open_file`](./tools.md#show-you-a-file), from a link in a thread, and from the
-**Preview** button on the file's tab or on the tool call that wrote it.
+its own: from the Files tab and its search, from a mention or a link to it, when
+the agent shows you one with [`open_file`](./tools.md#show-you-a-file), and
+from the Diff tab's open button.
+
+**Settings > Files > HTML files open by default as** chooses between
+**Preview** (the page, as above; the default) and **Source**, which opens all of
+those in the [editor](./editor.md#preview-html) instead. Each device has its own
+choice. Either way:
+
+- A link or mention with lines (`page.html#L12`, `@page.html:12-18`), and an
+  `open_file` with a line, open the source at those lines.
+- The **Preview** button on the file's tab or on the tool call that wrote it,
+  and a file's address typed in a browser tab, show the page.
+- A file you just created in the Files tab, and one opened from a review
+  comment, open in the editor.
 
 It works as it would on a web server: links lead to the project's other pages,
 and the stylesheets, scripts, images and data it loads from the project work.

@@ -5,7 +5,8 @@
 //     to the webview, which hands it to the system browser as before;
 //   - a local file: opened in the side panel (`openFile`), at its lines for
 //     a `#L12` / `#L12-L20` anchor;
-//   - a local `.html`/`.htm` file: opened in the in-app preview tab.
+//   - a local `.html`/`.htm` file without such an anchor: as a page (a file
+//     with one goes to the editor, which alone shows lines).
 // A file link outside the checkout is `outside`: never read into the app (the
 // opener offers it to the OS's default app instead).
 
@@ -99,7 +100,7 @@ export function routeLink(
   const rootPath = resolvePath("/", root);
   const path = resolvePath(resolvePath(rootPath, base), link.path);
   if (!isInside(rootPath, path)) return { kind: "outside", path };
-  if (isHtmlFile(path)) return { kind: "preview", path };
+  if (isHtmlFile(path) && !link.lines) return { kind: "preview", path };
   return { kind: "file", ...link, path };
 }
 

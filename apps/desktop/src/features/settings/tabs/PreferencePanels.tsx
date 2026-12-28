@@ -103,6 +103,8 @@ export function EditorPanel() {
 export function FilesPanel() {
   return (
     <FilesSettings
+      values={usePreferences("htmlOpensAs")}
+      onChange={setPreferences}
       watcherExclude={usePreference("watcherExclude") ?? []}
       // The host says which pattern isn't a valid glob.
       onSave={(watcherExclude) => savePreferences({ watcherExclude })}

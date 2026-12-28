@@ -143,6 +143,14 @@ describe("routeLink", () => {
     });
   });
 
+  it("opens HTML at lines as a file, which can show them", () => {
+    expect(routeLink("a.html#L3-L5", thread)).toEqual({
+      kind: "file",
+      path: "/p/a.html",
+      lines: { startLine: 3, endLine: 5 },
+    });
+  });
+
   it("never opens paths outside the checkout", () => {
     expect(routeLink("../other/a.md", thread)).toEqual({
       kind: "outside",

@@ -8,7 +8,11 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => storage.delete(k),
 });
 
+vi.mock("../lib/host", () => import("../lib/fakeHost"));
+
 const { useAppStore } = await import("./index");
+const { bootPreferences } = await import("../data/preferences");
+await bootPreferences();
 
 const PATH = "/proj/docs/spec.md";
 

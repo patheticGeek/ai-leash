@@ -32,7 +32,7 @@ multi-select).
 - **New file / New folder:** the buttons beside the search box and the
   right-click menu on empty tree space create at the top level; a folder's
   right-click menu creates inside it. Type the name in the new row: Enter
-  creates it, Esc cancels. A new file opens in the editor.
+  creates it, Esc cancels. A new file opens in the editor, an `.html` one too.
 - **Rename:** right-click **Rename** or press F2 on a row. Enter saves, Esc
   cancels, and leaving the field saves. Open tabs of the file, or of files in
   a renamed folder, follow the new path. If the name is taken, confirm before
@@ -65,7 +65,8 @@ and nothing happened. Asking again with that path as `confirmedPath` replaces it
 
 ## Open and edit a file
 
-When you select a file, it opens in a tab in the side panel. You can:
+When you select a file, it opens in a tab in the side panel (an `.html` file as
+[its page](#preview-html), unless you set it to open as source). You can:
 
 - Read the file without switching away from the thread.
 - Edit its contents directly.
@@ -195,8 +196,8 @@ comments are made and shown in Source; opening a file at particular lines,
 for instance from an `@path:12-18` mention, switches to Source to show them.
 
 Links in the preview to other files open them in the app: a relative link
-resolves against the Markdown file's own folder, an `.html` file opens in
-a browser tab, and a `#L12-L20` anchor opens at those lines. Links
+resolves against the Markdown file's own folder, an `.html` file opens as
+[HTML files do](#preview-html), and a `#L12-L20` anchor opens at those lines. Links
 outside the checkout open in another app only once you confirm. See [Links to
 files](./threads.md#links-to-files).
 
@@ -206,12 +207,18 @@ a file](./tools.md#show-you-a-file).
 
 ## Preview HTML
 
-An `.html` or `.htm` file opens as its source, with a **Preview** button in the
-tab's top-right corner. It opens the file in a [browser
-tab](./browser.md#html-files) in the side panel, opening the panel if it's
-collapsed; drag either tab to the centre to see the two side by side. The page
-is the saved file: save, then press **Preview** again (or the page's
-**Reload**) to see your edits.
+An `.html` or `.htm` file opens as its page, in a [browser
+tab](./browser.md#html-files) in the side panel, with **View source** beside the
+address to open it in the editor. **Settings > Files > HTML files open by
+default as** can make it **Source** instead: the file opens in the editor, with
+a **Preview** button in the tab's top-right corner that opens the page. Drag
+either tab to the centre to see the two side by side. The page is the saved
+file: save, then press **Preview** again (or the page's **Reload**) to see your
+edits. Which files and links open this way is listed under [HTML
+files](./browser.md#html-files).
+
+The page's tab follows a rename or move of the file, and closes when the file
+is deleted, as an editor tab does.
 
 ## Save your changes
 

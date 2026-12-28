@@ -218,6 +218,10 @@ sidebarLayout: "project" | "flat",
  */
 terminalScrollbackLines: number, 
 /**
+ * How an `.html` file opens: as its page, or as its source in the editor.
+ */
+htmlOpensAs: "preview" | "source", 
+/**
  * The agents' quota bars at the foot of the nav panel.
  */
 showUsageInSidebar: boolean, 

@@ -10,6 +10,7 @@ import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useBrowserProgram } from "../../data/browser";
 import { pageUrl, visit } from "../../lib/pageTrail";
+import { baseName } from "../../lib/rebasePath";
 import { api } from "../../lib/tauriApi";
 import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { useAppStore, type WorkspaceTab } from "../../store";
@@ -53,6 +54,7 @@ function HtmlFile({ tab, path }: { tab: WorkspaceTab; path: string }) {
   const openPanelTab = useAppStore((s) => s.openPanelTab);
   const setPageTrail = useAppStore((s) => s.setPageTrail);
   const openFileAddress = useOpenFileAddress();
+  const openInEditor = useAppStore((s) => s.openInEditor);
   const askToOpenSite = useOpenSiteToast();
   const { openExternal, openPath } = useUiHost();
   const showToast = useToast();
@@ -147,7 +149,9 @@ function HtmlFile({ tab, path }: { tab: WorkspaceTab; path: string }) {
       onLink={follow}
       onFile={openLinkedFile}
       onReload={() => setLoads(loads + 1)}
-      onViewSource={() => openPath(fullPath)}
+      onViewSource={() =>
+        void openInEditor(fullPath, baseName(fullPath)).catch(showError)
+      }
       onGo={go}
       onOpenFile={openFileAddress}
       onOpenExternal={() =>

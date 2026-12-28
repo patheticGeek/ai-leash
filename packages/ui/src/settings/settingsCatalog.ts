@@ -16,6 +16,7 @@ import {
   Code,
   Eraser,
   EyeOff,
+  FileCode,
   Fingerprint,
   FolderTree,
   Gauge,
@@ -108,7 +109,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         id: "files",
         label: "Files",
         icon: FolderTree,
-        description: "What the Files tab watches for changes.",
+        description: "How files open, and what the Files tab watches.",
       },
       {
         id: "terminal",
@@ -352,6 +353,13 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: SquareCode,
     row: "Command",
     keywords: "ide vscode code zed cursor open",
+  },
+  {
+    title: "HTML files open by default as",
+    description: "Preview the page, or open its source in the editor",
+    panel: "files",
+    icon: FileCode,
+    keywords: "html htm page browser preview source editor open files",
   },
   {
     title: "Excluded from watching",

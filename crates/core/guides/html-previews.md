@@ -3,7 +3,7 @@
 The thread renders a fenced code block tagged `html` as a live preview, with a Preview / Code switch. When the user asks for a UI prototype, mockup or small interactive demo, show it one of two ways, whichever suits the request:
 
 - put one complete, self-contained HTML document in such a block in your reply, or
-- write it to an `.html` file in the project. Then `open_file` it: it opens running in the side panel. Call `open_file` again after editing it to refresh the preview.
+- write it to an `.html` file in the project. Then `open_file` it: it opens running in the side panel (as source if the user has set HTML files to open that way; the result says so). Call `open_file` again after editing it to refresh the preview.
 
 In a block, put all CSS and JavaScript inline, and images as inline SVG or `data:` URLs: it can't load files, follow links or use storage.
 

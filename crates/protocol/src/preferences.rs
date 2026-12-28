@@ -177,6 +177,9 @@ pub struct DevicePreferences {
     /// Lines a terminal keeps above its screen, also the most it saves to show
     /// again after a restart.
     pub terminal_scrollback_lines: u32,
+    /// How an `.html` file opens: as its page, or as its source in the editor.
+    #[cfg_attr(test, ts(type = "\"preview\" | \"source\""))]
+    pub html_opens_as: String,
     /// The agents' quota bars at the foot of the nav panel.
     pub show_usage_in_sidebar: bool,
     /// The agents (ids) whose quota card the nav panel shows, at most two.
@@ -219,6 +222,7 @@ impl Default for DevicePreferences {
             sidebar_task_threads: "all".to_string(),
             sidebar_layout: "project".to_string(),
             terminal_scrollback_lines: 5000,
+            html_opens_as: "preview".to_string(),
             show_usage_in_sidebar: true,
             sidebar_usage_agents: None,
             notifications_enabled: true,

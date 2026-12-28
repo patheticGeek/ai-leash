@@ -244,8 +244,9 @@ plan, so you can read it right there: Markdown opens in its rendered
 Preview (see [Preview Markdown](./editor.md#preview-markdown)), an image or
 PDF in its viewer (see [Images and PDFs](./editor.md#images-and-pdfs)), and an
 `.html` file running in a browser tab (see [HTML
-files](./browser.md#html-files)), read again each time the agent opens it; with
-a line, the file opens in Source with that line selected. A sub-agent's call opens
+files](./browser.md#html-files)), read again each time the agent opens it, or in
+the editor if you've set HTML files to open as source (the agent is told which);
+with a line, the file opens in Source with that line selected. A sub-agent's call opens
 the file in the panel of the thread that spawned it, and a call from a thread
 you aren't looking at adds the tab to that thread for when you go back to it.
 

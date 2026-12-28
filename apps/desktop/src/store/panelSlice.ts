@@ -2,6 +2,7 @@ import type { BrowserPageSize, BrowserWindowTab } from "@ai-leash/core/types";
 import { isHtmlFile, isSvgFile } from "@ai-leash/core/workspace";
 import type { PanelId } from "@ai-leash/ui/settings";
 import type { StateCreator } from "zustand";
+import { getPreferences } from "../data/preferences";
 import { deleteThread, getThread } from "../data/threads";
 import { closeBrowserPage } from "../lib/browserPages";
 import { host } from "../lib/host";
@@ -139,6 +140,24 @@ function hashText(text: string): string {
 
 const previewFileTabId = (path: string) => `preview:file:${path}`;
 
+// Whether opening `path` as a file shows its page rather than the editor
+// (Settings > Files).
+export const opensAsPage = (path: string) =>
+  isHtmlFile(path) && getPreferences().htmlOpensAs === "preview";
+
+// A file's preview tab after the file moved to `path`: the pages it had been
+// through were the old one's.
+export function movedPreviewTab(tab: WorkspaceTab, path: string): WorkspaceTab {
+  return {
+    ...tab,
+    id: previewFileTabId(path),
+    path,
+    label: path.split(/[\\/]/).pop() ?? path,
+    trail: undefined,
+    title: undefined,
+  };
+}
+
 // The same tabs, with file preview `id` told to read its file again, from the
 // file it was opened on.
 function withReload(tabs: WorkspaceTab[], id: string): WorkspaceTab[] {
@@ -239,12 +258,14 @@ export function tabAreaOf(s: TabState, id: string): TabArea | null {
 }
 
 // The file the file tree highlights: the active tab of `preferred` if it's a
-// file, else the other area's active tab if that one is.
+// file or a file's preview, else the other area's active tab if that one is.
 function activePathFor(s: TabState, preferred: TabArea): string | null {
   const center = s.threadTabs.find((t) => t.id === s.activeThreadTabId);
   const side = s.panelTabs.find((t) => t.id === s.activePanelTabId);
   const order = preferred === "center" ? [center, side] : [side, center];
-  return order.find((t) => t?.kind === "file")?.path ?? null;
+  const isOfFile = (t?: WorkspaceTab) =>
+    t?.kind === "file" || t?.kind === "preview";
+  return order.find((t) => isOfFile(t) && t?.path)?.path ?? null;
 }
 
 // Neighbour to activate when the active tab at `idx` leaves `tabs` (already
@@ -899,11 +920,7 @@ export const panelSlice: StateCreator<AppStore, [], [], PanelSlice> = (
 
   openAgentFile: (threadId, path, line) => {
     const name = path.split(/[\\/]/).pop() ?? path;
-    const isPreview = isHtmlFile(path) && !line;
-    if (isPreview && get().activeThreadId === threadId) {
-      get().openPreviewTab({ path });
-      return;
-    }
+    const isPreview = !line && opensAsPage(path);
     set((s) => ({
       fileViewModes: {
         ...s.fileViewModes,

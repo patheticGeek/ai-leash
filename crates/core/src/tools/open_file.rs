@@ -74,7 +74,13 @@ pub(super) fn open_file(
         .strip_prefix(root.canonicalize().unwrap_or_default())
         .unwrap_or(&path);
     let rendered = if line.is_none() && is_html(&path) {
-        " (in a browser tab)"
+        // The window opens it as the user has it (Settings > Files).
+        let preferences = ctx.state.device_preferences.lock().unwrap();
+        if preferences.html_opens_as == "preview" {
+            " (in a browser tab)"
+        } else {
+            " (as its source: the user has HTML files open that way, and can press Preview)"
+        }
     } else if is_markdown(&path) {
         " (as a rendered preview)"
     } else if is_media(&path) {
@@ -115,7 +121,7 @@ fn is_markdown(path: &Path) -> bool {
 pub(crate) fn open_file_def() -> Value {
     json!({
         "name": "open_file",
-        "description": "Open a file for the user in this thread's side panel, so they can read or review it without leaving the thread. Markdown files open as a rendered preview; HTML files (.html, .htm) open running, in a sandboxed browser tab (inline CSS and JavaScript only, no network), so use it to show a prototype or mockup you wrote; call it again after editing one to refresh it; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this thread's checkout.",
+        "description": "Open a file for the user in this thread's side panel, so they can read or review it without leaving the thread. Markdown files open as a rendered preview; HTML files (.html, .htm) open running, in a sandboxed browser tab (inline CSS and JavaScript only, no network) unless the user has HTML files open as source, so use it to show a prototype or mockup you wrote; call it again after editing one to refresh it; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this thread's checkout.",
         "parameters": {
             "type": "object",
             "properties": {

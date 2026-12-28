@@ -36,6 +36,7 @@ const PREFERENCES = {
   debugShowIds: false,
   ideCommand: "",
   terminalScrollbackLines: 5000,
+  htmlOpensAs: "preview",
   uiFontFamily: "",
   codeFontFamily: "",
   uiFontSize: 14,
@@ -168,14 +169,28 @@ const saveExclude = fn(async (patterns: string[]) => {
   if (patterns.includes("[")) throw "“[” isn't a valid pattern";
 });
 
-// Saves when the field loses focus; a rejected pattern is said under it.
+// HTML opens as Preview until it's switched, with the arrows. The patterns save
+// when their field loses focus; a rejected one is said under it.
 export const Files: Story = {
   args: {
-    panel: () => (
-      <FilesSettings watcherExclude={["dist/**"]} onSave={saveExclude} />
+    panel: (props) => (
+      <FilesSettings
+        {...props}
+        watcherExclude={["dist/**"]}
+        onSave={saveExclude}
+      />
     ),
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, userEvent, args }) => {
+    const choice = (name: string) => canvas.getByRole("radio", { name });
+    await expect(choice("Preview")).toBeChecked();
+    await userEvent.tab();
+    await expect(choice("Preview")).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(args.onChange).toHaveBeenLastCalledWith({
+      htmlOpensAs: "source",
+    });
+    await expect(choice("Source")).toBeChecked();
     await userEvent.tab();
     const field = canvas.getByLabelText("Excluded from watching");
     await expect(field).toHaveFocus();
