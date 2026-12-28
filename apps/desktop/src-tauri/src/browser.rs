@@ -29,6 +29,11 @@ pub fn manage(app: &AppHandle) {
             let app = app.clone();
             Box::new(move || display(&app))
         },
+        #[cfg(target_os = "linux")]
+        look: crate::desktop_look::watch(),
+        // There the browser sees it by itself, in headless mode too.
+        #[cfg(not(target_os = "linux"))]
+        look: tokio::sync::watch::channel(Default::default()).1,
     };
     let ctx = app.state::<AppContext>().inner().clone();
     let browser = Browser::new(ctx.clone(), options);

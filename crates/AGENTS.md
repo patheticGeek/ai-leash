@@ -38,8 +38,9 @@ except `apps/...` and `docs/...`.
   (`browser/drivers.rs`: which one; `browser/agent.rs`: what they do there; the
   tools: `tools/browser_tools.rs`). The user can watch and take a tab over: every
   tool call goes through `AgentTabs::turn` (`browser/control.rs`), which waits
-  while they have it. The shell only passes on commands and events (`src/browser.rs`,
-  `src/commands/browser.rs`). Its tests against a real browser are ignored by
+  while they have it. The shell passes on commands and events (`src/browser.rs`,
+  `src/commands/browser.rs`), and how a Linux desktop looks
+  (`src/desktop_look.rs`). Its tests against a real browser are ignored by
   default: `cargo test -p ai-leash-core --lib browser -- --include-ignored`.
 - Use `ctx.spawn`, not `tokio::spawn`, wherever a sync command or a plain
   thread can reach: `tokio::spawn` panics off the runtime.

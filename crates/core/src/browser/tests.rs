@@ -9,6 +9,7 @@ mod agent;
 mod control;
 mod devices;
 mod drivers;
+mod look;
 mod tools;
 
 use tokio::{
@@ -36,13 +37,17 @@ struct Rig {
     /// `http://localhost:<port>`.
     site: String,
     context: TestContext,
+    look: watch::Sender<Look>,
     _data: tempfile::TempDir,
 }
 
 /// The page at a path: its body, after the headers it sets.
 fn page(path: &str, port: &str) -> String {
     let html = |body: &str| format!("Content-Type: text/html\r\n\r\n<!doctype html>{body}");
-    if let Some(body) = agent::page(path, port).or_else(|| devices::page(path, port)) {
+    if let Some(body) = agent::page(path, port)
+        .or_else(|| devices::page(path, port))
+        .or_else(|| look::page(path, port))
+    {
         return html(&body);
     }
     match path {
@@ -147,11 +152,13 @@ impl Rig {
         let context = test_context();
         let data = tempfile::tempdir().unwrap();
         let (tx, events) = mpsc::unbounded_channel();
+        let (look, seen) = watch::channel(Look::default());
         let options = Options {
             data_dir: data.path().join("browser"),
             own: vec![Url::parse("http://localhost:1").unwrap()],
             events: tx,
             display: Box::new(|| None),
+            look: seen,
         };
         let browser = Browser::hidden(way, context.ctx.clone(), options);
         browser.program().await.expect("no browser to test with");
@@ -160,6 +167,7 @@ impl Rig {
             events,
             site,
             context,
+            look,
             _data: data,
         }
     }
@@ -638,7 +646,8 @@ async fn only_we_can_reach_it_and_it_ends_with_us() {
     let program = find::find("").expect("no browser to test with");
     let profile = tempfile::tempdir().unwrap();
     for way in [Way::HERE, Way::Headless] {
-        let launched = launch::launch(&program, profile.path(), way, Some(VIEW.display())).await;
+        let launched =
+            launch::launch(&program, profile.path(), way, Some(VIEW.display()), false).await;
         let mut launched = launched.unwrap();
         // Where it notes the port it listens on.
         assert!(!profile.path().join("DevToolsActivePort").exists());

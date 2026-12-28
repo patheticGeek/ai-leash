@@ -5,6 +5,7 @@
 use super::{
     cdp::{Connection, Event},
     find::Program,
+    look,
     pipe::Pipe,
     Display, ASK_AGAIN,
 };
@@ -19,7 +20,7 @@ use tokio::{
 };
 
 /// How long it may take to start: Puppeteer's `launch` default (30 s).
-const START_TIMEOUT: Duration = Duration::from_secs(30);
+pub const START_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long it may take to save its data and quit before it's killed:
 /// Puppeteer's `Browser.close` wait (5 s).
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -65,7 +66,8 @@ const FLAGS: [&str; 22] = [
 /// How the browser is kept from showing anything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Way {
-    /// It has no display, and is otherwise as it always is. Linux only.
+    /// It has no display, and is otherwise as it always is. Linux only. How the
+    /// desktop looks is among what it can't see (`look.rs`).
     NoDisplay,
     /// Chromium's headless mode. It calls itself "HeadlessChrome", which many
     /// sites turn away, so it has to be told its usual name (`Identity`).
@@ -162,16 +164,18 @@ pub struct Launched {
 }
 
 /// `display` is the user's screen. Pictures are only as sharp as the browser was
-/// started for: a page's own setting doesn't change them.
+/// started for: a page's own setting doesn't change them. `is_dark`: what sites
+/// are told the user prefers, until `look::change_scheme`.
 pub async fn launch(
     program: &Program,
     profile: &Path,
     way: Way,
     display: Option<Display>,
+    is_dark: bool,
 ) -> Result<Launched, String> {
     let failed = |e: String| format!("{} didn't start: {e}", program.name);
     std::fs::create_dir_all(profile).map_err(|e| failed(e.to_string()))?;
-    let launched = start(program, profile, way, display, None);
+    let launched = start(program, profile, way, display, is_dark, None);
     let launched = launched.await.map_err(failed)?;
     if way == Way::NoDisplay {
         return Ok(launched);
@@ -182,25 +186,27 @@ pub async fn launch(
     let identity = identity.await.unwrap_or_else(|_| Err(TOO_LONG.into()));
     let identity = identity.map_err(failed)?;
     launched.process.close(&launched.connection).await;
-    let launched = start(program, profile, way, display, Some(&identity));
+    let launched = start(program, profile, way, display, is_dark, Some(&identity));
     Ok(Launched {
         identity: Some(identity.clone()),
         ..launched.await.map_err(failed)?
     })
 }
 
-const TOO_LONG: &str = "it took too long";
+pub const TOO_LONG: &str = "it took too long";
 
 async fn start(
     program: &Program,
     profile: &Path,
     way: Way,
     display: Option<Display>,
+    is_dark: bool,
     identity: Option<&Identity>,
 ) -> Result<Launched, String> {
     // The pages that were open last time, which Brave opens again beside the
     // first new one, where nobody sees them. No cookies or storage.
     let _ = std::fs::remove_dir_all(profile.join("Default/Sessions"));
+    look::forget_scheme(profile);
     let mut command = Command::new(&program.path);
     command
         .args(FLAGS)
@@ -213,6 +219,11 @@ async fn start(
     way.set_up(&mut command);
     if let Some(display) = display {
         command.args(screen_flags(display));
+    }
+    if is_dark {
+        // Not what it says: it's the scheme sites are told, and leaves a page
+        // that has no dark one as it is.
+        command.arg("--force-dark-mode");
     }
     if let Some(identity) = identity {
         command.arg(format!("--user-agent={}", identity.user_agent));

@@ -411,7 +411,8 @@ system, unless you [put the page on a device](#page-sizes). Many sites turn away
 | The screen and the window | Your screen (`--screen-info`), and a window as big as the tab's page with the browser's toolbar (`Browser.setWindowBounds`). A frame from another site sees the real window, so it isn't enough to tell the page |
 | The graphics card | Your own, rather than drawing in software |
 | The pointer | A mouse (`--blink-settings`) |
-| Languages, time zone, fonts, codecs | The system's, by themselves |
+| Light or dark, less motion, more contrast | The system's, and they follow it when it changes, see below |
+| Languages, time zone, fonts, codecs | The system's, by themselves: a new time zone at once, another language when the browser next starts |
 
 How it's kept out of sight differs:
 
@@ -424,6 +425,28 @@ How it's kept out of sight differs:
   client hints, the second with that name without "Headless" (`--user-agent`,
   and `Emulation.setUserAgentOverride` for the hints). A shared worker, and a
   service worker no page of its site is open for, still have no client hints.
+
+Pages get your system's look, though AI Leash itself is always dark, and so do
+the form controls and scrollbars the browser draws for them. A page that has no
+dark side stays as it is. All tabs follow a change right away, agents' too:
+
+- **macOS and Windows**: the browser reads these settings itself.
+- **Linux**: without a display it can't, so AI Leash reads them
+  (`src/desktop_look.rs` in the shell) from where a Chromium with a window does:
+  light or dark and contrast from the desktop's settings portal
+  (`org.freedesktop.appearance`), motion and high-contrast themes from GTK's
+  settings. The portal's reduced motion counts too.
+- **Telling the browser** (`browser/look.rs`): it starts with
+  `--force-dark-mode` when the system is dark, which only sets what pages are
+  told you prefer. When that changes, its own light and dark setting is changed
+  in a settings page nobody sees, and forgotten again before the next start.
+  Telling the pages instead (`Emulation.setEmulatedMedia`) would make the frames
+  in a light page dark, so that's only for a browser whose settings don't have
+  it. Motion and contrast are told that way, as they're the same in every frame.
+
+The size of the system's text and a 12 or 24-hour clock change nothing for
+sites in a Chromium with a window either: they get the browser's own text size,
+and the time as the language writes it.
 
 A page's timers and drawing aren't slowed down in a hidden tab
 (`--disable-renderer-backgrounding` and the two flags beside it).

@@ -2,7 +2,8 @@
 //! this computer (`find`), run out of sight (`launch`) and driven over the
 //! Chrome DevTools Protocol (`cdp`, `pipe`). A tab shows a live picture of its page
 //! (`frames`) and passes on what the user does to it (`input`). What may load
-//! is `browser_sites`. docs/features/browser.md has the rules it keeps.
+//! is `browser_sites`, and pages are told how the user's computer looks
+//! (`look`). docs/features/browser.md has the rules it keeps.
 //!
 //! One browser serves the whole app, with a page ("target") per tab. It starts
 //! when the first of them goes to a site. Agents use the same tabs (`drivers`,
@@ -20,6 +21,7 @@ mod frames;
 mod input;
 mod keys;
 mod launch;
+mod look;
 mod pipe;
 mod snapshot;
 mod tab;
@@ -35,6 +37,7 @@ pub use find::Program;
 pub use frames::Frame;
 pub use input::InputEvent;
 pub use keys::{held, MODIFIERS};
+pub use look::Look;
 
 use crate::{
     app_context::AppContext,
@@ -57,7 +60,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tab::{describe_error, Tab};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use url::Url;
 
 /// What the frontend shows around the page.
@@ -225,6 +228,8 @@ pub struct Options {
     /// The user's screen, for a browser that starts for an agent: a tab of the
     /// user's says itself.
     pub display: Box<dyn Fn() -> Option<Display> + Send + Sync>,
+    /// How the user has their computer look, where the browser can't see it.
+    pub look: watch::Receiver<Look>,
 }
 
 /// Cheap to clone; every clone is the same browser.
@@ -267,6 +272,8 @@ struct Running {
     identity: Option<Identity>,
     /// Chrome's, as it's in the user agent: "158.0.0.0".
     version: String,
+    /// Its scheme couldn't be changed as it runs, so its pages are told.
+    is_scheme_told: bool,
 }
 
 struct Entry {
@@ -832,13 +839,15 @@ impl Browser {
         let display = view.map(View::display);
         let display = display.or_else(|| (self.0.options.display)());
         let profile = self.0.options.data_dir.join(program.profile_name());
+        let mut look = self.0.options.look.clone();
+        let shown = *look.borrow_and_update();
         let Launched {
             process,
             connection,
             events,
             identity,
             version,
-        } = launch::launch(&program, &profile, self.0.way, display).await?;
+        } = launch::launch(&program, &profile, self.0.way, display, shown.is_dark).await?;
 
         // Every page and frame of every tab asks here before it loads, and
         // again on each redirect. Nothing is open yet that could be first.
@@ -872,13 +881,65 @@ impl Browser {
                 scale: display.map_or(1.0, |display| display.scale),
                 identity,
                 version,
+                is_scheme_told: false,
             });
             inner.runs
         };
         self.0
             .ctx
             .spawn(self.clone().listen(run, connection.clone(), events));
+        self.0
+            .ctx
+            .spawn(self.clone().follow_look(run, look, shown.is_dark));
         Ok(connection)
+    }
+
+    /// Has the browser look as the user's computer does, as they change that.
+    async fn follow_look(self, run: u64, mut look: watch::Receiver<Look>, mut is_dark: bool) {
+        while look.changed().await.is_ok() {
+            let now = *look.borrow_and_update();
+            if self.lock().runs != run {
+                return;
+            }
+            if now.is_dark != is_dark {
+                is_dark = now.is_dark;
+                if let Err(e) = self.change_scheme(is_dark).await {
+                    eprintln!("[browser] its pages are told the scheme, as it wouldn't: {e}");
+                    let mut inner = self.lock();
+                    if inner.runs != run {
+                        return;
+                    }
+                    if let Some(running) = &mut inner.running {
+                        running.is_scheme_told = true;
+                    }
+                }
+            }
+            let media = self.media();
+            let tabs = Vec::from_iter(self.lock().tabs.keys().cloned());
+            for link in tabs.iter().flat_map(|tab_id| self.links(tab_id)) {
+                link.post("Emulation.setEmulatedMedia", media.clone());
+            }
+        }
+    }
+
+    async fn change_scheme(&self, is_dark: bool) -> Result<(), String> {
+        let connection = self.connection().ok_or("It stopped.")?;
+        // In a window of its own, so it's in front of no tab.
+        let params = json!({ "url": BLANK, "newWindow": true });
+        let made = connection.call(None, "Target.createTarget", params).await?;
+        let target = made["targetId"].as_str().unwrap_or_default();
+        self.lock().popups.remove(target);
+        let changed = look::change_scheme(&connection, target, is_dark);
+        let changed = tokio::time::timeout(launch::START_TIMEOUT, changed).await;
+        close_target(&connection, target);
+        changed.unwrap_or_else(|_| Err(launch::TOO_LONG.into()))
+    }
+
+    /// What each page and frame is told of the user's look.
+    fn media(&self) -> Value {
+        let inner = self.lock();
+        let is_scheme_told = inner.running.as_ref().is_some_and(|r| r.is_scheme_told);
+        self.0.options.look.borrow().media(is_scheme_told)
     }
 
     /// Ends the browser, and gives the tabs that had a page, with its address.
@@ -997,6 +1058,8 @@ impl Browser {
         if is_heard {
             link.call("Network.enable", json!({})).await?;
         }
+        link.call("Emulation.setEmulatedMedia", self.media())
+            .await?;
         self.film(tab_id, link.clone());
         Ok(link)
     }
@@ -1102,6 +1165,8 @@ impl Browser {
 
     async fn prepare_part(&self, tab_id: &str, link: &Link) -> Result<(), String> {
         self.prepare(tab_id, link).await?;
+        link.call("Emulation.setEmulatedMedia", self.media())
+            .await?;
         let is_heard = {
             let inner = self.lock();
             let entry = inner.tabs.get(tab_id);
