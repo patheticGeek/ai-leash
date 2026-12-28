@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  insertMentionAt,
   mentionQueryAt,
   mentionToken,
   placeMention,
@@ -35,5 +36,16 @@ describe("typing a mention", () => {
     expect(placeMention("see @lo now", 4, 7, mention)).toEqual(placed);
     // The caret was inside the word.
     expect(placeMention("see @login now", 4, 7, mention)).toEqual(placed);
+  });
+});
+
+describe("insertMentionAt", () => {
+  it("spaces the mention off and leaves the caret after it", () => {
+    expect(insertMentionAt("see", 3, "@a")).toEqual({
+      text: "see @a ",
+      caret: 7,
+    });
+    expect(insertMentionAt("see  now", 4, "@a").text).toBe("see @a  now");
+    expect(insertMentionAt("", 0, "@a").text).toBe("@a ");
   });
 });

@@ -9,11 +9,17 @@
 //    composer isn't part of (the board has its own `DndContext`), so their
 //    `onDragMove`/`onDragEnd` call `moveMentionDrag`/`endMentionDrag` with the
 //    pointer instead of the composer being a dnd-kit droppable.
-// Hovering a composer shows its drop hint (`ThreadDropState`); dropping writes
-// the mention in there, unless it's the dragged thread's own composer.
+// Hovering a composer shows there what a drop would write (`ThreadDropState`);
+// dropping writes it, unless it's the dragged thread's own composer.
 // "Mention in thread" (`requestMention`) goes to the composer focused last
 // that isn't the thread's own.
-import { THREAD_DRAG_TYPE, threadMentionText } from "@ai-leash/core/text";
+import {
+  mentionToken,
+  THREAD_DRAG_TYPE,
+  tabMentionText,
+  threadMentionText,
+} from "@ai-leash/core/text";
+import type { ComposerDrop } from "@ai-leash/ui/composer";
 import type { DragEvent } from "react";
 
 /** What a drag (or "Mention in thread") writes into a composer. A terminal is a
@@ -24,15 +30,21 @@ export type DropMention =
   | { kind: "file"; path: string }
   | { kind: "terminal" | "browser"; id: string };
 
-// What a composer shows while something is dragged over it: a drop target of
-// that kind, or a note that a thread can't mention itself.
-export type ThreadDropState =
-  | "mention"
-  | "file"
-  | "terminal"
-  | "browser"
-  | "self"
-  | null;
+/** The token a drop of `mention` writes. */
+export function dropMentionText(mention: DropMention): string {
+  switch (mention.kind) {
+    case "thread":
+      return threadMentionText(mention.threadId);
+    case "file":
+      return mentionToken(mention.path);
+    default:
+      return tabMentionText(mention.kind, mention.id);
+  }
+}
+
+// What a composer shows while something is dragged over it: the chip a drop
+// would add, or a note that a thread can't mention itself.
+export type ThreadDropState = ComposerDrop | null;
 
 export interface ThreadDropTarget {
   /** The drop area (the composer's dock), null while unmounted. */
@@ -94,11 +106,12 @@ function targetAt(x: number, y: number): ThreadDropTarget | null {
 }
 
 function hover(target: ThreadDropTarget | null) {
-  if (hovered !== target) hovered?.setState(null);
+  if (hovered === target) return;
+  hovered?.setState(null);
   hovered = target;
   if (target && dragged) {
-    const kind = dragged.kind === "thread" ? "mention" : dragged.kind;
-    target.setState(isOwn(target, dragged) ? "self" : kind);
+    const drop = { token: dropMentionText(dragged) };
+    target.setState(isOwn(target, dragged) ? "self" : drop);
   }
 }
 
@@ -147,8 +160,9 @@ export function requestMention(mention: DropMention): boolean {
   return false;
 }
 
-// HTML5 drags (nav panel rows): the composer under the pointer accepts the
-// drop, which then lands here rather than as the message box's own text drop.
+// HTML5 drags (nav panel rows, file-tree rows): the composer under the pointer
+// accepts the drop, which then lands here rather than as the message box's own
+// text drop.
 function onDragOver(e: globalThis.DragEvent) {
   const target = moveMentionDrag(e.clientX, e.clientY);
   if (!target || !dragged) return;
@@ -166,9 +180,22 @@ function onDrop(e: globalThis.DragEvent) {
   endMentionDrag(e.clientX, e.clientY);
 }
 
+function startHtmlDrag(mention: DropMention) {
+  startMentionDrag(mention);
+  window.addEventListener("dragover", onDragOver);
+  window.addEventListener("drop", onDrop);
+}
+
 function stopHtmlDrag() {
   window.removeEventListener("dragover", onDragOver);
   window.removeEventListener("drop", onDrop);
+}
+
+/** A file-tree row's drag, which carries the file itself (`FilesPanel`):
+ * started with its path, ended with null. */
+export function dragFileMention(path: string | null) {
+  if (path === null) endMentionDrag();
+  else startHtmlDrag({ kind: "file", path });
 }
 
 /** Props that make an element drag `threadId` (HTML5): onto a
@@ -183,9 +210,7 @@ export function threadDragSource(
       e.dataTransfer.setData(THREAD_DRAG_TYPE, threadId);
       e.dataTransfer.setData("text/plain", threadMentionText(threadId));
       e.dataTransfer.effectAllowed = "copy";
-      startThreadDrag(threadId);
-      window.addEventListener("dragover", onDragOver);
-      window.addEventListener("drop", onDrop);
+      startHtmlDrag({ kind: "thread", threadId });
       onDragChange?.(true);
     },
     onDragEnd: () => {

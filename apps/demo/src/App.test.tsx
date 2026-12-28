@@ -149,12 +149,14 @@ it("mentions a thread dragged onto the message box", async () => {
     );
     return box ? messageText(box) : undefined;
   };
+  // The chip a drop would add, while the row is over the box.
+  const ghost = () => document.querySelector(".al-drop-ghost")?.textContent;
   await advance(2500);
-  expect(text()).not.toContain("Drop to mention this thread");
+  expect(ghost()).toBeUndefined();
   await advance(1500);
-  expect(text()).toContain("Drop to mention this thread");
+  expect(ghost()).toContain("How drafts should save");
   await advance(1000);
-  expect(text()).not.toContain("Drop to mention this thread");
+  expect(ghost()).toBeUndefined();
   expect(draft()).toContain("@thread:3f9c2a71 ");
 
   await advance(2000);

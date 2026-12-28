@@ -47,6 +47,14 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: colorVars["--color-text-secondary"],
   },
+  // Not there yet: what a drop would add.
+  ghost: {
+    borderWidth: borderVars["--border-width"],
+    borderStyle: "dashed",
+    borderColor: colorVars["--color-accent"],
+    backgroundColor: "transparent",
+    color: colorVars["--color-text-accent"],
+  },
 });
 
 // The one chip for something a message mentions (a file, folder, thread,
@@ -58,6 +66,7 @@ export default function MentionPill({
   tooltip,
   isGone = false,
   isInline = false,
+  isGhost = false,
   description,
   onClick,
   into,
@@ -68,6 +77,8 @@ export default function MentionPill({
   isGone?: boolean;
   /** In a line of text, rather than in a row of chips. */
   isInline?: boolean;
+  /** A preview of one that would be added. */
+  isGhost?: boolean;
   /** What a click does, for assistive technology. */
   description?: string;
   onClick?: () => void;
@@ -87,7 +98,12 @@ export default function MentionPill({
       icon={<Icon size={12} />}
       description={description}
       onClick={onClick}
-      xstyle={[styles.chip, isInline && styles.inline, isGone && styles.gone]}
+      xstyle={[
+        styles.chip,
+        isInline && styles.inline,
+        isGone && styles.gone,
+        isGhost && styles.ghost,
+      ]}
     />
   );
   return (

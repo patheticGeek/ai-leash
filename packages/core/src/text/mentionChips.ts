@@ -180,6 +180,22 @@ export function fileChip(
   };
 }
 
+/** The chip a token about to be dropped into a box will be: what `resolve`
+ * makes of it, or else one by its path or handle. Null for what's no mention. */
+export function droppedChip(
+  token: string,
+  resolve: ResolveMention | undefined,
+): { ref: MentionRef; chip: MentionChip } | null {
+  const ref = mentionTokens(token)[0]?.ref;
+  if (!ref) return null;
+  const chip =
+    resolve?.(ref) ??
+    (ref.kind === "file"
+      ? fileChip(ref, ref.path.endsWith("/") ? "folder" : "file")
+      : named(ref.kind, ref.handle, undefined));
+  return { ref, chip };
+}
+
 /** A tab that shows a terminal or a page, as a mention reads it. */
 export interface MentionTab {
   id: string;

@@ -406,7 +406,8 @@ thread](./threads.md#mention-a-thread)), a [file](./threads.md#mention-files-wit
 tab, and a [terminal or Browser
 tab](./threads.md#mention-a-terminal-or-a-browser-tab), an Action's and a
 background terminal's output included. Over a message box there's no
-placeholder, only the box's own drop hint.
+placeholder, only [the chip the box would
+add](./threads.md#mentions-in-the-message-box).
 
 The placeholder is `TabStrip`'s `placeholder`, placed by `tabSlotAt`
 (`@ai-leash/ui/panels`) from `TabDndProvider`.

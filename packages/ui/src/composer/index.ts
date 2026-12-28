@@ -8,6 +8,7 @@ export type { PendingAttachment } from "./AttachmentsDrawer";
 export type { ComposerToolbarProps } from "./ComposerToolbar";
 export type {
   ComposerAttachments,
+  ComposerDrop,
   ComposerKeyHints,
   ComposerMentions,
   ComposerQueue,
@@ -36,4 +37,3 @@ export { default as PermissionModePopover } from "./PermissionModePopover";
 export type { PermissionModeOption } from "./permissionModes";
 export { PERMISSION_LEVEL_OPTIONS } from "./permissionModes";
 export { default as StartsWithRow } from "./StartsWithRow";
-export type { ThreadDrop } from "./ThreadDropDrawer";

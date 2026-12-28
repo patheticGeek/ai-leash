@@ -90,6 +90,8 @@ export default function ComposerInput({
   onPaste,
   fieldRef,
   resolveMention,
+  dropToken,
+  dropNote,
   isShellMode,
   command,
   minRows = MIN_ROWS,
@@ -109,6 +111,10 @@ export default function ComposerInput({
   fieldRef: RefObject<MessageFieldHandle | null>;
   // What a mention in the text names, for its chip. Without it they're text.
   resolveMention?: ResolveMention;
+  // What's dragged over the box: the token a drop would write, or why it would
+  // write nothing (`MessageField`).
+  dropToken?: string | null;
+  dropNote?: string | null;
   isShellMode: boolean;
   command: string | null;
   // It grows with the text up to this many lines, then scrolls.
@@ -157,6 +163,8 @@ export default function ComposerInput({
           }}
           onBlur={() => setIsFocused(false)}
           resolveMention={resolveMention}
+          dropToken={dropToken}
+          dropNote={dropNote}
           command={command}
           placeholder={placeholder}
           minRows={minRows}

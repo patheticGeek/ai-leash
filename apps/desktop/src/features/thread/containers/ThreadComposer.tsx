@@ -194,8 +194,14 @@ export default function ThreadComposer({
     threadId ? { threadId } : { projectId, worktreePath },
     threadId,
   );
-  // What the text's mention tokens name now.
-  const resolveMention = useMentionLookup(input, threadId);
+  // A thread, file or tab dragged onto the dock (or "Mention in thread") is
+  // written in as its token; `drop` is what the box shows while one is over it.
+  const drop = useThreadDropTarget(threadId, dockRef, mention.insertMention);
+  // What the text's mention tokens name now, and what's about to be dropped.
+  const resolveMention = useMentionLookup(
+    drop && drop !== "self" ? `${input} ${drop.token}` : input,
+    threadId,
+  );
   // A new-thread hint put text in the box, after anything already typed there:
   // focus with the caret at the end, where `@thread:` opens its menu.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new prefill object
@@ -208,14 +214,6 @@ export default function ThreadComposer({
     el?.setSelectionRange(next.length, next.length);
     mention.syncCaret(next);
   }, [prefill]);
-  // A thread or tab dragged onto the dock (or "Mention in thread") is written
-  // in as its token; `threadDrop` is the hint shown while one is over it.
-  const threadDrop = useThreadDropTarget(
-    threadId,
-    dockRef,
-    mention.insertMention,
-  );
-
   // Local commands run entirely client-side — never sent to the model/agent
   // as a prompt. Blocked while `sending`, as the host doesn't do "/clear" or
   // "/compact" in the middle of a turn, which writes to the history they change.
@@ -379,7 +377,7 @@ export default function ThreadComposer({
       commands={allCommands}
       commandSource={agent?.id}
       mentions={mention.menu}
-      threadDrop={threadDrop}
+      drop={drop}
       todo={todo}
       attachments={{
         items: box.attachments,

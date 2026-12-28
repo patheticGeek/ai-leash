@@ -1,4 +1,5 @@
 import {
+  droppedChip,
   MENTION_DRAG_TYPE,
   type ResolveMention,
   THREAD_DRAG_TYPE,
@@ -44,6 +45,8 @@ export default function MessageField({
   resolveMention,
   command,
   placeholder,
+  dropToken = null,
+  dropNote = null,
   minRows,
   maxRows,
   xstyle,
@@ -60,6 +63,10 @@ export default function MessageField({
   resolveMention?: ResolveMention;
   command: string | null;
   placeholder: string;
+  /** The token what's dragged over the box would write, shown where it would. */
+  dropToken?: string | null;
+  /** Why what's dragged over it would write nothing. */
+  dropNote?: string | null;
   minRows: number;
   maxRows: number;
   xstyle?: StyleXStyles;
@@ -127,9 +134,13 @@ export default function MessageField({
   useLayoutEffect(() => {
     editor.current?.setCommand(command);
   }, [command]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: placeholder is a trigger-only dep — the editor reads it from the context
   useLayoutEffect(() => {
-    editor.current?.setPlaceholder(placeholder);
+    editor.current?.updatePlaceholder();
   }, [placeholder]);
+  useLayoutEffect(() => {
+    editor.current?.setDrop({ token: dropToken, note: dropNote });
+  }, [dropToken, dropNote]);
   useLayoutEffect(() => {
     const host = hostRef.current;
     host?.style.setProperty("--al-field-min-rows", String(minRows));
@@ -153,8 +164,8 @@ function Chips({
   resolve?: ResolveMention;
 }) {
   const nodes = useSyncExternalStore(slots.subscribe, slots.get, slots.get);
-  return nodes.map(({ node, ref, id }) => {
-    const chip = resolve?.(ref);
+  return nodes.map(({ node, ref, ghost, id }) => {
+    const chip = ghost ? droppedChip(ghost, resolve)?.chip : resolve?.(ref);
     return (
       chip && (
         <MentionPill
@@ -165,6 +176,7 @@ function Chips({
           tooltip={chip.detail}
           isGone={chip.state === "gone"}
           isInline
+          isGhost={ghost !== undefined}
         />
       )
     );

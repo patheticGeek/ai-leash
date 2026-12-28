@@ -127,6 +127,19 @@ export function placeMention(
   };
 }
 
+// `mention` written in at `at`, spaced off from what's before it, and where the
+// caret goes: what a drop or "Mention in thread" does.
+export function insertMentionAt(
+  text: string,
+  at: number,
+  mention: string,
+): { text: string; caret: number } {
+  const head = text.slice(0, at);
+  const pad = head && !/\s$/.test(head) ? " " : "";
+  const token = `${pad}${mention} `;
+  return { text: head + token + text.slice(at), caret: at + token.length };
+}
+
 // "Mention in thread" from the file tree: the composer that's mounted (the
 // latest to subscribe) inserts the path.
 type Listener = (path: string) => void;

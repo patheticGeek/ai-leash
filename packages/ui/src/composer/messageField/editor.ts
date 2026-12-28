@@ -61,12 +61,23 @@ export interface MessageFieldHandle {
   ): void;
 }
 
-/** A chip's node in the text, for React to draw into. */
+/** A chip's node in the text, for React to draw into. `ghost`: the token of
+ * one that isn't in the text, only shown where a drop would add it. */
 export interface ChipSlot {
   node: HTMLElement;
   ref: MentionRef;
+  ghost?: string;
   id: number;
 }
+
+/** What's dragged over the box, as its text shows it: the token a drop would
+ * write, shown as a chip at the caret, or why it would write nothing. */
+export interface DropHint {
+  token: string | null;
+  note: string | null;
+}
+
+const NO_DROP: DropHint = { token: null, note: null };
 
 export function createChipSlots() {
   let slots: readonly ChipSlot[] = [];
@@ -82,9 +93,9 @@ export function createChipSlots() {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    add(node: HTMLElement, ref: MentionRef) {
+    add(node: HTMLElement, ref: MentionRef, ghost?: string) {
       next += 1;
-      set([...slots, { node, ref, id: next }]);
+      set([...slots, { node, ref, ghost, id: next }]);
     },
     remove(node: HTMLElement) {
       set(slots.filter((slot) => slot.node !== node));
@@ -232,6 +243,97 @@ function noSpacesLeft(chips: StateField<Chips>) {
   });
 }
 
+// The chip to be, spaced off as the drop will write it.
+class GhostWidget extends WidgetType {
+  constructor(
+    readonly token: string,
+    readonly ref: MentionRef,
+    readonly pads: [before: boolean, after: boolean],
+    readonly slots: ChipSlots,
+  ) {
+    super();
+  }
+  eq(other: GhostWidget) {
+    return (
+      other.token === this.token &&
+      other.pads[0] === this.pads[0] &&
+      other.pads[1] === this.pads[1]
+    );
+  }
+  toDOM() {
+    const ghost = document.createElement("span");
+    ghost.className = "al-drop-ghost";
+    // It's announced by the view, and isn't part of the text.
+    ghost.setAttribute("aria-hidden", "true");
+    const node = document.createElement("span");
+    const [before, after] = this.pads;
+    ghost.append(before ? " " : "", node, after ? " " : "");
+    this.slots.add(node, this.ref, this.token);
+    return ghost;
+  }
+  destroy(ghost: HTMLElement) {
+    this.slots.remove(ghost.firstElementChild as HTMLElement);
+  }
+}
+
+// Under the text there is, where a placeholder can't be.
+class NoteWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  eq(other: NoteWidget) {
+    return other.text === this.text;
+  }
+  toDOM() {
+    const note = document.createElement("div");
+    note.className = "al-drop-note";
+    note.setAttribute("aria-hidden", "true");
+    note.textContent = this.text;
+    return note;
+  }
+}
+
+const setDropHint = StateEffect.define<DropHint>();
+
+// Decorations only: nothing here is in the document.
+function dropField(slots: ChipSlots) {
+  return StateField.define<DropHint>({
+    create: () => NO_DROP,
+    update(hint, tr) {
+      for (const effect of tr.effects) {
+        if (effect.is(setDropHint)) return effect.value;
+      }
+      return hint;
+    },
+    provide: (field) =>
+      EditorView.decorations.compute(
+        [field, "doc", "selection"],
+        (state): DecorationSet => {
+          const { token, note } = state.field(field);
+          const { length } = state.doc;
+          // An empty box says it as its placeholder.
+          if (note && length > 0) {
+            const widget = new NoteWidget(note);
+            const under = Decoration.widget({ widget, block: true, side: 1 });
+            return Decoration.set(under.range(length));
+          }
+          const ref = token ? mentionTokens(token)[0]?.ref : undefined;
+          if (!token || !ref) return Decoration.none;
+          const at = state.selection.main.from;
+          const pads: [boolean, boolean] = [
+            /\S$/.test(state.sliceDoc(Math.max(0, at - 1), at)),
+            at < length,
+          ];
+          const widget = new GhostWidget(token, ref, pads, slots);
+          // Before the caret, as the chip will be once it's dropped.
+          return Decoration.set(
+            Decoration.widget({ widget, side: -1 }).range(at),
+          );
+        },
+      ),
+  });
+}
+
 // The slash command the text starts with, on the neutral fill of the
 // transcript's command token.
 function commandField(context: () => FieldContext) {
@@ -270,6 +372,7 @@ const theme = EditorView.theme({
     minHeight: "calc(var(--al-field-min-rows) * 1lh + 2 * var(--spacing-1))",
   },
   ".cm-line": { padding: "0" },
+  ".al-drop-note": { color: "var(--color-text-secondary)" },
   // The placeholder is often two lines or more. Floated, with no width left
   // taken, it's not in the caret's line, so the caret is one line tall beside
   // it; the line still grows to hold it (`flow-root`), and so does the box.
@@ -296,6 +399,7 @@ function createState(
   doc: string,
   context: () => FieldContext,
   chips: StateField<Chips>,
+  drop: StateField<DropHint>,
 ) {
   return EditorState.create({
     doc,
@@ -354,6 +458,7 @@ function createState(
       placeholderPart.of(placeholder(context().placeholder)),
       chips,
       noSpacesLeft(chips),
+      drop,
       commandField(context),
       theme,
       EditorView.updateListener.of((update) => {
@@ -415,9 +520,13 @@ export function createMessageEditor(
   slots: ChipSlots,
 ) {
   const chips = chipsField(context, slots);
-  const create = (text: string) => createState(text, context, chips);
+  const drop = dropField(slots);
+  const create = (text: string) => createState(text, context, chips, drop);
   const view = new EditorView({ parent, state: create(doc) });
   const write = (value: string) => writeValue(view, value, create);
+  // The placeholder makes way for a drop's chip, or says why there's none.
+  const shownPlaceholder = ({ token, note }: DropHint) =>
+    note ?? (token ? "" : context().placeholder);
   const clamp = (at: number) =>
     Math.max(0, Math.min(at, view.state.doc.length));
 
@@ -468,10 +577,23 @@ export function createMessageEditor(
       view.dispatch({ effects: setResolve.of(resolve) }),
     setCommand: (command: string | null) =>
       view.dispatch({ effects: setCommand.of(command) }),
-    setPlaceholder: (text: string) =>
+    /** The app's placeholder changed. */
+    updatePlaceholder: () => {
+      const text = shownPlaceholder(view.state.field(drop));
       view.dispatch({
         effects: placeholderPart.reconfigure(placeholder(text)),
-      }),
+      });
+    },
+    setDrop: (hint: DropHint) => {
+      const at = view.state.selection.main.from;
+      view.dispatch({
+        effects: [
+          setDropHint.of(hint),
+          placeholderPart.reconfigure(placeholder(shownPlaceholder(hint))),
+          ...(hint.token ? [EditorView.scrollIntoView(at)] : []),
+        ],
+      });
+    },
     /** The most and fewest lines it shows changed. */
     measure: () => view.requestMeasure(),
     destroy: () => view.destroy(),

@@ -2009,6 +2009,16 @@ before AI Leash was reopened has its chips too. The phone's box draws the same
 chips; it has none of the computer's Browser tabs, so those show as **Browser
 tab** and the handle.
 
+While something you can mention is dragged over a message box (a thread, or a
+file, terminal or Browser tab, from a tab, the nav panel, the board or the file
+tree), the box gets a dashed outline and shows the chip it would add, dashed, at
+the caret, or at the end if you never put the caret anywhere else. It isn't in
+the message until you drop it, which writes it right there. Move away and both
+go. Over its own box a dragged thread shows no chip: the box says **A thread
+can't mention itself**, in the placeholder's place or under what you wrote, and
+dropping does nothing. A screen reader hears **Drop to mention** and the name,
+once.
+
 The box is a CodeMirror field whose document is the plain message
 (`packages/ui/src/composer/messageField/`), with each token from
 `mentionTokens` replaced by an atomic widget. What a token names comes from the
@@ -2026,8 +2036,8 @@ drag that tab onto any thread's message box. It's written in at the caret as
 [chip](#mentions-in-the-message-box). The terminal can be one of your shells, an Action's output
 tab or a background terminal's tab. **Mention in thread** in the tab's
 right-click menu does the same, into the message box you used last. While the
-tab is over a message box, the box says **Drop to mention this terminal** (or
-**this Browser tab**), and the tab stays where it was.
+tab is over a message box, the box [shows the chip to
+be](#mentions-in-the-message-box), and dropping leaves the tab where it was.
 
 Or pick it from the `@` menu, which writes the same. After the files and threads
 it lists, each with its tab's icon and name:
@@ -2119,9 +2129,9 @@ shows and `read_thread` and `send_message` take), shown as a
   sub-agent's transcript tab.
 - **A board task card** that has a thread.
 
-While a thread is over a message box, the box shows a **Drop to mention this
-thread** target in its drawer. Over the dragged thread's own box it says **A thread
-can't mention itself** instead, and dropping there does nothing. The same is
+While a thread is over a message box, the box [shows the chip to
+be](#mentions-in-the-message-box). Over the dragged thread's own box it says **A
+thread can't mention itself** instead, and dropping there does nothing. The same is
 on each source's menu as **Mention in thread** (a nav panel row's ⋯,
 right-click or Shift+F10 menu, a project's row included; a thread tab's
 right-click menu; a task card's ⋯): it goes into the message box you used last that isn't
@@ -2232,6 +2242,9 @@ its pointer there:
   `text/plain` (`threadDragSource`). Window `dragover`/`drop` listeners, added
   for that drag only, find the composer under the pointer, so the drop lands
   there rather than as the message box's own text drop.
+- A file-tree row is an HTML5 drag too, handled the same way: `FilesPanel` says
+  which path is dragged (`onDragMention`, `dragFileMention`), as a drag's data
+  can't be read until it's dropped.
 - Tabs and task cards drag with dnd-kit, and the board has a `DndContext` of
   its own that the composers aren't in, so the composer is not a dnd-kit
   droppable. `TabDndProvider` and `BoardView` call `moveMentionDrag`/`endMentionDrag`
@@ -2243,9 +2256,13 @@ its pointer there:
   will land (see [Moving
   tabs](./ui-shell.md#moving-tabs-between-the-thread-area-and-the-tool-panel)).
 
-The token comes from `threadMentionToken` in `packages/core/src/text/mentions.ts`
-(its length matches `messaging::HANDLE_LEN`), and `useMentionPicker`'s
-`insertThread` writes it in.
+A composer under the pointer is told the token a drop would write
+(`dropMentionText`), and `ComposerView` passes it to the message box as `drop`:
+the ghost is a CodeMirror decoration, not part of the document, drawn with
+`MentionPill`. A thread's token is `threadMentionText`
+(`packages/core/src/text/mentions.ts`; its length matches
+`messaging::HANDLE_LEN`), and `useMentionPicker`'s `insertMention` writes it in
+(`insertMentionAt`).
 
 The chips: `splitInlineMentions` (`packages/core/src/text/mentions.ts`) takes the message's
 `threads` ids besides its file `mentions` and cuts out each `@thread:<handle>`

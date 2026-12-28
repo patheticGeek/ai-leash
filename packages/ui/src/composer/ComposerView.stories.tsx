@@ -1,16 +1,22 @@
-import { mentionResolver } from "@ai-leash/core/text";
+import { insertMentionAt, mentionResolver } from "@ai-leash/core/text";
 import type { Attachment } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
-import { messageSelection, messageText, selectInMessage } from "../testing";
+import {
+  messageSelection,
+  messageText,
+  selectInMessage,
+  writeMessage,
+} from "../testing";
 import { attachment } from "../thread/storyFixtures";
-import ComposerView from "./ComposerView";
+import ComposerView, { type ComposerDrop } from "./ComposerView";
 import { commands, mentions, queued, todo, toolbar } from "./composerFixtures";
 import { mentionOptionText } from "./mentionOption";
+import type { MessageFieldHandle } from "./messageField/editor";
 
 type ViewProps = ComponentProps<typeof ComposerView>;
 
@@ -335,16 +341,16 @@ export const Decorated: Story = {
       pending: [{ key: "p", name: "shot.png" }],
       isDragOver: true,
     },
-    threadDrop: "mention",
+    drop: { token: "@thread:8d21e0aa" },
     review: { count: 2, drawer: null, onSend: fn() },
     banners: <Text>A banner</Text>,
     checkout: <Text>The checkout bar</Text>,
   },
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText("Drop to attach")).toBeInTheDocument();
-    await expect(
-      canvas.getByText("Drop to mention this thread"),
-    ).toBeInTheDocument();
+    // What a drop would add, in the box.
+    const box = canvas.getByRole("textbox", { name: "Message" });
+    await expect(box.querySelector(".al-drop-ghost")).not.toBeNull();
     await expect(canvas.getByText("A banner")).toBeInTheDocument();
     await expect(canvas.getByText("The checkout bar")).toBeInTheDocument();
     await userEvent.click(
@@ -539,5 +545,143 @@ export const DeletedMention: Story = {
       await userEvent.keyboard("{Control>}z{/Control}");
       await waitFor(() => expect(messageText(text)).toBe(OPEN_TAB));
     }
+  },
+};
+
+const TERMINAL = "@terminal:3f9a2c1b";
+
+// What an app does while something is dragged over the box, and on the drop.
+function Dragging({
+  dragged,
+  ...props
+}: ViewProps & { dragged: ComposerDrop }) {
+  const [value, setValue] = useState(props.value);
+  const [drop, setDrop] = useState<ComposerDrop | null>(null);
+  const field = useRef<MessageFieldHandle>(null);
+  const change = (next: string) => {
+    setValue(next);
+    props.onChange(next);
+  };
+  return (
+    <VStack gap={2}>
+      <Button label="Drag over" onClick={() => setDrop(dragged)} />
+      <Button label="Drag away" onClick={() => setDrop(null)} />
+      <Button
+        label="Drop"
+        onClick={() => {
+          const el = field.current;
+          setDrop(null);
+          if (!el || dragged === "self") return;
+          const at = el.selectionStart;
+          change(insertMentionAt(el.value, at, dragged.token).text);
+        }}
+      />
+      <ComposerView
+        {...props}
+        value={value}
+        onChange={change}
+        fieldRef={field}
+        drop={drop}
+        resolveMention={resolveMention}
+      />
+    </VStack>
+  );
+}
+
+// Whether the box is marked as what a drop would go into (its outline).
+const isOutlined = (text: Element) =>
+  text.closest("[data-drop-target]") !== null;
+
+// The text as it's shown, the ghost included.
+const shown = (text: Element) => text.querySelector(".cm-line")?.textContent;
+
+// A terminal's tab over the box: its chip to be is at the caret, and isn't in
+// the text until it's dropped, which puts it there.
+export const DropAtCaret: Story = {
+  args: { value: "Why does it fail in , again?" },
+  render: (args) => <Dragging {...args} dragged={{ token: TERMINAL }} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const text = canvas.getByRole("textbox", { name: "Message" });
+    const press = (name: string) =>
+      userEvent.click(canvas.getByRole("button", { name }));
+    await userEvent.click(text);
+    selectInMessage(text, "Why does it fail in ".length);
+
+    await press("Drag over");
+    await expect(shown(text)).toBe("Why does it fail in Terminal 2 , again?");
+    await expect(isOutlined(text)).toBe(true);
+    await expect(messageText(text)).toBe(args.value);
+    await expect(args.onChange).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(document.body).toHaveTextContent("Drop to mention Terminal 2"),
+    );
+
+    await press("Drag away");
+    await expect(shown(text)).toBe(args.value);
+    await expect(isOutlined(text)).toBe(false);
+
+    await press("Drag over");
+    await press("Drop");
+    await waitFor(() =>
+      expect(messageText(text)).toBe(
+        `Why does it fail in ${TERMINAL} , again?`,
+      ),
+    );
+    await expect(text.querySelector(".al-drop-ghost")).toBeNull();
+    await expect(within(text).getByText("Terminal 2")).toBeVisible();
+    await expect(isOutlined(text)).toBe(false);
+  },
+};
+
+// A box never clicked takes it at the end; an empty one shows it in the
+// placeholder's place.
+export const DropAtEnd: Story = {
+  args: { value: "Look at" },
+  render: (args) => <Dragging {...args} dragged={{ token: TERMINAL }} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const text = canvas.getByRole("textbox", { name: "Message" });
+    const press = (name: string) =>
+      userEvent.click(canvas.getByRole("button", { name }));
+    await press("Drag over");
+    await expect(shown(text)).toBe("Look at Terminal 2");
+    await expect(messageText(text)).toBe("Look at");
+
+    await press("Drag away");
+    writeMessage(text, "");
+    await press("Drag over");
+    await expect(shown(text)).toBe("Terminal 2");
+    await expect(text.querySelector(".cm-placeholder")).toBeNull();
+    await expect(messageText(text)).toBe("");
+    await expect(args.onChange).toHaveBeenLastCalledWith("");
+
+    await press("Drag away");
+    await expect(text.querySelector(".cm-placeholder")).not.toBeNull();
+  },
+};
+
+// A thread over its own box: the box says why there's nothing to drop, in the
+// placeholder's place or under what's written.
+export const DropOnItsOwnThread: Story = {
+  args: { value: "" },
+  render: (args) => <Dragging {...args} dragged="self" />,
+  play: async ({ canvas, userEvent }) => {
+    const text = canvas.getByRole("textbox", { name: "Message" });
+    const press = (name: string) =>
+      userEvent.click(canvas.getByRole("button", { name }));
+    const why = "A thread can't mention itself";
+    await press("Drag over");
+    await expect(text.querySelector(".cm-placeholder")).toHaveTextContent(why);
+    await expect(text.querySelector(".al-drop-ghost")).toBeNull();
+    await expect(isOutlined(text)).toBe(false);
+    await waitFor(() => expect(document.body).toHaveTextContent(why));
+    await press("Drop");
+    await expect(messageText(text)).toBe("");
+
+    writeMessage(text, "Hello");
+    await press("Drag over");
+    await expect(text.querySelector(".al-drop-note")).toHaveTextContent(why);
+    await expect(messageText(text)).toBe("Hello");
+    await press("Drag away");
+    await expect(text.querySelector(".al-drop-note")).toBeNull();
   },
 };

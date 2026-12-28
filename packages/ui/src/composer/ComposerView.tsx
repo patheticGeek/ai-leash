@@ -1,4 +1,8 @@
-import { leadingCommand, type ResolveMention } from "@ai-leash/core/text";
+import {
+  droppedChip,
+  leadingCommand,
+  type ResolveMention,
+} from "@ai-leash/core/text";
 import { showsTodoList, type TodoList } from "@ai-leash/core/transcript";
 import type {
   Attachment,
@@ -8,7 +12,11 @@ import type {
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
 import { StackItem } from "@astryxdesign/core/Stack";
-import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import {
+  borderVars,
+  colorVars,
+  spacingVars,
+} from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Clock, MessageSquare, Paperclip } from "lucide-react";
@@ -25,9 +33,9 @@ import { type OpenMenu, onMenuKey } from "./menuKeys";
 import type { MessageFieldHandle } from "./messageField/editor";
 import QueuedDrawer from "./QueuedDrawer";
 import SlashCommandMenu from "./SlashCommandMenu";
-import ThreadDropDrawer, { type ThreadDrop } from "./ThreadDropDrawer";
 import TodoDrawer from "./TodoDrawer";
 import { useComposerToolbar } from "./useComposerToolbar";
+import { useDropAnnouncement } from "./useDropAnnouncement";
 import { useElementHeight } from "./useElementHeight";
 import { useEmojiPicker } from "./useEmojiPicker";
 import { useSlashCommands } from "./useSlashCommands";
@@ -83,6 +91,16 @@ const styles = stylex.create({
   },
   column: {
     marginInline: "auto",
+  },
+  // Something that can be mentioned is over the box. An outline, so nothing
+  // moves.
+  dropTarget: {
+    outlineWidth: borderVars["--border-width"],
+    outlineStyle: "dashed",
+    outlineColor: colorVars["--color-accent"],
+    outlineOffset: `calc(-1 * ${borderVars["--border-width"]})`,
+    // A faint tint of it over the box's own colour.
+    backgroundImage: `linear-gradient(color-mix(in srgb, ${colorVars["--color-accent"]} 5%, transparent), color-mix(in srgb, ${colorVars["--color-accent"]} 5%, transparent))`,
   },
   // On a phone the row beside Send holds the review or Queue button, or the
   // context usage: with both, they cover the model picker.
@@ -149,6 +167,13 @@ export interface ComposerMentions extends MentionMenuState {
   onDismiss: () => void;
 }
 
+// What's dragged over the composer: something a mention can be made of, by the
+// token dropping it writes, or "self", the composer's own thread, which can't
+// mention itself.
+export type ComposerDrop = { token: string } | "self";
+
+const SELF_DROP = "A thread can't mention itself";
+
 export interface ComposerViewProps {
   // The message text. The view keeps no draft of its own.
   value: string;
@@ -181,8 +206,8 @@ export interface ComposerViewProps {
   review?: ComposerReview | null;
   // The agent's to-do list, pinned on top while it has work left.
   todo?: TodoList | null;
-  // A thread is dragged over the dock.
-  threadDrop?: ThreadDrop | null;
+  // Something is dragged over the dock.
+  drop?: ComposerDrop | null;
   usage?: ContextUsageProps | null;
   // Above the box: `ThreadBanners`.
   banners?: ReactNode;
@@ -239,7 +264,7 @@ export default function ComposerView({
   queue,
   review,
   todo = null,
-  threadDrop,
+  drop,
   usage,
   banners,
   prompt,
@@ -319,6 +344,17 @@ export default function ComposerView({
     }
   }
 
+  const dropToken = drop && drop !== "self" ? drop.token : null;
+  const dropped = dropToken ? droppedChip(dropToken, resolveMention) : null;
+  useDropAnnouncement(
+    drop === "self"
+      ? SELF_DROP
+      : // Once it's known what it is.
+        dropped && dropped.chip.state !== "unknown"
+        ? `Drop to mention ${dropped.chip.label}`
+        : null,
+  );
+
   const items = attachments?.items ?? [];
   const pending = attachments?.pending ?? [];
   const isDragOver = attachments?.isDragOver ?? false;
@@ -333,6 +369,8 @@ export default function ComposerView({
   const box = (
     <ChatComposer
       {...controls}
+      xstyle={dropToken ? styles.dropTarget : undefined}
+      data-drop-target={dropToken ? "" : undefined}
       value={value}
       onChange={onChange}
       // Send / Stop go through `ChatSendButton` below and Enter through
@@ -342,11 +380,7 @@ export default function ComposerView({
       isStopShown={isRunning}
       density={isCompact ? "compact" : "balanced"}
       drawer={
-        todoPresence.value ||
-        showsQueued ||
-        review ||
-        showsAttachments ||
-        threadDrop ? (
+        todoPresence.value || showsQueued || review || showsAttachments ? (
           <>
             {todoPresence.value && (
               <TodoDrawer
@@ -355,7 +389,6 @@ export default function ComposerView({
                 onAnimationEnd={todoPresence.onAnimationEnd}
               />
             )}
-            {threadDrop && <ThreadDropDrawer state={threadDrop} />}
             {showsAttachments && (
               <AttachmentsDrawer
                 attachments={items}
@@ -390,6 +423,8 @@ export default function ComposerView({
           fieldRef={field}
           historyKey={historyKey}
           resolveMention={resolveMention}
+          dropToken={dropToken}
+          dropNote={drop === "self" ? SELF_DROP : null}
           command={leadingCommand(value, commands)}
           // A leading space (" !") escapes out of it: that's text.
           isShellMode={value.startsWith("!")}

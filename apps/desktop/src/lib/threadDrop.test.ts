@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   dragPointer,
+  dropMentionText,
   endMentionDrag,
   moveMentionDrag,
   registerThreadDropTarget,
@@ -65,7 +66,7 @@ describe("mention drops", () => {
     removers.push(main.remove, side.remove);
     startThreadDrag("other");
     expect(moveMentionDrag(250, 20)).not.toBeNull();
-    expect(side.last()).toBe("mention");
+    expect(side.last()).toEqual({ token: "@thread:other" });
     expect(endMentionDrag(250, 20)).toBe(true);
     expect(side.insert).toHaveBeenCalledWith(thread("other"));
     expect(main.insert).not.toHaveBeenCalled();
@@ -114,7 +115,7 @@ describe("mention drops", () => {
     for (const mention of mentions) {
       startMentionDrag(mention);
       moveMentionDrag(10, 10);
-      expect(main.last()).toBe(mention.kind);
+      expect(main.last()).toEqual({ token: dropMentionText(mention) });
       expect(endMentionDrag(10, 10)).toBe(true);
       expect(main.insert).toHaveBeenLastCalledWith(mention);
       expect(main.last()).toBeNull();

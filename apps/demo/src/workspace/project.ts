@@ -2,6 +2,7 @@
 // branches and the models it could run. A scenario holds what happens in a
 // thread; this is what's around it. All of it is public: never real data.
 
+import { type ResolveMention, threadChip } from "@ai-leash/core/text";
 import type {
   Action,
   BoardEpic,
@@ -164,6 +165,12 @@ const NAMED_THREADS: readonly StaticThread[] = [
   { id: "sub-a11y", label: "Accessibility review", subAgentOf: "Task 1" },
 ];
 export const ResolveThread = staticThreads(NAMED_THREADS);
+// The same threads, for the chips of the message box.
+export const resolveMention: ResolveMention = (ref) => {
+  if (ref.kind !== "thread") return null;
+  const thread = NAMED_THREADS.find((t) => t.id.startsWith(ref.handle));
+  return thread ? threadChip(ref.handle, thread) : null;
+};
 
 export const EPICS: BoardEpic[] = [
   { id: "onboarding", title: "Onboarding", color: "#14b8a6" },

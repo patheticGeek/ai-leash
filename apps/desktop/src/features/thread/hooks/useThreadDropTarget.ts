@@ -9,7 +9,7 @@ import {
 // nav panel row, task card or tab (a thread's, a file's, a terminal's or a
 // Browser tab) dropped on it is written in as its token (`insert`), and
 // "Mention in thread" lands here when this is the composer used last. Returns
-// what to show while one is dragged over it.
+// what the box shows while one is dragged over it.
 export function useThreadDropTarget(
   threadId: string | null,
   dockRef: RefObject<HTMLElement | null>,

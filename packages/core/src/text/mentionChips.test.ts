@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   browserChip,
+  droppedChip,
   fileChip,
   handleNames,
   type MentionData,
@@ -226,5 +227,19 @@ describe("mentionableTerminals", () => {
       { id: "dev", name: "Dev", source: "action" },
       { id: RUN, name: "sleep 9", source: "background" },
     ]);
+  });
+});
+
+describe("droppedChip", () => {
+  it("is what the lookup makes of the token, and a file's by its path", () => {
+    const resolve = mentionResolver(reopened);
+    const label = (token: string) => droppedChip(token, resolve)?.chip.label;
+    expect(label("@browser:c71b44e2")).toBe("Cart");
+    expect(label("@node_modules/a.js")).toBe("a.js");
+    expect(label("@docs/")).toBe("docs/");
+    expect(droppedChip("@thread:8d21e0aa", undefined)?.chip.state).toBe(
+      "unknown",
+    );
+    expect(droppedChip("no mention", resolve)).toBeNull();
   });
 });

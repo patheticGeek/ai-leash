@@ -1,14 +1,12 @@
 import {
+  insertMentionAt,
   isFileQuery,
-  MENTION_DRAG_TYPE,
   mentionableTerminals,
   mentionQueryAt,
   mentionToken,
   onMentionRequest,
   placeMention,
-  tabMentionText,
   tabsForQuery,
-  threadMentionText,
   threadSourceLabel,
   threadsForQuery,
 } from "@ai-leash/core/text";
@@ -24,7 +22,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { qk } from "../../../data/keys";
 import { useMentionThreads } from "../../../data/threads";
 import { host } from "../../../lib/host";
-import type { DropMention } from "../../../lib/threadDrop";
+import { type DropMention, dropMentionText } from "../../../lib/threadDrop";
 import { fileIcon } from "../../tabs/fileIcon";
 import { useMentionSources } from "./useMentionLookup";
 
@@ -34,8 +32,8 @@ import { useMentionSources } from "./useMentionLookup";
 // fuzzy and `.gitignore`-aware), filtered by what follows the `@` up to the
 // caret. Picking writes `@path ` into the text — the message's token for it,
 // which the box shows as a chip. Also takes paths from outside the box: the
-// file tree's "Mention in thread" (`requestMention`) and a row dropped on it,
-// and writes in what's dropped on the composer or sent by "Mention in thread"
+// file tree's "Mention in thread" (`requestMention`), and writes in what's
+// dropped on the composer or sent by "Mention in thread"
 // (`insertMention`, `lib/threadDrop.ts`): a thread's `@thread:<handle> `, a
 // file tab's `@path `, a terminal's `@terminal:<handle> ` or a Browser tab's
 // `@browser:<handle> `.
@@ -184,16 +182,13 @@ export function useMentionPicker(
     place(placed.text, placed.caret);
   }
 
-  // Writes `mention` in at the caret (or the end), spaced off from the text
-  // around it.
+  // Writes `mention` in at the caret (or the end).
   function insertToken(mention: string) {
     const el = fieldRef.current;
     const current = el?.value ?? input;
     const at = el ? el.selectionStart : current.length;
-    const head = current.slice(0, at);
-    const pad = head && !/\s$/.test(head) ? " " : "";
-    const token = `${pad}${mention} `;
-    place(head + token + current.slice(at), at + token.length);
+    const next = insertMentionAt(current, at, mention);
+    place(next.text, next.caret);
   }
 
   function insertPath(path: string) {
@@ -201,13 +196,7 @@ export function useMentionPicker(
   }
 
   function insertMention(mention: DropMention) {
-    if (mention.kind === "file") {
-      insertPath(mention.path);
-    } else if (mention.kind === "thread") {
-      insertToken(threadMentionText(mention.threadId));
-    } else {
-      insertToken(tabMentionText(mention.kind, mention.id));
-    }
+    insertToken(dropMentionText(mention));
   }
 
   // The file tree's "Mention in thread".
@@ -216,27 +205,6 @@ export function useMentionPicker(
     insertRef.current = insertPath;
   });
   useEffect(() => onMentionRequest((path) => insertRef.current(path)), []);
-
-  // A file-tree row dropped on the box.
-  useEffect(() => {
-    const el = fieldRef.current;
-    if (!el) return;
-    const over = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes(MENTION_DRAG_TYPE)) e.preventDefault();
-    };
-    const drop = (e: DragEvent) => {
-      const path = e.dataTransfer?.getData(MENTION_DRAG_TYPE);
-      if (!path) return;
-      e.preventDefault();
-      insertRef.current(path);
-    };
-    el.addEventListener("dragover", over);
-    el.addEventListener("drop", drop);
-    return () => {
-      el.removeEventListener("dragover", over);
-      el.removeEventListener("drop", drop);
-    };
-  });
 
   const menu: ComposerMentions | null = showPopover
     ? {
