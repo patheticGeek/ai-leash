@@ -24,4 +24,5 @@ export * from "./subAgentJob.ts";
 export * from "./terminalKeys.ts";
 export * from "./terminalTitle.ts";
 export * from "./threadActivity.ts";
+export * from "./threadDefaults.ts";
 export * from "./threadList.ts";

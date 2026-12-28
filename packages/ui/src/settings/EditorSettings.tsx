@@ -7,6 +7,18 @@ import { useState } from "react";
 import type { PreferencesProps } from "./preferencesProps";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 
+/** What the command can be: the phone's settings say the same. */
+export function EditorCommandHint() {
+  return (
+    <>
+      Any launcher on your PATH, with optional flags, such as{" "}
+      <Code size="inherit">zed</Code>, <Code size="inherit">cursor</Code> or{" "}
+      <Code size="inherit">code -n</Code>. The project or worktree folder is
+      added as the last argument.
+    </>
+  );
+}
+
 export function EditorSettings({
   values,
   onChange,
@@ -21,15 +33,7 @@ export function EditorSettings({
         <SettingsRow
           title="Command"
           icon={SquareCode}
-          description={
-            <>
-              Any launcher on your PATH, with optional flags, such as{" "}
-              <Code size="inherit">zed</Code>,{" "}
-              <Code size="inherit">cursor</Code> or{" "}
-              <Code size="inherit">code -n</Code>. The project or worktree
-              folder is added as the last argument.
-            </>
-          }
+          description={<EditorCommandHint />}
           control={
             <TextInput
               label="Editor command"

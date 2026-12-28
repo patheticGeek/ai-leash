@@ -17,6 +17,7 @@ import { starting } from "./demoNewThread";
 import { type DemoPart, notFound } from "./demoPart";
 import { review } from "./demoReview";
 import { running } from "./demoRunning";
+import { settings } from "./demoSettings";
 import { threadActions } from "./demoThreadActions";
 import { usageLimits } from "./demoUsage";
 import { writing } from "./demoWriting";
@@ -63,20 +64,6 @@ function reading(desk: DemoDesk): DemoPart {
       }),
     },
     topics: {
-      // All of it that the phone shows: what the computer tells it.
-      preferences: {
-        state: () => ({
-          sideThreads: {},
-          projectThreads: {},
-          taskThreads: {},
-          sends: {
-            finished: true,
-            failed: true,
-            usageLimit: true,
-            prompts: true,
-          },
-        }),
-      },
       projects: {
         state: () => ({ projects: desk.projects() }),
         changes: ({ projects }) => [{ type: "changed", projects }],
@@ -168,6 +155,7 @@ export function createDemoTransport(
   const parts = [
     reading(desk),
     written,
+    settings(),
     git.part,
     started,
     actions,

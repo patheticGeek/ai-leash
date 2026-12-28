@@ -189,6 +189,18 @@ fn is_executable(path: &Path) -> bool {
     path.is_file()
 }
 
+/// Whether `program` is there to be started: a bare name on `PATH`, or else
+/// the file it names.
+fn is_installed(program: &Path) -> bool {
+    if program.components().count() > 1 {
+        return is_executable(program);
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    // On Windows a name can have its extension already.
+    find_on_path(&program.to_string_lossy(), &path).is_some()
+        || std::env::split_paths(&path).any(|dir| is_executable(&dir.join(program)))
+}
+
 /// What's installed, as the checks see it (tests stand in their own).
 pub trait Probe {
     fn on_path(&self, name: &str) -> bool;
@@ -259,6 +271,28 @@ pub fn missing(agent: &BuiltinAgent, launch_command: &str, probe: &dyn Probe) ->
         }
     }
     (!hints.is_empty()).then(|| hints.join(" "))
+}
+
+/// Why the agent `id`, set to run `launch_command`, couldn't be started here,
+/// for the user. Nothing of it is run. The command itself isn't in the answer,
+/// as a phone hears it too.
+pub fn why_not_found(id: &str, launch_command: &str) -> Option<String> {
+    if let Some(agent) =
+        presets::builtin(id).or_else(|| presets::builtin_for_command(launch_command))
+    {
+        let probe = System {
+            node_version: OnceLock::new(),
+        };
+        return missing(agent, launch_command, &probe).or_else(|| {
+            let is_adapter = launch_command.trim() == agent.adapter_command;
+            is_adapter.then(|| adapter_script(agent).err()).flatten()
+        });
+    }
+    let Ok(agent) = AcpAgent::from_str(launch_command) else {
+        return Some("The launch command can't be read.".to_string());
+    };
+    let found = is_installed(agent.into_config().command());
+    (!found).then(|| "The command wasn't found on this computer.".to_string())
 }
 
 /// Each built-in in `backends` that can't run, with why (`missing`).
@@ -554,5 +588,28 @@ mod tests {
         assert!(agent("copilot --acp").is_ok());
         assert!(presets::builtin_for_command(" ai-leash:acp-copilot ").is_some());
         assert!(presets::builtin_for_command("copilot --acp").is_none());
+    }
+
+    #[test]
+    fn a_program_is_looked_for_without_being_run() {
+        let dir = crate::test_support::scratch_dir().join("why-not-found");
+        std::fs::create_dir_all(&dir).unwrap();
+        let program = dir.join(if cfg!(windows) { "agent.exe" } else { "agent" });
+        std::fs::write(&program, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let runs = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&program, runs).unwrap();
+        }
+        // Quoted, as a path can have spaces.
+        let command = format!("'{}' --acp", program.display());
+        assert_eq!(why_not_found("mine", &command), None);
+        let gone = why_not_found("mine", "not-a-program-anywhere --acp").unwrap();
+        assert_eq!(gone, "The command wasn't found on this computer.");
+        assert_eq!(
+            why_not_found("mine", "'").unwrap(),
+            "The launch command can't be read."
+        );
     }
 }

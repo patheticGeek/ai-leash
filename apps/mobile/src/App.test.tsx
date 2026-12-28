@@ -1015,6 +1015,61 @@ it("shows another computer's settings without Home showing it", async () => {
   await eventually(() => expect(window.location.hash).toBe(""));
 });
 
+it("lists the computer's agents, and checks one", async () => {
+  await press("Settings");
+  await sees("On studio-laptop (demo)");
+  await tap("Agents", page);
+  await sees("External agents (ACP)");
+  expect(window.location.hash).toBe("#settings?computer=demo&page=agents");
+  await tap("Ollama", page);
+  await sees("Connection");
+  await press("Check");
+  await sees("Ollama answers.");
+  await press("Make default");
+  await eventually(() => expect(text()).toContain("Default"));
+  await press("Back");
+  await sees("External agents (ACP)");
+  await eventually(() =>
+    expect(hasRow("Ollama")?.textContent).toContain("Default"),
+  );
+});
+
+it("changes what a thread type starts with", async () => {
+  await press("Settings");
+  await sees("On studio-laptop (demo)");
+  await tap("Agents", page);
+  await sees("New threads");
+  await openPickerOf(
+    "Side thread: Claude Code's default · Default effort · Default mode",
+  );
+  await tap("Permission: Default mode", dialog() as HTMLElement);
+  await eventually(() => expect(hasRow("Plan mode")).toBeTruthy());
+  await tap("Plan mode", dialog() as HTMLElement);
+  await eventually(() => expect(hasRow("Permission: Plan mode")).toBeTruthy());
+});
+
+it("changes the computer's preferences", async () => {
+  await press("Settings");
+  await sees("On studio-laptop (demo)");
+  await tap("Threads", page);
+  await sees("Usage limits");
+  const resume = () => switchNamed("Resume automatically when a limit resets");
+  expect(resume().checked).toBe(false);
+  await act(async () => resume().click());
+  await eventually(() => expect(resume().checked).toBe(true));
+  await press("Back");
+  await sees("On this phone");
+  await tap("Files", page);
+  await sees("Excluded from watching");
+  expect(box()?.value).toContain(".git/objects/**");
+  // Saved as the page is left, without the field losing focus.
+  await type("**/dist/**");
+  await press("Back");
+  await sees("On this phone");
+  await tap("Files", page);
+  await eventually(() => expect(box()?.value).toBe("**/dist/**"));
+});
+
 it("leaves the settings with the last computer", async () => {
   await press("Settings");
   await sees("On this phone");

@@ -891,6 +891,22 @@
       }
     ]
   },
+  "agents.check": {
+    "params": [
+      {
+        "agent": "ollama"
+      }
+    ],
+    "results": [
+      {
+        "message": "Could not reach Ollama. Is `ollama serve` running?"
+      },
+      {
+        "isOk": true,
+        "message": "Ollama answers."
+      }
+    ]
+  },
   "agents.check_installed": {
     "params": [
       {}

@@ -30,6 +30,7 @@ import { useUiHost } from "../host";
 import { ABOUT_LINKS } from "../settings/links";
 import { AndroidAccess } from "./AndroidAccess";
 import { DevBadge } from "./AppUpdate";
+import { COMPUTER_PAGE_GROUPS, type ComputerPage } from "./computerPages";
 import type { MobileComputer } from "./computers";
 import { HomeLimits } from "./HomeLimits";
 import { MobileScreen } from "./MobileScreen";
@@ -129,6 +130,12 @@ export interface MobileSettingsScreenProps {
   cannotWrite?: string;
   // What it tells its phones. Null while that isn't known.
   sends: SendsToPhones | null;
+  // The computer's own settings, as the desktop's Settings has them.
+  onOpenPage: (page: ComputerPage) => void;
+  // They can't be looked at now: there's no connection to it.
+  arePagesDisabled?: boolean;
+  // Why its agents can't: its app is too old.
+  agentsUnavailable?: string;
   // What its agents have used of their limits, and which of them Home shows
   // (null until some are picked).
   quotas: readonly AgentQuota[];
@@ -174,6 +181,9 @@ export function MobileSettingsScreen({
   onRemove,
   cannotWrite,
   sends,
+  onOpenPage,
+  arePagesDisabled = false,
+  agentsUnavailable,
   quotas,
   limitAgents,
   onLimitAgentsChange,
@@ -260,6 +270,25 @@ export function MobileSettingsScreen({
               }
             />
           )}
+          {COMPUTER_PAGE_GROUPS.map((group) => (
+            <PhoneSection key={group.label} title={group.label}>
+              <PhoneRows
+                label={group.label}
+                rows={group.panels.map(({ id, label, icon }) => {
+                  const why = id === "agents" ? agentsUnavailable : undefined;
+                  return {
+                    id,
+                    label,
+                    description: why,
+                    icon,
+                    hasChevron: true,
+                    isDisabled: arePagesDisabled || !!why,
+                  };
+                })}
+                onActivate={(id) => onOpenPage(id as ComputerPage)}
+              />
+            </PhoneSection>
+          ))}
         </VStack>
         <PhoneDivider />
         <VStack role="group" aria-label="On this phone">

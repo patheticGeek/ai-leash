@@ -32,6 +32,10 @@ import type { PreferencesProps } from "./preferencesProps";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 import type { ComposeKeys } from "./settingsCatalog";
 
+// The phone's settings say the same of it.
+export const AUTO_RESUME_DESCRIPTION =
+  "When a thread hits the agent's usage limit, it picks up on its own once the limit resets. The thread's banner can still cancel it. Off: the banner asks each time.";
+
 const HEIGHT_OPTIONS = Array.from(
   { length: MAX_COMPOSER_MAX_ROWS - COMPOSER_MIN_ROWS + 1 },
   (_, i) => {
@@ -311,7 +315,7 @@ export function ThreadSettings({
         <SettingsRow
           title="Resume automatically when a limit resets"
           icon={TimerReset}
-          description="When a thread hits the agent's usage limit, it picks up on its own once the limit resets. The thread's banner can still cancel it. Off: the banner asks each time."
+          description={AUTO_RESUME_DESCRIPTION}
           control={
             <Switch
               label="Resume automatically when a limit resets"

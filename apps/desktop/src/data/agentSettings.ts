@@ -1,5 +1,9 @@
 import type { ImportAgentsParams } from "@ai-leash/core/host-local";
-import type { AgentConfig, AgentSettings } from "@ai-leash/core/types";
+import type {
+  AgentCheck,
+  AgentConfig,
+  AgentSettings,
+} from "@ai-leash/core/types";
 import { isUsable } from "@ai-leash/core/workspace";
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { host } from "../lib/host";
@@ -50,6 +54,14 @@ export async function saveAgent(
   await host.request("agents.save", { agent, apiKey });
   // An edited address or key can change whether it answers.
   void queryClient.invalidateQueries({ queryKey: qk.agent(agent.id) });
+}
+
+/** Whether an agent as the form has it can be reached, saved or not. */
+export function checkAgent(
+  agent: AgentConfig,
+  apiKey?: string,
+): Promise<AgentCheck> {
+  return host.request("agents.check_setup", { agent, apiKey });
 }
 
 export async function deleteAgent(id: string): Promise<void> {

@@ -3,4 +3,5 @@
 
 export * from "./client.ts";
 export * from "./drafts.ts";
+export * from "./inOrder.ts";
 export * from "./pages.ts";

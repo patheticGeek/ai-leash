@@ -146,6 +146,12 @@ methods! { $
     /// Whether the server that has an agent's models answers. It says nothing
     /// of the API key.
     "agents.check_connection" AgentsCheckConnection(AgentParams) -> ConnectionCheck, Read;
+    /// The check the user starts on an agent's page: its server is asked, or
+    /// its program looked for, and what was found is said in words.
+    "agents.check" AgentsCheck(AgentParams) -> AgentCheck, Read;
+    /// The same of an agent as the window's form has it, saved or not. Without
+    /// a key, the one saved for it is used.
+    "agents.check_setup" AgentsCheckSetup(SaveAgentParams) -> AgentCheck, Local;
     /// Looks again whether the agents that come with AI Leash can be used on
     /// this computer. The topic `agents` tells what's new.
     "agents.check_installed" AgentsCheckInstalled(Empty) -> Empty, Read;

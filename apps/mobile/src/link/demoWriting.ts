@@ -9,7 +9,7 @@ import type {
   Thread,
   ThreadPick,
 } from "@ai-leash/core/types";
-import { DEMO_AGENTS, DEMO_FILES, demoOptions } from "./demoAgents";
+import { DEMO_FILES, demoOptions } from "./demoAgents";
 import { type DemoDesk, STEP_MS } from "./demoDesk";
 import { type DemoPart, failed, notFound } from "./demoPart";
 import { replyStep } from "./demoThreads";
@@ -293,13 +293,6 @@ export function writing(desk: DemoDesk, onChange: () => void): DemoPart {
       },
     },
     topics: {
-      agents: {
-        state: () => ({
-          agents: DEMO_AGENTS,
-          defaultAgent: DEMO_AGENTS[0].id,
-        }),
-        changes: () => [],
-      },
       composer: {
         state: ({ threadId, task, pick = {} }) => ({
           // Of a task, what's set for it and then what's picked here.
