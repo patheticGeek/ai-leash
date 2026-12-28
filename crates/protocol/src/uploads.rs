@@ -54,3 +54,13 @@ pub struct DiscardUploadParams {
     /// sent.
     pub id: String,
 }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+pub struct AttachmentBytesParams {
+    /// An image attachment's, in a thread or a draft.
+    pub id: String,
+    /// Where the piece begins. Left out: at the start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+}

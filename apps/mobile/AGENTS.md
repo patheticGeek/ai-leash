@@ -22,10 +22,15 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   and useCheckout (whose checkout it is, and what changed there),
                   Git (branches and worktrees) with useGit (the lists, and the
                   row in Tools),
+                  Actions (a checkout's) with useActions, Terminals, Output
+                  (what one of those says), Shell (one of the user's own) with
+                  useShells, all over useTerminalView (their xterm) and
+                  terminalView,
                   with useBoard (the board topic, moving its
                   cards), useBoardView (how each board was left),
                   devicePreferences (the phone's own, under one key: how
-                  things are listed, the hints, the message box's height),
+                  things are listed, the hints, the message box's height,
+                  the shells it opened),
                   boardAccess (what may be done on it), useTask
                   (an open task), useTaskAgent (who is to work on one),
                   useFinishTask and newTaskDraft,
@@ -57,7 +62,9 @@ src/link/         hostLink (the interface), nativeLink (the plugin),
                   user writes there), demoNewThread (the threads they start),
                   demoThreadActions (what they do to the threads), demoUsage
                   (usage limits), demoBoard (the projects' boards), demoReview
-                  (what changed), demoFiles (the checkouts' files, with
+                  (what changed), demoRunning (the Actions and what they and
+                  the background terminals say, with demoShells, the user's
+                  own), demoFiles (the checkouts' files, with
                   demoMedia's image and PDF), demoGit (branches and worktrees),
                   demoAgents (who can answer)
 src-tauri/src/    a window per Android activity, and whether it's a dev build
@@ -66,6 +73,8 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
                     per process
   Protocol          which versions of the messages it speaks
   HostState         what a computer said, message by message
+  Replies           what was written in a notification, until the computer has
+                    answered: the only requests the service makes itself
   Computer, LinkStore   what the phone remembers of each computer
   DeviceId          what it names itself to one: a secret, never shown or logged
   LinkService       the foreground service that keeps the process up
@@ -76,6 +85,8 @@ src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Discovery         the computers on the network, for the Connect screen
   Photos, PhotoProvider   what the camera app takes for an attachment, until
                     the page has read it
+  KeptCopies        what the page keeps of each computer to read offline, in
+                    the cache folder
   Notifications, Status (the ongoing one's words), Takeover, Access, HostLinkPlugin (the commands)
   Screens           what the activities tell the plugin: which computer they
                     were opened for

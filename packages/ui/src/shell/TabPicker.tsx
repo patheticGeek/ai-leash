@@ -1,6 +1,7 @@
 // The side panel's tab chooser, shown behind its + button and while it has no
-// tabs: one row per tool, with a short description and its shortcut. One tab
-// stop, like every list (`useRowList`).
+// tabs: one row per tool, with a short description and its shortcut. Under
+// them, the shells other devices opened in this checkout that have no tab
+// here. Each list is one tab stop (`useRowList`).
 
 import { Badge } from "@astryxdesign/core/Badge";
 import { Center } from "@astryxdesign/core/Center";
@@ -9,15 +10,28 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Item } from "@astryxdesign/core/Item";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { Text } from "@astryxdesign/core/Text";
+import { focusVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import type { LucideIcon } from "lucide-react";
-import { rowFocusStyles } from "../primitives/rowActions";
+import { type LucideIcon, SquareTerminal, X } from "lucide-react";
+import { RowFrame } from "../primitives/RowFrame";
+import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import { useRowList } from "../primitives/useRowList";
 
 const styles = stylex.create({
   fill: { height: "100%" },
   list: { maxWidth: "28rem" },
+  // Three rows of `terminal`'s height; the rest scrolls.
+  terminals: {
+    maxHeight: "9.75rem",
+    overflowY: "auto",
+  },
+  terminal: {
+    height: "3.25rem",
+    flexShrink: 0,
+    // Inside the row: outside it, the scrolling list would cut it off.
+    outlineOffset: `calc(-1 * ${focusVars["--focus-outline-width"]})`,
+  },
 });
 
 export interface TabTool {
@@ -33,12 +47,114 @@ export interface TabTool {
   isDisabled?: boolean;
 }
 
+/** A shell another device opened, which has no tab here. */
+export interface OtherTerminal {
+  id: string;
+  title: string;
+  /** The name of the device it was opened on. */
+  openedOn: string;
+  isBusy: boolean;
+}
+
+function OtherTerminals({
+  terminals,
+  onOpen,
+  onClose,
+}: {
+  terminals: readonly OtherTerminal[];
+  onOpen: (id: string) => void;
+  onClose: (id: string) => void;
+}) {
+  const list = useRowList({
+    ids: terminals.map((terminal) => terminal.id),
+    selection: "none",
+    onActivate: onOpen,
+  });
+  const label = `Terminals from other devices (${terminals.length})`;
+  return (
+    <VStack gap={2} width="100%">
+      <Text type="label" color="secondary">
+        {label}
+      </Text>
+      <VStack
+        {...list.listProps}
+        aria-label={label}
+        width="100%"
+        xstyle={styles.terminals}
+      >
+        {terminals.map(({ id, title, openedOn, isBusy }, index) => {
+          const actions: RowAction[] = [
+            {
+              id: "close",
+              label: "Close terminal",
+              icon: X,
+              isInline: true,
+              isDestructive: true,
+              onSelect: () => onClose(id),
+            },
+          ];
+          return (
+            <RowFrame
+              key={id}
+              rowId={id}
+              menuLabel="Terminal options"
+              actions={actions}
+            >
+              {({ actions, revealProps }) => (
+                <Item
+                  {...revealProps}
+                  {...list.getRowProps(id, {
+                    label: title,
+                    posInSet: index + 1,
+                    setSize: terminals.length,
+                    hasMenu: true,
+                  })}
+                  density="compact"
+                  label={title}
+                  description={openedOn}
+                  startContent={
+                    <Icon
+                      icon={SquareTerminal}
+                      size="sm"
+                      color={isBusy ? "warning" : "secondary"}
+                    />
+                  }
+                  endContent={actions}
+                  // The row's buttons and menu are inside it: a click on
+                  // one of theirs isn't one on the row.
+                  onClick={(e) => {
+                    const target = e.target as Element;
+                    if (
+                      e.currentTarget.contains(target) &&
+                      !target.closest("button, [role=menu]")
+                    ) {
+                      onOpen(id);
+                    }
+                  }}
+                  xstyle={[rowFocusStyles.ring, styles.terminal]}
+                />
+              )}
+            </RowFrame>
+          );
+        })}
+      </VStack>
+    </VStack>
+  );
+}
+
 export function TabPicker({
   tools,
   onPick,
+  terminals = [],
+  onOpenTerminal = () => {},
+  onCloseTerminal = () => {},
 }: {
   tools: readonly TabTool[];
   onPick: (id: string) => void;
+  terminals?: readonly OtherTerminal[];
+  onOpenTerminal?: (id: string) => void;
+  /** Ends it, on every device. */
+  onCloseTerminal?: (id: string) => void;
 }) {
   const list = useRowList({
     ids: tools.map((tool) => tool.id),
@@ -85,6 +201,13 @@ export function TabPicker({
             />
           ))}
         </VStack>
+        {terminals.length > 0 && (
+          <OtherTerminals
+            terminals={terminals}
+            onOpen={onOpenTerminal}
+            onClose={onCloseTerminal}
+          />
+        )}
       </VStack>
     </Center>
   );

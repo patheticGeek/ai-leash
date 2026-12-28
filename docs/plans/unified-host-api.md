@@ -36,7 +36,7 @@ The spike ran in the real app (WebKitGTK, 60 Hz). All 122 runs arrived complete 
 - **At model speeds the paths can't be told apart.** A 20k-token reply at 150 tok/s reached the screen in 15 ms at the median and 54 ms at p95, through both `emit` and a Channel.
 - **Under a burst of 50,000 small chunks**, a Channel with coalescing took 32 ms against `emit`'s 640 ms. The worst frame was 18 ms against 248 ms, and CPU use was about 13 times lower.
 - **`emit` is faster only for messages of 8 KB or more**, and both still finish within a frame.
-- **The real cause of jank is drawing, not transport.** A long reply costs about 1.1 cores, whichever path carries it. It's tracked separately as Task 214.
+- **The real cause of jank is drawing, not transport.** A long reply costs about 1.1 cores, whichever path carries it. That was Task 214: a streaming reply is now drawn block by block (`markdownBlocks.ts` in `packages/ui`), so a chunk costs what its last block does.
 
 Pitfalls the design has to handle:
 
@@ -395,7 +395,7 @@ Every method and topic that isn't `Local`: 93 methods and 18 topics. **Read** se
 | Threads | `threads`, `thread`, `sub_agents` | `threads.list`, `find`, `page` | `threads.start`, `open_side`, `pick`, `rename`, `set_done`, `delete`, `send`, `stop`, `retry`, `run_command`, `clear`, `compact`, `connect` |
 | Message box | `composer`; `draft` (Read & write) | `composer.mentionable_threads`, `mentionable_files`, `starting_context` | `queue.edit`, `remove`, `move`, `send_now`; `uploads.start`, `piece`, `finish`, `discard`; `drafts.save` |
 | Prompts | `prompts` | `prompts.answer_permission`, `answer_question` | |
-| Agents | `agents` | `agents.refresh_models`, `sees_images`, `check_connection`, `check_installed` | `agents.set_default` |
+| Agents | `agents` | `agents.refresh_models`, `sees_images`, `check_connection`, `check`, `check_installed` | `agents.set_default` |
 | Boards | `board`, `boards` | `board.task` | `board.create_task`, `update_task`, `delete_task`, `start_task`, `finish_task`, `create_epic`, `update_epic`, `delete_epic`, `update`, `open_thread` |
 | Files | `checkout`, `opened_files` | `files.list`, `search`, `changes`, `text`, `bytes` | `files.write`, `create`, `create_folder`, `rename`, `move`, `delete` |
 | Review | `review_comments` | `review.files`, `file` | `review.add_comment`, `edit_comment`, `delete_comments` |

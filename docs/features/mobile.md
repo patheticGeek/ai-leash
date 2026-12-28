@@ -118,7 +118,6 @@ switch, or **Add a computer** for another. An installed and a development build
 on the same computer count as two.
 
 Notifications come from all of them and say which computer they're from.
-Tapping one opens the app on that computer.
 
 [The settings](#settings-of-the-phone) have what's set for each computer, and remove one.
 
@@ -149,7 +148,24 @@ Tapping one opens the app on that computer.
   its usage limit (with when that resets), or asks for permission or asks a
   question. Android's settings can silence each of these four kinds. To not have
   one sent at all, use **Send to phones** in the computer's **Settings >
-  Connectivity**.
+  Connectivity**. Tapping one opens that thread.
+- **Shows what the agent said** in the notification of a finished turn, also of
+  one that's ready for review: its last reply in that turn, as plain text,
+  in place of "Finished". Expand the notification to read more of it. Android
+  cuts a notification's text at 1024 characters, so a longer one ends in "…".
+  A turn that said nothing has just "Finished". A ` ```ui ` or ` ```html ` block
+  is left out. This is with **Read** too.
+- **On the lock screen** that text shows unless you turn off sensitive content
+  there in Android's settings; then a finished turn's notification has only its
+  title and "Finished", and **Reply** waits until you unlock. Android ships with
+  sensitive content shown (AOSP's
+  `def_lock_screen_allow_private_notifications`), but your phone's maker may not.
+- **Takes a reply in the notification** of a finished turn, with **Read &
+  write**: **Reply** sends what you write to the thread as your next message,
+  without opening the app, and the notification then shows it under the agent's,
+  as a chat. If it can't be sent, the notification says why, with what you
+  wrote. A question's
+  notification has no **Reply**: answer it in the app.
 - **Stays connected in the background.** While it does, Android shows one silent
   notification: "Connected to 2 computers", or "Disconnected" with the time of
   the next try if that's a while off. It stays the same notification however
@@ -206,10 +222,20 @@ and deletes its board and every thread in it, after you confirm. The files in it
 Tap a thread to read it. It looks as on the computer: your messages on the
 right, each finished turn's work folded into one **Worked for** row, tables, code and
 charts in the replies. Code that's too wide scrolls sideways. While a turn runs
-you see it happen, and the view follows the end until you scroll up.
+you see it happen, and the view follows the end until you scroll up. As a long reply
+comes in, only what it can still change is drawn again, on the computer too.
 
 It opens at the end. What's before that loads as you scroll up. Without a
 connection you keep what was loaded, and what you missed is there once it's back.
+
+**Without a connection** you can also read the threads you've opened on the phone
+before, after closing the app or restarting the phone too. The list is as it was
+last told, and over a thread the notice that the computer can't be reached says
+**Offline · last updated** and when, in place of why. A thread has what had been
+loaded of it, without its attached images, and no turn shows as still running.
+The copies are in the app's cache folder, with no limit of the app's own:
+Android may clear them when space runs low. Removing a computer from the phone
+removes its copies.
 
 A **permission request** or **question** of the thread, or of one of its
 sub-agents, is at the bottom until somebody answers it, here or on the computer.
@@ -241,7 +267,8 @@ here, in the same order. Tap it for the rest:
   stopped at a usage limit, each with the background terminals it started under it. Then come the
   thread's own. A sub-agent that's done, but left one running, says **Waiting**. Tap a sub-agent to
   open its thread. With **Read & write** each has **Stop sub-agent** or **Stop terminal**, or
-  **Remove from the list** for one at its limit. What a terminal printed is only on the computer.
+  **Remove from the list** for one at its limit, and a tap on a terminal opens
+  [what it printed](#actions-and-terminals).
 - **2 of 5 done**: the agent's to-do list, with what it's on. It's there until all of it is done
   and the turn is over.
 
@@ -254,7 +281,11 @@ plan, **Tools** has it under **Plan**, with whether it's approved, and so does *
 in the transcript. A sub-agent's name in the transcript opens it too, and
 so does the name of another thread in the list.
 
-Images and files in a thread are only named: they stay on the computer.
+**Images** attached to a message, yours or the agent's, are thumbnails, as on the computer.
+Tap one to see it large, pinch to zoom, and swipe to the others of that message. **Back**
+closes it. They're read from the computer as you come to them and aren't kept on the phone.
+Other attached files are only named: they stay on the computer. So are images from a
+computer whose AI Leash is too old to send them.
 
 Every phone that's allowed to connect can read threads, also one on
 **Read**. It takes a recent AI Leash on the
@@ -356,6 +387,9 @@ the column you looked at last.
   **Group by epic**, or for **Epics**, to add, rename, recolour, archive or delete them.
   Deleting one asks first, and its tasks stay.
 - **Done** has the tasks of the last 30 days, and **Load older** the rest.
+- **A board too big for one message** is cut short: the columns still say how many tasks
+  they have, and the foot of a cut one how many more are on your computer. The tasks that
+  are worked on come first.
 
 What you filter, group and look at is kept on the phone, for each project, and
 doesn't change the computer's board. What anyone does on the board, there or here,
@@ -375,8 +409,8 @@ works on it is changed in the thread from then on.
 What you've typed stays on the phone until you create it.
 
 **Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
-the project's [branches and worktrees](#branches-and-worktrees), and the [diff](#what-changed)
-and the [files](#files) of its main checkout.
+the project's [branches and worktrees](#branches-and-worktrees), and the [diff](#what-changed),
+the [files](#files) and the [Actions and terminals](#actions-and-terminals) of its main checkout.
 **Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
 the project thread waits for you, the board says so.
 
@@ -454,6 +488,59 @@ The last two need **Read & write**. Looking at files doesn't, except for those g
 locked, and say to give the phone **Read & write**. The same goes for their lines in a diff
 or a comment. In a project that doesn't use git nothing is ignored, so all of it opens.
 With an AI Leash on the computer that's too old for this, **Tools** says what to update.
+
+## Actions and terminals
+
+**Actions** and **Terminals**, under **Tools** in a thread, are those of the thread's
+checkout. A board has those of the project's main checkout.
+
+**Actions** are the [Actions tab](./actions.md)'s: each with its dot, its name and command,
+a play or stop button, and **⋯** with **Edit** and **Delete**. **Add action** is at the bottom.
+Running one opens what it says, and tapping one opens what its current or last run said.
+
+While any of the checkout's Actions runs, the **Tools** button is amber, and so is **Actions**
+under it, with the running one's name. With several it's the one the
+[computer's top bar shows](./actions.md#run-an-action), the one run last, or else the one
+started last.
+
+**Terminals** has **Yours**, the checkout's shells, whichever device opened them (the tabs
+of the computer's terminals among them), and those **Started by the
+agent**: its background terminals, with how long each has run, and **Stop terminal**.
+
+What an Action or a terminal says is shown as it comes, under its command, and stays where you
+scrolled to. Drag to look back, and tap the arrow at the bottom to follow the end again.
+**Copy output** copies all of it that the phone has. It's only to look at: unlike on the computer,
+nothing you type reaches the command. It also keeps the size it has on the computer, so long lines
+wrap.
+
+### A terminal of your own
+
+**+** opens a shell on the computer, in the thread's checkout, and you type straight into it.
+Over the keyboard is a row with the keys it lacks: **Esc**, **Tab**, **Ctrl**, **Alt**, the
+arrows, **/ - | ~**, **Home**, **End**, **PgUp** and **PgDn**. It scrolls sideways. **Ctrl** and
+**Alt** stay on for the next key only. Drag on the terminal to look back; in a full-screen
+program such as `less` the drag presses the arrows.
+
+The shell goes on when you leave the screen, until it's closed, its thread is deleted or AI
+Leash on the computer quits. It's titled as a [terminal tab](./terminal.md#terminal-titles) is, and its
+icon is amber while a program runs in it. **⋯** has **Rename terminal…**, **Use automatic
+title**, **Copy output** and **Close terminal**, and **+** beside it opens another.
+
+The shells are [the computer's and every device's](./terminal.md#terminals-on-your-other-devices):
+one you open here can be opened there, a name is the same on both, and **Close terminal** ends
+it on both. A screen showing a shell that's closed elsewhere goes back to the list. The shell
+has the size of the device that typed in it or opened it last: while that's the computer, drag
+sideways to see the rest of its width. After AI Leash on the computer restarts, opening one
+starts a new shell below what the old one had printed. **Yours** needs an AI Leash on the
+computer that lists its shells; with an older one there's no **+**.
+
+A command that prints faster than the phone takes it in isn't sent whole: the phone stops
+listening until it has caught up, and then shows the last of what was said, as much as the
+computer keeps.
+
+On **Read** you can see the Actions and what they printed, but not run, add or change them.
+**Terminals** says to give the phone **Read & write**. With an AI Leash on the computer that's
+too old for either, **Tools** says what to update.
 
 ## Branches and worktrees
 
@@ -554,7 +641,9 @@ From the top:
     [**Send to phones**](./connectivity.md#settings), and it's only there while the computer has said;
   - **Limits on Home**: which of its agents have their limits on Home, two at most (the first two until
     you pick). It's kept for each computer. An agent is listed once it reports its limits, and only
-    while the computer is connected.
+    while the computer is connected;
+  - [its own settings](#a-computers-own-settings): **Agents**, **Threads**, **External editor** and
+    **Files**, while there's a connection to it.
 - **On this phone**, whichever computer it shows: **Distraction killer** pauses it for all of them,
   **Limits on Home** has them there at all, **Show hints**, and **Max message box height**, 3 to
   12 lines.
@@ -563,8 +652,26 @@ From the top:
 How the threads and each board are
 listed, and what a checkout is compared with, stay on the phone as you left them too.
 
-What a computer's new threads start with, and the rest of
-[its preferences](./ui-shell.md#preferences), you change on the computer.
+### A computer's own settings
+
+The pages of the computer's Settings that have something of its own, with the same names, groups
+and options. Changes apply there at once. With **Read** you see them and change nothing. What
+phones may connect and what they may do (**Connectivity**), and how each screen looks, aren't
+here.
+
+- **Agents**: every agent that's set up, grouped as on the computer, with **Default** on the one
+  new threads start on, and why one can't answer or that it's turned off. **New threads** has the
+  **Default agent** and the **Default model, effort and permission level** of each kind of thread.
+  An agent's own page has **Make default** and the [connection
+  check](./threads.md#choose-who-answers), which works with **Read** too. How an agent is set up
+  stays with the computer: the phone can't add, edit, turn off or delete one, and never gets its
+  launch command or address.
+- **Threads**: **Usage limits**, whether a thread goes on by itself once its limit resets.
+- **External editor**: the command that opens a thread's folder in an editor on the computer.
+- **Files**: the paths the computer doesn't watch for changes. They're saved when you leave the
+  field or the page.
+
+With an AI Leash on the computer that's too old for **Agents**, its row says what to update.
 
 ## Distraction killer
 
@@ -606,8 +713,9 @@ lock the phone or open another app first. Its threads can be read, and the ones
 that run go on while you look. You can write in them too: a made-up reply
 comes, and files you attach stay on the phone. So does a thread you start. You can
 rename, finish and delete its threads as well, and have one that reached the usage limit
-resume. Two of its threads have changed files, to comment on, and its projects have files to open and
-branches and worktrees to change. All of that lasts until you leave the demo.
+resume. Two of its threads have changed files, to comment on, its projects have files to open and
+branches and worktrees to change, and one has Actions to run. All of that lasts until you leave the
+demo.
 
 ## Releases
 
@@ -649,7 +757,7 @@ a screen being open. The messages are JSON over a WebSocket, typed in `packages/
 | computer | `projects` | another set of projects, or one was opened |
 | computer | `thread`, `thread_removed` | a thread changed |
 | computer | `prompt`, `prompt_resolved` | a permission request or question came or went |
-| computer | `turn_finished` | a turn completed, failed (`error`) or reached the usage limit (`resetsAt`) |
+| computer | `turn_finished` | a turn completed (with the agent's last `reply` in it, as plain text), failed (`error`) or reached the usage limit (`resetsAt`) |
 | phone | `answer_permission`, `answer_elicitation` | your answer |
 
 These are what the notifications are made of, so the service reads them itself.
@@ -674,6 +782,10 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   covered end with that.
 - **The service passes `response` and `event` on to the page unread.** With no screen
   open there's nobody to follow anything.
+- **A reply from a notification is a `threads.send` of the service's own**
+  (`Replies.kt`), the one request it asks and reads the `response` to. Without a
+  connection it tries to connect, and gives up after a minute, as the page does.
+  One that got no answer is asked again under the same `id`.
 - **A phone can ask again.** After a lost connection it can't tell whether its request
   got through. It sends the same `id` again, and hears what came of the first one. The
   computer remembers what changed something for 5 minutes after it's done. What was
@@ -682,6 +794,8 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   more than 4 minutes after it first did. Then it says that there's no answer.
 - **The page follows only what's looked at** (`hostTransport.ts`): nothing while it's
   hidden. When it's shown again, and on each new connection, a topic starts over.
+- **What a topic tells is handed to the screens once a frame,** so a reply that comes
+  faster than the phone draws doesn't have it draw more often than that.
 - **The list and the threads are the computer's topics**: `threads` and `projects`, then
   `thread` for the open one, `sub_agents` for those it started and `background_terminals` for what
   runs under it. Until the computer
@@ -700,6 +814,17 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   task is the topic `composer`, asked for a task: the computer works it out, as a phone
   can't read the settings it comes from. A new task that isn't created yet is kept on
   the phone (`newTaskDraft.ts`).
+- **A checkout's Actions are the topic `actions`**, and everything done to one is an
+  `actions.*` method. What one of them or a background terminal says is the topic `terminal`,
+  followed only while it's on screen (`showRun` in `@ai-leash/client/terminals`, the window's
+  own too), in an xterm.js the app fills `OutputScreen` with.
+- **A shell is `terminals.*` and the same topic** (`openShell`): `terminals.start` with an id
+  the phone made, when the computer has nothing under it, then typing and sizing. Which shells
+  there are is the topic `terminals {checkout}`, and `terminals.set_name` names one.
+- **Flow control is the phone's** (`followTerminal`): with more than 100,000 bytes not taken in
+  by xterm it unsubscribes, and below 10,000 it subscribes again, which brings the last of the
+  output from where it was. The marks are
+  [xterm.js's](https://xtermjs.org/docs/guides/flowcontrol/).
 - **What changed in a checkout is `review.files` and `review.file`,** read again as the topic
   `checkout` says that something may be different. The list and a file's lines come a page
   at a time, which `packages/client` puts together (`review/`, the window's too). Comments
@@ -715,6 +840,9 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
   A file git ignores is refused to a phone that may only read. `Files.tsx` and `File.tsx`
   are the screens' containers, with `useFiles.ts` and `useFile.ts`; `FileLinks.tsx` opens a
   link or a mention in a thread.
+- **An attached image is `attachments.bytes`,** by the attachment's id, in pieces. Only
+  images are served: the computer's copy of any other attached file stays there.
+  `useImages.ts` reads one as its thumbnail shows and lets go of them with the thread.
 - **Branches and worktrees are `git.branches`, `git.worktrees`, `git.switch`,
   `git.create_worktree`, `git.delete_worktree` and `git.delete_branch`,** read again as the
   topic `checkout` says. Deleting is forced only after git refused (`failed`, with its
@@ -726,6 +854,11 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
 - **A slow phone only slows itself.** Each topic has a queue of its own on the
   computer, and nothing more is sent before the last of it is written. What waits
   is joined, and a topic that falls far behind starts over with its state.
+- **What's read offline is kept by the page** (`link/kept.ts`), as JSON through the plugin
+  (`read_kept`, `write_kept`, `KeptCopies.kt`): the lists when they change, and a thread
+  when it's first told, when it's left, when the connection is lost and when the app is
+  put away. A sub-agent's thread is kept too, but is only reachable while the app still
+  has its thread's list of them.
 - **A photo is taken by the phone's camera app** (`takePhoto` in `HostLinkPlugin.kt`), into
   the app's cache (`Photos.kt`). The page reads it from there, in pieces, and has it
   removed. From then on it's a file like any other (`uploads.*`). In a browser, the demo
@@ -808,7 +941,4 @@ address moves it instead of listing it twice.
 
 ### Not done yet
 
-- **A thread's** and a board's Actions and terminals under **Tools**.
 - **Adding a project.**
-- **Opening a thread from its notification**: that opens the app on its computer.
-- **Images** in a thread.

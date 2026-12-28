@@ -6,15 +6,14 @@ import type {
 } from "@ai-leash/core/types";
 import { Terminal } from "@xterm/xterm";
 import { expect, it, vi } from "vitest";
-import { showRun } from "./runTerminal";
+import type { TerminalHost } from "./followTerminal";
+import { showRun } from "./showRun";
 
 type Told = TopicHandlers<HostTopics["terminal"]["state"], TerminalEvent>;
 
-const { request, subscribe } = vi.hoisted(() => ({
-  request: vi.fn(async () => ({})),
-  subscribe: vi.fn(),
-}));
-vi.mock("./host", () => ({ host: { request, subscribe } }));
+const request = vi.fn(async () => ({}));
+const subscribe = vi.fn();
+const server = { request, subscribe } as unknown as TerminalHost;
 
 // It asks where the cursor is.
 const output = (offset: number) => ({ offset, data: btoa("\x1b[6n") });
@@ -37,7 +36,7 @@ it("answers what a process asks now, not what it asked before", async () => {
   });
   const term = new Terminal();
   const parsed = () => new Promise<void>((resolve) => term.write("", resolve));
-  const { stop } = showRun(term, "t1", () => {});
+  const { stop } = showRun(server, term, "t1");
   host.onState(STATE);
   await parsed();
   expect(request).not.toHaveBeenCalled();
@@ -53,4 +52,23 @@ it("answers what a process asks now, not what it asked before", async () => {
   await parsed();
   expect(request).toHaveBeenCalledTimes(1);
   stop();
+});
+
+it("only shows one that's to be looked at", async () => {
+  let host = {} as Told;
+  subscribe.mockImplementation((_topic, _params, handlers: Told) => {
+    host = handlers;
+    return () => {};
+  });
+  request.mockClear();
+  const term = new Terminal();
+  const parsed = () => new Promise<void>((resolve) => term.write("", resolve));
+  const run = showRun(server, term, "t1", { isReadOnly: true });
+  host.onState(STATE);
+  host.onEvents([{ type: "output", output: output(4) }]);
+  await parsed();
+  term.resize(40, 10);
+  run.tellSize();
+  expect(request).not.toHaveBeenCalled();
+  run.stop();
 });

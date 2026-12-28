@@ -22,16 +22,18 @@ import {
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useEffect, useState } from "react";
-import { whyNot } from "./access";
+import { whyNoActions, whyNoTerminals, whyNot } from "./access";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import { explain } from "./errors";
 import { FileLinks } from "./FileLinks";
 import type { ComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
+import { useActions } from "./useActions";
 import { useDiffTool } from "./useDiff";
 import { filesTool, whyNoFiles } from "./useFiles";
 import { useGitTool } from "./useGit";
+import { useImages } from "./useImages";
 import type { ComputerLists } from "./useLists";
 import { useQuotas } from "./useQuotas";
 import {
@@ -188,10 +190,18 @@ export function Thread({
   // Read whether or not Tools is open: it's also under the message box.
   const gitTool = useGitTool(computer, current, checkout, hasTools);
   const diffTool = useDiffTool(computer, current, checkout, sheet === "tools");
+  // Followed while the thread is open: Tools' button says what runs.
+  const actionsThere = useActions(computer, current, checkout, hasTools);
   const quotas = useQuotas(computer, current);
+  const loadImage = useImages(computer, supports(current, "attachments.bytes"));
 
   // One that belongs to another is in the same checkout.
   const parent = all.threads.find((t) => t.id === parentId);
+  // A sub-agent's are listed with its thread's.
+  const terminalsOf = {
+    threadId: open?.kind === "sub-agent" && parentId ? parentId : threadId,
+  };
+  const canSeeTerminals = !whyNot(current, "terminals.stop", "");
   const canOpenFiles =
     (thread ?? parent)?.projectId !== undefined &&
     supports(current, "files.text") &&
@@ -204,6 +214,7 @@ export function Thread({
         open={open}
         entries={stream.entries}
         historyLoaded={stream.isLoaded}
+        keptAt={stream.keptAt ?? undefined}
         historyError={stream.loadError}
         onReloadHistory={stream.reload}
         older={stream.older}
@@ -241,7 +252,39 @@ export function Thread({
         git={hasTools ? gitTool : null}
         diff={hasTools ? diffTool : null}
         files={hasTools ? filesTool(current, checkout) : null}
+        actionsTool={
+          hasTools
+            ? {
+                actions: actionsThere.actions,
+                cannotOpen: whyNoActions(current),
+                // In the sheet's place: Back is to the thread.
+                onOpen: () =>
+                  replaceScreen({ actionsOf: checkout, sheet: null }),
+              }
+            : null
+        }
+        // An agent in no project has terminals too.
+        terminalsTool={
+          thread && thread.mainThreadId === undefined
+            ? {
+                cannotOpen: whyNoTerminals(current),
+                onOpen: () => replaceScreen({ terminalsOf }),
+              }
+            : null
+        }
+        onOpenTerminal={
+          current.methods && canSeeTerminals
+            ? (terminalId) =>
+                // It's picked in the sheet of what runs.
+                replaceScreen({
+                  outputOf: terminalsOf,
+                  terminalId,
+                  sheet: null,
+                })
+            : undefined
+        }
         canOpenFiles={canOpenFiles}
+        loadImage={loadImage}
         lists={all}
         subAgents={own ?? NONE}
         sideThreads={sideThreads}

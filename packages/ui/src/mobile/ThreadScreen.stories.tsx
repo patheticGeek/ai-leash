@@ -1,3 +1,4 @@
+import { formatClockTime, formatDateTime } from "@ai-leash/core/text";
 import {
   NO_PLANS,
   type PanelEntry,
@@ -169,6 +170,8 @@ const meta = {
     git: null,
     diff: null,
     files: null,
+    actionsTool: null,
+    terminalsTool: null,
     canOpenFiles: false,
     lists: { projects, threads: [...threads, board, loose, aside] },
     subAgents: [],
@@ -177,6 +180,7 @@ const meta = {
     onStopSubAgent: fn(),
     onForgetSubAgentLimit: fn(),
     onStopTerminal: fn(),
+    onOpenTerminal: fn(),
     onQuoteInSideThread: fn(),
     prompts: [],
     onAnswerPermission: fn(),
@@ -286,6 +290,8 @@ export const Tools: Story = {
     },
     diff: { diff, onOpen: fn() },
     files: { onOpen: fn() },
+    actionsTool: { onOpen: fn() },
+    terminalsTool: { onOpen: fn() },
     open: { kind: "thread", thread: checkout },
     subAgents: [auditor, reviewer],
     sideThreads: [aside],
@@ -303,7 +309,11 @@ export const Tools: Story = {
     await userEvent.click(git);
     await expect(args.git?.onOpen).toHaveBeenCalled();
     await expect(args.files?.onOpen).toHaveBeenCalled();
-    const rows = sheet.getAllByRole("option").slice(3);
+    await userEvent.click(sheet.getByRole("option", { name: "Actions" }));
+    await expect(args.actionsTool?.onOpen).toHaveBeenCalled();
+    await userEvent.click(sheet.getByRole("option", { name: "Terminals" }));
+    await expect(args.terminalsTool?.onOpen).toHaveBeenCalled();
+    const rows = sheet.getAllByRole("option").slice(5);
     await expect(rows.map((r) => r.dataset.rowLabel)).toEqual([
       "Audit the sign-up flow, Running",
       "Review the tests, Failed",
@@ -318,6 +328,40 @@ export const Tools: Story = {
     rows[0].focus();
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(args.onOpenRelated).toHaveBeenCalledWith("reviewer");
+  },
+};
+
+// The one the desktop's top bar would name: the one run last, of those that run.
+export const ActionRunning: Story = {
+  args: {
+    actionsTool: {
+      actions: [
+        {
+          id: "dev",
+          name: "dev",
+          command: "pnpm dev",
+          run: { terminalId: "r1", status: "running", startedAt: 2 },
+        },
+        {
+          id: "test",
+          name: "test",
+          command: "pnpm test --watch",
+          run: { terminalId: "r2", status: "running", startedAt: 1 },
+          isLastRun: true,
+        },
+      ],
+      onOpen: fn(),
+    },
+    open: { kind: "thread", thread: checkout },
+    sheet: "tools",
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByLabelText("Tools: test, dev running"),
+    ).toBeVisible();
+    const row = rowOf(await sheetOf("Tools"), "Actions");
+    await expect(within(row).getByText("test")).toBeVisible();
+    await expect(within(row).queryByText("dev")).toBeNull();
   },
 };
 
@@ -1032,6 +1076,99 @@ export const Mentions: Story = {
   },
 };
 
+const PIXEL =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+// Attached images are read from the computer and shown as the desktop shows
+// them: thumbnails that open in the viewer, a step of its own for Back.
+export const Images: Story = {
+  args: {
+    entries: [
+      {
+        id: "shots",
+        kind: "text",
+        role: "user",
+        content: "This is what it looks like.",
+        time: NOW_SECONDS * 1000,
+        attachments: [
+          attachment({
+            id: "shot",
+            kind: "image",
+            name: "shot.png",
+            mime: "image/png",
+          }),
+          attachment({
+            id: "gone",
+            kind: "image",
+            name: "gone.png",
+            mime: "image/png",
+          }),
+        ],
+      },
+    ],
+    loadImage: fn(async ({ id }) => {
+      if (id === "gone") throw new Error("That image is no longer there.");
+      return PIXEL;
+    }),
+  },
+  render: function OnThePhone(args) {
+    const host = createStaticUiHost({ now: useUiHost().now, assetUrl: null });
+    const [sheet, setSheet] = useSheets(args.sheet, args.onSheetChange);
+    return (
+      <UiHostProvider host={host}>
+        <ThreadScreen {...args} sheet={sheet} onSheetChange={setSheet} />
+      </UiHostProvider>
+    );
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const thumbnail = canvas.getByRole("button", { name: /shot\.png/ });
+    await waitFor(() =>
+      expect(thumbnail.querySelector("img")).toHaveAttribute("src", PIXEL),
+    );
+    await userEvent.click(thumbnail);
+    await expect(args.onSheetChange).toHaveBeenCalledWith("image");
+    const viewer = await screen.findByRole("dialog");
+    await expect(
+      within(viewer).getByRole("img", { name: "shot.png" }),
+    ).toHaveAttribute("src", PIXEL);
+    await userEvent.click(
+      within(viewer).getByRole("button", { name: /close/i }),
+    );
+    await expect(args.onSheetChange).toHaveBeenLastCalledWith(null, true);
+  },
+};
+
+const TODAY = Date.now();
+const LAST_YEAR = TODAY - 365 * 24 * 60 * 60_000;
+
+/** What was kept of it, while the computer can't be reached. */
+export const Kept: Story = {
+  args: {
+    connection: {
+      phase: "retrying",
+      hostName: "studio-laptop",
+      detail: "It stopped answering",
+    },
+    keptAt: TODAY,
+  },
+  play: async ({ canvas }) => {
+    const said = `Offline · last updated ${formatClockTime(TODAY)}`;
+    await expect(canvas.getByText(said)).toBeVisible();
+    await expect(canvas.queryByText("It stopped answering")).toBeNull();
+  },
+};
+
+export const KeptLongAgo: Story = {
+  args: {
+    connection: { phase: "offline", hostName: "studio-laptop" },
+    keptAt: LAST_YEAR,
+  },
+  play: async ({ canvas }) => {
+    const said = `Offline · last updated ${formatDateTime(LAST_YEAR)}`;
+    await expect(canvas.getByText(said)).toBeVisible();
+  },
+};
+
 export const LostConnection: Story = {
   args: {
     connection: {
@@ -1306,9 +1443,12 @@ export const BackgroundTerminals: Story = {
     await expect(within(rows[0]).getByText("Waiting")).toBeVisible();
     await expect(within(rows[0]).queryByRole("button")).toBeNull();
     await expect(within(rows[4]).getByText("4m 0s")).toBeVisible();
-    // It leads nowhere.
+    // A terminal shows what it said.
     await userEvent.click(within(rows[4]).getByText("pnpm storybook"));
     await expect(args.onOpenRelated).not.toHaveBeenCalled();
+    await expect(args.onOpenTerminal).toHaveBeenLastCalledWith(
+      terminals.find((t) => t.command === "pnpm storybook")?.id,
+    );
     const stop = within(rows[3]).getByRole("button", { name: "Stop terminal" });
     await userEvent.click(stop);
     await expect(args.onStopTerminal).toHaveBeenCalledWith("server");
@@ -1322,6 +1462,7 @@ export const BackgroundTerminalsReadOnly: Story = {
     open: { kind: "thread", thread: checkout },
     terminals: terminals.slice(0, 1),
     onStopTerminal: undefined,
+    onOpenTerminal: undefined,
     sheet: "running",
   },
   play: async () => {

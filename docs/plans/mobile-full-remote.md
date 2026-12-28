@@ -73,7 +73,7 @@ The phone can't:
 | 2. Board | board, tasks, epics, starting tasks | 1 |
 | 3. Code | review and diffs, files, git branches and worktrees | 3 |
 | 4. Running | Actions, background terminals, interactive terminals | 2 |
-| 5. Settings | agents, memory, the computer's settings | 1 |
+| 5. Settings | agents, the computer's settings (no memory) | 1 |
 | 6. Polish | reply from a notification, offline cache, performance, demo | 4 |
 
 Each task updates `docs/features/mobile.md` and, where it applies,
@@ -101,6 +101,10 @@ one counts.
 - **Settings** begins with the computer whose settings it shows, at first Home's, then what Android
   allows, what depends on that computer, and this phone's own (agreed anew on 2026-12-25,
   [settings.html](./mobile-mocks/v2/settings.html); it was two groups, the phone's first).
+- **A computer's own settings** are rows under its group, named and grouped as the desktop's side
+  nav, each a screen (agreed on 2026-12-27,
+  [computer-settings.html](./mobile-mocks/v2/computer-settings.html)). Of agent setup only **Make
+  default** is on the phone, with a connection check. No memory and no Usage page.
 - The changes screen is called **Diff**, as on the desktop, not "Review".
 
 **A thread** ([thread.html](./mobile-mocks/thread.html))

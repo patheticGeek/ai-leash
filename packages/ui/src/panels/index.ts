@@ -67,7 +67,7 @@ export type {
 } from "./TabStrip";
 export { TabStrip } from "./TabStrip";
 export type { TerminalColors } from "./terminalColors";
-export { terminalColors } from "./terminalColors";
+export { terminalColors, terminalFont } from "./terminalColors";
 export {
   useConnectRequestToast,
   useOpenOutsideToast,

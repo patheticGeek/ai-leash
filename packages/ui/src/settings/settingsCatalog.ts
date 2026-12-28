@@ -219,7 +219,7 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     panel: "agents",
     icon: Bot,
     keywords:
-      "ollama acp claude copilot gemini openai api key provider backend host base url launch command iteration limit context size max output tokens temperature turn off",
+      "ollama acp claude copilot gemini openai api key provider backend host base url launch command iteration limit context size max output tokens temperature turn off check connection test",
   },
   {
     title: "Default agent",

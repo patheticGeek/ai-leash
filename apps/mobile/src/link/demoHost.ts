@@ -16,6 +16,8 @@ import { createDemoGit } from "./demoGit";
 import { starting } from "./demoNewThread";
 import { type DemoPart, notFound } from "./demoPart";
 import { review } from "./demoReview";
+import { running } from "./demoRunning";
+import { settings } from "./demoSettings";
 import { threadActions } from "./demoThreadActions";
 import { usageLimits } from "./demoUsage";
 import { writing } from "./demoWriting";
@@ -62,20 +64,6 @@ function reading(desk: DemoDesk): DemoPart {
       }),
     },
     topics: {
-      // All of it that the phone shows: what the computer tells it.
-      preferences: {
-        state: () => ({
-          sideThreads: {},
-          projectThreads: {},
-          taskThreads: {},
-          sends: {
-            finished: true,
-            failed: true,
-            usageLimit: true,
-            prompts: true,
-          },
-        }),
-      },
       projects: {
         state: () => ({ projects: desk.projects() }),
         changes: ({ projects }) => [{ type: "changed", projects }],
@@ -167,6 +155,7 @@ export function createDemoTransport(
   const parts = [
     reading(desk),
     written,
+    settings(),
     git.part,
     started,
     actions,
@@ -175,6 +164,12 @@ export function createDemoTransport(
     // In place of `written`'s `threads.send`: comments can go along.
     review(desk, written.methods, git),
     files(desk, computer, started.methods),
+    running(
+      desk,
+      (threadId) =>
+        actions.topics.background_terminals?.state({ threadId }).terminals ??
+        [],
+    ),
   ];
   const methods = Object.assign({}, ...parts.map((part) => part.methods));
   const topics = Object.assign({}, ...parts.map((part) => part.topics));

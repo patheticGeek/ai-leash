@@ -15,6 +15,7 @@ function createFakeLink() {
   const listeners = new Set<() => void>();
   const hearing = new Set<Parameters<HostLink["onMessage"]>[0]>();
   const sent: ToHost[] = [];
+  const written: string[] = [];
   const link: Partial<HostLink> = {
     getState: () => ({ computers: [computer] }) as LinkState,
     subscribe: (listener) => {
@@ -25,6 +26,8 @@ function createFakeLink() {
       hearing.add(listener);
       return () => hearing.delete(listener);
     },
+    readKept: async () => null,
+    writeKept: async (_computerId, name) => void written.push(name),
     send: async (_computerId, message) => {
       if (computer.phase !== "connected") throw new Error("Not connected");
       sent.push(message as ToHost);
@@ -36,6 +39,8 @@ function createFakeLink() {
   };
   return {
     link: link as HostLink,
+    /** What was written to the cache since the last call. */
+    kept: () => written.splice(0),
     /** What was sent since the last call. */
     take: () => sent.splice(0),
     say: (message: FromHost, computerId = "c1") => {
@@ -207,12 +212,45 @@ describe("a topic", () => {
     fake.say({ type: "event", id, state });
     fake.say({ type: "event", id, events: [{ type: "info", info: {} }] });
     expect(handlers.onState).toHaveBeenCalledWith(state);
+    await vi.advanceTimersToNextFrame();
     expect(handlers.onEvents).toHaveBeenCalledTimes(1);
     stop();
     await settled();
     expect(only("unsubscribe").id).toBe(id);
     fake.say({ type: "event", id, state });
     expect(handlers.onState).toHaveBeenCalledTimes(1);
+  });
+
+  const info = (n: number) => ({ type: "info" as const, info: { n } });
+
+  it("hands on what came within a frame at once", async () => {
+    follow();
+    const { id } = only("subscribe");
+    fake.say({ type: "event", id, events: [info(1)] });
+    fake.say({ type: "event", id, events: [info(2)] });
+    expect(handlers.onEvents).not.toHaveBeenCalled();
+    await vi.advanceTimersToNextFrame();
+    expect(handlers.onEvents).toHaveBeenCalledExactlyOnceWith([
+      info(1),
+      info(2),
+    ]);
+  });
+
+  it("hands on the events before whatever came after them", async () => {
+    follow();
+    const { id } = only("subscribe");
+    const asked = computer.host.request("threads.rename", {
+      threadId: "t1",
+      title: "New",
+    });
+    const request = only("request");
+    fake.say({ type: "event", id, events: [info(1)] });
+    fake.say({ type: "response", id: request.id, result: {} });
+    expect(handlers.onEvents).toHaveBeenCalledExactlyOnceWith([info(1)]);
+    await asked;
+    fake.say({ type: "event", id, events: [info(2)] });
+    fake.lose();
+    expect(handlers.onEvents).toHaveBeenLastCalledWith([info(2)]);
   });
 
   it("is followed anew on the next connection", () => {
@@ -281,6 +319,32 @@ it("follows again what the computer couldn't tell, once it's back", () => {
   expect(streams.getState("t1").loadError).toBeNull();
 });
 
+it("keeps a copy of an open thread as it's left to itself", async () => {
+  const release = computer.streams.retain("t1", { start: true });
+  const state = { items: [], info: {} };
+  fake.say({ type: "event", id: only("subscribe").id, state });
+  await settled();
+  expect(fake.kept()).toEqual(["thread-t1"]);
+  setHidden(true);
+  await settled();
+  expect(fake.kept()).toEqual(["thread-t1"]);
+  // Nothing was told of it since.
+  fake.lose();
+  await settled();
+  expect(fake.kept()).toEqual([]);
+
+  setHidden(false);
+  fake.reconnect();
+  const sent = fake.take().findLast((m) => m.type === "subscribe");
+  fake.say({ type: "event", id: (sent as { id: string }).id, state });
+  await settled();
+  fake.kept();
+  fake.lose();
+  await settled();
+  expect(fake.kept()).toEqual(["thread-t1"]);
+  release();
+});
+
 it("keeps a thread as the computer tells it, over connections", async () => {
   const { streams } = computer;
   const said = (messageId: number, text: string): ThreadItem => ({
@@ -305,6 +369,7 @@ it("keeps a thread as the computer tells it, over connections", async () => {
   const state = { items: [said(2, "Hello")], info: {}, nextCursor: "2" };
   fake.say({ type: "event", id: first, state });
   tell(first, 5, ", world");
+  await vi.advanceTimersToNextFrame();
   expect(texts()).toEqual(["Hello, world"]);
 
   const loading = streams.loadOlder("t1");
@@ -325,6 +390,7 @@ it("keeps a thread as the computer tells it, over connections", async () => {
 
   // Something is missing: it asks for all of it.
   tell(second, 99, "!");
+  await vi.advanceTimersToNextFrame();
   await settled();
   expect(fake.take().map((m) => m.type)).toEqual(["subscribe", "unsubscribe"]);
   release();

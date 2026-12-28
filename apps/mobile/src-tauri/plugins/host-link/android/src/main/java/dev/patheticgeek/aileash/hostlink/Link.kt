@@ -69,6 +69,16 @@ internal class Link(private val app: Context, var computer: Computer) {
 
   private val hostState = HostState(::onAsked) { Notifications.cancelPrompt(app, this, it) }
 
+  /** What was written in notifications and isn't answered yet. */
+  private val replies = Replies()
+
+  /** Without a connection for so long, they're given up. */
+  private val giveUpReplies = Runnable { if (phase != Phase.CONNECTED) failReplies(unreachable()) }
+
+  /** Null while the computer hasn't said. */
+  val canSend: Boolean?
+    get() = hostState.canSend
+
   val hostName: String
     get() = computer.name ?: when {
       computer.isDemo -> app.getString(R.string.hostlink_demo)
@@ -91,6 +101,8 @@ internal class Link(private val app: Context, var computer: Computer) {
   }
 
   fun pause() {
+    // Nothing will send them now.
+    failReplies(unreachable())
     drop()
     isPairing = false
     // Nobody can answer them now; the next snapshot brings them back.
@@ -145,6 +157,7 @@ internal class Link(private val app: Context, var computer: Computer) {
       }
 
       override fun onMessage(text: String) = onMain {
+        if (onAnswered(text)) return@onMain
         if (Protocol.isForPageUnread(text)) return@onMain Links.passOn(this@Link, text)
         Awake.hold(app, MESSAGE_AWAKE_MS)
         try {
@@ -187,6 +200,7 @@ internal class Link(private val app: Context, var computer: Computer) {
   }
 
   private fun waitToRetry(reason: String) {
+    if (!replies.isEmpty) giveUpRepliesLater()
     val delay = Backoff.delayMs(retries++)
     setPhase(Phase.RETRYING, reason, delay)
   }
@@ -228,6 +242,8 @@ internal class Link(private val app: Context, var computer: Computer) {
   private fun refuse(detail: String, outdated: Protocol.Outdated? = null) {
     drop()
     isPairing = false
+    // While it still knows what the threads are.
+    failReplies(detail)
     hostState.clear()
     setPhase(Phase.REFUSED, detail, outdated = outdated)
   }
@@ -258,6 +274,9 @@ internal class Link(private val app: Context, var computer: Computer) {
         )
         Links.keep(this)
         setPhase(Phase.CONNECTED)
+        main.removeCallbacks(giveUpReplies)
+        replies.askAgain(SystemClock.elapsedRealtime()) { failed(it, unreachable()) }
+          .forEach { transport?.send(it.request().toString()) }
       }
       "refused" -> {
         // The user said no to the one request such a pairing is worth.
@@ -294,6 +313,57 @@ internal class Link(private val app: Context, var computer: Computer) {
     }
     return true
   }
+
+  // --- replies --------------------------------------------------------------
+
+  /**
+   * Sends what was written in the notification of a thread, once it can.
+   *
+   * @param title the notification's, which may be all there is to know of the
+   * thread in a process that was just started
+   */
+  fun reply(threadId: String, title: String, text: String, conversation: Conversation) {
+    val reply = Reply(threadId, title, text, SystemClock.elapsedRealtime(), conversation)
+    replies.add(reply)
+    // The phone may be asleep but for this.
+    Awake.hold(app, Replies.RECONNECT_WITHIN_MS)
+    if (phase == Phase.CONNECTED) {
+      // If it doesn't go out, the next connection takes it.
+      transport?.send(reply.request().toString())
+    } else {
+      giveUpRepliesLater()
+      retryNow()
+    }
+  }
+
+  private fun giveUpRepliesLater() {
+    main.removeCallbacks(giveUpReplies)
+    main.postDelayed(giveUpReplies, Replies.RECONNECT_WITHIN_MS)
+  }
+
+  /** @return whether it was the answer to a reply, which the page needn't hear */
+  private fun onAnswered(text: String): Boolean {
+    val (reply, error) = try {
+      replies.answeredBy(text)
+    } catch (e: JSONException) {
+      null
+    } ?: return false
+    if (error == null) {
+      Notifications.replied(app, this, reply)
+    } else {
+      failed(reply, error)
+    }
+    return true
+  }
+
+  private fun failed(reply: Reply, why: String) = Notifications.replyFailed(app, this, reply, why)
+
+  private fun failReplies(why: String) {
+    main.removeCallbacks(giveUpReplies)
+    replies.giveUp { failed(it, why) }
+  }
+
+  private fun unreachable() = app.getString(R.string.hostlink_reply_unreachable, hostName)
 
   private fun onAsked(prompt: JSONObject) {
     Notifications.showPrompt(app, this, prompt.threadId, threadTitle(prompt.threadId), prompt)

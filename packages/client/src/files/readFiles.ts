@@ -51,15 +51,39 @@ const decode = (data: string) =>
   Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
 
 /** A file's bytes, all of the same version of it. Null: it's still `have`. */
-export async function readFileBytes(
+export function readFileBytes(
   host: Host,
   checkout: CheckoutRef,
   path: string,
-  { have, signal, onProgress }: ReadBytesOptions = {},
+  options: ReadBytesOptions = {},
+): Promise<{ bytes: Uint8Array; version: string } | null> {
+  return readPieces(
+    (offset) => host.request("files.bytes", { checkout, path, offset }),
+    options,
+  );
+}
+
+/** An attached image's bytes, by the attachment's id. */
+export async function readAttachmentBytes(
+  host: Host,
+  id: string,
+): Promise<Uint8Array> {
+  const read = await readPieces(
+    (offset) => host.request("attachments.bytes", { id, offset }),
+    {},
+  );
+  // Only `have` makes it null.
+  return read?.bytes ?? new Uint8Array();
+}
+
+/** What a host gives a piece at a time, put together. */
+async function readPieces(
+  ask: (offset: number) => Promise<FileBytes>,
+  { have, signal, onProgress }: ReadBytesOptions,
 ): Promise<{ bytes: Uint8Array; version: string } | null> {
   const read = async (offset: number): Promise<FileBytes> => {
     signal?.throwIfAborted();
-    const piece = await host.request("files.bytes", { checkout, path, offset });
+    const piece = await ask(offset);
     signal?.throwIfAborted();
     return piece;
   };

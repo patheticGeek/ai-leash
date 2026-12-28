@@ -52,6 +52,7 @@ const MIGRATIONS: &[Migration] = &[
     v33_renamed_threads,
     v34_forget_pairings,
     v35_joined_client_ids,
+    v36_shared_terminals,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -671,6 +672,15 @@ fn v34_forget_pairings(conn: &Connection) {
 /// (`db::Beside`).
 fn v35_joined_client_ids(conn: &Connection) {
     add_column_if_missing(conn, "messages", "joined_client_ids", "TEXT");
+}
+
+/// What every device is told of a shell (`db::terminals`).
+fn v36_shared_terminals(conn: &Connection) {
+    if has_table(conn, "terminals") {
+        for (name, kind) in super::terminals::SHARED_COLUMNS {
+            add_column_if_missing(conn, "terminals", name, kind);
+        }
+    }
 }
 
 /// The thread rename: the chat unit is a *thread* everywhere now (see

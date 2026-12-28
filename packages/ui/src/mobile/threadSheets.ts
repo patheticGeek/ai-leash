@@ -10,6 +10,8 @@ export const queuedIdIn = (sheet: string | null): number | null =>
 const SHEETS = [
   "tools",
   "reply",
+  // A message's images, in the viewer.
+  "image",
   "limit",
   "review",
   "access",

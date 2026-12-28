@@ -3,6 +3,7 @@
 //! own agent are asked of the server it talks to, and kept here, so that
 //! nothing that needs them waits for a server.
 
+use super::presets;
 use super::registry::{self, BackendConfig, BackendKind, Registry};
 use crate::app_context::AppContext;
 use crate::host::{Answer, Caller, Follow, Handle, Join};
@@ -127,10 +128,11 @@ fn usable(registry: &Registry) -> Vec<BackendConfig> {
 
 fn list(ctx: &AppContext) -> AgentList {
     let state = &ctx.state;
-    let (agents, unavailable, default_agent) = {
+    let (agents, set_up, unavailable, default_agent) = {
         let registry = state.backends.lock().unwrap();
         (
             usable(&registry),
+            set_up(&registry),
             registry.unavailable.clone(),
             registry.default_selection().0,
         )
@@ -145,7 +147,25 @@ fn list(ctx: &AppContext) -> AgentList {
     AgentList {
         agents: agents.collect(),
         default_agent: Some(default_agent).filter(|id| !id.is_empty()),
+        set_up,
     }
+}
+
+/// Every agent as Settings > Agents lists it.
+fn set_up(registry: &Registry) -> Vec<ListedAgent> {
+    let listed = registry.backends.iter().map(|agent| ListedAgent {
+        id: agent.id.clone(),
+        name: agent.label.clone(),
+        kind: match agent.kind {
+            BackendKind::Acp { .. } => ListedKind::Acp,
+            BackendKind::Ollama { .. } => ListedKind::Ollama,
+            BackendKind::OpenAiCompatible { .. } => ListedKind::OpenaiCompatible,
+        },
+        is_builtin: presets::builtin(&agent.id).is_some(),
+        is_turned_off: !agent.enabled,
+        unavailable: registry.unavailable.get(&agent.id).cloned(),
+    });
+    listed.collect()
 }
 
 fn choice(name: &str) -> Choice {

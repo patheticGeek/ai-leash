@@ -1,4 +1,6 @@
+import { BOARDS, useTopic } from "@ai-leash/client/topics";
 import type { BoardColumn } from "@ai-leash/core/board";
+import { supports } from "@ai-leash/core/remote";
 import { taskLabel, threadMentionText } from "@ai-leash/core/text";
 import type {
   BoardTask,
@@ -14,7 +16,7 @@ import {
 } from "@ai-leash/ui/mobile";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useCallback, useEffect, useState } from "react";
-import { whyNot } from "./access";
+import { whyNoActions, whyNoTerminals, whyNot } from "./access";
 import { boardAccess, projectNameOfBoard } from "./boardAccess";
 import { connectAgain, connectionOf } from "./connection";
 import { mentionInDraft } from "./drafts";
@@ -22,6 +24,7 @@ import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { prepareNewTask } from "./newTaskDraft";
+import { useActions } from "./useActions";
 import { useBoard } from "./useBoard";
 import { useBoardView } from "./useBoardView";
 import { useDiffTool } from "./useDiff";
@@ -68,6 +71,12 @@ export function Board({
     includeOlderDone: view.includeOlderDone,
     isOn,
   });
+  // The real counts, once the board has more than a message holds.
+  const boards = useTopic(
+    computer.topics,
+    BOARDS,
+    isOn && board?.isCut && supports(current, "boards") ? {} : null,
+  ).value;
   const [problem, setProblem] = useState<{
     title: string;
     message: string;
@@ -157,6 +166,8 @@ export function Board({
 
   const diff = useDiffTool(computer, current, { projectId }, sheet === "tools");
   const git = useGitTool(computer, current, { projectId }, sheet === "tools");
+  // Followed while the board is open: Tools' button says what runs.
+  const { actions } = useActions(computer, current, { projectId }, isOn);
   const epics = useEpicActions(computer, projectId);
   const canWrite =
     current.methods !== null &&
@@ -167,6 +178,7 @@ export function Board({
       connection={connectionOf(current)}
       projectName={projectNameOfBoard(lists, projectId)}
       board={board}
+      counts={boards?.find((b) => b.projectId === projectId)}
       error={error}
       onReload={reload}
       cannotOpen={cannotOpen}
@@ -216,6 +228,16 @@ export function Board({
       git={git}
       diff={diff}
       files={filesTool(current, { projectId })}
+      actionsTool={{
+        actions,
+        cannotOpen: whyNoActions(current),
+        // In the sheet's place: Back is to the board.
+        onOpen: () => replaceScreen({ actionsOf: { projectId }, sheet: null }),
+      }}
+      terminalsTool={{
+        cannotOpen: whyNoTerminals(current),
+        onOpen: () => replaceScreen({ terminalsOf: { projectId } }),
+      }}
       starting={{
         ...starting,
         onStart: () =>

@@ -2,7 +2,7 @@
 //! methods that change it (`ai_leash_protocol::agent_settings`). The agents
 //! themselves are in `registry.rs`.
 
-use super::builtin::find_on_path;
+use super::builtin::{self, find_on_path};
 use super::presets;
 use super::registry::{self, BackendConfig, BackendKind, Registry};
 use crate::app_context::AppContext;
@@ -11,7 +11,8 @@ use crate::preferences;
 use crate::provider::ProviderConfig;
 use crate::state::AppState;
 use ai_leash_protocol::agent_settings::*;
-use ai_leash_protocol::agents::{AgentParams, ConnectionCheck};
+use ai_leash_protocol::agents::{AgentCheck, AgentParams, ConnectionCheck};
+use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::preferences::{ThreadPickPatch, UpdatePreferencesParams};
 use ai_leash_protocol::registry::*;
@@ -239,6 +240,75 @@ impl Handle for AgentsCheckConnection {
     }
 }
 
+impl Handle for AgentsCheck {
+    async fn handle(ctx: &AppContext, _: &Caller, p: AgentParams) -> Answer<AgentCheck> {
+        let agent = ctx.state.backends.lock().unwrap().get(&p.agent).cloned();
+        let Some(agent) = agent else {
+            return Err(HostError::not_found("This agent was deleted."));
+        };
+        // What was installed since is to show in the list too.
+        if presets::builtin(&agent.id).is_some() {
+            let ctx = ctx.clone();
+            blocking(move || {
+                registry::refresh_builtins(&ctx);
+                Ok(())
+            })
+            .await?;
+        }
+        check(agent).await
+    }
+}
+
+impl Handle for AgentsCheckSetup {
+    async fn handle(ctx: &AppContext, _: &Caller, p: SaveAgentParams) -> Answer<AgentCheck> {
+        let mut agent = backend(p);
+        // As saving would: without a key, the one saved for it.
+        let saved = ctx.state.backends.lock().unwrap().get(&agent.id).cloned();
+        if let (
+            BackendKind::OpenAiCompatible {
+                api_key,
+                api_key_saved,
+                ..
+            },
+            Some(BackendKind::OpenAiCompatible {
+                api_key: old_key,
+                api_key_saved: old_saved,
+                ..
+            }),
+        ) = (&mut agent.kind, saved.map(|saved| saved.kind))
+        {
+            if api_key.is_empty() {
+                (*api_key, *api_key_saved) = (old_key, old_saved);
+            }
+        }
+        check(agent).await
+    }
+}
+
+/// Asks the server of `agent`, or looks for its program.
+async fn check(agent: BackendConfig) -> Answer<AgentCheck> {
+    if let BackendKind::Acp { launch_command } = &agent.kind {
+        let (id, launch_command) = (agent.id.clone(), launch_command.clone());
+        let why_not = blocking(move || Ok(builtin::why_not_found(&id, &launch_command))).await?;
+        return Ok(AgentCheck {
+            is_ok: why_not.is_none(),
+            message: why_not.unwrap_or_else(|| "The command was found.".to_string()),
+        });
+    }
+    let is_ok = registry::answers(&agent).await == Some(true);
+    let message = match (&agent.kind, is_ok) {
+        (BackendKind::Ollama { .. }, true) => "Ollama answers.",
+        (BackendKind::Ollama { .. }, false) => "Could not reach Ollama. Is `ollama serve` running?",
+        (_, true) => "The server answers.",
+        // Any response counts, so the key isn't what's wrong.
+        (_, false) => "Could not reach the server. Check the base URL.",
+    };
+    Ok(AgentCheck {
+        is_ok,
+        message: message.to_string(),
+    })
+}
+
 impl Handle for AgentsFindPrograms {
     async fn handle(_: &AppContext, _: &Caller, _: Empty) -> Answer<AgentPrograms> {
         let programs = find_programs().await?;
@@ -391,7 +461,12 @@ mod tests {
             access,
         };
         let agent = json!({ "agent": shown(&t, "local") });
-        for method in ["agents.save", "agents.delete", "agents.find_programs"] {
+        for method in [
+            "agents.save",
+            "agents.delete",
+            "agents.find_programs",
+            "agents.check_setup",
+        ] {
             let refused = ask_as(&t, phone(Access::ReadWrite), method, agent.clone()).await;
             assert_eq!(refused.unwrap_err().code, ErrorCode::UnknownMethod);
         }
@@ -497,6 +572,55 @@ mod tests {
         assert_eq!(efforts(), [None, low]);
         let refused = ask(&t, "agents.set_default", json!({ "agent": "local" })).await;
         assert!(refused.unwrap_err().message.contains("turned off"));
+    }
+
+    #[tokio::test]
+    async fn a_check_says_what_was_found_and_nothing_of_how_it_is_set_up() {
+        let t = test_context();
+        agents(&t);
+        let phone = Caller::Phone {
+            id: "p1".into(),
+            access: Access::Read,
+        };
+        let local = json!({ "agent": "local" });
+        let looks = ask_as(&t, phone, "agents.check", local.clone()).await;
+        let down = json!({ "message": "Could not reach Ollama. Is `ollama serve` running?" });
+        assert_eq!(looks.unwrap(), down);
+        let gone = ask(&t, "agents.check", json!({ "agent": "nobody" })).await;
+        assert_eq!(gone.unwrap_err().code, ErrorCode::NotFound);
+
+        // The window's, as it's typed and not saved.
+        let typed = AgentConfig {
+            kind: AgentKind::Acp {
+                launch_command: "not-a-program-anywhere".into(),
+            },
+            ..shown(&t, "local")
+        };
+        let checked = ask(&t, "agents.check_setup", json!({ "agent": typed })).await;
+        let missing = json!({ "message": "The command wasn't found on this computer." });
+        assert_eq!(checked.unwrap(), missing);
+        assert!(matches!(shown(&t, "local").kind, AgentKind::Ollama { .. }));
+    }
+
+    #[tokio::test]
+    async fn a_phone_hears_of_every_agent_but_not_how_it_is_set_up() {
+        let t = test_context();
+        agents(&t);
+        t.ctx.state.backends.lock().unwrap().backends[0].enabled = false;
+        let list = AgentsTopic::state(&t.ctx, &Caller::Window, &Empty {}).await;
+        let list = list.unwrap();
+        let listed: Vec<_> = list.set_up.iter().map(|agent| &agent.id).collect();
+        let all = settings(&t.ctx).agents;
+        assert_eq!(
+            listed,
+            all.iter().map(|agent| &agent.id).collect::<Vec<_>>()
+        );
+        // What's off can't answer, and is only listed.
+        assert!(list.set_up[0].is_turned_off);
+        let on = list.set_up.iter().filter(|agent| !agent.is_turned_off);
+        assert_eq!(list.agents.len(), on.count());
+        let told = serde_json::to_string(&list).unwrap();
+        assert!(!told.contains("launchCommand") && !told.contains("sk-secret"));
     }
 
     #[tokio::test]

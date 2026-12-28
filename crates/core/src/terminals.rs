@@ -1,16 +1,16 @@
 //! Terminals: the user's shells, and following, typing into and sizing whatever
-//! runs in one (the topic `terminal` and the `terminals.…` methods). Actions'
-//! runs are kept by `actions.rs`, agents' background terminals by
-//! `bg_terminals.rs`.
+//! runs in one (the topics `terminal` and `terminals`, and the `terminals.…`
+//! methods). Actions' runs are kept by `actions.rs`, agents' background
+//! terminals by `bg_terminals.rs`.
 //!
-//! A shell lives until its terminal is closed, its thread is deleted or the app
-//! quits. What it says is kept as for any run (`run.rs`), which is enough to go
-//! on with it from another client, or after the window was loaded anew. What's
-//! shown again after a restart isn't that, but a snapshot of the screen that the
-//! window saves (`terminals.save_screen`, `lib/terminalSessions.ts`) into the
-//! `terminals` table: replaying a shell's raw output at another size misplaces
-//! its cursor moves (prompt themes redraw with them), and the erases that follow
-//! wipe the lines above. It can go back further, too.
+//! The shells are the host's: every device sees them all (`terminals`) and can
+//! open any. One lives until it's closed, its thread is deleted or the app
+//! quits. What it shows is kept here by an emulator of its own
+//! (`terminal_screen.rs`), with as much scrollback as Settings > Terminal says.
+//! That's what a client is given when it opens one, and what's saved into the
+//! `terminals` table, every few seconds while it changes, to be shown again
+//! after a restart. A shell has one size: that of the client that typed in it or
+//! opened it last (`TerminalInfo.sized_by`).
 //!
 //! One background thread (`ensure_poller`) watches what each shell is doing:
 //! the terminal's foreground process group against the shell's own pid says
@@ -25,12 +25,15 @@ use crate::host::{blocking, Answer, Caller, Follow, Handle, Join};
 use crate::pty;
 use crate::run::{self, Activity, Run, RunHandle, MAX_OUTPUT_BYTES, STOP_GRACE};
 use crate::state::AppState;
+use crate::terminal_screen::Screen;
+use ai_leash_protocol::checkouts::CheckoutRef;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::registry::*;
 use ai_leash_protocol::terminals::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sysinfo::System;
@@ -38,6 +41,8 @@ use sysinfo::System;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
 
 const TICK: Duration = Duration::from_secs(1);
+/// How often what a shell shows is saved while it changes, in ticks.
+const SAVE_EVERY: u32 = 5;
 #[cfg_attr(not(unix), allow(dead_code))]
 const MAX_PROGRAM_LEN: usize = 120;
 
@@ -50,10 +55,8 @@ struct Shell {
     folder: PathBuf,
     /// Its id is the terminal's.
     run: RunHandle,
-    earlier: Option<EarlierScreen>,
-    /// The screen that was saved when the window was last loaded anew, once
-    /// it's needed (`save_screen`).
-    before: Mutex<Option<String>>,
+    /// How many bytes it had said when its screen was last saved.
+    saved: AtomicU64,
 }
 
 /// The shells by their terminal's id.
@@ -63,6 +66,11 @@ pub struct Shells {
     /// Held while one is started, so that two who ask get the same, and while
     /// one is closed: it can't be before it's in `by_id`.
     starting: Mutex<()>,
+    /// Those closed since the app started: a client that hasn't heard yet must
+    /// not start one anew.
+    closed: Mutex<HashSet<String>>,
+    /// The list has changed in a way that can wait for the next tick.
+    is_list_stale: AtomicBool,
     poller: OnceLock<()>,
 }
 
@@ -74,6 +82,16 @@ impl Shells {
     fn all(&self) -> Vec<Arc<Shell>> {
         self.by_id.lock().unwrap().values().cloned().collect()
     }
+
+    /// What the list says of a shell changes often (its title, what runs).
+    pub(crate) fn list_is_stale(&self) {
+        self.is_list_stale.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Tells who follows the list of shells that it isn't what it was.
+pub(crate) fn changed(state: &AppState) {
+    state.topics.start_over::<TerminalsTopic>("");
 }
 
 fn now() -> i64 {
@@ -111,17 +129,30 @@ fn read_size(cols: u16, rows: u16) -> Answer<(u16, u16)> {
     }
 }
 
-fn resize(state: &AppState, id: &str, size: (u16, u16)) -> Answer<()> {
+/// `viewer`: the client it's sized for.
+fn resize(state: &AppState, id: &str, size: (u16, u16), viewer: Option<String>) -> Answer<()> {
     let (run, pty_id) = pty_of(state, id)?;
     pty::resize(state, &pty_id, size)?;
-    run::change(state, &run, |run| run.size = size);
+    run::change(state, &run, |run| {
+        run.size = size;
+        run.sized_by = viewer;
+        if let Some(screen) = &mut run.screen {
+            screen.resize(size);
+        }
+    });
     Ok(())
 }
 
 /// Starts a shell in `folder`, unless the one that's there still runs.
-fn start(ctx: &AppContext, p: StartTerminalParams, folder: &Path) -> Answer<StartTerminalResult> {
+/// `device`: the phone that asks.
+fn start(
+    ctx: &AppContext,
+    p: StartTerminalParams,
+    folder: &Path,
+    device: Option<&str>,
+) -> Answer<StartTerminalResult> {
     let _starting = ctx.state.terminals.starting.lock().unwrap();
-    start_held(ctx, p, folder)
+    start_held(ctx, p, folder, device)
 }
 
 /// `start`, for who holds `starting`.
@@ -129,6 +160,7 @@ fn start_held(
     ctx: &AppContext,
     p: StartTerminalParams,
     folder: &Path,
+    device: Option<&str>,
 ) -> Answer<StartTerminalResult> {
     let state = &ctx.state;
     let size = read_size(p.cols, p.rows)?;
@@ -136,10 +168,12 @@ fn start_held(
     if id.is_empty() {
         return Err(HostError::invalid_params("A terminal needs an id."));
     }
+    if state.terminals.closed.lock().unwrap().contains(&id) {
+        return Err(HostError::not_found("That terminal was closed."));
+    }
     match state.terminals.get(&id) {
         Some(shell) if shell.run.lock().unwrap().is_running() => {
-            resize(state, &id, size)?;
-            *shell.before.lock().unwrap() = None;
+            resize(state, &id, size, p.viewer)?;
             if let Some(thread_id) = p.thread_id {
                 db::start_terminal(&state.db, &id, Some(&thread_id));
                 *shell.thread_id.lock().unwrap() = Some(thread_id.clone());
@@ -153,15 +187,29 @@ fn start_held(
         _ => {}
     }
 
+    // What's there says more than what's saved of it.
+    if let Some(shell) = state.terminals.get(&id) {
+        save(state, &shell);
+    }
     let saved = db::load_terminal(&state.db, &id);
     let is_new = saved.is_none();
-    let (title, earlier) = match saved {
-        Some(saved) => (saved.title, earlier(&saved.scrollback, saved.ended_at)),
-        None => (None, None),
-    };
+    let mut screen = Screen::new(size, scrollback(state));
+    let (mut title, mut name, mut number) = (None, None, None);
+    if let Some(saved) = saved {
+        (title, name, number) = (saved.title, saved.name, saved.number);
+        if !saved.scrollback.is_empty() {
+            screen.feed(&saved.scrollback);
+            screen.feed(divider(saved.ended_at).as_bytes());
+        }
+    }
     db::start_terminal(&state.db, &id, p.thread_id.as_deref());
+    let place = folder.to_string_lossy();
+    let number = number.unwrap_or_else(|| db::free_terminal_number(&state.db, &place, &id));
+    db::place_terminal(&state.db, &id, &place, number, device);
     let mut run = Run::with_label(id.clone(), now(), "process");
-    (run.title, run.size) = (title, size);
+    (run.title, run.name, run.number) = (title, name, Some(number));
+    (run.size, run.sized_by) = (size, p.viewer);
+    run.screen = Some(Box::new(screen));
     let run: RunHandle = Arc::new(Mutex::new(run));
     let (say_state, say_run) = (state.clone(), run.clone());
     let (end_state, end_run) = (state.clone(), run.clone());
@@ -174,12 +222,17 @@ fn start_held(
     );
     let pty_id = spawned.inspect_err(|_| db::end_terminal(&state.db, &id))?;
     run::started(state, &run, pty_id.clone());
+    // One that exited runs again: the thread it was in stays.
+    let thread_id = p.thread_id.clone().or_else(|| {
+        let shell = state.terminals.get(&id)?;
+        let thread_id = shell.thread_id.lock().unwrap().clone();
+        thread_id
+    });
     let shell = Shell {
-        thread_id: Mutex::new(p.thread_id.clone()),
+        thread_id: Mutex::new(thread_id),
         folder: folder.into(),
         run,
-        earlier,
-        before: Mutex::default(),
+        saved: AtomicU64::new(0),
     };
     let mut shells = state.terminals.by_id.lock().unwrap();
     shells.insert(id.clone(), Arc::new(shell));
@@ -189,6 +242,7 @@ fn start_held(
     }
     // Whoever followed the shell before it goes on with this one.
     state.topics.start_over::<TerminalTopic>(&id);
+    changed(state);
     ensure_poller(ctx);
     if let Some(input) = p.input.filter(|_| is_new) {
         pty::write(state, &pty_id, input.as_bytes())?;
@@ -196,13 +250,25 @@ fn start_held(
     Ok(StartTerminalResult { is_resumed: false })
 }
 
-fn earlier(scrollback: &[u8], ended_at: i64) -> Option<EarlierScreen> {
-    let text = String::from_utf8_lossy(scrollback).into_owned();
-    (!text.is_empty()).then_some(EarlierScreen {
-        text,
-        ended_at,
-        is_cut: false,
-    })
+/// The line under what a shell showed before it was started again.
+fn divider(ended_at: i64) -> String {
+    let when = chrono::DateTime::from_timestamp(ended_at, 0).unwrap_or_default();
+    let when = when.with_timezone(&chrono::Local).format("%b %-d, %H:%M");
+    format!("\x1b[0m\r\n\x1b[2m— restored from {when}; previous session ended —\x1b[0m\r\n")
+}
+
+/// Saves what a shell shows, if it said anything since that was last done.
+fn save(state: &AppState, shell: &Shell) {
+    let mut run = shell.run.lock().unwrap();
+    let said = run.output.end();
+    if said == shell.saved.load(Ordering::Relaxed) {
+        return;
+    }
+    let id = run.id.clone();
+    if let Some(screen) = &mut run.screen {
+        db::save_terminal_output(&state.db, &id, screen.lines().as_bytes());
+        shell.saved.store(said, Ordering::Relaxed);
+    }
 }
 
 /// The shell's output has ended: it exited, or was killed.
@@ -215,6 +281,13 @@ fn ended(state: &AppState, run: &RunHandle, code: Option<u32>) {
         run.finish(None, now());
         run.exit_code = code;
     });
+    // Not one that another shell took the place of.
+    if let Some(shell) = state.terminals.get(&id) {
+        if Arc::ptr_eq(&shell.run, run) {
+            save(state, &shell);
+        }
+    }
+    changed(state);
 }
 
 /// A shell whose thread was deleted while it was started ends right away:
@@ -237,13 +310,23 @@ fn close(state: &AppState, id: &str) {
 /// `close`, for who holds `starting`.
 fn close_held(state: &AppState, id: &str) {
     let shell = state.terminals.by_id.lock().unwrap().remove(id);
-    db::delete_terminal(&state.db, id);
+    let was_saved = db::delete_terminal(&state.db, id);
+    if shell.is_none() && !was_saved {
+        return;
+    }
+    state
+        .terminals
+        .closed
+        .lock()
+        .unwrap()
+        .insert(id.to_string());
     if let Some(shell) = shell {
         let pty_id = shell.run.lock().unwrap().pty_id.clone();
         pty::kill(state, &pty_id);
         // Whoever still follows it hears that it's gone.
         state.topics.start_over::<TerminalTopic>(id);
     }
+    changed(state);
 }
 
 /// `thread_id` is deleted: its shells go with it.
@@ -288,6 +371,7 @@ pub(crate) fn end_in(state: &AppState, is_there: impl Fn(&Path) -> bool) -> Vec<
 /// App exit: every shell ends with it.
 pub fn finish_all(state: &AppState) {
     for shell in state.terminals.all() {
+        save(state, &shell);
         let run = shell.run.lock().unwrap();
         if run.is_running() {
             db::end_terminal(&state.db, &run.id);
@@ -295,79 +379,87 @@ pub fn finish_all(state: &AppState) {
     }
 }
 
-/// Forgets the shells that ended and what's saved of any, but for `ids`.
-fn keep(state: &AppState, ids: &[String]) {
-    // One that's being started is saved before it's in `by_id`.
-    let _starting = state.terminals.starting.lock().unwrap();
-    let mut shells = state.terminals.by_id.lock().unwrap();
-    shells.retain(|id, shell| ids.contains(id) || shell.run.lock().unwrap().is_running());
-    let there = Vec::from_iter(shells.keys().cloned());
-    drop(shells);
-    db::prune_terminals(&state.db, ids, &there);
-}
-
-/// Saves what a shell's terminal shows. After the window was loaded anew that
-/// can be less than what was saved before: only the last of what the shell said
-/// is kept (`MAX_OUTPUT_BYTES`), while a screen goes back as far as the
-/// scrollback. Then what's new goes below that one.
-fn save_screen(state: &AppState, p: SaveScreenParams) {
-    let id = &p.terminal_id;
-    let mut text = p.text;
-    if let Some(shell) = state.terminals.get(id) {
-        let mut before = shell.before.lock().unwrap();
-        if let Some(rest) = p.rest {
-            let before = before.get_or_insert_with(|| {
-                let saved = db::load_terminal(&state.db, id).map(|saved| saved.scrollback);
-                String::from_utf8_lossy(&saved.unwrap_or_default()).into_owned()
-            });
-            let whole = continued(before, &rest);
-            let whole = last_lines(&whole, scrollback(state)).to_string();
-            if whole.lines().count() > text.lines().count() {
-                text = whole;
-            }
-        } else {
-            *before = None;
-        }
-    }
-    db::save_terminal_output(&state.db, id, text.as_bytes());
-}
-
-/// How many lines the window's terminals go back.
+/// How many lines the computer's terminals go back (Settings > Terminal).
 fn scrollback(state: &AppState) -> usize {
     let preferences = state.device_preferences.lock().unwrap();
     preferences.terminal_scrollback_lines as usize
 }
 
-/// `rest` begins with the line that `screen` leaves the cursor on, so it's
-/// written over that and whatever is below.
-fn continued(screen: &str, rest: &str) -> String {
-    match rest {
-        "" => screen.to_string(),
-        rest => format!("{screen}\x1b[0m\r\x1b[J{rest}"),
-    }
-}
-
-fn last_lines(text: &str, most: usize) -> &str {
-    let mut ends = text.rmatch_indices('\n').skip(most.saturating_sub(1));
-    ends.next().map_or(text, |(at, _)| &text[at + 1..])
-}
-
-/// `earlier` without its first lines, so that it takes `most` bytes of a
+/// `screen` without its first lines, so that it takes `most` bytes of a
 /// message.
-fn cut_to(earlier: &mut EarlierScreen, most: usize) {
-    if cost(most, &earlier.text) <= most {
+fn cut_to(screen: &mut String, most: usize) {
+    if cost(most, screen) <= most {
         return;
     }
     let mut left = most;
-    let lines = earlier.text.split_inclusive('\n').rev();
+    let lines = screen.split_inclusive('\n').rev();
     let fits = lines.take_while(|line| {
         let is_room = size(line) <= left;
         left = left.saturating_sub(size(line));
         is_room
     });
     let kept: usize = fits.map(str::len).sum();
-    earlier.text.drain(..earlier.text.len() - kept);
-    earlier.is_cut = true;
+    screen.drain(..screen.len() - kept);
+}
+
+/// The shells, of the checkout in `folder` if one is said.
+fn list(state: &AppState, folder: Option<&Path>) -> Vec<TerminalEntry> {
+    let same = |a: &Path, b: &Path| {
+        let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.into());
+        real(a) == real(b)
+    };
+    let phones: HashMap<String, String> = db::list_phones(&state.db)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|phone| (phone.id, phone.name))
+        .collect();
+    let mut terminals = Vec::new();
+    for row in db::list_terminals(&state.db) {
+        let shell = state.terminals.get(&row.id);
+        if let Some(folder) = folder {
+            let in_folder = shell
+                .as_ref()
+                .map(|shell| shell.folder.clone())
+                .or_else(|| row.folder.as_ref().map(PathBuf::from))
+                // One from before shells had a folder.
+                .or_else(|| {
+                    let checkout = CheckoutRef {
+                        thread_id: Some(row.thread_id.clone()?),
+                        ..Default::default()
+                    };
+                    Some(checkouts::resolve(state, &checkout).ok()?.cwd)
+                });
+            if !in_folder.is_some_and(|it| same(&it, folder)) {
+                continue;
+            }
+        }
+        let info = shell.map(|shell| shell.run.lock().unwrap().info());
+        let opened_on = row.device_id.map(|id| {
+            let name = phones.get(&id).cloned();
+            name.unwrap_or_else(|| "An unpaired phone".into())
+        });
+        let mut entry = TerminalEntry {
+            terminal_id: row.id,
+            thread_id: row.thread_id,
+            opened_on,
+            // Saved by an AI Leash that ran before this one.
+            status: ai_leash_protocol::terminals::RunStatus::Exited,
+            name: row.name,
+            number: row.number,
+            title: row.title,
+            osc: None,
+            is_busy: false,
+            program: None,
+            cwd: None,
+        };
+        if let Some(info) = info {
+            entry.status = info.status;
+            (entry.osc, entry.is_busy) = (info.osc, info.is_busy);
+            (entry.program, entry.cwd) = (info.program, info.cwd);
+        }
+        terminals.push(entry);
+    }
+    terminals
 }
 
 /// `next` after what waits. No more than a terminal keeps: a client that can't
@@ -398,26 +490,43 @@ fn trim(output: &mut TerminalOutput) {
 }
 
 impl Follow for TerminalTopic {
-    fn stream(p: &TerminalParams) -> String {
+    fn stream(p: &FollowTerminalParams) -> String {
         p.terminal_id.clone()
     }
 
-    async fn state(ctx: &AppContext, caller: &Caller, p: &TerminalParams) -> Answer<TerminalState> {
-        let (state, most, id) = (ctx.state.clone(), caller.max_bytes(), p.terminal_id.clone());
+    async fn state(
+        ctx: &AppContext,
+        caller: &Caller,
+        p: &FollowTerminalParams,
+    ) -> Answer<TerminalState> {
+        let (state, most, p) = (ctx.state.clone(), caller.max_bytes(), p.clone());
         blocking(move || {
-            let run = find(&state, &id).ok_or_else(gone)?;
-            let mut earlier = state.terminals.get(&id).and_then(|s| s.earlier.clone());
-            let (info, output) = {
-                let run = run.lock().unwrap();
-                (run.info(), run.output_since(None))
+            let run = find(&state, &p.terminal_id).ok_or_else(gone)?;
+            let mut run = run.lock().unwrap();
+            let info = run.info();
+            // All a client lacks of a shell may be what it said since.
+            let held = p
+                .have
+                .filter(|have| have.run_id == info.run_id && run.output.holds(have.offset));
+            let (screen, output) = match (held, run.screen.is_some()) {
+                (Some(have), true) => (None, run.output_since(Some(have.offset))),
+                (_, true) => {
+                    let mut screen = run
+                        .screen
+                        .as_mut()
+                        .map_or_else(String::new, |s| s.snapshot());
+                    cut_to(&mut screen, most);
+                    let offset = run.output.end();
+                    let data = Vec::new();
+                    (Some(screen), TerminalOutput { offset, data })
+                }
+                (_, false) => (None, run.output_since(None)),
             };
-            if let Some(earlier) = &mut earlier {
-                cut_to(earlier, most.saturating_sub(cost(most, &output)));
-            }
             Ok(TerminalState {
                 info,
-                earlier,
+                earlier: None,
                 output,
+                screen,
             })
         })
         .await
@@ -435,16 +544,42 @@ impl Follow for TerminalTopic {
     }
 }
 
+impl Follow for TerminalsTopic {
+    /// One for all, each told what it asked for anew (`changed`).
+    fn stream(_: &TerminalsParams) -> String {
+        String::new()
+    }
+
+    async fn state(ctx: &AppContext, _: &Caller, p: &TerminalsParams) -> Answer<TerminalList> {
+        let (ctx, checkout) = (ctx.clone(), p.checkout.clone());
+        // Also for what was saved by an AI Leash that ran before.
+        ensure_poller(&ctx);
+        blocking(move || {
+            let folder = checkout
+                .map(|checkout| checkouts::resolve(&ctx.state, &checkout))
+                .transpose()?
+                .map(|checkout| checkout.cwd);
+            let terminals = list(&ctx.state, folder.as_deref());
+            Ok(TerminalList { terminals })
+        })
+        .await
+    }
+}
+
 impl Handle for TerminalsStart {
     async fn handle(
         ctx: &AppContext,
-        _: &Caller,
+        caller: &Caller,
         p: StartTerminalParams,
     ) -> Answer<StartTerminalResult> {
         let ctx = ctx.clone();
+        let device = match caller {
+            Caller::Window => None,
+            Caller::Phone { id, .. } => Some(id.clone()),
+        };
         blocking(move || {
             let folder = checkouts::resolve(&ctx.state, &p.checkout)?.cwd;
-            start(&ctx, p, &folder)
+            start(&ctx, p, &folder, device.as_deref())
         })
         .await
     }
@@ -466,7 +601,8 @@ impl Handle for TerminalsResize {
     async fn handle(ctx: &AppContext, _: &Caller, p: ResizeTerminalParams) -> Answer<Empty> {
         let state = ctx.state.clone();
         blocking(move || {
-            resize(&state, &p.terminal_id, read_size(p.cols, p.rows)?)?;
+            let size = read_size(p.cols, p.rows)?;
+            resize(&state, &p.terminal_id, size, p.viewer)?;
             Ok(Empty {})
         })
         .await
@@ -485,6 +621,7 @@ impl Handle for TerminalsSetTitle {
             if let Some(shell) = state.terminals.get(&p.terminal_id) {
                 run::change(&state, &shell.run, |run| run.title = title);
             }
+            state.terminals.list_is_stale();
             Ok(Empty {})
         })
         .await
@@ -502,25 +639,36 @@ impl Handle for TerminalsClose {
     }
 }
 
-impl Handle for TerminalsSaveScreen {
-    async fn handle(ctx: &AppContext, _: &Caller, p: SaveScreenParams) -> Answer<Empty> {
+impl Handle for TerminalsSetName {
+    async fn handle(ctx: &AppContext, _: &Caller, p: SetTerminalNameParams) -> Answer<Empty> {
         let state = ctx.state.clone();
         blocking(move || {
-            save_screen(&state, p);
+            let name = p.name.map(|name| name.trim().to_string());
+            let name = name.filter(|name| !name.is_empty());
+            if !db::set_terminal_name(&state.db, &p.terminal_id, name.as_deref()) {
+                return Err(gone());
+            }
+            if let Some(shell) = state.terminals.get(&p.terminal_id) {
+                run::change(&state, &shell.run, |run| run.name = name);
+            }
+            changed(&state);
             Ok(Empty {})
         })
         .await
     }
 }
 
+/// The host keeps what a shell shows itself.
+impl Handle for TerminalsSaveScreen {
+    async fn handle(_: &AppContext, _: &Caller, _: SaveScreenParams) -> Answer<Empty> {
+        Ok(Empty {})
+    }
+}
+
+/// A shell is kept until it's closed, whoever's tabs it's in.
 impl Handle for TerminalsKeep {
-    async fn handle(ctx: &AppContext, _: &Caller, p: KeepTerminalsParams) -> Answer<Empty> {
-        let state = ctx.state.clone();
-        blocking(move || {
-            keep(&state, &p.terminal_ids);
-            Ok(Empty {})
-        })
-        .await
+    async fn handle(_: &AppContext, _: &Caller, _: KeepTerminalsParams) -> Answer<Empty> {
+        Ok(Empty {})
     }
 }
 
@@ -531,13 +679,23 @@ fn ensure_poller(ctx: &AppContext) {
             // Without it (it couldn't start) whether something runs is still
             // known; only the program and cwd are missing.
             let mut sys = System::new().ok();
-            loop {
+            for tick in (1..=SAVE_EVERY).cycle() {
                 std::thread::sleep(TICK);
                 let Some(state) = state.upgrade() else {
                     return;
                 };
+                let lines = scrollback(&state);
                 for shell in state.terminals.all() {
                     poll(&state, &shell.run, sys.as_mut());
+                    if let Some(screen) = &mut shell.run.lock().unwrap().screen {
+                        screen.set_scrollback(lines);
+                    }
+                    if tick == SAVE_EVERY {
+                        save(&state, &shell);
+                    }
+                }
+                if state.terminals.is_list_stale.swap(false, Ordering::Relaxed) {
+                    changed(&state);
                 }
             }
         });
@@ -551,7 +709,11 @@ fn poll(state: &AppState, run: &RunHandle, sys: Option<&mut System>) {
     };
     let activity = pty_id.and_then(|pty_id| read_activity(state, &pty_id, sys));
     if let Some(activity) = activity {
-        run::change(state, run, |run| run.activity = activity);
+        let is_news = run.lock().unwrap().activity != activity;
+        if is_news {
+            run::change(state, run, |run| run.activity = activity);
+            state.terminals.list_is_stale();
+        }
     }
 }
 
@@ -699,19 +861,14 @@ mod tests {
     }
 
     #[test]
-    fn an_earlier_screen_is_cut_to_its_last_lines() {
-        let screen = |text: &str| EarlierScreen {
-            text: text.into(),
-            ended_at: 1,
-            is_cut: false,
-        };
-        let mut all = screen("one\ntwo\nthree");
-        cut_to(&mut all, usize::MAX);
-        assert_eq!(all, screen("one\ntwo\nthree"));
-        cut_to(&mut all, size(&"three") + size(&"two\n"));
-        assert_eq!((all.text.as_str(), all.is_cut), ("two\nthree", true));
-        cut_to(&mut all, 0);
-        assert_eq!(all.text, "");
+    fn a_screen_is_cut_to_its_last_lines() {
+        let mut screen = String::from("one\r\ntwo\r\nthree");
+        cut_to(&mut screen, usize::MAX);
+        assert_eq!(screen, "one\r\ntwo\r\nthree");
+        cut_to(&mut screen, size(&"three") + size(&"two\r\n"));
+        assert_eq!(screen, "two\r\nthree");
+        cut_to(&mut screen, 0);
+        assert_eq!(screen, "");
     }
 
     /// What `following` is told a terminal says, until that has `wanted` in it.
@@ -720,6 +877,9 @@ mod tests {
         let mut heard = Vec::new();
         loop {
             let (state, events) = following.next().await;
+            if let Some(screen) = state["screen"].as_str() {
+                heard.extend_from_slice(screen.as_bytes());
+            }
             let told = events.iter().map(|event| &event["output"]);
             for output in std::iter::once(&state["output"]).chain(told) {
                 if !output.is_null() {
@@ -776,11 +936,7 @@ mod tests {
         let refused = ask(&t.ctx, by, "terminals.resize", size).await.unwrap_err();
         assert_eq!(refused.code, ErrorCode::InvalidParams);
 
-        // It exits, and is started anew over what the window saved.
-        let screen = json!({ "terminalId": "t1", "text": "before\r\n" });
-        ask(&t.ctx, by, "terminals.save_screen", screen)
-            .await
-            .unwrap();
+        // It exits, and is started anew below what it showed.
         let exit = json!({ "terminalId": "t1", "text": "exit 3\r" });
         ask(&t.ctx, by, "terminals.write", exit.clone())
             .await
@@ -788,25 +944,143 @@ mod tests {
         let ended = following.until(|e| e["info"]["status"] == "exited").await;
         assert_eq!(ended["info"]["exitCode"], 3);
         assert!(ask(&t.ctx, by, "terminals.write", exit).await.is_err());
-        ask(&t.ctx, by, "terminals.start", start).await.unwrap();
+        ask(&t.ctx, by, "terminals.start", start.clone())
+            .await
+            .unwrap();
         let anew = loop {
             let (state, _) = following.next().await;
             if !state.is_null() {
                 break state;
             }
         };
-        assert_eq!(anew["earlier"]["text"], "before\r\n");
+        let screen = anew["screen"].as_str().unwrap();
+        let (before, after) = screen.split_once("— restored from ").unwrap();
+        assert!(before.contains("a42"), "{screen:?}");
+        assert!(after.contains("previous session ended"), "{screen:?}");
         assert_eq!(anew["info"]["title"], "Mine");
         assert_eq!(anew["info"]["status"], "running");
 
-        // Nothing is pruned that runs.
+        // What a window still says of screens changes nothing.
         let none = json!({ "terminalIds": [] });
         ask(&t.ctx, by, "terminals.keep", none).await.unwrap();
+        let screen = json!({ "terminalId": "t1", "text": "other" });
+        ask(&t.ctx, by, "terminals.save_screen", screen)
+            .await
+            .unwrap();
         assert!(db::load_terminal(t.ctx.db(), "t1").is_some());
         ask(&t.ctx, by, "terminals.close", terminal).await.unwrap();
         assert!(db::load_terminal(t.ctx.db(), "t1").is_none());
         assert!(find(&t.ctx.state, "t1").is_none());
         assert!(t.ctx.state.ptys.lock().unwrap().is_empty());
+        // One who hadn't heard yet doesn't bring it back.
+        let refused = ask(&t.ctx, by, "terminals.start", start).await;
+        assert_eq!(refused.unwrap_err().code, ErrorCode::NotFound);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn every_device_sees_a_checkout_s_shells() {
+        let t = test_context();
+        let (root, other) = (temp_repo(), temp_repo());
+        let project = db::ensure_project(t.ctx.db(), root.to_str().unwrap());
+        let elsewhere = db::ensure_project(t.ctx.db(), other.to_str().unwrap());
+        let by = &Caller::Window;
+        let phone = phone(Access::ReadWrite);
+        let Caller::Phone { id: phone_id, .. } = &phone else {
+            panic!("not a phone");
+        };
+        db::save_phone(t.ctx.db(), phone_id, "Pixel", "hash").unwrap();
+        let params = |id: &str, project: &str, viewer: &str| {
+            json!({
+                "terminalId": id, "checkout": { "projectId": project }, "cols": 90, "rows": 20,
+                "viewer": viewer,
+            })
+        };
+        let start = |caller: &Caller, params: Value| {
+            let (ctx, caller) = (t.ctx.clone(), caller.clone());
+            async move { ask(&ctx, &caller, "terminals.start", params).await.unwrap() }
+        };
+        let here = json!({ "checkout": { "projectId": project } });
+        let mut listed = follow(&t.ctx, phone.clone(), "terminals", here);
+        let listing = |state: &Value| state["terminals"].as_array().cloned().unwrap_or_default();
+        assert!(listing(&listed.next().await.0).is_empty());
+
+        start(by, params("t1", &project, "desk")).await;
+        start(&phone, params("t2", &project, "pocket")).await;
+        start(by, params("t3", &elsewhere, "desk")).await;
+        let entries = loop {
+            let entries = listing(&listed.next().await.0);
+            if entries.len() == 2 {
+                break entries;
+            }
+        };
+        let of = |e: &Value| {
+            (
+                e["terminalId"].clone(),
+                e["number"].clone(),
+                e["openedOn"].clone(),
+            )
+        };
+        assert_eq!(of(&entries[0]), (json!("t1"), json!(1), Value::Null));
+        assert_eq!(of(&entries[1]), (json!("t2"), json!(2), json!("Pixel")));
+
+        // The size is that of whoever typed in it or opened it last.
+        let terminal = json!({ "terminalId": "t1" });
+        let mut following = follow(&t.ctx, phone.clone(), "terminal", terminal.clone());
+        let (state, _) = following.next().await;
+        assert_eq!(state["info"]["sizedBy"], "desk");
+        let size = json!({ "terminalId": "t1", "cols": 40, "rows": 30, "viewer": "pocket" });
+        ask(&t.ctx, &phone, "terminals.resize", size).await.unwrap();
+        let sized = |e: &Value| e["info"]["cols"] == 40 && e["info"]["sizedBy"] == "pocket";
+        following.until(sized).await;
+
+        // A name shows everywhere, until it's taken back.
+        let name = json!({ "terminalId": "t1", "name": "  Server " });
+        ask(&t.ctx, &phone, "terminals.set_name", name)
+            .await
+            .unwrap();
+        following.until(|e| e["info"]["name"] == "Server").await;
+        while listing(&listed.next().await.0)[0]["name"] != "Server" {}
+        ask(&t.ctx, by, "terminals.set_name", terminal.clone())
+            .await
+            .unwrap();
+        while !listing(&listed.next().await.0)[0]["name"].is_null() {}
+
+        // What a client has isn't sent again, unless it's gone.
+        let type_in = json!({ "terminalId": "t1", "text": "echo b$((40 + 2))\r" });
+        ask(&t.ctx, by, "terminals.write", type_in).await.unwrap();
+        hear(&mut following, "b42").await;
+        let (run_id, end) = {
+            let run = find(&t.ctx.state, "t1").unwrap();
+            let run = run.lock().unwrap();
+            (run.info().run_id, run.output.end())
+        };
+        for (offset, has_screen) in [(end, false), (end + 1000, true)] {
+            let have = json!({ "terminalId": "t1", "have": { "runId": run_id, "offset": offset } });
+            let (state, _) = follow(&t.ctx, phone.clone(), "terminal", have).next().await;
+            assert_eq!(state["screen"].is_string(), has_screen, "{state}");
+        }
+
+        // An AI Leash started anew lists what it saved.
+        finish_all(&t.ctx.state);
+        for id in ["t1", "t2", "t3"] {
+            let shell = t.ctx.state.terminals.by_id.lock().unwrap().remove(id);
+            let pty_id = shell.unwrap().run.lock().unwrap().pty_id.clone();
+            pty::kill(&t.ctx.state, &pty_id);
+        }
+        let entries = list(&t.ctx.state, Some(&root));
+        assert_eq!(entries.len(), 2);
+        assert_eq!(
+            entries[0].status,
+            ai_leash_protocol::terminals::RunStatus::Exited
+        );
+        assert_eq!(list(&t.ctx.state, None).len(), 3);
+        let saved = db::load_terminal(t.ctx.db(), "t1").unwrap().scrollback;
+        assert!(String::from_utf8_lossy(&saved).contains("b42"));
+        for id in ["t1", "t2", "t3"] {
+            close(&t.ctx.state, id);
+        }
+        assert!(list(&t.ctx.state, None).is_empty());
     }
 
     #[cfg(unix)]
@@ -829,55 +1103,6 @@ mod tests {
         close(&t.ctx.state, "t2");
     }
 
-    #[test]
-    fn a_screen_is_cut_to_its_last_lines() {
-        assert_eq!(last_lines("a\nb\nc", 2), "b\nc");
-        assert_eq!(last_lines("a\nb\nc", 3), "a\nb\nc");
-        assert_eq!(last_lines("a", 9), "a");
-    }
-
-    /// The window was loaded anew and has only the last lines of a long screen.
-    #[cfg(unix)]
-    #[test]
-    fn a_screen_that_lacks_its_beginning_goes_below_the_one_before() {
-        let t = test_context();
-        let state = &t.ctx.state;
-        let start = || start(&t.ctx, shell("t1", None), &std::env::temp_dir());
-        let save = |text: &str, rest: Option<&str>| {
-            let params = SaveScreenParams {
-                terminal_id: "t1".into(),
-                text: text.into(),
-                rest: rest.map(Into::into),
-            };
-            save_screen(state, params);
-            let saved = db::load_terminal(&state.db, "t1").unwrap().scrollback;
-            String::from_utf8(saved).unwrap()
-        };
-        assert!(!start().unwrap().is_resumed);
-        assert_eq!(save("1\r\n2\r\n3\r\n$ ", None), "1\r\n2\r\n3\r\n$ ");
-        assert!(start().unwrap().is_resumed);
-        let over = "\x1b[0m\r\x1b[J";
-        let both = format!("1\r\n2\r\n3\r\n$ {over}$ a\r\n$ ");
-        assert_eq!(save("3\r\n$ a\r\n$ ", Some("$ a\r\n$ ")), both);
-        // Below the same one again, not below itself.
-        assert_eq!(save("3\r\n$ a\r\n$ ", Some("$ a\r\n$ ")), both);
-        // Nothing new.
-        assert!(start().unwrap().is_resumed);
-        assert_eq!(save("$ ", Some("")), both);
-        // As much as the scrollback goes back.
-        let most = scrollback(state);
-        let long = "x\r\n".repeat(most);
-        let kept = save("$ ", Some(&long));
-        assert!(kept.starts_with("x\r\n") && kept.lines().count() == most - 1);
-        // What it shows is more by now, or all there is.
-        assert_eq!(
-            save("5\r\n".repeat(most).as_str(), Some("5")).len(),
-            3 * most
-        );
-        assert_eq!(save("$ ", None), "$ ");
-        close(state, "t1");
-    }
-
     #[cfg(unix)]
     fn shell(terminal_id: &str, thread_id: Option<&str>) -> StartTerminalParams {
         StartTerminalParams {
@@ -887,6 +1112,7 @@ mod tests {
             cols: 80,
             rows: 24,
             input: None,
+            viewer: None,
         }
     }
 
@@ -902,21 +1128,21 @@ mod tests {
     fn a_shell_that_is_closed_while_it_starts_ends() {
         let t = test_context();
         let state = &t.ctx.state;
-        type Close = fn(&AppState);
-        let ways: [Close; 2] = [|state| close(state, "t1"), |s| close_of_thread(s, "th")];
-        for close in ways {
+        type Close = fn(&AppState, &str);
+        let ways: [(&str, Close); 2] = [("t1", close), ("t2", |s, _| close_of_thread(s, "th"))];
+        for (id, close) in ways {
             let starting = state.terminals.starting.lock().unwrap();
             let closing = std::thread::spawn({
                 let state = state.clone();
-                move || close(&state)
+                move || close(&state, id)
             });
             std::thread::sleep(Duration::from_millis(100));
-            let started = start_held(&t.ctx, shell("t1", Some("th")), &std::env::temp_dir());
+            let started = start_held(&t.ctx, shell(id, Some("th")), &std::env::temp_dir(), None);
             started.unwrap();
-            assert!(find(state, "t1").is_some());
+            assert!(find(state, id).is_some());
             drop(starting);
             closing.join().unwrap();
-            assert!(is_nothing_left(state, "t1"));
+            assert!(is_nothing_left(state, id));
         }
     }
 
@@ -925,7 +1151,7 @@ mod tests {
     fn a_shell_goes_with_the_thread_it_was_given_last() {
         let t = test_context();
         let state = &t.ctx.state;
-        let start = |p| start(&t.ctx, p, &std::env::temp_dir());
+        let start = |p| start(&t.ctx, p, &std::env::temp_dir(), None);
         start(shell("t1", None)).unwrap();
         close_of_thread(state, "th");
         assert!(find(state, "t1").is_some());
@@ -935,12 +1161,12 @@ mod tests {
         assert!(is_nothing_left(state, "t1"));
 
         // Asked for when its thread is gone already, by one who didn't hear.
-        start(shell("t1", None)).unwrap();
+        start(shell("t2", None)).unwrap();
         db::mark_deleted(&state.db, "th");
-        for _ in ["one that runs", "a new one"] {
-            let refused = start(shell("t1", Some("th"))).unwrap_err();
+        for id in ["t2", "t3"] {
+            let refused = start(shell(id, Some("th"))).unwrap_err();
             assert_eq!(refused.code, ErrorCode::NotFound);
-            assert!(is_nothing_left(state, "t1"));
+            assert!(is_nothing_left(state, id));
         }
     }
 
@@ -957,8 +1183,9 @@ mod tests {
             cols: 80,
             rows: 24,
             input: None,
+            viewer: None,
         };
-        assert!(start(&t.ctx, params, &std::env::temp_dir()).is_err());
+        assert!(start(&t.ctx, params, &std::env::temp_dir(), None).is_err());
         close(&t.ctx.state, "r1");
         assert!(find(&t.ctx.state, "r1").is_some());
     }

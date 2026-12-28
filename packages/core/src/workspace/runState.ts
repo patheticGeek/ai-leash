@@ -14,6 +14,24 @@ const LABELS: Record<RunStatus, string> = {
   unknown: "Ended",
 };
 
+/** The one the desktop's top bar shows: the one run last in this checkout,
+ * or else the first. */
+export function currentAction(actions: readonly Action[]): Action | null {
+  return actions.find((a) => a.isLastRun) ?? actions[0] ?? null;
+}
+
+/** Those that run, the one to name first: the current one if it's among them,
+ * or else the one started last. */
+export function runningActions(actions: readonly Action[]): Action[] {
+  const current = currentAction(actions);
+  const startedAt = (a: Action) => a.run?.startedAt ?? 0;
+  return actions
+    .filter((a) => runState(a).isRunning)
+    .sort((a, b) =>
+      a === current ? -1 : b === current ? 1 : startedAt(b) - startedAt(a),
+    );
+}
+
 export function runState({ run }: Action): {
   tone: RunTone;
   label: string;

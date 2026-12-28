@@ -45,9 +45,10 @@ pub use epics::{
 pub use messages::{
     call_item, consecutive_agent_messages, delete_after_last_user_message, delete_message,
     find_call, finish_streaming_message, latest_opener, latest_row_since_turn, load_message,
-    load_messages, opens_turn, referenced_attachment_ids, results_of, save_message,
-    save_message_with, set_message_attachments, set_turn_seconds, start_streaming_message,
-    update_streaming_message, update_tool_call, Beside, PersistedMessage, StreamingWrite,
+    load_messages, opens_turn, referenced_attachment_ids, reply_of_latest_turn, results_of,
+    save_message, save_message_with, set_message_attachments, set_turn_seconds,
+    start_streaming_message, update_streaming_message, update_tool_call, Beside, PersistedMessage,
+    StreamingWrite,
 };
 #[cfg(test)]
 pub use paired_phones::{break_phones, set_last_seen};
@@ -90,8 +91,9 @@ pub use tasks::{
     AgentDefaults, DonePlace, NewTask, Task, TaskPatch, TASK_PRIORITIES, TASK_SIZES, TASK_STATUSES,
 };
 pub use terminals::{
-    delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
-    set_terminal_title, start_terminal,
+    delete_terminal, drop_orphan_terminals, end_terminal, free_terminal_number, list_terminals,
+    load_terminal, place_terminal, save_terminal_output, set_terminal_name, set_terminal_title,
+    start_terminal, TerminalRow,
 };
 pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{

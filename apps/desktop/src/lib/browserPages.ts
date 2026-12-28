@@ -4,6 +4,7 @@
 // Module-level, so a page outlives its view (a tab, thread or panel switch only
 // hides it) until `closeBrowserPage`.
 
+import { createInOrder } from "@ai-leash/core/host";
 import type {
   BrowserBlocked,
   BrowserInput,
@@ -14,7 +15,6 @@ import type {
 } from "@ai-leash/core/types";
 import type { PagePicture } from "@ai-leash/ui/panels";
 import { readPicture } from "./browserPicture";
-import { createInOrder } from "./inOrder";
 import { api } from "./tauriApi";
 
 /** An address asked for whose page isn't there yet. */

@@ -26,6 +26,7 @@ import {
   useState,
 } from "react";
 import type { RowListHandle } from "../primitives/useRowList";
+import { NO_ACTIONS } from "./actionsText";
 import { type PanelRow, PanelRows } from "./PanelRows";
 import {
   PanelEmptyState,
@@ -194,7 +195,7 @@ export function ActionsPanel({
       <PanelEmptyState
         icon={Zap}
         title="No actions"
-        description="Save a command you run often, like a dev server or a test watcher, and start it from here. The agent can start and stop them too."
+        description={NO_ACTIONS}
         action={form ? undefined : addButton("primary")}
       />
     );

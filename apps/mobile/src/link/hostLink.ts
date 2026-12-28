@@ -63,6 +63,9 @@ export interface LinkState {
    * those in `computers`. */
   found: FoundComputer[];
   access: MobileAccess;
+  /** The thread a notification was tapped for, until `threadOpened`. Its
+   * computer is made the current one with it. */
+  threadToOpen: { computerId: string; threadId: string } | null;
 }
 
 export type DemoEvent =
@@ -85,6 +88,13 @@ export interface HostLink {
   connect: (address: string) => Promise<void>;
   connectDemo: () => Promise<void>;
   cancelAdding: () => Promise<void>;
+  /** `LinkState.threadToOpen`'s screen is open. */
+  threadOpened: () => Promise<void>;
+  /** What's kept of a computer to read without it, in Android's cache folder:
+   * gone when Android needs the room, or with the computer. Null: there's
+   * nothing by that name. */
+  readKept: (computerId: string, name: string) => Promise<string | null>;
+  writeKept: (computerId: string, name: string, text: string) => Promise<void>;
   removeComputer: (computerId: string) => Promise<void>;
   showComputer: (computerId: string) => Promise<void>;
   /** For every connection that waits to try again. */

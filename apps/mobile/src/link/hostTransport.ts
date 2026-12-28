@@ -9,7 +9,12 @@
 // (`crates/core/src/host/asked.rs`).
 //
 // Nothing is followed while the page is hidden: it would keep the phone busy
-// with what nobody sees. The app's two activities share a connection but not a
+// with what nobody sees.
+//
+// A topic's events are handed on once a frame: a reply can come faster than the
+// screen draws, and each hand-over draws what follows it again.
+//
+// The app's two activities share a connection but not a
 // page. Both hear every answer, so ids are a page's own.
 
 import type { CallError, Transport } from "@ai-leash/core/host";
@@ -55,6 +60,8 @@ interface Followed {
   /** The computer stopped telling, or can't: nothing until the next
    * connection. */
   hasEnded: boolean;
+  /** Events that came since the last frame. */
+  held: unknown[];
 }
 
 /** As the plugin writes it: Android's `JSONObject` escapes a slash. */
@@ -74,6 +81,16 @@ export function createLinkTransport(
   let isConnected = false;
   let lostAt = 0;
   let givingUp: ReturnType<typeof setTimeout> | undefined;
+  let frame: number | undefined;
+
+  /** Hands on the events that are held. */
+  function flush() {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+    for (const f of followed) {
+      if (f.held.length) f.handlers.onEvents(f.held.splice(0));
+    }
+  }
 
   const nextId = () => `${page}-${++lastId}`;
   const find = () =>
@@ -96,6 +113,8 @@ export function createLinkTransport(
   }
 
   function lose() {
+    // What did come is still to be seen.
+    flush();
     lostAt = Date.now();
     givingUp = setTimeout(
       () => [...asked.values()].forEach(giveUp),
@@ -136,6 +155,8 @@ export function createLinkTransport(
     const { id, sent } = f;
     if (!id) return;
     f.id = null;
+    // It'll be told anew.
+    f.held = [];
     // After the other, or it would find nothing to end: messages go through
     // Tauri each by itself.
     void sent.then(() => send({ type: "unsubscribe", id }));
@@ -165,7 +186,20 @@ export function createLinkTransport(
     }
   }
 
+  function hold(id: string, events: unknown[]) {
+    const f = [...followed].find((one) => one.id === id);
+    if (!f) return;
+    f.held.push(...events);
+    frame ??= requestAnimationFrame(flush);
+  }
+
   function receive(message: FromHost) {
+    if (message.type === "event") {
+      const { id, state, events, error } = message;
+      if (events && state === undefined && !error) return hold(id, events);
+    }
+    // Anything else counts only after the events that came before it.
+    flush();
     if (message.type === "response") {
       const { id, result, error } = message;
       const waiting = asked.get(id);
@@ -226,6 +260,7 @@ export function createLinkTransport(
         id: null,
         sent,
         hasEnded: false,
+        held: [],
       };
       followed.add(f);
       sync();

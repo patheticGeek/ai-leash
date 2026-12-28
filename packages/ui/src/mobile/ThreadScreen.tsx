@@ -13,6 +13,7 @@ import {
   todoSummary,
 } from "@ai-leash/core/transcript";
 import type {
+  Attachment,
   BackgroundTerminal,
   ElicitationAnswer,
   QueuedMessage,
@@ -52,6 +53,7 @@ import {
   useState,
 } from "react";
 import { UiSendContext } from "../primitives";
+import { AttachmentViewer, type LoadImage } from "../thread/AttachmentChips";
 import ElicitationPrompt from "../thread/ElicitationPrompt";
 import PermissionPrompt from "../thread/PermissionPrompt";
 import { TouchPromptsContext } from "../thread/promptContext";
@@ -70,6 +72,7 @@ import {
 import { useHostClock } from "../thread/useHostClock";
 import { useRateLimitText } from "../thread/useRateLimitText";
 import { AccessLine } from "./AccessLine";
+import { toolsButton } from "./actionsTool";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { worktreeName } from "./checkoutPick";
 import type { MobileConnection } from "./computers";
@@ -175,8 +178,14 @@ export interface ThreadScreenProps
       >
     >,
     Pick<Usage, "usage" | "quotas">,
-    Pick<ThreadToolsSheetProps, "git" | "diff" | "files"> {
+    Pick<
+      ThreadToolsSheetProps,
+      "git" | "diff" | "files" | "actionsTool" | "terminalsTool"
+    > {
   connection: MobileConnection;
+  // The transcript is as it was then (epoch ms), for while there's no
+  // connection. Left out: nothing was kept of it.
+  keptAt?: number;
   // Null until the computer has said what it is.
   open: OpenThread | null;
   // Its to-do list, and the plan it proposed.
@@ -203,6 +212,9 @@ export interface ThreadScreenProps
   cannotResume?: string;
   // Those it mentions open, through the host's `openPath`.
   canOpenFiles: boolean;
+  // Gets the thread's images from the computer. Left out where that can't:
+  // they're only named then.
+  loadImage?: LoadImage;
   // All of the computer's, for the ones it names.
   lists: Lists;
   // Those that belong to this one.
@@ -214,6 +226,8 @@ export interface ThreadScreenProps
   onStopSubAgent?: (id: string) => void;
   onForgetSubAgentLimit?: (id: string) => void;
   onStopTerminal?: (id: string) => void;
+  // Shows what one said. Left out where this phone may not.
+  onOpenTerminal?: (id: string) => void;
   // Quotes some of the transcript into a side thread. Left out where there can't
   // be one.
   onQuoteInSideThread?: (text: string) => void;
@@ -263,6 +277,7 @@ const STOPPED_SHORT =
 // thread's is the same; a sub-agent's has no message box.
 export function ThreadScreen({
   connection,
+  keptAt,
   open,
   entries,
   historyLoaded,
@@ -285,7 +300,10 @@ export function ThreadScreen({
   git,
   diff,
   files,
+  actionsTool,
+  terminalsTool,
   canOpenFiles,
+  loadImage,
   lists,
   subAgents,
   sideThreads,
@@ -293,6 +311,7 @@ export function ThreadScreen({
   onStopSubAgent,
   onForgetSubAgentLimit,
   onStopTerminal,
+  onOpenTerminal,
   onQuoteInSideThread,
   prompts,
   keptPrompt,
@@ -310,7 +329,13 @@ export function ThreadScreen({
   onRetry,
   onConnect,
 }: ThreadScreenProps) {
+  const tools = toolsButton(actionsTool);
   const [reply, setReply] = useState<ReplyDetails | null>(null);
+  // The images in the viewer, and which of them it's on.
+  const [viewed, setViewed] = useState<{
+    images: Attachment[];
+    index: number;
+  } | null>(null);
   const changeSheet = useRef(onSheetChange);
   useEffect(() => {
     changeSheet.current = onSheetChange;
@@ -334,8 +359,20 @@ export function ThreadScreen({
         setReply(opened);
         changeSheet.current("reply");
       },
+      loadImage,
+      onViewImages: (images, index) => {
+        setViewed({ images, index });
+        changeSheet.current("image");
+      },
     }),
-    [subAgents, onOpenThread, onOpenRelated, canOpenFiles, currentPlanText],
+    [
+      subAgents,
+      onOpenThread,
+      onOpenRelated,
+      canOpenFiles,
+      currentPlanText,
+      loadImage,
+    ],
   );
   const worksIn = git?.checkout
     ? { ...worktreeName(git.checkout), onOpenBranch: git.onSwitch }
@@ -487,7 +524,8 @@ export function ThreadScreen({
     (sheet === "blocked" && options !== null && !options.blocked) ||
     (sheet === "review" && writing !== null && !review) ||
     (sheet === "queue" && writing !== null && queue.length === 0) ||
-    (sheet === "reply" && !reply);
+    (sheet === "reply" && !reply) ||
+    (sheet === "image" && !viewed);
   useEffect(() => {
     if (isPointless) changeSheet.current(null, true);
   }, [isPointless]);
@@ -522,10 +560,10 @@ export function ThreadScreen({
           <IconButton
             variant="ghost"
             size="lg"
-            label="Tools"
+            label={tools.label}
             aria-haspopup="dialog"
             aria-expanded={sheet === "tools"}
-            icon={<Icon icon={Wrench} size="lg" />}
+            icon={<Icon icon={Wrench} size="lg" color={tools.color} />}
             onClick={() => onSheetChange("tools")}
           />
           <IconButton
@@ -587,6 +625,7 @@ export function ThreadScreen({
       <VStack xstyle={styles.fill}>
         <ConnectionBanner
           connection={connection}
+          keptAt={entries.length > 0 ? keptAt : undefined}
           onRetry={onRetry}
           onConnect={onConnect}
         />
@@ -652,6 +691,8 @@ export function ThreadScreen({
         git={git}
         diff={diff}
         files={files}
+        actionsTool={actionsTool}
+        terminalsTool={terminalsTool}
         subAgents={subAgents}
         onOpenPlan={proposal ? () => onSheetChange("plan") : undefined}
         sideThreads={sideThreads}
@@ -666,6 +707,14 @@ export function ThreadScreen({
         sheet={sheet}
         onSheetChange={onSheetChange}
       />
+      {sheet === "image" && viewed && loadImage && (
+        <AttachmentViewer
+          {...viewed}
+          loadImage={loadImage}
+          onIndexChange={(index) => setViewed({ ...viewed, index })}
+          onClose={close}
+        />
+      )}
       {reply && (
         <ReplySheet
           isOpen={sheet === "reply"}
@@ -684,6 +733,7 @@ export function ThreadScreen({
           onStopSubAgent={onStopSubAgent}
           onForgetLimit={onForgetSubAgentLimit}
           onStopTerminal={onStopTerminal}
+          onOpenTerminal={onOpenTerminal}
         />
       )}
       {todo && (

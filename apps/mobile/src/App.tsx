@@ -21,8 +21,10 @@ import {
   UpdateRequiredScreen,
 } from "@ai-leash/ui/mobile";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { knownAccess, whyNot } from "./access";
+import { Actions } from "./Actions";
+import { knownAccess, whyNot, whyTooOld } from "./access";
 import { Board } from "./Board";
+import { ComputerSettings } from "./ComputerSettings";
 import { connectAgain, connectionOf, useAnswers } from "./connection";
 import { Diff } from "./Diff";
 import {
@@ -45,7 +47,10 @@ import { NewTask } from "./NewTask";
 import { NewThread } from "./NewThread";
 import { forgetNewTasks } from "./newTaskDraft";
 import { forgetNewThread, prepareNewThread } from "./newThreadSettings";
+import { Output } from "./Output";
+import { Shell } from "./Shell";
 import { Task } from "./Task";
+import { Terminals } from "./Terminals";
 import { Thread } from "./Thread";
 import { useAppUpdate } from "./useAppUpdate";
 import { useDoneThreads } from "./useDoneThreads";
@@ -59,6 +64,7 @@ import {
   goBack,
   goBackFrom,
   openScreen,
+  openThread,
   type ProjectMenuRef,
   replaceScreen,
   replaceUnderSheet,
@@ -109,6 +115,7 @@ export function App({
   });
   // Put off until the app opens again.
   const [isReminderPutOff, setIsReminderPutOff] = useState(false);
+  useNotifiedThread(link, role === "main" ? state : null);
   if (!state) return null;
   const isTakeover = role === "takeover" || screen === "takeover";
   const { notice } = update;
@@ -156,6 +163,19 @@ export function App({
       />
     </>
   );
+}
+
+/** Opens the thread a notification was tapped for, once its computer is the one
+ * shown. */
+function useNotifiedThread(link: HostLink, state: LinkState | null) {
+  const asked = state?.threadToOpen;
+  const threadId =
+    asked && asked.computerId === state?.currentId ? asked.threadId : null;
+  useEffect(() => {
+    if (!threadId) return;
+    link.threadOpened();
+    openThread(threadId);
+  }, [link, threadId]);
 }
 
 interface UpdateProps {
@@ -288,6 +308,43 @@ function Computer({
       return (
         <Git
           key={`${current.id} ${JSON.stringify(screen.gitOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("actionsOf" in screen) {
+      return (
+        <Actions
+          key={`${current.id} ${JSON.stringify(screen.actionsOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("terminalsOf" in screen) {
+      return (
+        <Terminals
+          key={`${current.id} ${JSON.stringify(screen.terminalsOf)}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("shellOf" in screen) {
+      return (
+        <Shell
+          key={`${current.id} ${screen.terminalId}`}
+          {...shared}
+          screen={screen}
+        />
+      );
+    }
+    if ("outputOf" in screen) {
+      const { outputOf, actionId, terminalId } = screen;
+      return (
+        <Output
+          key={`${current.id} ${JSON.stringify([outputOf, actionId, terminalId])}`}
           {...shared}
           screen={screen}
         />
@@ -672,6 +729,18 @@ function Settings({
   const onSheetChange = useSheet(screen.sheet, (sheet) =>
     openScreen({ ...screen, sheet }),
   );
+  const { page } = screen;
+  if (page) {
+    return (
+      <ComputerSettings
+        key={`${shown.id} ${page}`}
+        link={link}
+        computer={computer}
+        shown={shown}
+        screen={{ ...screen, page }}
+      />
+    );
+  }
   return (
     <MobileSettingsScreen
       computers={computers.map(computerOf)}
@@ -694,6 +763,13 @@ function Settings({
         undefined
       }
       sends={sends ?? null}
+      onOpenPage={(page) =>
+        openScreen({ settingsOf: shown.id, sheet: null, page })
+      }
+      arePagesDisabled={!knownAccess(shown)}
+      agentsUnavailable={
+        whyTooOld(shown, "agents.check", "see its agents") ?? undefined
+      }
       quotas={quotas}
       limitAgents={limitAgents}
       onLimitAgentsChange={setLimitAgents}

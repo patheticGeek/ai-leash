@@ -34,6 +34,7 @@ pub mod mcp_bridge;
 pub mod mentions;
 pub mod notifications;
 pub mod paths;
+mod plain_text;
 mod platform;
 pub mod preferences;
 pub mod project_icon;
@@ -46,6 +47,7 @@ pub mod remote;
 mod review;
 pub mod run;
 pub mod state;
+mod terminal_screen;
 pub mod terminals;
 #[cfg(test)]
 mod test_support;

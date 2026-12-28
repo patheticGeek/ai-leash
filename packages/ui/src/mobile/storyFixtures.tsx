@@ -3,6 +3,7 @@ import type {
   Agent,
   AgentQuota,
   ComposerOptions,
+  ListedAgent,
   QueuedMessage,
   ReviewComment,
   ReviewFiles,
@@ -14,6 +15,8 @@ import type { Decorator } from "@storybook/react-vite";
 import { useState } from "react";
 import { fn } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
+import type { ThreadDefaults } from "./ComputerAgentsScreen";
+import type { ComputerPageProps } from "./computerPages";
 import type { MobileComputer, MobileConnection } from "./computers";
 import type { OnSheetChange } from "./PhoneSheet";
 import type { TaskAgentPicks } from "./TaskAgent";
@@ -427,4 +430,35 @@ export const actions: ThreadActionsProps = {
   onForgetLimit: fn(),
   onConfirmFinish: fn(),
   onDelete: fn(),
+};
+
+// A computer's agents as they're listed to a phone.
+export const listedAgents: ListedAgent[] = [
+  { id: "claude", name: "Claude Code", kind: "acp", isBuiltin: true },
+  {
+    id: "copilot",
+    name: "GitHub Copilot",
+    kind: "acp",
+    isBuiltin: true,
+    unavailable: "Install the Copilot CLI to use it",
+  },
+  { id: "codex", name: "Codex", kind: "acp" },
+  { id: "old", name: "Old server", kind: "acp", isTurnedOff: true },
+  { id: "server", name: "My server", kind: "openai_compatible" },
+  { id: "ollama", name: "Local Ollama", kind: "ollama" },
+];
+
+export const threadDefaults: ThreadDefaults = {
+  sideThreads: {},
+  projectThreads: { agent: "claude", model: "opus" },
+  taskThreads: { permission: "full_access" },
+};
+
+/** What's the same of every page of the laptop's settings. */
+export const computerPage: ComputerPageProps = {
+  connection,
+  onRetry: fn(),
+  onConnect: fn(),
+  onDismissError: fn(),
+  onBack: fn(),
 };

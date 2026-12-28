@@ -1,3 +1,4 @@
+import { createInOrder } from "@ai-leash/core/host";
 import { webAddressHost } from "@ai-leash/core/text";
 import type { BrowserEvent, BrowserState } from "@ai-leash/core/types";
 import { useEffect } from "react";
@@ -5,7 +6,6 @@ import {
   receiveBrowserCursor,
   receiveBrowserState,
 } from "../../lib/browserPages";
-import { createInOrder } from "../../lib/inOrder";
 import { api } from "../../lib/tauriApi";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore } from "../../store";

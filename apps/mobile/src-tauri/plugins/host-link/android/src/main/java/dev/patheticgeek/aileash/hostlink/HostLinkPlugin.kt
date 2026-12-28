@@ -32,6 +32,19 @@ internal class ComputerArgs {
 }
 
 @InvokeArg
+internal class KeptArgs {
+  lateinit var computerId: String
+  lateinit var name: String
+}
+
+@InvokeArg
+internal class WriteKeptArgs {
+  lateinit var computerId: String
+  lateinit var name: String
+  lateinit var text: String
+}
+
+@InvokeArg
 internal class SetTakeoverArgs {
   lateinit var computerId: String
   var isOn: Boolean = false
@@ -134,6 +147,34 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   fun removeComputer(invoke: Invoke) = onMain(invoke) {
     Links.remove(invoke.parseArgs(ComputerArgs::class.java).computerId)
     invoke.resolve()
+  }
+
+  @Command
+  fun threadOpened(invoke: Invoke) = onMain(invoke) {
+    Links.threadOpened()
+    invoke.resolve()
+  }
+
+  /** What `writeKept` last had by that name: no `text` when there's none. */
+  @Command
+  fun readKept(invoke: Invoke) = onMain(invoke) {
+    val args = invoke.parseArgs(KeptArgs::class.java)
+    onDisk(invoke) {
+      val answer = JSObject()
+      read(args.computerId, args.name)?.let { answer.put("text", it) }
+      invoke.resolve(answer)
+    }
+  }
+
+  @Command
+  fun writeKept(invoke: Invoke) = onMain(invoke) {
+    val args = invoke.parseArgs(WriteKeptArgs::class.java)
+    // Not for one that was removed meanwhile.
+    if (!Links.has(args.computerId)) invoke.resolve()
+    else onDisk(invoke) {
+      write(args.computerId, args.name, args.text)
+      invoke.resolve()
+    }
   }
 
   @Command
@@ -291,6 +332,14 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(RunDemoEventArgs::class.java)
     Links.playDemo(args.event, args.delayMs)
     invoke.resolve()
+  }
+
+  private fun onDisk(invoke: Invoke, work: KeptCopies.() -> Unit) = Links.onDisk {
+    try {
+      work()
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: e.javaClass.simpleName)
+    }
   }
 
   /** `Links` lives on the main thread; commands come in on another. */

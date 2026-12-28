@@ -116,9 +116,15 @@ function footerModel(report: TurnReport | undefined) {
 
 // A message's files, opened by the transcript's surface.
 function EntryAttachments({ attachments }: { attachments: Attachment[] }) {
-  const { onOpenAttachment } = useContext(ThreadSurfaceContext);
+  const { onOpenAttachment, loadImage, onViewImages } =
+    useContext(ThreadSurfaceContext);
   return (
-    <AttachmentChips attachments={attachments} onOpenFile={onOpenAttachment} />
+    <AttachmentChips
+      attachments={attachments}
+      onOpenFile={onOpenAttachment}
+      loadImage={loadImage}
+      onViewImages={onViewImages}
+    />
   );
 }
 

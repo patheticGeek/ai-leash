@@ -140,6 +140,27 @@ function stillPending(
   return isSaved ? null : pending;
 }
 
+/** What's kept of a thread, to show it again without its host. */
+export type KeptThread = Pick<
+  ThreadState,
+  "items" | "nextCursor" | "plans" | "info"
+>;
+
+export function keptThread(state: ThreadState): KeptThread {
+  const { items, nextCursor, plans } = state;
+  // Nobody can say how long a turn that was running then has gone on.
+  const { runningSince: _, ...info } = state.info;
+  return { items, nextCursor, plans, info };
+}
+
+export function restoredThread(
+  state: ThreadState,
+  kept: KeptThread,
+): ThreadState {
+  const pending = stillPending(state.pending, kept.items);
+  return changed(state, { ...kept, missed: null, pending });
+}
+
 // The thread as the host just told it is, in full. The older pages loaded so
 // far stay, unless there's a gap between them and this.
 export function openedThread(

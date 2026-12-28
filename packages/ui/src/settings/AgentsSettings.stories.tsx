@@ -67,6 +67,7 @@ const meta = {
     onMakeDefault: fn(),
     onSave: fn(async () => {}),
     onDelete: fn(),
+    onCheck: fn(async () => ({ isOk: true, message: "Ollama answers." })),
     clis: CLIS,
     onAddCli: fn(async () => {}),
     onDirtyChange: fn(),
@@ -143,6 +144,26 @@ export const AddProvider: Story = {
     await expect(
       await canvas.findByRole("button", { name: "Add OpenAI" }),
     ).toBeInTheDocument();
+  },
+};
+
+// Check asks about what's in the form, and what it found goes when the form
+// changes.
+export const Check: Story = {
+  play: async ({ canvas, userEvent, args }) => {
+    canvas.getByRole("button", { name: "Add Ollama" }).focus();
+    await userEvent.keyboard("{Enter}");
+    (await canvas.findByRole("button", { name: "Check" })).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await canvas.findByText("Ollama answers."),
+    ).toBeInTheDocument();
+    await expect(args.onCheck).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ollama", host: "localhost:11434" }),
+      undefined,
+    );
+    await userEvent.type(canvas.getByLabelText("Host"), "5");
+    await expect(canvas.queryByText("Ollama answers.")).not.toBeInTheDocument();
   },
 };
 

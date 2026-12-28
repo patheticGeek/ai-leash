@@ -86,6 +86,16 @@ export function createNativeLink(): HostLink {
     connect: (address) => call("connect", { address }),
     connectDemo: () => call("connect_demo"),
     cancelAdding: () => call("cancel_adding"),
+    threadOpened: () => call("thread_opened"),
+    readKept: async (computerId, name) => {
+      const { text } = await invoke<{ text?: string }>(
+        "plugin:host-link|read_kept",
+        { computerId, name },
+      );
+      return text ?? null;
+    },
+    writeKept: (computerId, name, text) =>
+      call("write_kept", { computerId, name, text }),
     removeComputer: (computerId) => call("remove_computer", { computerId }),
     showComputer: (computerId) => call("show_computer", { computerId }),
     retryNow: () => call("retry_now"),

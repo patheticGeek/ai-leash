@@ -3,8 +3,11 @@ import {
   applyThreadEvents,
   askingOlderItems,
   EMPTY_THREAD_STATE,
+  type KeptThread,
+  keptThread,
   openedThread,
   type PendingMessage,
+  restoredThread,
   type ThreadState,
   withOlderItems,
   withPending,
@@ -49,6 +52,9 @@ export interface ThreadStreamState extends ThreadState {
   // The host's that were dismissed, by id.
   dismissed: readonly number[];
   ownError: ErrorNotice | null;
+  // With `KeptThreads`: when what's here was last kept as the thread was then,
+  // in epoch ms. Null until it is.
+  keptAt: number | null;
 }
 
 const EMPTY_STATE: ThreadStreamState = {
@@ -60,6 +66,7 @@ const EMPTY_STATE: ThreadStreamState = {
   errors: [],
   dismissed: [],
   ownError: null,
+  keptAt: null,
 };
 
 // What a thread with no id yet (a still-unsent new thread) reads.
@@ -71,6 +78,16 @@ export const NEW_THREAD_STATE: ThreadStreamState = {
 // How long a thread that's loaded ahead is held for what shows it to take over
 // (`load`).
 const HOLD_MS = 1000;
+
+/** Where an app keeps threads, to show them while their host can't be
+ * reached. */
+export interface KeptThreads {
+  /** Null: there's no copy of it. */
+  read: (id: string) => Promise<KeptCopy | null>;
+  write: (id: string, copy: KeptCopy) => void;
+}
+
+export type KeptCopy = KeptThread & { keptAt: number };
 
 export interface ThreadStreams {
   /** A thread's current state, for `useSyncExternalStore`. */
@@ -105,6 +122,10 @@ export interface ThreadStreams {
   setError: (id: string, error: string | null) => void;
   /** Takes the thread's error `errorId` away, or all it shows. */
   dismissErrors: (id: string, errorId?: string) => void;
+
+  /** Keeps the open threads as they are now: nothing more is told of them for a
+   * while, as when the connection is lost or the app is put away. */
+  keep: () => void;
 }
 
 interface ThreadStream {
@@ -113,11 +134,14 @@ interface ThreadStream {
   refs: number;
   // Stops following the thread, once it does (`retain` with `start`).
   unfollow: (() => void) | null;
+  // The host told it since the last `keep`: what's here is the thread as it is.
+  isTold: boolean;
 }
 
 /** The threads of one host. An app has one of these per host it talks to. */
 export function createThreadStreams(
   host: HostClient<HostMethods, HostTopics>,
+  kept?: KeptThreads,
 ): ThreadStreams {
   const streams = new Map<string, ThreadStream>();
   // Per id rather than per stream, so a subscriber outlives a stream being
@@ -144,7 +168,7 @@ export function createThreadStreams(
   }
 
   function create(id: string, state: ThreadStreamState): ThreadStream {
-    const stream = { id, state, refs: 0, unfollow: null };
+    const stream = { id, state, refs: 0, unfollow: null, isTold: false };
     streams.set(id, stream);
     return stream;
   }
@@ -178,11 +202,37 @@ export function createThreadStreams(
       // per-thread key, StrictMode's double effects) takes it straight back.
       queueMicrotask(() => {
         if (stream.refs > 0 || streams.get(id) !== stream) return;
+        write(stream);
         stream.unfollow?.();
         streams.delete(id);
         notify(id);
       });
     };
+  }
+
+  /** @return when, if there was something to keep */
+  function write(stream: ThreadStream): number | null {
+    if (!kept || !stream.isTold) return null;
+    const keptAt = Date.now();
+    kept.write(stream.id, { ...keptThread(stream.state), keptAt });
+    return keptAt;
+  }
+
+  // The copy there is, unless the host is quicker.
+  function restore(stream: ThreadStream) {
+    if (!kept || stream.state.isLoaded) return;
+    kept.read(stream.id).then(
+      (copy) => {
+        if (!copy || stream.state.isLoaded) return;
+        const { keptAt, ...thread } = copy;
+        patch(stream, {
+          ...restoredThread(stream.state, thread),
+          isLoaded: true,
+          keptAt,
+        });
+      },
+      () => {},
+    );
   }
 
   function follow(stream: ThreadStream) {
@@ -191,12 +241,15 @@ export function createThreadStreams(
       "thread",
       { threadId: stream.id },
       {
-        onState: (snapshot) =>
+        onState: (snapshot) => {
           patch(stream, {
             ...openedThread(stream.state, snapshot),
             isLoaded: true,
             loadError: null,
-          }),
+          });
+          stream.isTold = true;
+          write(stream);
+        },
         onEvents: (events) => {
           const next = applyThreadEvents(stream.state, events);
           if (next) patch(stream, next);
@@ -207,6 +260,7 @@ export function createThreadStreams(
           patch(stream, { isLoaded: true, loadError: String(error) }),
       },
     );
+    restore(stream);
   }
 
   function load(id: string): Promise<void> {
@@ -287,6 +341,15 @@ export function createThreadStreams(
     setPending(id, message) {
       const stream = streams.get(id);
       if (stream) patch(stream, withPending(stream.state, message));
+    },
+
+    keep() {
+      for (const stream of streams.values()) {
+        const keptAt = write(stream);
+        if (keptAt === null) continue;
+        stream.isTold = false;
+        patch(stream, { keptAt });
+      }
     },
 
     setError(id, error) {

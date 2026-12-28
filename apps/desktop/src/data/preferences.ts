@@ -1,3 +1,4 @@
+import { createInOrder } from "@ai-leash/core/host";
 import type {
   DevicePreferences,
   HostPreferences,
@@ -7,7 +8,6 @@ import type {
 import { splitPreferences, withPreferences } from "@ai-leash/core/workspace";
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { host } from "../lib/host";
-import { createInOrder } from "../lib/inOrder";
 import { queryClient } from "../lib/queryClient";
 import { qk } from "./keys";
 

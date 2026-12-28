@@ -247,10 +247,12 @@ everyone working on it.
 In code: `context::memory_path` (location and the one-time move),
 `context::project_home` (main checkout via `git::main_checkout`), and
 `AppPaths::project_dir` (the folder name).
-The agent can update memory when it learns something worth keeping, and you
-can review or edit the saved text yourself. Memory is guidance, not a
-replacement for source code or project documentation: keep precise,
-authoritative information in the project where everyone can find it.
+The agent can update memory when it learns something worth keeping. AI Leash
+has no screen for memory: to read or change it, open its `MEMORY.md` file, at
+the path under [Where memory is kept](#where-memory-is-kept), and edit it
+there. Memory is guidance, not a replacement for source code or project
+documentation: keep precise, authoritative information in the project where
+everyone can find it.
 
 Because memory is included in the agent’s context on each turn, it can make
 better suggestions, follow established preferences, and avoid repeating
