@@ -14,7 +14,7 @@ use super::{
 use crate::{
     app_context::AppContext,
     browser::{
-        device, devices, held, AgentPage, AgentTabs, Blocked, Came, Click, Device, Level,
+        device, devices, held, AgentPage, AgentTabs, Blocked, Came, Click, Device, Level, UserDid,
         CLOSED_MEANWHILE, MODIFIERS, SIZES,
     },
     thread_context::BackendKind,
@@ -382,7 +382,12 @@ pub(crate) async fn execute(
         thread_id,
     };
     let output = match name {
-        "browser_tabs" => by.tabs(&tabs, read(args)?).await,
+        "browser_tabs" => {
+            // Another tab may be the agent's by the end.
+            let is_handed_back = tabs.is_handed_back();
+            let output = by.tabs(&tabs, read(args)?).await;
+            noted(is_handed_back.then_some(HANDED_BACK).as_slice(), output)
+        }
         "browser_close" => by.close(&tabs, None).await,
         name => by.on_page(&tabs, name, args).await,
     };
@@ -392,6 +397,8 @@ pub(crate) async fn execute(
 
 const WAS_USED: &str = "The user used the page since your last call, so it may have changed.";
 const NOT_DONE: &str = "The user used the page since your last call, so this wasn't done: look at how it is now, and do it if it's still needed.";
+const HANDED_BACK: &str = "The user took over the page and has handed it back to you: carry on with what you were doing. It may have changed while they had it.";
+const HANDED_BACK_NOT_DONE: &str = "The user took over the page and has handed it back to you, so this wasn't done: look at how it is now, then carry on with what you were doing.";
 const NOT_SEEN: &str =
     "You hadn't seen this page yet, so this wasn't done: look at it first, and do it if it's still needed.";
 const IN_FRONT: &str =
@@ -451,7 +458,7 @@ impl<'a> Caller<'a> {
             TabAction::Close => return self.close(tabs, args.index).await,
         };
         let call = Call { by: self, page };
-        call.page.was_used();
+        call.page.user_did();
         let arrived = call.arrive(None).await.map_err(|e| end(tabs, e))?;
         if tabs.take_closed() {
             return Err(CLOSED_MEANWHILE.into());
@@ -502,37 +509,48 @@ impl<'a> Caller<'a> {
             Came::Front => Some(IN_FRONT),
             Came::New => Some(IS_NEW),
         });
-        let was_used = page.was_used();
+        let user_did = page.user_did();
         let call = Call { by: self, page };
         let work = async {
             if !is_navigate {
                 call.page.restore().await?;
             }
             let is_act = ACTS.contains(&name);
-            if is_act && (was_used || came == Came::Front) {
+            if is_act && (user_did != UserDid::Nothing || came == Came::Front) {
                 // What it was meant for may be gone, or done by the user.
-                let why = if was_used { NOT_DONE } else { NOT_SEEN };
+                let why = match user_did {
+                    UserDid::Nothing => NOT_SEEN,
+                    UserDid::Used => NOT_DONE,
+                    UserDid::HandedBack => HANDED_BACK_NOT_DONE,
+                };
                 return Ok(truncate(call.arrive(Some(why)).await?).into());
             }
-            if was_used {
-                notes.push(WAS_USED);
-            }
+            notes.extend(match user_did {
+                UserDid::Nothing => None,
+                UserDid::Used => Some(WAS_USED),
+                UserDid::HandedBack => Some(HANDED_BACK),
+            });
             call.run(name, args).await
         };
         let output = work.await;
         if tabs.take_closed() {
             return Err(CLOSED_MEANWHILE.into());
         }
-        let noted = |text: String| match notes.is_empty() {
-            true => text,
-            false => format!("{}\n\n{text}", notes.join(" ")),
-        };
-        let output = output.map_err(&noted)?;
-        Ok(ToolOutput {
-            text: noted(output.text),
-            ..output
-        })
+        noted(&notes, output)
     }
+}
+
+/// What a call gave, after what the agent should know first.
+fn noted(notes: &[&str], output: Result<ToolOutput, String>) -> Result<ToolOutput, String> {
+    let noted = |text: String| match notes.is_empty() {
+        true => text,
+        false => format!("{}\n\n{text}", notes.join(" ")),
+    };
+    let output = output.map_err(noted)?;
+    Ok(ToolOutput {
+        text: noted(output.text),
+        ..output
+    })
 }
 
 /// Why a call failed, unless it's that the tab was closed.

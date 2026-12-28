@@ -96,7 +96,8 @@ async fn the_user_takes_over_a_tab_an_agent_uses() {
         rig.browser.hand_back("t");
     });
     // It isn't clicked again on a page the agent hasn't seen.
-    assert!(said.contains("wasn't done") && said.contains("### Snapshot"));
+    assert!(said.contains("handed it back to you, so this wasn't done"));
+    assert!(said.contains("### Snapshot") && !said.contains("The user used"));
     assert_eq!(rig.read("heard.length").await, 4);
     let shown = rig.shown();
     assert_eq!(shown["control"], "agent");
@@ -110,7 +111,24 @@ async fn the_user_takes_over_a_tab_an_agent_uses() {
     drop(turn);
     taking.await.unwrap();
     let said = rig.tool("browser_snapshot", json!({})).await;
-    assert!(!said.contains("The user used the page"));
+    assert!(!said.contains("The user"), "{said}");
+
+    // It's told once, by a call that waited or by the next one. A list of the
+    // tabs doesn't show it the page, so the call after that says it too.
+    rig.takes().await.unwrap();
+    let list = json!({ "action": "list" });
+    let (said, ()) = tokio::join!(rig.tool("browser_tabs", list), async {
+        rig.becomes_shown("isWaiting", true.into()).await;
+        rig.click(80.0, 120.0);
+        rig.browser.hand_back("t");
+    });
+    let told = "has handed it back to you: carry on";
+    assert!(said.contains(told) && said.contains("### Open tabs"));
+    let said = rig.tool("browser_snapshot", json!({})).await;
+    assert!(said.contains(told) && said.contains("### Snapshot"));
+    assert!(!said.contains("The user used"), "{said}");
+    let said = rig.tool("browser_snapshot", json!({})).await;
+    assert!(!said.contains("The user"), "{said}");
 
     // The user closes it while they have it: the agent's call hears so, once.
     rig.takes().await.unwrap();
@@ -140,7 +158,8 @@ async fn a_tab_is_the_users_again_when_the_agents_turn_ends() {
 
     // The next turn goes on with it, but not with what the user has changed.
     let said = rig.tool("browser_click", click.clone()).await;
-    assert!(said.contains("wasn't done") && !said.contains("in front"));
+    assert!(said.contains("The user used the page") && said.contains("wasn't done"));
+    assert!(!said.contains("in front") && !said.contains("handed"));
     rig.tool("browser_click", click).await;
     assert_eq!(rig.read("heard.length").await, 4);
     // It ends while the user has the tab.

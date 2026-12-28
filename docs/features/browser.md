@@ -229,10 +229,13 @@ that you're human, or to show the agent what you mean:
 
 While you have the page, the agent can't use it **or see it**, so it doesn't see a
 password you type. Whatever it wants of the browser waits, and its tool call says
-**Waiting for you to hand back**. Afterwards it's told that you used the page, not
-what you did there, and it sees the page as you left it. An action that had to wait
-isn't carried out, since the page may be another one by then: the agent looks again
-and decides. The same goes for what you did there between two of its turns.
+**Waiting for you to hand back**. Once you do, its next call tells it that it has
+the page back and should carry on. It isn't told what you did there, but it sees
+the page as you left it. An action that had to wait isn't carried out, since the
+page may be another one by then: the agent looks again and decides.
+
+If you use the page without taking it over, between two of the agent's turns, it's
+only told that you used it, and has to look again too.
 
 If you close the tab, the agent is told with its next call, and can go on in
 another.

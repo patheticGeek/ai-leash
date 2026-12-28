@@ -3,7 +3,8 @@
 //! more. It has the tab while its turn runs (`control`), and one at a time.
 
 use super::{
-    agent::first_view, AgentPage, Browser, BrowserEvent, Control, Entry, Inner, Page, WindowTab,
+    agent::first_view, AgentPage, Browser, BrowserEvent, Control, Entry, Inner, Page, UserDid,
+    WindowTab,
 };
 use crate::{
     browser_sites::{typed_address, Verdict},
@@ -253,6 +254,14 @@ impl AgentTabs {
         is_closed
     }
 
+    /// Whether the user handed its tab back, and it hasn't seen the page since.
+    pub fn is_handed_back(&self) -> bool {
+        let mut inner = self.browser.lock();
+        let selected = inner.driver(&self.thread_id).selected.clone();
+        let entry = selected.tab().and_then(|tab_id| inner.tabs.get(tab_id));
+        entry.is_some_and(|entry| entry.agent.hold.user_did == UserDid::HandedBack)
+    }
+
     /// The tab at `index`, or the one it uses. Whether an agent opened it.
     pub fn to_close(&self, index: Option<usize>) -> Result<(AgentPage, bool), String> {
         let tab_id = match index {
@@ -295,7 +304,7 @@ impl AgentTabs {
             view.get_or_insert(first_view);
             if agent.hold.driver.as_ref() != Some(&self.thread_id) {
                 agent.hold.driver = Some(self.thread_id.clone());
-                agent.hold.was_used = false;
+                agent.hold.user_did = UserDid::Nothing;
                 agent.given = None;
             }
             let must_listen = !std::mem::replace(&mut agent.is_heard, true);
@@ -373,14 +382,14 @@ impl AgentPage {
         self.browser.lock().named(&self.tab_id)
     }
 
-    /// Whether the user did something there since this was last asked.
-    pub fn was_used(&self) -> bool {
+    /// What the user did there since this was last asked.
+    pub fn user_did(&self) -> UserDid {
         self.read(|agent, _| {
-            let was_used = std::mem::take(&mut agent.hold.was_used);
-            if was_used {
+            let user_did = std::mem::take(&mut agent.hold.user_did);
+            if user_did != UserDid::Nothing {
                 agent.given = None;
             }
-            was_used
+            user_did
         })
     }
 

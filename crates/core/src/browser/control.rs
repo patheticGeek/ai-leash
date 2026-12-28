@@ -45,6 +45,17 @@ pub struct AgentState {
     last_action: Option<Action>,
 }
 
+/// What the user did with a page since its agent was last told. The later ones
+/// say more.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum UserDid {
+    #[default]
+    Nothing,
+    Used,
+    /// Took it over, and gave it back.
+    HandedBack,
+}
+
 /// Kept with each tab.
 #[derive(Default)]
 pub(super) struct Hold {
@@ -52,8 +63,7 @@ pub(super) struct Hold {
     /// The thread whose agent uses it, or was the last to.
     pub driver: Option<String>,
     waiting: usize,
-    /// The user did something there since that agent last did.
-    pub was_used: bool,
+    pub user_did: UserDid,
     last_action: Option<Action>,
 }
 
@@ -78,9 +88,15 @@ impl Hold {
         self.last_action = Some(Action { text, number, at });
     }
 
+    pub fn user_does(&mut self, what: UserDid) {
+        self.user_did = self.user_did.max(what);
+    }
+
     /// The agent is done with the tab, for now or for good.
     pub fn let_go(&mut self) {
-        self.was_used |= self.control == Control::User;
+        if self.control == Control::User {
+            self.user_does(UserDid::Used);
+        }
         self.control = Control::Free;
         self.last_action = None;
     }
@@ -116,7 +132,7 @@ impl Browser {
                 Err("An agent is using this tab. Take it over to use it.".into())
             }
             Some(entry) => {
-                entry.agent.hold.was_used = true;
+                entry.agent.hold.user_does(UserDid::Used);
                 Ok(self)
             }
             None => Ok(self),
@@ -153,7 +169,7 @@ impl Browser {
         self.hold(tab_id, |hold| match hold.control {
             Control::User => {
                 hold.control = Control::Agent;
-                hold.was_used = true;
+                hold.user_does(UserDid::HandedBack);
                 hold.act("Got the page back from you".into(), None);
             }
             Control::Taking => hold.control = Control::Agent,

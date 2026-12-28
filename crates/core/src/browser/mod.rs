@@ -29,7 +29,7 @@ mod tab;
 mod tests;
 
 pub use agent::{AgentPage, Click, Level, Message, Request, SIZES};
-pub use control::{AgentState, Control};
+pub use control::{AgentState, Control, UserDid};
 pub use devices::{device, devices, Device, Emulated, PageSize};
 pub(crate) use drivers::{forget, rest};
 pub use drivers::{AgentTabs, Came, Listed, CLOSED_MEANWHILE};
@@ -669,7 +669,9 @@ impl Browser {
             return;
         }
         if let Some(entry) = inner.tabs.get_mut(tab_id) {
-            entry.agent.hold.was_used |= event.is_gesture();
+            if event.is_gesture() {
+                entry.agent.hold.user_does(UserDid::Used);
+            }
         }
         let is_touch = emulated.is_some_and(|emulated| emulated.has_touch);
         if let Some(page) = inner.used(tab_id, &event) {
