@@ -377,6 +377,27 @@ export const Swimlanes: Story = {
   },
 };
 
+const PARKED: Board = {
+  ...BOARD,
+  epics: BOARD.epics.map((e) =>
+    e.id === "e1" ? { ...e, isArchived: true } : e,
+  ),
+};
+
+// A parked epic takes its unfinished tasks off the board, and can't be the
+// one that shows.
+export const ParkedEpic: Story = {
+  args: { initial: PARKED, prefs: { epicFilter: "e1", showDone: true } },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Extract the composer")).toBeNull();
+    await expect(canvas.getByText("One tab stop per list")).toBeInTheDocument();
+    await expect(canvas.getByText("Scaffold the package")).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("combobox", { name: /Filter by epic/ }),
+    ).toHaveTextContent("All epics");
+  },
+};
+
 // Done, opened from its strip, offers the older tasks at its end.
 export const DoneExpanded: Story = {
   play: async ({ canvas, userEvent }) => {

@@ -1,7 +1,9 @@
 import {
   type BoardColumn,
   columnTasks,
+  isActiveEpic,
   STATUS_LABELS,
+  shownTasks,
   TASK_STATUSES,
 } from "@ai-leash/core/board";
 import { promptThreadId, type RemotePrompt } from "@ai-leash/core/remote";
@@ -26,11 +28,11 @@ import { CircleArrowUp, Layers, Plus, Wrench } from "lucide-react";
 import { type TouchEvent, useRef, useState } from "react";
 import {
   ALL_EPICS,
+  epicFilterOf,
   epicLanes,
   filterByEpic,
   filteredEpicId,
   NO_EPIC,
-  useEpicFilter,
 } from "../board/boardEpics";
 import { COLUMN_META } from "../board/columnMeta";
 import FinishTaskDialog, {
@@ -197,8 +199,8 @@ export function BoardScreen({
   onConnect,
 }: BoardScreenProps) {
   const tools = toolsButton(actionsTool);
-  const [epicFilter, pickEpic] = useEpicFilter(board, view.epicFilter);
-  const filtered = filterByEpic(board?.tasks ?? [], epicFilter);
+  const epicFilter = epicFilterOf(board, view.epicFilter);
+  const filtered = filterByEpic(shownTasks(board), epicFilter);
   const canChange = !cannotChange && !cannotOpen;
   // Work ends up in the last two, it doesn't start there.
   const addsTo = status === "review" || status === "done" ? "todo" : status;
@@ -402,10 +404,9 @@ export function BoardScreen({
       )}
       <BoardFilterSheet
         {...sheetProps("filter")}
-        epics={board?.epics ?? []}
+        epics={(board?.epics ?? []).filter(isActiveEpic)}
         value={epicFilter}
         onChange={(next) => {
-          pickEpic(next);
           onViewChange({ epicFilter: next });
           onSheetChange(null);
         }}

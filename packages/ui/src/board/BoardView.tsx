@@ -1,7 +1,11 @@
 import {
   type BoardColumn,
   columnTasks,
+  epicProgress,
+  isActiveEpic,
+  progressText,
   STATUS_LABELS,
+  shownTasks,
   sortTasks,
   TASK_SORTS,
   TASK_STATUSES,
@@ -93,14 +97,15 @@ import {
 import {
   ALL_EPICS,
   type EpicLane,
+  epicFilterOf,
   epicLanes,
   filterByEpic,
   filteredEpicId,
-  useEpicFilter,
 } from "./boardEpics";
 import { scrollForColumn, useBoardFit } from "./boardFit";
 import { COLUMN_META } from "./columnMeta";
 import { EpicFilter } from "./EpicFilter";
+import { EpicProgressBar } from "./EpicProgressBar";
 import { SortMenu } from "./SortMenu";
 import TaskCard, { FloatingTaskCard, type TaskCardHandlers } from "./TaskCard";
 import { EpicToken } from "./TaskMeta";
@@ -569,7 +574,7 @@ export default function BoardView({
 }: BoardViewProps) {
   const { showBacklog, showDone, groupByEpic, sort, includeOlderDone } = prefs;
   const isSorted = sort !== "manual";
-  const [epicFilter, pickEpic] = useEpicFilter(board, prefs.epicFilter);
+  const epicFilter = epicFilterOf(board, prefs.epicFilter);
   const [dragging, setDragging] = useState<BoardTask | null>(null);
   const [keyboardDrag] = useState(createKeyboardDrag);
   const sensors = useSensors(
@@ -586,7 +591,7 @@ export default function BoardView({
     }),
   );
 
-  const tasks = board?.tasks ?? [];
+  const tasks = shownTasks(board);
   const epics = board?.epics ?? [];
   const epicsById = useMemo(
     () => new Map(epics.map((e) => [e.id, e])),
@@ -868,11 +873,8 @@ export default function BoardView({
         variant="secondary"
         width={fit === "tight" ? 144 : 200}
         value={epicFilter}
-        onChange={(epicFilter) => {
-          pickEpic(epicFilter);
-          onPrefsChange({ epicFilter });
-        }}
-        epics={epics}
+        onChange={(epicFilter) => onPrefsChange({ epicFilter })}
+        epics={epics.filter(isActiveEpic)}
       />
     </>
   );
@@ -1066,6 +1068,7 @@ export default function BoardView({
           const count = inLane.filter((t) =>
             shownStatuses.includes(t.status),
           ).length;
+          const progress = lane.epic && epicProgress(lane.epic, tasks);
           return (
             <Fragment key={lane.key}>
               <VStack gap={3} xstyle={styles.laneHeader}>
@@ -1089,8 +1092,11 @@ export default function BoardView({
                   ) : (
                     <Text>{lane.label}</Text>
                   )}
+                  {progress && <EpicProgressBar progress={progress} />}
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {count} {count === 1 ? "task" : "tasks"}
+                    {progress
+                      ? progressText(progress)
+                      : `${count} ${count === 1 ? "task" : "tasks"}`}
                   </Text>
                 </HStack>
               </VStack>

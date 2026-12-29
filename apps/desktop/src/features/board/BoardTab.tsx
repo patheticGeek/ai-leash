@@ -89,6 +89,11 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
     moved.catch(failed("Couldn't move the task"));
   }
 
+  async function askToFinish(list: BoardTask[], subtitle: string) {
+    setBoardError(null);
+    await finishTasks(list, subtitle).catch(failed("Couldn't check the tasks"));
+  }
+
   // What the board leaves out of its tasks is asked for before a dialog opens
   // with it.
   function withTask(id: string, open: (task: BoardTask) => void) {
@@ -133,12 +138,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         onMentionThread={mentionThread}
         onMoveTask={move}
         onNewTask={(at) => setEditing({ kind: "new", ...at })}
-        onFinishTasks={async (tasks) => {
-          setBoardError(null);
-          await finishTasks(tasks, "In Review").catch(
-            failed("Couldn't check the tasks"),
-          );
-        }}
+        onFinishTasks={(tasks) => askToFinish(tasks, "In Review")}
         onOpenEpics={() => setEpicsOpen(true)}
         onOpenSettings={
           sharedCheckout ? () => setSettingsOpen(true) : undefined
@@ -179,7 +179,6 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
       {hasOpened.start && (
         <StartTaskDialog task={starting} onClose={() => setStarting(null)} />
       )}
-      {finishDialog}
       {hasOpened.settings && (
         <BoardSettingsDialog
           open={settingsOpen}
@@ -195,8 +194,18 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
           onOpenChange={setEpicsOpen}
           projectId={projectId}
           epics={epics}
+          tasks={tasks}
+          onFinishTasks={(epic, list) => askToFinish(list, epic.title)}
+          onShowOnly={(epicFilter) => {
+            setPrefs({ epicFilter });
+            setEpicsOpen(false);
+          }}
+          onNewTask={(epicId) =>
+            setEditing({ kind: "new", status: "todo", epicId })
+          }
         />
       )}
+      {finishDialog}
     </>
   );
 }

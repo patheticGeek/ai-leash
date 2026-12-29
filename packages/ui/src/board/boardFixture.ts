@@ -34,8 +34,21 @@ function task(
 export const WORKING_THREAD = "thread-5";
 
 export const EPICS: BoardEpic[] = [
-  { id: "e1", title: "Shared UI package", color: "#a855f7" },
-  { id: "e2", title: "Keyboard everywhere", color: "#14b8a6" },
+  {
+    id: "e1",
+    title: "Shared UI package",
+    color: "#a855f7",
+    openCount: 3,
+    doneCount: 6,
+    lastChangeAt: NOW,
+  },
+  {
+    id: "e2",
+    title: "Keyboard everywhere",
+    color: "#14b8a6",
+    openCount: 2,
+    lastChangeAt: NOW - 3 * DAY,
+  },
 ];
 
 export const BOARD: Board = {

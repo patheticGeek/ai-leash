@@ -99,7 +99,7 @@ tab stops.
 | Space | lift the card: arrows move it (through empty and folded columns too), Space or Enter drops it, Esc puts it back |
 
 A moved card keeps focus in its new place. If it's no longer shown (dropped
-in the collapsed Done, say), focus goes to a card next to where it was.
+in a folded column, say), focus goes to a card next to where it was.
 
 ## Tasks
 
@@ -423,17 +423,28 @@ agent (Settings > Agents) with the model last used on it.
 
 ## Epics
 
-Epics group related tasks. Click **Epics** in the top bar to add, rename,
-recolour (pick one of eight colours from the menu at the start of its
-row), archive or delete them. Deleting an epic keeps its tasks; they
-just have no epic afterwards. Archived epics can't be picked for new tasks.
+Epics group related tasks. **Epics** in the top bar lists them in three
+groups, those something happened to last first, each with how far it is
+("3 in review · 2 to do · 11 done") and when one of its tasks last changed:
+
+- **Active**: on the board.
+- **Parked**: off the board for now. **Park** an epic and its unfinished tasks
+  leave the board with it, those in Review too; **Resume** brings them back.
+- **Finished**: it has had tasks and none is open. That happens by itself, and
+  so does coming back once a task is added.
+
+Only active epics are in the epic menu, in the lanes and offered for tasks.
+**Finish 3…** finishes several of an epic's tasks in Review
+(see [Columns](#columns)). A row's **⋯** menu has the rest: **Show only this
+epic**, **New task**, rename, recolour (one of eight colours) and delete.
+Deleting an epic keeps its tasks; they just have no epic afterwards.
 
 Use the epic menu in the top bar to show one epic's tasks, or only tasks
 with no epic. **Group by epic** (the toggle next to it) splits the board
 into one lane per epic, with **No epic** last, under one shared row of
 column headers that stays pinned while you scroll down. Each lane starts
 with a header row across the whole board, set off from the lane above by
-a divider: the epic's name (in its colour) and how many tasks it has.
+a divider: the epic's name (in its colour) and how far it is.
 The name stays pinned on the left while you scroll the board sideways.
 Click the chevron next to it to collapse or expand that lane; this is
 remembered per epic. Cards in a lane don't repeat the epic's name.
@@ -449,8 +460,8 @@ The epic filter, Group by epic, the sort and whether Backlog and Done are open a
 remembered per project
 (`useBoardViewPrefs`, under the `boardViewPrefs` localStorage key), so
 each board comes back as you left it after switching boards or
-restarting. If the remembered epic has since been deleted or archived,
-the filter falls back to All epics. **Load older** is kept per project
+restarting. Once the epic you filtered by is finished,
+parked or deleted, the filter falls back to All epics. **Load older** is kept per project
 only for the session; a restart loads recent done tasks again.
 
 ## How it's built
@@ -504,7 +515,7 @@ epic's stored hex colour onto a Token colour) and the `RowFrame` ⋯ menu. Swiml
 are one CSS grid with one column per status. Its first row, the column
 headers, is `position: sticky; top: 0`. Each lane is then a header row
 spanning every column (`grid-column: 1 / -1`: a `Divider` and the epic
-`Token`, count and collapse button), followed by that lane's muted cells,
+`Token`, progress and collapse button), followed by that lane's muted cells,
 one per column. The header's content is `position: sticky; left:
 spacing-4` inside the scroller, so the epic name stays in view while the
 columns scroll past. The scroller itself has no padding, so the sticky
@@ -594,10 +605,11 @@ in a shared checkout. The finish confirm (`FinishTaskDialog`, driven by
 `useFinishTask.tsx`) and the
 delete confirm are `AlertDialog`s.
 
-The Epics dialog's list is one tab stop (`useRowList` + `RowFrame`): Enter
+The Epics dialog's list is a tree with one tab stop (`useRowList` + `RowFrame`), ← →
+fold its groups (which epic is in which: `epicState`, `@ai-leash/core/board`). Enter
 on a row edits its title (Enter saves, Escape puts it back), and Shift+F10
-opens its menu, which has Rename, Colour, Archive and Delete epic. The
-colour picker and the buttons on the row are for the mouse.
+opens its menu, which has all it can do. The
+buttons on the row are for the mouse.
 
 The task window, start dialog, board settings and epics dialog close on
 a backdrop click through `useDiscardGuard` (`@ai-leash/ui/primitives`), which asks
