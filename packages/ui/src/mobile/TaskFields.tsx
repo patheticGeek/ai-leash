@@ -1,5 +1,6 @@
 import {
   PRIORITY_LABELS,
+  pickableEpics,
   STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_SIZES,
@@ -127,9 +128,7 @@ export function TaskFieldSheets({
   const none = { value: NONE, name: "None" };
   const orNull = <T extends string>(picked: string) =>
     picked === NONE ? null : (picked as T);
-  const selectable = epics.filter(
-    (e) => !e.isArchived || e.id === value.epicId,
-  );
+  const selectable = pickableEpics(epics, value.epicId);
   const picker = {
     status: () => (
       <RadioRows

@@ -1,5 +1,5 @@
+import { isActiveEpic } from "@ai-leash/core/board";
 import type { BoardEpic, BoardTask } from "@ai-leash/core/types";
-import { useState } from "react";
 
 // Which epic's tasks a board shows, and in which groups: the desktop's and the
 // phone's alike.
@@ -8,22 +8,15 @@ import { useState } from "react";
 export const ALL_EPICS = "all";
 export const NO_EPIC = "none";
 
-// The filter as it applies, and what sets it for now. A remembered epic that's
-// since been deleted or archived falls back to All epics (only once the board
-// has loaded, so it isn't judged early). An archived epic picked in the menu
-// this session still applies.
-export function useEpicFilter(
+// The filter as it applies: one that was picked for an epic that's finished,
+// parked or gone since is All epics.
+export function epicFilterOf(
   board: { epics: readonly BoardEpic[] } | null | undefined,
-  remembered: string,
-): [epicFilter: string, pickEpic: (epicFilter: string) => void] {
-  const [picked, setPicked] = useState<string | null>(null);
-  const epic = board?.epics.find((e) => e.id === remembered);
-  const isValid =
-    !board ||
-    remembered === ALL_EPICS ||
-    remembered === NO_EPIC ||
-    (epic !== undefined && (!epic.isArchived || picked === epic.id));
-  return [isValid ? remembered : ALL_EPICS, setPicked];
+  picked: string,
+): string {
+  if (!board || picked === ALL_EPICS || picked === NO_EPIC) return picked;
+  const epic = board.epics.find((e) => e.id === picked);
+  return epic && isActiveEpic(epic) ? picked : ALL_EPICS;
 }
 
 export const filterByEpic = (tasks: readonly BoardTask[], epicFilter: string) =>
@@ -43,8 +36,9 @@ export interface EpicLane {
   label: string;
 }
 
-// The groups of `filtered`, the last one those with no epic. An archived epic
-// is only there for the tasks it still has.
+// The groups of `filtered`, the last one those with no epic. An epic that's
+// finished or parked is only there for the tasks it still has, after the
+// active ones.
 export function epicLanes(
   epics: readonly BoardEpic[],
   filtered: readonly BoardTask[],
@@ -52,13 +46,12 @@ export function epicLanes(
 ): EpicLane[] {
   const isShown = (key: string) =>
     epicFilter === ALL_EPICS || epicFilter === key;
+  const others = epics.filter(
+    (e) => !isActiveEpic(e) && filtered.some((t) => t.epicId === e.id),
+  );
   return [
-    ...epics
-      .filter(
-        (e) =>
-          (!e.isArchived || filtered.some((t) => t.epicId === e.id)) &&
-          isShown(e.id),
-      )
+    ...[...epics.filter(isActiveEpic), ...others]
+      .filter((e) => isShown(e.id))
       .map((e) => ({ key: e.id, epicId: e.id, epic: e, label: e.title })),
     ...(isShown(NO_EPIC)
       ? [{ key: NO_EPIC, epicId: null, label: "No epic" }]

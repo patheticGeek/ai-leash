@@ -19,6 +19,9 @@ const styles = stylex.create({
 const PREFS: BoardViewPrefs = {
   epicFilter: "all",
   groupByEpic: false,
+  sort: "manual",
+  // Open here, though a board starts with it folded: most stories begin in it.
+  showBacklog: true,
   showDone: false,
   includeOlderDone: false,
 };
@@ -64,20 +67,30 @@ function StoryBoard({
           onStartTask={(task) => setLast(`start ${task.id}`)}
           onOpenThread={(threadId) => setLast(`thread ${threadId}`)}
           onMentionThread={(threadId) => setLast(`mention ${threadId}`)}
-          onMoveTask={(task, { status, beforeId, epicId }) => {
+          onMoveTask={(task, { status, beforeId, epicId, isDropped }) => {
             setLast(
-              `move ${task.id} to ${status} before ${beforeId ?? "the end"}${epicId === undefined ? "" : `, epic ${epicId}`}`,
+              `${isDropped ? "drop" : "move"} ${task.id} to ${status} before ${beforeId ?? "the end"}${epicId === undefined ? "" : `, epic ${epicId}`}`,
             );
             setBoard((b) => ({
               ...b,
               tasks: placeTask(b.tasks, task.id, status, beforeId).map((t) =>
-                t.id === task.id && epicId !== undefined
-                  ? { ...t, epicId: epicId ?? undefined }
+                t.id === task.id
+                  ? {
+                      ...t,
+                      isDropped,
+                      ...(epicId === undefined
+                        ? {}
+                        : { epicId: epicId ?? undefined }),
+                    }
                   : t,
               ),
             }));
           }}
           onNewTask={({ status }) => setLast(`new ${status}`)}
+          onFinishTasks={async (tasks) =>
+            setLast(`finish ${tasks.map((t) => t.id).join()}`)
+          }
+          onTidyUp={() => setLast("tidy up")}
           onOpenEpics={() => setLast("epics")}
           onOpenSettings={() => setLast("settings")}
           visibleStatus={visibleStatus}
@@ -218,8 +231,8 @@ export const MoveFromMenu: Story = {
     await tabToCards(userEvent);
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     await focusedMenu();
-    // The last item, then into its submenu: Todo, In progress, Review, Done.
-    await userEvent.keyboard("{End}{ArrowRight}");
+    // The one before last, then into its submenu: Todo, In progress, Review, Done.
+    await userEvent.keyboard("{End}{ArrowUp}{ArrowRight}");
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain("Todo"),
     );
@@ -233,6 +246,23 @@ export const MoveFromMenu: Story = {
       ),
     ).toHaveLength(1);
     await waitFor(() => expect(card(canvas, 1)).toHaveFocus());
+  },
+};
+
+// The menu's last item drops a task: it's in Done, and says so.
+export const Drop: Story = {
+  args: { prefs: { showDone: true } },
+  play: async ({ canvas, userEvent }) => {
+    await tabToCards(userEvent);
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await focusedMenu();
+    await userEvent.keyboard("{End}{Enter}");
+    await expect(
+      canvas.getByText("Last: drop t1 to done before the end"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(card(canvas, 1)).getByText("Dropped")).toBeInTheDocument(),
+    );
   },
 };
 
@@ -279,6 +309,48 @@ export const KeyboardDrag: Story = {
       await userEvent.keyboard("{ArrowDown}");
       await expect(card(canvas, 6)).toHaveFocus();
     });
+  },
+};
+
+const order = (canvas: Canvas, column: string) =>
+  within(canvas.getByRole("listbox", { name: column }))
+    .getAllByRole("option")
+    .map((c) => c.dataset.rowId);
+
+// Sorted, a lifted card goes to other columns only: up and down do nothing,
+// and there's no place in between to drop it at.
+export const Sorted: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await expect(order(canvas, "Backlog")).toEqual(["t1", "t2", "t3"]);
+    canvas.getByRole("button", { name: "Sort" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await focusedMenu();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() =>
+      expect(order(canvas, "Backlog")).toEqual(["t3", "t2", "t1"]),
+    );
+    await expect(
+      canvas.getByRole("button", { name: "Sort: Newest first" }),
+    ).toBeInTheDocument();
+    const lift = async () => {
+      await userEvent.keyboard(" ");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+    card(canvas, 3).focus();
+    await lift();
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard(" ");
+    await expect(canvas.getByText("Last: nothing yet")).toBeInTheDocument();
+    await waitFor(() => expect(card(canvas, 3)).toHaveFocus());
+    await lift();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard(" ");
+    await waitFor(() =>
+      expect(
+        canvas.getByText("Last: move t3 to todo before the end"),
+      ).toBeInTheDocument(),
+    );
+    await expect(order(canvas, "Todo")).toEqual(["t4", "t3"]);
   },
 };
 
@@ -329,10 +401,31 @@ export const Swimlanes: Story = {
   },
 };
 
+const PARKED: Board = {
+  ...BOARD,
+  epics: BOARD.epics.map((e) =>
+    e.id === "e1" ? { ...e, isArchived: true } : e,
+  ),
+};
+
+// A parked epic takes its unfinished tasks off the board, and can't be the
+// one that shows.
+export const ParkedEpic: Story = {
+  args: { initial: PARKED, prefs: { epicFilter: "e1", showDone: true } },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Extract the composer")).toBeNull();
+    await expect(canvas.getByText("One tab stop per list")).toBeInTheDocument();
+    await expect(canvas.getByText("Scaffold the package")).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("combobox", { name: /Filter by epic/ }),
+    ).toHaveTextContent("All epics");
+  },
+};
+
 // Done, opened from its strip, offers the older tasks at its end.
 export const DoneExpanded: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Show done/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Show Done" }));
     await expect(canvas.getByText("Scaffold the package")).toBeInTheDocument();
     await userEvent.click(
       canvas.getByRole("button", { name: "Load 13 older" }),
@@ -342,6 +435,54 @@ export const DoneExpanded: Story = {
       canvas.getByRole("button", { name: "Collapse Done column" }),
     );
     await expect(canvas.queryByText("Scaffold the package")).toBeNull();
+  },
+};
+
+// Backlog folds to a strip as well, which cards can be dropped on. A card that
+// waits says for how many days nobody touched it.
+export const BacklogFolded: Story = {
+  args: { prefs: { showBacklog: false } },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText("Write the release notes")).toBeNull();
+    card(canvas, 4).focus();
+    await userEvent.keyboard(" ");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await userEvent.keyboard("{ArrowLeft}");
+    await userEvent.keyboard(" ");
+    await waitFor(() =>
+      expect(
+        canvas.getByText("Last: move t4 to backlog before the end"),
+      ).toBeInTheDocument(),
+    );
+    const strip = canvas.getByRole("button", { name: "Show Backlog" });
+    await expect(strip).toHaveTextContent("4");
+    await userEvent.click(strip);
+    await expect(within(card(canvas, 1)).getByText("30d")).toBeInTheDocument();
+    await expect(card(canvas, 1)).toHaveAccessibleName(
+      "Task 1: Write the release notes, untouched for 30 days",
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Collapse Backlog column" }),
+    );
+    await expect(canvas.queryByText("Write the release notes")).toBeNull();
+  },
+};
+
+const REVIEWED: Board = {
+  ...BOARD,
+  tasks: BOARD.tasks.map((t) =>
+    t.id === "t2" || t.id === "t6" ? { ...t, status: "review" } : t,
+  ),
+};
+
+// Review finishes several at once, those of the epic that shows.
+export const FinishReviewed: Story = {
+  args: { initial: REVIEWED, prefs: { epicFilter: "e2" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Finish…" }));
+    await expect(
+      await canvas.findByText("Last: finish t6"),
+    ).toBeInTheDocument();
   },
 };
 

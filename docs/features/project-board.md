@@ -23,12 +23,12 @@ its tab is (and every other tab) is remembered per project.
 
 The board has its own toolbar, a second bar inside the Board tab under
 the tab row: how many tasks are showing and the epic filter at its start,
-then **Group by epic**, **Epics**, board settings and **New task** at its
+then **Group by epic**, **Sort**, **Tidy up**, **Epics**, board settings and **New task** at its
 end; board settings appears only for projects without git. The top bar
 keeps its Actions button and **Open in external editor** on the
 Board, both acting on the project's main checkout. When the board is too
 narrow for all of them (in the side panel, say), Group
-by epic, Epics and available board settings fold into one **⋯** menu;
+by epic, Sort, Tidy up, Epics and available board settings fold into one **⋯** menu;
 narrower still, **New task** shows only its **+** and the filter narrows.
 The columns keep their width and the board scrolls sideways. Columns are
 at least 300px wide (the kanban template's column
@@ -51,14 +51,20 @@ and In progress — a **+** that adds a task straight into it. Review and
 Done have no **+**: tasks get there from their thread or by dragging. An
 empty column says so.
 
-**Done** is always the last column, collapsed by default since it keeps
-growing: a narrow strip showing only "Done" and how many tasks are done.
-Click the strip (**Show done**) to expand it into a normal column; the
-board scrolls to its end so the column is in view. The fold icon in its
-header (**Collapse Done column**) folds it back to the strip. Expanded, it
-shows tasks finished in the last 30 days, with a **Load N older** button
-at the bottom of the column for the rest. Dropping a card on the
-collapsed strip finishes it, just like dropping it into the open column.
+A task that waits in Backlog, Todo or Review shows how many days nobody has
+touched it (**30d**).
+
+**Finish…** on Review finishes several of its tasks at once: it lists them,
+those of the epic you're looking at, all ticked except the ones whose worktree
+has work that would be lost.
+
+**Backlog** and **Done**, the first and the last column, start folded: a
+narrow strip showing only the name and how many tasks there are. Click the
+strip (**Show Done**) to open it as a normal column; for Done the board scrolls
+to its end so the column is in view. The fold icon in its header (**Collapse
+Done column**) folds it back to the strip. Open, Done shows tasks finished in the last 30 days, with a **Load N older** button
+at the bottom of the column for the rest. Dropping a card on a
+strip moves it there, just like dropping it into the open column.
 
 Drag a card to reorder it within a column or to move it to another one.
 While you drag, the card follows the pointer and a dashed placeholder
@@ -66,11 +72,35 @@ marks where it came from. A card's menu can also move it to the end of
 any other column (**Move to ▸**). The card shows a pointer cursor, since
 clicking it opens it.
 
+### Tidying up
+
+**Tidy up** in the toolbar goes through what waits in Todo and Backlog and
+nobody has touched for a day or more, by epic, longest untouched first. For
+each task: **Keep** it, move it **To Backlog** or **To Todo**, or **Drop** it.
+Each of these counts as touching it, so it leaves the list. **Park epic** takes
+a whole epic off the board (see [Epics](#epics)). Click a task to open it.
+
+A **dropped** task is one nobody is going to do. It's in Done, marked
+**Dropped**, and is an ordinary task again once you move it out of there. You
+can also drop one from its card's menu or the task window. If its worktree has
+work that would be lost, you're asked first, as when you finish one.
+
+Nothing is dropped, finished or moved because of its age.
+
+### Sorting
+
+**Sort** in the toolbar puts every column in another order: newest or oldest
+first by when a task was made, or recently updated or longest untouched first.
+**Manual order** is the board's own, the one you drag cards into. While the
+board is sorted you can still drag a card to another column or epic, but not to
+a place within one; the button is filled to say so. Moving a card within its
+column doesn't count as an update.
+
 ### Keyboard
 
 The board's cards are one tab stop: Tab goes to the last card you were on
 (at first, the first card), and the next Tab leaves the cards. The columns'
-own buttons (**ⓘ**, **+**, the Done strip, a swimlane's fold) are ordinary
+own buttons (**ⓘ**, **+**, **Finish…**, the strips, a swimlane's fold) are ordinary
 tab stops.
 
 | Key | On a card |
@@ -81,10 +111,10 @@ tab stops.
 | Typing | the next card whose title starts with it |
 | Enter | open the task |
 | Shift+F10, Menu | the card's menu, which also has its **Start** and thread buttons |
-| Space | lift the card: arrows move it (through empty columns and the collapsed Done too), Space or Enter drops it, Esc puts it back |
+| Space | lift the card: arrows move it (through empty and folded columns too), Space or Enter drops it, Esc puts it back |
 
 A moved card keeps focus in its new place. If it's no longer shown (dropped
-in the collapsed Done, say), focus goes to a card next to where it was.
+in a folded column, say), focus goes to a card next to where it was.
 
 ## Tasks
 
@@ -408,34 +438,45 @@ agent (Settings > Agents) with the model last used on it.
 
 ## Epics
 
-Epics group related tasks. Click **Epics** in the top bar to add, rename,
-recolour (pick one of eight colours from the menu at the start of its
-row), archive or delete them. Deleting an epic keeps its tasks; they
-just have no epic afterwards. Archived epics can't be picked for new tasks.
+Epics group related tasks. **Epics** in the top bar lists them in three
+groups, those something happened to last first, each with how far it is
+("3 in review · 2 to do · 11 done") and when one of its tasks last changed:
+
+- **Active**: on the board.
+- **Parked**: off the board for now. **Park** an epic and its unfinished tasks
+  leave the board with it, those in Review too; **Resume** brings them back.
+- **Finished**: it has had tasks and none is open. That happens by itself, and
+  so does coming back once a task is added.
+
+Only active epics are in the epic menu, in the lanes and offered for tasks.
+**Finish 3…** finishes several of an epic's tasks in Review
+(see [Columns](#columns)). A row's **⋯** menu has the rest: **Show only this
+epic**, **New task**, rename, recolour (one of eight colours) and delete.
+Deleting an epic keeps its tasks; they just have no epic afterwards.
 
 Use the epic menu in the top bar to show one epic's tasks, or only tasks
 with no epic. **Group by epic** (the toggle next to it) splits the board
 into one lane per epic, with **No epic** last, under one shared row of
 column headers that stays pinned while you scroll down. Each lane starts
 with a header row across the whole board, set off from the lane above by
-a divider: the epic's name (in its colour) and how many tasks it has.
+a divider: the epic's name (in its colour) and how far it is.
 The name stays pinned on the left while you scroll the board sideways.
 Click the chevron next to it to collapse or expand that lane; this is
 remembered per epic. Cards in a lane don't repeat the epic's name.
 Dragging a card into another epic's lane moves it to that epic.
-With Done collapsed, the header row's Done cell is the strip and each
-lane's Done cell is a narrow empty track (still a drop target: it
-finishes the card and moves it to that lane's epic). A lane with no
-cards to show (after the epic filter; collapsed Done shows none) is
+With a column folded, its header cell is the strip and each lane's cell of
+it is a narrow empty track (still a drop target: the card goes to the column
+and to that lane's epic). A lane with no
+cards to show (after the epic filter; a folded column shows none) is
 hidden; a Done cell that only offers **Load older** doesn't count. If
 that hides every lane, the board shows its plain columns instead.
 
-The epic filter, Group by epic and whether Done is expanded are
+The epic filter, Group by epic, the sort and whether Backlog and Done are open are
 remembered per project
 (`useBoardViewPrefs`, under the `boardViewPrefs` localStorage key), so
 each board comes back as you left it after switching boards or
-restarting. If the remembered epic has since been deleted or archived,
-the filter falls back to All epics. **Load older** is kept per project
+restarting. Once the epic you filtered by is finished,
+parked or deleted, the filter falls back to All epics. **Load older** is kept per project
 only for the session; a restart loads recent done tasks again.
 
 ## How it's built
@@ -451,8 +492,9 @@ folder. The phone's is `BoardScreen` in `packages/ui/src/mobile/`, one column at
 time, with the same cards, epic filter and lanes. Both apps follow the topic `board`
 and change it with the `board.*` methods of the host API, and move a card with
 `moveTask` (`@ai-leash/client/board`). Who would work on a task is the host's to say
-(the topic `composer`, asked for a task). Column order, labels and where a moved card lands (`placeTask`) are
-`@ai-leash/core/board`.
+(the topic `composer`, asked for a task). Column order, labels, the sorts (`sortTasks`) and where a moved card lands (`placeTask`) are
+`@ai-leash/core/board`. Sorted, a column is one drop target as a whole
+(`createKeyboardDrag` in `boardDrag.ts`).
 
 The board is the Astryx `kanban-board` template (`BoardView.tsx`)
 without its header row: the template's toolbar is merged into the
@@ -460,12 +502,12 @@ window's top band, so the board has one bar of chrome, not two.
 The board's toolbar is the template's own header: a `LayoutHeader`
 (divider, padding 4) holding a `Toolbar` ("Board actions"), with the
 count `Badge` and a `secondary` sm epic `Selector` as its start content,
-and a sm `ToggleButton` for Group by epic, ghost sm Epics and board
+and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Tidy up (`TidyUpDialog`), Epics and board
 settings `IconButton`s and the `primary` sm New task as its end. How much
 fits follows the board's own width: `useBoardFit` (`boardFit.ts`)
 watches the board's `Layout` with a `ResizeObserver` and `fitForWidth`
-picks `wide` (≥560px, everything), `narrow` (≥440px: the three tools
-become one `MoreMenu`, Group by epic a ✓ item) or `tight` (New task an
+picks `wide` (≥640px, everything), `narrow` (≥440px: the tools
+become one `MoreMenu`, Group by epic a ✓ item and Sort a submenu) or `tight` (New task an
 icon-only `IconButton`, the filter narrower). Measuring the board rather
 than the toolbar's free space means compacting the controls never
 changes the width it's judged by, so it can't flip back and forth; a
@@ -477,19 +519,18 @@ the side panel's edge doesn't share its colour). Each is at
 least `COLUMN_MIN_WIDTH` (300px) and grows to share spare width; the
 swimlane grid uses the same `minmax(300px, 1fr)` tracks, with a
 `min-width` of the columns plus gaps so it scrolls rather than
-squeezing them. Collapsed, Done is `DoneStrip`: a muted `Card`
+squeezing them. Folded, a column is a `ColumnStrip`: a muted `Card`
 `spacing-12` wide holding one ghost `Button` (`aria-expanded`, count
 over a `writing-mode: vertical-rl` label) that's also a dnd-kit
 droppable; in the swimlane grid its track is `spacing-12` too, counted
-in the grid's `min-width`. Expanded or not is the per-project `showDone`
-pref (the stored name predates the column; it means "Done column
-expanded"). Cards (`TaskCard.tsx`) are `Card`s with a priority
+in the grid's `min-width`. Open or not is the per-project `showBacklog`
+and `showDone` prefs. Cards (`TaskCard.tsx`) are `Card`s with a priority
 `Badge`, a `Heading` title, an epic `Token` (`TaskMeta.tsx` maps the
 epic's stored hex colour onto a Token colour) and the `RowFrame` ⋯ menu. Swimlanes
 are one CSS grid with one column per status. Its first row, the column
 headers, is `position: sticky; top: 0`. Each lane is then a header row
 spanning every column (`grid-column: 1 / -1`: a `Divider` and the epic
-`Token`, count and collapse button), followed by that lane's muted cells,
+`Token`, progress and collapse button), followed by that lane's muted cells,
 one per column. The header's content is `position: sticky; left:
 spacing-4` inside the scroller, so the epic name stays in view while the
 columns scroll past. The scroller itself has no padding, so the sticky
@@ -579,10 +620,11 @@ in a shared checkout. The finish confirm (`FinishTaskDialog`, driven by
 `useFinishTask.tsx`) and the
 delete confirm are `AlertDialog`s.
 
-The Epics dialog's list is one tab stop (`useRowList` + `RowFrame`): Enter
+The Epics dialog's list is a tree with one tab stop (`useRowList` + `RowFrame`), ← →
+fold its groups (which epic is in which: `epicState`, `@ai-leash/core/board`). Enter
 on a row edits its title (Enter saves, Escape puts it back), and Shift+F10
-opens its menu, which has Rename, Colour, Archive and Delete epic. The
-colour picker and the buttons on the row are for the mouse.
+opens its menu, which has all it can do. The
+buttons on the row are for the mouse.
 
 The task window, start dialog, board settings and epics dialog close on
 a backdrop click through `useDiscardGuard` (`@ai-leash/ui/primitives`), which asks

@@ -80,7 +80,7 @@ export function TaskChecklist({
                 {warning && (
                   <>
                     {" · "}
-                    <Text type="inherit" color="inherit">
+                    <Text type="supporting" color="primary">
                       {warning}
                     </Text>
                   </>

@@ -4,12 +4,14 @@ import {
   type BoardThreadDrag,
   BoardView,
   type TaskMove,
+  TidyUpDialog,
 } from "@ai-leash/ui/board";
 import { useEffect, useState } from "react";
-import { loadTask, moveTask, useBoard } from "../../data/board";
+import { loadTask, moveTask, updateTask, useBoard } from "../../data/board";
 import { useProject } from "../../data/projects";
 import { useWorkingThreads } from "../../data/threads";
 import { useHasOpened } from "../../hooks/useHasOpened";
+import { host } from "../../lib/host";
 import {
   endMentionDrag,
   moveMentionDrag,
@@ -49,6 +51,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   const [collapsedLanes, toggleLane] = useCollapsedLanes(projectRoot);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [epicsOpen, setEpicsOpen] = useState(false);
+  const [tidyOpen, setTidyOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [starting, setStarting] = useState<BoardTask | null>(null);
   // The dialogs mount when first opened (`useHasOpened`).
@@ -65,7 +68,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   } | null>(null);
   const openThread = useAppStore((s) => s.openThread);
   const mentionThread = useMentionThread();
-  const { finish, dialog: finishDialog } = useFinishTask();
+  const { finish, finishTasks, dialog: finishDialog } = useFinishTask();
   const projectId = useProject(projectRoot)?.id;
   const board = useBoard(projectId, prefs.includeOlderDone);
   const sharedCheckout = board?.isSharedCheckout ?? false;
@@ -84,9 +87,14 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
     // Into Done from elsewhere: finishing removes the task's worktree.
     const isFinished = to.status === "done" && task.status !== "done";
     const moved = isFinished
-      ? finish(task.id, to.beforeId, to.epicId)
+      ? finish(task.id, to)
       : moveTask(projectId, task.id, to);
     moved.catch(failed("Couldn't move the task"));
+  }
+
+  async function askToFinish(list: BoardTask[], subtitle: string) {
+    setBoardError(null);
+    await finishTasks(list, subtitle).catch(failed("Couldn't check the tasks"));
   }
 
   // What the board leaves out of its tasks is asked for before a dialog opens
@@ -95,6 +103,9 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
     setBoardError(null);
     loadTask(id).then(open, failed("Couldn't open the task"));
   }
+
+  const openDetails = (taskId: string) =>
+    withTask(taskId, () => setEditing({ kind: "details", taskId }));
 
   // A task that was asked for from elsewhere (a thread's hover card).
   const taskToOpen = useAppStore((s) =>
@@ -125,15 +136,15 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         workingThreads={workingThreads}
         error={boardError}
         onDismissError={() => setBoardError(null)}
-        onOpenTask={({ id }) =>
-          withTask(id, () => setEditing({ kind: "details", taskId: id }))
-        }
+        onOpenTask={({ id }) => openDetails(id)}
         onStartTask={({ id }) => withTask(id, setStarting)}
         onOpenThread={(threadId) => void openThread(threadId)}
         onMentionThread={mentionThread}
         onMoveTask={move}
         onNewTask={(at) => setEditing({ kind: "new", ...at })}
+        onFinishTasks={(tasks) => askToFinish(tasks, "In Review")}
         onOpenEpics={() => setEpicsOpen(true)}
+        onTidyUp={() => setTidyOpen(true)}
         onOpenSettings={
           sharedCheckout ? () => setSettingsOpen(true) : undefined
         }
@@ -167,13 +178,12 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
           projectRoot={projectRoot}
           epics={epics}
           sharedCheckout={sharedCheckout}
-          onFinish={(taskId) => finish(taskId, null)}
+          onFinish={(taskId, isDropped) => finish(taskId, { isDropped })}
         />
       )}
       {hasOpened.start && (
         <StartTaskDialog task={starting} onClose={() => setStarting(null)} />
       )}
-      {finishDialog}
       {hasOpened.settings && (
         <BoardSettingsDialog
           open={settingsOpen}
@@ -189,8 +199,36 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
           onOpenChange={setEpicsOpen}
           projectId={projectId}
           epics={epics}
+          tasks={tasks}
+          onFinishTasks={(epic, list) => askToFinish(list, epic.title)}
+          onShowOnly={(epicFilter) => {
+            setPrefs({ epicFilter });
+            setEpicsOpen(false);
+          }}
+          onNewTask={(epicId) =>
+            setEditing({ kind: "new", status: "todo", epicId })
+          }
         />
       )}
+      {tidyOpen && projectId !== undefined && (
+        <TidyUpDialog
+          board={board}
+          onClose={() => setTidyOpen(false)}
+          onKeep={({ id }) => updateTask(id, {})}
+          onMove={({ id }, status) =>
+            moveTask(projectId, id, { status, beforeId: null })
+          }
+          onDrop={({ id }) => finish(id, { isDropped: true })}
+          onPark={async ({ id }) => {
+            await host.request("board.update_epic", {
+              epicId: id,
+              isArchived: true,
+            });
+          }}
+          onOpenTask={({ id }) => openDetails(id)}
+        />
+      )}
+      {finishDialog}
     </>
   );
 }

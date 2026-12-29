@@ -44,7 +44,7 @@ export default function TaskDetailsDialog({
   sharedCheckout: boolean;
   // Moving it to Done goes through here instead of a plain status change —
   // see `useFinishTask`.
-  onFinish: (taskId: string) => Promise<void>;
+  onFinish: (taskId: string, isDropped: boolean) => Promise<void>;
 }) {
   const openThread = useAppStore((s) => s.openThread);
   const task = useTask(taskId ?? undefined);
@@ -79,7 +79,7 @@ export default function TaskDetailsDialog({
           : null
       }
       onSave={(patch) => updateTask(taskId, patch)}
-      onFinish={() => onFinish(taskId)}
+      onFinish={(isDropped) => onFinish(taskId, isDropped)}
       onStart={async () => {
         await startTask(taskId);
       }}

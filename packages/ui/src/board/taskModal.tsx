@@ -9,6 +9,7 @@
 
 import {
   PRIORITY_LABELS,
+  pickableEpics,
   STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_SIZES,
@@ -205,9 +206,7 @@ export function TaskFieldRow({
   canClearPriority: boolean;
   size?: "md" | "lg";
 }) {
-  const selectable = epics.filter(
-    (e) => !e.isArchived || e.id === value.epicId,
-  );
+  const selectable = pickableEpics(epics, value.epicId);
   const epicById = (id: string) => selectable.find((e) => e.id === id);
   return (
     <HStack gap={1} vAlign="center" wrap="wrap">

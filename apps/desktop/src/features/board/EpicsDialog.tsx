@@ -1,5 +1,7 @@
-import type { BoardEpic } from "@ai-leash/core/types";
-import { EpicsDialog as EpicsDialogView } from "@ai-leash/ui/board";
+import {
+  type EpicsDialogProps,
+  EpicsDialog as EpicsDialogView,
+} from "@ai-leash/ui/board";
 import { host } from "../../lib/host";
 
 // A board's epics (`EpicsDialog` in @ai-leash/ui/board); each change is saved
@@ -8,19 +10,16 @@ export default function EpicsDialog({
   open,
   onOpenChange,
   projectId,
-  epics,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  ...board
+}: Omit<EpicsDialogProps, "onCreate" | "onUpdate" | "onDelete"> & {
   // Undefined until the window has the project.
   projectId: string | undefined;
-  epics: BoardEpic[];
 }) {
   return (
     <EpicsDialogView
       open={open}
       onOpenChange={onOpenChange}
-      epics={epics}
+      {...board}
       onCreate={async (title) => {
         if (projectId === undefined) return;
         await host.request("board.create_epic", { projectId, title });

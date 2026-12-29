@@ -7,9 +7,9 @@ import { type RefObject, useLayoutEffect, useState } from "react";
 export type BoardFit = "wide" | "narrow" | "tight";
 
 // Board widths, in px, at which the next fit starts: `wide` needs roughly
-// 520px for the count, the filter, three tools and New task; `narrow`
+// 600px for the count, the filter, five tools and New task; `narrow`
 // roughly 420px.
-const WIDE_MIN = 560;
+const WIDE_MIN = 640;
 const NARROW_MIN = 440;
 
 export function fitForWidth(width: number): BoardFit {

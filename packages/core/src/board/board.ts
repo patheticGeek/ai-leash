@@ -18,6 +18,8 @@ export interface TaskMove {
   beforeId: string | null;
   // Its new epic (null: none), only when it's in another from then on.
   epicId?: string | null;
+  // Into Done without having been done.
+  isDropped?: boolean;
 }
 
 // Column order on the board, left to right.

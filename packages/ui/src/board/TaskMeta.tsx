@@ -26,6 +26,9 @@ export function PriorityBadge({ priority }: { priority: TaskPriority }) {
   );
 }
 
+// In place of its priority, which doesn't matter any more.
+export const DroppedBadge = () => <Badge label="Dropped" variant="neutral" />;
+
 export function EpicToken({
   epic,
   size = "sm",

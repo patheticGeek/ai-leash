@@ -44,4 +44,6 @@ export { FloatingTaskCard } from "./TaskCard";
 export type { TaskDetailsDialogProps, TaskThread } from "./TaskDetailsDialog";
 export { default as TaskDetailsDialog } from "./TaskDetailsDialog";
 export { EpicToken, PriorityBadge } from "./TaskMeta";
+export type { TidyUpDialogProps } from "./TidyUpDialog";
+export { default as TidyUpDialog } from "./TidyUpDialog";
 export { EPIC_COLORS, hexTokenColor, STATUS_DOT } from "./taskColors";

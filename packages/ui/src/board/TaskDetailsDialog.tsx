@@ -189,7 +189,8 @@ export interface TaskDetailsDialogProps {
   // Each of these rejects with the message to show.
   onSave: (patch: TaskPatch) => Promise<void>;
   // Moving it to Done, which removes its worktree: not a plain `onSave`.
-  onFinish: () => Promise<void>;
+  // `isDropped`: nobody is going to do it.
+  onFinish: (isDropped: boolean) => Promise<void>;
   // Starts it with its saved agent settings.
   onStart: () => Promise<void>;
   onDelete: () => Promise<void>;
@@ -245,9 +246,13 @@ export default function TaskDetailsDialog({
     onSave(patch).catch((err) => setError(String(err)));
   };
 
+  const finish = (isDropped: boolean) => {
+    onFinish(isDropped).catch((err) => setError(String(err)));
+  };
+
   const setFields = (patch: Partial<TaskFields>) => {
     if (patch.status === "done" && task.status !== "done") {
-      onFinish().catch((err) => setError(String(err)));
+      finish(false);
       return;
     }
     const { priority, ...rest } = patch;
@@ -303,8 +308,9 @@ export default function TaskDetailsDialog({
                 ? [
                     {
                       label: "Finish task",
-                      onClick: () => setFields({ status: "done" }),
+                      onClick: () => finish(false),
                     },
+                    { label: "Drop task", onClick: () => finish(true) },
                   ]
                 : []),
               { type: "divider" as const },
@@ -412,7 +418,9 @@ export default function TaskDetailsDialog({
                   </MetadataListItem>
                 )}
                 {task.completedAt !== undefined && (
-                  <MetadataListItem label="Finished">
+                  <MetadataListItem
+                    label={task.isDropped ? "Dropped" : "Finished"}
+                  >
                     <Timestamp
                       value={task.completedAt}
                       format="date_time"
