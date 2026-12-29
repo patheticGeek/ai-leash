@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { BOARD, WORKING_THREAD } from "../board/boardFixture";
+import { keyboardDrag } from "../testing/keyboardDrag";
 import { BoardScreen } from "./BoardScreen";
 import {
   board as boardThread,
@@ -218,18 +219,9 @@ export const Reordering: Story = {
     within(canvas.getByRole("group", { name: "In progress" }))
       .getAllByRole("option")[0]
       .focus();
-    await userEvent.keyboard(" ");
-    const isSaid = (what: RegExp) =>
-      waitFor(() =>
-        expect(
-          screen.getAllByRole("status").map((said) => said.textContent),
-        ).toContainEqual(expect.stringMatching(what)),
-      );
-    await isSaid(/lifted|In progress, at Task 5/);
-    // dnd-kit starts listening for the arrows a tick later.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await userEvent.keyboard("{ArrowDown}");
-    await isSaid(/In progress, at ENG-482/);
+    const { lift, move } = keyboardDrag(userEvent);
+    await lift(/^In progress, at Task 5/);
+    await move("ArrowDown", /^In progress, at ENG-482/);
     await userEvent.keyboard(" ");
     await waitFor(() =>
       expect(args.onReorder).toHaveBeenCalledWith(

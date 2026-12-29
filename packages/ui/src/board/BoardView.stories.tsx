@@ -7,6 +7,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
+import { keyboardDrag } from "../testing/keyboardDrag";
 import BoardView, { type BoardViewPrefs } from "./BoardView";
 import { BOARD, WORKING_THREAD } from "./boardFixture";
 
@@ -295,22 +296,19 @@ export const VisibleStatus: Story = {
 // keeps focus in its new column. Esc puts it back.
 export const KeyboardDrag: Story = {
   play: async ({ canvas, userEvent }) => {
-    const lift = async () => {
-      await userEvent.keyboard(" ");
-      // dnd-kit starts listening for the arrows a tick later.
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    };
+    const { lift, move } = keyboardDrag(userEvent);
     await tabToCards(userEvent);
-    await lift();
-    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await lift(/^Backlog, at Task 1:/);
+    await move("ArrowRight", /^Todo, at /);
+    await move("ArrowRight", /^In progress, at /);
     await expect(card(canvas, 1)).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect(canvas.getByText("Last: nothing yet")).toBeInTheDocument();
 
-    await lift();
-    await userEvent.keyboard("{ArrowRight}");
-    await userEvent.keyboard("{ArrowRight}");
-    await userEvent.keyboard("{ArrowDown}");
+    await lift(/^Backlog, at Task 1:/);
+    await move("ArrowRight", /^Todo, at /);
+    await move("ArrowRight", /^In progress, at Task 5:/);
+    await move("ArrowDown", /^In progress, at ENG-482:/);
     await userEvent.keyboard(" ");
     await waitFor(() =>
       expect(
@@ -346,18 +344,15 @@ export const Sorted: Story = {
     await expect(
       canvas.getByRole("button", { name: "Sort: Newest first" }),
     ).toBeInTheDocument();
-    const lift = async () => {
-      await userEvent.keyboard(" ");
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    };
+    const { lift, move } = keyboardDrag(userEvent);
     card(canvas, 3).focus();
-    await lift();
+    await lift(/^Backlog$/);
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.keyboard(" ");
     await expect(canvas.getByText("Last: nothing yet")).toBeInTheDocument();
     await waitFor(() => expect(card(canvas, 3)).toHaveFocus());
-    await lift();
-    await userEvent.keyboard("{ArrowRight}");
+    await lift(/^Backlog$/);
+    await move("ArrowRight", /^Todo$/);
     await userEvent.keyboard(" ");
     await waitFor(() =>
       expect(
@@ -459,9 +454,9 @@ export const BacklogFolded: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByText("Write the release notes")).toBeNull();
     card(canvas, 4).focus();
-    await userEvent.keyboard(" ");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await userEvent.keyboard("{ArrowLeft}");
+    const { lift, move } = keyboardDrag(userEvent);
+    await lift(/^Todo, at Task 4:/);
+    await move("ArrowLeft", /^Backlog$/);
     await userEvent.keyboard(" ");
     await waitFor(() =>
       expect(
