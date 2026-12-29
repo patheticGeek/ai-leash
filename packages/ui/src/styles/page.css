@@ -65,6 +65,27 @@
   grid-column: 1 / -1;
 }
 
+/* The drawers over the message box (Astryx `ChatComposerDrawer`): the row that
+   opens and closes one starts under the drawer's 12px padding, with the line
+   that closes it at the row's very top, so nothing over the line could be
+   clicked. The padding is the row's too (under it as well while the drawer is
+   closed), and the line is in the middle of the 32px that makes. */
+.astryx-chat-composer-drawer > [role="button"][aria-expanded] {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--spacing-3)) 0 0;
+  }
+  &[aria-expanded="false"]::before {
+    inset-block-end: calc(-1 * var(--spacing-3));
+  }
+  > :last-child {
+    translate: 0 3px;
+  }
+}
+
 /* The transcript's tool rows and "Worked for" row (Astryx `ChatToolCalls`,
    marked `data-transcript-tool-rows`): line the name and the text after it
    up on their baseline. Astryx centres them, but the name is in the code
