@@ -28,6 +28,13 @@ export type {
   UnfinishedWork,
 } from "./FinishTaskDialog";
 export { default as FinishTaskDialog } from "./FinishTaskDialog";
+export type {
+  FinishableTask,
+  FinishTasksDialogProps,
+} from "./FinishTasksDialog";
+export { default as FinishTasksDialog } from "./FinishTasksDialog";
+export type { LinkedTasksDialogProps } from "./LinkedTasksDialog";
+export { default as LinkedTasksDialog } from "./LinkedTasksDialog";
 export type { NewTaskDialogProps } from "./NewTaskDialog";
 export { default as NewTaskDialog } from "./NewTaskDialog";
 export type { StartTaskDialogProps } from "./StartTaskDialog";

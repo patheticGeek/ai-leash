@@ -152,7 +152,7 @@ menu) deletes its board and its project thread with the rest of its
 threads; its files on disk aren't touched.
 
 A started task's thread is a normal thread, listed in its project's
-group with the task's number (or grouped or hidden there — see the filter
+group by its title (or grouped or hidden there — see the filter
 beside **Projects**). Moving the task to Done marks its thread done too. Marking
 the thread Done also finishes the task, with the same worktree removal and
 confirmation as finishing it on the board. Marking the thread not done later

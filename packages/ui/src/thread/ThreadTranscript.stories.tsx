@@ -387,7 +387,7 @@ export const BetweenThreads: Story = {
       canvas.getAllByRole("button", { name: "Audit the auth flow" }),
     ).toHaveLength(3);
     const chips = canvas.getAllByRole("button", {
-      name: /Task 12 · Fix the login redirect/,
+      name: /Fix the login redirect/,
     });
     await userEvent.click(chips[chips.length - 1]);
     await expect(onOpenThread).toHaveBeenCalledWith(TASK_THREAD);

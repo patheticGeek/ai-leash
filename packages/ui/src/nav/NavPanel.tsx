@@ -141,6 +141,8 @@ export interface NavThreadActions {
   onThreadDoneChange: (id: string, isDone: boolean) => void;
   // Puts a mention of the thread into the composer in use.
   onMentionThread: (id: string) => void;
+  // Picks the tasks a thread works on.
+  onLinkTasks?: (thread: Thread) => void;
   // The app's own additions to a thread's menu.
   moreThreadActions?: (thread: Thread) => readonly RowAction[];
 }
@@ -226,6 +228,7 @@ export function NavPanel({
   onDeleteThread,
   onThreadDoneChange,
   onMentionThread,
+  onLinkTasks,
   moreThreadActions,
   onSearch,
   onNewThread,
@@ -327,6 +330,7 @@ export function NavPanel({
       onDelete={onDeleteThread}
       onDoneChange={onThreadDoneChange}
       onMention={onMentionThread}
+      onLinkTasks={onLinkTasks}
       moreActions={moreThreadActions}
     />
   );

@@ -1,4 +1,3 @@
-import { taskLabel } from "@ai-leash/core/text";
 import type { Thread } from "@ai-leash/core/types";
 import {
   SideThreadEmpty,
@@ -12,12 +11,10 @@ import { openSideThread, useThreadRow } from "../../data/threads";
 import { useAppStore, type WorkspaceTab } from "../../store";
 import ThreadView from "./ThreadView";
 
-// How the transcript names the main thread: "the project thread", "Task 83", or
-// the thread's title.
+// How the transcript names the main thread: "the project thread", or the
+// thread's title.
 function mainThreadName(main: Thread | undefined): string {
   if (main?.isBoard) return "the project thread";
-  if (main?.taskNumber !== undefined)
-    return taskLabel({ number: main.taskNumber });
   return main?.title ? `“${main.title}”` : "this thread";
 }
 

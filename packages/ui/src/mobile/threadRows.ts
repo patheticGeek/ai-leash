@@ -4,7 +4,7 @@ import {
   promptThreadId,
   type RemotePrompt,
 } from "@ai-leash/core/remote";
-import { fuzzyFilter, taskLabel, threadTitle } from "@ai-leash/core/text";
+import { fuzzyFilter, threadTasksText, threadTitle } from "@ai-leash/core/text";
 import type { Thread } from "@ai-leash/core/types";
 import {
   type NavLayout,
@@ -51,10 +51,7 @@ export function threadName(
   projects: Lists["projects"],
 ): string {
   if (!thread) return "New thread";
-  const title = thread.title || projectNameOf(thread, projects) || "New thread";
-  return thread.taskNumber === undefined
-    ? title
-    : `${taskLabel({ number: thread.taskNumber })}: ${title}`;
+  return thread.title || projectNameOf(thread, projects) || "New thread";
 }
 
 export type ThreadStatus = NonNullable<Thread["waitingFor"]> | Thread["state"];
@@ -99,7 +96,8 @@ export interface ThreadRow {
   projectName: string;
   /** What's checked out where it works. */
   branch: string | null;
-  taskNumber: number | null;
+  /** What its tasks are called, to be found by. */
+  tasksText: string | undefined;
   /** What `status` says of its work, for the nav panel's own timer. */
   activity: ThreadActivity;
   lastReplyAt: number | null;
@@ -135,7 +133,7 @@ function threadRow(
     status: waitingFor ?? (threadWork(activity) ? "running" : state),
     projectName: projectName ?? "No project",
     branch: branch ?? null,
-    taskNumber: thread.taskNumber ?? null,
+    tasksText: threadTasksText(thread),
     activity,
     lastReplyAt: thread.lastReplyAt ?? null,
     isDone: thread.isDone === true,
@@ -188,10 +186,10 @@ export interface ThreadLists {
 /** Those with every word of `query` in their title, task or project, the best
  * match first; all of them without one. */
 export const findThreads = (threads: readonly ThreadRow[], query: string) =>
-  fuzzyFilter(query, threads, ({ title, projectName, taskNumber }) => [
+  fuzzyFilter(query, threads, ({ title, projectName, tasksText }) => [
     title,
     projectName,
-    ...(taskNumber === null ? [] : [taskLabel({ number: taskNumber })]),
+    tasksText ?? "",
   ]);
 
 /** As the desktop's command palette names it. */

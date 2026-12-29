@@ -49,6 +49,10 @@ export const fixtureThreads = {
   cart: fixtureThread("cart", "Cart totals round the wrong way", SHOP, 65, {
     taskId: "task-12",
     taskNumber: 12,
+    linkedTasks: [
+      { id: "task-12", number: 12, title: "Cart totals round the wrong way" },
+      { id: "task-14", number: 14, label: "ENG-482", title: "Test the totals" },
+    ],
     worktreePath: "/home/sam/shop.worktrees/cart",
   }),
   search: fixtureThread("search", "Search results load twice", SHOP, 60 * 26),

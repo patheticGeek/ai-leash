@@ -5,7 +5,7 @@ import {
   BoardView,
   type TaskMove,
 } from "@ai-leash/ui/board";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { loadTask, moveTask, useBoard } from "../../data/board";
 import { useProject } from "../../data/projects";
 import { useWorkingThreads } from "../../data/threads";
@@ -27,7 +27,8 @@ import { useCollapsedLanes } from "./useCollapsedLanes";
 import { useFinishTask } from "./useFinishTask";
 
 type Editing =
-  | { kind: "details"; taskId: string }
+  // `isElsewhere`: the board doesn't show it, as it was done long ago.
+  | { kind: "details"; taskId: string; isElsewhere?: boolean }
   | { kind: "new"; status: BoardColumn; epicId: string | null };
 
 // A dragged card's thread goes to the composers (`lib/threadDrop.ts`), which
@@ -95,6 +96,24 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
     loadTask(id).then(open, failed("Couldn't open the task"));
   }
 
+  // A task that was asked for from elsewhere (a thread's hover card).
+  const taskToOpen = useAppStore((s) =>
+    s.taskToOpen?.projectRoot === projectRoot ? s.taskToOpen.taskId : null,
+  );
+  const isLoaded = board !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per task that's asked for
+  useEffect(() => {
+    if (!taskToOpen || !isLoaded) return;
+    useAppStore.setState({ taskToOpen: null });
+    withTask(taskToOpen, () =>
+      setEditing({
+        kind: "details",
+        taskId: taskToOpen,
+        isElsewhere: !tasks.some((t) => t.id === taskToOpen),
+      }),
+    );
+  }, [taskToOpen, isLoaded]);
+
   return (
     <>
       <BoardView
@@ -140,7 +159,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
           taskId={
             // Not one that was deleted meanwhile.
             editing?.kind === "details" &&
-            tasks.some((t) => t.id === editing.taskId)
+            (editing.isElsewhere || tasks.some((t) => t.id === editing.taskId))
               ? editing.taskId
               : null
           }

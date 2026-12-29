@@ -298,12 +298,8 @@ fn notify(ctx: &AppContext, thread_id: &str, trigger: Trigger, body: String) {
     });
 }
 
-/// "Task 12: Fix the build" for a task thread, else the thread's title, else
-/// its project's folder name.
+/// The thread's title, else its project's folder name.
 fn thread_title(state: &AppState, thread_id: &str) -> String {
-    if let Some(task) = db::task_for_thread(&state.db, thread_id) {
-        return format!("{}: {}", task.name(), task.title);
-    }
     let thread = db::get_thread(&state.db, thread_id);
     let project = thread.as_ref().and_then(|c| {
         std::path::Path::new(&c.project_root)

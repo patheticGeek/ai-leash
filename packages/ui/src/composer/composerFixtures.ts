@@ -23,7 +23,7 @@ export const mentions: MentionOption[] = [
   {
     kind: "thread",
     id: "t1",
-    label: "Task 12 · Fix the login redirect",
+    label: "Fix the login redirect",
     isSide: false,
   },
   {

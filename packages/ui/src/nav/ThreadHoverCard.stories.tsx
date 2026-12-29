@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { fixtureThreads } from "./navFixtures";
 import { ThreadHoverCard } from "./ThreadHoverCard";
 
@@ -16,18 +16,20 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// A task's thread, waiting for an approval.
+// Waiting for an approval, with two tasks to open.
 export const TaskThread: Story = {
   args: {
     activity: { attention: "approval" },
-    task: { status: "in_progress", size: "l", priority: "medium" },
+    onOpenTask: fn(),
   },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas, userEvent }) => {
     await expect(
       canvas.getByText("Waiting for you to approve an action"),
     ).toBeInTheDocument();
     await expect(canvas.getByText("cart")).toBeInTheDocument();
-    await expect(canvas.getByText("Size L")).toBeInTheDocument();
+    await expect(canvas.getByText("ENG-482")).toBeInTheDocument();
+    await userEvent.click(canvas.getByText("Test the totals"));
+    await expect(args.onOpenTask).toHaveBeenCalledWith("task-14");
   },
 };
 

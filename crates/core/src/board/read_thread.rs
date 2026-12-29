@@ -467,7 +467,7 @@ mod tests {
             transcript,
             "### User\nlook at @src/a.rs\n\n\
              ### Agent\nReading it.\n\n→ read_file: src/a.rs\n→ list_tasks\n\nIt's fine.\n\n\
-             ### Message from Task 1 (Fix the thing)\nMessage from Task 1 (Fix the thing):\n\ndone"
+             ### Message from the thread \"go\"\nMessage from Task 1 (Fix the thing):\n\ndone"
         );
         assert!(!text.contains("ai-leash-mentions") && !text.contains("contents"));
         assert!(!text.contains("hmm") && !text.contains("fn main"));

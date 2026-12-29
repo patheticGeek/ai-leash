@@ -12,13 +12,19 @@ import {
   type ThreadRowProps,
 } from "@ai-leash/ui/nav";
 import { memo } from "react";
-import { useBoard, useBoardSummaries } from "../data/board";
-import { useBranchOf, useProject, useProjectIcon } from "../data/projects";
+import { useBoardSummaries } from "../data/board";
+import {
+  useBranchOf,
+  useProject,
+  useProjectIcon,
+  useProjects,
+} from "../data/projects";
 import { useThreadAttention } from "../data/threadAttention";
 import { threadStreams } from "../data/threadStreams";
 import { runningSinceMs, useThreadRow, useThreads } from "../data/threads";
 import { useOwnerUsage } from "../data/usage";
 import { threadDragSource } from "../lib/threadDrop";
+import { useAppStore } from "../store";
 
 // The nav panel's rows with their live data, one subscription each, so a turn
 // starting in one thread re-renders that thread's row only.
@@ -65,16 +71,23 @@ export const LiveThreadRow = memo(function LiveThreadRow(
   );
 });
 
-// Mounted only while the card is open, so the thread's spend and its task are
-// read then.
+// Mounted only while the card is open, so the thread's spend is read then.
 function LiveThreadHoverCard(
-  props: Omit<ThreadHoverCardProps, "usage" | "task">,
+  props: Omit<ThreadHoverCardProps, "usage" | "onOpenTask">,
 ) {
-  const { taskId } = props.thread;
-  const usage = useOwnerUsage(props.thread.id);
-  const board = useBoard(props.thread.projectId, false, taskId !== undefined);
-  const task = taskId ? board?.tasks.find((t) => t.id === taskId) : undefined;
-  return <ThreadHoverCard {...props} usage={usage} task={task} />;
+  const { id, projectId } = props.thread;
+  const usage = useOwnerUsage(id);
+  const projectRoot = useProjects().find((p) => p.id === projectId)?.rootPath;
+  const openTask = useAppStore((s) => s.openTask);
+  return (
+    <ThreadHoverCard
+      {...props}
+      usage={usage}
+      onOpenTask={(taskId) => {
+        if (projectRoot) void openTask(projectRoot, taskId);
+      }}
+    />
+  );
 }
 
 // Mounted only while the card is open, so none of it is read before.

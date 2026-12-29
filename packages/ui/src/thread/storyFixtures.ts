@@ -21,7 +21,7 @@ export const surface: ThreadSurface = {
     { id: PROJECT_THREAD, label: "Project thread", recipient: "project" },
     {
       id: TASK_THREAD,
-      label: "Task 12 · Fix the login redirect",
+      label: "Fix the login redirect",
       project: "website",
       recipient: "task 12",
     },

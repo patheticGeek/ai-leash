@@ -32,9 +32,7 @@ type Story = StoryObj<typeof meta>;
 // The buttons take no tap until the prompt has been up for a moment.
 export const Permission: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await expect(
-      canvas.getByText("Task 12: Speed up the checkout page"),
-    ).toBeVisible();
+    await expect(canvas.getByText("Speed up the checkout page")).toBeVisible();
     await expect(canvas.getByText("1 of 2 · studio-laptop")).toBeVisible();
     const allow = canvas.getByRole("button", { name: "Allow once" });
     await userEvent.click(allow);

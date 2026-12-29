@@ -113,9 +113,6 @@ pub(super) fn label(db: &db::Db, thread_id: &str, viewer_root: &str) -> String {
 
 /// `label` without the project.
 pub(super) fn who(db: &db::Db, thread_id: &str) -> String {
-    if let Some(task) = db::task_for_thread(db, thread_id) {
-        return format!("{} ({})", task.name(), task.title);
-    }
     match db::get_thread(db, thread_id) {
         Some(c) if c.role.as_deref() == Some("project") => "the project thread".into(),
         Some(c) if c.role.as_deref() == Some("side") => {
@@ -887,8 +884,9 @@ mod tests {
     #[test]
     fn a_message_says_who_it_is_from_and_how_to_answer() {
         let (db, project_thread) = board();
+        thread(&db, "task-thread", "/proj", "a");
         let to_project = framed(&db, "task-thread", "/proj", " done ");
-        assert!(to_project.starts_with("Message from Task 1 (a):\n\ndone\n\n"));
+        assert!(to_project.starts_with("Message from the thread \"a\":\n\ndone\n\n"));
         assert!(to_project.contains("send_message to \"Task 1\""));
         let to_task = framed(&db, &project_thread, "/proj", "do x");
         assert!(to_task.starts_with("Message from the project thread:"));
@@ -1089,7 +1087,10 @@ mod tests {
         let (db, project_thread, other_thread) = two_projects();
         let there = resolve(&db, &project_thread, "/proj", "eeeeeeee").unwrap();
         assert_eq!(there.thread_id, OTHER_TASK);
-        assert_eq!(there.label, "Task 1 (o) in project \"other\"");
+        assert_eq!(
+            there.label,
+            "the thread \"Other task\" in project \"other\""
+        );
         assert!(resolve(&db, &project_thread, "/proj", "Other task").is_err());
         // "Task 1" and "project" stay this project's.
         assert_eq!(
@@ -1141,7 +1142,9 @@ mod tests {
         );
         assert!(to_other.contains(&format!("send_message to \"{}\"", handle(&project_thread))));
         let from_other = framed(&db, OTHER_TASK, "/proj", "done");
-        assert!(from_other.starts_with("Message from Task 1 (o) in project \"other\":"));
+        assert!(
+            from_other.starts_with("Message from the thread \"Other task\" in project \"other\":")
+        );
         assert!(from_other.contains("send_message to \"eeeeeeee\""));
         let to_loose = framed(&db, PLAIN, "", "hey");
         assert!(to_loose.starts_with("Message from the thread \"Notes\" in project \"proj\":"));

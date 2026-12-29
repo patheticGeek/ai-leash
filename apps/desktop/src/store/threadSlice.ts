@@ -117,6 +117,10 @@ export interface ThreadSlice {
   openThread: (id: string) => Promise<void>;
   // Opens `projectRoot`'s board — its board thread, created on first use.
   openProjectBoard: (projectRoot: string) => Promise<void>;
+  // Opens a task on its project's board. The board takes it from `taskToOpen`
+  // once it's shown (`BoardTab`).
+  openTask: (projectRoot: string, taskId: string) => Promise<void>;
+  taskToOpen: { projectRoot: string; taskId: string } | null;
   // `null` starts a thread with no project, in the threads folder.
   startNewThread: (projectRoot: string | null) => Promise<void>;
   // A new thread with no project (New thread with none open, or "No project" in its picker).
@@ -152,6 +156,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   viewEpoch: 0,
   switchingTo: null,
   keptThreads: [],
+  taskToOpen: null,
 
   // Restores the last active thread when it still exists; otherwise
   // sets up the last-used project as a fresh "new thread".
@@ -308,6 +313,12 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     if (!project) throw new Error("That project is gone.");
     const { id } = await openBoardThread(project.id);
     await get().openThread(id);
+  },
+
+  openTask: async (projectRoot, taskId) => {
+    await get().openProjectBoard(projectRoot);
+    get().activateTab(PRIMARY_THREAD_TAB.id);
+    set({ taskToOpen: { projectRoot, taskId } });
   },
 
   // Shows a new thread for `projectRoot` — nothing is created for it (see

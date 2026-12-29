@@ -225,6 +225,10 @@ An agent links others to its own thread with `link_tasks`, when it takes them
 on. Tasks that a thread only adds to the board aren't linked, or a thread
 used for planning would collect them all.
 
+You can change them too: **Linked tasks…** in a thread's **⋯** menu in the nav
+panel lists the board's open tasks to tick. Hovering the thread shows which it
+has; click one to open it on the board.
+
 ## Starting a task
 
 Click the **▶ Start** button on a card that hasn't been started (or
@@ -237,8 +241,7 @@ medium, L and XL high.
 
 Starting a task:
 
-- gives it a thread of its own, listed under **Threads** with the task's
-  number and titled with the task's title — the agent's own name for the
+- gives it a thread of its own, listed under **Threads** and titled with the task's title — the agent's own name for the
   thread (an ACP `session_info_update` title) doesn't replace it;
 - in a git repository, creates a worktree on a new `task/<number>-<title>`
   branch (`task/ENG-482-<title>` for a task with an ID of its own), off whatever the project's main checkout has checked out, and
@@ -312,7 +315,7 @@ where it is (`in project "name"`, `(no project)`), and its `to` is always
 its handle. The tool's description tells the agent to mention a thread in a
 reply as `@thread:<handle>`, plain text rather than code, which the app
 shows as a chip. A message across projects says so too: the receiver reads
-**Message from Task 3 (title) in project "name"**, and the reply address it
+**Message from the thread "title" in project "name"**, and the reply address it
 is given is the sender's handle, which works from its side.
 
 `read_thread` reads another thread's transcript. Its `thread` takes anything
@@ -386,7 +389,9 @@ usually would.
 
 A thread that still works on other tasks isn't closed with the first of them:
 it goes on, with its worktree, until the last is done. Marking the thread
-itself done closes it whatever else it works on.
+itself done lists its unfinished tasks, to finish those you tick with it: the
+ones in progress or in review are ticked, unless their worktree has work that
+would be lost, and the one the thread was started for always goes with it.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there
@@ -592,7 +597,9 @@ open (`isEdited`, which ignores key order and unset values). See
 
 Each project's **Board** entry shows a spinner while the project thread is
 working (task counts are on the board itself, not in the nav panel). Threads started for a task appear in the same project group,
-titled with the task's title (hover one for its number, or open its card). Use the filter button beside **Projects** to choose how
+titled with the task's title (hover one for its tasks). A thread is called
+by its title alone everywhere; a search for `Task 12` or a task's own ID
+still finds the threads that work on it. Use the filter button beside **Projects** to choose how
 they're listed:
 
 - **Mixed in**: task threads are mixed in with the rest, most recent first.

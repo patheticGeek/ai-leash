@@ -689,8 +689,8 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
   gives the token); don't invent another inline object that behaves otherwise.
 - A sent message's mentions are these chips in its text (`MentionToken`,
   `ThreadMentionChip`, `TabMentionChip`), one per thing mentioned. A thread's chip names it
-  as the rest of the app does (`useThreadSource`: "Task 12 · title", "Project
-  thread", its title, then its project when it's another one) and opens it
+  as the rest of the app does (`useThreadSource`: "Project
+  thread" or its title, then its project when it's another one) and opens it
   through `openThread`; a sub-agent's has the sub-agent tab's `Bot` icon and
   its description, and opens its transcript tab in the thread that spawned it;
   one that's gone is the same chip dashed ("deleted thread"), never removed. Reuse them for anything else that points at a file

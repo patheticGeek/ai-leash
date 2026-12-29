@@ -19,6 +19,7 @@ import {
   useDoneThreads,
   useThreads,
 } from "../data/threads";
+import LinkedTasksDialog from "../features/board/LinkedTasksDialog";
 import { useFinishTask } from "../features/board/useFinishTask";
 import { useExportDemoScenario } from "../features/debug/useExportDemoScenario";
 import { useMentionThread } from "../features/thread/hooks/useMentionThread";
@@ -56,6 +57,7 @@ export default function NavPanel() {
   const layout = usePreference("sidebarLayout");
   const [pendingDelete, setPendingDelete] = useState<Thread | null>(null);
   const [pendingRemove, setPendingRemove] = useState<Project | null>(null);
+  const [linking, setLinking] = useState<Thread | null>(null);
   const { finishThread, dialog: finishDialog } = useFinishTask();
   const setSettingsModalOpen = useAppStore((s) => s.setSettingsModalOpen);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
@@ -186,6 +188,7 @@ export default function NavPanel() {
       onDeleteThread={setPendingDelete}
       onThreadDoneChange={changeDone}
       onMentionThread={mentionThread}
+      onLinkTasks={setLinking}
       moreThreadActions={moreThreadActions}
       onSearch={() => setCommandPaletteOpen(true)}
       onNewThread={() => void startNewThread()}
@@ -208,6 +211,12 @@ export default function NavPanel() {
         project={pendingRemove}
         onClose={() => setPendingRemove(null)}
       />
+      {linking && (
+        <LinkedTasksDialog
+          threadId={linking.id}
+          onClose={() => setLinking(null)}
+        />
+      )}
       {finishDialog}
     </NavPanelView>
   );

@@ -1,5 +1,5 @@
 import type { Lists } from "@ai-leash/core/remote";
-import { taskLabel, threadLabel, threadTitle } from "@ai-leash/core/text";
+import { taskLabel, threadTitle } from "@ai-leash/core/text";
 import type {
   BackgroundTerminal,
   SubAgent,
@@ -86,11 +86,7 @@ export function openThreadPlace(
   if (open.kind === "sub-agent") return ["Sub-agent"];
   const { thread } = open;
   if (thread.mainThreadId !== undefined) return ["Side thread"];
-  const { taskNumber } = thread;
-  return [
-    projectNameOf(thread, projects) ?? "No project",
-    ...(taskNumber === undefined ? [] : [taskLabel({ number: taskNumber })]),
-  ];
+  return [projectNameOf(thread, projects) ?? "No project"];
 }
 
 export const isRunning = (open: OpenThread | null): boolean =>
@@ -121,7 +117,7 @@ export function namedThreads(
       const isOwn = thread.projectId === projectId;
       return {
         id,
-        label: isBoard ? "Project thread" : threadLabel(thread),
+        label: isBoard ? "Project thread" : threadTitle(thread),
         ...(isOwn
           ? {}
           : { project: projectNameOf(thread, projects) ?? "No project" }),
