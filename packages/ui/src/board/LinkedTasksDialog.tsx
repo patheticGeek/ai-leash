@@ -12,8 +12,6 @@ import { TaskChecklist } from "./TaskChecklist";
 export interface LinkedTasksDialogProps {
   threadTitle: string;
   linked: readonly LinkedTask[];
-  // The task the thread was started for, which stays linked.
-  ownTaskId?: string;
   // The board's; undefined while they load.
   tasks: readonly BoardTask[] | undefined;
   // Rejects with the message to show.
@@ -26,7 +24,6 @@ export interface LinkedTasksDialogProps {
 export default function LinkedTasksDialog({
   threadTitle,
   linked,
-  ownTaskId,
   tasks,
   onLink,
   onClose,
@@ -34,7 +31,7 @@ export default function LinkedTasksDialog({
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [first] = useState(() => new Set(linked.map((task) => task.id)));
-  const found = findLinkable({ query, linked, tasks, first, ownTaskId });
+  const found = findLinkable({ query, linked, tasks, first });
   return (
     <Dialog
       isOpen

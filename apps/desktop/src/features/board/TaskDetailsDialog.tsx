@@ -1,14 +1,15 @@
+import { threadsOf } from "@ai-leash/core/board";
 import type { BoardEpic } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
 import { startTask, updateTask, useTask } from "../../data/board";
 import { useBranchOf } from "../../data/projects";
-import { runningSinceMs, stopThread, useFoundThread } from "../../data/threads";
+import { stopThread, useFoundThread, useThreadRows } from "../../data/threads";
 import { host } from "../../lib/host";
 import { useAppStore } from "../../store";
 import { TaskAgentFields } from "./AgentFields";
 import { useThreadAgent } from "./useThreadAgent";
 
-// Task details, with its thread's live state.
+// Task details, with its threads' live state.
 export default function TaskDetailsDialog({
   taskId,
   onClose,
@@ -29,10 +30,11 @@ export default function TaskDetailsDialog({
 }) {
   const openThread = useAppStore((s) => s.openThread);
   const task = useTask(taskId ?? undefined);
-  const threadId = task?.threadId ?? null;
-  // The thread of a task that was done long ago may not be loaded.
+  const linked = task ? threadsOf(task) : [];
+  const rows = useThreadRows(linked.map(({ id }) => id));
+  const threadId = linked.length === 1 ? linked[0].id : null;
+  // One that was done long ago may not be loaded.
   const thread = useFoundThread(threadId)?.thread;
-  const startedAtMs = runningSinceMs(thread);
   const agent = useThreadAgent(thread);
   const branch = useBranchOf(thread);
 
@@ -45,13 +47,15 @@ export default function TaskDetailsDialog({
       projectRoot={projectRoot}
       epics={epics}
       sharedCheckout={sharedCheckout}
-      thread={
+      threads={linked.map((one, i) => ({
+        thread: one,
+        summary: rows[i] ?? (one.id === threadId ? thread : undefined),
+      }))}
+      setup={
         threadId
           ? {
-              summary: thread,
-              isWorking: startedAtMs !== null,
-              startedAtMs,
               agent,
+              worktreePath: thread?.worktreePath ?? null,
               // A shared one says nothing about this task.
               branch: sharedCheckout ? null : branch,
             }
@@ -65,13 +69,10 @@ export default function TaskDetailsDialog({
       onDelete={async () => {
         await host.request("board.delete_task", { taskId });
       }}
-      onStop={() => {
-        if (threadId) void stopThread(threadId);
-      }}
-      onOpenThread={() => {
-        if (!threadId) return;
+      onStop={(id) => void stopThread(id)}
+      onOpenThread={(id) => {
         onClose();
-        void openThread(threadId);
+        void openThread(id);
       }}
       renderAgentFields={(value, onChange) => (
         <TaskAgentFields value={value} onChange={onChange} />

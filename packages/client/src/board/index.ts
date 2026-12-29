@@ -5,6 +5,7 @@ export type { FinishList, TaskToFinish } from "./finishTasks";
 export {
   finishList,
   finishTasks,
+  markDoneLabel,
   pickedToFinish,
   tasksOfThread,
   tasksToFinish,

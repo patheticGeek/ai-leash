@@ -156,7 +156,8 @@ pub fn list_done_threads(
 /// board task.
 pub fn count_done_threads(db: &Db) -> DoneCount {
     let sql = format!(
-        "SELECT COUNT(*), COUNT(t.id) FROM threads c LEFT JOIN tasks t ON t.thread_id = c.id \
+        "SELECT COUNT(*), COALESCE(SUM(EXISTS (SELECT 1 FROM thread_tasks l \
+         WHERE l.thread_id = c.id)), 0) FROM threads c \
          WHERE c.done = 1 AND {TOP_LEVEL}"
     );
     let read = |row: &rusqlite::Row| {
@@ -647,6 +648,19 @@ pub fn has_thread_in(db: &Db, project_id: &str, path: &str) -> bool {
     .is_ok()
 }
 
+/// The threads of their own that run in the worktree in `folder` and aren't
+/// done.
+pub fn open_threads_in_worktree(db: &Db, folder: &Path) -> Result<Vec<String>, String> {
+    let read = |conn: &Connection| {
+        let sql = "SELECT id FROM threads
+                   WHERE worktree_path = ?1 AND done = 0 AND owner_thread_id IS NULL";
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt.query_map(params![folder.to_string_lossy()], |row| row.get(0))?;
+        rows.collect::<rusqlite::Result<_>>()
+    };
+    read(&db.reader()).map_err(|e| e.to_string())
+}
+
 /// The threads that run in the worktree in `folder`.
 pub fn threads_in_worktree(db: &Db, folder: &Path) -> Vec<String> {
     let conn = db.reader();
@@ -699,19 +713,18 @@ pub fn set_agent_title(db: &Db, thread_id: &str, title: Option<&str>) -> bool {
     .is_ok_and(|changed| changed > 0)
 }
 
-/// Marks an unlinked thread done, or reopens any thread.
-/// Linked completion must go through the task lifecycle instead.
+/// Marks a thread done, or reopens it. What goes with that is
+/// `board::lifecycle::close`.
 pub fn set_thread_done(db: &Db, thread_id: &str, done: bool) -> Result<(), String> {
     let conn = db.0.lock().unwrap();
     let changed = conn
         .execute(
-            "UPDATE threads SET done = ?1 WHERE id = ?2
-         AND (?1 = 0 OR NOT EXISTS (SELECT 1 FROM tasks WHERE thread_id = ?2))",
+            "UPDATE threads SET done = ?1 WHERE id = ?2",
             params![done, thread_id],
         )
         .map_err(|e| e.to_string())?;
     if changed != 1 {
-        return Err("thread is missing or belongs to a task".into());
+        return Err("thread is missing".into());
     }
     Ok(())
 }

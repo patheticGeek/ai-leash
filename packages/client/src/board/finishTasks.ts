@@ -18,8 +18,6 @@ export interface TaskToFinish {
   status: TaskStatus;
   /** What its worktree has that would be lost, or left on a branch. */
   loss?: FinishConfirmation;
-  /** Finished whatever is picked: the task a thread was started for. */
-  isLocked?: boolean;
 }
 
 const lossOf = (losses: readonly FinishConfirmation[], id: string) =>
@@ -42,21 +40,15 @@ export async function tasksToFinish(
 }
 
 /** The tasks to offer when `thread` is marked done: those it works on that
- * aren't done, unless that's only the one it was started for, which is
- * finished with it anyway. */
+ * aren't. */
 export async function tasksOfThread(
   host: Host,
-  { taskId: ownId, linkedTasks = [] }: Pick<Thread, "taskId" | "linkedTasks">,
+  { linkedTasks = [] }: Pick<Thread, "linkedTasks">,
 ): Promise<TaskToFinish[]> {
-  if (linkedTasks.every(({ id }) => id === ownId)) return [];
   const answers = await Promise.all(
     linkedTasks.map(({ id }) => host.request("board.task", { taskId: id })),
   );
-  const open = answers.flatMap(({ task }) =>
-    task.status === "done" ? [] : [{ ...task, isLocked: task.id === ownId }],
-  );
-  if (open.every((task) => task.isLocked)) return [];
-  return tasksToFinish(host, open);
+  return answers.flatMap(({ task }) => (task.status === "done" ? [] : [task]));
 }
 
 /** Which of them are picked to begin with: what's being worked on or waits for
@@ -64,9 +56,8 @@ export async function tasksOfThread(
 export const pickedToFinish = (tasks: readonly TaskToFinish[]): string[] =>
   tasks
     .filter(
-      ({ status, loss, isLocked }) =>
-        isLocked ||
-        (!loss && (status === "in_progress" || status === "review")),
+      ({ status, loss }) =>
+        !loss && (status === "in_progress" || status === "review"),
     )
     .map((task) => task.id);
 
@@ -95,37 +86,34 @@ export interface FinishList {
   tasks: TaskToFinish[];
   /** Left out once it's done, or when there's none. */
   threadId?: string;
+  /** What the thread's own worktree has, which goes with it whatever is picked.
+   * The user goes ahead with it by finishing the list again. */
+  threadLoss?: FinishConfirmation;
 }
 
 /** Finishes the `picked` ones of a list, and its thread. Resolves to what's
  * left to ask about, as those that would lose something else by now.
  *
- * The thread goes first: what its own task would lose was already agreed to in
- * the list, and a refusal leaves the others as they are. */
+ * The thread goes first: a refusal leaves its tasks as they are. */
 export async function finishList(
   host: Host,
-  { tasks, threadId }: FinishList,
+  { tasks, threadId, threadLoss }: FinishList,
   picked: readonly string[],
 ): Promise<FinishList> {
-  const own = tasks.find((task) => task.isLocked);
   if (threadId !== undefined) {
     const result = await host.request("threads.set_done", {
       threadId,
       isDone: true,
-      confirmedTaskId: own?.loss ? own.id : undefined,
+      isOnlyThread: true,
+      confirmedTaskId: threadLoss?.taskId,
     });
     if (result.outcome === "needs_confirmation") {
-      const loss = result.confirmation;
-      return {
-        threadId,
-        tasks: tasks.map((task) => (task === own ? { ...task, loss } : task)),
-      };
+      return { threadId, tasks, threadLoss: result.confirmation };
     }
   }
-  const left = await finishTasks(
-    host,
-    tasks.filter((task) => task !== own),
-    picked.filter((id) => id !== own?.id),
-  );
-  return { tasks: left };
+  return { tasks: await finishTasks(host, tasks, picked) };
 }
+
+/** What marks a list's thread as done, once more when it would lose work. */
+export const markDoneLabel = ({ threadLoss }: FinishList) =>
+  threadLoss ? "Mark as done anyway" : "Mark as done";

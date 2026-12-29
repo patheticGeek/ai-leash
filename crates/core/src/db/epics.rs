@@ -272,7 +272,7 @@ mod tests {
                     dropped,
                     ..Default::default()
                 };
-                super::super::finish_task_records(&db, &task.id, place, None, true).unwrap();
+                super::super::finish_task_records(&db, &task.id, place, &[]).unwrap();
             }
         }
         let epic = list_epics(&db, "/proj").remove(0);

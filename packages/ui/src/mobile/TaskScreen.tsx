@@ -1,9 +1,11 @@
+import { threadsOf } from "@ai-leash/core/board";
 import type { RemotePrompt } from "@ai-leash/core/remote";
 import { taskLabel } from "@ai-leash/core/text";
 import type {
   AgentRef,
   BoardEpic,
   BoardTask,
+  LinkedThread,
   Permission,
   TaskPatch,
   Thread,
@@ -25,13 +27,12 @@ import {
   Check,
   EllipsisVertical,
   ExternalLink,
-  MessageSquare,
   Play,
   Square,
   SquareKanban,
   Trash2,
 } from "lucide-react";
-import { taskPlaces } from "../board/cards";
+import { isStartable, taskPlaces, threadName } from "../board/cards";
 import FinishTaskDialog, {
   type FinishTaskDialogProps,
 } from "../board/FinishTaskDialog";
@@ -51,6 +52,7 @@ import type { MobileConnection } from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import type { OptionPage } from "./messageSheets";
 import { OptionsSheet } from "./OptionsSheet";
+import { openThreadRows } from "./openThreadRows";
 import { PhoneDivider, PhoneNote, type PhoneRow, PhoneRows } from "./PhoneRows";
 import { type OnSheetChange, PhoneSheet } from "./PhoneSheet";
 import type { TaskAgentPicks } from "./TaskAgent";
@@ -103,10 +105,10 @@ export interface TaskScreenProps {
   // The computer is too old for a task's own ID and links, and for dropped
   // ones.
   isOldHost?: boolean;
-  // Its thread: null for one that isn't there any more, or until it's known.
-  thread: Thread | null;
+  // Its threads, as many as are known.
+  threads: readonly Thread[];
   prompts: readonly RemotePrompt[];
-  // What its thread was started with. Null: as `thread`.
+  // What its thread runs with, when it's only one that's known.
   runsWith: TaskRunsWith | null;
   // Why nothing about it can be changed from here.
   cannotChange?: string;
@@ -117,7 +119,7 @@ export interface TaskScreenProps {
   onStart: () => void;
   isStarting: boolean;
   // Left out when the turn that runs can't be ended from here.
-  onStop?: () => void;
+  onStop?: (threadId: string) => void;
   onOpenThread: (threadId: string) => void;
   // `isDropped`: nobody is going to do it.
   onFinish: (isDropped: boolean) => void;
@@ -271,7 +273,7 @@ export function TaskScreen({
             epics={epics}
             canClearPriority={false}
           />
-          {!task.threadId && (
+          {(isStartable(task) || threadsOf(task).length === 0) && (
             <OptionsSheet
               {...picks}
               sheet={shown}
@@ -281,7 +283,7 @@ export function TaskScreen({
           <AlertDialog
             {...sheetProps("delete")}
             title={`Delete ${taskLabel(task)}?`}
-            description={`“${task.title}” is removed from the board. Its thread, worktree and branch stay.`}
+            description={`“${task.title}” is removed from the board. Its threads, worktrees and branches stay.`}
             actionLabel="Delete task"
             isActionLoading={isWorking}
             onAction={onDelete}
@@ -311,18 +313,8 @@ function Menu({
   "isOldHost" | "cannotChange" | "isWorking" | "onOpenThread" | "onFinish"
 > & { task: BoardTask; onAskDelete: () => void }) {
   const { openExternal } = useUiHost();
-  const { threadId } = task;
   const rows: (PhoneRow & { run: () => void })[] = [
-    ...(threadId
-      ? [
-          {
-            id: "thread",
-            label: "Open its thread",
-            icon: MessageSquare,
-            run: () => onOpenThread(threadId),
-          },
-        ]
-      : []),
+    ...openThreadRows(task, onOpenThread),
     ...taskPlaces(task).map(({ url, ...place }) => ({
       ...place,
       icon: ExternalLink,
@@ -384,7 +376,7 @@ function Details({
   isSharedCheckout,
   isOldHost,
   projectName,
-  thread,
+  threads,
   prompts,
   runsWith,
   cannotChange,
@@ -403,7 +395,7 @@ function Details({
   | "isSharedCheckout"
   | "isOldHost"
   | "projectName"
-  | "thread"
+  | "threads"
   | "prompts"
   | "runsWith"
   | "cannotChange"
@@ -420,6 +412,9 @@ function Details({
   onSheetChange: (sheet: TaskFieldSheet | OptionPage) => void;
 }) {
   const canChange = !cannotChange;
+  const linked = threadsOf(task);
+  // Nobody works on it, or ever did.
+  const isOpenToStart = isStartable(task) || linked.length === 0;
   return (
     <VStack gap={2} xstyle={styles.details}>
       <VStack xstyle={[styles.text, styles.title]}>
@@ -458,17 +453,19 @@ function Details({
         buttonSize="lg"
         Section={TextSection}
       />
-      <TextSection title="Its thread">
-        {task.threadId ? (
+      <TextSection title="Threads">
+        {linked.map((thread) => (
           <ThreadCard
-            task={task}
-            thread={thread}
+            key={thread.id}
+            linked={thread}
+            thread={threads.find(({ id }) => id === thread.id)}
             prompts={prompts}
-            onStop={onStop}
-            onOpenThread={onOpenThread}
+            onStop={onStop && (() => onStop(thread.id))}
+            onOpen={() => onOpenThread(thread.id)}
             projectName={projectName}
           />
-        ) : (
+        ))}
+        {isOpenToStart && (
           <NotStartedCard
             task={task}
             isSharedCheckout={isSharedCheckout}
@@ -479,17 +476,20 @@ function Details({
         )}
       </TextSection>
       <PhoneDivider />
-      {task.threadId ? (
-        runsWith && <TaskThreadFacts runsWith={runsWith} />
-      ) : (
+      {isOpenToStart ? (
         <TaskThreadPicks
           picks={picks}
           isDisabled={!canChange || isStarting}
           onOpen={onSheetChange}
         />
+      ) : (
+        runsWith && <TaskThreadFacts runsWith={runsWith} />
       )}
-      {(!task.threadId || runsWith) && (
-        <TaskCheckoutFacts runsWith={runsWith} isShared={isSharedCheckout} />
+      {(isOpenToStart || runsWith) && (
+        <TaskCheckoutFacts
+          runsWith={isOpenToStart ? null : runsWith}
+          isShared={isSharedCheckout}
+        />
       )}
       {canChange && !isOldHost && (
         <TaskLinkFields
@@ -522,13 +522,13 @@ function NotStartedCard({
           <StatusDot variant="neutral" label="Not started" />
           <StackItem size="fill">
             <VStack>
-              <Text>Not started</Text>
+              <Text>{threadsOf(task).length > 0 ? "Idle" : "Not started"}</Text>
               <Text type="supporting" color="secondary">
                 {task.status === "done"
                   ? "It was finished without a thread."
                   : isSharedCheckout
-                    ? "Starting runs its thread in the project's checkout."
-                    : "Starting creates a worktree on a new branch for its thread."}
+                    ? "Starting runs a new thread in the project's checkout."
+                    : "Starting creates a worktree on a new branch for a new thread."}
               </Text>
             </VStack>
           </StackItem>
@@ -549,21 +549,23 @@ function NotStartedCard({
   );
 }
 
-// How its thread is, and the last thing it said.
+// One of its threads, and how that is.
 function ThreadCard({
-  task,
+  linked,
   thread,
   prompts,
   onStop,
-  onOpenThread,
+  onOpen,
   projectName,
-}: Pick<
-  TaskScreenProps,
-  "thread" | "prompts" | "onStop" | "onOpenThread" | "projectName"
-> & { task: BoardTask }) {
+}: Pick<TaskScreenProps, "prompts" | "projectName"> & {
+  linked: LinkedThread;
+  // Undefined when it isn't known: done long ago, say.
+  thread: Thread | undefined;
+  onStop?: () => void;
+  onOpen: () => void;
+}) {
   const row = thread && threadRowOf(thread, projectName, prompts);
   const isRunning = thread?.state === "running";
-  const { threadId } = task;
   return (
     <Card variant="muted" padding={4}>
       <VStack gap={3}>
@@ -571,26 +573,30 @@ function ThreadCard({
           {row && <ThreadStatusIcon status={row.status} />}
           <StackItem size="fill">
             <VStack>
-              {row?.status === "running" && row.activity.startedAtMs != null ? (
-                <WorkingFor startedAtMs={row.activity.startedAtMs} />
-              ) : (
-                <Text>
-                  {row?.status === "running"
-                    ? "Working"
-                    : THREAD_STATUS[row?.status ?? "idle"].label}
-                </Text>
-              )}
-              {thread && (
-                <Text type="supporting" color="secondary">
-                  {thread.title ?? taskLabel(task)} · last active{" "}
-                  <Timestamp
-                    value={thread.updatedAt}
-                    format="relative"
-                    isLive
-                    hasTooltip={false}
-                  />
-                </Text>
-              )}
+              <Text>{threadName(linked)}</Text>
+              <Text type="supporting" color="secondary">
+                {row?.status === "running" &&
+                row.activity.startedAtMs != null ? (
+                  <WorkingFor startedAtMs={row.activity.startedAtMs} />
+                ) : row?.status === "running" ? (
+                  "Working"
+                ) : linked.isDone ? (
+                  "Done"
+                ) : (
+                  THREAD_STATUS[row?.status ?? "idle"].label
+                )}
+                {thread && !isRunning && (
+                  <>
+                    {" · last active "}
+                    <Timestamp
+                      value={thread.updatedAt}
+                      format="relative"
+                      isLive
+                      hasTooltip={false}
+                    />
+                  </>
+                )}
+              </Text>
             </VStack>
           </StackItem>
         </HStack>
@@ -605,14 +611,12 @@ function ThreadCard({
             />
           )}
           <Button
-            variant="primary"
+            variant={linked.isDone ? "secondary" : "primary"}
             size="lg"
             width="100%"
             label="Open thread"
             icon={<Icon icon={ExternalLink} size="md" />}
-            onClick={() => {
-              if (threadId) onOpenThread(threadId);
-            }}
+            onClick={onOpen}
           />
         </HStack>
       </VStack>

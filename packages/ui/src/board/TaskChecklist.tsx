@@ -23,18 +23,12 @@ export interface ChecklistTask extends NamedTask {
   status?: TaskStatus;
   // What to know before ticking it.
   warning?: string;
-  // Its box stays as it is, and why.
-  lockedBy?: string;
 }
 
 // What's said of one under its title.
 export function ChecklistTaskAbout({ task }: { task: ChecklistTask }) {
-  const { status, warning, lockedBy } = task;
-  const about = [
-    taskLabel(task),
-    ...(status ? [STATUS_LABELS[status]] : []),
-    ...(lockedBy ? [lockedBy] : []),
-  ];
+  const { status, warning } = task;
+  const about = [taskLabel(task), ...(status ? [STATUS_LABELS[status]] : [])];
   return (
     <Text type="supporting" color="secondary">
       {about.join(" · ")}
@@ -71,7 +65,6 @@ export function TaskChecklist({
     <VStack {...listProps} aria-label={label} aria-multiselectable gap={0.5}>
       {tasks.map((task, i) => {
         const isTicked = ticked.has(task.id);
-        const { lockedBy } = task;
         return (
           <Item
             key={task.id}
@@ -79,7 +72,6 @@ export function TaskChecklist({
               label: task.title,
               posInSet: i + 1,
               setSize: tasks.length,
-              isDisabled: lockedBy !== undefined,
             })}
             aria-checked={isTicked}
             density="compact"
@@ -88,14 +80,12 @@ export function TaskChecklist({
               <Icon
                 icon={isTicked ? SquareCheck : Square}
                 size="sm"
-                color={isTicked && !lockedBy ? "primary" : "secondary"}
+                color={isTicked ? "primary" : "secondary"}
               />
             }
             label={<Text type="inherit">{task.title}</Text>}
             description={<ChecklistTaskAbout task={task} />}
-            onClick={() => {
-              if (!lockedBy) onTick(task.id, !isTicked);
-            }}
+            onClick={() => onTick(task.id, !isTicked)}
             xstyle={[rowFocusStyles.ring, styles.row]}
           />
         );

@@ -27,8 +27,6 @@ export function LinkedTasksSheet({
   isOpen: boolean;
   onClose: () => void;
   linked: readonly LinkedTask[];
-  // The task the thread was started for, which stays linked.
-  ownTaskId?: string;
 }) {
   const [query, setQuery] = useState("");
   return (
@@ -59,7 +57,6 @@ export function LinkedTasksSheet({
 function List({
   query,
   linked,
-  ownTaskId,
   tasks,
   error,
   onLink,
@@ -67,7 +64,6 @@ function List({
 }: LinkedTasksProps & {
   query: string;
   linked: readonly LinkedTask[];
-  ownTaskId?: string;
 }) {
   // They stay where they are while they're ticked.
   const [first] = useState(() => new Set(linked.map((task) => task.id)));
@@ -77,7 +73,6 @@ function List({
     linked,
     tasks: tasks ?? undefined,
     first,
-    ownTaskId,
   });
   return (
     <>

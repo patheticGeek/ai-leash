@@ -104,6 +104,7 @@ import {
   filteredEpicId,
 } from "./boardEpics";
 import { scrollForColumn, useBoardFit, wideMinFor } from "./boardFit";
+import { workingSince } from "./cards";
 import { COLUMN_META } from "./columnMeta";
 import { EpicFilter } from "./EpicFilter";
 import { EpicProgressBar } from "./EpicProgressBar";
@@ -485,9 +486,7 @@ function CardList({
         {tasks.length > 0 && (
           <VStack gap={2} {...columnProps}>
             {tasks.map((task) => {
-              const since = task.threadId
-                ? workingThreads[task.threadId]
-                : undefined;
+              const since = workingSince(task, workingThreads);
               return (
                 <TaskCard
                   key={task.id}
@@ -838,16 +837,9 @@ export default function BoardView({
     () => ({
       onOpen: (task) => callbacks.current.onOpenTask(task),
       onStart: (task) => callbacks.current.onStartTask(task),
-      onOpenThread: (task) => {
-        if (task.threadId) {
-          callbacks.current.onOpenThread(task.threadId);
-        }
-      },
-      onMentionThread: (task) => {
-        if (task.threadId) {
-          callbacks.current.onMentionThread(task.threadId);
-        }
-      },
+      onOpenThread: (threadId) => callbacks.current.onOpenThread(threadId),
+      onMentionThread: (threadId) =>
+        callbacks.current.onMentionThread(threadId),
       onMove: (task, status) =>
         callbacks.current.onMoveTask(task, { status, beforeId: null }),
       onDrop: (task) =>
@@ -1186,8 +1178,8 @@ export default function BoardView({
     </VStack>
   );
 
-  const draggingSince = dragging?.threadId
-    ? workingThreads[dragging.threadId]
+  const draggingSince = dragging
+    ? workingSince(dragging, workingThreads)
     : undefined;
 
   return (

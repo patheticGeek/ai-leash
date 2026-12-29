@@ -19,7 +19,6 @@ export default function LinkedTasksDialog({
     <LinkedTasksDialogView
       threadTitle={threadTitle(thread)}
       linked={thread.linkedTasks ?? []}
-      ownTaskId={thread.taskId}
       tasks={board?.tasks}
       onLink={async (taskId, isLinked) => {
         await host.request("threads.link_tasks", {

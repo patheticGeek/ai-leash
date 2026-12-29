@@ -1,4 +1,5 @@
 import { AGENTS, PROJECTS, useTopic } from "@ai-leash/client/topics";
+import { threadsOf } from "@ai-leash/core/board";
 import type { Agent, Project, Thread } from "@ai-leash/core/types";
 import {
   TaskScreen,
@@ -51,7 +52,9 @@ export function Task({
     version: board,
     isOn,
   });
-  const threadId = task?.threadId ?? null;
+  const linked = task ? threadsOf(task) : [];
+  // The one it's about when it's the only one.
+  const threadId = linked.length === 1 ? linked[0].id : null;
   const [problem, setProblem] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -75,7 +78,7 @@ export function Task({
   };
   const picks = useTaskAgent({
     computer,
-    isOn: isOn && threadId === null,
+    isOn: isOn && !!task && !task.threadId,
     agent: task ? (task.pick ?? {}) : null,
     size: task?.size,
     areModelsOpen: sheet === "models",
@@ -86,7 +89,10 @@ export function Task({
   });
 
   // A thread of a task that was done long ago isn't in the list.
-  const thread = lists.all.threads.find((t) => t.id === threadId) ?? null;
+  const threads = lists.all.threads.filter((t) =>
+    linked.some(({ id }) => id === t.id),
+  );
+  const thread = threads.find((t) => t.id === threadId) ?? null;
   const isMissing = threadId !== null && !thread && isOn;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once more after a new connection (`toldAt`)
   useEffect(() => {
@@ -137,7 +143,7 @@ export function Task({
       epics={board?.epics ?? []}
       isSharedCheckout={board?.isSharedCheckout ?? false}
       isOldHost={isOldHost}
-      thread={thread}
+      threads={threads}
       prompts={current.prompts}
       runsWith={runsWith}
       cannotChange={cannotChange}
@@ -146,8 +152,8 @@ export function Task({
       onStart={start}
       isStarting={isStarting}
       onStop={
-        canStop && threadId
-          ? () => {
+        canStop
+          ? (threadId) => {
               host
                 .request("threads.stop", { threadId })
                 .catch((e) => setProblem(explain(e)));

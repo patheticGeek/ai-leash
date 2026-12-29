@@ -131,9 +131,10 @@ fn open_side(ctx: &AppContext, p: OpenSideThreadParams) -> Answer<Thread> {
     Ok(thread(state, row))
 }
 
-/// Marks a thread done or not. Done also finishes the task it works on, if
-/// any, which may need the user's go-ahead first: `confirmed_task_id` is the
-/// task they gave it for.
+/// Marks a thread done or not. Done also finishes the task it was started for,
+/// if any and unless it's `is_only_thread`, and takes the worktree that was made
+/// for that. It may need the user's go-ahead first: `confirmed_task_id` is that
+/// task.
 async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     let id = &p.thread_id;
     let confirmed = p.confirmed_task_id.as_deref();
@@ -141,20 +142,19 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     if p.is_done && confirmed.is_some_and(|id| task.as_ref().map(|t| t.id.as_str()) != Some(id)) {
         return Err("The thread's task has changed.".to_string().into());
     }
-    let Some(task) = task else {
-        db::set_thread_done(ctx.db(), id, p.is_done)?;
-        changed(ctx, id);
-        board::links_changed(ctx, id);
-        return Ok(SetDoneResult::Changed);
-    };
-    let finished = lifecycle::finish(
-        ctx,
-        &task.id,
-        DonePlace::default(),
-        confirmed.is_some(),
-        Some(id),
-    );
-    Ok(finished.await?.answer(task))
+    if let Some(task) = task {
+        let threads = std::slice::from_ref(id);
+        if let Some(changes) = lifecycle::close(ctx, threads, confirmed.is_some()).await? {
+            return Ok(lifecycle::needs_confirmation(task, changes));
+        }
+        if !p.is_only_thread && task.status != "done" {
+            db::finish_task_records(ctx.db(), &task.id, DonePlace::default(), &[])?;
+        }
+    }
+    db::set_thread_done(ctx.db(), id, p.is_done)?;
+    changed(ctx, id);
+    board::links_changed(ctx, id);
+    Ok(SetDoneResult::Changed)
 }
 
 /// Removes one thread for good — its own row plus everything it owns (see
@@ -289,6 +289,7 @@ impl Handle for ThreadsRename {
             let row = thread_with(&ctx.state, &p.thread_id, &["", "side"], refusal)?;
             db::rename_thread(ctx.db(), &row.id, title);
             changed(&ctx, &row.id);
+            board::links_changed(&ctx, &row.id);
             Ok(Empty {})
         })
         .await

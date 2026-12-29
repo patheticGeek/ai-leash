@@ -1,4 +1,5 @@
 import type { BoardColumn } from "@ai-leash/core/board";
+import { threadsOf } from "@ai-leash/core/board";
 import type { BoardTask } from "@ai-leash/core/types";
 import {
   type BoardThreadDrag,
@@ -77,7 +78,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   const tasks = board?.tasks ?? [];
   const epics = board?.epics ?? [];
   const workingThreads = useWorkingThreads(
-    tasks.flatMap((t) => (t.threadId ? [t.threadId] : [])),
+    tasks.flatMap((t) => threadsOf(t).map(({ id }) => id)),
   );
 
   const failed = (title: string) => (err: unknown) =>

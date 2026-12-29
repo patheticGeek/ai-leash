@@ -1719,7 +1719,7 @@ it("finishes what's in review at once, and shows what's linked", async () => {
   const linked = page.querySelector(
     '[data-row-label="Keep the layout still while photos load"]',
   );
-  expect(linked?.querySelector('[aria-label="Open its thread"]')).toBeTruthy();
+  expect(linked?.querySelector('[aria-label="Open thread"]')).toBeTruthy();
   const asks = watchRequests();
   await press("Finish…");
   await asked("In Review");

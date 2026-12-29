@@ -112,7 +112,7 @@ it("starts a task on the board", async () => {
       ?.getAttribute("aria-label");
   expect(card()).toBe("Task 4: Add keyboard shortcuts");
   await advance(6500);
-  expect(card()).toBe("Task 4: Add keyboard shortcuts, its thread is working");
+  expect(card()).toBe("Task 4: Add keyboard shortcuts, a thread is working");
 });
 
 it("types into the command palette", async () => {

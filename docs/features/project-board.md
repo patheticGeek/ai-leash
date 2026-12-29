@@ -172,8 +172,8 @@ brought in.
 A card shows its number, or its own ID, and size (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
 **Start** button if it hasn't been started, the elapsed time and a
-pulsing dot while its thread is working, and a thread button once it has a
-thread.
+pulsing dot while a thread of its is working, and a thread button once it has a
+thread, with their number when it has several.
 
 ### The task window
 
@@ -193,14 +193,14 @@ description; on the right, the agent settings and where its thread runs.
   the field row (size and epic can be cleared with their ×), click the
   pencil to rename it or edit its description. Setting the status to
   Done finishes the task (see [below](#finishing-a-task)).
-- **Its thread** (details only) shows whether the task has started. If not,
-  **Start** starts it straight away with the settings in the side rail.
-  Once it has a thread, you see whether it's working (with a pulsing dot
-  and how long its turn has run), **Stop** while it works and **Open thread**.
-  A task that was only linked to a thread shows that one.
-- The **Agent** settings can be changed until the task starts. After
-  that they show what its thread actually runs with — change those in the
-  thread itself. The model picker also offers each provider's default, and
+- **Threads** (details only) lists every thread that's linked to the task, with
+  whether it's working (a pulsing dot and how long its turn has run), idle or
+  done, **Stop** while it works and **Open thread**. While none works on the
+  task, **Start** starts a new one straight away with the settings in the side
+  rail.
+- The **Agent** settings can be changed while the task can be started. After
+  that they show what its thread actually runs with, unless it has several —
+  change those in the thread itself. The model picker also offers each provider's default, and
   effort and permission choices follow the selected provider.
   **Checkout** says "Created on start" until then, and
   afterwards names the worktree and its current branch, each with a copy
@@ -256,20 +256,21 @@ unless it's asked for that epic.
 ## A thread's tasks
 
 A thread can work on several tasks, and a task can be in several threads.
-Starting a task links it to its new thread, and that one always stays linked.
-An agent links others to its own thread with `link_tasks`, when it takes them
-on. Tasks that a thread only adds to the board aren't linked, or a thread
-used for planning would collect them all.
+They're all equal, whether the thread was started for the task or was there
+already and took it on. Starting a task links it to its new thread. An agent
+links others to its own thread with `link_tasks`, when it takes them on. Tasks
+that a thread only adds to the board aren't linked, or a thread used for planning
+would collect them all; none can be linked to the project thread.
 
 You can change them too: **Linked tasks…** in a thread's **⋯** menu in the nav
 panel lists the board's open tasks to tick. Hovering the thread shows which it
 has; click one to open it on the board.
 
-On the board, all of a thread's tasks show that thread: its button, and that
-it's working. A task in several threads shows the one it was started for, or
-else the last it was linked to. An open task that was only linked can be
-started again once that thread is done, deleted or unlinked. Linking the
-project thread, which plans tasks, doesn't show on their cards.
+On the board, a card shows that one of its threads is working, and has a button
+that opens its thread. With several, the button has their number and opens the
+task, whose window lists them all: those that aren't done first, each with how
+it's doing, **Stop** and **Open thread**. A task can be started, in a new thread,
+while none that isn't done is linked to it.
 
 ## Starting a task
 
@@ -422,18 +423,21 @@ for projects without git.
 
 ## Finishing a task
 
-Drag a task to **Done**, set its status to Done, or mark its thread Done when
-you're happy with it. That stops its thread if it's still working, marks the
-thread done, and removes the task's worktree. Actions, terminals and
+Drag a task to **Done** or set its status to Done when you're happy with it.
+That closes the threads linked to it that have no other open task: they're
+stopped if they still work, and marked done. The worktree that was made to start
+the task is removed with its thread, unless another open thread works there;
+a worktree you made yourself stays. Actions, terminals and
 background commands that still run in the worktree are stopped first. The
 branch is kept, so its commits stay reachable; merge or delete it as you
 usually would.
 
 A thread that still works on other tasks isn't closed with the first of them:
-it goes on, with its worktree, until the last is done. Marking the thread
-itself done lists its unfinished tasks, to finish those you tick with it: the
-ones in progress or in review are ticked, unless their worktree has work that
-would be lost, and the one the thread was started for always goes with it.
+it goes on, with its worktree, until the last is done. An agent that sets a task
+to Done from its own thread doesn't close that thread.
+
+Marking a thread done lists its unfinished tasks, to finish those you tick with
+it: the ones in progress or in review are ticked. The others stay as they are.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there
@@ -562,8 +566,9 @@ their columns' order, its epics and its settings, and tells all of it again
 when any of it changes, by whoever: the window, an agent or another client.
 Which tasks a thread works on is the table `thread_tasks`
 (`db/thread_tasks.rs`), told with the thread as `linkedTasks` and changed with
-`threads.link_tasks`; `tasks.thread_id` is the thread a task was started in,
-and a board task's `threadId` the one it shows (`db::threads_on_board`).
+`threads.link_tasks`; a board task has them as `threads`
+(`db::threads_on_board`). `tasks.thread_id` only says which thread was made for
+the task, for its worktree and its agent's instructions.
 `board.finish_tasks` finishes several tasks at once, leaving those that would
 lose work unless they're in `confirmedTaskIds`; `board.check_finish` says
 beforehand which those are.
@@ -620,8 +625,7 @@ size, the epic `Token`). `NewTaskDialog.tsx` is the empty, editable
 state; `TaskDetailsDialog.tsx` the other two, saving each change as it's
 made. Each view takes data and callbacks; the file of the same
 name in the desktop app's `features/board/` is the container that asks
-the host. Its "Its thread" card reads the thread's live state from
-its row (`useFoundThread`) and stops it with `threads.stop`.
+the host. Its threads' live state is from their rows (`useThreadRows`).
 
 `AgentFields.tsx` renders start-time agent pickers (`StartAgentFields`) as
 a `MetadataList` of label-less ghost `Selector`s. In the task window
@@ -655,8 +659,8 @@ open (`isEdited`, which ignores key order and unset values). See
 ## In the nav panel
 
 Each project's **Board** entry shows a spinner while the project thread is
-working (task counts are on the board itself, not in the nav panel). Threads started for a task appear in the same project group,
-titled with the task's title (hover one for its tasks). A thread is called
+working (task counts are on the board itself, not in the nav panel). Threads that work on a task appear in the same project group
+(hover one for its tasks). A thread is called
 by its title alone everywhere; a search for `Task 12` or a task's own ID
 still finds the threads that work on it. Use the filter button beside **Projects** to choose how
 they're listed:

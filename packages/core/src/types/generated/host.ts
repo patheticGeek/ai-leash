@@ -342,8 +342,13 @@ number: number,
  */
 label?: string, title: string, status: TaskStatus, priority: TaskPriority, size?: TaskSize, epicId?: string, 
 /**
- * The thread that works on it: the one it was started for, else the last
- * it was linked to. None once a linked one is done, unless the task is.
+ * All the threads that are linked to it: those that aren't done first, the
+ * last linked of them on top.
+ */
+threads?: Array<LinkedThread>, 
+/**
+ * The first of `threads`, unless it's done and the task isn't: then it can
+ * be started again.
  */
 threadId?: string, createdAt: number, updatedAt: number, startedAt?: number, completedAt?: number, 
 /**
@@ -1089,6 +1094,11 @@ export type LinkedTask = { id: string, number: number,
  */
 label?: string, title: string, };
 
+/**
+ * A thread as a task that it works on names it.
+ */
+export type LinkedThread = { id: string, title?: string, isDone?: boolean, };
+
 export type ListFolderParams = { checkout: CheckoutRef, 
 /**
  * Left out: the checkout itself.
@@ -1749,7 +1759,12 @@ export type SetDoneParams = { threadId: string, isDone: boolean,
  * The task the user agreed to finish, whatever that loses
  * (`SetDoneResult`).
  */
-confirmedTaskId?: string, };
+confirmedTaskId?: string, 
+/**
+ * Leaves all of its tasks as they are. Left out: the one it was started
+ * for is finished with it.
+ */
+isOnlyThread?: boolean, };
 
 /**
  * What came of finishing a thread or a task, each of which finishes the

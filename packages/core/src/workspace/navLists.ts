@@ -10,8 +10,14 @@ export type NavTaskThreads = Preferences["sidebarTaskThreads"];
 // What the rules look at.
 export type NavListThread = Pick<
   Thread,
-  "projectId" | "isBoard" | "taskId" | "isDone" | "updatedAt"
+  "projectId" | "isBoard" | "taskId" | "linkedTasks" | "isDone" | "updatedAt"
 >;
+
+/** It works on one of the board's tasks. An older computer only tells of the one
+ * it was started for. */
+export const isTaskThread = (
+  thread: Pick<Thread, "taskId" | "linkedTasks">,
+): boolean => thread.taskId !== undefined || !!thread.linkedTasks?.length;
 
 export interface NavListProject {
   id: string;
@@ -42,7 +48,6 @@ export function navLists<T extends NavListThread>(
   // listed.
   nameOf?: (projectId: string, thread: T) => string,
 ): NavLists<T> {
-  const isTaskThread = (t: T) => t.taskId !== undefined;
   const byRecency = (a: T, b: T) => b.updatedAt - a.updatedAt;
   const threads = allThreads.filter(
     (t) => !t.isBoard && !(taskThreads === "hide" && isTaskThread(t)),

@@ -200,7 +200,7 @@ export const CardMenu: Story = {
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     menu = await focusedMenu();
     await expect(within(menu).queryByText("Start")).toBeNull();
-    await expect(within(menu).getByText("Open its thread")).toBeInTheDocument();
+    await expect(within(menu).getByText("Open thread")).toBeInTheDocument();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     await expect(
       canvas.getByText(`Last: mention ${WORKING_THREAD}`),

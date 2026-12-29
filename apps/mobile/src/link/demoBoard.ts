@@ -7,6 +7,7 @@ import type {
   BoardEpic,
   BoardTask,
   FinishConfirmation,
+  LinkedThread,
   TaskStatus,
   ThreadPick,
 } from "@ai-leash/core/types";
@@ -210,13 +211,15 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
     return project;
   }
 
-  /** The one it shows: the last it was linked to that still works on it. */
-  const linkedThread = (task: DemoTask) =>
-    links.findLast(
-      ([threadId, taskId]) =>
-        taskId === task.id &&
-        (task.status === "done" || !desk.threadOf(threadId)?.isDone),
-    )?.[0];
+  /** All that work on it, as the computer has them. */
+  const threadsOf = (task: DemoTask): LinkedThread[] => {
+    const linked = links.filter(([, id]) => id === task.id).reverse();
+    const ids = [...linked.map(([id]) => id), ...[task.threadId ?? []].flat()];
+    return ids
+      .flatMap((id) => desk.threadOf(id) ?? [])
+      .map(({ id, title, isDone }) => ({ id, title, isDone }))
+      .sort((a, b) => Number(!!a.isDone) - Number(!!b.isDone));
+  };
 
   /** Finishing its thread finishes a task too. */
   const statusOf = ({ threadId, status }: DemoTask): TaskStatus =>
@@ -224,10 +227,15 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
 
   const whole = (task: DemoTask): BoardTask => {
     const { projectId: _p, branch: _b, ...kept } = task;
+    const status = statusOf(task);
+    const threads = threadsOf(task);
+    const [first] = threads;
+    const isShown = first && (!first.isDone || status === "done");
     return {
       ...kept,
-      status: statusOf(task),
-      threadId: task.threadId ?? linkedThread(task),
+      status,
+      threads: threads.length > 0 ? threads : undefined,
+      threadId: isShown ? first.id : undefined,
     };
   };
 

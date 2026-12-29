@@ -60,12 +60,13 @@ export const Several: Story = {
   },
 };
 
-// A thread that's marked done takes the task it was started for with it.
+// A thread that's marked done says what its own worktree would lose, and any of
+// its tasks can stay open.
 export const WithAThread: Story = {
   args: {
     title: "Mark as done",
     subtitle: "Cart totals round the wrong way",
-    tasks: [{ ...TASKS[0], isLocked: true }, TASKS[1], TASKS[2]],
+    threadLoss: { uncommitted: [" M src/cart.ts"], unmergedCommits: [] },
     hasStatus: true,
     actionLabel: "Mark as done",
     onFinish: fn(async () => {
@@ -74,11 +75,13 @@ export const WithAThread: Story = {
   },
   play: async ({ args, userEvent }) => {
     const own = await box(/Fix the cart total/);
-    await expect(own).toHaveTextContent("What this thread was started for");
+    await expect(
+      screen.getByText("This thread's worktree has 1 uncommitted file"),
+    ).toBeInTheDocument();
     await userEvent.click(own);
-    await expect(own).toHaveAttribute("aria-checked", "true");
+    await expect(own).toHaveAttribute("aria-checked", "false");
     await userEvent.click(screen.getByRole("button", { name: "Mark as done" }));
-    await expect(args.onFinish).toHaveBeenLastCalledWith(["a"]);
+    await expect(args.onFinish).toHaveBeenLastCalledWith([]);
     await expect(
       await screen.findByText(/the disk is full/),
     ).toBeInTheDocument();

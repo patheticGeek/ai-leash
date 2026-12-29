@@ -85,7 +85,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "update_task",
-            "description": "Change a task: any of its title, description, status, priority, size, epic, ID, links, model, effort level or permission. Omit `task` to update the task this thread was started for — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" removes the task's worktree, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked. With `dropped`, status \"done\" closes a task nobody is going to do.",
+            "description": "Change a task: any of its title, description, status, priority, size, epic, ID, links, model, effort level or permission. Omit `task` to update the task this thread works on, if that's only one — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" also closes the other threads that only work on it, with the worktree that was made for one, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked. With `dropped`, status \"done\" closes a task nobody is going to do.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -110,7 +110,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "link_tasks",
-            "description": "Say which tasks on the board this thread works on, when it's more than the one it was started for or it wasn't started for any. The user sees them on the thread, and can finish them with it. Link what you work on here, not what you only plan or mention.",
+            "description": "Say which tasks on the board this thread works on, one or several. The user sees them on the thread and the thread on each task's card, and can finish them with it. The thread is marked done with the last of them. Link what you work on here, not what you only plan or mention.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -224,7 +224,19 @@ pub(crate) fn board_tools_for(thread: &ThreadContext) -> &'static [&'static str]
         };
     }
     match &thread.kind {
-        ThreadKind::Project => BOARD_TOOLS,
+        // It plans tasks for other threads to work on, so none are linked to it.
+        ThreadKind::Project => &[
+            "list_tasks",
+            "read_task",
+            "create_tasks",
+            "update_task",
+            "start_task",
+            "send_message",
+            "list_threads",
+            "read_thread",
+            "list_epics",
+            "create_epic",
+        ],
         ThreadKind::Task { .. } | ThreadKind::Plain => &[
             "list_tasks",
             "read_task",
@@ -376,9 +388,10 @@ fn epic_title(epics: &[Epic], id: Option<&str>) -> Option<String> {
 }
 
 fn is_working(state: &AppState, task: &Task) -> bool {
-    task.thread_id
-        .as_deref()
-        .is_some_and(|id| crate::thread::is_generating(state, id))
+    let threads = db::open_threads_of_task(&state.db, &task.id);
+    threads
+        .iter()
+        .any(|id| crate::thread::is_generating(state, id))
 }
 
 /// One line per task: `Task 12 [in_progress] high · M · Epic — Title (working)`.
@@ -392,7 +405,7 @@ fn task_line(state: &AppState, task: &Task, epics: &[Epic]) -> String {
     }
     let thread = if is_working(state, task) {
         " (working)"
-    } else if task.thread_id.is_some() {
+    } else if !db::open_threads_of_task(&state.db, &task.id).is_empty() {
         " (has a thread)"
     } else {
         ""
@@ -508,11 +521,25 @@ fn read_task(
         .collect();
         out.push_str(&format!("Starts with: {}\n", parts.join(", ")));
     }
-    out.push_str(match (&task.thread_id, is_working(state, &task)) {
-        (Some(_), true) => "Thread: working\n",
-        (Some(_), false) => "Thread: idle\n",
-        (None, _) => "Thread: not started\n",
-    });
+    let threads = db::threads_on_board(&state.db, &task.project_id, Some(&task.id));
+    let threads = threads.get(&task.id).map_or(&[][..], Vec::as_slice);
+    if threads.is_empty() {
+        out.push_str("Threads: none\n");
+    }
+    for thread in threads {
+        let is = if thread.is_done {
+            "done"
+        } else if crate::thread::is_generating(state, &thread.id) {
+            "working"
+        } else {
+            "idle"
+        };
+        let title = thread.title.as_deref().unwrap_or("Untitled");
+        out.push_str(&format!(
+            "Thread `{}` \"{title}\": {is}\n",
+            messaging::handle(&thread.id)
+        ));
+    }
     if !task.description.trim().is_empty() {
         out.push('\n');
         out.push_str(task.description.trim());
@@ -737,11 +764,12 @@ async fn update_task(
         board::threads_changed(ctx, &db::threads_of_task(&state.db, &task.id));
     }
     if to_done {
+        let own = commands::top_level_thread_id(state, thread_id);
         let place = db::DonePlace {
             dropped,
             ..Default::default()
         };
-        match lifecycle::finish(ctx, &task.id, place, false, None).await? {
+        match lifecycle::finish(ctx, &task.id, place, false, Some(&own)).await? {
             lifecycle::FinishOutcome::Done { task: done } => task = *done,
             lifecycle::FinishOutcome::NeedsConfirmation { changes } => {
                 let mut lines = changes.uncommitted;
@@ -964,7 +992,9 @@ mod tests {
 
     #[test]
     fn each_kind_gets_its_board_tools() {
-        assert_eq!(names(&ThreadKind::Project), BOARD_TOOLS);
+        let mut all_but_link_tasks = BOARD_TOOLS.to_vec();
+        all_but_link_tasks.retain(|name| *name != "link_tasks");
+        assert_eq!(names(&ThreadKind::Project), all_but_link_tasks);
         let all_but_start_task = [
             "list_tasks",
             "read_task",

@@ -10,7 +10,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import BoardSettingsDialog from "./BoardSettingsDialog";
-import { BOARD, EPICS, threadOf } from "./boardFixture";
+import { BOARD, EPICS, setupOf, threadsOfTask } from "./boardFixture";
 import FinishTaskDialog from "./FinishTaskDialog";
 import NewTaskDialog from "./NewTaskDialog";
 import StartTaskDialog from "./StartTaskDialog";
@@ -107,7 +107,8 @@ function Demo({
           projectRoot="/home/me/website"
           epics={EPICS}
           sharedCheckout={sharedCheckout}
-          thread={task.threadId ? threadOf(task) : null}
+          threads={threadsOfTask(task)}
+          setup={threadsOfTask(task).length === 1 ? setupOf(task) : null}
           onSave={async (patch) => {
             await act(`save ${JSON.stringify(patch)}`);
             setTask((t) => patched(t, patch));
@@ -118,9 +119,9 @@ function Demo({
             await act("delete");
             close();
           }}
-          onStop={() => setLast("stop")}
-          onOpenThread={() => {
-            setLast("open its thread");
+          onStop={(id) => setLast(`stop ${id}`)}
+          onOpenThread={(id) => {
+            setLast(`open ${id}`);
             close();
           }}
           renderAgentFields={(pick, onChange) => (
@@ -309,9 +310,9 @@ export const Started: Story = {
     await expect(dialog.getByText("task-5")).toBeInTheDocument();
     await expect(dialog.getByText("task/5-board")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Stop" }));
-    await expect(canvas.getByText("Last: stop")).toBeInTheDocument();
+    await expect(canvas.getByText("Last: stop thread-5")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Open thread" }));
-    await expect(canvas.getByText("Last: open its thread")).toBeInTheDocument();
+    await expect(canvas.getByText("Last: open thread-5")).toBeInTheDocument();
   },
 };
 
@@ -330,6 +331,21 @@ export const DeleteTask: Story = {
     await userEvent.click(confirm.getByRole("button", { name: "Delete task" }));
     await expect(canvas.getByText("Last: delete")).toBeInTheDocument();
     await expectClosed(canvas);
+  },
+};
+
+// All of its threads, each with how it is; none is more its own than another.
+export const SeveralThreads: Story = {
+  args: { kind: "details", number: 6 },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = within(await open(userEvent));
+    await expect(
+      dialog.getByText("Look into roving focus"),
+    ).toBeInTheDocument();
+    const buttons = dialog.getAllByRole("button", { name: "Open thread" });
+    await expect(buttons).toHaveLength(3);
+    await userEvent.click(buttons[1]);
+    await expect(canvas.getByText("Last: open thread-7")).toBeInTheDocument();
   },
 };
 

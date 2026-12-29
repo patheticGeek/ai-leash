@@ -325,7 +325,7 @@ const linkedTasks = {
   onOpenTask: fn(),
 };
 
-// Its own first; what it was started for stays.
+// Its own first, each of them to untick.
 export const LinkedTasks: Story = {
   args: {
     thread: {
@@ -346,8 +346,6 @@ export const LinkedTasks: Story = {
       "Extract the composer",
       "Move the board views",
     ]);
-    const own = rowOf(sheet, "Move the board views");
-    await expect(own).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(sheet.getByText("Extract the composer"));
     await expect(linkedTasks.onLink).toHaveBeenLastCalledWith("t4", false);
     await userEvent.type(sheet.getByRole("searchbox"), "ENG-482");
@@ -371,7 +369,7 @@ export const DoneWithTasks: Story = {
       asked: {
         title: "Mark as done",
         subtitle: TITLE,
-        tasks: [{ ...BOARD.tasks[4], isLocked: true }, { ...BOARD.tasks[3] }],
+        tasks: [{ ...BOARD.tasks[4] }, { ...BOARD.tasks[3] }],
         picked: ["t5"],
         hasStatus: true,
         actionLabel: "Mark as done",
@@ -381,11 +379,7 @@ export const DoneWithTasks: Story = {
   },
   play: async ({ userEvent }) => {
     const sheet = await openSheet("Mark as done");
-    await expect(
-      sheet.getByText(
-        "Task 5 · In progress · What this thread was started for",
-      ),
-    ).toBeVisible();
+    await expect(sheet.getByText("Task 5 · In progress")).toBeVisible();
     await userEvent.click(sheet.getByText("Extract the composer"));
     await userEvent.click(sheet.getByRole("button", { name: "Mark as done" }));
     await expect(onFinish).toHaveBeenCalledWith(["t5", "t4"]);

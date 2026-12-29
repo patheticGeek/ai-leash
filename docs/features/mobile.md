@@ -382,8 +382,8 @@ the column you looked at last.
   then its epic and, while its thread works, for how long. When the thread waits for you,
   its button says for what. An ID that's a link opens the task's issue, or its pull request.
   In **Backlog**, **Todo** and **Review**, `30d` is how long nobody has touched it.
-- **Tap a card** to open the task, or its thread button for its thread. All the tasks a
-  thread is linked to have that button.
+- **Tap a card** to open the task, or its thread button for its thread. With several threads
+  the button has their number, and opens the task, which lists them.
 - **Its ⋯** has what else can be done with it. **Move to** takes it to the end of another
   column. Into **Done** finishes it: that stops its thread and removes its worktree,
   and if work would be lost the phone asks first, as the computer does. **Drop** is for one
@@ -414,12 +414,12 @@ doesn't change the computer's board. What anyone does on the board, there or her
 shows on both at once.
 
 **A task's own screen** has what the computer's task window has, in the same order: its title,
-status, priority, size and epic, its description, **Its thread**, **Task thread** (who works on
+status, priority, size and epic, its description, its **Threads**, **Task thread** (who works on
 it), **Checkout** (its worktree and branch), **ID and links** (what it's called, its issue and
 its pull request) and **Details** (when it was made, started and finished). With **Read & write** you can change what's set for it, and it's saved as you do.
 **Start** there starts it at once, with what's set for it, and you stay on the task, as on the
 computer. **Start it right away** on a new task takes you back to the board. Once it has one,
-you see how that's going, can stop it, and open it. Who
+you see how each of its threads is going, can stop it, and open it. Who
 works on it is changed in the thread from then on.
 
 **+** makes a new task, in the column you look at, or in **Todo** when that's

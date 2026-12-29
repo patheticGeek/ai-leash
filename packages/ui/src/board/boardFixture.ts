@@ -1,3 +1,4 @@
+import { threadsOf } from "@ai-leash/core/board";
 // A board for the stories and tests: two epics, ragged columns, a task with
 // a working thread, one with an idle one, and older done tasks not loaded.
 
@@ -8,7 +9,7 @@ import type {
   TaskStatus,
   Thread,
 } from "@ai-leash/core/types";
-import type { TaskThread } from "./TaskDetailsDialog";
+import type { TaskThread, TaskThreadSetup } from "./TaskDetailsDialog";
 
 const NOW = Math.floor(Date.now() / 1000);
 const DAY = 86_400;
@@ -83,6 +84,11 @@ export const BOARD: Board = {
       size: "m",
       epicId: "e2",
       threadId: "thread-6",
+      threads: [
+        { id: "thread-6", title: "One tab stop per list" },
+        { id: "thread-7", title: "Try it on the nav panel" },
+        { id: "thread-3", title: "Look into roving focus", isDone: true },
+      ],
     }),
     task(8, "Scaffold the package", "done", {
       epicId: "e1",
@@ -92,27 +98,34 @@ export const BOARD: Board = {
   doneCount: 14,
 };
 
-// A started task's thread, mid-turn.
-const THREAD = {
+// What a started task's thread runs with.
+export const setupOf = (task: BoardTask): TaskThreadSetup => ({
   agent: {
     agent: "Claude Code",
     model: "Opus",
     effort: null,
     permission: "Auto-review",
   },
-} satisfies Partial<TaskThread>;
+  worktreePath: `/home/me/.worktrees/task-${task.number}`,
+  branch: `task/${task.number}-board`,
+});
 
-export function threadOf(task: BoardTask): TaskThread {
-  return {
-    ...THREAD,
-    summary: {
-      id: task.threadId,
-      title: task.title,
-      worktreePath: `/home/me/.worktrees/task-${task.number}`,
-      updatedAt: NOW,
-    } as Thread,
-    isWorking: true,
-    startedAtMs: Date.now() - 192_000,
-    branch: `task/${task.number}-board`,
-  };
-}
+// Its threads: the first is mid-turn.
+export const threadsOfTask = (task: BoardTask): TaskThread[] =>
+  threadsOf(task).map((thread, i) => ({
+    thread,
+    summary: thread.isDone
+      ? undefined
+      : ({
+          id: thread.id,
+          title: thread.title,
+          worktreePath: `/home/me/.worktrees/task-${task.number}`,
+          updatedAt: NOW,
+          ...(i === 0
+            ? {
+                state: "running",
+                runningSince: Math.floor(Date.now() / 1000) - 192,
+              }
+            : { state: "idle" }),
+        } as Thread),
+  }));

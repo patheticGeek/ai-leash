@@ -102,8 +102,8 @@ fn load(state: &AppState, of: &BoardParams) -> Answer<Board> {
     let tasks = db::list_tasks(db, &root, done_since);
     let mut threads = db::threads_on_board(db, &of.project_id, None);
     let on_board = |task: Task| {
-        let thread_id = threads.remove(&task.id);
-        card(task, thread_id)
+        let threads = threads.remove(&task.id);
+        card(task, threads.unwrap_or_default())
     };
     // Once asked for, it's told when there's another or a first one.
     git_heads::branch(state, Path::new(&root));
@@ -176,9 +176,11 @@ fn by_name<T: DeserializeOwned>(name: String) -> Option<T> {
     serde_json::from_value(Value::String(name)).ok()
 }
 
-/// A task as the board has it, with the thread it shows
-/// (`db::threads_on_board`).
-fn card(task: Task, thread_id: Option<String>) -> BoardTask {
+/// A task as the board has it, with its threads (`db::threads_on_board`).
+fn card(task: Task, threads: Vec<LinkedThread>) -> BoardTask {
+    let first = threads.first();
+    let shown = first.filter(|thread| !thread.is_done || task.status == "done");
+    let thread_id = shown.map(|thread| thread.id.clone());
     BoardTask {
         id: task.id,
         number: task.number,
@@ -188,7 +190,8 @@ fn card(task: Task, thread_id: Option<String>) -> BoardTask {
         priority: by_name(task.priority).unwrap_or(TaskPriority::Unknown),
         size: task.size.and_then(by_name),
         epic_id: task.epic_id,
-        thread_id: thread_id.or(task.thread_id),
+        thread_id,
+        threads,
         created_at: task.created_at,
         updated_at: task.updated_at,
         started_at: task.started_at,
@@ -203,14 +206,14 @@ fn card(task: Task, thread_id: Option<String>) -> BoardTask {
 
 /// All there is to a task.
 fn whole(state: &AppState, mut task: Task) -> BoardTask {
-    let thread_id =
+    let threads =
         db::threads_on_board(&state.db, &task.project_id, Some(&task.id)).remove(&task.id);
     let description = std::mem::take(&mut task.description);
     let pick = pick(std::mem::take(&mut task.agent));
     BoardTask {
         description: Some(description).filter(|text| !text.is_empty()),
         pick: Some(pick).filter(|pick| *pick != ThreadPick::default()),
-        ..card(task, thread_id)
+        ..card(task, threads.unwrap_or_default())
     }
 }
 
@@ -468,8 +471,8 @@ pub(crate) fn threads_changed(ctx: &AppContext, thread_ids: &[String]) {
     }
 }
 
-/// The threads a thread's tasks show may be others now: it was linked or
-/// unlinked, or it's done or not.
+/// A thread's tasks name it and say whether it's done: that, or which tasks
+/// they are, has changed.
 pub(crate) fn links_changed(ctx: &AppContext, thread_id: &str) {
     let thread = db::get_thread(ctx.db(), thread_id);
     if let Some(project_id) = thread.and_then(|thread| thread.project_id) {
@@ -934,6 +937,7 @@ mod tests {
             size: None,
             epic_id: None,
             thread_id: None,
+            threads: vec![],
             created_at: 1,
             updated_at: 1,
             started_at: None,

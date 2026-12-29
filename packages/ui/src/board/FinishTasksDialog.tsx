@@ -9,6 +9,8 @@ import {
   type FinishableTask,
   finishChecklist,
   finishLabel,
+  type ThreadLoss,
+  threadLossTitle,
   worktreeNote,
 } from "./finishList";
 import { TaskChecklist } from "./TaskChecklist";
@@ -21,6 +23,9 @@ export interface FinishTasksDialogProps {
   picked: readonly string[];
   // Names each task's column, where they aren't all from one.
   hasStatus?: boolean;
+  // What the thread that's marked as done with them would lose: said once it
+  // was tried, and the button goes ahead with it.
+  threadLoss?: ThreadLoss;
   // What the button says. Left out: "Finish 3 tasks", which needs one.
   actionLabel?: string;
   // Finishes what's ticked, and closes it or says what's left; a rejection
@@ -37,6 +42,7 @@ export default function FinishTasksDialog({
   tasks,
   picked,
   hasStatus = false,
+  threadLoss,
   actionLabel,
   onFinish,
   onClose,
@@ -85,6 +91,13 @@ export default function FinishTasksDialog({
                   status="error"
                   title="Couldn't finish them all"
                   description={error}
+                />
+              )}
+              {threadLoss && (
+                <Banner
+                  status="warning"
+                  title={threadLossTitle(threadLoss)}
+                  description="Marking it as done deletes the worktree with its uncommitted changes. Its branch stays."
                 />
               )}
               <TaskChecklist

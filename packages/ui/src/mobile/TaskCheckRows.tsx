@@ -22,7 +22,6 @@ export function TaskCheckRows({
         label: task.title,
         title: <Text maxLines={2}>{task.title}</Text>,
         description: <ChecklistTaskAbout task={task} />,
-        isDisabled: task.lockedBy !== undefined,
         buttons: buttonsOf?.(task.id),
       }))}
     />

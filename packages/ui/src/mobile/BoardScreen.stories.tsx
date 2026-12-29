@@ -167,9 +167,9 @@ export const InProgress: Story = {
     const inCard = within(card);
     await expect(inCard.getByText(/^Task 5/)).toBeVisible();
     await expect(inCard.getByText("3m 12s")).toBeVisible();
-    await expect(inCard.getByLabelText("Its thread is working")).toBeVisible();
+    await expect(inCard.getByLabelText("A thread is working")).toBeVisible();
     await userEvent.click(
-      inCard.getByRole("button", { name: "Open its thread", hidden: true }),
+      inCard.getByRole("button", { name: "Open thread", hidden: true }),
     );
     await expect(args.onOpenThread).toHaveBeenCalledWith(WORKING_THREAD);
     await expect(args.onOpenTask).not.toHaveBeenCalled();
@@ -258,7 +258,7 @@ export const CardMenu: Story = {
       menu.getAllByRole("option").map((row) => row.dataset.rowLabel);
     await expect(rows()).toEqual([
       "Open",
-      "Open its thread",
+      "Open thread",
       "Mention in thread",
       "Move to",
       "Drop",

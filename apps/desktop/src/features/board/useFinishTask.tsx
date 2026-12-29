@@ -1,6 +1,7 @@
 import {
   type FinishList,
   finishList,
+  markDoneLabel,
   pickedToFinish,
   tasksOfThread,
   tasksToFinish,
@@ -95,7 +96,7 @@ export function useFinishTask(): {
   async function finishWith(list: Finishing, picked: string[]) {
     const left = await finishList(host, list, picked);
     setFinishing(
-      left.tasks.length > 0
+      left.threadId || left.tasks.length > 0
         ? { subtitle: list.subtitle, isThread: list.isThread, ...left }
         : null,
     );
@@ -119,7 +120,8 @@ export function useFinishTask(): {
           tasks={finishing.tasks}
           picked={pickedToFinish(finishing.tasks)}
           hasStatus={finishing.isThread}
-          actionLabel={finishing.threadId && "Mark as done"}
+          threadLoss={finishing.threadLoss}
+          actionLabel={finishing.threadId && markDoneLabel(finishing)}
           onFinish={(picked) => finishWith(finishing, picked)}
           onClose={() => setFinishing(null)}
         />

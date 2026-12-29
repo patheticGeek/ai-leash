@@ -495,7 +495,8 @@
     "params": [
       {
         "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
-        "isDone": true
+        "isDone": true,
+        "isOnlyThread": true
       },
       {
         "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
@@ -980,6 +981,7 @@
           "priority": "high",
           "size": "m",
           "epicId": "e-1",
+          "threads": [{ "id": "t-1", "title": "Split the cart" }, { "id": "t-2", "isDone": true }],
           "threadId": "t-1",
           "createdAt": 1766600000,
           "updatedAt": 1766700000,

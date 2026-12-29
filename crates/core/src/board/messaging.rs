@@ -464,7 +464,12 @@ pub(super) fn address(db: &db::Db, thread: &str, viewer_root: &str) -> String {
     if row.as_ref().is_some_and(|c| c.project_root != viewer_root) {
         return handle(thread).to_string();
     }
-    if let Some(task) = db::task_for_thread(db, thread) {
+    // `to` finds the last thread that was linked to a task.
+    let is_found = |task: &db::Task| {
+        let threads = db::open_threads_of_task(db, &task.id);
+        threads.first().is_some_and(|first| first == thread)
+    };
+    if let Some(task) = db::task_for_thread(db, thread).filter(is_found) {
         return task.name();
     }
     match row {
@@ -591,15 +596,15 @@ fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Reci
             return Err(format!("There's no Task {number} on this project's board."));
         }
         if let Some(task) = task {
-            let thread_id = task.thread_id.clone().ok_or_else(|| {
-                format!(
-                    "{} hasn't been started, so it has no thread to message yet.",
+            let threads = db::open_threads_of_task(db, &task.id);
+            let other = threads.iter().find(|id| *id != from);
+            let thread_id = other.cloned().ok_or_else(|| match threads.is_empty() {
+                true => format!(
+                    "No thread works on {}, so there's none to message.",
                     task.name()
-                )
+                ),
+                false => "That's this thread.".to_string(),
             })?;
-            if thread_id == from {
-                return Err("That's this thread.".into());
-            }
             return Ok(Recipient {
                 thread_id,
                 label: task.name(),
@@ -831,6 +836,7 @@ mod tests {
             },
         )
         .unwrap();
+        db::create_thread(&db, "task-thread", "/proj", None);
         db::set_task_thread(&db, &task.id, Some("task-thread"), true);
         (db, project_thread)
     }
