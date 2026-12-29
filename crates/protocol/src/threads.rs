@@ -2,6 +2,7 @@
 //! `transcript.rs`.
 
 use crate::git::GitWorktree;
+use crate::preferences::PickedWorktrees;
 use serde::{Deserialize, Serialize};
 use std::ops::Not;
 
@@ -432,6 +433,12 @@ pub struct SetDoneParams {
     /// an older one, which can't ask them, and such a worktree stays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed_loss: Option<bool>,
+    /// What becomes of a worktree that wasn't made for it. `ask`: what's set
+    /// (`HostPreferences.pickedWorktrees`), and the client can ask the user
+    /// (`SetDoneResult::AsksWorktree`). Left out: the client is an older one,
+    /// which can't, so it stays unless removing is what's set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picked_worktree: Option<PickedWorktrees>,
 }
 
 /// What came of finishing a thread or a task, each of which finishes the
@@ -464,6 +471,16 @@ pub enum SetDoneResult {
         unmerged_commits: Vec<String>,
         /// It has something to clean up, too (`confirmedCleanup`).
         needs_cleanup: bool,
+    },
+    /// Nothing happened: the thread works in a worktree that wasn't made for it,
+    /// and nobody else does. The user has to say whether it's removed
+    /// (`pickedWorktree`). That may lose work, which is asked about after.
+    AsksWorktree {
+        path: String,
+        /// Left out: none is checked out there.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        branch: Option<String>,
     },
     #[serde(other)]
     Unknown,

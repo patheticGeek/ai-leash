@@ -45,14 +45,51 @@ pub(crate) fn others_in(state: &AppState, folder: &Path, except: &[String]) -> V
 }
 
 /// The worktree that goes once `thread_id` is done, along with `closing`: its
-/// own, unless others work there.
-pub(crate) fn goes_with(state: &AppState, thread_id: &str, closing: &[String]) -> Option<PathBuf> {
-    let worktree = own(state, thread_id)?;
+/// own, unless others work there. `takes_picked`: also one that isn't its own.
+pub(crate) fn goes_with(
+    state: &AppState,
+    thread_id: &str,
+    closing: &[String],
+    takes_picked: bool,
+) -> Option<PathBuf> {
+    let worktree = own(state, thread_id)
+        .or_else(|| picked(state, thread_id).filter(|_| takes_picked))
+        .filter(|path| is_only_user(state, path, thread_id, closing))?;
+    Some(worktree)
+}
+
+fn is_only_user(state: &AppState, path: &Path, thread_id: &str, closing: &[String]) -> bool {
     let mut except = closing.to_vec();
     except.push(thread_id.into());
-    others_in(state, &worktree, &except)
-        .is_empty()
-        .then_some(worktree)
+    others_in(state, path, &except).is_empty()
+}
+
+/// The worktree `thread_id` works in without it being its own, if it could be
+/// removed all the same: nobody else is there, and it's no project's folder.
+pub(crate) fn removable(state: &AppState, thread_id: &str) -> Option<GitWorktree> {
+    let path = picked(state, thread_id).filter(|p| is_only_user(state, p, thread_id, &[]))?;
+    Some(GitWorktree {
+        branch: git_heads::branch(state, &path),
+        path: path.display().to_string(),
+        is_primary: false,
+        is_current: true,
+    })
+}
+
+fn picked(state: &AppState, thread_id: &str) -> Option<PathBuf> {
+    let row = db::get_thread(&state.db, thread_id)?;
+    let path = PathBuf::from(row.worktree_path?);
+    if !path.is_dir() || !db::borrows_worktree(&state.db, thread_id) {
+        return None;
+    }
+    let all = Worktrees::of(Path::new(&row.project_root)).ok()?;
+    let is_worktree = matches!(all.at(&path)?, Place::Worktree(at) if is_same(&at, &path));
+    // It may be a project here itself.
+    let has_project = db::list_projects(&state.db)
+        .iter()
+        .filter_map(|project| Path::new(&project.root_path).canonicalize().ok())
+        .any(|root| path.canonicalize().is_ok_and(|path| root.starts_with(path)));
+    (is_worktree && !has_project).then_some(path)
 }
 
 /// The worktree that's `thread_id`'s to remove: one that was made for it.

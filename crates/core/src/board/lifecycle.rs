@@ -386,10 +386,15 @@ pub struct Unfinished {
 }
 
 impl Unfinished {
-    /// `closing`: see `worktrees_of`.
-    fn of(state: &AppState, threads: &[String], closing: &[String]) -> Result<Self, String> {
+    /// `closing`, `takes_picked`: see `worktrees_of`.
+    fn of(
+        state: &AppState,
+        threads: &[String],
+        closing: &[String],
+        takes_picked: bool,
+    ) -> Result<Self, String> {
         let mut all = Self::default();
-        for worktree in worktrees_of(state, threads, closing) {
+        for worktree in worktrees_of(state, threads, closing, takes_picked) {
             let changes = git::worktree_changes(&worktree)?;
             all.changes.uncommitted.extend(changes.uncommitted);
             all.changes
@@ -451,22 +456,30 @@ fn closed_threads(state: &AppState, task: &Task, with: &[String]) -> Vec<String>
 
 /// The worktrees that go with `threads` (`worktree::goes_with`), which are
 /// closed along with others: `closing` are all of them.
-fn worktrees_of(state: &AppState, threads: &[String], closing: &[String]) -> Vec<PathBuf> {
+fn worktrees_of(
+    state: &AppState,
+    threads: &[String],
+    closing: &[String],
+    takes_picked: bool,
+) -> Vec<PathBuf> {
     let mut worktrees = Vec::new();
     for thread in threads {
-        let worktree = worktree::goes_with(state, thread, closing);
+        let worktree = worktree::goes_with(state, thread, closing, takes_picked);
         worktrees.extend(worktree.filter(|path| !worktrees.contains(path)));
     }
     worktrees
 }
 
 /// What closing threads needs the user's go-ahead for, and whether that's there.
+/// And whether they want worktrees gone that weren't made for them.
 #[derive(Clone, Copy)]
 pub(crate) struct Agreed {
     /// Losing what's only in the worktrees that go with them.
     pub(crate) loss: bool,
     /// Leaving what they have to clean up.
     pub(crate) cleanup: bool,
+    /// Taking along those that weren't made for them.
+    pub(crate) takes_picked: bool,
 }
 
 /// Stops `threads`, all of one project, and removes the worktrees that go with
@@ -485,7 +498,7 @@ pub(crate) async fn close(
         return Ok(None);
     };
     if !agreed.loss || !agreed.cleanup {
-        let unfinished = Unfinished::of(state, threads, threads)?;
+        let unfinished = Unfinished::of(state, threads, threads, agreed.takes_picked)?;
         let is_asked = !agreed.loss && !unfinished.changes.is_empty()
             || !agreed.cleanup && !unfinished.to_clean_up.is_empty();
         if is_asked {
@@ -500,7 +513,7 @@ pub(crate) async fn close(
     let project_root = db::get_thread(&state.db, first)
         .ok_or("no such thread")?
         .project_root;
-    for worktree in worktrees_of(state, threads, threads) {
+    for worktree in worktrees_of(state, threads, threads, agreed.takes_picked) {
         let (task_state, folder) = (state.clone(), worktree.clone());
         let root = PathBuf::from(&project_root);
         crate::state::blocking(move || git::remove_worktree(&task_state, &root, &folder, true))
@@ -545,6 +558,7 @@ pub(crate) async fn finish(
     let agreed = Agreed {
         loss: force,
         cleanup: force,
+        takes_picked: false,
     };
     if let Some(unfinished) = close(ctx, &threads, agreed).await? {
         return Ok(FinishOutcome::NeedsConfirmation(unfinished));
@@ -619,7 +633,7 @@ impl Handle for BoardCheckFinish {
             let closing: Vec<String> = tasks.iter().flat_map(threads_of).collect();
             for task in tasks {
                 // A worktree that only they work in goes with the last of them.
-                let unfinished = Unfinished::of(&ctx.state, &threads_of(&task), &closing)?;
+                let unfinished = Unfinished::of(&ctx.state, &threads_of(&task), &closing, false)?;
                 if !unfinished.is_nothing() {
                     confirmations.push(confirmation(task, unfinished));
                 }

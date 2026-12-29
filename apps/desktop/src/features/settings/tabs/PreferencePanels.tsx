@@ -32,6 +32,7 @@ export function ThreadPanelSettings() {
     "collapseFinishedTurns",
     "showNewThreadHints",
     "autoResumeOnLimit",
+    "pickedWorktrees",
     "sidebarLayout",
     "sidebarTaskThreads",
     "notificationsEnabled",

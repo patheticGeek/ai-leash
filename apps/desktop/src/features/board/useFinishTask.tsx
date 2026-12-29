@@ -1,4 +1,5 @@
 import {
+  answerWorktree,
   askListToCleanUp,
   askToCleanUp,
   type FinishList,
@@ -29,6 +30,8 @@ interface Finishing extends FinishList {
   subtitle: string;
   // Named after the thread, also once that's done.
   isThread?: boolean;
+  // What was ticked, while something is asked before that.
+  picked?: string[];
 }
 
 // Finishing a task or a thread goes through here: it removes the worktree that
@@ -45,7 +48,9 @@ export function useFinishTask(): {
 } {
   const [pending, setPending] = useState<{
     work: UnfinishedWork;
-    ask: Ask;
+    // Left out: the list's thread is what's asked about (`finishing.picked`).
+    ask?: Ask;
+    threadId?: string;
   } | null>(null);
   const [finishing, setFinishing] = useState<Finishing | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,8 +58,8 @@ export function useFinishTask(): {
   const showToast = useToast();
 
   async function run(ask: Ask, agreed?: UnfinishedWork, threadId?: string) {
-    const work = unfinishedWork(await ask(agreed), threadId);
-    setPending(work && { work, ask });
+    const work = unfinishedWork(await ask(agreed), threadId, agreed);
+    setPending(work && { work, ask, threadId });
   }
 
   async function answer(how: () => Promise<void>) {
@@ -104,11 +109,32 @@ export function useFinishTask(): {
 
   async function finishWith(list: Finishing, picked: string[]) {
     const left = await finishList(host, list, picked);
+    const work = left.threadLoss;
+    if (work?.askedWorktree) {
+      setFinishing({ ...list, picked });
+      setPending({ work });
+      return;
+    }
+    setPending(null);
+    const { subtitle, isThread } = list;
     setFinishing(
       left.threadId || left.tasks.length > 0
-        ? { subtitle: list.subtitle, isThread: list.isThread, ...left }
+        ? {
+            subtitle,
+            isThread,
+            ...left,
+            picked: left.threadId ? picked : undefined,
+          }
         : null,
     );
+  }
+
+  // With what the user agreed to.
+  async function goOn(threadLoss: UnfinishedWork) {
+    if (pending?.ask) await run(pending.ask, threadLoss, pending.threadId);
+    else if (finishing?.picked) {
+      await finishWith({ ...finishing, threadLoss }, finishing.picked);
+    }
   }
 
   async function cleanUpList(list: Finishing) {
@@ -125,21 +151,28 @@ export function useFinishTask(): {
         error={error}
         isWorking={working}
         onConfirm={() => {
-          if (pending) void answer(() => run(pending.ask, pending.work));
+          if (pending) void answer(() => goOn(pending.work));
+        }}
+        onPickWorktree={(isRemoved, isEveryTime) => {
+          if (!pending) return;
+          const { work } = pending;
+          void answer(async () =>
+            goOn(await answerWorktree(host, work, isRemoved, isEveryTime)),
+          );
         }}
         onCleanUp={
           toAsk.length > 0 ? () => void answer(cleanUpFirst) : undefined
         }
         onClose={close}
       />
-      {finishing && (
+      {finishing && !pending && (
         <FinishTasksDialog
           // What's left over is asked about anew.
           key={finishing.tasks.map((t) => `${t.id}${!!t.loss}`).join()}
           title={finishing.isThread ? "Mark as done" : "Finish tasks"}
           subtitle={finishing.subtitle}
           tasks={finishing.tasks}
-          picked={pickedToFinish(finishing.tasks)}
+          picked={finishing.picked ?? pickedToFinish(finishing.tasks)}
           hasStatus={finishing.isThread}
           threadLoss={finishing.threadLoss}
           actionLabel={finishing.threadId && markDoneLabel(finishing)}

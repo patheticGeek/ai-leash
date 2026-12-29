@@ -22,6 +22,11 @@ pub struct HostPreferences {
     #[serde(default, skip_serializing_if = "Not::not")]
     #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub auto_resume_on_limit: bool,
+    /// What becomes of a worktree that wasn't made for the thread that works
+    /// there, once that's marked as done. Left out by an older computer, where
+    /// it stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picked_worktrees: Option<PickedWorktrees>,
     /// What the computer's "Open in IDE" runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ide_command: Option<String>,
@@ -36,6 +41,18 @@ pub struct HostPreferences {
     /// Only to show: it's chosen on the computer, whatever a phone's access.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sends: Option<SendsToPhones>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum PickedWorktrees {
+    /// The user says so each time.
+    Ask,
+    Remove,
+    Keep,
+    #[serde(other)]
+    Unknown,
 }
 
 /// What phones are told besides how the threads are (Settings > Connectivity,
@@ -86,6 +103,8 @@ pub struct UpdatePreferencesParams {
     pub task_threads: Option<ThreadPickPatch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_resume_on_limit: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picked_worktrees: Option<PickedWorktrees>,
     /// Kept as it's typed. Blank: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ide_command: Option<String>,

@@ -695,7 +695,9 @@ here.
   check](./threads.md#choose-who-answers), which works with **Read** too. How an agent is set up
   stays with the computer: the phone can't add, edit, turn off or delete one, and never gets its
   launch command or address.
-- **Threads**: **Usage limits**, whether a thread goes on by itself once its limit resets.
+- **Threads**: **Usage limits**, whether a thread goes on by itself once its limit resets,
+  and what happens to a [worktree you picked](./threads.md#marking-a-thread-as-done) once
+  its thread is done.
 - **External editor**: the command that opens a thread's folder in an editor on the computer.
 - **Files**: the paths the computer doesn't watch for changes. They're saved when you leave the
   field or the page.

@@ -1,8 +1,14 @@
-import type { BoardTask, FinishConfirmation } from "@ai-leash/core/types";
+import type {
+  BoardTask,
+  FinishConfirmation,
+  SetDoneParams,
+  SetDoneResult,
+} from "@ai-leash/core/types";
 import { expect, it } from "vitest";
 import { createFakeHost } from "../testing";
 import {
   agreedTo,
+  answerWorktree,
   askListToCleanUp,
   finishList,
   finishTasks,
@@ -19,6 +25,12 @@ const task = (
   status: TaskToFinish["status"],
   more: Partial<TaskToFinish> = {},
 ): TaskToFinish => ({ id, number: 1, title: id, status, ...more });
+const agreedOf = (p: SetDoneParams) => [
+  p.confirmedCleanup,
+  p.confirmedLoss,
+  p.pickedWorktree,
+];
+
 const loss = (taskId: string): FinishConfirmation => ({
   taskId,
   taskNumber: 1,
@@ -103,6 +115,7 @@ it("marks a list's thread done first, and asks again when it's refused", async (
     confirmedTaskId: "a",
     confirmedCleanup: false,
     confirmedLoss: true,
+    pickedWorktree: "ask",
   });
   expect(host.askedFor("board.finish_tasks")).toEqual([
     { taskIds: ["a", "b"], confirmedTaskIds: [] },
@@ -110,13 +123,18 @@ it("marks a list's thread done first, and asks again when it's refused", async (
 });
 
 it("agrees to leave what a thread without a task has to clean up", () => {
-  expect(agreedTo()).toEqual({ confirmedCleanup: false, confirmedLoss: false });
+  expect(agreedTo()).toEqual({
+    confirmedCleanup: false,
+    confirmedLoss: false,
+    pickedWorktree: "ask",
+  });
   const asked = { outcome: "needs_cleanup" as const };
   const work = unfinishedWork(asked, "t");
   expect(work).toMatchObject({ threadsToCleanUp: ["t"] });
   expect(agreedTo(work)).toEqual({
     confirmedCleanup: true,
     confirmedLoss: false,
+    pickedWorktree: "ask",
   });
   expect(unfinishedWork({ outcome: "changed" }, "t")).toBeNull();
 });
@@ -129,9 +147,49 @@ it("agrees to lose what's in the worktree of a thread without a task", () => {
   expect(agreedTo(work)).toEqual({
     confirmedCleanup: false,
     confirmedLoss: true,
+    pickedWorktree: "ask",
   });
   const both = unfinishedWork({ ...asked, needsCleanup: true }, "t");
   expect(both).toEqual({ ...lost, threadsToCleanUp: ["t"] });
+});
+
+it("asks about the worktree first, and remembers what was said", async () => {
+  const asks = { outcome: "asks_worktree" as const, path: "/wt/cart" };
+  const lost = { uncommitted: ["?? a"], unmergedCommits: [] };
+  const answers: SetDoneResult[] = [
+    asks,
+    { outcome: "loses_work", ...lost, needsCleanup: false },
+    { outcome: "changed" },
+  ];
+  const host = createFakeHost({
+    "threads.set_done": () => answers.shift() ?? { outcome: "changed" },
+    "preferences.update": () => ({}),
+  });
+  const left = { id: "t", needsCleanup: true };
+  const list = { threadId: "t", tasks: [], threadLoss: leftBehind(left) };
+
+  const first = await finishList(host, list, []);
+  const asked = first.threadLoss;
+  expect(asked?.askedWorktree).toEqual({ path: "/wt/cart" });
+  if (!asked) return;
+  const threadLoss = await answerWorktree(host, asked, true, true);
+  expect(threadLoss.askedWorktree).toBeUndefined();
+  expect(host.askedFor("preferences.update")).toEqual([
+    { pickedWorktrees: "remove" },
+  ]);
+  const second = await finishList(host, { ...list, threadLoss }, []);
+  expect(second.threadLoss).toMatchObject(lost);
+  expect(await finishList(host, second, [])).toEqual({ tasks: [] });
+  const said = host.askedFor("threads.set_done").map((p) => agreedOf(p));
+  expect(said).toEqual([
+    [true, false, "ask"],
+    [true, false, "remove"],
+    [true, true, "remove"],
+  ]);
+
+  // Once only: nothing is set.
+  await answerWorktree(host, asked, false, false);
+  expect(host.askedFor("preferences.update")).toHaveLength(1);
 });
 
 it("asks about a list's thread again when it left something by now", async () => {

@@ -525,7 +525,8 @@
         "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
         "isDone": true,
         "confirmedCleanup": true,
-        "confirmedLoss": true
+        "confirmedLoss": true,
+        "pickedWorktree": "remove"
       }
     ],
     "results": [
@@ -572,6 +573,11 @@
           "a1b2c3d Round the total"
         ],
         "needsCleanup": false
+      },
+      {
+        "outcome": "asks_worktree",
+        "path": "/home/you/shop.worktrees/cart",
+        "branch": "fix/cart"
       }
     ]
   },
@@ -2375,6 +2381,7 @@
       },
       {
         "autoResumeOnLimit": false,
+        "pickedWorktrees": "remove",
         "ideCommand": "zed",
         "watcherExclude": [
           ".git/objects/**",

@@ -24,6 +24,7 @@ const PREFERENCES = {
   collapseFinishedTurns: true,
   showNewThreadHints: true,
   autoResumeOnLimit: true,
+  pickedWorktrees: "ask",
   sidebarLayout: "project",
   sidebarTaskThreads: "all",
   notificationsEnabled: false,
@@ -97,6 +98,15 @@ export const Thread: Story = {
     canvas.getByRole("switch", { name: "Show notifications" }).focus();
     await userEvent.keyboard(" ");
     await expect(trigger()).not.toHaveAttribute("aria-disabled", "true");
+    const worktrees = canvas.getAllByLabelText(/^Worktrees you picked/);
+    await expect(worktrees[0]).toHaveTextContent("Ask each time (default)");
+    worktrees[0].focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "Remove worktree" });
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(args.onChange).toHaveBeenCalledWith({
+      pickedWorktrees: "remove",
+    });
   },
 };
 

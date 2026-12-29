@@ -4,6 +4,7 @@
 export type { FinishList, TaskToFinish, UnfinishedWork } from "./finishTasks";
 export {
   agreedTo,
+  answerWorktree,
   askListToCleanUp,
   askToCleanUp,
   finishList,

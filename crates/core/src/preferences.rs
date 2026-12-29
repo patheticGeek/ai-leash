@@ -65,6 +65,7 @@ pub fn defaults() -> HostPreferences {
         project_threads: threads.clone(),
         task_threads: threads,
         auto_resume_on_limit: true,
+        picked_worktrees: Some(PickedWorktrees::Ask),
         ide_command: Some("code".to_string()),
         watcher_exclude: DEFAULT_WATCHER_EXCLUDE
             .iter()
@@ -130,6 +131,11 @@ fn patched(mut preferences: HostPreferences, patch: UpdatePreferencesParams) -> 
     }
     let resumes = patch.auto_resume_on_limit;
     preferences.auto_resume_on_limit = resumes.unwrap_or(preferences.auto_resume_on_limit);
+    // A newer client's choice isn't one here: what's there stays.
+    let picked = patch
+        .picked_worktrees
+        .filter(|new| *new != PickedWorktrees::Unknown);
+    preferences.picked_worktrees = picked.or(preferences.picked_worktrees);
     let is_done = patch.onboarding_done;
     preferences.onboarding_done = is_done.unwrap_or(preferences.onboarding_done);
     preferences
@@ -150,6 +156,7 @@ struct Saved {
     onboarding_done: bool,
     ide_command: String,
     auto_resume_on_limit: bool,
+    picked_worktrees: PickedWorktrees,
     watcher_exclude: Vec<String>,
     /// `<side|project|task>ThreadDefault<Backend|Model|Effort|AgentMode|Permission>`,
     /// empty where nothing is set. In an old file also what isn't the
@@ -187,6 +194,7 @@ impl Saved {
             onboarding_done: preferences.onboarding_done,
             ide_command: preferences.ide_command.clone().unwrap_or_default(),
             auto_resume_on_limit: preferences.auto_resume_on_limit,
+            picked_worktrees: preferences.picked_worktrees.unwrap_or(PickedWorktrees::Ask),
             watcher_exclude: preferences.watcher_exclude.clone(),
             rest,
         }
@@ -218,6 +226,10 @@ impl Saved {
             project_threads: threads("project"),
             task_threads: threads("task"),
             auto_resume_on_limit: self.auto_resume_on_limit,
+            picked_worktrees: Some(match self.picked_worktrees {
+                PickedWorktrees::Unknown => PickedWorktrees::Ask,
+                known => known,
+            }),
             ide_command: as_typed(self.ide_command),
             watcher_exclude: each_once(self.watcher_exclude),
             onboarding_done: self.onboarding_done,
@@ -507,7 +519,8 @@ pub(crate) mod tests {
     #[test]
     fn the_one_file_there_was_is_split_with_every_value_kept() {
         /// Came after the split, so that file never had them.
-        const NEWER: [&str; 4] = [
+        const NEWER: [&str; 5] = [
+            "pickedWorktrees",
             "browserProgram",
             "htmlOpensAs",
             "boardSort",

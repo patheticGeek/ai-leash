@@ -41,6 +41,7 @@ const IS_HOST_PREFERENCE = {
   projectThreads: true,
   taskThreads: true,
   autoResumeOnLimit: true,
+  pickedWorktrees: true,
   ideCommand: true,
   watcherExclude: true,
   onboardingDone: true,

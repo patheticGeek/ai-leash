@@ -103,6 +103,8 @@ export function ComputerSettings({
         {...frame}
         autoResumeOnLimit={value((p) => p.autoResumeOnLimit ?? false)}
         onChange={(autoResumeOnLimit) => save({ autoResumeOnLimit })}
+        pickedWorktrees={preferences?.pickedWorktrees}
+        onPickedWorktreesChange={(pickedWorktrees) => save({ pickedWorktrees })}
       />
     );
   }

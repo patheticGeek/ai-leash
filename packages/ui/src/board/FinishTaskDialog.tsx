@@ -9,11 +9,15 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { CLEAN_UP_TITLE, cleanUpLabel, LEFT_SOMETHING } from "./cleanupText";
 import { losesWork, lossParts } from "./finishLoss";
+import WorktreeDialog, { type AskedWorktree } from "./WorktreeDialog";
 
 // What finishing a task, or a thread without one, would lose with its
 // worktree, and whether its threads have something to clean up.
 export type UnfinishedWork = Partial<FinishConfirmation> &
-  Pick<FinishConfirmation, "uncommitted" | "unmergedCommits">;
+  Pick<FinishConfirmation, "uncommitted" | "unmergedCommits"> & {
+    // What becomes of this one comes before the rest.
+    askedWorktree?: AskedWorktree;
+  };
 
 // Null for a thread without a task.
 const taskOf = ({ taskNumber: number, taskLabel: label }: UnfinishedWork) =>
@@ -41,6 +45,9 @@ export interface FinishTaskDialogProps {
   onConfirm: () => void;
   // Has the thread's agent clean up instead. Left out: it can't be asked.
   onCleanUp?: () => void;
+  // The answer to `askedWorktree` (`WorktreeQuestionProps`). Only marking a
+  // thread as done asks.
+  onPickWorktree?: (isRemoved: boolean, isEveryTime: boolean) => void;
   onClose: () => void;
 }
 
@@ -88,6 +95,7 @@ export default function FinishTaskDialog({
   isWorking,
   onConfirm,
   onCleanUp,
+  onPickWorktree,
   onClose,
 }: FinishTaskDialogProps) {
   if (!pending) {
@@ -100,6 +108,17 @@ export default function FinishTaskDialog({
         description={error}
         actionLabel="OK"
         onAction={onClose}
+      />
+    );
+  }
+  if (pending.askedWorktree && onPickWorktree) {
+    return (
+      <WorktreeDialog
+        worktree={pending.askedWorktree}
+        error={error}
+        isWorking={isWorking}
+        onPick={onPickWorktree}
+        onClose={onClose}
       />
     );
   }

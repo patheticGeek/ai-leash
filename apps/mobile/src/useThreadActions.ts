@@ -1,5 +1,6 @@
 import {
   agreedTo,
+  answerWorktree,
   askListToCleanUp,
   askToCleanUp,
   type FinishList,
@@ -37,6 +38,9 @@ import {
   whereIsIt,
 } from "./useScreen";
 
+/** `picked`: what the user ticked, while something is asked before that. */
+type PickedList = FinishList & { picked?: string[] };
+
 const idOf = (open: OpenThread) =>
   open.kind === "thread" ? open.thread.id : open.subAgent.id;
 
@@ -63,7 +67,7 @@ export function useThreadActions({
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [losesWork, setLosesWork] = useState<UnfinishedWork | null>(null);
-  const [finishing, setFinishing] = useState<FinishList | null>(null);
+  const [finishing, setFinishing] = useState<PickedList | null>(null);
   // Asked for again after an answer that got lost, it's the same one.
   const sideThread = useRef<{ of: string; id: string } | null>(null);
 
@@ -148,7 +152,7 @@ export function useThreadActions({
       async () => {
         const params = { threadId, isDone, ...agreedTo(agreed) };
         const result = await host.request("threads.set_done", params);
-        const work = unfinishedWork(result, threadId);
+        const work = unfinishedWork(result, threadId, agreed);
         if (work) {
           setLosesWork(work);
           showThreadAction(threadId, "finish");
@@ -180,13 +184,39 @@ export function useThreadActions({
     if (isAlone) await setDone(true);
   }
 
+  async function finishWith(list: FinishList, picked: string[]) {
+    const left = await finishList(host, list, picked);
+    if (left.threadLoss?.askedWorktree) {
+      setLosesWork(left.threadLoss);
+      setFinishing({ ...list, picked });
+      showThreadAction(threadId, "finish");
+    } else if (left.threadId || left.tasks.length > 0) {
+      setLosesWork(null);
+      setFinishing({ ...left, picked: left.threadId ? picked : undefined });
+      showThreadAction(threadId, "finish-tasks");
+    } else onDone(picked.length > 0);
+  }
+
   const finishPicked = (picked: string[]) =>
     run(async () => {
-      if (!finishing) return;
-      const left = await finishList(host, finishing, picked);
-      if (left.threadId || left.tasks.length > 0) setFinishing(left);
-      else onDone(picked.length > 0);
+      if (finishing) await finishWith(finishing, picked);
     }, setError);
+
+  /** Goes on with what it was asked over. */
+  async function pickWorktree(isRemoved: boolean, isEveryTime: boolean) {
+    if (!losesWork) return;
+    let agreed = losesWork;
+    let isAnswered = false;
+    await run(async () => {
+      agreed = await answerWorktree(host, losesWork, isRemoved, isEveryTime);
+      isAnswered = true;
+      if (finishing?.picked) {
+        const list = { ...finishing, threadLoss: agreed };
+        await finishWith(list, finishing.picked);
+      }
+    }, setError);
+    if (isAnswered && !finishing?.picked) await setDone(true, agreed);
+  }
 
   /** Has the agent clean up, instead of what it's asked over. */
   const cleanUp = () =>
@@ -242,6 +272,8 @@ export function useThreadActions({
         onDoneChange: (isDone) =>
           void (isDone ? askOrSetDone() : setDone(false)),
         onConfirmFinish: () => setDone(true, losesWork),
+        onPickWorktree: (isRemoved, isEveryTime) =>
+          void pickWorktree(isRemoved, isEveryTime),
         onDelete: () =>
           run(async () => {
             await host.request("threads.delete", { threadId });
@@ -257,7 +289,7 @@ export function useThreadActions({
               title: "Mark as done",
               subtitle: threadTitle(thread.thread),
               tasks: finishing.tasks,
-              picked: pickedToFinish(finishing.tasks),
+              picked: finishing.picked ?? pickedToFinish(finishing.tasks),
               hasStatus: true,
               threadLoss: finishing.threadLoss,
               actionLabel: finishing.threadId && markDoneLabel(finishing),

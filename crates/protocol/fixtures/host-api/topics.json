@@ -1868,6 +1868,7 @@
           "permission": "ask_first"
         },
         "autoResumeOnLimit": true,
+        "pickedWorktrees": "ask",
         "ideCommand": "code",
         "watcherExclude": [
           ".git/objects/**"
@@ -1905,6 +1906,7 @@
             "permission": "ask_first"
           },
           "autoResumeOnLimit": true,
+          "pickedWorktrees": "ask",
           "ideCommand": "code",
           "watcherExclude": [
             ".git/objects/**"

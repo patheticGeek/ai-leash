@@ -1,3 +1,4 @@
+import type { PickedWorktrees } from "@ai-leash/core/types";
 import { DEFAULT_IDE_COMMAND } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Stack";
@@ -6,6 +7,12 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TimerReset } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import {
+  isPickedWorktrees,
+  PICKED_WORKTREE_DESCRIPTION,
+  PICKED_WORKTREE_OPTIONS,
+  PICKED_WORKTREE_TITLE,
+} from "../board/worktreeText";
 import { PanelSkeletonRows } from "../panels/PanelStates";
 import { EditorCommandHint } from "../settings/EditorSettings";
 import { ExcludeHint } from "../settings/FilesSettings";
@@ -14,7 +21,7 @@ import { AUTO_RESUME_DESCRIPTION } from "../settings/ThreadSettings";
 import { useExcludeDraft } from "../settings/useExcludeDraft";
 import { ComputerPageFrame } from "./ComputerPageFrame";
 import { type ComputerPageProps, canChange } from "./computerPages";
-import { PhoneSection, SwitchRow } from "./PhoneRows";
+import { PhoneNote, PhoneSection, RadioRows, SwitchRow } from "./PhoneRows";
 import { SheetForm } from "./PhoneSheet";
 
 // The pages of a computer's preferences. Each value is null until the computer
@@ -24,10 +31,15 @@ import { SheetForm } from "./PhoneSheet";
  * line on the desktop names that rest, so it has none here. */
 export function ComputerThreadsScreen({
   autoResumeOnLimit,
+  pickedWorktrees,
+  onPickedWorktreesChange,
   onChange,
   ...page
 }: ComputerPageProps & {
   autoResumeOnLimit: boolean | null;
+  // Left out: an older computer, which doesn't have it.
+  pickedWorktrees?: PickedWorktrees;
+  onPickedWorktreesChange: (pickedWorktrees: PickedWorktrees) => void;
   onChange: (autoResumeOnLimit: boolean) => void;
 }) {
   return (
@@ -35,16 +47,35 @@ export function ComputerThreadsScreen({
       {autoResumeOnLimit === null ? (
         <PanelSkeletonRows />
       ) : (
-        <PhoneSection title="Usage limits">
-          <SwitchRow
-            label="Resume automatically when a limit resets"
-            icon={TimerReset}
-            description={AUTO_RESUME_DESCRIPTION}
-            value={autoResumeOnLimit}
-            isDisabled={!canChange(page)}
-            onChange={onChange}
-          />
-        </PhoneSection>
+        <>
+          <PhoneSection title="Usage limits">
+            <SwitchRow
+              label="Resume automatically when a limit resets"
+              icon={TimerReset}
+              description={AUTO_RESUME_DESCRIPTION}
+              value={autoResumeOnLimit}
+              isDisabled={!canChange(page)}
+              onChange={onChange}
+            />
+          </PhoneSection>
+          {pickedWorktrees && (
+            <PhoneSection title={PICKED_WORKTREE_TITLE}>
+              <RadioRows
+                label={PICKED_WORKTREE_TITLE}
+                rows={PICKED_WORKTREE_OPTIONS.map(({ value, label }) => ({
+                  value,
+                  name: label,
+                  isDisabled: !canChange(page),
+                }))}
+                value={pickedWorktrees}
+                onChange={(value) => {
+                  if (isPickedWorktrees(value)) onPickedWorktreesChange(value);
+                }}
+              />
+              <PhoneNote>{PICKED_WORKTREE_DESCRIPTION}</PhoneNote>
+            </PhoneSection>
+          )}
+        </>
       )}
     </ComputerPageFrame>
   );

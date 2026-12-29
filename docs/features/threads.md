@@ -1701,19 +1701,30 @@ Its branch stays, and what still runs in the worktree is stopped first.
   the main branch count as merged.
 - If the worktree can't be removed, you're told why, and the thread isn't
   marked as done.
-- A worktree that was there before you picked it stays. So does one where
-  another thread that isn't done, or a running sub-agent, works: it goes with
-  the last of those threads.
+- A worktree where another thread that isn't done, or a running sub-agent,
+  works stays: it goes with the last of those threads.
+
+For a worktree that was there before you picked it, you're asked:
+**Remove worktree** or **Keep worktree**. **Do this every time** keeps your
+answer for the next ones. Change it in **Settings > Threads**, under **When a
+thread is done**: **Ask each time** (the default), **Remove worktree** or **Keep
+worktree**. Whichever it is, you're still asked before work is lost. You aren't
+asked while another thread works there, or if the worktree is a project in AI
+Leash itself, as it stays then. Finishing a task on the board doesn't ask
+either: a worktree that wasn't made for its thread stays.
 
 A thread you mark as not done again works in the main checkout from then on, if
 its worktree was removed.
 
-For threads from before AI Leash kept track of it, it only removes a worktree
-that was made right before the thread was started.
+For threads from before AI Leash kept track of which worktrees it made, you're
+asked too, unless they were started for a task.
 
 How it's built: `threads.set_done` answers `loses_work` while `confirmedLoss` is
 false. A client that leaves that out can't ask, so the worktree stays if it has
-such work. `threads.borrows_worktree` says that a thread's worktree isn't its own
+such work. It answers `asks_worktree` for one that wasn't made for the thread
+when `pickedWorktree` is `ask` and so is what's set
+(`HostPreferences.pickedWorktrees`, the computer's, so phones have it too).
+`threads.borrows_worktree` says that a thread's worktree isn't its own
 to remove (`thread/worktree.rs`).
 
 ## Cleaning up after a thread

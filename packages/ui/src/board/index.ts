@@ -47,3 +47,5 @@ export { EpicToken, PriorityBadge } from "./TaskMeta";
 export type { TidyUpDialogProps } from "./TidyUpDialog";
 export { default as TidyUpDialog } from "./TidyUpDialog";
 export { EPIC_COLORS, hexTokenColor, STATUS_DOT } from "./taskColors";
+export type { WorktreeQuestionProps } from "./WorktreeDialog";
+export { default as WorktreeDialog } from "./WorktreeDialog";

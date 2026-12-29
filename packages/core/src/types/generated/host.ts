@@ -1030,6 +1030,12 @@ taskThreads: ThreadPick,
  */
 autoResumeOnLimit?: boolean, 
 /**
+ * What becomes of a worktree that wasn't made for the thread that works
+ * there, once that's marked as done. Left out by an older computer, where
+ * it stays.
+ */
+pickedWorktrees?: PickedWorktrees, 
+/**
  * What the computer's "Open in IDE" runs.
  */
 ideCommand?: string, 
@@ -1296,6 +1302,8 @@ canAlwaysAllow?: boolean, };
  * start with, else the agent's own.
  */
 export type PickParams = { threadId: string, agent?: string, model?: string | null, effort?: string | null, mode?: string | null, permission?: Permission, };
+
+export type PickedWorktrees = "ask" | "remove" | "keep" | "unknown";
 
 export type Plan = { "kind": "items", items: Array<PlanItem>, } | { "kind": "text", text: string, 
 /**
@@ -1781,7 +1789,14 @@ confirmedCleanup?: boolean,
  * task goes with it (`SetDoneResult::LosesWork`). Left out: the client is
  * an older one, which can't ask them, and such a worktree stays.
  */
-confirmedLoss?: boolean, };
+confirmedLoss?: boolean, 
+/**
+ * What becomes of a worktree that wasn't made for it. `ask`: what's set
+ * (`HostPreferences.pickedWorktrees`), and the client can ask the user
+ * (`SetDoneResult::AsksWorktree`). Left out: the client is an older one,
+ * which can't, so it stays unless removing is what's set.
+ */
+pickedWorktree?: PickedWorktrees, };
 
 /**
  * What came of finishing a thread or a task, each of which finishes the
@@ -1799,7 +1814,11 @@ unmergedCommits: Array<string>,
 /**
  * It has something to clean up, too (`confirmedCleanup`).
  */
-needsCleanup: boolean, } | { "outcome": "unknown" };
+needsCleanup: boolean, } | { "outcome": "asks_worktree", path: string, 
+/**
+ * Left out: none is checked out there.
+ */
+branch?: string, } | { "outcome": "unknown" };
 
 export type SetTerminalNameParams = { terminalId: string, 
 /**
@@ -2587,7 +2606,7 @@ title?: string, description?: string | null, color?: string, isArchived?: boolea
 /**
  * What's left out stays.
  */
-export type UpdatePreferencesParams = { sideThreads?: ThreadPickPatch, projectThreads?: ThreadPickPatch, taskThreads?: ThreadPickPatch, autoResumeOnLimit?: boolean, 
+export type UpdatePreferencesParams = { sideThreads?: ThreadPickPatch, projectThreads?: ThreadPickPatch, taskThreads?: ThreadPickPatch, autoResumeOnLimit?: boolean, pickedWorktrees?: PickedWorktrees, 
 /**
  * Kept as it's typed. Blank: none.
  */

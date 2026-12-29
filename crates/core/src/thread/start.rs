@@ -307,6 +307,89 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_worktree_that_was_picked_goes_if_the_user_says_so() {
+        let t = test_context();
+        let db = t.ctx.db();
+        agents(&t.ctx.state);
+        let (root, project_id) = project(&t);
+        let start = |branch: &str| {
+            let path = root.parent().unwrap().join(branch.replace('/', "-"));
+            let path = path.to_str().unwrap().to_string();
+            git(&root, &["worktree", "add", "-q", "-b", branch, &path]);
+            let new = json!({ "threadId": id(), "projectId": project_id, "worktreePath": path });
+            (new["threadId"].as_str().unwrap().to_string(), path, new)
+        };
+        let done = |thread: &str, picked: Value| {
+            let mut params = json!({
+                "threadId": thread, "isDone": true,
+                "confirmedCleanup": false, "confirmedLoss": false,
+            });
+            if !picked.is_null() {
+                params["pickedWorktree"] = picked;
+            }
+            params
+        };
+        let is_done = |thread: &str| db::get_thread(db, thread).unwrap().done;
+        let set = |choice: &str| {
+            let choice = json!({ "pickedWorktrees": choice });
+            ask(&t, "preferences.update", choice)
+        };
+        let changed = json!({ "outcome": "changed" });
+
+        // Asked at first, and work is still asked about after.
+        let (thread, path, new) = start("mine/one");
+        ask(&t, "threads.start", new).await.unwrap();
+        std::fs::write(Path::new(&path).join("a.txt"), "a").unwrap();
+        let said = ask(&t, "threads.set_done", done(&thread, json!("ask"))).await;
+        let asks = json!({ "outcome": "asks_worktree", "path": path, "branch": "mine/one" });
+        assert_eq!(said.unwrap(), asks);
+        let said = ask(&t, "threads.set_done", done(&thread, json!("remove"))).await;
+        assert_eq!(said.unwrap()["outcome"], "loses_work");
+        assert!(!is_done(&thread) && Path::new(&path).is_dir());
+        let mut agreed = done(&thread, json!("remove"));
+        agreed["confirmedLoss"] = json!(true);
+        let said = ask(&t, "threads.set_done", agreed).await.unwrap();
+        assert_eq!(said, changed);
+        assert!(is_done(&thread) && !Path::new(&path).exists());
+
+        // By what's said, then by what's set. An older client can't ask.
+        for (n, (setting, picked, stays)) in [
+            ("ask", json!("keep"), true),
+            ("ask", json!(null), true),
+            ("keep", json!("ask"), true),
+            ("remove", json!("keep"), true),
+            ("remove", json!("ask"), false),
+            ("remove", json!(null), false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            set(setting).await.unwrap();
+            let (thread, path, new) = start(&format!("mine/more-{n}"));
+            ask(&t, "threads.start", new).await.unwrap();
+            let said = ask(&t, "threads.set_done", done(&thread, picked)).await;
+            assert_eq!(said.unwrap(), changed);
+            assert!(is_done(&thread));
+            assert_eq!(Path::new(&path).is_dir(), stays, "{n}");
+        }
+
+        // One that others work in, or that's a project itself, isn't removed.
+        let (thread, path, new) = start("mine/shared");
+        ask(&t, "threads.start", new.clone()).await.unwrap();
+        let mut other = new;
+        other["threadId"] = json!(id());
+        ask(&t, "threads.start", other.clone()).await.unwrap();
+        let said = ask(&t, "threads.set_done", done(&thread, json!("ask"))).await;
+        assert_eq!(said.unwrap(), changed);
+        assert!(Path::new(&path).is_dir());
+        db::add_projects(db, std::slice::from_ref(&path));
+        let other = other["threadId"].as_str().unwrap();
+        let said = ask(&t, "threads.set_done", done(other, json!("remove"))).await;
+        assert_eq!(said.unwrap(), changed);
+        assert!(is_done(other) && Path::new(&path).is_dir());
+    }
+
+    #[tokio::test]
     async fn a_thread_isnt_done_when_its_worktree_cant_be_removed() {
         let t = test_context();
         agents(&t.ctx.state);

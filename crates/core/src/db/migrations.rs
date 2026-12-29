@@ -13,8 +13,6 @@
 //! and can use plain `ALTER TABLE`.
 
 use rusqlite::Connection;
-use std::path::Path;
-use std::time::UNIX_EPOCH;
 
 type Migration = fn(&Connection);
 
@@ -698,36 +696,18 @@ fn v39_borrowed_worktrees(conn: &Connection) {
     }
 }
 
-/// A thread without a task takes its worktree along too once it's done. Which
-/// of them had it made for them wasn't kept, so the others borrow theirs: all
-/// but those that started right after it was made.
+/// A thread without a task takes its worktree along too once it's done. Whether
+/// that was made for it wasn't kept so far, so it counts as one that was there
+/// before: the user is asked.
 fn v40_own_worktrees(conn: &Connection) {
-    if !has_table(conn, "threads") || !has_table(conn, "tasks") {
-        return;
-    }
-    let mut query = conn
-        .prepare(
-            "SELECT id, worktree_path, created_at FROM threads
-             WHERE worktree_path IS NOT NULL AND borrows_worktree = 0
+    if has_table(conn, "threads") && has_table(conn, "tasks") {
+        conn.execute(
+            "UPDATE threads SET borrows_worktree = 1
+             WHERE worktree_path IS NOT NULL
              AND id NOT IN (SELECT thread_id FROM tasks WHERE thread_id IS NOT NULL)",
+            [],
         )
-        .expect("failed to read the threads' worktrees");
-    let rows = query
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-        .expect("failed to read the threads' worktrees");
-    let rows: Vec<(String, String, i64)> = rows.flatten().collect();
-    for (id, path, created_at) in rows {
-        // Git writes it as it makes the worktree, and leaves it alone after.
-        let made = std::fs::metadata(Path::new(&path).join(".git")).and_then(|m| m.modified());
-        let made = made.ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-        let is_own = made.is_some_and(|at| (0..=120).contains(&(created_at - at.as_secs() as i64)));
-        if !is_own {
-            conn.execute(
-                "UPDATE threads SET borrows_worktree = 1 WHERE id = ?1",
-                [&id],
-            )
-            .expect("failed to keep a thread's worktree");
-        }
+        .expect("failed to keep the threads' worktrees");
     }
 }
 
@@ -1243,39 +1223,26 @@ mod tests {
     }
 
     #[test]
-    fn v40_only_leaves_threads_the_worktrees_made_for_them() {
-        let folder = crate::test_support::scratch_dir().join(uuid::Uuid::new_v4().to_string());
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join(".git"), "gitdir: x").unwrap();
-        let path = folder.to_str().unwrap();
-        let now = std::time::SystemTime::now().duration_since(UNIX_EPOCH);
-        let now = now.unwrap().as_secs() as i64;
+    fn v40_only_leaves_the_worktrees_made_for_a_task() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "CREATE TABLE tasks (id TEXT, thread_id TEXT);
              INSERT INTO tasks VALUES ('a', 'task'), ('b', NULL);
-             CREATE TABLE threads (id TEXT, worktree_path TEXT, created_at INTEGER,
-                 borrows_worktree INTEGER NOT NULL DEFAULT 0);",
+             CREATE TABLE threads (id TEXT, worktree_path TEXT,
+                 borrows_worktree INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO threads (id, worktree_path) VALUES
+                 ('task', '/wt/a'), ('plain', '/wt/b'), ('main', NULL);",
         )
         .unwrap();
-        for (id, worktree, created_at) in [
-            ("made", Some(path), now + 20),
-            ("later", Some(path), now + 5000),
-            ("before", Some(path), now - 5000),
-            ("gone", Some("/nowhere/wt"), now),
-            ("task", Some(path), now + 5000),
-            ("main", None, now),
-        ] {
-            let insert = "INSERT INTO threads (id, worktree_path, created_at) VALUES (?1, ?2, ?3)";
-            conn.execute(insert, (id, worktree, created_at)).unwrap();
-        }
         v40_own_worktrees(&conn);
-        let mut borrows = conn
-            .prepare("SELECT id FROM threads WHERE borrows_worktree = 1 ORDER BY id")
+        let borrows: String = conn
+            .query_row(
+                "SELECT group_concat(id) FROM threads WHERE borrows_worktree = 1",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
-        let borrows = borrows.query_map([], |row| row.get(0)).unwrap();
-        let borrows: Vec<String> = borrows.flatten().collect();
-        assert_eq!(borrows, ["before", "gone", "later"]);
+        assert_eq!(borrows, "plain");
     }
 
     #[test]
