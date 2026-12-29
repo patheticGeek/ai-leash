@@ -71,21 +71,29 @@ pub const FIRST_PROMPT_MARKER: &str = "[AI Leash";
 /// The "This thread" block sent ahead of the first `session/prompt` of each
 /// ACP connection (`acp::process::FirstPromptContext`), for agents that clip
 /// or ignore the bridge's `instructions`: the same `this_thread` facts plus a
-/// `WRAP_UP` rule and a one-line `read_guide` pointer. Kept short — it rides along with the
+/// `WRAP_UP` rule, a line on cleaning up and a one-line `read_guide` pointer. Kept short — it rides along with the
 /// user's own first message.
 pub fn first_prompt_block(ctx: &ThreadContext) -> String {
+    let clean_up = if ctx.can_need_cleanup() {
+        format!("\n{CLEAN_UP_LINE}")
+    } else {
+        String::new()
+    };
     format!(
-        "{FIRST_PROMPT_MARKER}, the harness running this thread, adds this context to your first message. It is not from the user.]\n\n# This thread\n\n{}\n\n{}\n\n{}\n\n{BACKGROUND_LINE}",
+        "{FIRST_PROMPT_MARKER}, the harness running this thread, adds this context to your first message. It is not from the user.]\n\n# This thread\n\n{}\n\n{}{clean_up}\n\n{}\n\n{BACKGROUND_LINE}",
         this_thread(ctx),
         wrap_up(ctx),
         guide_line(),
     )
 }
 
+/// `CLEAN_UP` and `CLEAN_UP_AFTER` in one short line, true of either.
+const CLEAN_UP_LINE: &str = "- **Clean up.** When you make something that has to go later (extra worktrees, temp files, test data), call `set_needs_cleanup` with true right away.";
+
 /// The background-terminal rule, repeated in the first message: agents
 /// with a shell of their own (Claude Code's `run_in_background`) follow
 /// their prompt over the MCP instructions.
-const BACKGROUND_LINE: &str = "Start anything long-running (a server, watcher, long build or test run) with AI Leash's `shell` tool and `background: true`, not your own shell's background mode, `&` or `nohup`: only then does the user see it above their message box and can stop it. You get a message when it ends, so don't poll it.";
+const BACKGROUND_LINE: &str = "Start anything long-running (a server, watcher, long build or test run) with AI Leash's `shell` tool and `background: true`, not your own shell's background mode, `&` or `nohup`: only then can the user see and stop it. You're told when it ends; don't poll.";
 
 /// One line naming every built-in guide's topic, for `first_prompt_block`.
 fn guide_line() -> String {
@@ -373,6 +381,18 @@ mod tests {
             let mine = ctx(task(), b);
             assert!(guidance(&mine).contains(WRAP_UP));
             assert!(first_prompt_block(&mine).contains(WRAP_UP));
+        }
+    }
+
+    #[test]
+    fn first_prompt_block_says_to_flag_cleanup_where_the_tool_is() {
+        for c in every_context() {
+            assert_eq!(
+                first_prompt_block(&c).contains("`set_needs_cleanup`"),
+                c.can_need_cleanup(),
+                "{:?}",
+                c.kind
+            );
         }
     }
 
