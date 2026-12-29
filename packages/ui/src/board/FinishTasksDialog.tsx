@@ -67,6 +67,8 @@ export default function FinishTasksDialog({
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ids = tasks.filter(({ id }) => ticked.has(id)).map((t) => t.id);
+  // Then that's what is suggested, as in `FinishTaskDialog`.
+  const isLeft = !!onCleanUp && !!threadLoss?.threadsToCleanUp?.length;
   const leftBehind = threadsToCleanUp(tasks, threadLoss).length;
 
   async function run(work: () => Promise<void>) {
@@ -149,14 +151,14 @@ export default function FinishTasksDialog({
                 />
                 {onCleanUp && leftBehind > 0 && (
                   <Button
-                    variant="secondary"
+                    variant={isLeft ? "primary" : "secondary"}
                     label={cleanUpLabel(leftBehind)}
                     isDisabled={isWorking}
                     onClick={() => void run(onCleanUp)}
                   />
                 )}
                 <Button
-                  variant="primary"
+                  variant={isLeft ? "secondary" : "primary"}
                   label={actionLabel ?? finishLabel(ids.length)}
                   isLoading={isWorking}
                   isDisabled={isWorking || (!actionLabel && ids.length === 0)}

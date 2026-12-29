@@ -11,12 +11,9 @@ import {
   type UnfinishedWork,
   unfinishedWork,
 } from "@ai-leash/client/board";
+import { threadsToCleanUp } from "@ai-leash/core/board";
 import { supports } from "@ai-leash/core/remote";
-import {
-  ASKED_TO_CLEAN_UP,
-  insertQuote,
-  threadTitle,
-} from "@ai-leash/core/text";
+import { askedToCleanUp, insertQuote, threadTitle } from "@ai-leash/core/text";
 import type { Thread } from "@ai-leash/core/types";
 import {
   type OpenThread,
@@ -194,14 +191,15 @@ export function useThreadActions({
     run(async () => {
       await askToCleanUp(host, [threadId], newId);
       closeThreadActions(threadId);
-      showToast({ body: ASKED_TO_CLEAN_UP });
+      showToast({ body: askedToCleanUp() });
     }, setError);
 
   const cleanUpList = () =>
     run(async () => {
       if (!finishing) return;
+      const asked = threadsToCleanUp(finishing.tasks, finishing.threadLoss);
       const left = await askListToCleanUp(host, finishing, newId);
-      showToast({ body: ASKED_TO_CLEAN_UP });
+      showToast({ body: askedToCleanUp(asked.length) });
       if (left) setFinishing(left);
       else closeThreadActions(threadId);
     }, setError);

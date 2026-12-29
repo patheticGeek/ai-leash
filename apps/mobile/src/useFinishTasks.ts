@@ -5,7 +5,8 @@ import {
   pickedToFinish,
   tasksToFinish,
 } from "@ai-leash/client/board";
-import { ASKED_TO_CLEAN_UP } from "@ai-leash/core/text";
+import { threadsToCleanUp } from "@ai-leash/core/board";
+import { askedToCleanUp } from "@ai-leash/core/text";
 import type { BoardTask } from "@ai-leash/core/types";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useState } from "react";
@@ -50,7 +51,7 @@ export function useFinishTasks(
   /** `work` resolves to what's left of the list, null if nothing is. */
   async function run(
     work: (list: FinishList) => Promise<FinishList | null>,
-    whenOver?: () => void,
+    whenOver?: (list: FinishList) => void,
   ) {
     if (!asked) return;
     const place = whereIsIt();
@@ -61,7 +62,7 @@ export function useFinishTasks(
       if (list) setAsked({ ...asked, list });
       else {
         goBackFrom(place);
-        if (whenOver) whenOver();
+        if (whenOver) whenOver(asked.list);
       }
     } catch (e) {
       setError(explain(e));
@@ -88,7 +89,10 @@ export function useFinishTasks(
       onCleanUp: () =>
         void run(
           (list) => askListToCleanUp(host, list, newId),
-          () => showToast({ body: ASKED_TO_CLEAN_UP }),
+          ({ tasks }) => {
+            const count = threadsToCleanUp(tasks).length;
+            showToast({ body: askedToCleanUp(count) });
+          },
         ),
     },
   };

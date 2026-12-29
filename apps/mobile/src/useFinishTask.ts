@@ -1,5 +1,5 @@
 import { askToCleanUp } from "@ai-leash/client/board";
-import { ASKED_TO_CLEAN_UP } from "@ai-leash/core/text";
+import { askedToCleanUp } from "@ai-leash/core/text";
 import type { BoardTask, FinishConfirmation } from "@ai-leash/core/types";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useState } from "react";
@@ -78,7 +78,7 @@ export function useFinishTask(
     try {
       await askToCleanUp(host, toAsk, newId);
       goBackFrom(place, steps);
-      showToast({ body: ASKED_TO_CLEAN_UP });
+      showToast({ body: askedToCleanUp(toAsk.length) });
     } catch (e) {
       setError(explain(e));
     }

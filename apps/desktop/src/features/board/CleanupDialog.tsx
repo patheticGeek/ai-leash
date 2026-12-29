@@ -1,5 +1,5 @@
 import { askToCleanUp } from "@ai-leash/client/board";
-import { ASKED_TO_CLEAN_UP } from "@ai-leash/core/text";
+import { askedToCleanUp } from "@ai-leash/core/text";
 import { CleanupDialog as CleanupDialogView } from "@ai-leash/ui/board";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useState } from "react";
@@ -23,7 +23,7 @@ export default function CleanupDialog({
     try {
       await askToCleanUp(host, [threadId], () => crypto.randomUUID());
       onClose();
-      showToast({ body: ASKED_TO_CLEAN_UP });
+      showToast({ body: askedToCleanUp() });
     } catch (err) {
       setError(String(err));
     }

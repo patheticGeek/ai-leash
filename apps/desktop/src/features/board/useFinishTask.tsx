@@ -11,8 +11,8 @@ import {
   type UnfinishedWork,
   unfinishedWork,
 } from "@ai-leash/client/board";
-import type { TaskMove } from "@ai-leash/core/board";
-import { ASKED_TO_CLEAN_UP, threadTitle } from "@ai-leash/core/text";
+import { type TaskMove, threadsToCleanUp } from "@ai-leash/core/board";
+import { askedToCleanUp, threadTitle } from "@ai-leash/core/text";
 import type { BoardTask, SetDoneResult } from "@ai-leash/core/types";
 import { FinishTaskDialog, FinishTasksDialog } from "@ai-leash/ui/board";
 import { useToast } from "@ai-leash/ui/primitives";
@@ -73,7 +73,7 @@ export function useFinishTask(): {
   async function cleanUpFirst() {
     await askToCleanUp(host, toAsk, () => crypto.randomUUID());
     setPending(null);
-    showToast({ body: ASKED_TO_CLEAN_UP });
+    showToast({ body: askedToCleanUp(toAsk.length) });
   }
 
   const close = () => {
@@ -112,9 +112,10 @@ export function useFinishTask(): {
   }
 
   async function cleanUpList(list: Finishing) {
+    const asked = threadsToCleanUp(list.tasks, list.threadLoss);
     const left = await askListToCleanUp(host, list, () => crypto.randomUUID());
     setFinishing(left && { ...list, ...left });
-    showToast({ body: ASKED_TO_CLEAN_UP });
+    showToast({ body: askedToCleanUp(asked.length) });
   }
 
   const dialog = (

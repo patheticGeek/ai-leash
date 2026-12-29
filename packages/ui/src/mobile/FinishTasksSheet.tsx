@@ -91,6 +91,8 @@ function Form({
     () => new Set(picked),
   );
   const ids = tasks.filter(({ id }) => ticked.has(id)).map((t) => t.id);
+  // Then that's what is suggested, as in `FinishTaskSheet`.
+  const isLeft = !!onCleanUp && !!threadLoss?.threadsToCleanUp?.length;
   const leftBehind = threadsToCleanUp(tasks, threadLoss).length;
   return (
     <>
@@ -133,7 +135,7 @@ function Form({
       <PhoneNote>{worktreeNote(tasks, ticked)}</PhoneNote>
       <SheetForm>
         <Button
-          variant="primary"
+          variant={isLeft ? "secondary" : "primary"}
           size="lg"
           width="100%"
           label={actionLabel ?? finishLabel(ids.length)}
@@ -143,7 +145,7 @@ function Form({
         />
         {onCleanUp && leftBehind > 0 && (
           <Button
-            variant="secondary"
+            variant={isLeft ? "primary" : "secondary"}
             size="lg"
             width="100%"
             label={cleanUpLabel(leftBehind)}

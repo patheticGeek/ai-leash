@@ -6,5 +6,8 @@ Look back over the whole thread, with its sub-agents and side threads, for what 
 
 Leave what can't be undone, or looks like it's still needed, and tell me about it.`;
 
-/** Once that's sent. */
-export const ASKED_TO_CLEAN_UP = "The agent was asked to clean up.";
+/** Once that's sent, to `count` agents. */
+export const askedToCleanUp = (count = 1) =>
+  count === 1
+    ? "The agent was asked to clean up."
+    : "The agents were asked to clean up.";

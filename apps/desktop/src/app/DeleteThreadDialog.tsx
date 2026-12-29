@@ -1,5 +1,5 @@
 import { askToCleanUp } from "@ai-leash/client/board";
-import { ASKED_TO_CLEAN_UP } from "@ai-leash/core/text";
+import { askedToCleanUp } from "@ai-leash/core/text";
 import type { Thread } from "@ai-leash/core/types";
 import { DeleteThreadDialog as DeleteThreadDialogView } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
@@ -36,7 +36,7 @@ export default function DeleteThreadDialog({
     try {
       await askToCleanUp(host, [threadId], () => crypto.randomUUID());
       cancel();
-      showToast({ body: ASKED_TO_CLEAN_UP });
+      showToast({ body: askedToCleanUp() });
     } catch (err) {
       setError(String(err));
     }
