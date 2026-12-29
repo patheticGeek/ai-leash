@@ -1,11 +1,50 @@
-import type { FinishConfirmation, SetDoneResult } from "@ai-leash/core/types";
-import { FinishTaskDialog } from "@ai-leash/ui/board";
+import {
+  finishTasks,
+  pickedToFinish,
+  type TaskToFinish,
+  tasksToFinish,
+} from "@ai-leash/client/board";
+import { threadTitle } from "@ai-leash/core/text";
+import type {
+  FinishConfirmation,
+  SetDoneResult,
+  Thread,
+} from "@ai-leash/core/types";
+import { FinishTaskDialog, FinishTasksDialog } from "@ai-leash/ui/board";
 import { type ReactNode, useState } from "react";
-import { setThreadDone } from "../../data/threads";
+import { loadTask } from "../../data/board";
+import { getThread, setThreadDone } from "../../data/threads";
 import { host } from "../../lib/host";
 
 // What's asked, and again with the task the user agreed to finish.
 type Ask = (confirmedTaskId?: string) => Promise<SetDoneResult>;
+
+// A thread that's marked done together with tasks of its own.
+interface FinishingThread {
+  thread: Thread;
+  tasks: TaskToFinish[];
+  // It's done, and only these tasks are left.
+  isThreadDone?: boolean;
+}
+
+// The tasks to offer when `thread` is marked done: those it works on that
+// aren't done, unless that's only the one it was started for, which is
+// finished with it anyway.
+async function tasksOfThread(thread: Thread): Promise<TaskToFinish[]> {
+  const others = (thread.linkedTasks ?? []).filter(
+    (task) => task.id !== thread.taskId,
+  );
+  if (others.length === 0) return [];
+  const tasks = await Promise.all(
+    (thread.linkedTasks ?? []).map((task) => loadTask(task.id)),
+  );
+  const open = tasks.filter((task) => task.status !== "done");
+  if (open.every((task) => task.id === thread.taskId)) return [];
+  return tasksToFinish(
+    host,
+    open.map((task) => ({ ...task, isLocked: task.id === thread.taskId })),
+  );
+}
 
 // Moving a task to Done goes through here: it removes the task's worktree,
 // so if that would lose uncommitted changes or unmerged commits, a dialog
@@ -25,6 +64,7 @@ export function useFinishTask(): {
     work: FinishConfirmation;
     ask: Ask;
   } | null>(null);
+  const [finishing, setFinishing] = useState<FinishingThread | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
 
@@ -55,14 +95,72 @@ export function useFinishTask(): {
     setError(null);
   };
 
+  async function askOrFinish(threadId: string) {
+    const thread = getThread(threadId);
+    const tasks = thread ? await tasksOfThread(thread) : [];
+    if (thread && tasks.length > 0) {
+      setFinishing({ thread, tasks });
+      return;
+    }
+    await run((confirmedTaskId) =>
+      setThreadDone(threadId, true, confirmedTaskId),
+    );
+  }
+
+  // The thread first: what its own task would lose was already agreed to in the
+  // list, and a refusal leaves the others as they are.
+  async function finishWith(
+    { thread, tasks, isThreadDone }: FinishingThread,
+    picked: string[],
+  ) {
+    const own = tasks.find((task) => task.isLocked);
+    if (!isThreadDone) {
+      const confirmed = own?.loss ? own.id : undefined;
+      const result = await setThreadDone(thread.id, true, confirmed);
+      if (result.outcome === "needs_confirmation") {
+        const loss = result.confirmation;
+        setFinishing({
+          thread,
+          tasks: tasks.map((task) => (task === own ? { ...task, loss } : task)),
+        });
+        return;
+      }
+    }
+    const others = tasks.filter((task) => task !== own);
+    const left = await finishTasks(
+      host,
+      others,
+      picked.filter((id) => id !== own?.id),
+    );
+    setFinishing(
+      left.length > 0 ? { thread, tasks: left, isThreadDone: true } : null,
+    );
+  }
+
   const dialog = (
-    <FinishTaskDialog
-      pending={pending?.work ?? null}
-      error={error}
-      isWorking={working}
-      onConfirm={confirm}
-      onClose={close}
-    />
+    <>
+      <FinishTaskDialog
+        pending={pending?.work ?? null}
+        error={error}
+        isWorking={working}
+        onConfirm={confirm}
+        onClose={close}
+      />
+      {finishing && (
+        <FinishTasksDialog
+          // What's left over is asked about anew.
+          key={finishing.tasks.map((t) => `${t.id}${!!t.loss}`).join()}
+          title="Mark as done"
+          subtitle={threadTitle(finishing.thread)}
+          tasks={finishing.tasks}
+          picked={pickedToFinish(finishing.tasks)}
+          hasStatus
+          actionLabel="Mark as done"
+          onFinish={(picked) => finishWith(finishing, picked)}
+          onClose={() => setFinishing(null)}
+        />
+      )}
+    </>
   );
 
   return {
@@ -78,9 +176,7 @@ export function useFinishTask(): {
     finishThread: async (threadId) => {
       setError(null);
       try {
-        await run((confirmedTaskId) =>
-          setThreadDone(threadId, true, confirmedTaskId),
-        );
+        await askOrFinish(threadId);
       } catch (err) {
         setError(String(err));
       }

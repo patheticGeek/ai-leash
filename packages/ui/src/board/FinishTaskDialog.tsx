@@ -1,15 +1,13 @@
 import { taskLabel } from "@ai-leash/core/text";
 import type { FinishConfirmation } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { lossParts } from "./finishLoss";
 
 // The task whose worktree still holds work, and what removing it would lose.
 export type UnfinishedWork = Pick<
   FinishConfirmation,
   "taskNumber" | "taskLabel" | "uncommitted" | "unmergedCommits"
 >;
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 // AlertDialog's description is plain text, so the files and commits are
 // summarised in it: counts, plus the first few of each.
@@ -20,20 +18,10 @@ function describe({
   unmergedCommits,
 }: UnfinishedWork): string {
   const sample = (lines: string[]) =>
-    lines.length === 0
-      ? ""
-      : ` (${lines.slice(0, 3).join(", ")}${lines.length > 3 ? ", …" : ""})`;
-  const parts: string[] = [];
-  if (uncommitted.length > 0) {
-    parts.push(
-      `${plural(uncommitted.length, "uncommitted file", "uncommitted files")}${sample(uncommitted)}`,
-    );
-  }
-  if (unmergedCommits.length > 0) {
-    parts.push(
-      `${plural(unmergedCommits.length, "commit", "commits")} not merged anywhere${sample(unmergedCommits)}`,
-    );
-  }
+    ` (${lines.slice(0, 3).join(", ")}${lines.length > 3 ? ", …" : ""})`;
+  const parts = lossParts({ uncommitted, unmergedCommits }).map(
+    ({ text, lines }) => text + sample(lines),
+  );
   const consequence =
     uncommitted.length > 0
       ? "Removing it deletes the uncommitted changes; its branch and commits are kept."

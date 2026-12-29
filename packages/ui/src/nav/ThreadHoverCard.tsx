@@ -1,21 +1,18 @@
 // What hovering a thread's row shows: its whole title, where it runs, what
-// it's waiting for, what it cost, and its task's status, size and priority
-// when it's a task's thread. One card instead of a tooltip per part of the
+// it's waiting for, what it cost, and the tasks it works on. One card instead of a tooltip per part of the
 // row. It's mounted only while open, so its container reads its data then.
 
-import { STATUS_LABELS } from "@ai-leash/core/board";
-import { formatDateTime, threadTitle } from "@ai-leash/core/text";
-import type { BoardTask, OwnerUsage, Thread } from "@ai-leash/core/types";
+import { formatDateTime, taskLabel, threadTitle } from "@ai-leash/core/text";
+import type { OwnerUsage, Thread } from "@ai-leash/core/types";
 import type { ThreadActivity } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
+import { Link } from "@astryxdesign/core/Link";
 import {
   MetadataList,
   MetadataListItem,
 } from "@astryxdesign/core/MetadataList";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { PriorityBadge, STATUS_DOT } from "../board";
 import { HoverCardActivity, HoverCardCost } from "./hoverCardParts";
 import { hoverCardStyles } from "./hoverCardStyles";
 
@@ -26,8 +23,8 @@ export interface ThreadHoverCardProps {
   activity?: ThreadActivity;
   // Its own spend, its sub-agents' and its side threads'.
   usage?: OwnerUsage | null;
-  // The board task it was started for.
-  task?: Pick<BoardTask, "status" | "size" | "priority"> | null;
+  // Opens one of its tasks on the board.
+  onOpenTask?: (taskId: string) => void;
 }
 
 function workspaceName(thread: Thread): string {
@@ -46,7 +43,7 @@ export function ThreadHoverCard({
   branchName,
   activity,
   usage = null,
-  task,
+  onOpenTask,
 }: ThreadHoverCardProps) {
   return (
     <VStack gap={3}>
@@ -73,28 +70,25 @@ export function ThreadHoverCard({
         )}
       </MetadataList>
       <HoverCardCost usage={usage} threadLabel="Thread" />
-      {task && (
+      {thread.linkedTasks && (
         <>
           <Divider />
-          {/* Status, size and priority as separate items with room
-              between them, rather than one run-on line. */}
-          <HStack gap={4} vAlign="center" wrap="wrap">
-            <HStack gap={1.5} vAlign="center">
-              <StatusDot
-                variant={STATUS_DOT[task.status]}
-                label={STATUS_LABELS[task.status]}
-              />
-              <Text type="supporting" color="secondary">
-                {STATUS_LABELS[task.status]}
+          <VStack gap={1} hAlign="start">
+            {thread.linkedTasks.map((task) => (
+              <Text key={task.id} xstyle={hoverCardStyles.text}>
+                <Text type="supporting" color="secondary">
+                  {taskLabel(task)}
+                </Text>{" "}
+                <Link
+                  type="inherit"
+                  color="primary"
+                  onClick={() => onOpenTask?.(task.id)}
+                >
+                  {task.title}
+                </Link>
               </Text>
-            </HStack>
-            {task.size && (
-              <Text type="supporting" color="secondary">
-                Size {task.size.toUpperCase()}
-              </Text>
-            )}
-            <PriorityBadge priority={task.priority} />
-          </HStack>
+            ))}
+          </VStack>
         </>
       )}
     </VStack>

@@ -225,6 +225,10 @@ An agent links others to its own thread with `link_tasks`, when it takes them
 on. Tasks that a thread only adds to the board aren't linked, or a thread
 used for planning would collect them all.
 
+You can change them too: **Linked tasks…** in a thread's **⋯** menu in the nav
+panel lists the board's open tasks to tick. Hovering the thread shows which it
+has; click one to open it on the board.
+
 ## Starting a task
 
 Click the **▶ Start** button on a card that hasn't been started (or
@@ -385,7 +389,9 @@ usually would.
 
 A thread that still works on other tasks isn't closed with the first of them:
 it goes on, with its worktree, until the last is done. Marking the thread
-itself done closes it whatever else it works on.
+itself done lists its unfinished tasks, to finish those you tick with it: the
+ones in progress or in review are ticked, unless their worktree has work that
+would be lost, and the one the thread was started for always goes with it.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there

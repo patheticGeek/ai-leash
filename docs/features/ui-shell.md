@@ -77,8 +77,8 @@ the board. Under it are the project's threads, most recent first. Each is one li
   its title; a thread started for a board task shows just the task's title,
   without its number, to save room. Point at a thread to see a card with its
   full title, project, worktree (or project checkout) and branch, what it's
-  waiting for if anything, and — for a task's thread — the task's status,
-  size and priority. Pointing at a project's row (grouped or in the flat
+  waiting for if anything, and the [tasks it works
+  on](./project-board.md#a-threads-tasks), each of which opens on the board. Pointing at a project's row (grouped or in the flat
   list) shows a card for the project the same way: its name, what its
   project thread is doing or waiting for, its folder and current branch,
   how many open threads it has, its board's tasks by column (**2 in progress
