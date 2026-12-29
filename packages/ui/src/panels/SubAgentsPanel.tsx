@@ -5,13 +5,15 @@ import {
 } from "@ai-leash/core/text";
 import type { SubAgentJob } from "@ai-leash/core/workspace";
 import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
-import { HStack } from "@astryxdesign/core/Stack";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { Bot, ExternalLink, Square, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import MetaText from "../primitives/MetaText";
+import { WorktreeLine } from "../primitives/WorktreeLine";
 import { type PanelRow, PanelRows } from "./PanelRows";
 import {
   PanelEmptyState,
@@ -109,26 +111,38 @@ export function SubAgentsPanel({
           isPulsing={isRunning}
         />
       ),
-      // Its title with how long it ran (at the right end) on the first
-      // line; its status, spend and model on the second, so neither
-      // crowds the other when the title or the figures run long.
+      // Its title with how long it ran (at the right end) on the first line.
+      // On the second how it is and what it runs on, then its figures: what's
+      // cut off when it runs long is the least of it. Where it works gets a
+      // third, only when that's somewhere else.
       title: (
         <HStack gap={2} vAlign="center">
           <Text maxLines={1} xstyle={styles.title}>
             {job.description}
           </Text>
-          <MetaText color="secondary">{duration}</MetaText>
+          <Tooltip
+            content={`Started ${formatTime(job.startedAt)}`}
+            hasHoverIndication={false}
+          >
+            <MetaText color="secondary">{duration}</MetaText>
+          </Tooltip>
         </HStack>
       ),
-      description: [
-        status.label,
-        origin?.[job.ownerThreadId],
-        spend?.[job.subThreadId],
-        `${job.model}${job.effort ? ` (${job.effort})` : ""}`,
-        `started ${formatTime(job.startedAt)}`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      description: (
+        <VStack gap={0.5}>
+          <Text type="supporting" color="secondary" maxLines={1}>
+            {[
+              status.label,
+              `${job.model}${job.effort ? ` (${job.effort})` : ""}`,
+              spend?.[job.subThreadId],
+              origin?.[job.ownerThreadId],
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+          {job.worktree && <WorktreeLine worktree={job.worktree} />}
+        </VStack>
+      ),
       actions: isRunning
         ? [
             {

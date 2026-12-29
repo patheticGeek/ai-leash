@@ -18,6 +18,8 @@ export const lossParts = ({ uncommitted, unmergedCommits }: Loss) =>
     },
   ].filter(({ lines }) => lines.length > 0);
 
+export const losesWork = (loss: Loss) => lossParts(loss).length > 0;
+
 export const lossText = (loss: Loss) =>
   lossParts(loss)
     .map(({ text }) => text)

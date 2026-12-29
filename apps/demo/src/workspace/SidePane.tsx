@@ -176,6 +176,7 @@ function SideTab({
           <SubAgentPanel
             status={agent.status}
             model={agent.model}
+            worktree={agent.worktree}
             transcript={
               <ThreadTranscript
                 isCompact

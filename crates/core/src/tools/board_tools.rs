@@ -42,7 +42,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "read_task",
-            "description": "Read one task in full: description, status, priority, size, epic, issue and pull request links, and its thread. Omit `task` to read the task this thread was started for.",
+            "description": "Read one task in full: description, status, priority, size, epic, issue and pull request links, and its threads. Omit `task` for this thread's own: the one it was started for, or else the only one linked to it.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -73,8 +73,8 @@ pub(crate) fn board_defs() -> Vec<Value> {
                                 "agent_mode": { "type": "string", "description": "For agents with their own modes: one of those modes" },
                                 "epic": { "type": "string", "description": "Epic title to group it under; created if it doesn't exist yet" },
                                 "id": { "type": "string", "description": "What the task is called, in place of its number: for one that comes from another tracker, its ID there (\"ENG-482\"). At most 25 characters, unique on the board. Leave it out otherwise" },
-                    "issue_url": { "type": "string", "description": "Link to the issue it's about, on any tracker" },
-                    "pull_request_url": { "type": "string", "description": "Link to its pull request, on any host" }
+                                "issue_url": { "type": "string", "description": "Link to the issue it's about, on any tracker" },
+                                "pull_request_url": { "type": "string", "description": "Link to its pull request, on any host" }
                             },
                             "required": ["title"]
                         }
@@ -85,7 +85,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "update_task",
-            "description": "Change a task: any of its title, description, status, priority, size, epic, ID, links, model, effort level or permission. Omit `task` to update the task this thread works on, if that's only one — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" also closes the other threads that only work on it, with the worktree that was made for one, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked. With `dropped`, status \"done\" closes a task nobody is going to do.",
+            "description": "Change a task: any of its title, description, status, priority, size, epic, ID, links, model, effort level or permission. Omit `task` for this thread's own (the one it was started for, or else the only one linked to it), e.g. to set status \"review\" when your work on it is finished. Setting status \"done\" also closes the other threads that only work on it, with the worktree that was made for one, so it fails if that has uncommitted changes or unmerged commits, or one of those threads has something to clean up. Your own thread stays open. Leave Done to the user unless they asked you for it. With `dropped`, status \"done\" closes a task nobody is going to do.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -110,7 +110,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "link_tasks",
-            "description": "Say which tasks on the board this thread works on, one or several. The user sees them on the thread and the thread on each task's card, and can finish them with it. The thread is marked done with the last of them. Link what you work on here, not what you only plan or mention.",
+            "description": "Say which tasks on the board this thread works on, one or several. The user sees them on the thread and the thread on each task's card, and can finish them with it. When the user finishes the last of them, the thread is done too. Link what you work on here, not what you only plan or mention.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -122,7 +122,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "start_task",
-            "description": "Start a task: it gets a thread of its own (in a new git worktree, in a git project) which immediately starts working on it, and moves to In progress. Its updates come back to you. Optional agent, model, effort, permission and agent_mode arguments override the task's saved settings and Settings > Thread > Task thread values. Omit them to inherit those values. Call list_agent_options first for valid agent, model, effort and mode values.",
+            "description": "Start a task: it gets a thread of its own (in a new git worktree, in a git project) which immediately starts working on it, and moves to In progress. It reports back to you when it's done. Not for a task that an open thread works on already: send that one a message. Optional agent, model, effort, permission and agent_mode arguments override the task's saved settings and Settings > Thread > Task thread values. Omit them to inherit those values. Call list_agent_options first for valid agent, model, effort and mode values.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -138,11 +138,11 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "send_message",
-            "description": "Message another thread, which is woken up to act on it. Nothing is forwarded between threads on its own: the other thread only hears what you send, and you only hear back if it sends you something, so when a message from another thread asks for something, answer it with send_message, since your reply in this thread only reaches the user. Address it as \"project\" (your project thread), a task's number (\"Task 12\") for a started task's thread in your project, \"main\" from a side thread (its main thread, the one it was opened from), or a handle or exact title from list_threads. A handle reaches any thread list_threads shows, in any scope, so a thread in another project or without one is addressed by its handle; titles only match threads in your own project and your side threads. Make the message self-contained, and don't repeat it in your own reply.",
+            "description": "Message another thread, which is woken up to act on it. Nothing is forwarded between threads on its own: the other thread only hears what you send, and you only hear back if it sends you something, so when a message from another thread asks for something, answer it with send_message, since your reply in this thread only reaches the user. Address it as \"project\" (your project thread), a task's number or ID (\"Task 12\") for the thread in your project that works on it (of several, the one linked last), \"main\" from a side thread (its main thread, the one it was opened from), or a handle or exact title from list_threads. A handle reaches any thread list_threads shows, in any scope, so a thread in another project or without one is addressed by its handle; titles only match threads in your own project and your side threads. Make the message self-contained, and don't repeat it in your own reply.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "to": { "type": "string", "description": "\"project\", a task's number (\"Task 12\"), \"main\" (a side thread's main thread), a thread's handle from list_threads (any scope), or an exact title from your own project's threads" },
+                    "to": { "type": "string", "description": "\"project\", a task's number or ID (\"Task 12\"), \"main\" (a side thread's main thread), a thread's handle from list_threads (any scope), or an exact title from your own project's threads" },
                     "message": { "type": "string", "description": "What to tell them, self-contained" }
                 },
                 "required": ["to", "message"]
@@ -702,6 +702,31 @@ fn link_tasks(
     Ok(format!("This thread's tasks:\n{}", lines.join("\n")))
 }
 
+/// Why an agent can't move a task to Done, which the user still can.
+fn not_done(task: &db::Task, unfinished: lifecycle::Unfinished) -> String {
+    let mut lost = unfinished.changes.uncommitted;
+    lost.extend(unfinished.changes.unmerged_commits);
+    let mut why = Vec::new();
+    if !lost.is_empty() {
+        why.push(format!(
+            "Its worktree still has work that isn't merged anywhere, and Done removes the \
+             worktree. Commit and merge it:\n{}",
+            lost.join("\n")
+        ));
+    }
+    if !unfinished.to_clean_up.is_empty() {
+        let clean_up = "A thread this would close left something to clean up. Ask it to clean up \
+                        with `send_message`: it calls `set_needs_cleanup` with false after.";
+        why.push(clean_up.into());
+    }
+    format!(
+        "Didn't move {} to Done.\n\n{}\n\nOr ask the user to move it to Done themselves \
+         (they'll be asked to confirm).",
+        task.name(),
+        why.join("\n\n")
+    )
+}
+
 async fn update_task(
     ctx: &AppContext,
     thread_id: &str,
@@ -771,16 +796,8 @@ async fn update_task(
         };
         match lifecycle::finish(ctx, &task.id, place, false, Some(&own)).await? {
             lifecycle::FinishOutcome::Done { task: done } => task = *done,
-            lifecycle::FinishOutcome::NeedsConfirmation { changes } => {
-                let mut lines = changes.uncommitted;
-                lines.extend(changes.unmerged_commits);
-                return Err(format!(
-                    "Didn't move {} to Done: its worktree still has work that isn't merged \
-                     anywhere, and Done removes the worktree. Commit and merge it, or ask the \
-                     user to move it to Done themselves (they'll be asked to confirm).\n{}",
-                    task.name(),
-                    lines.join("\n")
-                ));
+            lifecycle::FinishOutcome::NeedsConfirmation(unfinished) => {
+                return Err(not_done(&task, unfinished));
             }
         }
     }
@@ -980,6 +997,7 @@ mod tests {
             project_name: "demo".into(),
             project_root: "/proj/demo".into(),
             in_worktree: false,
+            elsewhere: false,
         }
     }
 

@@ -21,7 +21,6 @@ const CHANGES: Pick<FinishConfirmation, "uncommitted" | "unmergedCommits"> = {
   uncommitted: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"],
   unmergedCommits: ["3f2a1c0 Move the views"],
 };
-
 // The task once `patch` is saved: null cleared what it's for.
 const patched = (
   task: BoardTask,
@@ -50,7 +49,14 @@ const patched = (
       : (pullRequestUrl ?? undefined),
 });
 
-type Kind = "new" | "details" | "start" | "finish" | "failed" | "settings";
+type Kind =
+  | "new"
+  | "details"
+  | "start"
+  | "finish"
+  | "cleanup"
+  | "failed"
+  | "settings";
 
 // Each dialog behind the button that opens it, over a task it keeps itself.
 function Demo({
@@ -144,17 +150,25 @@ function Demo({
           )}
         />
       )}
-      {(kind === "finish" || kind === "failed") && (
+      {(kind === "finish" || kind === "cleanup" || kind === "failed") && (
         <FinishTaskDialog
           pending={
-            isOpen && kind === "finish"
-              ? { taskNumber: task.number, ...CHANGES }
+            isOpen && kind !== "failed"
+              ? {
+                  taskNumber: task.number,
+                  ...CHANGES,
+                  threadsToCleanUp: kind === "cleanup" ? ["t"] : [],
+                }
               : null
           }
           error={isOpen && kind === "failed" ? "the disk is full" : null}
           isWorking={false}
           onConfirm={() => {
             setLast("remove the worktree");
+            close();
+          }}
+          onCleanUp={() => {
+            setLast("have the agent clean up");
             close();
           }}
           onClose={close}
@@ -401,6 +415,38 @@ export const FinishTask: Story = {
     await userEvent.keyboard("{Enter}");
     await userEvent.click(
       await screen.findByRole("button", { name: "Remove worktree" }),
+    );
+    await expect(
+      canvas.getByText("Last: remove the worktree"),
+    ).toBeInTheDocument();
+  },
+};
+
+// Something is left to clean up: the agent can do that first, and nothing is
+// done until the user says so.
+export const FinishLeavesSomething: Story = {
+  args: { kind: "cleanup" },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await open(userEvent, "dialog");
+    await expect(
+      within(dialog).getByText("Clean up before it's done?"),
+    ).toBeInTheDocument();
+    await expect(
+      within(dialog).getByText(/4 uncommitted files/),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await expectClosed(canvas);
+    await expect(canvas.getByText("Last: none")).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Have the agent clean up" }),
+    );
+    await expect(
+      canvas.getByText("Last: have the agent clean up"),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Mark as done anyway" }),
     );
     await expect(
       canvas.getByText("Last: remove the worktree"),

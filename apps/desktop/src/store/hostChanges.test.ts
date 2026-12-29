@@ -8,6 +8,8 @@ import {
   threadRow,
 } from "../lib/fakeHost";
 
+type FileAt = { path: string; checkout: { worktreePath?: string } };
+
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
   getItem: (k: string) => storage.get(k) ?? null,
@@ -136,6 +138,50 @@ describe("what's open here, changed by someone else", () => {
     await settled();
     expect(store().activeThreadId).toBe("open");
     expect(store().viewEpoch).toBe(viewEpoch + 1);
+  });
+
+  it("takes open files along to another worktree, and keeps what's unsaved", async () => {
+    const from = shop.rootPath;
+    const to = "/code/shop.worktrees/a";
+    const { openInEditor, updateContent } = store();
+    request.mockImplementation(async (method, params) => {
+      if (method === "files.write") return { type: "written", version: "2" };
+      if (method !== "files.text") return {};
+      const { path, checkout } = params as FileAt;
+      const root = checkout.worktreePath ?? from;
+      if (path === `${to}/gone.ts`) throw "gone";
+      if (!path.startsWith(`${root}/`)) throw "outside";
+      return { text: path, page: 0, pageCount: 1, version: "1", path };
+    });
+    for (const name of ["a.ts", "gone.ts", "mine.ts"]) {
+      await openInEditor(`${from}/${name}`, name);
+    }
+    updateContent(`${from}/mine.ts`, "typed");
+
+    const thread = open({ worktreePath: to });
+    tellThreads({ type: "changed", thread });
+    await vi.waitFor(() =>
+      expect(
+        store()
+          .openFiles.map((f) => f.path)
+          .sort(),
+      ).toEqual([`${to}/a.ts`, `${from}/mine.ts`]),
+    );
+    const tabs = store().panelTabs.filter((t) => t.kind === "file");
+    expect(tabs.map((t) => t.path)).toEqual([`${to}/a.ts`, `${from}/mine.ts`]);
+    const mine = store().openFiles.find((f) => f.name === "mine.ts");
+    expect(mine).toMatchObject({ content: "typed", dirty: true });
+
+    await store().saveFile(`${from}/mine.ts`);
+    expect(request).toHaveBeenLastCalledWith(
+      "files.write",
+      expect.objectContaining({
+        checkout: { projectId: shop.id, worktreePath: undefined },
+        path: `${from}/mine.ts`,
+        text: "typed",
+      }),
+    );
+    for (const { id } of tabs) store().closeTab(id);
   });
 
   it("keeps the view as the new worktree it was started with arrives", async () => {

@@ -275,7 +275,8 @@ here, in the same order. Tap it for the rest:
 
 Under the thread's title is how it is and how many sub-agents and background terminals run under
 it.
-**Tools** in the top bar has those **sub-agents**, each with its model and effort, and the **side
+**Tools** in the top bar has those **sub-agents**, each with how long it has run, its model and effort, and its
+worktree if that isn't the thread's own, and the **side
 threads**. Tap one to read it the same way. A sub-agent's model is also in the transcript, where it
 started and where it finished, and under its own thread's title. Once the agent has proposed a
 plan, **Tools** has it under **Plan**, with whether it's approved, and so does **Open** on its line
@@ -392,7 +393,7 @@ the column you looked at last.
   they were made or last touched. The newest are first unless you pick another order, there for one
   board or in the settings for all (**Default board sort**).
 - **Finish…**, in **Review**, finishes several at once. A task whose worktree has work that
-  isn't anywhere else says so, and isn't ticked.
+  isn't anywhere else, or whose thread has something to clean up, says so, and isn't ticked.
 - **Hold a card** and drag it to change the order in its column, while it's in **Manual order**.
 - **Start** on a card asks who works on it first: the agent, model, effort, and
   permission, as they're set for the task. It stays on the board, as on the computer: turn on
@@ -575,7 +576,8 @@ computer's [message box](./ui-shell.md#worktree-and-branch) do.
   or deleted.
 - A board also has the project's **worktrees**. Tap one to start a thread there, or make one
   with **New worktree…**, for a new branch or one that isn't checked out. A thread stays in the
-  checkout it was started in.
+  checkout it was started in, unless its agent
+  [switches](./tools.md#switch-to-another-worktree).
 - The bin deletes a branch or a worktree, once you confirm. If git refuses because something would be
   lost, such as uncommitted changes or commits that aren't merged, it says so and
   you can **Force delete**. The main checkout, and the branch that's checked out, can't be deleted.
@@ -630,11 +632,15 @@ can:
   finishes the task too, and removes its worktree, so there's no **Undo**. If uncommitted
   changes or unmerged commits would be left behind, the phone asks first, as the computer does.
   A thread that works on other tasks too has you tick which of them are done with it.
+  If its agent left something to [clean up](./threads.md#cleaning-up-after-a-thread), you're
+  asked first: **Have the agent clean up**, or **Mark as done anyway**.
+- **Cleanup…**, on a thread that has something to clean up, has the agent see to it.
 - **Linked tasks…** has the tasks it works on: tick one of its board's to link it, and tap the
   button on a linked one to open it.
 - **Mention in thread**, from the list: it's put in the message you were last at, in another
   thread or a new one, and that opens. If there's none, it's a new thread's.
-- **Delete** it, for good, after you confirm. What runs in it is stopped.
+- **Delete** it, for good, after you confirm. What runs in it is stopped. If its agent left
+  something to clean up, you're told first, with **Have the agent clean up**.
 
 A sub-agent can only be deleted, once it has finished, or have its
 [usage limit](#usage-limits) dismissed: open it from **Tools** and tap

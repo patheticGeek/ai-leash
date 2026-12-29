@@ -21,6 +21,8 @@ export type {
   BoardViewProps,
 } from "./BoardView";
 export { default as BoardView } from "./BoardView";
+export type { CleanupDialogProps } from "./CleanupDialog";
+export { default as CleanupDialog } from "./CleanupDialog";
 export type { EpicsDialogProps } from "./EpicsDialog";
 export { default as EpicsDialog } from "./EpicsDialog";
 export type {

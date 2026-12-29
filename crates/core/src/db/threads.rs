@@ -65,6 +65,9 @@ pub struct ThreadSummary {
     /// All the tasks it works on, that one first unless others were there
     /// before — see `db/thread_tasks.rs`.
     pub linked_tasks: Vec<LinkedTask>,
+    /// It left something behind that has yet to be reverted or removed — see
+    /// `thread/cleanup.rs`.
+    pub needs_cleanup: bool,
 }
 
 /// The threads of the user's own: not sub-agents' or side threads (`hidden`),
@@ -261,7 +264,7 @@ fn query_threads(
                 (SELECT m.created_at FROM messages m \
                  WHERE m.thread_id = c.id AND m.role = 'assistant' \
                  ORDER BY m.id DESC LIMIT 1), \
-                c.owner_thread_id, {LINKED_TASKS} \
+                c.owner_thread_id, {LINKED_TASKS}, c.needs_cleanup \
          FROM threads c LEFT JOIN tasks t ON t.thread_id = c.id \
          WHERE {filter} ORDER BY c.updated_at DESC, c.id {limit}"
     )) else {
@@ -287,6 +290,7 @@ fn query_threads(
             last_reply_at: row.get(15)?,
             owner_thread_id: row.get(16)?,
             linked_tasks: super::thread_tasks::from_column(row.get(17)?),
+            needs_cleanup: row.get(18)?,
         })
     })
     .map(|rows| rows.filter_map(Result::ok).collect())
@@ -611,9 +615,58 @@ pub fn set_thread_worktree(
         "INSERT INTO threads
          (id, project_root, project_id, worktree_path, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?5)
-         ON CONFLICT(id) DO UPDATE SET worktree_path = ?4",
+         ON CONFLICT(id) DO UPDATE SET worktree_path = ?4, borrows_worktree = 0",
         params![thread_id, project_root, project_id, worktree_path, ts],
     );
+}
+
+/// Moves a thread that there is to a worktree, or to the primary checkout, and
+/// its side threads with it. `is_borrowed`: see `borrows_worktree`.
+pub fn move_thread_to_worktree(
+    db: &Db,
+    thread_id: &str,
+    worktree_path: Option<&str>,
+    is_borrowed: bool,
+) -> Result<(), String> {
+    let conn = db.0.lock().unwrap();
+    let moved = conn.execute(
+        "UPDATE threads SET worktree_path = ?2, borrows_worktree = ?3
+         WHERE id = ?1 OR owner_thread_id = ?1 AND role = 'side'",
+        params![thread_id, worktree_path, is_borrowed],
+    );
+    match moved {
+        Ok(0) => Err("this thread is gone".into()),
+        Ok(_) => Ok(()),
+        Err(why) => Err(why.to_string()),
+    }
+}
+
+pub fn set_borrows_worktree(db: &Db, thread_id: &str, is_borrowed: bool) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET borrows_worktree = ?2 WHERE id = ?1",
+        params![thread_id, is_borrowed],
+    );
+}
+
+pub fn set_needs_cleanup(db: &Db, thread_id: &str, needs_cleanup: bool) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET needs_cleanup = ?2 WHERE id = ?1",
+        params![thread_id, needs_cleanup],
+    );
+}
+
+/// Whether the worktree a thread runs in isn't its own: it was there before,
+/// so it stays when the thread is done.
+pub fn borrows_worktree(db: &Db, thread_id: &str) -> bool {
+    let conn = db.reader();
+    conn.query_row(
+        "SELECT borrows_worktree FROM threads WHERE id = ?1",
+        params![thread_id],
+        |row| row.get(0),
+    )
+    .unwrap_or_default()
 }
 
 /// The worktree a thread runs in, if it isn't the primary checkout —
@@ -646,19 +699,6 @@ pub fn has_thread_in(db: &Db, project_id: &str, path: &str) -> bool {
         |_| Ok(()),
     )
     .is_ok()
-}
-
-/// The threads of their own that run in the worktree in `folder` and aren't
-/// done.
-pub fn open_threads_in_worktree(db: &Db, folder: &Path) -> Result<Vec<String>, String> {
-    let read = |conn: &Connection| {
-        let sql = "SELECT id FROM threads
-                   WHERE worktree_path = ?1 AND done = 0 AND owner_thread_id IS NULL";
-        let mut stmt = conn.prepare(sql)?;
-        let rows = stmt.query_map(params![folder.to_string_lossy()], |row| row.get(0))?;
-        rows.collect::<rusqlite::Result<_>>()
-    };
-    read(&db.reader()).map_err(|e| e.to_string())
 }
 
 /// The threads that run in the worktree in `folder`.

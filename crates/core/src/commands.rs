@@ -44,8 +44,7 @@ pub fn owner_thread_id(state: &AppState, thread_id: &str) -> Option<String> {
 
 /// The top-level thread `thread_id` belongs to: its parent if it's a
 /// running sub-agent, else itself.
-/// Sub-agents are capped one level deep, and `thread_roots` is keyed by
-/// top-level id, so one hop is always enough.
+/// Sub-agents are capped one level deep, so one hop is always enough.
 pub fn top_level_thread_id(state: &AppState, thread_id: &str) -> String {
     owner_thread_id(state, thread_id).unwrap_or_else(|| thread_id.to_string())
 }
@@ -99,9 +98,15 @@ pub fn threads_root() -> PathBuf {
 
 /// Resolves `thread_id`'s own checkout: the one it was given in this run, else
 /// its saved row's — its own project and worktree, or `threads_root` for a
-/// projectless thread.
+/// projectless thread. A running sub-agent's is the one it was started in, or
+/// its owner's once that's gone.
 pub fn get_thread_root(state: &AppState, thread_id: &str) -> Result<ThreadRootInfo, String> {
-    let key = top_level_thread_id(state, thread_id);
+    let owner = owner_thread_id(state, thread_id);
+    let own = owner.as_ref().and_then(|_| {
+        let folder = db::thread_worktree(&state.db, thread_id).map(PathBuf::from);
+        folder.filter(|folder| folder.is_dir())
+    });
+    let key = owner.unwrap_or_else(|| thread_id.to_string());
     let known = state.thread_roots.lock().unwrap().get(&key).cloned();
     let root = match known {
         Some(root) => root,
@@ -111,7 +116,7 @@ pub fn get_thread_root(state: &AppState, thread_id: &str) -> Result<ThreadRootIn
         }
     };
     Ok(ThreadRootInfo {
-        cwd: root.cwd,
+        cwd: own.unwrap_or(root.cwd),
         project_root: root.project_root,
     })
 }

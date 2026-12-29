@@ -59,7 +59,8 @@ and says nothing about the others:
   and merge their work.
 - **Task thread**: it is Task N (or the task's own ID), with the task's title, and whether it works
   in the task's own worktree and branch (where it commits its work) or in
-  the main checkout. The branch name and worktree path aren't given: the
+  the main checkout, or in another worktree it
+  [switched to](./tools.md#switch-to-another-worktree). The branch name and worktree path aren't given: the
   agent's working folder is the worktree, and git names the branch. It keeps the task's description current, and when it's done
   sets the task to **Review**, never **Done**, and summarises what it
   changed: if the project thread started the task, as a report to the
@@ -68,7 +69,8 @@ and says nothing about the others:
   anything bigger, and any blocker, goes to the project thread; work outside the task's scope goes on the
   board as new tasks instead of being done there.
 - **Sub-agent**: it's a job for the thread that spawned it, working in that
-  thread's worktree or the main checkout; its last message is the result
+  thread's worktree or the main checkout, or in another worktree it was given;
+  its last message is the result
   (ending with a question if it needs something), that thread may come back
   with a follow-up, and it can't message other threads or start sub-agents
   of its own.

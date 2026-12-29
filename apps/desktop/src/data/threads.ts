@@ -1,3 +1,4 @@
+import { agreedTo, type UnfinishedWork } from "@ai-leash/client/board";
 import { createThreadLoader } from "@ai-leash/client/topics";
 import { threadIdsForHandle, threadSourceLabel } from "@ai-leash/core/text";
 import type {
@@ -358,14 +359,14 @@ export async function openBoardThread(projectId: string): Promise<Thread> {
   return thread;
 }
 
-/** Marks a thread as done or not, which can need the user's word for what
- * finishing its task loses. */
+/** Marks a thread as done or not, which can need the user's word for what that
+ * loses or leaves behind: `agreed`, once they gave it. */
 export const setThreadDone = (
   threadId: string,
   isDone: boolean,
-  confirmedTaskId?: string,
+  agreed?: UnfinishedWork,
 ): Promise<SetDoneResult> =>
-  host.request("threads.set_done", { threadId, isDone, confirmedTaskId });
+  host.request("threads.set_done", { threadId, isDone, ...agreedTo(agreed) });
 
 /** Ends what a thread or a sub-agent is doing. */
 export async function stopThread(threadId: string): Promise<void> {

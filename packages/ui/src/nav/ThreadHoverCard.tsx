@@ -1,6 +1,6 @@
 // What hovering a thread's row shows: its whole title, where it runs, what
-// it's waiting for, what it cost, and the tasks it works on. One card instead of a tooltip per part of the
-// row. It's mounted only while open, so its container reads its data then.
+// it's waiting for, what it cost, whether it left something to clean up, and the
+// tasks it works on. One card instead of a tooltip per part of the row. It's mounted only while open, so its container reads its data then.
 
 import { formatDateTime, taskLabel, threadTitle } from "@ai-leash/core/text";
 import type { OwnerUsage, Thread } from "@ai-leash/core/types";
@@ -70,6 +70,11 @@ export function ThreadHoverCard({
         )}
       </MetadataList>
       <HoverCardCost usage={usage} threadLabel="Thread" />
+      {thread.needsCleanup && (
+        <Text type="supporting" color="secondary">
+          Left something to clean up
+        </Text>
+      )}
       {thread.linkedTasks && (
         <>
           <Divider />

@@ -92,13 +92,14 @@ export const SubAgent: Story = {
       <SubAgentPanel
         status="running"
         model="sonnet (high)"
+        worktree={{ path: "/code/shop.worktrees/a", branch: "fix/login" }}
         transcript={transcript}
       />
     </VStack>
   ),
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText("Sub-agent · sonnet (high) · Running"),
+      canvas.getByText("Sub-agent · Running · sonnet (high) · fix/login"),
     ).toBeInTheDocument();
   },
 };

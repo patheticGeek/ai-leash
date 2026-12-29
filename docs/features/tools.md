@@ -90,7 +90,8 @@ see [Agents in the browser](./browser.md#agents-in-the-browser).
 When available, the agent can delegate separate pieces of work to background
 sub-agents. It can then show you which sub-agents are running and read their
 results, and send a finished one a follow-up (`message_sub_agent`) to
-refine its work with the context it already has. Any actions those
+refine its work with the context it already has. Each can work in a [worktree of
+its own](./threads.md#where-a-sub-agent-works). Any actions those
 sub-agents want to take are still subject to the permission rules.
 
 For more about this, see [threads.md](./threads.md#sub-agents).
@@ -160,7 +161,8 @@ task's number, title and status, and who started it (the project thread,
 which then expects a report, or you), plus whether it works in its own worktree or the
 main checkout (for a thread without a project: **Project: none**, working
 in your home folder). It leaves out what the agent can find out itself: the
-branch name and worktree path (its working folder and `git branch`), and
+branch name and worktree path (its working folder and `git branch`; the path is
+given once the thread has switched to a worktree that isn't its own), and
 which agent and model it is. What the agent is told about its thread at the start (see [What
 the agent is told about its
 thread](./context-and-memory.md#what-the-agent-is-told-about-its-thread)) can
@@ -171,6 +173,68 @@ external agent's MCP bridge relays it to the app over the same loopback
 connection as the board tools (`mcp_bridge::server`), since the context it
 was started with (`AI_LEASH_THREAD_CONTEXT`) is a snapshot from connect
 time. It needs no approval.
+
+### Say that something is left to clean up
+
+With `set_needs_cleanup` an agent says whether its thread left something that
+must be reverted or removed: extra worktrees, temporary files, database changes,
+services (see [Cleaning up after a
+thread](./threads.md#cleaning-up-after-a-thread)). It passes `needs_cleanup`:
+true as soon as it makes something like that, false once nothing is left that has to go.
+Every thread has it but the project thread, which is never marked as done. A
+sub-agent and a side thread set it for the thread they belong to. They can't
+clear it, as they don't know what others left. `thread_info` says whether it's
+set. It needs no approval.
+
+### Switch to another worktree
+
+With `switch_worktree` an agent moves its thread to another checkout of the
+project while it works, so one thread can go from one branch to the next
+without disturbing what's in progress elsewhere. It takes one of:
+
+- `worktree`: a worktree there is, by its path, the name of its folder or its
+  branch, or `main checkout` for the project's own folder;
+- `branch`: a new worktree on that branch, beside the ones AI Leash makes. A
+  branch that exists is checked out there; any other is made, from `base` or,
+  without that, from what the main checkout is on. If a worktree is on the
+  branch already, the thread goes to that one.
+
+Without either it lists the worktrees, and who works in each. Only worktrees of
+the thread's own project will do. A plain thread and a task's thread have the
+tool. A side thread moves along with its main thread, a sub-agent stays where it
+was started, and the project thread stays in the main checkout.
+
+The window follows: the branch bar, the diff and the files show the new
+checkout. An open file becomes the same file there, or closes if there's none;
+one with unsaved edits stays open, and is saved where it came from. What isn't
+committed stays in the checkout the thread leaves, and terminals that run go on
+where they started.
+
+- **The native agent** works in the new checkout at once: its next call and the
+  instructions it reads (`AGENTS.md`, skills) are from there. It asks you first,
+  unless the thread has **Full access**.
+- **An external agent** has one working folder per session, so it stays in the
+  old one until its turn ends, while AI Leash's tools (`shell`, Actions,
+  `open_file`) already work in the new one. Then AI Leash drops the connection,
+  and the next message resumes the same conversation in the new folder, as when
+  a thread is [tied to a project](#tie-a-thread-to-a-project). The result tells
+  the agent this, and to use absolute paths until then.
+
+**Which worktrees are removed.** Finishing a task removes its thread's worktree,
+but only one that's its own: the one it was started in, or one the tool made for
+it. One that it only switched to stays, and so does one where another thread
+that isn't done, or a running sub-agent, works: that one goes with the other
+task instead. When a thread leaves a worktree that nothing removes that way, or
+has one made without having a task, it's marked as having
+[something to clean up](./threads.md#cleaning-up-after-a-thread). A thread that
+goes back to a worktree it left only borrows it, so its agent still has to
+remove that one.
+
+How it's built: `tools/switch_worktree.rs` finds or makes the checkout, and
+`thread/worktree.rs` moves the thread there (`move_to`) and keeps track of whose
+each worktree is (`threads.borrows_worktree`). The native loop reads its root
+before every request. For an external agent the bridge relays the call to the
+app, which queues the reconnect as `attach_to_project` does.
 
 ### Tie a thread to a project
 
@@ -252,7 +316,8 @@ PDF in its viewer (see [Images and PDFs](./editor.md#images-and-pdfs)), and an
 files](./browser.md#html-files)), read again each time the agent opens it, or in
 the editor if you've set HTML files to open as source (the agent is told which);
 with a line, the file opens in Source with that line selected. A sub-agent's call opens
-the file in the panel of the thread that spawned it, and a call from a thread
+the file in the panel of the thread that spawned it (one that works in another
+checkout can't, and is told so), and a call from a thread
 you aren't looking at adds the tab to that thread for when you go back to it.
 
 The path must be a file inside the thread's own checkout (its worktree, for a

@@ -1427,7 +1427,7 @@ it("opens a thread's sub-agents and side threads", async () => {
   expect(dialog()).toBeNull();
 
   await openPicker("Tools");
-  expect(dialog()?.textContent).toMatch(/Running for \w+ · opus \(high\)/);
+  expect(dialog()?.textContent).toMatch(/Running( for \w+)? · opus \(high\)/);
   await tap("Check the cart's photos, Running");
   await sees("opus (high) · Running for");
   expect(text()).toContain("Working for");
@@ -1806,7 +1806,7 @@ it("links a thread to tasks, and finishes them with it", async () => {
   // Nobody has begun it, so it isn't ticked.
   await tap("Show when a post was last changed", dialog() as HTMLElement);
   const asks = watchRequests();
-  await press("Mark as done", dialog() as HTMLElement);
+  await press("Mark as done anyway", dialog() as HTMLElement);
   await isHome();
   await eventually(() => expect(isListed("Add an RSS feed")).toBe(false));
   expect(asks).toHaveBeenCalledWith("board.finish_tasks", {
@@ -2751,6 +2751,54 @@ it("asks before finishing a task loses work", async () => {
   await eventually(() => expect(toastButtons()).toHaveLength(1));
   expect(document.body.textContent).toContain("is done.");
   expect(toastButtons()).not.toContain("Undo");
+});
+
+it("has the agent clean up before its thread is deleted", async () => {
+  const feed = "Add an RSS feed";
+  const ask = async () => {
+    await hold(feed);
+    await tap("Delete thread", dialog() as HTMLElement);
+    await asked("It left something to clean up.");
+  };
+  await ask();
+  await press("Have the agent clean up", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(isListed(feed)).toBe(true);
+  await ask();
+  await press("Delete anyway", dialog() as HTMLElement);
+  await eventually(() => expect(isListed(feed)).toBe(false));
+});
+
+it("asks before a thread is done with something left to clean up", async () => {
+  const feed = "Add an RSS feed";
+  await hold(feed);
+  await tap("Cleanup…", dialog() as HTMLElement);
+  await asked("This thread left something to clean up.");
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+
+  const finish = async () => {
+    await hold(feed);
+    await tap("Mark as done", dialog() as HTMLElement);
+    await asked("Clean up before it's done?");
+    expect(dialog()?.textContent).toContain("left something to clean up");
+  };
+  await finish();
+  const asks = watchRequests();
+  await press("Have the agent clean up", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(asks).toHaveBeenCalledWith(
+    "threads.send",
+    expect.objectContaining({
+      threadId: "demo-feed",
+      text: expect.stringContaining("`set_needs_cleanup`"),
+    }),
+  );
+  expect(isListed(feed)).toBe(true);
+  await finish();
+  await press("Mark as done anyway", dialog() as HTMLElement);
+  await isHome();
+  await eventually(() => expect(isListed(feed)).toBe(false));
 });
 
 it("deletes a thread once that's confirmed", async () => {

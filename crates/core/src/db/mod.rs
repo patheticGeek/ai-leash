@@ -81,8 +81,8 @@ pub use sub_agents::{
     delete_sub_agent, find_sub_agent_by_handle, get_sub_agent, get_sub_agent_for_parent,
     get_sub_agent_runtime, interrupt_running_sub_agents, is_sub_agent, list_sub_agents_for_parent,
     record_sub_agent_finished, record_sub_agent_resumed, record_sub_agent_started,
-    running_sub_agent_counts, save_sub_agent_runtime, set_started_by, started_by_calls,
-    sub_agent_parent, unlinked_sub_agents, SubAgentSummary,
+    running_sub_agent_counts, save_sub_agent_runtime, set_started_by, set_sub_agent_checkout,
+    started_by_calls, sub_agent_parent, unlinked_sub_agents, SubAgentSummary,
 };
 pub use tasks::{
     board_summaries, change_task, check_done_place, count_done_tasks, create_task,
@@ -101,15 +101,16 @@ pub use thread_tasks::{
 };
 pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{
-    attach_thread_to_project, clear_thread, count_done_threads, create_handoff_thread,
-    create_thread, delete_thread, ensure_project_thread, finish_handoff_thread, get_listed_thread,
-    get_thread, has_thread_in, is_deleted, last_picked_thread, list_active_threads,
-    list_all_threads, list_done_threads, list_mention_threads, list_narrowed_threads,
-    list_project_threads, list_sub_agent_threads, mark_deleted, note_turn_backend,
-    open_threads_in_worktree, pick_for_thread, rename_thread, set_agent_title, set_thread_backend,
-    set_thread_done, set_thread_mode, set_thread_permission_mode, set_thread_title,
-    set_thread_worktree, thread_role, thread_worktree, thread_worktrees, threads_by_handle,
-    threads_in_worktree, Narrowed, ThreadSummary,
+    attach_thread_to_project, borrows_worktree, clear_thread, count_done_threads,
+    create_handoff_thread, create_thread, delete_thread, ensure_project_thread,
+    finish_handoff_thread, get_listed_thread, get_thread, has_thread_in, is_deleted,
+    last_picked_thread, list_active_threads, list_all_threads, list_done_threads,
+    list_mention_threads, list_narrowed_threads, list_project_threads, list_sub_agent_threads,
+    mark_deleted, move_thread_to_worktree, note_turn_backend, pick_for_thread, rename_thread,
+    set_agent_title, set_borrows_worktree, set_needs_cleanup, set_thread_backend, set_thread_done,
+    set_thread_mode, set_thread_permission_mode, set_thread_title, set_thread_worktree,
+    thread_role, thread_worktree, thread_worktrees, threads_by_handle, threads_in_worktree,
+    Narrowed, ThreadSummary,
 };
 pub use usage_ledger::{
     close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, AI_CREDITS,

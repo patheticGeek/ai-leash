@@ -3,6 +3,7 @@
 // labels, numbers and ages, emoji shortcodes, web addresses, and fuzzy
 // matching.
 
+export * from "./cleanup.ts";
 export * from "./emoji.ts";
 export * from "./folderName.ts";
 export * from "./format.ts";

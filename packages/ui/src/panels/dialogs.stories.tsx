@@ -10,7 +10,13 @@ import {
   RenameTerminalDialog,
 } from "./dialogs";
 
-function Demo({ kind }: { kind: "thread" | "project" | "terminal" }) {
+function Demo({
+  kind,
+  needsCleanup,
+}: {
+  kind: "thread" | "project" | "terminal";
+  needsCleanup?: boolean;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [last, setLast] = useState("none");
   const close = () => setIsOpen(false);
@@ -27,6 +33,11 @@ function Demo({ kind }: { kind: "thread" | "project" | "terminal" }) {
           thread={isOpen ? { title: "Fix the login redirect" } : null}
           isRunning
           isDeleting={false}
+          needsCleanup={needsCleanup}
+          onCleanUp={() => {
+            setLast("cleaning up");
+            close();
+          }}
           onCancel={close}
           onConfirm={confirm}
         />
@@ -70,6 +81,29 @@ export const DeleteThread: Story = {
     await expect(screen.getByText(/still running/)).toBeInTheDocument();
     await waitFor(() => expect(confirm).toHaveFocus());
     await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("Last: confirmed")).toBeInTheDocument();
+  },
+};
+
+// Something is left to clean up: Enter has the agent do that, not delete.
+export const DeleteThreadLeavesSomething: Story = {
+  args: {
+    needsCleanup: true,
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    const cleanUp = await screen.findByRole("button", {
+      name: "Have the agent clean up",
+    });
+    await expect(screen.getByText(/left something to clean up/)).toBeVisible();
+    await waitFor(() => expect(cleanUp).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("Last: cleaning up")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Open" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete anyway" }),
+    );
     await expect(canvas.getByText("Last: confirmed")).toBeInTheDocument();
   },
 };

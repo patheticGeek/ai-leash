@@ -30,6 +30,7 @@ export default function SubAgentThreadTab({
     <SubAgentPanel
       status={task?.status ?? "done"}
       model={model}
+      worktree={task?.worktree}
       transcript={
         <ThreadTranscript
           cacheKey={subThreadId}

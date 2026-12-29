@@ -1,4 +1,4 @@
-import type { SubAgent } from "../types/index.ts";
+import type { GitWorktree, SubAgent } from "../types/index.ts";
 
 // One sub-agent as the UI uses it: the host's `SubAgent` with millisecond
 // timestamps (the elapsed times compare against a clock in milliseconds) and
@@ -14,6 +14,8 @@ export interface SubAgentJob {
   effort?: string;
   // Stopped on a usage limit that resets then, while it waits for that.
   rateLimitResetAt?: number;
+  // Where it works, when that isn't where its thread does.
+  worktree?: GitWorktree;
 }
 
 const ms = (seconds: number | undefined) =>
@@ -35,5 +37,6 @@ export function subAgentJob(agent: SubAgent): SubAgentJob {
     model: agent.model,
     effort: agent.effort,
     rateLimitResetAt: ms(agent.limitResetsAt),
+    worktree: agent.worktree,
   };
 }

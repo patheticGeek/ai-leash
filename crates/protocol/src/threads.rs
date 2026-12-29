@@ -1,6 +1,7 @@
 //! The list of threads, and what's done to one. What's in one is
 //! `transcript.rs`.
 
+use crate::git::GitWorktree;
 use serde::{Deserialize, Serialize};
 use std::ops::Not;
 
@@ -43,6 +44,10 @@ pub struct Thread {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(optional, as = "Option<Vec<LinkedTask>>"))]
     pub linked_tasks: Vec<LinkedTask>,
+    /// It left something behind that has yet to be reverted or removed.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub needs_cleanup: bool,
     /// What was picked for it. Left out when nothing was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<ThreadPick>,
@@ -297,6 +302,9 @@ pub struct SubAgent {
     /// When the usage limit it stopped at resets, while it waits for that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit_resets_at: Option<i64>,
+    /// Where it works, when that's another checkout than its owner's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<GitWorktree>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -414,6 +422,11 @@ pub struct SetDoneParams {
     #[serde(default, skip_serializing_if = "Not::not")]
     #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub is_only_thread: bool,
+    /// Whether the user agreed to leave what it has to clean up
+    /// (`Thread.needsCleanup`). Left out: the client is an older one, which
+    /// can't ask them, and a thread that no task goes with is done anyway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_cleanup: Option<bool>,
 }
 
 /// What came of finishing a thread or a task, each of which finishes the
@@ -429,13 +442,17 @@ pub enum SetDoneResult {
     /// It's as it was asked to be, and so is the other.
     Changed,
     /// Nothing happened: the task's worktree goes with it, and has work that's
-    /// nowhere else. The user has to agree to lose it (`confirmedTaskId`).
+    /// nowhere else, or its thread has something to clean up. The user has to
+    /// agree to that (`confirmedTaskId`).
     NeedsConfirmation { confirmation: FinishConfirmation },
+    /// Nothing happened: the thread, which no task goes with, has something to
+    /// clean up. The user has to agree to leave it (`confirmedCleanup`).
+    NeedsCleanup,
     #[serde(other)]
     Unknown,
 }
 
-/// What finishing a task would lose, for the user to agree to.
+/// What finishing a task would lose or leave behind, for the user to agree to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
@@ -450,4 +467,9 @@ pub struct FinishConfirmation {
     pub uncommitted: Vec<String>,
     /// `<short hash> <subject>` of each commit that no other branch has.
     pub unmerged_commits: Vec<String>,
+    /// The threads that are done with it and have something to clean up
+    /// (`Thread.needsCleanup`). Their agents can be asked to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
+    pub threads_to_clean_up: Vec<String>,
 }

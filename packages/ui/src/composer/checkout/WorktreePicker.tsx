@@ -32,7 +32,8 @@ const styles = stylex.create({
 
 const NEW = "\0new";
 
-const LOCKED_TOOLTIP = "The worktree is fixed once the thread has started";
+const LOCKED_TOOLTIP =
+  "Once the thread has started, only its agent can switch worktrees";
 
 export interface WorktreePickerProps {
   worktrees: GitWorktree[];

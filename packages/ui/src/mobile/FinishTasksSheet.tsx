@@ -1,7 +1,9 @@
+import { threadsToCleanUp } from "@ai-leash/core/board";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
+import { cleanUpLabel, LEFT_SOMETHING } from "../board/cleanupText";
 import {
   type FinishableTask,
   finishChecklist,
@@ -10,6 +12,7 @@ import {
   threadLossTitle,
   worktreeNote,
 } from "../board/finishList";
+import { losesWork } from "../board/finishLoss";
 import { PhoneNote } from "./PhoneRows";
 import { PhoneSheet, SheetForm } from "./PhoneSheet";
 import { TaskCheckRows } from "./TaskCheckRows";
@@ -24,8 +27,8 @@ export interface TasksToFinish {
   picked: readonly string[];
   // Names each task's column, where they aren't all from one.
   hasStatus?: boolean;
-  // What the thread that's marked as done with them would lose: said once it
-  // was tried, and the button goes ahead with it.
+  // What the thread that's marked as done with them would lose or leave behind.
+  // The button goes ahead with it.
   threadLoss?: ThreadLoss;
   // What the button says. Left out: "Finish 3 tasks", which needs one.
   actionLabel?: string;
@@ -37,10 +40,14 @@ export interface FinishTasksProps {
   isWorking: boolean;
   error: string | null;
   onFinish: (taskIds: string[]) => void;
+  // Has the agents of all of these clean up, which then aren't finished. Left
+  // out: this phone can't write to them.
+  onCleanUp?: () => void;
 }
 
 // Which of them to finish. Those whose worktree has work that isn't anywhere
-// else say so, and are up to the user to tick.
+// else, or whose thread has something to clean up, say so, and are up to the
+// user to tick.
 export function FinishTasksSheet({
   isOpen,
   onClose,
@@ -78,11 +85,15 @@ function Form({
   isWorking,
   error,
   onFinish,
+  onCleanUp,
 }: Omit<FinishTasksProps, "asked"> & { asked: TasksToFinish }) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(
     () => new Set(picked),
   );
-  const ids = tasks.map((task) => task.id).filter((id) => ticked.has(id));
+  const ids = tasks.filter(({ id }) => ticked.has(id)).map((t) => t.id);
+  // Then that's what is suggested, as in `FinishTaskSheet`.
+  const isLeft = !!onCleanUp && !!threadLoss?.threadsToCleanUp?.length;
+  const leftBehind = threadsToCleanUp(tasks, threadLoss).length;
   return (
     <>
       {error && (
@@ -90,12 +101,17 @@ function Form({
           <Banner
             status="error"
             collapsible={false}
-            title="Couldn't finish them all"
+            title="That didn't all work"
             description={error}
           />
         </SheetForm>
       )}
-      {threadLoss && (
+      {!!threadLoss?.threadsToCleanUp?.length && (
+        <SheetForm>
+          <Text>{LEFT_SOMETHING}</Text>
+        </SheetForm>
+      )}
+      {threadLoss && losesWork(threadLoss) && (
         <SheetForm>
           <Banner
             status="warning"
@@ -107,7 +123,7 @@ function Form({
       )}
       <TaskCheckRows
         label="Tasks to finish"
-        tasks={finishChecklist(tasks, hasStatus)}
+        tasks={finishChecklist(tasks, hasStatus, threadLoss)}
         ticked={ticked}
         onTick={(id, isTicked) => {
           const next = new Set(ticked);
@@ -119,7 +135,7 @@ function Form({
       <PhoneNote>{worktreeNote(tasks, ticked)}</PhoneNote>
       <SheetForm>
         <Button
-          variant="primary"
+          variant={isLeft ? "secondary" : "primary"}
           size="lg"
           width="100%"
           label={actionLabel ?? finishLabel(ids.length)}
@@ -127,6 +143,16 @@ function Form({
           isDisabled={isWorking || (!actionLabel && ids.length === 0)}
           onClick={() => onFinish(ids)}
         />
+        {onCleanUp && leftBehind > 0 && (
+          <Button
+            variant={isLeft ? "primary" : "secondary"}
+            size="lg"
+            width="100%"
+            label={cleanUpLabel(leftBehind)}
+            isDisabled={isWorking}
+            onClick={onCleanUp}
+          />
+        )}
       </SheetForm>
     </>
   );

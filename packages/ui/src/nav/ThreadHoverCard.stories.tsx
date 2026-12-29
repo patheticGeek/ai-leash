@@ -43,3 +43,17 @@ export const NoProject: Story = {
     await expect(canvas.getByText("Home folder")).toBeInTheDocument();
   },
 };
+
+export const LeftToCleanUp: Story = {
+  args: {
+    thread: {
+      ...fixtureThreads.cart,
+      needsCleanup: true,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Left something to clean up"),
+    ).toBeInTheDocument();
+  },
+};

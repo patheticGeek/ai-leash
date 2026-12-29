@@ -697,7 +697,7 @@ pub(crate) mod tests {
 
     /// A model's server that gives these answers, one per request: an HTTP
     /// status, and the deltas it streams.
-    async fn model(answers: Vec<(u16, Vec<Value>)>) -> NativeBackend {
+    pub(crate) async fn model(answers: Vec<(u16, Vec<Value>)>) -> NativeBackend {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move {
@@ -752,7 +752,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn text(text: &str) -> Value {
+    pub(crate) fn text(text: &str) -> Value {
         json!({ "content": text })
     }
 
@@ -761,7 +761,11 @@ pub(crate) mod tests {
     }
 
     fn call(name: &str) -> Value {
-        let function = json!({ "name": name, "arguments": "{}" });
+        call_with(name, json!({}))
+    }
+
+    pub(crate) fn call_with(name: &str, args: Value) -> Value {
+        let function = json!({ "name": name, "arguments": args.to_string() });
         json!({ "tool_calls": [{ "index": 0, "id": "c", "function": function }] })
     }
 

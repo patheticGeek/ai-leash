@@ -2,12 +2,16 @@ import type { BoardTask, FinishConfirmation } from "@ai-leash/core/types";
 import { expect, it } from "vitest";
 import { createFakeHost } from "../testing";
 import {
+  agreedTo,
+  askListToCleanUp,
   finishList,
   finishTasks,
+  leftBehind,
   pickedToFinish,
   type TaskToFinish,
   tasksOfThread,
   tasksToFinish,
+  unfinishedWork,
 } from "./index";
 
 const task = (
@@ -97,8 +101,61 @@ it("marks a list's thread done first, and asks again when it's refused", async (
     isDone: true,
     isOnlyThread: true,
     confirmedTaskId: "a",
+    confirmedCleanup: false,
   });
   expect(host.askedFor("board.finish_tasks")).toEqual([
     { taskIds: ["a", "b"], confirmedTaskIds: [] },
   ]);
+});
+
+it("agrees to leave what a thread without a task has to clean up", () => {
+  expect(agreedTo()).toEqual({ confirmedCleanup: false });
+  const asked = { outcome: "needs_cleanup" as const };
+  const work = unfinishedWork(asked, "t");
+  expect(work).toMatchObject({ threadsToCleanUp: ["t"] });
+  expect(agreedTo(work)).toEqual({ confirmedCleanup: true });
+  expect(unfinishedWork({ outcome: "changed" }, "t")).toBeNull();
+});
+
+it("asks about a list's thread again when it left something by now", async () => {
+  const host = createFakeHost({
+    "threads.set_done": ({ confirmedCleanup }) =>
+      confirmedCleanup ? { outcome: "changed" } : { outcome: "needs_cleanup" },
+    "board.finish_tasks": () => ({ confirmations: [] }),
+  });
+  const list = {
+    threadId: "t",
+    tasks: [task("a", "review")],
+  };
+  const again = await finishList(host, list, ["a"]);
+  expect(again).toEqual({
+    ...list,
+    threadLoss: leftBehind({ id: "t", needsCleanup: true }),
+  });
+  expect(host.askedFor("board.finish_tasks")).toEqual([]);
+  expect(await finishList(host, again, ["a"])).toEqual({ tasks: [] });
+});
+
+it("has agents clean up, and leaves what they work on as it is", async () => {
+  const host = createFakeHost({ "threads.send": () => ({}) });
+  const left = (id: string) => ({
+    ...loss(id),
+    threadsToCleanUp: [`thread-${id}`, "both"],
+  });
+  const tasks = [
+    task("a", "review", { loss: left("a") }),
+    task("b", "review", { loss: loss("b") }),
+  ];
+  const list = await askListToCleanUp(host, { tasks }, () => "new");
+  expect(list?.tasks.map((t) => t.id)).toEqual(["b"]);
+  const [sent, second, ...others] = host.askedFor("threads.send");
+  expect(sent).toMatchObject({ threadId: "thread-a", clientId: "new" });
+  expect(second).toMatchObject({ threadId: "both" });
+  expect(others).toEqual([]);
+  expect(sent.text).toContain("`set_needs_cleanup`");
+  // Nothing is left once the thread itself was asked.
+  const own = task("a", "review", { loss: left("a") });
+  const ofThread = { threadId: "thread-a", tasks: [own] };
+  expect(await askListToCleanUp(host, ofThread, () => "new")).toBeNull();
+  expect(host.askedFor("threads.send")).toHaveLength(4);
 });

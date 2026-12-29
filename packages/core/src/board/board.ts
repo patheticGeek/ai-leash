@@ -3,6 +3,7 @@
 
 import type {
   BoardTask,
+  FinishConfirmation,
   LinkedThread,
   TaskPriority,
   TaskSize,
@@ -99,3 +100,13 @@ export const threadsOf = ({
   threadId,
 }: Pick<BoardTask, "threads" | "threadId">): LinkedThread[] =>
   threads ?? (threadId ? [{ id: threadId }] : []);
+
+/** The threads that have something to clean up, of those that are done with
+ * these tasks and the one that's marked as done with them. */
+export const threadsToCleanUp = (
+  tasks: readonly { loss?: Pick<FinishConfirmation, "threadsToCleanUp"> }[],
+  threadLoss?: Pick<FinishConfirmation, "threadsToCleanUp">,
+): string[] => {
+  const losses = [threadLoss, ...tasks.map(({ loss }) => loss)];
+  return [...new Set(losses.flatMap((loss) => loss?.threadsToCleanUp ?? []))];
+};

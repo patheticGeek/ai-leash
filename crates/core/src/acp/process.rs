@@ -1082,6 +1082,7 @@ mod tests {
             project_name: "demo".into(),
             project_root: "/p/demo".into(),
             in_worktree: true,
+            elsewhere: false,
         }
     }
 

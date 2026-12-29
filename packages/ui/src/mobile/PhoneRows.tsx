@@ -270,6 +270,7 @@ export interface CheckRow {
   // What shows, when it's more than the label.
   title?: ReactNode;
   description?: ReactNode;
+  descriptionLines?: number;
   buttons?: PhoneRow["buttons"];
   isDisabled?: boolean;
 }

@@ -5,7 +5,7 @@
 //! saved. What's told is the row as it's read then, so nobody has to know what
 //! exactly was changed.
 
-use super::live;
+use super::{live, worktree};
 use crate::app_context::AppContext;
 use crate::db::{self, Db, SubAgentSummary, ThreadSummary};
 use crate::git_heads;
@@ -145,6 +145,7 @@ fn thread_of(state: &AppState, row: ThreadSummary, around: &Around) -> Thread {
         task_id: row.task_id,
         task_number: row.task_number,
         linked_tasks: row.linked_tasks,
+        needs_cleanup: row.needs_cleanup,
         pick: Some(pick).filter(|pick| *pick != ThreadPick::default()),
         state: status,
         waiting_for: around.waiting.get(&row.id).copied(),
@@ -287,8 +288,9 @@ fn list(state: &AppState, p: &ThreadListParams) -> Answer<ThreadList> {
     })
 }
 
-pub(super) fn sub_agent(row: SubAgentSummary) -> SubAgent {
+pub(crate) fn sub_agent(state: &AppState, row: SubAgentSummary) -> SubAgent {
     SubAgent {
+        worktree: worktree::elsewhere(state, &row.owner_thread_id, row.checkout.as_deref()),
         id: row.id,
         owner_thread_id: row.owner_thread_id,
         description: row.description,
@@ -315,7 +317,7 @@ fn find(state: &AppState, handle: &str) -> FoundThread {
     };
     let found_sub_agent = |row| FoundThread {
         thread: None,
-        sub_agent: Some(sub_agent(row)),
+        sub_agent: Some(sub_agent(state, row)),
     };
     if let Some(row) = db::get_listed_thread(db, handle) {
         return found_thread(row);
@@ -385,7 +387,7 @@ impl Handle for ThreadsFind {
 
 fn sub_agents(state: &AppState, owner_id: &str) -> Vec<SubAgent> {
     let rows = db::list_sub_agents_for_parent(&state.db, owner_id, usize::MAX);
-    rows.into_iter().map(sub_agent).collect()
+    rows.into_iter().map(|row| sub_agent(state, row)).collect()
 }
 
 /// A sub-agent of `owner_id` started, isn't as it was, or is gone.

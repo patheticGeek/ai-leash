@@ -28,6 +28,7 @@ const meta = {
     tasks: TASKS,
     picked: ["a"],
     onFinish: fn(async () => {}),
+    onCleanUp: fn(async () => {}),
     onClose: fn(),
   },
 } satisfies Meta<typeof FinishTasksDialog>;
@@ -85,5 +86,59 @@ export const WithAThread: Story = {
     await expect(
       await screen.findByText(/the disk is full/),
     ).toBeInTheDocument();
+  },
+};
+
+const LEFT_BEHIND = {
+  uncommitted: [],
+  unmergedCommits: [],
+  threadsToCleanUp: ["t"],
+};
+
+// Tasks whose threads left something to clean up say so, and their agents can see
+// to it.
+export const LeftBehind: Story = {
+  args: {
+    tasks: [TASKS[0], { ...TASKS[1], loss: LEFT_BEHIND }, TASKS[2]],
+    picked: ["a"],
+  },
+  play: async ({ args, userEvent }) => {
+    const risky = await box(/Split the cart/);
+    await expect(risky).toHaveTextContent(
+      "Its thread left something to clean up",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Have the agent clean up" }),
+    );
+    await expect(args.onCleanUp).toHaveBeenCalled();
+    await expect(args.onFinish).not.toHaveBeenCalled();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Finish 1 task" }),
+    );
+    await expect(args.onFinish).toHaveBeenLastCalledWith(["a"]);
+  },
+};
+
+// That the thread itself left something is said once, over its tasks.
+export const ThreadLeftBehind: Story = {
+  args: {
+    ...WithAThread.args,
+    tasks: [{ ...TASKS[0], loss: LEFT_BEHIND }, { ...TASKS[2] }],
+    threadLoss: LEFT_BEHIND,
+    onFinish: fn(async () => {}),
+  },
+  play: async ({ args, userEvent }) => {
+    await box(/Fix the cart total/);
+    await expect(
+      screen.getAllByText(/left something to clean up/),
+    ).toHaveLength(1);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Have the agent clean up" }),
+    );
+    await expect(args.onCleanUp).toHaveBeenCalled();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Mark as done" }),
+    );
+    await expect(args.onFinish).toHaveBeenLastCalledWith(["a"]);
   },
 };

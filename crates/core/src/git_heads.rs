@@ -202,7 +202,9 @@ pub(crate) fn changed(state: &AppState, folder: &Path) {
         shown.tell(&Change::Git);
     }
     for thread_id in db::threads_in_worktree(&state.db, folder) {
-        list::tell(state, &thread_id);
+        // Its row is one of its owner's.
+        let owner = db::sub_agent_parent(&state.db, &thread_id);
+        list::sub_agents_changed(state, &owner.unwrap_or(thread_id));
     }
     crate::projects::sync(state);
 }

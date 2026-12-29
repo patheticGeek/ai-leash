@@ -430,20 +430,29 @@ the task is removed with its thread, unless another open thread works there;
 a worktree you made yourself stays. Actions, terminals and
 background commands that still run in the worktree are stopped first. The
 branch is kept, so its commits stay reachable; merge or delete it as you
-usually would.
+usually would. A worktree that isn't the task's own, or that another thread
+still works in, stays (see [Switch to another
+worktree](./tools.md#switch-to-another-worktree)).
 
 A thread that still works on other tasks isn't closed with the first of them:
 it goes on, with its worktree, until the last is done. An agent that sets a task
 to Done from its own thread doesn't close that thread.
 
 Marking a thread done lists its unfinished tasks, to finish those you tick with
-it: the ones in progress or in review are ticked. The others stay as they are.
+it: the ones in progress or in review are ticked, unless their worktree has work
+that would be lost or one of their threads has something to clean up. The others
+stay as they are.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there
 are and naming the first few. Choose **Remove worktree** to go ahead, or
 **Keep it open** to deal with them first; the task then stays where it
 was.
+
+If a thread that's closed with it has something to [clean up](./threads.md#cleaning-up-after-a-thread),
+such as an extra worktree or a test table, you're asked about that first,
+whichever way you finish it. An agent that moves a task to Done isn't asked:
+it's refused, with what's in the way.
 
 ## Board settings
 
@@ -570,8 +579,9 @@ Which tasks a thread works on is the table `thread_tasks`
 (`db::threads_on_board`). `tasks.thread_id` only says which thread was made for
 the task, for its worktree and its agent's instructions.
 `board.finish_tasks` finishes several tasks at once, leaving those that would
-lose work unless they're in `confirmedTaskIds`; `board.check_finish` says
-beforehand which those are.
+lose work or leave something to clean up unless they're in
+`confirmedTaskIds`; `board.check_finish` says beforehand which those are, and
+`lifecycle::Unfinished` is what's checked for one.
 The topic `boards` has every project's counts. In the window,
 `data/board.ts` keeps both in the query cache. A board leaves out its tasks'
 descriptions and picked agents, which can be long: `board.task` has them, and

@@ -185,6 +185,18 @@ pub(crate) fn add_worktree(
     }
 }
 
+/// Whether there's a local branch of that name.
+pub(crate) fn has_branch(root: &Path, branch: &str) -> bool {
+    let name = format!("refs/heads/{branch}");
+    run_git(root, &["rev-parse", "--verify", "--quiet", &name]).is_ok()
+}
+
+/// Whether a branch may be called that. A dash at the start would be an option.
+pub(crate) fn is_branch_name(root: &Path, name: &str) -> bool {
+    let full = format!("refs/heads/{name}");
+    !name.starts_with('-') && run_git(root, &["check-ref-format", &full]).is_ok()
+}
+
 /// The main checkout of the repo `root` is in, or `None` outside a repo.
 /// Every linked worktree of a repo, and every folder inside one, resolves to
 /// the same path, so it identifies "the project" for state that worktrees
@@ -220,7 +232,7 @@ pub(crate) fn is_worktree_of(root: &Path, path: &str) -> bool {
 
 /// Git may write the same folder another way: on Windows never as
 /// `canonicalize`, which our own worktrees' paths come from.
-fn find_worktree(all: &[GitWorktree], path: &str) -> Option<usize> {
+pub(crate) fn find_worktree(all: &[GitWorktree], path: &str) -> Option<usize> {
     let folder = |path: &str| Path::new(path).canonicalize().ok();
     let wanted = folder(path);
     let is_it = |listed: &str| listed == path || wanted.is_some() && folder(listed) == wanted;
@@ -283,17 +295,7 @@ pub(crate) fn is_ignored(root: &Path, path: &Path) -> Result<bool, String> {
 /// already exists (a task started again after its worktree was removed),
 /// else a new branch off whatever the primary checkout has checked out.
 pub(crate) fn create_task_worktree(root: &Path, branch: &str) -> Result<PathBuf, String> {
-    let exists = run_git(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-    .is_ok();
-    if exists {
+    if has_branch(root, branch) {
         create_worktree_existing_branch(root, branch)
     } else {
         let base = current_branch(root)?.unwrap_or_else(|| "HEAD".to_string());
@@ -380,7 +382,7 @@ fn branches(state: &AppState, root: &Path) -> Result<Vec<GitBranch>, String> {
 
 /// Every worktree for the repo containing `root`: the primary checkout first
 /// (`git worktree list` always lists it first), then each linked worktree.
-fn list_worktrees(root: &Path) -> Result<Vec<GitWorktree>, String> {
+pub(crate) fn list_worktrees(root: &Path) -> Result<Vec<GitWorktree>, String> {
     let out = run_git(root, &["worktree", "list", "--porcelain"])?;
     let mut all: Vec<GitWorktree> = Vec::new();
     for line in out.lines() {
@@ -402,7 +404,7 @@ fn list_worktrees(root: &Path) -> Result<Vec<GitWorktree>, String> {
 }
 
 /// Which of them `checkout` is, or is in.
-fn current_of(all: &[GitWorktree], checkout: &Path) -> Option<usize> {
+pub(crate) fn current_of(all: &[GitWorktree], checkout: &Path) -> Option<usize> {
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.into());
     let checkout = real(checkout);
     let paths = all.iter().map(|w| real(Path::new(&w.path))).enumerate();

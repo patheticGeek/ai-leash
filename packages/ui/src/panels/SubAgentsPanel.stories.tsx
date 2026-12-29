@@ -46,6 +46,50 @@ const AGENTS: SubAgentJob[] = [
   },
 ];
 
+const row = (job: Partial<SubAgentJob> & { subThreadId: string }) => ({
+  ...AGENTS[0],
+  ...job,
+});
+
+// With all there is to say about each.
+const ELSEWHERE: SubAgentJob[] = [
+  row({
+    subThreadId: "e1",
+    description: "Port the settings screen to the new form components",
+    model: "Claude Code · claude-opus-5-6",
+    worktree: {
+      path: "/code/shop.worktrees/settings-forms",
+      branch: "feature/settings-forms",
+    },
+  }),
+  row({
+    subThreadId: "e2",
+    description: "Review the diff",
+    model: "Codex · gpt-5",
+    startedAt: NOW - 6 * MINUTE,
+  }),
+  row({
+    subThreadId: "s2",
+    ownerThreadId: "side",
+    description: "Check that main still builds",
+    status: "done",
+    startedAt: NOW - 84 * MINUTE,
+    endedAt: NOW - 10 * MINUTE,
+    model: "haiku",
+    effort: undefined,
+    worktree: { path: "/code/shop", branch: "main", isPrimary: true },
+  }),
+  row({
+    subThreadId: "e4",
+    description: "Bisect the flaky test",
+    status: "error",
+    startedAt: NOW - 90 * MINUTE,
+    endedAt: NOW - 88 * MINUTE,
+    model: "sonnet",
+    worktree: { path: "/code/shop.worktrees/bisect" },
+  }),
+];
+
 function Demo({ initial }: { initial: SubAgentJob[] }) {
   const [agents, setAgents] = useState(initial);
   const [last, setLast] = useState("none");
@@ -125,6 +169,25 @@ export const FromASideThread: Story = {
     await expect(
       canvas.getByRole("option", { name: /Explore the auth flow/ }),
     ).not.toHaveTextContent("Side thread");
+  },
+};
+
+// Where one works is said only when it isn't where its thread does: by its
+// branch, its folder without one, or as the main checkout.
+export const Elsewhere: Story = {
+  args: { initial: ELSEWHERE },
+  play: async ({ canvas }) => {
+    const option = (name: RegExp) => canvas.getByRole("option", { name });
+    await expect(option(/Port the settings/)).toHaveTextContent(
+      "feature/settings-forms",
+    );
+    await expect(option(/Check that main/)).toHaveTextContent(
+      "Main checkout · main",
+    );
+    await expect(option(/Bisect/)).toHaveTextContent("bisect");
+    await expect(option(/Review the diff/)).toHaveTextContent(
+      /Codex · gpt-5 \(high\)/,
+    );
   },
 };
 

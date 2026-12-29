@@ -22,6 +22,8 @@ export function TaskCheckRows({
         label: task.title,
         title: <Text maxLines={2}>{task.title}</Text>,
         description: <ChecklistTaskAbout task={task} />,
+        // What it would lose is there to be read.
+        descriptionLines: task.warning ? 6 : undefined,
         buttons: buttonsOf?.(task.id),
       }))}
     />

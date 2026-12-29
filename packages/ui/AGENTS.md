@@ -42,7 +42,8 @@ src/board/        a project's board: BoardView (toolbar, columns, swimlanes),
                   targets and the keyboard's drag); the dialogs it opens
                   (NewTaskDialog and TaskDetailsDialog on taskModal's frame,
                   StartTaskDialog, FinishTaskDialog, BoardSettingsDialog,
-                  EpicsDialog) and AgentFields, the agent rows in them; what
+                  EpicsDialog, and CleanupDialog, which a thread's menu opens)
+                  and AgentFields, the agent rows in them; what
                   the phone's board shares: EpicFilter, boardEpics (filter and
                   lanes), columnMeta, cards, taskText (title and description
                   fields);

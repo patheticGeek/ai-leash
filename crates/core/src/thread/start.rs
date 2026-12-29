@@ -126,6 +126,8 @@ fn start(ctx: &AppContext, p: StartThreadParams) -> Answer<(Thread, StartThreadP
         }
         return Err(why);
     }
+    // One that was there already isn't the thread's own.
+    db::set_borrows_worktree(&state.db, id, p.worktree_path.is_some());
     let thread = find(state, id)?.ok_or_else(gone)?;
     Ok((thread, p))
 }
