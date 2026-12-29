@@ -1,5 +1,5 @@
-import { useThreadStream } from "@ai-leash/client/threads";
 import { AGENTS, PROJECTS, useTopic } from "@ai-leash/client/topics";
+import { threadsOf } from "@ai-leash/core/board";
 import type { Agent, Project, Thread } from "@ai-leash/core/types";
 import {
   TaskScreen,
@@ -43,7 +43,7 @@ export function Task({
   lists: ComputerLists;
   screen: TaskScreenRef;
 }) {
-  const { host, loader, streams } = computer;
+  const { host, loader } = computer;
   const { isOn, isOldHost, cannotOpen, cannotChange } = boardAccess(current);
   // It has the epics, and says when a task is another.
   const { board } = useBoard(computer, projectId, { isOn });
@@ -52,7 +52,9 @@ export function Task({
     version: board,
     isOn,
   });
-  const threadId = task?.threadId ?? null;
+  const linked = task ? threadsOf(task) : [];
+  // The one it's about when it's the only one.
+  const threadId = linked.length === 1 ? linked[0].id : null;
   const [problem, setProblem] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -76,7 +78,7 @@ export function Task({
   };
   const picks = useTaskAgent({
     computer,
-    isOn: isOn && threadId === null,
+    isOn: isOn && !!task && !task.threadId,
     agent: task ? (task.pick ?? {}) : null,
     size: task?.size,
     areModelsOpen: sheet === "models",
@@ -87,14 +89,16 @@ export function Task({
   });
 
   // A thread of a task that was done long ago isn't in the list.
-  const thread = lists.all.threads.find((t) => t.id === threadId) ?? null;
+  const threads = lists.all.threads.filter((t) =>
+    linked.some(({ id }) => id === t.id),
+  );
+  const thread = threads.find((t) => t.id === threadId) ?? null;
   const isMissing = threadId !== null && !thread && isOn;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once more after a new connection (`toldAt`)
   useEffect(() => {
     if (isMissing) loader.find(threadId).catch(() => {});
   }, [loader, isMissing, threadId, lists.toldAt]);
   const runsWith = useRunsWith(computer, thread);
-  const lastReply = useLastReply(streams, isOn ? threadId : null);
   const canStop = whyNot(current, "threads.stop", "stop a turn") === null;
   const openThread = (id: string) => {
     const next = { threadId: id, parentId: null, sheet: null };
@@ -139,18 +143,17 @@ export function Task({
       epics={board?.epics ?? []}
       isSharedCheckout={board?.isSharedCheckout ?? false}
       isOldHost={isOldHost}
-      thread={thread}
+      threads={threads}
       prompts={current.prompts}
       runsWith={runsWith}
-      lastReply={lastReply}
       cannotChange={cannotChange}
       picks={picks}
       onSave={trySave}
       onStart={start}
       isStarting={isStarting}
       onStop={
-        canStop && threadId
-          ? () => {
+        canStop
+          ? (threadId) => {
               host
                 .request("threads.stop", { threadId })
                 .catch((e) => setProblem(explain(e)));
@@ -207,23 +210,4 @@ function useRunsWith(
     checkoutPath: thread.worktreePath ?? project?.rootPath,
     branch: thread.worktreePath ? thread.branch : project?.branch,
   };
-}
-
-/** The last thing its thread's agent said. */
-function useLastReply(
-  streams: ComputerHost["streams"],
-  threadId: string | null,
-): { content: string; createdAt: number } | null {
-  const { entries, older } = useThreadStream(streams, threadId);
-  const reply = entries.findLast(
-    (e) => e.kind === "text" && e.role === "assistant" && e.content.trim(),
-  );
-  const { hasMore, isLoading, error, onLoad } = older;
-  const isFurtherUp = !reply && hasMore && !isLoading && !error;
-  useEffect(() => {
-    if (isFurtherUp) onLoad();
-  });
-  return reply?.kind === "text"
-    ? { content: reply.content, createdAt: reply.time / 1000 }
-    : null;
 }

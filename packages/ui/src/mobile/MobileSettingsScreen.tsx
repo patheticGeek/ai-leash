@@ -1,3 +1,8 @@
+import {
+  DEFAULT_TASK_SORT,
+  isTaskSort,
+  TASK_SORTS,
+} from "@ai-leash/core/board";
 import type {
   AgentQuota,
   DevicePreferences,
@@ -15,8 +20,10 @@ import type { IconType } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import {
+  ArrowDownUp,
   CircleAlert,
   CircleCheck,
+  Folder,
   Gauge,
   Lightbulb,
   Menu,
@@ -44,6 +51,7 @@ import {
   SwitchRow,
 } from "./PhoneRows";
 import { type OnSheetChange, PhoneSheet, SheetForm } from "./PhoneSheet";
+import { PROJECT_OPENS, type ProjectOpens } from "./projectOpens";
 import { SettingRow } from "./SettingRow";
 import {
   SettingsComputerCard,
@@ -66,10 +74,21 @@ export interface MobileAccess {
 }
 
 /** The phone's own, whichever computer it shows. */
-type PhonePreferences = Pick<
-  DevicePreferences,
-  "showNewThreadHints" | "composerMaxRows" | "showUsageInSidebar"
->;
+interface PhonePreferences
+  extends Pick<
+    DevicePreferences,
+    | "showNewThreadHints"
+    | "composerMaxRows"
+    | "showUsageInSidebar"
+    | "boardSort"
+  > {
+  projectOpens: ProjectOpens;
+}
+
+const SORT_ROWS = TASK_SORTS.map(({ value, label }) => ({
+  value,
+  name: value === DEFAULT_TASK_SORT ? `${label} (default)` : label,
+}));
 
 const LINES = Array.from(
   { length: MAX_COMPOSER_MAX_ROWS - COMPOSER_MIN_ROWS + 1 },
@@ -319,8 +338,26 @@ export function MobileSettingsScreen({
               }
             />
             <PhoneRows
-              label="Message box"
+              label="Projects and message box"
               rows={[
+                {
+                  id: "project-opens",
+                  label: "Tapping a project opens",
+                  icon: Folder,
+                  value: PROJECT_OPENS.find(
+                    ({ value }) => value === preferences.projectOpens,
+                  )?.name,
+                  hasChevron: true,
+                },
+                {
+                  id: "board-sort",
+                  label: "Default board sort",
+                  icon: ArrowDownUp,
+                  value: TASK_SORTS.find(
+                    ({ value }) => value === preferences.boardSort,
+                  )?.label,
+                  hasChevron: true,
+                },
                 {
                   id: "lines",
                   label: "Max message box height",
@@ -329,7 +366,7 @@ export function MobileSettingsScreen({
                   hasChevron: true,
                 },
               ]}
-              onActivate={() => onSheetChange("lines")}
+              onActivate={(id) => onSheetChange(id as SettingsSheet)}
             />
           </PhoneSection>
         </VStack>
@@ -422,6 +459,46 @@ export function MobileSettingsScreen({
           value={String(preferences.composerMaxRows)}
           onChange={(lines) => {
             onPreferencesChange({ composerMaxRows: Number(lines) });
+            onSheetChange(null);
+          }}
+        />
+      </PhoneSheet>
+      <PhoneSheet
+        isOpen={sheet === "project-opens"}
+        onClose={() => onSheetChange(null)}
+        title="Tapping a project opens"
+      >
+        <PhoneNote>
+          The other one is in the project's menu: hold it on Home.
+        </PhoneNote>
+        <RadioRows
+          label="Tapping a project opens"
+          rows={PROJECT_OPENS}
+          value={preferences.projectOpens}
+          onChange={(next) => {
+            const projectOpens = PROJECT_OPENS.find(
+              ({ value }) => value === next,
+            )?.value;
+            if (projectOpens) onPreferencesChange({ projectOpens });
+            onSheetChange(null);
+          }}
+        />
+      </PhoneSheet>
+      <PhoneSheet
+        isOpen={sheet === "board-sort"}
+        onClose={() => onSheetChange(null)}
+        title="Default board sort"
+      >
+        <PhoneNote>
+          A board you sort another way keeps that. Only in Manual order can you
+          hold a card and drag it.
+        </PhoneNote>
+        <RadioRows
+          label="Default board sort"
+          rows={SORT_ROWS}
+          value={preferences.boardSort}
+          onChange={(boardSort) => {
+            if (isTaskSort(boardSort)) onPreferencesChange({ boardSort });
             onSheetChange(null);
           }}
         />

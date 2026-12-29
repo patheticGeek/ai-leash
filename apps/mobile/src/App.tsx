@@ -20,6 +20,7 @@ import {
   UpdateReminderDialog,
   UpdateRequiredScreen,
 } from "@ai-leash/ui/mobile";
+import { useToast } from "@ai-leash/ui/primitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Actions } from "./Actions";
 import { knownAccess, whyNot, whyTooOld } from "./access";
@@ -33,6 +34,7 @@ import {
   useDevicePreferences,
 } from "./devicePreferences";
 import { forgetDrafts } from "./drafts";
+import { explain } from "./errors";
 import { File } from "./File";
 import { Files } from "./Files";
 import { Git } from "./Git";
@@ -48,6 +50,7 @@ import { NewThread } from "./NewThread";
 import { forgetNewTasks } from "./newTaskDraft";
 import { forgetNewThread, prepareNewThread } from "./newThreadSettings";
 import { Output } from "./Output";
+import { hasProjectThread, openedProjectThread } from "./projectThread";
 import { Shell } from "./Shell";
 import { Task } from "./Task";
 import { Terminals } from "./Terminals";
@@ -63,6 +66,7 @@ import {
   closeThreadActions,
   goBack,
   goBackFrom,
+  isStillAt,
   openScreen,
   openThread,
   type ProjectMenuRef,
@@ -603,6 +607,21 @@ function Threads({
     },
   );
   const projectIcons = useProjectIcons(host, current, listed.projects);
+  const { projectOpens } = useDevicePreferences();
+  const showToast = useToast();
+  /** Of a project that has one, or can. */
+  async function openProjectThread(
+    projectId: string,
+    open: typeof openScreen | typeof replaceScreen,
+  ) {
+    const place = whereIsIt();
+    try {
+      const threadId = await openedProjectThread(host, lists, projectId);
+      if (isStillAt(place)) open({ threadId, parentId: null, sheet: null });
+    } catch (e) {
+      showToast({ type: "error", body: explain(e) });
+    }
+  }
   const onMenuSheetChange = useSheet(
     menu?.sheet ?? null,
     (sheet: ThreadActionSheet) => {
@@ -646,7 +665,11 @@ function Threads({
       prompts={current.prompts}
       done={done}
       search={search}
-      onOpenBoard={(boardOf) => openScreen({ boardOf, sheet: null })}
+      onOpenBoard={(id) => {
+        if (projectOpens === "thread" && hasProjectThread(current, lists, id)) {
+          void openProjectThread(id, openScreen);
+        } else openScreen({ boardOf: id, sheet: null });
+      }}
       onOpenThread={(threadId) =>
         openScreen({ threadId, parentId: null, sheet: null })
       }
@@ -666,7 +689,19 @@ function Threads({
       menuProject={listed.projects.find((p) => p.id === menuOfProject) ?? null}
       projectMenuSheet={projectMenu?.sheet ?? null}
       onProjectMenuSheetChange={onProjectMenuSheetChange}
-      projectActions={projectActions}
+      projectActions={{
+        ...projectActions,
+        onOpenBoard:
+          menuOfProject !== null && projectOpens === "thread"
+            ? () => replaceScreen({ boardOf: menuOfProject, sheet: null })
+            : undefined,
+        onOpenThread:
+          menuOfProject !== null &&
+          projectOpens === "board" &&
+          hasProjectThread(current, lists, menuOfProject)
+            ? () => void openProjectThread(menuOfProject, replaceScreen)
+            : undefined,
+      }}
       onNewThread={(projectId) => {
         prepareNewThread(current.id, host.drafts, projectId);
         openScreen({ newThread: { sheet: null } });

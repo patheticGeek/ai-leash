@@ -29,25 +29,19 @@ function linkableTasks(
   ];
 }
 
-// Those the query finds. The thread's own task (`ownTaskId`) stays linked.
+// Those the query finds.
 export const findLinkable = ({
   query,
   linked,
   tasks = [],
   first,
-  ownTaskId,
 }: {
   query: string;
   linked: readonly LinkedTask[];
   tasks: readonly BoardTask[] | undefined;
   first: ReadonlySet<string>;
-  ownTaskId?: string;
 }): ChecklistTask[] =>
   fuzzyFilter(query, linkableTasks(linked, tasks, first), (task) => [
     task.title,
     taskSearchText(task),
-  ]).map((task) => ({
-    ...task,
-    lockedBy:
-      task.id === ownTaskId ? "What this thread was started for" : undefined,
-  }));
+  ]);

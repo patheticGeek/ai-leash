@@ -153,7 +153,6 @@ export function ThreadActionsSheets({
           isOpen={shown === "linked-tasks"}
           onClose={close}
           linked={thread.thread.linkedTasks ?? []}
-          ownTaskId={thread.thread.taskId}
         />
       )}
       {thread && (

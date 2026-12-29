@@ -7,11 +7,10 @@ import {
   type StoredBoardView,
 } from "./devicePreferences";
 
-const DEFAULT: StoredBoardView = {
+const DEFAULT: Omit<StoredBoardView, "sort"> = {
   status: "in_progress",
   epicFilter: "all",
   groupByEpic: false,
-  sort: "manual",
   includeOlderDone: false,
 };
 
@@ -30,12 +29,14 @@ export const showColumn = (projectId: string, status: BoardColumn) =>
 export function useBoardView(projectId: string) {
   // As it was when the screen opened: a new task may be put in another column
   // under it (`showColumn`).
-  const [stored, setStored] = useState<StoredBoardView>(() => ({
-    ...DEFAULT,
-    ...readDevicePreferences().boardViews[projectId],
-  }));
+  const [stored, setStored] = useState<StoredBoardView>(() => {
+    const { boardSort, boardViews } = readDevicePreferences();
+    return { ...DEFAULT, sort: boardSort, ...boardViews[projectId] };
+  });
   const change = (changes: Partial<StoredBoardView>) => {
-    store(projectId, changes);
+    // Back on the settings' order, it follows that again.
+    const isDefault = changes.sort === readDevicePreferences().boardSort;
+    store(projectId, isDefault ? { ...changes, sort: undefined } : changes);
     setStored((was) => ({ ...was, ...changes }));
   };
   const { status, ...view } = stored;

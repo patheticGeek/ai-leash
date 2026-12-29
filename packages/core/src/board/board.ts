@@ -3,6 +3,7 @@
 
 import type {
   BoardTask,
+  LinkedThread,
   TaskPriority,
   TaskSize,
   TaskStatus,
@@ -90,3 +91,11 @@ export function placeTask(
   const at = others.findIndex((t) => t.id === beforeId);
   return others.toSpliced(at === -1 ? others.length : at, 0, ...moved);
 }
+
+/** The threads that work on a task, those that aren't done first. An older
+ * computer only tells of one. */
+export const threadsOf = ({
+  threads,
+  threadId,
+}: Pick<BoardTask, "threads" | "threadId">): LinkedThread[] =>
+  threads ?? (threadId ? [{ id: threadId }] : []);

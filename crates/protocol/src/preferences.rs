@@ -180,6 +180,16 @@ pub struct DevicePreferences {
     /// How an `.html` file opens: as its page, or as its source in the editor.
     #[cfg_attr(test, ts(type = "\"preview\" | \"source\""))]
     pub html_opens_as: String,
+    /// The order a project's board is in until another is picked there.
+    #[cfg_attr(
+        test,
+        ts(
+            type = "\"manual\" | \"created-desc\" | \"created-asc\" | \"updated-desc\" | \"updated-asc\""
+        )
+    )]
+    pub board_sort: String,
+    /// Shows the names of the board's tools beside their icons.
+    pub board_tool_names: bool,
     /// The agents' quota bars at the foot of the nav panel.
     pub show_usage_in_sidebar: bool,
     /// The agents (ids) whose quota card the nav panel shows, at most two.
@@ -223,6 +233,8 @@ impl Default for DevicePreferences {
             sidebar_layout: "project".to_string(),
             terminal_scrollback_lines: 5000,
             html_opens_as: "preview".to_string(),
+            board_sort: "created-desc".to_string(),
+            board_tool_names: true,
             show_usage_in_sidebar: true,
             sidebar_usage_agents: None,
             notifications_enabled: true,

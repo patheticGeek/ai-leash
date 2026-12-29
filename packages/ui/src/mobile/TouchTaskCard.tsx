@@ -1,3 +1,4 @@
+import { threadsOf } from "@ai-leash/core/board";
 import type { BoardEpic, BoardTask } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -68,10 +69,10 @@ export interface TouchTaskCardProps {
   // Off under the epic's own title.
   showEpic: boolean;
   isWorking: boolean;
-  // When its thread's turn started (ms since the epoch), while it works.
+  // When a thread's turn started (ms since the epoch), while it works.
   workingSince: number | null;
-  // What its thread stands still for.
-  waitingFor: ThreadStatus | null;
+  // The thread that stands still until the user answers, and for what.
+  waiting: { threadId: string; status: ThreadStatus } | null;
   rowProps: RowProps;
   // The phone may move and start tasks.
   canChange: boolean;
@@ -80,7 +81,7 @@ export interface TouchTaskCardProps {
   onOpen: () => void;
   onOpenMenu: () => void;
   onStart: () => void;
-  onOpenThread: () => void;
+  onOpenThread: (threadId: string) => void;
 }
 
 // The board's card for a finger: a tap opens it, holding it lifts it to
@@ -93,7 +94,7 @@ export function TouchTaskCard({
   showEpic,
   isWorking,
   workingSince,
-  waitingFor,
+  waiting,
   rowProps,
   canChange,
   canLift,
@@ -105,10 +106,11 @@ export function TouchTaskCard({
   const { now } = useUiHost();
   const days = untouchedDays(task, now());
   const label = cardLabel(task);
-  const state = waitingFor
-    ? `, ${THREAD_STATUS[waitingFor].label.toLowerCase()}`
+  const threads = threadsOf(task);
+  const state = waiting
+    ? `, ${THREAD_STATUS[waiting.status].label.toLowerCase()}`
     : isWorking
-      ? ", its thread is working"
+      ? ", a thread is working"
       : days
         ? `, untouched for ${daysText(days)}`
         : task.isDropped
@@ -132,24 +134,34 @@ export function TouchTaskCard({
     } satisfies DropData,
   });
   // The one thing there is to do with it. No tab stops: its menu has them too.
-  const action = waitingFor ? (
+  const action = waiting ? (
     <Button
       variant="ghost"
       size="lg"
       tabIndex={-1}
-      label={THREAD_STATUS[waitingFor].label}
-      icon={<Icon icon={THREAD_STATUS[waitingFor].icon} size="md" />}
+      label={THREAD_STATUS[waiting.status].label}
+      icon={<Icon icon={THREAD_STATUS[waiting.status].icon} size="md" />}
       xstyle={styles.waiting}
-      onClick={onOpenThread}
+      onClick={() => onOpenThread(waiting.threadId)}
     />
-  ) : task.threadId ? (
+  ) : threads.length > 1 && !isStartable(task) ? (
+    // Its own screen lists them.
+    <Button
+      variant="ghost"
+      size="lg"
+      tabIndex={-1}
+      label={`${threads.length}`}
+      icon={<Icon icon={MessageSquare} size="md" />}
+      onClick={onOpen}
+    />
+  ) : threads.length === 1 && !isStartable(task) ? (
     <IconButton
       variant="ghost"
       size="lg"
       tabIndex={-1}
-      label="Open its thread"
+      label="Open thread"
       icon={<Icon icon={MessageSquare} size="md" />}
-      onClick={onOpenThread}
+      onClick={() => onOpenThread(threads[0].id)}
     />
   ) : canChange && isStartable(task) ? (
     <Button
@@ -231,7 +243,7 @@ export function TouchTaskCard({
           <StackItem>
             <HStack gap={1.5} align="center">
               {days !== null && <MetaText color="secondary">{days}d</MetaText>}
-              {isWorking && !waitingFor && (
+              {isWorking && !waiting && (
                 <>
                   {workingSince !== null && (
                     <Elapsed startedAtMs={workingSince} />
@@ -239,7 +251,7 @@ export function TouchTaskCard({
                   <StatusDot
                     variant="accent"
                     isPulsing
-                    label="Its thread is working"
+                    label="A thread is working"
                   />
                 </>
               )}

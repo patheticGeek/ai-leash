@@ -409,6 +409,11 @@ pub struct SetDoneParams {
     /// (`SetDoneResult`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed_task_id: Option<String>,
+    /// Leaves all of its tasks as they are. Left out: the one it was started
+    /// for is finished with it.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_only_thread: bool,
 }
 
 /// What came of finishing a thread or a task, each of which finishes the

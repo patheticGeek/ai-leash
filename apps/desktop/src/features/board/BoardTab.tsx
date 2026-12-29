@@ -1,4 +1,5 @@
 import type { BoardColumn } from "@ai-leash/core/board";
+import { threadsOf } from "@ai-leash/core/board";
 import type { BoardTask } from "@ai-leash/core/types";
 import {
   type BoardThreadDrag,
@@ -8,6 +9,7 @@ import {
 } from "@ai-leash/ui/board";
 import { useEffect, useState } from "react";
 import { loadTask, moveTask, updateTask, useBoard } from "../../data/board";
+import { usePreference } from "../../data/preferences";
 import { useProject } from "../../data/projects";
 import { useWorkingThreads } from "../../data/threads";
 import { useHasOpened } from "../../hooks/useHasOpened";
@@ -48,6 +50,7 @@ const threadDrag: BoardThreadDrag = {
 // width it gets.
 export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   const [prefs, setPrefs] = useBoardViewPrefs(projectRoot);
+  const hasToolNames = usePreference("boardToolNames");
   const [collapsedLanes, toggleLane] = useCollapsedLanes(projectRoot);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [epicsOpen, setEpicsOpen] = useState(false);
@@ -75,7 +78,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   const tasks = board?.tasks ?? [];
   const epics = board?.epics ?? [];
   const workingThreads = useWorkingThreads(
-    tasks.flatMap((t) => (t.threadId ? [t.threadId] : [])),
+    tasks.flatMap((t) => threadsOf(t).map(({ id }) => id)),
   );
 
   const failed = (title: string) => (err: unknown) =>
@@ -131,6 +134,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         board={board}
         prefs={prefs}
         onPrefsChange={setPrefs}
+        hasToolNames={hasToolNames}
         collapsedLanes={collapsedLanes}
         onToggleLane={toggleLane}
         workingThreads={workingThreads}

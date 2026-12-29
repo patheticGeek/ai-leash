@@ -1,11 +1,19 @@
 import type { ListedProject } from "@ai-leash/core/remote";
-import { AtSign, FolderMinus } from "lucide-react";
+import {
+  AtSign,
+  FolderMinus,
+  MessagesSquare,
+  SquareKanban,
+} from "lucide-react";
 import { RemoveProjectDialog } from "../panels/dialogs";
 import { PhoneDivider, PhoneNote, PhoneRows } from "./PhoneRows";
 import { type OnSheetChange, PhoneSheet } from "./PhoneSheet";
 import type { ProjectActionSheet } from "./projectActionSheets";
 
 export interface ProjectActionsProps {
+  // What a tap on it doesn't open: one of these.
+  onOpenBoard?: () => void;
+  onOpenThread?: () => void;
   // Left out while there's no thread of its own to mention, or no message to
   // write it in.
   onMention?: () => void;
@@ -27,6 +35,8 @@ export function ProjectActionsSheets({
   project,
   sheet,
   onSheetChange,
+  onOpenBoard,
+  onOpenThread,
   onMention,
   onRemove,
   reason,
@@ -35,17 +45,49 @@ export function ProjectActionsSheets({
   if (!project) return null;
   const { name, threadCount = 0 } = project;
   const close = () => onSheetChange(null);
+  const options = [
+    ...(onOpenBoard
+      ? [
+          {
+            id: "board",
+            label: "Open board",
+            icon: SquareKanban,
+            run: onOpenBoard,
+          },
+        ]
+      : []),
+    ...(onOpenThread
+      ? [
+          {
+            id: "thread",
+            label: "Open project thread",
+            icon: MessagesSquare,
+            run: onOpenThread,
+          },
+        ]
+      : []),
+    ...(onMention
+      ? [
+          {
+            id: "mention",
+            label: "Mention in thread",
+            icon: AtSign,
+            run: onMention,
+          },
+        ]
+      : []),
+  ];
   return (
     <>
       <PhoneSheet isOpen={sheet === "menu"} onClose={close} title={name}>
-        {onMention && (
+        {options.length > 0 && (
           <PhoneRows
             label="Project options"
-            rows={[{ id: "mention", label: "Mention in thread", icon: AtSign }]}
-            onActivate={onMention}
+            rows={options}
+            onActivate={(id) => options.find((o) => o.id === id)?.run()}
           />
         )}
-        {onMention && onRemove && <PhoneDivider />}
+        {options.length > 0 && onRemove && <PhoneDivider />}
         {onRemove && (
           <PhoneRows
             label="Remove"

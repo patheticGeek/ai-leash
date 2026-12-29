@@ -34,11 +34,18 @@ function StoryBoard({
   initial = BOARD,
   prefs: initialPrefs,
   isNarrow = false,
+  width,
+  hasToolNames,
+  hasSettings = true,
   visibleStatus,
 }: {
   initial?: Board;
   prefs?: Partial<BoardViewPrefs>;
   isNarrow?: boolean;
+  // In px, for how the toolbar fits.
+  width?: number;
+  hasToolNames?: boolean;
+  hasSettings?: boolean;
   visibleStatus?: BoardColumn;
 }) {
   const [board, setBoard] = useState(initial);
@@ -49,10 +56,17 @@ function StoryBoard({
   const [last, setLast] = useState("nothing yet");
   return (
     <VStack gap={3}>
-      <VStack xstyle={[styles.frame, isNarrow ? styles.narrow : styles.wide]}>
+      <VStack
+        width={width}
+        xstyle={[
+          styles.frame,
+          isNarrow ? styles.narrow : width === undefined && styles.wide,
+        ]}
+      >
         <BoardView
           board={board}
           prefs={prefs}
+          hasToolNames={hasToolNames}
           onPrefsChange={(patch) => setPrefs((p) => ({ ...p, ...patch }))}
           collapsedLanes={collapsedLanes}
           onToggleLane={(lane) =>
@@ -92,7 +106,7 @@ function StoryBoard({
           }
           onTidyUp={() => setLast("tidy up")}
           onOpenEpics={() => setLast("epics")}
-          onOpenSettings={() => setLast("settings")}
+          onOpenSettings={hasSettings ? () => setLast("settings") : undefined}
           visibleStatus={visibleStatus}
         />
       </VStack>
@@ -186,7 +200,7 @@ export const CardMenu: Story = {
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     menu = await focusedMenu();
     await expect(within(menu).queryByText("Start")).toBeNull();
-    await expect(within(menu).getByText("Open its thread")).toBeInTheDocument();
+    await expect(within(menu).getByText("Open thread")).toBeInTheDocument();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     await expect(
       canvas.getByText(`Last: mention ${WORKING_THREAD}`),
@@ -322,7 +336,7 @@ const order = (canvas: Canvas, column: string) =>
 export const Sorted: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(order(canvas, "Backlog")).toEqual(["t1", "t2", "t3"]);
-    canvas.getByRole("button", { name: "Sort" }).focus();
+    canvas.getByRole("button", { name: "Sort: Manual order" }).focus();
     await userEvent.keyboard("{Enter}");
     await focusedMenu();
     await userEvent.keyboard("{ArrowDown}{Enter}");
@@ -497,3 +511,45 @@ export const Empty: Story = {
 
 // In a narrow side panel the tools fold into one ⋯ and New task is a +.
 export const Narrow: Story = { args: { isNarrow: true } };
+
+const toolbar = (canvas: Canvas) =>
+  canvas.getByRole("toolbar", { name: "Board actions" });
+
+// The least room the tools' names are shown in, with the longest of the orders.
+export const NamesJustFit: Story = {
+  args: { width: 900, hasSettings: false, prefs: { sort: "updated-asc" } },
+  play: async ({ canvas }) => {
+    for (const name of ["Group by epic", "Tidy up", "Epics"]) {
+      await expect(
+        within(toolbar(canvas)).getByRole("button", { name }),
+      ).toHaveTextContent(name);
+    }
+    await expect(
+      within(toolbar(canvas)).getByRole("button", {
+        name: "Sort: Longest untouched",
+      }),
+    ).toHaveTextContent("Longest untouched");
+  },
+};
+
+// The same for a project without git, which has settings of its own.
+export const NamesJustFitWithSettings: Story = {
+  args: { width: 1040, prefs: { sort: "updated-asc" } },
+  play: async ({ canvas }) => {
+    await expect(
+      within(toolbar(canvas)).getByRole("button", { name: "Board settings" }),
+    ).toHaveTextContent("Board settings");
+  },
+};
+
+// Icons alone need less room, and keep their names for a screen reader.
+export const IconsOnly: Story = {
+  args: { width: 700, hasToolNames: false },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Tidy up")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Tidy up" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Sort: Manual order" }),
+    ).toBeVisible();
+  },
+};

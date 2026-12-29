@@ -26,6 +26,7 @@ const started: BoardTask = {
   number: 12,
   status: "in_progress",
   threadId: checkout.id,
+  threads: [{ id: checkout.id, title: checkout.title }],
   startedAt: checkout.updatedAt,
 };
 
@@ -41,10 +42,9 @@ const meta = {
     isGone: false,
     epics: EPICS,
     isSharedCheckout: false,
-    thread: null,
+    threads: [],
     prompts: [],
     runsWith: null,
-    lastReply: null,
     picks,
     onSave: fn(),
     onStart: fn(),
@@ -89,13 +89,13 @@ export const NotStarted: Story = {
     await expect(canvas.getByText("drafts").tagName).toBe("STRONG");
     await expect(
       canvas.getByText(
-        "Starting creates a worktree on a new branch for its thread.",
+        "Starting creates a worktree on a new branch for a new thread.",
       ),
     ).toBeVisible();
     await expect(headings(canvas)).toEqual([
       notStarted.title,
       "Description",
-      "Its thread",
+      "Threads",
       "Task thread",
       "Checkout",
       "ID and links",
@@ -135,14 +135,32 @@ export const PickingAModel: Story = {
   },
 };
 
+// All of its threads: here one that works and one that's done.
+export const SeveralThreads: Story = {
+  args: {
+    task: {
+      ...started,
+      threads: [
+        { id: checkout.id, title: checkout.title },
+        { id: "old", title: "Try the grid first", isDone: true },
+      ],
+    },
+    threads: [checkout],
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const open = canvas.getAllByRole("button", { name: "Open thread" });
+    await expect(open).toHaveLength(2);
+    await expect(canvas.getByText("Try the grid first")).toBeVisible();
+    await userEvent.click(open[1]);
+    await expect(args.onOpenThread).toHaveBeenCalledWith("old");
+    await expect(canvas.queryByRole("button", { name: "Start" })).toBeNull();
+  },
+};
+
 export const Started: Story = {
   args: {
     task: started,
-    thread: checkout,
-    lastReply: {
-      content: "The photos are smaller now. The tests are next.",
-      createdAt: checkout.lastReplyAt ?? 0,
-    },
+    threads: [checkout],
     runsWith: {
       agent: { id: "claude", name: "Claude Code" },
       model: "Opus",
@@ -154,23 +172,17 @@ export const Started: Story = {
   },
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText(/Working for/)).toBeVisible();
-    await expect(canvas.getByText(/The photos are smaller/)).toBeVisible();
     await expect(
       canvas.getByText("task/12-extract-the-composer"),
     ).toBeVisible();
     await expect(canvas.getByText("Auto-review")).toBeVisible();
     // What isn't set is the agent's own.
     await expect(canvas.getByText("Default")).toBeVisible();
-    await expect(canvas.getByText(/^Last reply ·/)).toHaveTextContent(
-      /\d{1,2}:\d{2}/,
-    );
-    await expect(
-      canvas.getByText(/^Speed up the checkout page · last active/),
-    ).toBeVisible();
+    await expect(canvas.getByText("Speed up the checkout page")).toBeVisible();
     await expect(canvas.getByText("Started")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Start" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
-    await expect(args.onStop).toHaveBeenCalled();
+    await expect(args.onStop).toHaveBeenCalledWith("checkout");
     await userEvent.click(canvas.getByRole("button", { name: "Open thread" }));
     await expect(args.onOpenThread).toHaveBeenCalledWith("checkout");
   },
@@ -259,7 +271,7 @@ export const Deleting: Story = {
     const menu = await sheetOf("Task 4");
     await userEvent.click(menu.getByText("Delete task"));
     const dialog = within(await screen.findByRole("alertdialog"));
-    await expect(dialog.getByText(/worktree and branch stay/)).toBeVisible();
+    await expect(dialog.getByText(/worktrees and branches stay/)).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Delete task" }));
     await expect(args.onDelete).toHaveBeenCalled();
   },

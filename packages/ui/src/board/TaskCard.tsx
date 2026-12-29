@@ -2,8 +2,9 @@ import {
   type BoardColumn,
   STATUS_LABELS,
   TASK_STATUSES,
+  threadsOf,
 } from "@ai-leash/core/board";
-import type { BoardEpic, BoardTask } from "@ai-leash/core/types";
+import type { BoardEpic, BoardTask, LinkedThread } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Icon, useIcon } from "@astryxdesign/core/Icon";
@@ -40,6 +41,7 @@ import {
   daysText,
   isStartable,
   taskPlaces,
+  threadName,
   untouchedDays,
 } from "./cards";
 import { TaskId } from "./TaskId";
@@ -87,15 +89,37 @@ function Elapsed({ startedAtMs }: { startedAtMs: number }) {
 export interface TaskCardHandlers {
   onOpen: (task: BoardTask) => void;
   onStart: (task: BoardTask) => void;
-  onOpenThread: (task: BoardTask) => void;
-  // "Mention in thread": its thread's `@thread:` token into the message box.
-  onMentionThread: (task: BoardTask) => void;
+  onOpenThread: (threadId: string) => void;
+  // "Mention in thread": a thread's `@thread:` token into the message box.
+  onMentionThread: (threadId: string) => void;
   onMove: (task: BoardTask, status: BoardColumn) => void;
   // To Done, as nobody is going to do it.
   onDrop: (task: BoardTask) => void;
 }
 
-// Everything a card can do, for its menu. Start and Open its thread are also
+// Something to do with one of a task's threads: which one is a submenu.
+function threadAction(
+  threads: readonly LinkedThread[],
+  {
+    onThread,
+    ...action
+  }: Pick<RowAction, "id" | "label" | "icon"> & {
+    onThread: (threadId: string) => void;
+  },
+): RowAction[] {
+  if (threads.length === 0) return [];
+  if (threads.length === 1) {
+    return [{ ...action, onSelect: () => onThread(threads[0].id) }];
+  }
+  const items = threads.map((thread) => ({
+    id: thread.id,
+    label: threadName(thread),
+    onSelect: () => onThread(thread.id),
+  }));
+  return [{ ...action, onSelect() {}, items }];
+}
+
+// Everything a card can do, for its menu. Start and Open thread are also
 // buttons on the card, which `CardAction` draws where the card has always
 // had them, so they aren't `isInline` here.
 function cardActions(
@@ -120,22 +144,18 @@ function cardActions(
           },
         ]
       : []),
-    ...(task.threadId
-      ? [
-          {
-            id: "open-thread",
-            label: "Open its thread",
-            icon: MessageSquare,
-            onSelect: () => handlers.onOpenThread(task),
-          },
-          {
-            id: "mention",
-            label: "Mention in thread",
-            icon: AtSign,
-            onSelect: () => handlers.onMentionThread(task),
-          },
-        ]
-      : []),
+    ...threadAction(threadsOf(task), {
+      id: "open-thread",
+      label: "Open thread",
+      icon: MessageSquare,
+      onThread: handlers.onOpenThread,
+    }),
+    ...threadAction(threadsOf(task), {
+      id: "mention",
+      label: "Mention in thread",
+      icon: AtSign,
+      onThread: handlers.onMentionThread,
+    }),
     ...taskPlaces(task).map(({ url, ...place }, i) => ({
       ...place,
       icon: SquareArrowUpRight,
@@ -168,7 +188,8 @@ function cardActions(
 }
 
 // The card's live state, bottom-end: how long it has waited, or elapsed + a pulsing dot while its thread
-// is working, the open-thread button once it has a thread, else Start. The
+// is working, a button for its thread, or how many it has, and Start while
+// none works on it. The
 // buttons are the mouse's: not tab stops, and hidden from screen readers,
 // which have them in the card's menu.
 function CardAction({
@@ -179,20 +200,21 @@ function CardAction({
   isRevealed,
 }: {
   task: BoardTask;
-  handlers?: Pick<TaskCardHandlers, "onOpenThread" | "onStart">;
+  handlers?: Pick<TaskCardHandlers, "onOpen" | "onOpenThread" | "onStart">;
   isWorking: boolean;
   workingSince: number | null;
   isRevealed: boolean;
 }) {
   const { now } = useUiHost();
   const days = untouchedDays(task, now());
+  const threads = threadsOf(task);
   return (
     <HStack gap={1.5} vAlign="center">
       {days !== null && <MetaText color="secondary">{days}d</MetaText>}
       {isWorking && (
         <>
           {workingSince !== null && <Elapsed startedAtMs={workingSince} />}
-          <StatusDot variant="accent" isPulsing label="Its thread is working" />
+          <StatusDot variant="accent" isPulsing label="A thread is working" />
         </>
       )}
       <HStack
@@ -200,15 +222,27 @@ function CardAction({
         // A click on a button acts without taking focus from the card.
         onMouseDown={(e) => e.preventDefault()}
       >
-        {task.threadId && (
+        {threads.length === 1 && (
           <IconButton
             variant="ghost"
             size="sm"
             tabIndex={-1}
-            label="Open its thread"
-            tooltip={isRevealed ? "Open its thread" : undefined}
+            label="Open thread"
+            tooltip={isRevealed ? threadName(threads[0]) : undefined}
             icon={<Icon icon={MessageSquare} size="sm" />}
-            onClick={() => handlers?.onOpenThread(task)}
+            onClick={() => handlers?.onOpenThread(threads[0].id)}
+          />
+        )}
+        {/* The task's window lists them, with how each is doing. */}
+        {threads.length > 1 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            tabIndex={-1}
+            label={`${threads.length}`}
+            tooltip={isRevealed ? `${threads.length} threads` : undefined}
+            icon={<Icon icon={MessageSquare} size="sm" />}
+            onClick={() => handlers?.onOpen(task)}
           />
         )}
         {isStartable(task) && (
@@ -250,7 +284,7 @@ export const TaskCardBody = memo(function TaskCardBody({
   epic: BoardEpic | undefined;
   // Off in epic swimlanes, where the lane already names it.
   showEpic: boolean;
-  handlers?: Pick<TaskCardHandlers, "onOpenThread" | "onStart">;
+  handlers?: Pick<TaskCardHandlers, "onOpen" | "onOpenThread" | "onStart">;
   isWorking: boolean;
   workingSince: number | null;
   // The ⋯ (`RowFrame`'s buttons).
@@ -346,7 +380,7 @@ export interface TaskCardProps {
   lane: string;
   showEpic: boolean;
   isWorking: boolean;
-  // When its thread's turn started (ms since the epoch), while it works.
+  // When a thread's turn started (ms since the epoch), while it works.
   workingSince: number | null;
   // From the board grid's `getCardProps`.
   rowProps: RowProps;
@@ -381,7 +415,7 @@ function CardRow({
   const { openExternal, now } = useUiHost();
   const days = untouchedDays(task, now());
   const state = isWorking
-    ? ", its thread is working"
+    ? ", a thread is working"
     : days
       ? `, untouched for ${daysText(days)}`
       : task.isDropped

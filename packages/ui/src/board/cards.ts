@@ -1,8 +1,22 @@
+import { threadsOf } from "@ai-leash/core/board";
 import { taskLabel } from "@ai-leash/core/text";
-import type { BoardTask } from "@ai-leash/core/types";
+import type { BoardTask, LinkedThread } from "@ai-leash/core/types";
 
 export const isStartable = (task: BoardTask) =>
   !task.threadId && task.status !== "done";
+
+// What one of them is called.
+export const threadName = ({ title }: LinkedThread) => title ?? "New thread";
+
+// Of its threads, those with a turn running, by when that started. Null: it
+// isn't known since when.
+export const workingSince = (
+  task: BoardTask,
+  workingThreads: Readonly<Record<string, number | null>>,
+): number | null | undefined =>
+  threadsOf(task)
+    .map(({ id }) => workingThreads[id])
+    .find((since) => since !== undefined);
 
 const DAY = 86_400;
 

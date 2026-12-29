@@ -8,6 +8,7 @@
 import type { IconType } from "@astryxdesign/core/Icon";
 import {
   AppWindow,
+  ArrowDownUp,
   Bell,
   Bot,
   Bug,
@@ -45,6 +46,7 @@ import {
 export type PanelId =
   | "agents"
   | "thread"
+  | "board"
   | "usage"
   | "fonts"
   | "editor"
@@ -85,6 +87,12 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         icon: MessagesSquare,
         description:
           "The message box, how turns fold, usage limits and the nav panel.",
+      },
+      {
+        id: "board",
+        label: "Board",
+        icon: SquareKanban,
+        description: "How the projects' boards look on this computer.",
       },
       {
         id: "usage",
@@ -329,6 +337,21 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: SquareKanban,
     row: "Task threads",
     keywords: "board hide group nav panel",
+  },
+  {
+    title: "Default sort",
+    description: "The order a board's tasks are in",
+    panel: "board",
+    icon: ArrowDownUp,
+    keywords:
+      "order newest oldest created updated untouched manual tasks columns kanban",
+  },
+  {
+    title: "Show tool names",
+    description: "Names beside the icons of the board's toolbar",
+    panel: "board",
+    icon: Type,
+    keywords: "labels text icons buttons toolbar group sort tidy epics kanban",
   },
   {
     title: "Interface font",

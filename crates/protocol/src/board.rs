@@ -42,6 +42,19 @@ pub enum TaskSize {
     Unknown,
 }
 
+/// A thread as a task that it works on names it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedThread {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_done: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
@@ -61,7 +74,13 @@ pub struct BoardTask {
     pub size: Option<TaskSize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epic_id: Option<String>,
-    /// Once it was started.
+    /// All the threads that are linked to it: those that aren't done first, the
+    /// last linked of them on top.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<LinkedThread>>"))]
+    pub threads: Vec<LinkedThread>,
+    /// The first of `threads`, unless it's done and the task isn't: then it can
+    /// be started again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread_id: Option<String>,
     pub created_at: i64,

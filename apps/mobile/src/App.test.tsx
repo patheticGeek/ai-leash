@@ -1486,6 +1486,55 @@ it("opens a board on what's in progress, then on the column last looked at", asy
   await hasCards(todo);
 });
 
+it("opens a project on its own thread when that's picked, with the board a tap away", async () => {
+  await act(async () => changeDevicePreferences({ projectOpens: "thread" }));
+  await tap("studio", page);
+  await isThread();
+  await sees("Project thread");
+  await press("Tools");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Board", dialog() as HTMLElement);
+  await hasCards(["Speed up the checkout page"]);
+  await press("Back");
+  await isThread();
+  await press("Back");
+  await isHome();
+  await hold("studio");
+  await tap("Open board", dialog() as HTMLElement);
+  await hasCards(["Speed up the checkout page"]);
+  await press("Back");
+  await isHome();
+  await act(async () => changeDevicePreferences({ projectOpens: "board" }));
+  await hold("studio");
+  await tap("Open project thread", dialog() as HTMLElement);
+  await isThread();
+});
+
+it("sorts a board as the settings say until another order is picked there", async () => {
+  await act(async () => changeDevicePreferences({ boardSort: "created-asc" }));
+  await openBoard();
+  await press("Sort: Oldest first");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Manual order", dialog() as HTMLElement);
+  await press("Back");
+  await isHome();
+  await act(async () => changeDevicePreferences({ boardSort: "updated-asc" }));
+  await openBoard();
+  // Its own order stays, until it's back on the settings' one.
+  await press("Sort: Manual order");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Longest untouched", dialog() as HTMLElement);
+  await press("Back");
+  await isHome();
+  await act(async () => changeDevicePreferences({ boardSort: "created-desc" }));
+  await openBoard();
+  await eventually(() =>
+    expect(
+      page.querySelector('button[aria-label="Sort: Newest first"]'),
+    ).toBeTruthy(),
+  );
+});
+
 it("folds a project with its chevron, and stays home", async () => {
   const studio = () =>
     page.querySelector('[data-row-label="studio"]') as HTMLElement;
@@ -1506,7 +1555,7 @@ it("moves a card to another column from its menu", async () => {
   await eventually(() => expect(dialog()).toBeNull());
   await hasCards(["Let people sign in with a passkey"]);
   await openColumn("Backlog");
-  await hasCards(["Gift cards", "Serve the photos as AVIF"]);
+  await hasCards(["Serve the photos as AVIF", "Gift cards"]);
 });
 
 it("puts a card back when it couldn't be moved, and says why", async () => {
@@ -1652,7 +1701,7 @@ it("keeps what's written of a new task until it's on the board", async () => {
   await press("Create task");
   await sees("No answer.");
   await press("Create task");
-  await hasCards(["Gift cards", "Add a site map"]);
+  await hasCards(["Add a site map", "Gift cards"]);
   await press("New task");
   await eventually(() => expect(titleField()?.value).toBe(""));
 });
@@ -1666,13 +1715,18 @@ it("finishes what's in review at once, and shows what's linked", async () => {
   expect(card?.querySelector("a")?.getAttribute("href")).toBe(
     "https://tracker.example.com/WEB-482",
   );
+  // One that a thread was only linked to shows it too.
+  const linked = page.querySelector(
+    '[data-row-label="Keep the layout still while photos load"]',
+  );
+  expect(linked?.querySelector('[aria-label="Open thread"]')).toBeTruthy();
   const asks = watchRequests();
   await press("Finish…");
   await asked("In Review");
-  await press("Finish 1 task", dialog() as HTMLElement);
+  await press("Finish 2 tasks", dialog() as HTMLElement);
   await eventually(() => expect(dialog()).toBeNull());
   expect(asks).toHaveBeenCalledWith("board.finish_tasks", {
-    taskIds: ["9"],
+    taskIds: ["17", "9"],
     confirmedTaskIds: [],
   });
   await sees("Nothing in review");
@@ -1700,7 +1754,7 @@ it("tidies up what has waited, a task at a time", async () => {
 it("keeps the order a board is sorted in", async () => {
   await openBoard();
   await openColumn("Todo");
-  await press("Sort: Manual order");
+  await press("Sort: Newest first");
   await eventually(() => expect(dialog()).toBeTruthy());
   await tap("Longest untouched", dialog() as HTMLElement);
   const sorted = [

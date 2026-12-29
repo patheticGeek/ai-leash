@@ -378,6 +378,15 @@ export const Usage: Story = {
   },
 };
 
+// A project's own thread leads to its board.
+export const ProjectThreadTools: Story = {
+  args: { sheet: "tools", onOpenBoard: fn() },
+  play: async ({ args, userEvent }) => {
+    await userEvent.click(rowOf(await sheetOf("Tools"), "Board"));
+    await expect(args.onOpenBoard).toHaveBeenCalled();
+  },
+};
+
 export const NoTools: Story = {
   args: { sheet: "tools", writing },
   play: async () => {

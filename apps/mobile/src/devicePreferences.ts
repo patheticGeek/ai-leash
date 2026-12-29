@@ -1,10 +1,14 @@
-import type { BoardColumn } from "@ai-leash/core/board";
+import {
+  type BoardColumn,
+  DEFAULT_TASK_SORT,
+  type TaskSort,
+} from "@ai-leash/core/board";
 import {
   DEFAULT_COMPOSER_MAX_ROWS,
   type DiffSourceKind,
   isDiffSourceKind,
 } from "@ai-leash/core/workspace";
-import type { BoardView, ThreadsView } from "@ai-leash/ui/mobile";
+import type { BoardView, ProjectOpens, ThreadsView } from "@ai-leash/ui/mobile";
 import { useMemo, useSyncExternalStore } from "react";
 
 // How things look on this phone, whichever computer it shows. The desktop has
@@ -26,6 +30,10 @@ interface PhonePreferences {
   threadsView: Partial<StoredThreadsView>;
   /** By project id, which no two computers share. */
   boardViews: Record<string, Partial<StoredBoardView>>;
+  /** The order a board is in until another is picked there. */
+  boardSort: TaskSort;
+  /** What a tap on a project on Home opens. */
+  projectOpens: ProjectOpens;
   /** What a checkout is compared with. */
   diffSource: DiffSourceKind;
   showNewThreadHints: boolean;
@@ -43,6 +51,8 @@ const KEY = "preferences";
 const DEFAULT: PhonePreferences = {
   threadsView: {},
   boardViews: {},
+  boardSort: DEFAULT_TASK_SORT,
+  projectOpens: "board",
   diffSource: "uncommitted",
   showNewThreadHints: true,
   composerMaxRows: DEFAULT_COMPOSER_MAX_ROWS,

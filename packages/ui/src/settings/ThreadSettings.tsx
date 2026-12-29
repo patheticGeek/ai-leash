@@ -351,7 +351,7 @@ export function ThreadSettings({
         <SettingsRow
           title="Task threads"
           icon={SquareKanban}
-          description="Where threads started for a board task go: mixed in with the rest, first in the list (or in each project), or hidden."
+          description="Where threads that work on a board task go: mixed in with the rest, first in the list (or in each project), or hidden."
           control={
             <Selector
               label="Task threads"

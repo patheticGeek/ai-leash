@@ -106,7 +106,7 @@ pub struct Task {
     pub priority: String,
     pub size: Option<String>,
     pub position: f64,
-    /// The task's thread, once it has been started.
+    /// The thread that was made for it (`db::thread_tasks`).
     pub thread_id: Option<String>,
     /// Whether the project thread started it (`start_task`). Its thread then
     /// reports to the project thread with `send_message` when it's done; one
@@ -810,21 +810,16 @@ pub fn check_done_place(db: &Db, task: &Task, place: DonePlace) -> Result<(), St
     neighbours(&conn, &task.project_id, "done", &task.id, place.before).map(drop)
 }
 
-/// Complete the task and, if it `closes_thread`, the thread it was started in,
-/// in one database commit.
+/// Completes the task, and with it the threads that `closes` names, in one
+/// database commit.
 pub fn finish_task_records(
     db: &Db,
     task_id: &str,
     place: DonePlace,
-    expected_thread: Option<&str>,
-    closes_thread: bool,
+    closes: &[String],
 ) -> Result<Task, String> {
     let mut conn = db.0.lock().unwrap();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
-    let current = get_task_connection(&tx, task_id).ok_or("no such task")?;
-    if expected_thread.is_some() && current.thread_id.as_deref() != expected_thread {
-        return Err("the task's thread has changed".into());
-    }
     if let Some(epic_id) = place.epic {
         let patch = TaskPatch {
             epic_id: Some(epic_id.map(str::to_string)),
@@ -839,7 +834,7 @@ pub fn finish_task_records(
     )
     .map_err(|e| e.to_string())?;
     let task = get_task_connection(&tx, task_id).ok_or("no such task")?;
-    if let Some(id) = task.thread_id.as_ref().filter(|_| closes_thread) {
+    for id in closes {
         let changed = tx
             .execute("UPDATE threads SET done = 1 WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
@@ -872,7 +867,8 @@ pub fn running_tasks(db: &Db, project_root: &str, except_task_id: &str) -> Vec<T
     let Ok(mut stmt) = conn.prepare(&format!(
         "SELECT {TASK_COLUMNS} FROM tasks
          WHERE project_id = ?1 AND id != ?2 AND status = 'in_progress'
-           AND thread_id IS NOT NULL
+           AND id IN (SELECT l.task_id FROM thread_tasks l
+                      JOIN threads c ON c.id = l.thread_id WHERE c.done = 0)
          ORDER BY number"
     )) else {
         return vec![];
@@ -1146,24 +1142,19 @@ mod tests {
         );
         set_task_thread(&db, &task.id, Some("thread"), true);
         move_task(&db, &task.id, "review", None).unwrap();
-        assert!(super::super::set_thread_done(&db, "thread", true).is_err());
-        assert!(!super::super::get_thread(&db, "thread").unwrap().done);
-
-        assert!(
-            finish_task_records(&db, &task.id, DonePlace::default(), Some("different"), true)
-                .is_err()
-        );
+        let closes = ["thread".to_string()];
+        let gone = ["gone".to_string()];
+        assert!(finish_task_records(&db, &task.id, DonePlace::default(), &gone).is_err());
         let missing = DonePlace {
             before: Some("missing"),
             epic: Some(None),
             ..Default::default()
         };
-        assert!(finish_task_records(&db, &task.id, missing, Some("thread"), true).is_err());
+        assert!(finish_task_records(&db, &task.id, missing, &closes).is_err());
         assert_eq!(get_task(&db, &task.id).unwrap().status, "review");
         assert!(!super::super::get_thread(&db, "thread").unwrap().done);
 
-        let done =
-            finish_task_records(&db, &task.id, DonePlace::default(), Some("thread"), true).unwrap();
+        let done = finish_task_records(&db, &task.id, DonePlace::default(), &closes).unwrap();
         assert_eq!(done.status, "done");
         assert!(done.completed_at.is_some());
         assert!(super::super::get_thread(&db, "thread").unwrap().done);
@@ -1197,7 +1188,7 @@ mod tests {
             .unwrap();
         }
         assert!(
-            finish_task_records(&db, &task.id, DonePlace::default(), Some("thread"), true).is_err()
+            finish_task_records(&db, &task.id, DonePlace::default(), &["thread".into()]).is_err()
         );
         let task = get_task(&db, &task.id).unwrap();
         assert_eq!(task.status, "todo");
@@ -1399,6 +1390,7 @@ mod tests {
         }
         set_task_thread(&db, &a.id, Some("thread-a"), false);
         set_task_thread(&db, &b.id, Some("thread-b"), false);
+        super::super::create_thread(&db, "thread-b", "/proj", None);
 
         let others: Vec<_> = running_tasks(&db, "/proj", &a.id)
             .into_iter()
@@ -1559,7 +1551,7 @@ mod tests {
             dropped: true,
             ..Default::default()
         };
-        let task = finish_task_records(&db, &task.id, place, None, true).unwrap();
+        let task = finish_task_records(&db, &task.id, place, &[]).unwrap();
         assert_eq!((task.status.as_str(), task.dropped), ("done", true));
         let task = move_task(&db, &task.id, "todo", None).unwrap();
         assert!(!task.dropped);

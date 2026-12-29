@@ -213,7 +213,8 @@ have it back among the others.
 At the bottom, **Search** finds a project's board, or a thread by its title, task number or
 project, also one that's done or that the filter leaves out, and **New thread** starts one. The **+** beside a
 project starts one there. Hold a thread for what you can [do to it](#what-you-can-do-to-a-thread).
-Hold a project for the menu it has on the computer, with **Read & write**: **Mention in thread**, once
+Hold a project for the menu it has on the computer, with **Read & write**: what a tap doesn't open (**Open project thread**, or **Open board**),
+**Mention in thread**, once
 it has a thread of its own, and **Remove project**. That takes it out of AI Leash on the computer too,
 and deletes its board and every thread in it, after you confirm. The files in its folder stay.
 
@@ -371,7 +372,9 @@ which commands it has.
 ## A project's board
 
 Tap a project for its [board](./project-board.md): the computer's, one
-column at a time. The names at the top say how many tasks each has. Tap one, or
+column at a time. To have that open the project thread instead, pick it in the phone's settings,
+under **Tapping a project opens**. The board is then in the project's menu (hold it) and in the
+project thread's **Tools**. The names at the top say how many tasks each has. Tap one, or
 swipe sideways, for another column. The first time it opens on **In progress**, then on
 the column you looked at last.
 
@@ -379,21 +382,23 @@ the column you looked at last.
   then its epic and, while its thread works, for how long. When the thread waits for you,
   its button says for what. An ID that's a link opens the task's issue, or its pull request.
   In **Backlog**, **Todo** and **Review**, `30d` is how long nobody has touched it.
-- **Tap a card** to open the task, or its thread button for its thread.
+- **Tap a card** to open the task, or its thread button for its thread. With several threads
+  the button has their number, and opens the task, which lists them.
 - **Its ⋯** has what else can be done with it. **Move to** takes it to the end of another
   column. Into **Done** finishes it: that stops its thread and removes its worktree,
   and if work would be lost the phone asks first, as the computer does. **Drop** is for one
   nobody is going to do: it goes to **Done**, marked **Dropped**.
 - **The button over the cards** says how they're sorted: in the board's own order, or by when
-  they were made or last touched.
+  they were made or last touched. The newest are first unless you pick another order, there for one
+  board or in the settings for all (**Default board sort**).
 - **Finish…**, in **Review**, finishes several at once. A task whose worktree has work that
   isn't anywhere else says so, and isn't ticked.
-- **Hold a card** and drag it to change the order in its column, unless that's sorted.
+- **Hold a card** and drag it to change the order in its column, while it's in **Manual order**.
 - **Start** on a card asks who works on it first: the agent, model, effort, and
   permission, as they're set for the task. It stays on the board, as on the computer: turn on
   **Open its thread after starting** to see it work right away.
 - **The line under the columns** says which epic's tasks you see. Tap it to pick another, to
-  **Group by epic**, or for **Epics** and **Tidy up**.
+  **Group by epic**, or for **Epics** and **Tidy up**. Grouped, the epics follow the board's sort too.
 - **Epics** has those on the board, the parked and the finished ones, and how far each is. Tap
   one to see only its tasks, add one, finish those in review, **Park** or **Resume** it,
   rename, recolour or delete it. Deleting asks first, and its tasks stay.
@@ -409,12 +414,12 @@ doesn't change the computer's board. What anyone does on the board, there or her
 shows on both at once.
 
 **A task's own screen** has what the computer's task window has, in the same order: its title,
-status, priority, size and epic, its description, **Its thread**, **Task thread** (who works on
+status, priority, size and epic, its description, its **Threads**, **Task thread** (who works on
 it), **Checkout** (its worktree and branch), **ID and links** (what it's called, its issue and
 its pull request) and **Details** (when it was made, started and finished). With **Read & write** you can change what's set for it, and it's saved as you do.
 **Start** there starts it at once, with what's set for it, and you stay on the task, as on the
 computer. **Start it right away** on a new task takes you back to the board. Once it has one,
-you see how that's going and what its agent said last, and when, can stop it, and open it. Who
+you see how each of its threads is going, can stop it, and open it. Who
 works on it is changed in the thread from then on.
 
 **+** makes a new task, in the column you look at, or in **Todo** when that's
@@ -662,8 +667,8 @@ From the top:
   - [its own settings](#a-computers-own-settings): **Agents**, **Threads**, **External editor** and
     **Files**, while there's a connection to it.
 - **On this phone**, whichever computer it shows: **Distraction killer** pauses it for all of them,
-  **Limits on Home** has them there at all, **Show hints**, and **Max message box height**, 3 to
-  12 lines.
+  **Limits on Home** has them there at all, **Show hints**, **Tapping a project opens** its board or
+  its project thread, **Default board sort**, and **Max message box height**, 3 to 12 lines.
 - **Build**: the version, and a newer one if there is, then the links.
 
 How the threads and each board are

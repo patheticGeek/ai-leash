@@ -1,4 +1,5 @@
 import type { Thread } from "@ai-leash/core/types";
+import { isTaskThread } from "@ai-leash/core/workspace";
 import {
   type DonePages,
   type ThreadsView,
@@ -20,7 +21,7 @@ export function useDoneThreads(
   { isOpen, view }: { isOpen: boolean; view: ThreadsView },
 ): DonePages {
   const withoutTasks = view.taskThreads === "hide";
-  const isShown = (t: Thread) => !withoutTasks || t.taskNumber === undefined;
+  const isShown = (t: Thread) => !withoutTasks || !isTaskThread(t);
   const loaded = listed.threads.filter((t) => t.isDone && isShown(t)).length;
   const [wanted, setWanted] = useState(VISIBLE_DONE);
   const [error, setError] = useState<string | null>(null);

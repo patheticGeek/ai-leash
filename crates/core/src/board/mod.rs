@@ -100,10 +100,15 @@ fn load(state: &AppState, of: &BoardParams) -> Answer<Board> {
     let root = project_root(state, &of.project_id)?;
     let done_since = (!of.include_older_done).then(|| now() - RECENT_DONE_WINDOW_SECS);
     let tasks = db::list_tasks(db, &root, done_since);
+    let mut threads = db::threads_on_board(db, &of.project_id, None);
+    let on_board = |task: Task| {
+        let threads = threads.remove(&task.id);
+        card(task, threads.unwrap_or_default())
+    };
     // Once asked for, it's told when there's another or a first one.
     git_heads::branch(state, Path::new(&root));
     Ok(Board {
-        tasks: tasks.into_iter().map(card).collect(),
+        tasks: tasks.into_iter().map(on_board).collect(),
         epics: db::list_epics(db, &root).into_iter().map(epic).collect(),
         done_count: usize::try_from(db::count_done_tasks(db, &root)).unwrap_or(0),
         is_cut: false,
@@ -171,8 +176,11 @@ fn by_name<T: DeserializeOwned>(name: String) -> Option<T> {
     serde_json::from_value(Value::String(name)).ok()
 }
 
-/// A task as the board has it.
-fn card(task: Task) -> BoardTask {
+/// A task as the board has it, with its threads (`db::threads_on_board`).
+fn card(task: Task, threads: Vec<LinkedThread>) -> BoardTask {
+    let first = threads.first();
+    let shown = first.filter(|thread| !thread.is_done || task.status == "done");
+    let thread_id = shown.map(|thread| thread.id.clone());
     BoardTask {
         id: task.id,
         number: task.number,
@@ -182,7 +190,8 @@ fn card(task: Task) -> BoardTask {
         priority: by_name(task.priority).unwrap_or(TaskPriority::Unknown),
         size: task.size.and_then(by_name),
         epic_id: task.epic_id,
-        thread_id: task.thread_id,
+        thread_id,
+        threads,
         created_at: task.created_at,
         updated_at: task.updated_at,
         started_at: task.started_at,
@@ -196,13 +205,15 @@ fn card(task: Task) -> BoardTask {
 }
 
 /// All there is to a task.
-fn whole(mut task: Task) -> BoardTask {
+fn whole(state: &AppState, mut task: Task) -> BoardTask {
+    let threads =
+        db::threads_on_board(&state.db, &task.project_id, Some(&task.id)).remove(&task.id);
     let description = std::mem::take(&mut task.description);
     let pick = pick(std::mem::take(&mut task.agent));
     BoardTask {
         description: Some(description).filter(|text| !text.is_empty()),
         pick: Some(pick).filter(|pick| *pick != ThreadPick::default()),
-        ..card(task)
+        ..card(task, threads.unwrap_or_default())
     }
 }
 
@@ -336,7 +347,7 @@ impl Handle for BoardTaskGet {
     async fn handle(ctx: &AppContext, _: &Caller, p: TaskParams) -> Answer<TaskResult> {
         let ctx = ctx.clone();
         blocking(move || {
-            let task = whole(find_task(&ctx.state, &p.task_id)?);
+            let task = whole(&ctx.state, find_task(&ctx.state, &p.task_id)?);
             Ok(TaskResult { task })
         })
         .await
@@ -391,7 +402,9 @@ impl Handle for BoardCreateTask {
             };
             let task = db::create_task(ctx.db(), &root, new)?;
             changed(&ctx, &task.project_id);
-            Ok(TaskResult { task: whole(task) })
+            Ok(TaskResult {
+                task: whole(&ctx.state, task),
+            })
         })
         .await
     }
@@ -458,6 +471,15 @@ pub(crate) fn threads_changed(ctx: &AppContext, thread_ids: &[String]) {
     }
 }
 
+/// A thread's tasks name it and say whether it's done: that, or which tasks
+/// they are, has changed.
+pub(crate) fn links_changed(ctx: &AppContext, thread_id: &str) {
+    let thread = db::get_thread(ctx.db(), thread_id);
+    if let Some(project_id) = thread.and_then(|thread| thread.project_id) {
+        changed(ctx, &project_id);
+    }
+}
+
 impl Handle for ThreadsLinkTasks {
     async fn handle(ctx: &AppContext, _: &Caller, p: LinkTasksParams) -> Answer<Empty> {
         let ctx = ctx.clone();
@@ -465,6 +487,7 @@ impl Handle for ThreadsLinkTasks {
             list::get(&ctx.state, &p.thread_id)?;
             db::link_tasks(ctx.db(), &p.thread_id, &p.link, &p.unlink)?;
             list::changed(&ctx, &p.thread_id);
+            links_changed(&ctx, &p.thread_id);
             Ok(Empty {})
         })
         .await
@@ -831,6 +854,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_board_hears_which_thread_its_linked_tasks_show() {
+        let t = test_context();
+        let (root, project_id) = project(&t);
+        let of = json!({ "projectId": project_id });
+        let new = json!({ "projectId": project_id, "title": "Linked" });
+        let task = create(&t, new).await.id;
+        assert!(db::create_thread(t.ctx.db(), "t1", &root, None));
+        let (mut follower, state) = Follower::<Board, BoardEvent>::new(&t, "board", of).await;
+        assert_eq!(state.tasks[0].thread_id, None);
+
+        let link = json!({ "threadId": "t1", "link": [task] });
+        let done = |is_done| json!({ "threadId": "t1", "isDone": is_done });
+        let gone = json!({ "threadId": "t1" });
+        for (method, params, shown) in [
+            ("threads.link_tasks", link, Some("t1")),
+            ("threads.set_done", done(true), None),
+            ("threads.set_done", done(false), Some("t1")),
+            ("threads.delete", gone, None),
+        ] {
+            ask(&t, method, params).await.unwrap();
+            let (_, events) = follower.next().await;
+            let Some(BoardEvent::Changed { board }) = events.last() else {
+                panic!("{method}");
+            };
+            assert_eq!(board.tasks[0].thread_id.as_deref(), shown, "{method}");
+        }
+    }
+
+    #[tokio::test]
     async fn a_started_task_is_finished_once_its_loss_is_agreed_to() {
         let t = test_context();
         agents(&t.ctx.state);
@@ -885,6 +937,7 @@ mod tests {
             size: None,
             epic_id: None,
             thread_id: None,
+            threads: vec![],
             created_at: 1,
             updated_at: 1,
             started_at: None,

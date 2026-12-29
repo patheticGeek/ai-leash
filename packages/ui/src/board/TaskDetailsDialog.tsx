@@ -1,8 +1,9 @@
-import { STATUS_LABELS } from "@ai-leash/core/board";
+import { threadsOf } from "@ai-leash/core/board";
 import { folderName, taskLabel } from "@ai-leash/core/text";
 import type {
   BoardEpic,
   BoardTask,
+  LinkedThread,
   TaskPatch,
   Thread,
   ThreadPick,
@@ -11,7 +12,6 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   MetadataList,
@@ -26,7 +26,7 @@ import { ExternalLink, Play, Square, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useUiHost } from "../host";
 import { TaskAgentSummary, type TaskThreadAgent } from "./AgentFields";
-import { taskPlaces } from "./cards";
+import { isStartable, taskPlaces, threadName } from "./cards";
 import { TaskLinkFields } from "./TaskLinkFields";
 import { STATUS_DOT } from "./taskColors";
 import {
@@ -38,140 +38,140 @@ import {
 } from "./taskModal";
 import { DescriptionField, TitleField, WorkingFor } from "./taskText";
 
-// A started task's thread, as the window shows it.
+// One of a task's threads, as the window shows it.
 export interface TaskThread {
-  // Undefined when it isn't among the project's threads (deleted).
+  thread: LinkedThread;
+  // Undefined when it isn't loaded: done long ago, say.
   summary: Thread | undefined;
-  // A turn is running, and since when.
-  isWorking: boolean;
-  startedAtMs: number | null;
-  // The last thing its agent said; `createdAt` in epoch seconds.
-  lastReply: { content: string; createdAt: number } | null;
+}
+
+// What a thread runs with, and where.
+export interface TaskThreadSetup {
   agent: TaskThreadAgent;
+  worktreePath: string | null;
   // What its checkout has checked out; null when no branch is.
   branch: string | null;
 }
 
-// "Its thread": Start (not started), or the thread's live state — a pulsing
-// dot and elapsed time while it works, Stop, Open thread — and its last reply.
-function ThreadState({
+// Nobody works on it: Start, unless it's done.
+function NotStarted({
   task,
-  thread,
   sharedCheckout,
   isStarting,
   onStart,
-  onStop,
-  onOpenThread,
 }: {
   task: BoardTask;
-  thread: TaskThread | null;
   sharedCheckout: boolean;
   isStarting: boolean;
   onStart: () => void;
-  onStop: () => void;
-  onOpenThread: () => void;
 }) {
-  if (!thread) {
-    const canStart = task.status !== "done";
-    return (
-      <Card variant="muted" padding={4}>
-        <HStack gap={3} vAlign="center">
-          <StatusDot variant="neutral" label="Not started" />
-          <StackItem size="fill">
-            <VStack gap={0}>
-              <Text>Not started</Text>
-              <Text type="supporting" color="secondary">
-                {!canStart
-                  ? "It was finished without a thread."
-                  : sharedCheckout
-                    ? "Starting runs its thread in the project's checkout."
-                    : "Starting creates a worktree on a new branch for its thread."}
-              </Text>
-            </VStack>
-          </StackItem>
-          {/* The buttons keep their width; the text beside them wraps. */}
-          {canStart && (
-            <StackItem>
-              <Button
-                variant="primary"
-                label={isStarting ? "Starting…" : "Start"}
-                icon={<Icon icon={Play} size="sm" />}
-                isDisabled={isStarting}
-                onClick={onStart}
-              />
-            </StackItem>
-          )}
-        </HStack>
-      </Card>
-    );
-  }
-
-  const { summary, isWorking, startedAtMs, lastReply } = thread;
+  const canStart = task.status !== "done";
   return (
     <Card variant="muted" padding={4}>
-      <VStack gap={3}>
-        <HStack gap={3} vAlign="center">
-          {isWorking ? (
-            <StatusDot variant="accent" isPulsing label="Working" />
-          ) : (
-            <StatusDot
-              variant={STATUS_DOT[task.status]}
-              label={STATUS_LABELS[task.status]}
+      <HStack gap={3} vAlign="center">
+        <StatusDot variant="neutral" label="Not started" />
+        <StackItem size="fill">
+          <VStack gap={0}>
+            <Text>{threadsOf(task).length > 0 ? "Idle" : "Not started"}</Text>
+            <Text type="supporting" color="secondary">
+              {!canStart
+                ? "It was finished without a thread."
+                : sharedCheckout
+                  ? "Starting runs a new thread in the project's checkout."
+                  : "Starting creates a worktree on a new branch for a new thread."}
+            </Text>
+          </VStack>
+        </StackItem>
+        {/* The buttons keep their width; the text beside them wraps. */}
+        {canStart && (
+          <StackItem>
+            <Button
+              variant="primary"
+              label={isStarting ? "Starting…" : "Start"}
+              icon={<Icon icon={Play} size="sm" />}
+              isDisabled={isStarting}
+              onClick={onStart}
             />
-          )}
-          <StackItem size="fill">
-            <VStack gap={0}>
-              {isWorking && startedAtMs != null ? (
-                <WorkingFor startedAtMs={startedAtMs} />
+          </StackItem>
+        )}
+      </HStack>
+    </Card>
+  );
+}
+
+// A thread's title and live state: a pulsing dot and elapsed time while it
+// works, Stop and Open thread.
+function ThreadState({
+  task,
+  thread,
+  summary,
+  onStop,
+  onOpen,
+}: TaskThread & {
+  task: BoardTask;
+  onStop: () => void;
+  onOpen: () => void;
+}) {
+  const isWorking = summary?.state === "running";
+  const since = summary?.runningSince;
+  return (
+    <Card variant="muted" padding={4}>
+      <HStack gap={3} vAlign="center">
+        {isWorking ? (
+          <StatusDot variant="accent" isPulsing label="Working" />
+        ) : (
+          <StatusDot
+            variant={thread.isDone ? STATUS_DOT.done : STATUS_DOT[task.status]}
+            label={thread.isDone ? "Done" : "Idle"}
+          />
+        )}
+        <StackItem size="fill">
+          <VStack gap={0}>
+            <Text>{threadName(thread)}</Text>
+            <Text type="supporting" color="secondary">
+              {isWorking && since !== undefined ? (
+                <WorkingFor startedAtMs={since * 1000} />
+              ) : isWorking ? (
+                "Working"
+              ) : thread.isDone ? (
+                "Done"
               ) : (
-                <Text>{isWorking ? "Working" : "Idle"}</Text>
+                "Idle"
               )}
-              {summary && (
-                <Text type="supporting" color="secondary">
-                  {summary.title ?? taskLabel(task)} · last active{" "}
+              {summary?.worktreePath &&
+                ` · ${folderName(summary.worktreePath)}`}
+              {summary && !isWorking && (
+                <>
+                  {" · last active "}
                   <Timestamp
                     value={summary.updatedAt}
                     format="relative"
                     isLive
                   />
-                </Text>
+                </>
               )}
-            </VStack>
-          </StackItem>
-          {/* The buttons keep their width; a long thread title wraps. */}
-          <StackItem>
-            <HStack gap={3} vAlign="center">
-              {isWorking && (
-                <Button
-                  label="Stop"
-                  icon={<Icon icon={Square} size="sm" />}
-                  onClick={onStop}
-                />
-              )}
+            </Text>
+          </VStack>
+        </StackItem>
+        {/* The buttons keep their width; a long thread title wraps. */}
+        <StackItem>
+          <HStack gap={3} vAlign="center">
+            {isWorking && (
               <Button
-                variant="primary"
-                label="Open thread"
-                icon={<Icon icon={ExternalLink} size="sm" />}
-                onClick={onOpenThread}
+                label="Stop"
+                icon={<Icon icon={Square} size="sm" />}
+                onClick={onStop}
               />
-            </HStack>
-          </StackItem>
-        </HStack>
-        {lastReply && (
-          <>
-            <Divider />
-            <VStack gap={1}>
-              <Text type="supporting" color="secondary">
-                Last reply ·{" "}
-                <Timestamp value={lastReply.createdAt} format="time" />
-              </Text>
-              <Text color="primary" maxLines={6}>
-                {lastReply.content}
-              </Text>
-            </VStack>
-          </>
-        )}
-      </VStack>
+            )}
+            <Button
+              variant={thread.isDone ? "secondary" : "primary"}
+              label="Open thread"
+              icon={<Icon icon={ExternalLink} size="sm" />}
+              onClick={onOpen}
+            />
+          </HStack>
+        </StackItem>
+      </HStack>
     </Card>
   );
 }
@@ -184,8 +184,10 @@ export interface TaskDetailsDialogProps {
   epics: BoardEpic[];
   // The project isn't a git repository: its tasks share its one checkout.
   sharedCheckout: boolean;
-  // Its thread; null until it's started.
-  thread: TaskThread | null;
+  // All that are linked to it, those that aren't done first.
+  threads: readonly TaskThread[];
+  // What its thread runs with, when it's only one.
+  setup: TaskThreadSetup | null;
   // Each of these rejects with the message to show.
   onSave: (patch: TaskPatch) => Promise<void>;
   // Moving it to Done, which removes its worktree: not a plain `onSave`.
@@ -194,10 +196,10 @@ export interface TaskDetailsDialogProps {
   // Starts it with its saved agent settings.
   onStart: () => Promise<void>;
   onDelete: () => Promise<void>;
-  onStop: () => void;
-  onOpenThread: () => void;
+  onStop: (threadId: string) => void;
+  onOpenThread: (threadId: string) => void;
   // The model, effort and permission rows (`TaskAgentFields`), whose
-  // options are the app's; shown until it starts.
+  // options are the app's; shown while it can be started.
   renderAgentFields: (
     pick: ThreadPick,
     onChange: (pick: ThreadPick) => void,
@@ -205,15 +207,16 @@ export interface TaskDetailsDialogProps {
 }
 
 // Task details: opens on a card click (or its ⋯ > Open). Fields save as
-// they change, so there's no Save. The agent settings stay editable until
-// the task starts; after that the rail shows what its thread runs with.
+// they change, so there's no Save. The agent settings stay editable while
+// it can be started; the rail then shows what its thread runs with.
 export default function TaskDetailsDialog({
   task,
   onClose,
   projectRoot,
   epics,
   sharedCheckout,
-  thread,
+  threads,
+  setup,
   onSave,
   onFinish,
   onStart,
@@ -240,6 +243,9 @@ export default function TaskDetailsDialog({
   }, [taskId]);
 
   if (!task) return null;
+
+  // Nobody works on it, or ever did.
+  const isOpenToStart = isStartable(task) || threads.length === 0;
 
   const save = (patch: TaskPatch) => {
     setError(null);
@@ -297,9 +303,6 @@ export default function TaskDetailsDialog({
             label="Task actions"
             alignment="end"
             items={[
-              ...(thread
-                ? [{ label: "Open its thread", onClick: onOpenThread }]
-                : []),
               ...taskPlaces(task).map(({ label, url }) => ({
                 label,
                 onClick: () => openExternal(url),
@@ -353,44 +356,57 @@ export default function TaskDetailsDialog({
               onSave={(description) => save({ description })}
               onDirtyChange={setDescriptionDirty}
             />
-            <ModalSection title="Its thread">
-              <ThreadState
-                task={task}
-                thread={thread}
-                sharedCheckout={sharedCheckout}
-                isStarting={starting}
-                onStart={start}
-                onStop={onStop}
-                onOpenThread={onOpenThread}
-              />
+            <ModalSection title="Threads">
+              {threads.map((one) => (
+                <ThreadState
+                  key={one.thread.id}
+                  {...one}
+                  task={task}
+                  onStop={() => onStop(one.thread.id)}
+                  onOpen={() => onOpenThread(one.thread.id)}
+                />
+              ))}
+              {isOpenToStart && (
+                <NotStarted
+                  task={task}
+                  sharedCheckout={sharedCheckout}
+                  isStarting={starting}
+                  onStart={start}
+                />
+              )}
             </ModalSection>
           </>
         }
         rail={
           <>
-            <ModalSection title="Task thread">
-              {thread ? (
-                <TaskAgentSummary agent={thread.agent} />
-              ) : (
-                <>
+            {isOpenToStart ? (
+              <>
+                <ModalSection title="Task thread">
                   {renderAgentFields(task.pick ?? {}, (pick) => save({ pick }))}
                   <Text type="supporting" color="secondary">
                     Unset values use Settings &gt; Threads &gt; Task thread
                     defaults.
                   </Text>
+                </ModalSection>
+                <CheckoutSection checkout={null} isShared={sharedCheckout} />
+              </>
+            ) : (
+              setup && (
+                <>
+                  <ModalSection title="Task thread">
+                    <TaskAgentSummary agent={setup.agent} />
+                  </ModalSection>
+                  <CheckoutSection
+                    checkout={{
+                      worktreePath: setup.worktreePath,
+                      projectRoot,
+                      branch: setup.branch,
+                    }}
+                    isShared={sharedCheckout}
+                  />
                 </>
-              )}
-            </ModalSection>
-            <CheckoutSection
-              checkout={
-                thread && {
-                  worktreePath: thread.summary?.worktreePath ?? null,
-                  projectRoot,
-                  branch: thread.branch,
-                }
-              }
-              isShared={sharedCheckout}
-            />
+              )
+            )}
             <TaskLinkFields
               key={task.id}
               task={task}
@@ -449,7 +465,7 @@ export default function TaskDetailsDialog({
         isOpen={confirmDelete}
         onOpenChange={(open) => !open && !deleting && setConfirmDelete(false)}
         title={`Delete ${taskLabel(task)}?`}
-        description={`“${task.title}” is removed from the board. Its thread, worktree and branch stay.`}
+        description={`“${task.title}” is removed from the board. Its threads, worktrees and branches stay.`}
         actionLabel="Delete task"
         isActionLoading={deleting}
         onAction={remove}

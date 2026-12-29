@@ -1,37 +1,41 @@
 import { TASK_SORTS, type TaskSort } from "@ai-leash/core/board";
+import { Button } from "@astryxdesign/core/Button";
 import {
   DropdownMenu,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { ArrowDownUp } from "lucide-react";
 
-// What order every column's cards are in. Its button is filled while that
-// isn't the board's own, as cards can't be put in a place of their own then.
+// What order every column's cards are in, which its button is called.
 export function SortMenu({
   value,
   onChange,
+  isIconOnly,
 }: {
   value: TaskSort;
   onChange: (sort: TaskSort) => void;
+  isIconOnly: boolean;
 }) {
   const current = TASK_SORTS.find((sort) => sort.value === value);
-  const label = value === "manual" ? "Sort" : `Sort: ${current?.label}`;
+  const label = `Sort: ${current?.label}`;
   return (
     <DropdownMenu
       alignment="end"
       menuWidth="12rem"
       renderTrigger={(triggerProps) => (
-        <IconButton
+        <Button
           {...triggerProps}
-          variant={value === "manual" ? "ghost" : "secondary"}
+          variant="ghost"
           size="sm"
           label={label}
           tooltip={label}
+          isIconOnly={isIconOnly}
           icon={<Icon icon={ArrowDownUp} size="sm" />}
-        />
+        >
+          {current?.label}
+        </Button>
       )}
     >
       <DropdownMenuRadioGroup

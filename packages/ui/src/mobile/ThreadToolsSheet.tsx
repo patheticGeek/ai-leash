@@ -1,16 +1,20 @@
 import { formatRelativeAge } from "@ai-leash/core/text";
 import type { SubAgent, Thread } from "@ai-leash/core/types";
-import { ClipboardList, MessagesSquare, Wrench } from "lucide-react";
+import {
+  ClipboardList,
+  MessagesSquare,
+  SquareKanban,
+  Wrench,
+} from "lucide-react";
 import { PanelEmptyState } from "../panels/PanelStates";
 import { useHostClock } from "../thread/useHostClock";
 import { type ActionsTool, actionsToolRow } from "./actionsTool";
 import type { Usage } from "./contextUsage";
 import { type DiffTool, diffToolRow } from "./diffTool";
-
 import { type FilesTool, filesToolRow } from "./filesTool";
 import { type GitTool, gitToolRow } from "./gitTool";
 import { sideThreadTitle, subAgentModel, subAgentState } from "./openThread";
-import { PhoneRows, PhoneSection } from "./PhoneRows";
+import { PhoneDivider, PhoneRows, PhoneSection } from "./PhoneRows";
 import { PhoneSheet } from "./PhoneSheet";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import { type TerminalsTool, terminalsToolRow } from "./terminalsTool";
@@ -19,6 +23,8 @@ import { UsageParts } from "./UsageParts";
 export interface ThreadToolsSheetProps extends Pick<Usage, "usage" | "quotas"> {
   isOpen: boolean;
   onClose: () => void;
+  // Of a project's own thread: its board.
+  onOpenBoard?: () => void;
   // Null for a thread with no checkout of its own, all four.
   git: GitTool | null;
   diff: DiffTool | null;
@@ -39,6 +45,7 @@ export interface ThreadToolsSheetProps extends Pick<Usage, "usage" | "quotas"> {
 export function ThreadToolsSheet({
   isOpen,
   onClose,
+  onOpenBoard,
   git,
   diff,
   files,
@@ -62,6 +69,7 @@ export function ThreadToolsSheet({
   const hasTools = git || diff || files || actionsTool || terminalsTool;
   const isEmpty =
     !hasTools &&
+    !onOpenBoard &&
     !onOpenPlan &&
     subAgents.length + sideThreads.length === 0 &&
     !usage &&
@@ -75,6 +83,24 @@ export function ThreadToolsSheet({
           title="Nothing here yet"
           description="Sub-agents and side threads of this thread show up here."
         />
+      )}
+      {onOpenBoard && (
+        <>
+          <PhoneRows
+            label="Board"
+            rows={[
+              {
+                id: "board",
+                label: "Board",
+                description: "The project's tasks",
+                icon: SquareKanban,
+                hasChevron: true,
+              },
+            ]}
+            onActivate={onOpenBoard}
+          />
+          <PhoneDivider />
+        </>
       )}
       {hasTools && (
         <PhoneRows

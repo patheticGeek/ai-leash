@@ -1,6 +1,7 @@
 import {
   type FinishList,
   finishList,
+  markDoneLabel,
   pickedToFinish,
   tasksOfThread,
 } from "@ai-leash/client/board";
@@ -172,7 +173,7 @@ export function useThreadActions({
     run(async () => {
       if (!finishing) return;
       const left = await finishList(host, finishing, picked);
-      if (left.tasks.length > 0) setFinishing(left);
+      if (left.threadId || left.tasks.length > 0) setFinishing(left);
       else onDone(picked.length > 0);
     }, setError);
 
@@ -229,7 +230,8 @@ export function useThreadActions({
               tasks: finishing.tasks,
               picked: pickedToFinish(finishing.tasks),
               hasStatus: true,
-              actionLabel: finishing.threadId && "Mark as done",
+              threadLoss: finishing.threadLoss,
+              actionLabel: finishing.threadId && markDoneLabel(finishing),
             }
           : null,
       onFinish: (picked) => void finishPicked(picked),

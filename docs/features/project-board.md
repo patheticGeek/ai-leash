@@ -23,8 +23,10 @@ its tab is (and every other tab) is remembered per project.
 
 The board has its own toolbar, a second bar inside the Board tab under
 the tab row: how many tasks are showing and the epic filter at its start,
-then **Group by epic**, **Sort**, **Tidy up**, **Epics**, board settings and **New task** at its
-end; board settings appears only for projects without git. The top bar
+then **Group by epic**, the sort (named after the order it's in, such as **Newest first**),
+**Tidy up**, **Epics**, **Board settings** and **New task** at its
+end; Board settings appears only for projects without git. Turn off
+**Settings > Board > Show tool names** for icons alone, which need less room. The top bar
 keeps its Actions button and **Open in external editor** on the
 Board, both acting on the project's main checkout. When the board is too
 narrow for all of them (in the side panel, say), Group
@@ -93,8 +95,12 @@ Nothing is dropped, finished or moved because of its age.
 first by when a task was made, or recently updated or longest untouched first.
 **Manual order** is the board's own, the one you drag cards into. While the
 board is sorted you can still drag a card to another column or epic, but not to
-a place within one; the button is filled to say so. Moving a card within its
-column doesn't count as an update.
+a place within one. Moving a card within its column doesn't count as an update.
+
+A board starts with the newest first. **Settings > Board > Default sort** changes
+that for every board except those where you picked another order with **Sort**:
+each of these keeps its own. Pick the default there to have it follow the
+settings again.
 
 ### Keyboard
 
@@ -166,8 +172,8 @@ brought in.
 A card shows its number, or its own ID, and size (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
 **Start** button if it hasn't been started, the elapsed time and a
-pulsing dot while its thread is working, and a thread button once it has a
-thread.
+pulsing dot while a thread of its is working, and a thread button once it has a
+thread, with their number when it has several.
 
 ### The task window
 
@@ -187,14 +193,14 @@ description; on the right, the agent settings and where its thread runs.
   the field row (size and epic can be cleared with their ×), click the
   pencil to rename it or edit its description. Setting the status to
   Done finishes the task (see [below](#finishing-a-task)).
-- **Its thread** (details only) shows whether the task has started. If not,
-  **Start** starts it straight away with the settings in the side rail.
-  Once it has a thread, you see whether it's working (with a pulsing dot
-  and how long its turn has run), **Stop** while it works, **Open thread**,
-  and its last reply.
-- The **Agent** settings can be changed until the task starts. After
-  that they show what its thread actually runs with — change those in the
-  thread itself. The model picker also offers each provider's default, and
+- **Threads** (details only) lists every thread that's linked to the task, with
+  whether it's working (a pulsing dot and how long its turn has run), idle or
+  done, **Stop** while it works and **Open thread**. While none works on the
+  task, **Start** starts a new one straight away with the settings in the side
+  rail.
+- The **Agent** settings can be changed while the task can be started. After
+  that they show what its thread actually runs with, unless it has several —
+  change those in the thread itself. The model picker also offers each provider's default, and
   effort and permission choices follow the selected provider.
   **Checkout** says "Created on start" until then, and
   afterwards names the worktree and its current branch, each with a copy
@@ -250,14 +256,21 @@ unless it's asked for that epic.
 ## A thread's tasks
 
 A thread can work on several tasks, and a task can be in several threads.
-Starting a task links it to its new thread, and that one always stays linked.
-An agent links others to its own thread with `link_tasks`, when it takes them
-on. Tasks that a thread only adds to the board aren't linked, or a thread
-used for planning would collect them all.
+They're all equal, whether the thread was started for the task or was there
+already and took it on. Starting a task links it to its new thread. An agent
+links others to its own thread with `link_tasks`, when it takes them on. Tasks
+that a thread only adds to the board aren't linked, or a thread used for planning
+would collect them all; none can be linked to the project thread.
 
 You can change them too: **Linked tasks…** in a thread's **⋯** menu in the nav
 panel lists the board's open tasks to tick. Hovering the thread shows which it
 has; click one to open it on the board.
+
+On the board, a card shows that one of its threads is working, and has a button
+that opens its thread. With several, the button has their number and opens the
+task, whose window lists them all: those that aren't done first, each with how
+it's doing, **Stop** and **Open thread**. A task can be started, in a new thread,
+while none that isn't done is linked to it.
 
 ## Starting a task
 
@@ -410,18 +423,21 @@ for projects without git.
 
 ## Finishing a task
 
-Drag a task to **Done**, set its status to Done, or mark its thread Done when
-you're happy with it. That stops its thread if it's still working, marks the
-thread done, and removes the task's worktree. Actions, terminals and
+Drag a task to **Done** or set its status to Done when you're happy with it.
+That closes the threads linked to it that have no other open task: they're
+stopped if they still work, and marked done. The worktree that was made to start
+the task is removed with its thread, unless another open thread works there;
+a worktree you made yourself stays. Actions, terminals and
 background commands that still run in the worktree are stopped first. The
 branch is kept, so its commits stay reachable; merge or delete it as you
 usually would.
 
 A thread that still works on other tasks isn't closed with the first of them:
-it goes on, with its worktree, until the last is done. Marking the thread
-itself done lists its unfinished tasks, to finish those you tick with it: the
-ones in progress or in review are ticked, unless their worktree has work that
-would be lost, and the one the thread was started for always goes with it.
+it goes on, with its worktree, until the last is done. An agent that sets a task
+to Done from its own thread doesn't close that thread.
+
+Marking a thread done lists its unfinished tasks, to finish those you tick with
+it: the ones in progress or in review are ticked. The others stay as they are.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there
@@ -431,10 +447,13 @@ was.
 
 ## Board settings
 
-The settings button in the top bar opens its settings. Set the agent, model,
-effort and permission the board's tasks start with when they
-don't pick their own. Anything left at **Default** uses the app's default
-agent (Settings > Agents) with the model last used on it.
+**Settings > Board** has how every board looks on this computer: its
+**Default sort** ([Sorting](#sorting)), and **Show tool names**, on unless you
+turn it off, for the names beside the icons in the board's toolbar.
+
+In a project without git the toolbar also has **Board settings**, that
+project's own: whether several of its tasks may run at the same time in the
+one folder they share.
 
 ## Epics
 
@@ -449,15 +468,17 @@ groups, those something happened to last first, each with how far it is
   so does coming back once a task is added.
 
 Only active epics are in the epic menu, in the lanes and offered for tasks.
-**Finish 3…** finishes several of an epic's tasks in Review
+**Finish 3 in review…** finishes several of an epic's tasks in Review
 (see [Columns](#columns)). A row's **⋯** menu has the rest: **Show only this
 epic**, **New task**, rename, recolour (one of eight colours) and delete.
 Deleting an epic keeps its tasks; they just have no epic afterwards.
 
 Use the epic menu in the top bar to show one epic's tasks, or only tasks
 with no epic. **Group by epic** (the toggle next to it) splits the board
-into one lane per epic, with **No epic** last, under one shared row of
-column headers that stays pinned while you scroll down. Each lane starts
+into one lane per epic, with **No epic** last. While the board is
+[sorted](#sorting) the lanes are too: the epic whose task comes first is on
+top, so with **Recently updated** that's the one last worked on. The lanes
+share one row of column headers that stays pinned while you scroll down. Each lane starts
 with a header row across the whole board, set off from the lane above by
 a divider: the epic's name (in its colour) and how far it is.
 The name stays pinned on the left while you scroll the board sideways.
@@ -502,11 +523,11 @@ window's top band, so the board has one bar of chrome, not two.
 The board's toolbar is the template's own header: a `LayoutHeader`
 (divider, padding 4) holding a `Toolbar` ("Board actions"), with the
 count `Badge` and a `secondary` sm epic `Selector` as its start content,
-and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Tidy up (`TidyUpDialog`), Epics and board
-settings `IconButton`s and the `primary` sm New task as its end. How much
+and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Tidy up (`TidyUpDialog`), Epics and Board
+settings `Button`s (all icon-only without `boardToolNames`) and the `primary` sm New task as its end. How much
 fits follows the board's own width: `useBoardFit` (`boardFit.ts`)
 watches the board's `Layout` with a `ResizeObserver` and `fitForWidth`
-picks `wide` (≥640px, everything), `narrow` (≥440px: the tools
+picks `wide` (everything, from what `wideMinFor` says: more with the tools' names than with icons alone), `narrow` (≥440px: the tools
 become one `MoreMenu`, Group by epic a ✓ item and Sort a submenu) or `tight` (New task an
 icon-only `IconButton`, the filter narrower). Measuring the board rather
 than the toolbar's free space means compacting the controls never
@@ -545,7 +566,9 @@ their columns' order, its epics and its settings, and tells all of it again
 when any of it changes, by whoever: the window, an agent or another client.
 Which tasks a thread works on is the table `thread_tasks`
 (`db/thread_tasks.rs`), told with the thread as `linkedTasks` and changed with
-`threads.link_tasks`; `tasks.thread_id` is the thread a task was started in.
+`threads.link_tasks`; a board task has them as `threads`
+(`db::threads_on_board`). `tasks.thread_id` only says which thread was made for
+the task, for its worktree and its agent's instructions.
 `board.finish_tasks` finishes several tasks at once, leaving those that would
 lose work unless they're in `confirmedTaskIds`; `board.check_finish` says
 beforehand which those are.
@@ -602,9 +625,7 @@ size, the epic `Token`). `NewTaskDialog.tsx` is the empty, editable
 state; `TaskDetailsDialog.tsx` the other two, saving each change as it's
 made. Each view takes data and callbacks; the file of the same
 name in the desktop app's `features/board/` is the container that asks
-the host. Its "Its thread" card reads the thread's live state from
-its row (`useFoundThread`), stops it with `threads.stop`, and shows its agent's last
-reply as it's written (`useThreadStream`).
+the host. Its threads' live state is from their rows (`useThreadRows`).
 
 `AgentFields.tsx` renders start-time agent pickers (`StartAgentFields`) as
 a `MetadataList` of label-less ghost `Selector`s. In the task window
@@ -638,8 +659,8 @@ open (`isEdited`, which ignores key order and unset values). See
 ## In the nav panel
 
 Each project's **Board** entry shows a spinner while the project thread is
-working (task counts are on the board itself, not in the nav panel). Threads started for a task appear in the same project group,
-titled with the task's title (hover one for its tasks). A thread is called
+working (task counts are on the board itself, not in the nav panel). Threads that work on a task appear in the same project group
+(hover one for its tasks). A thread is called
 by its title alone everywhere; a search for `Task 12` or a task's own ID
 still finds the threads that work on it. Use the filter button beside **Projects** to choose how
 they're listed:

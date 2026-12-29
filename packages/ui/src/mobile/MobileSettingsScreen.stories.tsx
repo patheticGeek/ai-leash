@@ -63,6 +63,8 @@ const meta = {
       showNewThreadHints: true,
       composerMaxRows: 6,
       showUsageInSidebar: true,
+      boardSort: "created-desc",
+      projectOpens: "board",
     },
     onPreferencesChange: fn(),
     sheet: null,
@@ -498,5 +500,37 @@ export const InTheDemo: Story = {
       canvas.getByRole("option", { name: "Ask for permission" }),
     );
     await expect(args.onDemoEvent).toHaveBeenCalledWith("permission");
+  },
+};
+
+export const ProjectOpensSheet: Story = {
+  args: { sheet: "project-opens" },
+  play: async ({ args, userEvent }) => {
+    const sheet = await sheetNamed("Tapping a project opens");
+    await expect(rowOf(sheet, "Board")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    rowOf(sheet, "Board").focus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(args.onPreferencesChange).toHaveBeenCalledWith({
+      projectOpens: "thread",
+    });
+    await expect(args.onSheetChange).toHaveBeenCalledWith(null);
+  },
+};
+
+export const BoardSortSheet: Story = {
+  args: { sheet: "board-sort" },
+  play: async ({ args, userEvent }) => {
+    const sheet = await sheetNamed("Default board sort");
+    await expect(rowOf(sheet, "Newest first (default)")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await userEvent.click(rowOf(sheet, "Manual order"));
+    await expect(args.onPreferencesChange).toHaveBeenCalledWith({
+      boardSort: "manual",
+    });
   },
 };

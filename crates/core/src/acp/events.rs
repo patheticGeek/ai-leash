@@ -356,6 +356,7 @@ fn set_agent_title(ctx: &AppContext, thread_id: &str, title: Option<&String>) {
     }
     if db::set_agent_title(&state.db, thread_id, title.as_deref()) {
         thread::list::changed(ctx, thread_id);
+        crate::board::links_changed(ctx, thread_id);
     }
 }
 

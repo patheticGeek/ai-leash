@@ -2,6 +2,7 @@ import {
   type BoardColumn,
   STATUS_LABELS,
   TASK_STATUSES,
+  threadsOf,
 } from "@ai-leash/core/board";
 import { taskLabel } from "@ai-leash/core/text";
 import type { BoardTask } from "@ai-leash/core/types";
@@ -11,14 +12,14 @@ import {
   AtSign,
   Ban,
   ExternalLink,
-  MessageSquare,
   Play,
   SquareArrowOutUpRight,
 } from "lucide-react";
-import { isStartable, taskPlaces } from "../board/cards";
+import { isStartable, taskPlaces, threadName } from "../board/cards";
 import { STATUS_DOT } from "../board/taskColors";
 import { useUiHost } from "../host";
 import type { BoardSheet } from "./boardSheets";
+import { openThreadRows } from "./openThreadRows";
 import {
   PhoneDivider,
   PhoneNote,
@@ -68,7 +69,6 @@ export function TaskMenuSheet({
   const open = sheet === "card" || sheet === "move" ? sheet : null;
   const isMove = useLastShown(open) === "move";
   const { openExternal } = useUiHost();
-  const { threadId } = task;
   const rows: (PhoneRow & { run: () => void })[] = [
     {
       id: "open",
@@ -86,26 +86,18 @@ export function TaskMenuSheet({
           },
         ]
       : []),
-    ...(threadId
-      ? [
-          {
-            id: "thread",
-            label: "Open its thread",
-            icon: MessageSquare,
-            run: () => onOpenThread(threadId),
-          },
-        ]
-      : []),
-    ...(threadId && onMentionThread
-      ? [
-          {
-            id: "mention",
-            label: "Mention in thread",
-            description: "In a message to the project thread",
-            icon: AtSign,
-            run: () => onMentionThread(threadId),
-          },
-        ]
+    ...openThreadRows(task, onOpenThread),
+    ...(onMentionThread
+      ? threadsOf(task).map((thread, _, { length }) => ({
+          id: `mention ${thread.id}`,
+          label:
+            length > 1
+              ? `Mention “${threadName(thread)}”`
+              : "Mention in thread",
+          description: "In a message to the project thread",
+          icon: AtSign,
+          run: () => onMentionThread(thread.id),
+        }))
       : []),
     ...taskPlaces(task).map(({ url, ...place }) => ({
       ...place,

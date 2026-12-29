@@ -12,8 +12,6 @@ export interface FinishableTask {
   status: TaskStatus;
   // What finishing it would lose.
   loss?: Pick<FinishConfirmation, "uncommitted" | "unmergedCommits">;
-  // Finished whatever is ticked.
-  isLocked?: boolean;
 }
 
 export const finishChecklist = (
@@ -21,12 +19,20 @@ export const finishChecklist = (
   // Names each one's column, where they aren't all from one.
   hasStatus: boolean,
 ): ChecklistTask[] =>
-  tasks.map(({ status, loss, isLocked, ...task }) => ({
+  tasks.map(({ status, loss, ...task }) => ({
     ...task,
     status: hasStatus ? status : undefined,
     warning: loss && `Its worktree has ${lossText(loss)}`,
-    lockedBy: isLocked ? "What this thread was started for" : undefined,
   }));
+
+// The thread's own worktree, which goes with it whatever is ticked.
+export const threadLossTitle = (loss: ThreadLoss) =>
+  `This thread's worktree has ${lossText(loss)}`;
+
+export type ThreadLoss = Pick<
+  FinishConfirmation,
+  "uncommitted" | "unmergedCommits"
+>;
 
 export const worktreeNote = (
   tasks: readonly FinishableTask[],

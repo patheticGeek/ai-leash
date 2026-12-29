@@ -1,4 +1,4 @@
-import { isActiveEpic } from "@ai-leash/core/board";
+import { isActiveEpic, type TaskSort } from "@ai-leash/core/board";
 import type { BoardEpic, BoardTask } from "@ai-leash/core/types";
 
 // Which epic's tasks a board shows, and in which groups: the desktop's and the
@@ -38,19 +38,28 @@ export interface EpicLane {
 
 // The groups of `filtered`, the last one those with no epic. An epic that's
 // finished or parked is only there for the tasks it still has, after the
-// active ones.
+// active ones. Sorted, as `filtered` is then, epics follow their first task:
+// the one last updated is in the first group.
 export function epicLanes(
   epics: readonly BoardEpic[],
   filtered: readonly BoardTask[],
   epicFilter: string,
+  sort: TaskSort,
 ): EpicLane[] {
+  const firstTask = new Map<string, number>();
+  filtered.forEach(({ epicId }, i) => {
+    if (epicId && !firstTask.has(epicId)) firstTask.set(epicId, i);
+  });
+  const placeOf = (e: BoardEpic) => firstTask.get(e.id) ?? filtered.length;
+  const inOrder = (some: BoardEpic[]) =>
+    sort === "manual" ? some : some.toSorted((a, b) => placeOf(a) - placeOf(b));
   const isShown = (key: string) =>
     epicFilter === ALL_EPICS || epicFilter === key;
   const others = epics.filter(
     (e) => !isActiveEpic(e) && filtered.some((t) => t.epicId === e.id),
   );
   return [
-    ...[...epics.filter(isActiveEpic), ...others]
+    ...[...inOrder(epics.filter(isActiveEpic)), ...inOrder(others)]
       .filter((e) => isShown(e.id))
       .map((e) => ({ key: e.id, epicId: e.id, epic: e, label: e.title })),
     ...(isShown(NO_EPIC)

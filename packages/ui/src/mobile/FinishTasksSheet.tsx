@@ -6,6 +6,8 @@ import {
   type FinishableTask,
   finishChecklist,
   finishLabel,
+  type ThreadLoss,
+  threadLossTitle,
   worktreeNote,
 } from "../board/finishList";
 import { PhoneNote } from "./PhoneRows";
@@ -22,6 +24,9 @@ export interface TasksToFinish {
   picked: readonly string[];
   // Names each task's column, where they aren't all from one.
   hasStatus?: boolean;
+  // What the thread that's marked as done with them would lose: said once it
+  // was tried, and the button goes ahead with it.
+  threadLoss?: ThreadLoss;
   // What the button says. Left out: "Finish 3 tasks", which needs one.
   actionLabel?: string;
 }
@@ -69,7 +74,7 @@ export function FinishTasksSheet({
 }
 
 function Form({
-  asked: { tasks, picked, hasStatus = false, actionLabel },
+  asked: { tasks, picked, hasStatus = false, threadLoss, actionLabel },
   isWorking,
   error,
   onFinish,
@@ -87,6 +92,16 @@ function Form({
             collapsible={false}
             title="Couldn't finish them all"
             description={error}
+          />
+        </SheetForm>
+      )}
+      {threadLoss && (
+        <SheetForm>
+          <Banner
+            status="warning"
+            collapsible={false}
+            title={threadLossTitle(threadLoss)}
+            description="Marking it as done deletes the worktree with its uncommitted changes. Its branch stays."
           />
         </SheetForm>
       )}

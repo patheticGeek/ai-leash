@@ -551,7 +551,7 @@ function Column({
   const tasks = sortTasks(columnTasks(filtered, status), view.sort);
   const label = STATUS_LABELS[status];
   const lanes = view.groupByEpic
-    ? epicLanes(epics, tasks, epicFilter)
+    ? epicLanes(epics, tasks, epicFilter, view.sort)
         .map((lane) => ({
           ...lane,
           tasks: tasks.filter((t) => (t.epicId ?? null) === lane.epicId),

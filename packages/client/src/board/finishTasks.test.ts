@@ -32,12 +32,11 @@ it("picks what's under way, but nothing that would lose work", async () => {
     task("b", "review"),
     task("c", "todo"),
     task("d", "done"),
-    task("e", "todo", { isLocked: true }),
   ]);
   expect(host.askedFor("board.check_finish")).toEqual([
-    { taskIds: ["a", "b", "c", "e"] },
+    { taskIds: ["a", "b", "c"] },
   ]);
-  expect(pickedToFinish(tasks)).toEqual(["a", "e"]);
+  expect(pickedToFinish(tasks)).toEqual(["a"]);
 });
 
 it("confirms only the losses that were shown, and tells of new ones", async () => {
@@ -57,26 +56,20 @@ it("confirms only the losses that were shown, and tells of new ones", async () =
   expect(await finishTasks(host, tasks, [])).toEqual([]);
 });
 
-it("offers a thread's open tasks, unless that's only its own", async () => {
+it("offers a thread's open tasks", async () => {
   const host = createFakeHost({
     "board.task": ({ taskId }) => ({
       task: task(taskId, taskId === "old" ? "done" : "review") as BoardTask,
     }),
-    "board.check_finish": () => ({ confirmations: [] }),
   });
-  const linked = (...ids: string[]) =>
-    ids.map((id) => ({ id, number: 1, title: id }));
-  const offered = async (...ids: string[]) =>
-    (
-      await tasksOfThread(host, { taskId: "own", linkedTasks: linked(...ids) })
-    ).map(({ id, isLocked }) => [id, isLocked]);
-  expect(await offered("own")).toEqual([]);
-  expect(host.askedFor("board.task")).toEqual([]);
-  expect(await offered("own", "old")).toEqual([]);
-  expect(await offered("own", "old", "other")).toEqual([
-    ["own", true],
-    ["other", false],
-  ]);
+  const offered = async (...ids: string[]) => {
+    const linkedTasks = ids.map((id) => ({ id, number: 1, title: id }));
+    const tasks = await tasksOfThread(host, { linkedTasks });
+    return tasks.map(({ id }) => id);
+  };
+  expect(await offered()).toEqual([]);
+  expect(await offered("old")).toEqual([]);
+  expect(await offered("a", "old", "b")).toEqual(["a", "b"]);
 });
 
 it("marks a list's thread done first, and asks again when it's refused", async () => {
@@ -84,30 +77,26 @@ it("marks a list's thread done first, and asks again when it's refused", async (
   const host = createFakeHost({
     "threads.set_done": () =>
       isRefused
-        ? { outcome: "needs_confirmation", confirmation: loss("own") }
+        ? { outcome: "needs_confirmation", confirmation: loss("a") }
         : { outcome: "changed" },
     "board.finish_tasks": () => ({ confirmations: [loss("b")] }),
   });
   const list = {
     threadId: "t",
-    tasks: [
-      task("own", "review", { isLocked: true }),
-      task("a", "review"),
-      task("b", "review"),
-    ],
+    tasks: [task("a", "review"), task("b", "review")],
   };
-  const again = await finishList(host, list, ["own", "a", "b"]);
+  const again = await finishList(host, list, ["a", "b"]);
   expect(host.askedFor("board.finish_tasks")).toEqual([]);
-  expect(again.threadId).toBe("t");
-  expect(again.tasks[0].loss).toEqual(loss("own"));
+  expect(again).toEqual({ ...list, threadLoss: loss("a") });
   isRefused = false;
-  expect(await finishList(host, again, ["own", "a", "b"])).toEqual({
-    tasks: [{ ...list.tasks[2], loss: loss("b") }],
+  expect(await finishList(host, again, ["a", "b"])).toEqual({
+    tasks: [{ ...list.tasks[1], loss: loss("b") }],
   });
   expect(host.askedFor("threads.set_done").at(-1)).toEqual({
     threadId: "t",
     isDone: true,
-    confirmedTaskId: "own",
+    isOnlyThread: true,
+    confirmedTaskId: "a",
   });
   expect(host.askedFor("board.finish_tasks")).toEqual([
     { taskIds: ["a", "b"], confirmedTaskIds: [] },

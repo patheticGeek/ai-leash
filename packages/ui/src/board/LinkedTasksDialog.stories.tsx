@@ -13,7 +13,6 @@ function Demo({ isRefused = false }: { isRefused?: boolean }) {
     <LinkedTasksDialog
       threadTitle="Move the board views"
       linked={linked}
-      ownTaskId="t5"
       tasks={BOARD.tasks}
       onLink={async (id, isLinked) => {
         onLink(id, isLinked);
@@ -43,7 +42,7 @@ const rows = () =>
   screen.getAllByRole("option").map((row) => row.dataset.rowLabel);
 const row = (name: RegExp) => screen.getByRole("option", { name });
 
-// The thread's own task is first and stays ticked; a search finds a task by
+// The thread's own are first, also once they're unticked; a search finds a task by
 // its ID as well, and Done isn't offered.
 export const Search: Story = {
   play: async ({ userEvent }) => {
@@ -58,7 +57,7 @@ export const Search: Story = {
       "Profile the transcript while a long reply streams in",
     ]);
     await userEvent.click(row(/Move the board views/));
-    await expect(onLink).not.toHaveBeenCalled();
+    await expect(onLink).toHaveBeenLastCalledWith("t5", false);
     await userEvent.type(field, "eng-482");
     await expect(rows()).toEqual(["One tab stop per list"]);
     row(/One tab stop/).focus();

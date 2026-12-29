@@ -151,7 +151,7 @@ function EpicRow({
   const state = epicState(epic);
   const progress = epicProgress(epic, tasks);
   const canFinish = onFinish && state !== "parked" && progress.review > 0;
-  const finishLabel = `Finish ${progress.review}…`;
+  const finishLabel = `Finish ${progress.review} in review…`;
   const park =
     state === "finished"
       ? []
@@ -181,7 +181,7 @@ function EpicRow({
       ? [
           {
             id: "finish",
-            label: `Finish ${progress.review} in review…`,
+            label: finishLabel,
             icon: Check,
             onSelect: () => void onFinish(),
           },
@@ -289,13 +289,14 @@ function EpicRow({
                 clickAction={onFinish}
               />
             )}
-            {park.map(({ id, label, onSelect }) => (
+            {park.map(({ id, label, icon, onSelect }) => (
               <Button
                 key={id}
                 variant="ghost"
                 size="sm"
                 tabIndex={-1}
                 label={label}
+                icon={<Icon icon={icon} size="sm" />}
                 tooltip={
                   state === "parked"
                     ? "Put it and its tasks back on the board"
@@ -497,7 +498,7 @@ export default function EpicsDialog({
       <Dialog
         isOpen={open}
         onOpenChange={guard.onOpenChange}
-        width={720}
+        width={840}
         maxHeight="85dvh"
       >
         <Layout

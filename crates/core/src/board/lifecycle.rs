@@ -4,11 +4,13 @@
 //! `task/<number>-<slug>` branch in its own worktree; otherwise in the
 //! project's one checkout (one task at a time there, unless the project
 //! allows more — `db::parallel_main_checkout_tasks`). The thread is an
-//! ordinary top-level thread linked from `tasks.thread_id`, and
-//! its first message is the task itself.
+//! ordinary top-level thread that's linked to the task (`db::thread_tasks`),
+//! and its first message is the task itself.
 //!
-//! Finishing (moving it to Done) removes that worktree — the branch stays —
-//! after checking nothing would be lost with it.
+//! Finishing (moving it to Done) closes the threads that have no other task to
+//! work on, whether they were started for it or linked later. The worktree that
+//! was made for one goes with it — the branch stays — after checking nothing
+//! would be lost.
 
 use super::{changed, find_task, permission_mode};
 use crate::app_context::AppContext;
@@ -26,6 +28,7 @@ use ai_leash_protocol::board::{
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::registry::*;
 use ai_leash_protocol::threads::{FinishConfirmation, SetDoneResult, ThreadResult};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use uuid::Uuid;
 
@@ -257,9 +260,9 @@ pub(crate) fn start(
             task.name()
         ));
     }
-    if task.thread_id.is_some() {
+    if !db::open_threads_of_task(&state.db, task_id).is_empty() {
         return Err(format!(
-            "{} is already started — its thread is in the nav panel.",
+            "A thread already works on {} — it's in the nav panel.",
             task.name()
         ));
     }
@@ -378,10 +381,14 @@ impl FinishOutcome {
     pub fn answer(self, task: Task) -> SetDoneResult {
         match self {
             Self::Done { .. } => SetDoneResult::Changed,
-            Self::NeedsConfirmation { changes } => SetDoneResult::NeedsConfirmation {
-                confirmation: confirmation(task, changes),
-            },
+            Self::NeedsConfirmation { changes } => needs_confirmation(task, changes),
         }
+    }
+}
+
+pub(crate) fn needs_confirmation(task: Task, changes: WorktreeChanges) -> SetDoneResult {
+    SetDoneResult::NeedsConfirmation {
+        confirmation: confirmation(task, changes),
     }
 }
 
@@ -396,75 +403,113 @@ fn confirmation(task: Task, changes: WorktreeChanges) -> FinishConfirmation {
     }
 }
 
-/// The thread that's closed with `task`: the one it was started in, unless
-/// that still works on others than `with` it.
-fn closed_thread(state: &AppState, task: &Task, with: &[String]) -> Option<String> {
-    let thread = task.thread_id.clone()?;
-    let mut open = db::open_tasks_of_thread(&state.db, &thread).into_iter();
-    let is_last = open.all(|id| id == task.id || with.contains(&id));
-    is_last.then_some(thread)
+/// The threads that are closed with `task`: those linked to it that work on no
+/// others but `with` it.
+fn closed_threads(state: &AppState, task: &Task, with: &[String]) -> Vec<String> {
+    let mut threads = db::open_threads_of_task(&state.db, &task.id);
+    threads.retain(|thread| {
+        let open = db::open_tasks_of_thread(&state.db, thread);
+        open.iter().all(|id| *id == task.id || with.contains(id))
+    });
+    threads
 }
 
-fn worktree_of(state: &AppState, thread: Option<&str>) -> Option<PathBuf> {
-    let worktree = db::thread_worktree(&state.db, thread?).map(PathBuf::from);
-    worktree.filter(|p| p.is_dir())
+/// The worktrees that go with `threads`: those that were made to start a task
+/// in, once nobody else works there. Any other is the user's.
+fn worktrees_of(state: &AppState, threads: &[String]) -> Result<Vec<PathBuf>, String> {
+    let mut worktrees = Vec::new();
+    for thread in threads {
+        if db::task_for_thread(&state.db, thread).is_none() {
+            continue;
+        }
+        let worktree = db::thread_worktree(&state.db, thread).map(PathBuf::from);
+        let Some(worktree) = worktree.filter(|path| path.is_dir()) else {
+            continue;
+        };
+        let there = db::open_threads_in_worktree(&state.db, &worktree)?;
+        if there.iter().all(|id| threads.contains(id)) && !worktrees.contains(&worktree) {
+            worktrees.push(worktree);
+        }
+    }
+    Ok(worktrees)
 }
 
-/// Moves `task_id` to its `place` in Done. If its thread has a worktree, that's
-/// removed — unless it has uncommitted changes or commits no other branch has,
-/// in which case nothing happens and those come back for the caller to confirm
-/// (`force`). Its thread is stopped, marked done, and moved to the primary
-/// checkout so it can still be read.
-///
-/// A thread that still works on other tasks goes on as it is, and so does its
-/// worktree, unless it's the thread that's being finished (`expected_thread`).
+/// What closing `threads` would lose.
+fn losses(state: &AppState, threads: &[String]) -> Result<WorktreeChanges, String> {
+    let mut all = WorktreeChanges::default();
+    for worktree in worktrees_of(state, threads)? {
+        let changes = git::worktree_changes(&worktree)?;
+        all.uncommitted.extend(changes.uncommitted);
+        all.unmerged_commits.extend(changes.unmerged_commits);
+    }
+    Ok(all)
+}
+
+/// Stops `threads`, all of one project, and removes the worktrees that go with
+/// them. Unless it's `force`d, nothing happens if those have uncommitted changes
+/// or commits no other branch has, which come back for the caller to confirm.
+/// The threads move to the main checkout, so they can still be read; marking
+/// them done is up to the caller.
+pub(crate) async fn close(
+    ctx: &AppContext,
+    threads: &[String],
+    force: bool,
+) -> Result<Option<WorktreeChanges>, String> {
+    let state = &ctx.state;
+    let Some(first) = threads.first() else {
+        return Ok(None);
+    };
+    if !force {
+        let changes = losses(state, threads)?;
+        if !changes.is_empty() {
+            return Ok(Some(changes));
+        }
+    }
+    for id in threads {
+        crate::thread::cancel_and_await_idle(state, id).await;
+        // Its ACP subprocess, if any, runs inside the worktree.
+        crate::backend::disconnect(state, id);
+    }
+    let project_root = db::get_thread(&state.db, first)
+        .ok_or("no such thread")?
+        .project_root;
+    for worktree in worktrees_of(state, threads)? {
+        let (task_state, folder) = (state.clone(), worktree.clone());
+        let root = PathBuf::from(&project_root);
+        crate::state::blocking(move || git::remove_worktree(&task_state, &root, &folder, true))
+            .await?;
+        for id in threads {
+            if db::thread_worktree(&state.db, id).is_some_and(|path| worktree == *path) {
+                db::set_thread_worktree(&state.db, id, &project_root, None);
+                state.thread_roots.lock().unwrap().remove(id);
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Moves `task_id` to its `place` in Done, and closes the threads that have
+/// nothing else to work on (`close`, which can ask to confirm first). A thread
+/// that still works on other tasks goes on as it is, and so does its worktree.
+/// So does `asked_by`, the thread whose agent finishes the task: that would stop
+/// it at its work.
 pub(crate) async fn finish(
     ctx: &AppContext,
     task_id: &str,
     place: DonePlace<'_>,
     force: bool,
-    expected_thread: Option<&str>,
+    asked_by: Option<&str>,
 ) -> Result<FinishOutcome, String> {
     let state = &ctx.state;
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
-    let project_root = db::project_root_for_id(&state.db, &task.project_id)
-        .ok_or("this task's project is gone")?;
-    if expected_thread.is_some() && task.thread_id.as_deref() != expected_thread {
-        return Err("the task's thread has changed".into());
-    }
-    let thread = match expected_thread {
-        Some(id) => Some(id.to_string()),
-        None => closed_thread(state, &task, &[]),
-    };
+    let mut threads = closed_threads(state, &task, &[]);
+    threads.retain(|id| Some(id.as_str()) != asked_by);
     db::check_done_place(&state.db, &task, place)?;
-    let worktree = worktree_of(state, thread.as_deref());
-
-    if let Some(worktree) = &worktree {
-        let changes = git::worktree_changes(worktree)?;
-        if !changes.is_empty() && !force {
-            return Ok(FinishOutcome::NeedsConfirmation { changes });
-        }
+    if let Some(changes) = close(ctx, &threads, force).await? {
+        return Ok(FinishOutcome::NeedsConfirmation { changes });
     }
-    if let Some(id) = &thread {
-        crate::thread::cancel_and_await_idle(state, id).await;
-        // Its ACP subprocess, if any, runs inside the worktree.
-        crate::backend::disconnect(state, id);
-    }
-    if let Some(worktree) = &worktree {
-        let (state, worktree) = (state.clone(), worktree.clone());
-        let root = PathBuf::from(&project_root);
-        crate::state::blocking(move || git::remove_worktree(&state, &root, &worktree, true))
-            .await?;
-    }
-    if let Some(id) = &thread {
-        if worktree.is_some() {
-            db::set_thread_worktree(&state.db, id, &project_root, None);
-            state.thread_roots.lock().unwrap().remove(id);
-        }
-    }
-    let task =
-        db::finish_task_records(&state.db, task_id, place, expected_thread, thread.is_some())?;
-    if let Some(id) = &thread {
+    let task = db::finish_task_records(&state.db, task_id, place, &threads)?;
+    for id in &threads {
         list::changed(ctx, id);
     }
     changed(ctx, &task.project_id);
@@ -531,11 +576,8 @@ impl Handle for BoardCheckFinish {
         blocking(move || {
             let mut confirmations = Vec::new();
             for task in unfinished(&ctx.state, &p.task_ids) {
-                let thread = closed_thread(&ctx.state, &task, &p.task_ids);
-                let Some(worktree) = worktree_of(&ctx.state, thread.as_deref()) else {
-                    continue;
-                };
-                let changes = git::worktree_changes(&worktree)?;
+                let threads = closed_threads(&ctx.state, &task, &p.task_ids);
+                let changes = losses(&ctx.state, &threads)?;
                 if !changes.is_empty() {
                     confirmations.push(confirmation(task, changes));
                 }
@@ -549,14 +591,20 @@ impl Handle for BoardCheckFinish {
 impl Handle for BoardFinishTasks {
     async fn handle(ctx: &AppContext, _: &Caller, p: FinishTasksParams) -> Answer<UnfinishedTasks> {
         let (task_ctx, ids) = (ctx.clone(), p.task_ids);
-        let mut tasks = blocking(move || Ok(unfinished(&task_ctx.state, &ids))).await?;
-        // A thread is closed with the last of its tasks, and only the one it
-        // was started for does that.
-        tasks.sort_by_key(|task| task.thread_id.is_some());
+        let tasks = blocking(move || Ok(unfinished(&task_ctx.state, &ids))).await?;
+        let agreed: HashSet<String> = p
+            .confirmed_task_ids
+            .iter()
+            .flat_map(|id| db::open_threads_of_task(ctx.db(), id))
+            .collect();
         let mut confirmations = Vec::new();
         let mut failed = None;
         for task in tasks {
-            let is_confirmed = p.confirmed_task_ids.contains(&task.id);
+            // A thread is closed with the last of its tasks, and what that loses
+            // was said of each of them.
+            let is_confirmed = db::open_threads_of_task(ctx.db(), &task.id)
+                .iter()
+                .all(|thread| agreed.contains(thread));
             let place = DonePlace::default();
             match finish(ctx, &task.id, place, is_confirmed, None).await {
                 Ok(FinishOutcome::Done { .. }) => {}
@@ -647,6 +695,9 @@ mod tests {
         let link = json!({ "threadId": "t1", "link": [other] });
         ask(&t.ctx, by, "threads.link_tasks", link).await.unwrap();
         let is_open = || !db::get_thread(db, "t1").unwrap().done && worktree.exists();
+        let get = json!({ "taskId": other });
+        let shown = ask(&t.ctx, by, "board.task", get).await.unwrap();
+        assert_eq!(shown["task"]["threadId"], json!("t1"));
 
         ask(&t.ctx, by, "board.finish_task", json!({ "taskId": own }))
             .await
@@ -661,19 +712,65 @@ mod tests {
         let check = json!({ "taskIds": ids });
         let lost = ask(&t.ctx, by, "board.check_finish", check).await.unwrap();
         assert_eq!(lost["confirmations"][0]["taskId"], json!(own));
-        assert_eq!(lost["confirmations"].as_array().unwrap().len(), 1);
+        assert_eq!(lost["confirmations"][1]["taskId"], json!(other));
+        assert_eq!(lost["confirmations"].as_array().unwrap().len(), 2);
 
         let finish = json!({ "taskIds": ids, "confirmedTaskIds": [] });
         let left = ask(&t.ctx, by, "board.finish_tasks", finish).await.unwrap();
-        assert_eq!(left["confirmations"][0]["taskId"], json!(own));
-        assert_eq!(db::get_task(db, &other).unwrap().status, "done");
+        assert_eq!(left["confirmations"][0]["taskId"], json!(other));
+        assert_eq!(db::get_task(db, &own).unwrap().status, "done");
         assert_eq!(db::get_task(db, &third).unwrap().status, "done");
         assert!(is_open());
 
-        let finish = json!({ "taskIds": ids, "confirmedTaskIds": [own] });
+        let finish = json!({ "taskIds": ids, "confirmedTaskIds": [other] });
         let left = ask(&t.ctx, by, "board.finish_tasks", finish).await.unwrap();
         assert_eq!(left["confirmations"], json!([]));
         assert!(db::get_thread(db, "t1").unwrap().done && !worktree.exists());
+    }
+
+    #[tokio::test]
+    async fn a_linked_thread_is_closed_like_a_started_one_but_keeps_its_worktree() {
+        use crate::app_context::tests::test_context;
+        use crate::test_support::{ask, temp_repo};
+        use serde_json::json;
+
+        let t = test_context();
+        let (db, by) = (t.ctx.db(), &Caller::Window);
+        let root = temp_repo();
+        let path = root.to_str().unwrap();
+        let mine = git::create_task_worktree(&root, "mine").unwrap();
+        let made = git::create_task_worktree(&root, "task/1").unwrap();
+        assert!(db::create_thread(db, "linked", path, mine.to_str()));
+        assert!(db::create_thread(db, "started", path, made.to_str()));
+        assert!(db::create_thread(db, "guest", path, made.to_str()));
+        let new = db::NewTask {
+            title: "Fix it".into(),
+            ..Default::default()
+        };
+        let task = db::create_task(db, path, new).unwrap().id;
+        db::set_task_thread(db, &task, Some("started"), false);
+        let link = json!({ "threadId": "linked", "link": [task] });
+        ask(&t.ctx, by, "threads.link_tasks", link).await.unwrap();
+        assert!(start(&t.ctx, &task, StartOptions::default()).is_err());
+
+        // The thread alone: its task stays open, for the other one.
+        let alone = json!({ "threadId": "started", "isDone": true, "isOnlyThread": true });
+        ask(&t.ctx, by, "threads.set_done", alone).await.unwrap();
+        assert_eq!(db::get_task(db, &task).unwrap().status, "todo");
+        // Somebody else works there.
+        assert!(made.exists());
+
+        // An agent that finishes its own goes on.
+        let place = DonePlace::default();
+        let by_agent = finish(&t.ctx, &task, place, false, Some("linked"));
+        by_agent.await.unwrap();
+        assert!(!db::get_thread(db, "linked").unwrap().done);
+        db::move_task(db, &task, "review", None).unwrap();
+
+        let finish = json!({ "taskId": task });
+        ask(&t.ctx, by, "board.finish_task", finish).await.unwrap();
+        assert!(db::get_thread(db, "linked").unwrap().done && mine.exists());
+        assert!(!db::get_thread(db, "guest").unwrap().done);
     }
 
     #[cfg(unix)]

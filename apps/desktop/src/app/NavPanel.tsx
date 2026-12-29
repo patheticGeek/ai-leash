@@ -1,5 +1,6 @@
 import type { Project, Thread, UpdateInfo } from "@ai-leash/core/types";
 import {
+  isTaskThread,
   type NavListProject,
   navLists,
   navProjectSplit,
@@ -107,8 +108,7 @@ export default function NavPanel() {
     threadId: boardThreads.get(id)?.id,
     threads: openByProject.get(id) ?? NO_THREADS,
   });
-  const isHidden = (t: Thread) =>
-    taskThreads === "hide" && t.taskId !== undefined;
+  const isHidden = (t: Thread) => taskThreads === "hide" && isTaskThread(t);
   const doneCount =
     taskThreads === "hide" ? done.count - done.taskCount : done.count;
 

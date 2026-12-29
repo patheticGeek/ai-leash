@@ -249,6 +249,12 @@ export function Thread({
         }
         quotas={quotas}
         // One that belongs to another has that one's.
+        onOpenBoard={
+          thread?.isBoard && projectId
+            ? // In the sheet's place: Back is to the thread.
+              () => replaceScreen({ boardOf: projectId, sheet: null })
+            : undefined
+        }
         git={hasTools ? gitTool : null}
         diff={hasTools ? diffTool : null}
         files={hasTools ? filesTool(current, checkout) : null}

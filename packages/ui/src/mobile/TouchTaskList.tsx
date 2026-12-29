@@ -1,3 +1,4 @@
+import { threadsOf } from "@ai-leash/core/board";
 import type { BoardEpic, BoardTask } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import {
@@ -20,6 +21,7 @@ import {
   dragAnnouncements,
   dropBefore,
 } from "../board/boardDrag";
+import { workingSince } from "../board/cards";
 import type {
   BoardColumnProps,
   UseBoardGridFocusReturn,
@@ -124,9 +126,11 @@ export function TouchTaskList({
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <VStack gap={3} {...columnProps}>
           {tasks.map((task) => {
-            const { threadId } = task;
-            const isWorking =
-              threadId !== undefined && threadId in workingThreads;
+            const since = workingSince(task, workingThreads);
+            const waiting = threadsOf(task).flatMap(({ id }) => {
+              const status = waitingThreads.get(id);
+              return status ? [{ threadId: id, status }] : [];
+            });
             return (
               <TouchTaskCard
                 key={task.id}
@@ -134,11 +138,9 @@ export function TouchTaskList({
                 epic={epics.find((e) => e.id === task.epicId)}
                 lane={lane}
                 showEpic={showEpic}
-                isWorking={isWorking}
-                waitingFor={(threadId && waitingThreads.get(threadId)) || null}
-                workingSince={
-                  isWorking && threadId ? workingThreads[threadId] : null
-                }
+                isWorking={since !== undefined}
+                waiting={waiting[0] ?? null}
+                workingSince={since ?? null}
                 rowProps={getCardProps(task.id, {
                   label: task.title,
                   hasMenu: true,
@@ -148,9 +150,7 @@ export function TouchTaskList({
                 onOpen={() => handlers.onOpen(task)}
                 onOpenMenu={() => handlers.onOpenMenu(task)}
                 onStart={() => handlers.onStart(task)}
-                onOpenThread={() => {
-                  if (threadId) handlers.onOpenThread(threadId);
-                }}
+                onOpenThread={handlers.onOpenThread}
               />
             );
           })}
