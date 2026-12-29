@@ -83,7 +83,12 @@ export function createDemoDesk(
     );
     const listed = pushedLists(demo).threads.map((thread) => {
       const waitingFor = waiting.get(thread.id);
-      return waitingFor ? { ...thread, waitingFor } : thread;
+      const { needsCleanup } = DEMO_THREADS[thread.id] ?? {};
+      return {
+        ...thread,
+        ...(waitingFor ? { waitingFor } : {}),
+        ...(needsCleanup ? { needsCleanup } : {}),
+      };
     });
     const sideThreads = listed.flatMap(({ id, projectId }) =>
       (DEMO_THREADS[id]?.sideThreads ?? []).map(

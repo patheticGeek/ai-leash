@@ -385,3 +385,112 @@ export const DoneWithTasks: Story = {
     await expect(onFinish).toHaveBeenCalledWith(["t5", "t4"]);
   },
 };
+
+// Something is left to clean up: that comes first, and nothing is done yet.
+export const FinishLeavesSomething: Story = {
+  args: {
+    sheet: "finish",
+    losesWork: {
+      threadsToCleanUp: ["t"],
+      uncommitted: [],
+      unmergedCommits: [],
+    },
+    onCleanUp: fn(),
+  },
+  play: async ({ args, userEvent }) => {
+    const sheet = await openSheet("Clean up before it's done?");
+    await expect(sheet.getByText(/left something to clean up/)).toBeVisible();
+    await userEvent.click(
+      sheet.getByRole("button", { name: "Have the agent clean up" }),
+    );
+    await expect(args.onCleanUp).toHaveBeenCalled();
+    await expect(args.onConfirmFinish).not.toHaveBeenCalled();
+    await userEvent.click(
+      sheet.getByRole("button", { name: "Mark as done anyway" }),
+    );
+    await expect(args.onConfirmFinish).toHaveBeenCalled();
+  },
+};
+
+export const DeleteLeavesSomething: Story = {
+  args: {
+    thread: { kind: "thread", thread: { ...tests, needsCleanup: true } },
+    sheet: "delete",
+    onCleanUp: fn(),
+    onDelete: fn(),
+  },
+  play: async ({ args, userEvent }) => {
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await expect(dialog.getByText(/left something to clean up/)).toBeVisible();
+    await userEvent.click(
+      dialog.getByRole("button", { name: "Have the agent clean up" }),
+    );
+    await expect(args.onCleanUp).toHaveBeenCalled();
+    await expect(args.onDelete).not.toHaveBeenCalled();
+    await userEvent.click(
+      dialog.getByRole("button", { name: "Delete anyway" }),
+    );
+    await expect(args.onDelete).toHaveBeenCalled();
+  },
+};
+
+export const Cleanup: Story = {
+  args: {
+    thread: { kind: "thread", thread: { ...tests, needsCleanup: true } },
+    onCleanUp: fn(),
+  },
+  play: async ({ args, userEvent }) => {
+    const menu = await openSheet(TITLE);
+    await userEvent.click(rowOf(menu, "Cleanup…"));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(
+      dialog.getByRole("button", { name: "Have the agent clean up" }),
+    );
+    await expect(args.onCleanUp).toHaveBeenCalled();
+  },
+};
+
+const onCleanUp = fn();
+// With other tasks to finish, that's said over them.
+export const DoneWithTasksLeavesSomething: Story = {
+  args: {
+    ...DoneWithTasks.args,
+    finishTasks: {
+      asked: {
+        title: "Mark as done",
+        subtitle: TITLE,
+        tasks: [
+          BOARD.tasks[4],
+          {
+            ...BOARD.tasks[3],
+            loss: {
+              threadsToCleanUp: ["t"],
+              uncommitted: [],
+              unmergedCommits: [],
+            },
+          },
+        ],
+        picked: ["t5"],
+        hasStatus: true,
+        actionLabel: "Mark as done",
+        threadLoss: {
+          threadsToCleanUp: ["t"],
+          uncommitted: [],
+          unmergedCommits: [],
+        },
+      },
+      onFinish,
+      onCleanUp,
+    },
+  },
+  play: async ({ userEvent }) => {
+    const sheet = await openSheet("Mark as done");
+    await expect(
+      sheet.getByText("This thread left something to clean up."),
+    ).toBeVisible();
+    await userEvent.click(
+      sheet.getByRole("button", { name: "Have the agent clean up" }),
+    );
+    await expect(onCleanUp).toHaveBeenCalled();
+  },
+};

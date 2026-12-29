@@ -54,7 +54,7 @@ impl Rig {
         let ctx = &self.context.ctx;
         let backend: Arc<dyn crate::backend::Backend> =
             Arc::new(ctx.state.backends.lock().unwrap().default_native());
-        let output = execute_tool(ctx, caller, THREAD, None, &backend, name, &args);
+        let output = execute_tool(ctx, caller, THREAD, THREAD, None, &backend, name, &args);
         timeout(PATIENCE, output).await.expect("it never ended")
     }
 

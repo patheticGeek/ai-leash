@@ -20,6 +20,7 @@ import {
   useDoneThreads,
   useThreads,
 } from "../data/threads";
+import CleanupDialog from "../features/board/CleanupDialog";
 import LinkedTasksDialog from "../features/board/LinkedTasksDialog";
 import { useFinishTask } from "../features/board/useFinishTask";
 import { useExportDemoScenario } from "../features/debug/useExportDemoScenario";
@@ -59,6 +60,7 @@ export default function NavPanel() {
   const [pendingDelete, setPendingDelete] = useState<Thread | null>(null);
   const [pendingRemove, setPendingRemove] = useState<Project | null>(null);
   const [linking, setLinking] = useState<Thread | null>(null);
+  const [cleaning, setCleaning] = useState<Thread | null>(null);
   const { finishThread, dialog: finishDialog } = useFinishTask();
   const setSettingsModalOpen = useAppStore((s) => s.setSettingsModalOpen);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
@@ -189,6 +191,7 @@ export default function NavPanel() {
       onThreadDoneChange={changeDone}
       onMentionThread={mentionThread}
       onLinkTasks={setLinking}
+      onCleanup={setCleaning}
       moreThreadActions={moreThreadActions}
       onSearch={() => setCommandPaletteOpen(true)}
       onNewThread={() => void startNewThread()}
@@ -215,6 +218,12 @@ export default function NavPanel() {
         <LinkedTasksDialog
           threadId={linking.id}
           onClose={() => setLinking(null)}
+        />
+      )}
+      {cleaning && (
+        <CleanupDialog
+          threadId={cleaning.id}
+          onClose={() => setCleaning(null)}
         />
       )}
       {finishDialog}

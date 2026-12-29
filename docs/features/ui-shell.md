@@ -212,6 +212,10 @@ more than a hundred, **Show more** loads them a page at a time), and use a
 thread's menu to mark it as not done. A done row is the same row as an
 open one — the same title, hover card and reply age — only quieter, and always one line.
 
+A thread whose agent left something to
+[clean up](./threads.md#cleaning-up-after-a-thread) says so in its hover card,
+and has **Cleanup…** in its menu.
+
 The nav panel's text has a clear hierarchy without any bold, in three tones
 and two sizes: open thread and task titles are the brightest text at rest
 (a soft white short of primary, 14px; primary when hovered or opened); project names, Board, the menu rows and Settings sit
@@ -475,7 +479,9 @@ list and **Enter** to choose an entry. The current entry is checked.
   can't make the worktree, the thread doesn't start: what you wrote comes back,
   with git's reason. The worktree is fixed once you send the
   thread's first message; after that the worktree button is disabled,
-  its tooltip says why, and the quick-create button is gone. Until then
+  its tooltip says why, and the quick-create button is gone. Ask the agent if
+  you want a running thread moved: it has a [tool for
+  that](./tools.md#switch-to-another-worktree), and the bar follows. Until then
   the pick is remembered: leave the new thread (to copy something from
   another thread, say) and press **New thread** again in the same project,
   and it starts in that worktree, not the primary checkout. Opening a thread
@@ -729,12 +735,15 @@ The **Sub-agents** tab lists the sub-agent tasks created for the current
 thread and its [side threads](./threads.md#side-threads), newest first; a
 side thread's says which one it's from ("Side thread “Why this?”"). Each row starts with a status dot (pulsing while
 the sub-agent runs, then finished or failed, amber while it is stopped on a
-usage limit), then the task's description with how long it has run beside
-it, and on the second line its status in words ("Running", "Finished",
-"Failed", or "Rate limited · resets 3:05 PM", which becomes "Was rate
-limited · reset 3:05 PM" once the limit has reset), what it has spent, its
-model and when it started, so a long title or long figures don't crowd each
-other. A sub-agent cut off by quitting the app reads "Failed"; its last
+usage limit), then the task's description with how long it has run at the end
+of the line (point at it for when it started). The second line, in grey, has its
+status in words ("Running", "Finished", "Failed", or "Rate limited · resets
+3:05 PM", which becomes "Was rate limited · reset 3:05 PM" once the limit has
+reset), its agent if that isn't the thread's, its model with its effort in
+brackets, and what it has spent. A third line is there only for one that works in another
+[checkout](./threads.md#where-a-sub-agent-works) than its thread: the worktree's
+branch (its folder's name without one), or "Main checkout" with the branch
+there. A sub-agent cut off by quitting the app reads "Failed"; its last
 message says it was interrupted. The spend is the sub-agent's own (its
 thread's usage ledger rows), each reported unit on its own in the turn
 footers' short form, and is left out until it reports any; the tab shows no

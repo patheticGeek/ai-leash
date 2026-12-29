@@ -1,11 +1,15 @@
+import { askToCleanUp } from "@ai-leash/client/board";
+import { ASKED_TO_CLEAN_UP } from "@ai-leash/core/text";
 import type { BoardTask, FinishConfirmation } from "@ai-leash/core/types";
+import { useToast } from "@ai-leash/ui/primitives";
 import { useState } from "react";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
+import { newId } from "./newId";
 import { goBackFrom, isStillAt, sheetDepth, whereIsIt } from "./useScreen";
 
 /** Moving a task to Done, which takes its worktree: when that would lose work,
- * the user is asked first. `isDropped`: nobody is going to do it. `staysOpen`: the
+ * or leave something behind, the user is asked first. `isDropped`: nobody is going to do it. `staysOpen`: the
  * sheet it's finished from has more to do. */
 interface HowToFinish {
   isDropped?: boolean;
@@ -28,6 +32,7 @@ export function useFinishTask(
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isWorking, setIsWorking] = useState(false);
+  const showToast = useToast();
 
   async function run(
     task: BoardTask,
@@ -63,6 +68,23 @@ export function useFinishTask(
     setIsWorking(false);
   }
 
+  const toAsk = asked?.work.threadsToCleanUp ?? [];
+  async function cleanUpFirst() {
+    const place = whereIsIt();
+    // Over the sheet that stays, as in `run`.
+    const steps = asked?.how.staysOpen ? 1 : sheetDepth();
+    setIsWorking(true);
+    setError(null);
+    try {
+      await askToCleanUp(host, toAsk, newId);
+      goBackFrom(place, steps);
+      showToast({ body: ASKED_TO_CLEAN_UP });
+    } catch (e) {
+      setError(explain(e));
+    }
+    setIsWorking(false);
+  }
+
   return {
     finishTask: (task: BoardTask, how: HowToFinish = {}) => {
       setAsked(null);
@@ -75,6 +97,7 @@ export function useFinishTask(
       onConfirm: () => {
         if (asked) void run(asked.task, asked.how, asked.work.taskId);
       },
+      onCleanUp: toAsk.length > 0 ? () => void cleanUpFirst() : undefined,
     },
   };
 }

@@ -457,6 +457,7 @@ mod tests {
             project_name: "p".into(),
             project_root: project.display().to_string(),
             in_worktree: false,
+            elsewhere: false,
         };
         let paths = AppPaths::at(&temp_dir());
         let with = acp_system_prompt(&paths, &project, &thread, true);

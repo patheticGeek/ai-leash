@@ -7,6 +7,7 @@ export const THREAD_ACTION_SHEETS = [
   "finish",
   "linked-tasks",
   "finish-tasks",
+  "cleanup",
   "delete",
 ] as const;
 

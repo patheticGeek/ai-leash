@@ -1,13 +1,17 @@
 import {
+  askListToCleanUp,
   type FinishList,
   finishList,
   pickedToFinish,
   tasksToFinish,
 } from "@ai-leash/client/board";
+import { ASKED_TO_CLEAN_UP } from "@ai-leash/core/text";
 import type { BoardTask } from "@ai-leash/core/types";
+import { useToast } from "@ai-leash/ui/primitives";
 import { useState } from "react";
 import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
+import { newId } from "./newId";
 import { goBackFrom, isStillAt, whereIsIt } from "./useScreen";
 
 /** Finishing several of a board's tasks at once, from a list. */
@@ -29,6 +33,7 @@ export function useFinishTasks(
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isWorking, setIsWorking] = useState(false);
+  const showToast = useToast();
 
   async function ask(tasks: readonly BoardTask[], subtitle: string) {
     const place = whereIsIt();
@@ -42,16 +47,22 @@ export function useFinishTasks(
     }
   }
 
-  async function finish(picked: string[]) {
+  /** `work` resolves to what's left of the list, null if nothing is. */
+  async function run(
+    work: (list: FinishList) => Promise<FinishList | null>,
+    whenOver?: () => void,
+  ) {
     if (!asked) return;
     const place = whereIsIt();
     setIsWorking(true);
     setError(null);
     try {
-      const list = await finishList(host, asked.list, picked);
-      // Else there's nothing left to ask.
-      if (list.tasks.length > 0) setAsked({ ...asked, list });
-      else goBackFrom(place);
+      const list = await work(asked.list);
+      if (list) setAsked({ ...asked, list });
+      else {
+        goBackFrom(place);
+        if (whenOver) whenOver();
+      }
     } catch (e) {
       setError(explain(e));
     }
@@ -69,7 +80,16 @@ export function useFinishTasks(
       },
       isWorking,
       error,
-      onFinish: (picked: string[]) => void finish(picked),
+      onFinish: (picked: string[]) =>
+        void run(async (list) => {
+          const left = await finishList(host, list, picked);
+          return left.tasks.length > 0 ? left : null;
+        }),
+      onCleanUp: () =>
+        void run(
+          (list) => askListToCleanUp(host, list, newId),
+          () => showToast({ body: ASKED_TO_CLEAN_UP }),
+        ),
     },
   };
 }

@@ -12,6 +12,7 @@ use crate::app_context::AppContext;
 use crate::commands;
 use crate::files;
 use crate::host::{Answer, Caller, Follow};
+use crate::thread::worktree::is_same;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::registry::OpenedFilesTopic;
 use ai_leash_protocol::window::OpenedFilesEvent;
@@ -64,6 +65,11 @@ pub(super) fn open_file(
     args: &Value,
 ) -> Result<String, String> {
     let (path, line) = resolve(root, args)?;
+    let shown = commands::top_level_thread_id(&ctx.state, thread_id);
+    let shown = commands::get_thread_cwd(&ctx.state, &shown);
+    if shown.is_ok_and(|shown| !is_same(&shown, root)) {
+        return Err("The user's window shows the checkout of the thread that spawned you, and you work in another one. Give the file's path in your result instead.".into());
+    }
     let opened = OpenedFilesEvent::Opened {
         thread_id: commands::top_level_thread_id(&ctx.state, thread_id),
         path: path.display().to_string(),

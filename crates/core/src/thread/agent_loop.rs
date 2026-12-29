@@ -104,16 +104,6 @@ pub(super) async fn run_agent_loop(
     // `spawn_sub_agent` hands its sub-agents' results back through it.
     let backend: Arc<dyn Backend> = Arc::new(native.clone());
 
-    let root = commands::get_thread_cwd(state, scope_id).ok();
-    // What kind of thread this is — read once per turn, from this thread's
-    // own row (a sub-agent's, not its parent's). It decides the guidance's
-    // "This thread" section and which sub-agent and board tools are offered.
-    let thread = ThreadContext::load(
-        &state.db,
-        thread_id,
-        root.as_deref().unwrap_or(std::path::Path::new("")),
-        BackendKind::Native,
-    );
     let mut last_call: Option<(String, Value)> = None;
     // Our own loop asks for `model` by its id, and the providers answer
     // with it: the turn's replied model is the one picked
@@ -140,6 +130,17 @@ pub(super) async fn run_agent_loop(
             return Ok(());
         }
 
+        // Read every iteration too: `switch_worktree` changes them.
+        let root = commands::get_thread_cwd(state, thread_id).ok();
+        // What kind of thread this is, from this thread's own row (a
+        // sub-agent's, not its parent's). It decides the guidance's
+        // "This thread" section and which sub-agent and board tools are offered.
+        let thread = ThreadContext::load(
+            &state.db,
+            thread_id,
+            root.as_deref().unwrap_or(std::path::Path::new("")),
+            BackendKind::Native,
+        );
         // Recomputed every iteration: a tool call earlier in this same loop
         // may have just touched a new subfolder, and its scoped AGENTS.md /
         // skills should apply starting with the very next model call.
@@ -232,6 +233,7 @@ pub(super) async fn run_agent_loop(
                     ctx,
                     crate::thread_context::BackendKind::Native,
                     scope_id,
+                    thread_id,
                     call.id.as_deref(),
                     &backend,
                     &call.function.name,

@@ -26,6 +26,7 @@ export interface DemoThread {
     effort?: string;
   }[];
   sideThreads?: { id: string; title: string; at: number }[];
+  needsCleanup?: boolean;
   /** Background terminals that run, as many as the thread's row counts.
    * `startedBy`: one of its sub-agents, or else the thread itself. */
   terminals?: { id: string; name: string; at: number; startedBy?: string }[];
@@ -367,6 +368,7 @@ export const DEMO_THREADS: Record<string, DemoThread> = {
     ],
   },
   "demo-feed": {
+    needsCleanup: true,
     items: [
       user(-700, "Add an RSS feed to the blog.", 300),
       tool(

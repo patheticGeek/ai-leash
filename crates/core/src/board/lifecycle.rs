@@ -9,8 +9,8 @@
 //!
 //! Finishing (moving it to Done) closes the threads that have no other task to
 //! work on, whether they were started for it or linked later. The worktree that
-//! was made for one goes with it — the branch stays — after checking nothing
-//! would be lost.
+//! was made for one goes with it — the branch stays — after checking that
+//! nothing would be lost, and that none of them has something to clean up.
 
 use super::{changed, find_task, permission_mode};
 use crate::app_context::AppContext;
@@ -19,8 +19,8 @@ use crate::db::{self, AgentDefaults, DonePlace, Task};
 use crate::git::{self, WorktreeChanges};
 use crate::host::{blocking, Answer, Caller, Handle};
 use crate::state::{AppState, ThreadRoot};
-use crate::thread::list;
 use crate::thread::selection::Selection;
+use crate::thread::{list, worktree};
 use crate::tools::PermissionLevel;
 use ai_leash_protocol::board::{
     CheckFinishParams, FinishTaskParams, FinishTasksParams, StartTaskParams, UnfinishedTasks,
@@ -370,10 +370,44 @@ pub(crate) fn start(
     Ok(thread_id)
 }
 
-/// `finish`'s result: done, or what removing the worktree would lose.
+/// `finish`'s result: done, or what that would lose or leave behind.
 pub enum FinishOutcome {
     Done { task: Box<Task> },
-    NeedsConfirmation { changes: WorktreeChanges },
+    NeedsConfirmation(Unfinished),
+}
+
+/// What closing threads would lose or leave behind.
+#[derive(Default)]
+pub struct Unfinished {
+    /// What goes with their worktrees.
+    pub changes: WorktreeChanges,
+    /// Those of them that have something to clean up.
+    pub to_clean_up: Vec<String>,
+}
+
+impl Unfinished {
+    /// `closing`: see `worktrees_of`.
+    fn of(state: &AppState, threads: &[String], closing: &[String]) -> Result<Self, String> {
+        let mut all = Self::default();
+        for worktree in worktrees_of(state, threads, closing) {
+            let changes = git::worktree_changes(&worktree)?;
+            all.changes.uncommitted.extend(changes.uncommitted);
+            all.changes
+                .unmerged_commits
+                .extend(changes.unmerged_commits);
+        }
+        let to_clean_up = threads.iter().filter(|id| needs_cleanup(state, id));
+        all.to_clean_up = to_clean_up.cloned().collect();
+        Ok(all)
+    }
+
+    fn is_nothing(&self) -> bool {
+        self.changes.is_empty() && self.to_clean_up.is_empty()
+    }
+}
+
+fn needs_cleanup(state: &AppState, thread_id: &str) -> bool {
+    db::get_thread(&state.db, thread_id).is_some_and(|row| row.needs_cleanup)
 }
 
 impl FinishOutcome {
@@ -381,25 +415,26 @@ impl FinishOutcome {
     pub fn answer(self, task: Task) -> SetDoneResult {
         match self {
             Self::Done { .. } => SetDoneResult::Changed,
-            Self::NeedsConfirmation { changes } => needs_confirmation(task, changes),
+            Self::NeedsConfirmation(unfinished) => needs_confirmation(task, unfinished),
         }
     }
 }
 
-pub(crate) fn needs_confirmation(task: Task, changes: WorktreeChanges) -> SetDoneResult {
+pub(crate) fn needs_confirmation(task: Task, unfinished: Unfinished) -> SetDoneResult {
     SetDoneResult::NeedsConfirmation {
-        confirmation: confirmation(task, changes),
+        confirmation: confirmation(task, unfinished),
     }
 }
 
-fn confirmation(task: Task, changes: WorktreeChanges) -> FinishConfirmation {
+fn confirmation(task: Task, unfinished: Unfinished) -> FinishConfirmation {
     FinishConfirmation {
         task_id: task.id,
         task_number: task.number,
         task_title: task.title,
         task_label: task.label,
-        uncommitted: changes.uncommitted,
-        unmerged_commits: changes.unmerged_commits,
+        uncommitted: unfinished.changes.uncommitted,
+        unmerged_commits: unfinished.changes.unmerged_commits,
+        threads_to_clean_up: unfinished.to_clean_up,
     }
 }
 
@@ -414,55 +449,47 @@ fn closed_threads(state: &AppState, task: &Task, with: &[String]) -> Vec<String>
     threads
 }
 
-/// The worktrees that go with `threads`: those that were made to start a task
-/// in, once nobody else works there. Any other is the user's.
-fn worktrees_of(state: &AppState, threads: &[String]) -> Result<Vec<PathBuf>, String> {
+/// The worktrees that go with `threads` (`worktree::goes_with`), which are
+/// closed along with others: `closing` are all of them.
+fn worktrees_of(state: &AppState, threads: &[String], closing: &[String]) -> Vec<PathBuf> {
     let mut worktrees = Vec::new();
     for thread in threads {
-        if db::task_for_thread(&state.db, thread).is_none() {
-            continue;
-        }
-        let worktree = db::thread_worktree(&state.db, thread).map(PathBuf::from);
-        let Some(worktree) = worktree.filter(|path| path.is_dir()) else {
-            continue;
-        };
-        let there = db::open_threads_in_worktree(&state.db, &worktree)?;
-        if there.iter().all(|id| threads.contains(id)) && !worktrees.contains(&worktree) {
-            worktrees.push(worktree);
-        }
+        let worktree = worktree::goes_with(state, thread, closing);
+        worktrees.extend(worktree.filter(|path| !worktrees.contains(path)));
     }
-    Ok(worktrees)
+    worktrees
 }
 
-/// What closing `threads` would lose.
-fn losses(state: &AppState, threads: &[String]) -> Result<WorktreeChanges, String> {
-    let mut all = WorktreeChanges::default();
-    for worktree in worktrees_of(state, threads)? {
-        let changes = git::worktree_changes(&worktree)?;
-        all.uncommitted.extend(changes.uncommitted);
-        all.unmerged_commits.extend(changes.unmerged_commits);
-    }
-    Ok(all)
+/// What closing threads needs the user's go-ahead for, and whether that's there.
+#[derive(Clone, Copy)]
+pub(crate) struct Agreed {
+    /// Losing what's only in the worktrees that go with them.
+    pub(crate) loss: bool,
+    /// Leaving what they have to clean up.
+    pub(crate) cleanup: bool,
 }
 
 /// Stops `threads`, all of one project, and removes the worktrees that go with
-/// them. Unless it's `force`d, nothing happens if those have uncommitted changes
-/// or commits no other branch has, which come back for the caller to confirm.
-/// The threads move to the main checkout, so they can still be read; marking
-/// them done is up to the caller.
+/// them. Nothing happens if those have uncommitted changes or commits no other
+/// branch has, or one of the threads has something to clean up, unless that's
+/// `agreed` to: it comes back for the caller to confirm. The threads move to the
+/// main checkout, so they can still be read; marking them done is up to the
+/// caller, and then telling of it with `closed`.
 pub(crate) async fn close(
     ctx: &AppContext,
     threads: &[String],
-    force: bool,
-) -> Result<Option<WorktreeChanges>, String> {
+    agreed: Agreed,
+) -> Result<Option<Unfinished>, String> {
     let state = &ctx.state;
     let Some(first) = threads.first() else {
         return Ok(None);
     };
-    if !force {
-        let changes = losses(state, threads)?;
-        if !changes.is_empty() {
-            return Ok(Some(changes));
+    if !agreed.loss || !agreed.cleanup {
+        let unfinished = Unfinished::of(state, threads, threads)?;
+        let is_asked = !agreed.loss && !unfinished.changes.is_empty()
+            || !agreed.cleanup && !unfinished.to_clean_up.is_empty();
+        if is_asked {
+            return Ok(Some(unfinished));
         }
     }
     for id in threads {
@@ -473,7 +500,7 @@ pub(crate) async fn close(
     let project_root = db::get_thread(&state.db, first)
         .ok_or("no such thread")?
         .project_root;
-    for worktree in worktrees_of(state, threads)? {
+    for worktree in worktrees_of(state, threads, threads) {
         let (task_state, folder) = (state.clone(), worktree.clone());
         let root = PathBuf::from(&project_root);
         crate::state::blocking(move || git::remove_worktree(&task_state, &root, &folder, true))
@@ -486,6 +513,16 @@ pub(crate) async fn close(
         }
     }
     Ok(None)
+}
+
+/// `threads` were closed, and are marked done by now. A worktree of theirs that
+/// others still work in becomes those's.
+pub(crate) fn closed(ctx: &AppContext, threads: &[String]) {
+    for id in threads {
+        worktree::hand_over(ctx, id);
+        list::changed(ctx, id);
+        list::sub_agents_changed(&ctx.state, id);
+    }
 }
 
 /// Moves `task_id` to its `place` in Done, and closes the threads that have
@@ -505,13 +542,15 @@ pub(crate) async fn finish(
     let mut threads = closed_threads(state, &task, &[]);
     threads.retain(|id| Some(id.as_str()) != asked_by);
     db::check_done_place(&state.db, &task, place)?;
-    if let Some(changes) = close(ctx, &threads, force).await? {
-        return Ok(FinishOutcome::NeedsConfirmation { changes });
+    let agreed = Agreed {
+        loss: force,
+        cleanup: force,
+    };
+    if let Some(unfinished) = close(ctx, &threads, agreed).await? {
+        return Ok(FinishOutcome::NeedsConfirmation(unfinished));
     }
     let task = db::finish_task_records(&state.db, task_id, place, &threads)?;
-    for id in &threads {
-        list::changed(ctx, id);
-    }
+    closed(ctx, &threads);
     changed(ctx, &task.project_id);
     Ok(FinishOutcome::Done {
         task: Box::new(task),
@@ -575,11 +614,14 @@ impl Handle for BoardCheckFinish {
         let ctx = ctx.clone();
         blocking(move || {
             let mut confirmations = Vec::new();
-            for task in unfinished(&ctx.state, &p.task_ids) {
-                let threads = closed_threads(&ctx.state, &task, &p.task_ids);
-                let changes = losses(&ctx.state, &threads)?;
-                if !changes.is_empty() {
-                    confirmations.push(confirmation(task, changes));
+            let tasks = unfinished(&ctx.state, &p.task_ids);
+            let threads_of = |task: &Task| closed_threads(&ctx.state, task, &p.task_ids);
+            let closing: Vec<String> = tasks.iter().flat_map(threads_of).collect();
+            for task in tasks {
+                // A worktree that only they work in goes with the last of them.
+                let unfinished = Unfinished::of(&ctx.state, &threads_of(&task), &closing)?;
+                if !unfinished.is_nothing() {
+                    confirmations.push(confirmation(task, unfinished));
                 }
             }
             Ok(UnfinishedTasks { confirmations })
@@ -608,8 +650,8 @@ impl Handle for BoardFinishTasks {
             let place = DonePlace::default();
             match finish(ctx, &task.id, place, is_confirmed, None).await {
                 Ok(FinishOutcome::Done { .. }) => {}
-                Ok(FinishOutcome::NeedsConfirmation { changes }) => {
-                    confirmations.push(confirmation(task, changes));
+                Ok(FinishOutcome::NeedsConfirmation(unfinished)) => {
+                    confirmations.push(confirmation(task, unfinished));
                 }
                 // The others don't depend on it.
                 Err(why) => failed = failed.or(Some(format!("{}: {why}", task.name()))),
@@ -771,6 +813,101 @@ mod tests {
         ask(&t.ctx, by, "board.finish_task", finish).await.unwrap();
         assert!(db::get_thread(db, "linked").unwrap().done && mine.exists());
         assert!(!db::get_thread(db, "guest").unwrap().done);
+    }
+
+    #[tokio::test]
+    async fn a_thread_with_something_to_clean_up_is_asked_about_first() {
+        use crate::app_context::tests::test_context;
+        use crate::test_support::ask;
+        use crate::tools::board_tools;
+        use serde_json::json;
+
+        let t = test_context();
+        let (db, by) = (t.ctx.db(), &Caller::Window);
+        let is_done = |id: &str| db::get_thread(db, id).unwrap().done;
+
+        // Without a task, by what the user agreed to. An older client can't ask.
+        for id in ["loose", "old"] {
+            assert!(db::create_thread(db, id, "/proj", None));
+            db::set_needs_cleanup(db, id, true);
+        }
+        let done =
+            |agreed| json!({ "threadId": "loose", "isDone": true, "confirmedCleanup": agreed });
+        let asked = ask(&t.ctx, by, "threads.set_done", done(false)).await;
+        assert_eq!(asked.unwrap(), json!({ "outcome": "needs_cleanup" }));
+        assert!(!is_done("loose"));
+        ask(&t.ctx, by, "threads.set_done", done(true))
+            .await
+            .unwrap();
+        assert!(is_done("loose"));
+        let old = json!({ "threadId": "old", "isDone": true });
+        ask(&t.ctx, by, "threads.set_done", old).await.unwrap();
+        assert!(is_done("old"));
+
+        // With one, by the task, whichever way it's finished.
+        let mut ids = Vec::new();
+        for n in 0..4 {
+            let new = db::NewTask {
+                title: format!("Task {n}"),
+                ..Default::default()
+            };
+            let (task, thread) = (db::create_task(db, "/proj", new).unwrap(), format!("t{n}"));
+            assert!(db::create_thread(db, &thread, "/proj", None));
+            db::set_task_thread(db, &task.id, Some(&thread), false);
+            db::set_needs_cleanup(db, &thread, true);
+            ids.push(task.id);
+        }
+        let ways = [
+            (
+                "threads.set_done",
+                json!({ "threadId": "t0", "isDone": true }),
+            ),
+            ("board.finish_task", json!({ "taskId": ids[1] })),
+            (
+                "board.finish_task",
+                json!({ "taskId": ids[2], "isDropped": true }),
+            ),
+        ];
+        for (n, (method, mut params)) in ways.into_iter().enumerate() {
+            let asked = ask(&t.ctx, by, method, params.clone()).await.unwrap();
+            assert_eq!(asked["outcome"], "needs_confirmation", "{method}");
+            let confirmation = &asked["confirmation"];
+            assert_eq!(confirmation["threadsToCleanUp"], json!([format!("t{n}")]));
+            assert!(!is_done(&format!("t{n}")));
+            params["confirmedTaskId"] = json!(ids[n]);
+            let done = ask(&t.ctx, by, method, params).await.unwrap();
+            assert_eq!(done["outcome"], "changed", "{method}");
+            assert!(is_done(&format!("t{n}")));
+        }
+        let several = json!({ "taskIds": [ids[3]] });
+        for method in ["board.check_finish", "board.finish_tasks"] {
+            let asked = ask(&t.ctx, by, method, several.clone()).await.unwrap();
+            let to_clean_up = &asked["confirmations"][0]["threadsToCleanUp"];
+            assert_eq!(*to_clean_up, json!(["t3"]), "{method}");
+        }
+
+        // An agent isn't asked, but refused. Its own thread isn't closed.
+        for id in ["other", "t3"] {
+            let root = ThreadRoot {
+                project_root: "/proj".into(),
+                cwd: "/proj".into(),
+            };
+            db::create_thread(db, id, "/proj", None);
+            t.ctx
+                .state
+                .thread_roots
+                .lock()
+                .unwrap()
+                .insert(id.into(), root);
+        }
+        let number = db::get_task(db, &ids[3]).unwrap().number;
+        let args = json!({ "task": format!("Task {number}"), "status": "done" });
+        let refused = board_tools::execute(&t.ctx, "other", "update_task", &args).await;
+        let why = refused.unwrap_err();
+        assert!(why.contains("`set_needs_cleanup`"), "{why}");
+        let own = board_tools::execute(&t.ctx, "t3", "update_task", &args).await;
+        assert!(own.is_ok() && !is_done("t3"));
+        assert!(needs_cleanup(&t.ctx.state, "t3"));
     }
 
     #[cfg(unix)]

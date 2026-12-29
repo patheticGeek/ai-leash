@@ -1,4 +1,3 @@
-import type { FinishConfirmation } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -6,6 +5,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import {
   AtSign,
   Bot,
+  BrushCleaning,
   Check,
   CircleSlash,
   Eraser,
@@ -17,8 +17,10 @@ import {
   Undo2,
 } from "lucide-react";
 import { useState } from "react";
-import FinishTaskDialog from "../board/FinishTaskDialog";
+import CleanupDialog from "../board/CleanupDialog";
+import type { UnfinishedWork } from "../board/FinishTaskDialog";
 import { DeleteThreadDialog } from "../panels/dialogs";
+import { FinishTaskSheet } from "./FinishTaskSheet";
 import { type FinishTasksProps, FinishTasksSheet } from "./FinishTasksSheet";
 import { type LinkedTasksProps, LinkedTasksSheet } from "./LinkedTasksSheet";
 import { isRunning, type OpenThread, openThreadTitle } from "./openThread";
@@ -49,9 +51,13 @@ export interface ThreadActionsProps extends ThreadActionHandlers {
   reason?: string;
   // The computer is at one of them.
   isWorking: boolean;
-  // What finishing its task would take away, once the computer has said.
-  losesWork: FinishConfirmation | null;
+  // What finishing it would take away or leave behind, once the computer has
+  // said.
+  losesWork: UnfinishedWork | null;
   onConfirmFinish: () => void;
+  // Has its agent clean up, also instead of finishing or deleting it. Left out:
+  // this phone can't write to it.
+  onCleanUp?: () => void;
   // Why renaming or finishing it didn't work.
   error: string | null;
   // The tasks it works on. Left out, it can't be linked to any.
@@ -84,13 +90,16 @@ export function ThreadActionsSheets({
   ...actions
 }: ThreadActionsSheetsProps) {
   const { isWorking, losesWork, error, onRename, onClear, onDelete } = actions;
-  const { onConfirmFinish, linkedTasks, finishTasks } = actions;
+  const { onConfirmFinish, onCleanUp } = actions;
+  const { linkedTasks, finishTasks } = actions;
   const title = openThreadTitle(thread);
+  const needsCleanup = thread?.kind === "thread" && thread.thread.needsCleanup;
   // Come back to later, it has nothing to confirm any more.
   const hasNothing =
     (sheet === "finish" && !losesWork && !error) ||
     (sheet === "finish-tasks" && !finishTasks?.asked) ||
-    (sheet === "linked-tasks" && !linkedTasks);
+    (sheet === "linked-tasks" && !linkedTasks) ||
+    (sheet === "cleanup" && !(needsCleanup && onCleanUp));
   const shown = hasNothing ? "menu" : sheet;
   const sheetProps = (name: ThreadActionSheet) => ({
     isOpen: thread !== null && shown === name,
@@ -131,13 +140,23 @@ export function ThreadActionsSheets({
           onAction={() => onClear?.()}
         />
       )}
-      <FinishTaskDialog
+      <FinishTaskSheet
         pending={shown === "finish" ? losesWork : null}
         error={shown === "finish" ? error : null}
         isWorking={isWorking}
         onConfirm={onConfirmFinish}
+        onCleanUp={onCleanUp}
         onClose={close}
       />
+      {onCleanUp && (
+        <CleanupDialog
+          isOpen={shown === "cleanup"}
+          isWorking={isWorking}
+          error={error}
+          onCleanUp={onCleanUp}
+          onClose={close}
+        />
+      )}
       {finishTasks && (
         <FinishTasksSheet
           {...finishTasks}
@@ -161,6 +180,9 @@ export function ThreadActionsSheets({
           noun={nounOf(thread)}
           isRunning={isRunning(thread)}
           isDeleting={isWorking}
+          needsCleanup={needsCleanup}
+          onCleanUp={onCleanUp}
+          error={error}
           onCancel={close}
           onConfirm={() => onDelete?.()}
         />
@@ -174,11 +196,17 @@ function Menu({
   reason,
   isWorking,
   linkedTasks,
+  onCleanUp,
   onSheetChange,
   ...handlers
 }: ThreadActionsProps &
   Pick<ThreadActionsSheetsProps, "onSheetChange"> & { thread: OpenThread }) {
-  const rows = rowsFor(thread, handlers, !!linkedTasks, onSheetChange);
+  const rows = rowsFor(
+    thread,
+    handlers,
+    { canLink: !!linkedTasks, canCleanUp: !!onCleanUp },
+    onSheetChange,
+  );
   const isLast = ({ id }: PhoneRow) => id === "delete";
   const list = (label: string, shown: typeof rows) =>
     shown.length > 0 && (
@@ -207,7 +235,7 @@ function Menu({
 function rowsFor(
   thread: OpenThread,
   handlers: ThreadActionHandlers,
-  canLink: boolean,
+  { canLink, canCleanUp }: { canLink: boolean; canCleanUp: boolean },
   open: (sheet: ThreadActionSheet) => void,
 ): (PhoneRow & { run: () => void })[] {
   const isSubAgent = thread.kind === "sub-agent";
@@ -256,6 +284,13 @@ function rowsFor(
           : undefined,
         icon: ListChecks,
         run: () => open("linked-tasks"),
+      },
+    listed?.needsCleanup &&
+      canCleanUp && {
+        id: "cleanup",
+        label: "Cleanup…",
+        icon: BrushCleaning,
+        run: () => open("cleanup"),
       },
     !isBoard &&
       !isSubAgent &&

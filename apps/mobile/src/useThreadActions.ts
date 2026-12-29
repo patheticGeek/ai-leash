@@ -1,13 +1,23 @@
 import {
+  agreedTo,
+  askListToCleanUp,
+  askToCleanUp,
   type FinishList,
   finishList,
+  leftBehind,
   markDoneLabel,
   pickedToFinish,
   tasksOfThread,
+  type UnfinishedWork,
+  unfinishedWork,
 } from "@ai-leash/client/board";
 import { supports } from "@ai-leash/core/remote";
-import { insertQuote, threadTitle } from "@ai-leash/core/text";
-import type { FinishConfirmation, Thread } from "@ai-leash/core/types";
+import {
+  ASKED_TO_CLEAN_UP,
+  insertQuote,
+  threadTitle,
+} from "@ai-leash/core/text";
+import type { Thread } from "@ai-leash/core/types";
 import {
   type OpenThread,
   type ThreadActionsProps,
@@ -55,7 +65,7 @@ export function useThreadActions({
   const showDone = useThreadDoneToast();
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [losesWork, setLosesWork] = useState<FinishConfirmation | null>(null);
+  const [losesWork, setLosesWork] = useState<UnfinishedWork | null>(null);
   const [finishing, setFinishing] = useState<FinishList | null>(null);
   // Asked for again after an answer that got lost, it's the same one.
   const sideThread = useRef<{ of: string; id: string } | null>(null);
@@ -134,13 +144,14 @@ export function useThreadActions({
     );
   }
 
-  const setDone = (isDone: boolean, confirmedTaskId?: string) =>
+  const setDone = (isDone: boolean, agreed?: UnfinishedWork | null) =>
     run(
       async () => {
-        const params = { threadId, isDone, confirmedTaskId };
+        const params = { threadId, isDone, ...agreedTo(agreed) };
         const result = await host.request("threads.set_done", params);
-        if (result.outcome === "needs_confirmation") {
-          setLosesWork(result.confirmation);
+        const work = unfinishedWork(result, threadId);
+        if (work) {
+          setLosesWork(work);
           showThreadAction(threadId, "finish");
           return;
         }
@@ -163,7 +174,8 @@ export function useThreadActions({
       const tasks = await tasksOfThread(host, thread.thread);
       isAlone = tasks.length === 0;
       if (isAlone) return;
-      setFinishing({ threadId, tasks });
+      const threadLoss = leftBehind(thread.thread);
+      setFinishing({ threadId, tasks, threadLoss });
       showThreadAction(threadId, "finish-tasks");
     });
     if (isAlone) await setDone(true);
@@ -175,6 +187,23 @@ export function useThreadActions({
       const left = await finishList(host, finishing, picked);
       if (left.threadId || left.tasks.length > 0) setFinishing(left);
       else onDone(picked.length > 0);
+    }, setError);
+
+  /** Has the agent clean up, instead of what it's asked over. */
+  const cleanUp = () =>
+    run(async () => {
+      await askToCleanUp(host, [threadId], newId);
+      closeThreadActions(threadId);
+      showToast({ body: ASKED_TO_CLEAN_UP });
+    }, setError);
+
+  const cleanUpList = () =>
+    run(async () => {
+      if (!finishing) return;
+      const left = await askListToCleanUp(host, finishing, newId);
+      showToast({ body: ASKED_TO_CLEAN_UP });
+      if (left) setFinishing(left);
+      else closeThreadActions(threadId);
     }, setError);
 
   const linkTask = (taskId: string, isLinked: boolean) =>
@@ -212,7 +241,7 @@ export function useThreadActions({
           }),
         onDoneChange: (isDone) =>
           void (isDone ? askOrSetDone() : setDone(false)),
-        onConfirmFinish: () => setDone(true, losesWork?.taskId),
+        onConfirmFinish: () => setDone(true, losesWork),
         onDelete: () =>
           run(async () => {
             await host.request("threads.delete", { threadId });
@@ -235,6 +264,7 @@ export function useThreadActions({
             }
           : null,
       onFinish: (picked) => void finishPicked(picked),
+      onCleanUp: whyNoWriting ? undefined : () => void cleanUpList(),
     },
     linkedTasks:
       canLink && projectId
@@ -254,6 +284,7 @@ export function useThreadActions({
   const writing: Partial<ThreadActionsProps> = whyNoWriting
     ? {}
     : {
+        onCleanUp: () => void cleanUp(),
         onChangeAgent: () => showThreadAction(threadId, "models"),
         onClear: () =>
           run(async () => {
@@ -283,7 +314,13 @@ export function useThreadActions({
           }),
       }
     : {};
-  return { ...shared, ...actions, ...tasks, ...writing, ...limits };
+  return {
+    ...shared,
+    ...actions,
+    ...tasks,
+    ...writing,
+    ...limits,
+  };
 }
 
 /** Quotes a text into the thread's newest side thread, or one opened for it, and

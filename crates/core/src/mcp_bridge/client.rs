@@ -4,9 +4,9 @@ use crate::context;
 use crate::paths::AppPaths;
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use crate::tools::{
-    action_tools, attach_project, board_tools, browser_tools, guidance, guides, main_thread,
-    memory_tools, needs_project, open_file, sub_agent_tools, terminal_tools, thread_info,
-    ACTION_TOOLS,
+    action_tools, attach_project, board_tools, browser_tools, cleanup, guidance, guides,
+    main_thread, memory_tools, needs_project, open_file, sub_agent_tools, switch_worktree,
+    terminal_tools, thread_info, ACTION_TOOLS,
 };
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Write};
@@ -92,6 +92,7 @@ fn thread_context(root: &Path) -> ThreadContext {
                 .unwrap_or(&root)
                 .to_string(),
             in_worktree: false,
+            elsewhere: false,
             project_root: root,
         }
     })
@@ -181,6 +182,12 @@ fn tools_list_result(root: &Path, thread: &ThreadContext) -> Value {
     if thread.can_attach_to_project() {
         tools.push(mcp_tool(attach_project::attach_to_project_def()));
     }
+    if thread.can_need_cleanup() {
+        tools.push(mcp_tool(cleanup::set_needs_cleanup_def()));
+    }
+    if thread.can_switch_worktree() {
+        tools.push(mcp_tool(switch_worktree::switch_worktree_def()));
+    }
     if thread.is_side_thread() {
         tools.push(mcp_tool(main_thread::read_main_thread_def()));
         tools.push(mcp_tool(main_thread::read_main_thread_turn_def()));
@@ -223,7 +230,7 @@ fn project_scope<'a>(root: &'a Path, thread: &ThreadContext) -> Option<&'a Path>
 
 /// Well under where Claude Code truncates (about 4,096 characters).
 #[cfg(test)]
-const INSTRUCTIONS_BUDGET: usize = 3_300;
+const INSTRUCTIONS_BUDGET: usize = 3_800;
 
 fn instructions_for(thread: &ThreadContext, actions: usize, skills: usize) -> String {
     let mut out = guidance::guidance(thread);
@@ -341,7 +348,7 @@ fn tools_call_result(
         // Needs the app's window to open the file in.
         | "open_file"
         // Changes the app's database and live state.
-        | "attach_to_project" => {
+        | "attach_to_project" | "set_needs_cleanup" | "switch_worktree" => {
             relay_over_tcp(port, token, thread_id, name, arguments)
         }
         board if board_tools::BOARD_TOOLS.contains(&board) => {
@@ -487,6 +494,7 @@ mod tests {
                 project_name: "some-project-with-a-long-name".into(),
                 project_root: "/home/someone/Projects/some-project-with-a-long-name".into(),
                 in_worktree: true,
+                elsewhere: false,
             };
             let text = instructions_for(&thread, 250, 250);
             let len = text.chars().count();

@@ -8,6 +8,7 @@
 //! `mcp_bridge::THREAD_CONTEXT_ENV`).
 
 use crate::db::{self, Db};
+use crate::thread::worktree::is_same;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -63,14 +64,27 @@ pub struct ThreadContext {
     /// The project folder, or empty when the thread has no project (see
     /// `has_project`).
     pub project_root: String,
-    /// Whether this thread works in a worktree of its own (a sub-agent: its
-    /// parent's) rather than the project's main checkout. Only the fact is
+    /// Whether this thread works in a worktree of its own (a sub-agent: mostly
+    /// its parent's) rather than the project's main checkout. Only the fact is
     /// passed on, not the path or branch: the agent's working folder is the
     /// worktree, and `git branch` names the branch.
     pub in_worktree: bool,
+    /// Whether it works where one of its kind doesn't: a thread in a worktree
+    /// that isn't its own, as it was there already, a sub-agent in another
+    /// checkout than its owner's.
+    #[serde(default)]
+    pub elsewhere: bool,
 }
 
 impl ThreadContext {
+    /// Whether the thread may move to another worktree
+    /// (`tools::switch_worktree`): a sub-agent stays where it was started, a
+    /// side thread with its main thread, and the project thread beside the
+    /// board.
+    pub fn can_switch_worktree(&self) -> bool {
+        self.has_project() && matches!(self.kind, ThreadKind::Plain | ThreadKind::Task { .. })
+    }
+
     /// Every thread but a sub-agent gets `spawn_sub_agent` and friends:
     /// sub-agents are capped at one level deep.
     pub fn allows_sub_agents(&self) -> bool {
@@ -87,6 +101,12 @@ impl ThreadContext {
     /// Only a projectless thread itself gets `attach_to_project`.
     pub fn can_attach_to_project(&self) -> bool {
         matches!(self.kind, ThreadKind::Projectless)
+    }
+
+    /// The project thread is never done, so nobody would be asked about what it
+    /// left behind (`tools::cleanup`).
+    pub fn can_need_cleanup(&self) -> bool {
+        !matches!(self.kind, ThreadKind::Project)
     }
 
     /// Only side threads get `read_main_thread`/`read_main_thread_turn`.
@@ -106,18 +126,24 @@ impl ThreadContext {
             .map(|c| c.project_root.clone())
             .unwrap_or_else(|| fallback_root.display().to_string());
         let worktree = thread.as_ref().and_then(|c| c.worktree_path.clone());
+        let mut elsewhere = db::borrows_worktree(db, thread_id);
 
         let (kind, worktree) = match thread.as_ref().and_then(|c| c.role.as_deref()) {
             Some("project") => (ThreadKind::Project, worktree),
             Some("sub-agent") => {
                 let owner = db::sub_agent_parent(db, thread_id).unwrap_or_default();
-                // A sub-agent works in its owner's checkout.
-                let checkout = db::thread_worktree(db, &owner);
-                (ThreadKind::SubAgent { owner }, checkout)
+                // Its owner may have been somewhere else, or be by now.
+                let owners = db::thread_worktree(db, &owner);
+                let own = worktree.filter(|path| Path::new(path).is_dir());
+                elsewhere = own.as_deref().is_some_and(|own| {
+                    let owners = owners.as_deref().unwrap_or(&project_root);
+                    !is_same(Path::new(own), Path::new(owners))
+                });
+                (ThreadKind::SubAgent { owner }, own.or(owners))
             }
             Some("side") => {
                 let main = db::side_thread_main(db, thread_id).unwrap_or_default();
-                let main_label = main_thread_label(db, &main);
+                let main_label = thread_label(db, &main);
                 (ThreadKind::Side { main, main_label }, worktree)
             }
             _ => match db::task_for_thread(db, thread_id) {
@@ -134,19 +160,21 @@ impl ThreadContext {
             },
         };
 
+        let in_worktree = !project_root.is_empty()
+            && worktree.is_some_and(|w| !w.is_empty() && w != project_root);
         ThreadContext {
             kind,
             backend,
             project_name: project_name(&project_root),
-            in_worktree: !project_root.is_empty()
-                && worktree.is_some_and(|w| !w.is_empty() && w != project_root),
+            in_worktree,
+            elsewhere,
             project_root,
         }
     }
 }
 
-/// How a side thread's guidance names its main thread.
-fn main_thread_label(db: &Db, main: &str) -> String {
+/// How another thread is named to an agent.
+pub(crate) fn thread_label(db: &Db, main: &str) -> String {
     let thread = db::get_thread(db, main);
     if thread.as_ref().and_then(|c| c.role.as_deref()) == Some("project") {
         return "the project thread".into();
@@ -343,6 +371,7 @@ mod tests {
             project_name: "p".into(),
             project_root: "/p".into(),
             in_worktree: true,
+            elsewhere: false,
         };
         let json = serde_json::to_string(&ctx).unwrap();
         assert_eq!(serde_json::from_str::<ThreadContext>(&json).unwrap(), ctx);

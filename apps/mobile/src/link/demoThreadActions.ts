@@ -23,10 +23,15 @@ export function lossOf({
   taskId,
   taskNumber,
   title = "",
+  needsCleanup,
 }: Thread): FinishConfirmation | null {
-  const loses = UNFINISHED[id];
-  if (!loses || !taskId || !taskNumber) return null;
-  return { taskId, taskNumber, taskTitle: title, ...loses };
+  const loses = UNFINISHED[id] ?? { uncommitted: [], unmergedCommits: [] };
+  const losesNothing = !UNFINISHED[id] && !needsCleanup;
+  if (losesNothing || !taskId || !taskNumber) return null;
+  const task = { taskId, taskNumber, taskTitle: title };
+  return needsCleanup
+    ? { ...task, ...loses, threadsToCleanUp: [id] }
+    : { ...task, ...loses };
 }
 
 /** `write`: what's done in a thread that's there. `withdraw`: a thread waits
@@ -87,8 +92,13 @@ export function threadActions(
         desk.change(threadId, { title });
         return {};
       },
-      "threads.set_done": ({ threadId, isDone, confirmedTaskId }) => {
+      "threads.set_done": (params) => {
+        const { threadId, isDone, confirmedTaskId, confirmedCleanup } = params;
         const thread = find(threadId);
+        const { taskId, needsCleanup } = thread;
+        if (isDone && !taskId && needsCleanup && confirmedCleanup === false) {
+          return { outcome: "needs_cleanup" };
+        }
         if (isDone && thread.taskId) {
           const confirmation = lossOf(thread);
           if (confirmation && confirmedTaskId !== thread.taskId) {

@@ -1683,6 +1683,35 @@
       },
       {
         "subAgents": []
+      },
+      {
+        "subAgents": [
+          {
+            "id": "99cc10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "Fix the login",
+            "state": "running",
+            "model": "claude-haiku-5-5",
+            "startedAt": 1766700050,
+            "worktree": {
+              "path": "/home/me/shop.worktrees/fix-login",
+              "branch": "fix/login"
+            }
+          },
+          {
+            "id": "99cd10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "Build main",
+            "state": "running",
+            "model": "claude-haiku-5-5",
+            "startedAt": 1766700050,
+            "worktree": {
+              "path": "/home/me/shop",
+              "branch": "main",
+              "isPrimary": true
+            }
+          }
+        ]
       }
     ],
     "events": [

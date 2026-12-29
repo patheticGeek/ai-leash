@@ -834,7 +834,7 @@ export type FindThreadParams = {
 handle: string, };
 
 /**
- * What finishing a task would lose, for the user to agree to.
+ * What finishing a task would lose or leave behind, for the user to agree to.
  */
 export type FinishConfirmation = { taskId: string, taskNumber: number, taskTitle: string, 
 /**
@@ -848,7 +848,12 @@ uncommitted: Array<string>,
 /**
  * `<short hash> <subject>` of each commit that no other branch has.
  */
-unmergedCommits: Array<string>, };
+unmergedCommits: Array<string>, 
+/**
+ * The threads that are done with it and have something to clean up
+ * (`Thread.needsCleanup`). Their agents can be asked to.
+ */
+threadsToCleanUp?: Array<string>, };
 
 export type FinishTaskParams = { taskId: string, 
 /**
@@ -1764,13 +1769,19 @@ confirmedTaskId?: string,
  * Leaves all of its tasks as they are. Left out: the one it was started
  * for is finished with it.
  */
-isOnlyThread?: boolean, };
+isOnlyThread?: boolean, 
+/**
+ * Whether the user agreed to leave what it has to clean up
+ * (`Thread.needsCleanup`). Left out: the client is an older one, which
+ * can't ask them, and a thread that no task goes with is done anyway.
+ */
+confirmedCleanup?: boolean, };
 
 /**
  * What came of finishing a thread or a task, each of which finishes the
  * other.
  */
-export type SetDoneResult = { "outcome": "changed" } | { "outcome": "needs_confirmation", confirmation: FinishConfirmation, } | { "outcome": "unknown" };
+export type SetDoneResult = { "outcome": "changed" } | { "outcome": "needs_confirmation", confirmation: FinishConfirmation, } | { "outcome": "needs_cleanup" } | { "outcome": "unknown" };
 
 export type SetTerminalNameParams = { terminalId: string, 
 /**
@@ -1921,7 +1932,11 @@ ownerThreadId: string, description: string, state: SubAgentStatus, model: string
 /**
  * When the usage limit it stopped at resets, while it waits for that.
  */
-limitResetsAt?: number, };
+limitResetsAt?: number, 
+/**
+ * Where it works, when that's another checkout than its owner's.
+ */
+worktree?: GitWorktree, };
 
 export type SubAgentList = { 
 /**
@@ -2159,6 +2174,10 @@ taskId?: string, taskNumber?: number,
  * All the board tasks it works on, that one among them. Left out: none.
  */
 linkedTasks?: Array<LinkedTask>, 
+/**
+ * It left something behind that has yet to be reverted or removed.
+ */
+needsCleanup?: boolean, 
 /**
  * What was picked for it. Left out when nothing was.
  */

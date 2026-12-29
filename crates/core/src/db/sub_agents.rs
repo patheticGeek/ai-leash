@@ -31,6 +31,8 @@ pub struct SubAgentSummary {
     /// When the usage limit it stopped on resets (epoch ms), while that
     /// limit is pending (`db::rate_limit`); `None` while it runs.
     pub rate_limit_reset_at: Option<i64>,
+    /// Where it was started (`set_sub_agent_checkout`).
+    pub checkout: Option<String>,
 }
 
 pub struct SubAgentMeta {
@@ -93,6 +95,17 @@ pub fn record_sub_agent_started(
             model,
             effort
         ],
+    );
+}
+
+/// Saves the folder sub-agent `id` works in, the main checkout's too: its owner
+/// may move to another worktree while it runs, and it's continued where it was.
+/// One without (an older one, or outside a project) works where its owner does.
+pub fn set_sub_agent_checkout(db: &Db, id: &str, folder: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET worktree_path = ?2 WHERE id = ?1 AND role = 'sub-agent'",
+        params![id, folder],
     );
 }
 
@@ -279,7 +292,7 @@ fn query_sub_agents(
 ) -> Vec<SubAgentSummary> {
     let sql = format!(
         "SELECT c.id, c.owner_thread_id, c.title, c.lifecycle, c.created_at, c.finished_at, \
-         c.model, c.effort, r.reset_at_ms \
+         c.model, c.effort, r.reset_at_ms, c.worktree_path \
          FROM threads c LEFT JOIN rate_limits r ON r.thread_id = c.id \
          {where_clause} ORDER BY c.created_at DESC"
     );
@@ -304,6 +317,7 @@ fn query_sub_agents(
             } else {
                 row.get(8)?
             },
+            checkout: row.get(9)?,
         })
     });
     match rows {

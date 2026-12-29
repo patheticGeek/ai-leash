@@ -319,6 +319,24 @@
           "taskCount": 0
         },
         "homePath": "/home/me"
+      },
+      {
+        "threads": [
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000,
+            "needsCleanup": true
+          }
+        ],
+        "done": {
+          "count": 0,
+          "taskCount": 0
+        },
+        "homePath": "/home/me"
       }
     ]
   },
@@ -502,6 +520,11 @@
         "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
         "isDone": true,
         "confirmedTaskId": "task-12"
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "isDone": true,
+        "confirmedCleanup": true
       }
     ],
     "results": [
@@ -522,6 +545,22 @@
             "a1b2c3d Round the total"
           ]
         }
+      },
+      {
+        "outcome": "needs_confirmation",
+        "confirmation": {
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "taskTitle": "Fix the cart total",
+          "uncommitted": [],
+          "unmergedCommits": [],
+          "threadsToCleanUp": [
+            "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+          ]
+        }
+      },
+      {
+        "outcome": "needs_cleanup"
       }
     ]
   },
@@ -2422,6 +2461,20 @@
       },
       {
         "confirmations": []
+      },
+      {
+        "confirmations": [
+          {
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "taskTitle": "Fix the cart total",
+            "uncommitted": [],
+            "unmergedCommits": [],
+            "threadsToCleanUp": [
+              "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+            ]
+          }
+        ]
       }
     ]
   },

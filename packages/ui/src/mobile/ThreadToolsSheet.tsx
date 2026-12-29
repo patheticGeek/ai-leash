@@ -1,5 +1,7 @@
 import { formatRelativeAge } from "@ai-leash/core/text";
 import type { SubAgent, Thread } from "@ai-leash/core/types";
+import { VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
 import {
   ClipboardList,
   MessagesSquare,
@@ -7,6 +9,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { PanelEmptyState } from "../panels/PanelStates";
+import { WorktreeLine } from "../primitives/WorktreeLine";
 import { useHostClock } from "../thread/useHostClock";
 import { type ActionsTool, actionsToolRow } from "./actionsTool";
 import type { Usage } from "./contextUsage";
@@ -125,21 +128,35 @@ export function ThreadToolsSheet({
                 subAgent;
               const { status, label } = subAgentState(subAgent, now);
               const isRunning = state === "running";
+              const age = ago(
+                isRunning ? startedAt : (finishedAt ?? startedAt),
+              );
+              // Under a minute has no figure of its own.
+              const hasAge =
+                age !== "now" && (isRunning || !subAgent.limitResetsAt);
               return {
                 id,
                 label: `${description}, ${label}`,
                 title: description,
-                description: [
-                  isRunning
-                    ? `Running for ${ago(startedAt)}`
-                    : subAgent.limitResetsAt
-                      ? label
-                      : `${label} ${ago(finishedAt ?? startedAt)} ago`,
-                  subAgentModel(subAgent),
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-                descriptionLines: 1,
+                description: (
+                  <VStack>
+                    <Text type="supporting" color="secondary" maxLines={1}>
+                      {[
+                        !hasAge
+                          ? label
+                          : isRunning
+                            ? `Running for ${age}`
+                            : `${label} ${age} ago`,
+                        subAgentModel(subAgent),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                    {subAgent.worktree && (
+                      <WorktreeLine worktree={subAgent.worktree} />
+                    )}
+                  </VStack>
+                ),
                 startContent: <ThreadStatusIcon status={status} />,
                 hasChevron: true,
               };

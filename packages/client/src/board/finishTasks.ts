@@ -1,13 +1,58 @@
+import { threadsToCleanUp } from "@ai-leash/core/board";
 import type { HostClient } from "@ai-leash/core/host";
+import { CLEANUP_REQUEST } from "@ai-leash/core/text";
 import type {
   FinishConfirmation,
   HostMethods,
   HostTopics,
+  SetDoneResult,
   TaskStatus,
   Thread,
 } from "@ai-leash/core/types";
 
 type Host = HostClient<HostMethods, HostTopics>;
+
+/** What finishing a task or a thread would lose or leave behind. */
+export type UnfinishedWork = Partial<FinishConfirmation> &
+  Pick<FinishConfirmation, "uncommitted" | "unmergedCommits">;
+
+/** What a thread with something to clean up would leave behind. */
+export const leftBehind = ({
+  id,
+  needsCleanup,
+}: Pick<Thread, "id" | "needsCleanup">): UnfinishedWork | undefined =>
+  needsCleanup
+    ? { threadsToCleanUp: [id], uncommitted: [], unmergedCommits: [] }
+    : undefined;
+
+/** What the user has to agree to before `threadId`, or a task, is done. Null
+ * once it is. */
+export function unfinishedWork(
+  result: SetDoneResult,
+  threadId?: string,
+): UnfinishedWork | null {
+  if (result.outcome === "needs_confirmation") return result.confirmation;
+  if (result.outcome !== "needs_cleanup" || !threadId) return null;
+  return leftBehind({ id: threadId, needsCleanup: true }) ?? null;
+}
+
+/** What says that the user agreed to it. Nothing yet: they can be asked. */
+export const agreedTo = (work?: UnfinishedWork | null) => ({
+  confirmedTaskId: work?.taskId,
+  confirmedCleanup: !!work?.threadsToCleanUp?.length,
+});
+
+/** Has the agents of these threads clean up what they left behind. */
+export async function askToCleanUp(
+  host: Host,
+  threadIds: readonly string[],
+  newId: () => string,
+): Promise<void> {
+  const text = CLEANUP_REQUEST;
+  for (const threadId of threadIds) {
+    await host.request("threads.send", { threadId, clientId: newId(), text });
+  }
+}
 
 /** A task that could be finished with others: its worktree goes with it. */
 export interface TaskToFinish {
@@ -16,7 +61,8 @@ export interface TaskToFinish {
   label?: string;
   title: string;
   status: TaskStatus;
-  /** What its worktree has that would be lost, or left on a branch. */
+  /** What its worktree has that would be lost, or left on a branch, and
+   * whether its threads have something to clean up. */
   loss?: FinishConfirmation;
 }
 
@@ -52,7 +98,7 @@ export async function tasksOfThread(
 }
 
 /** Which of them are picked to begin with: what's being worked on or waits for
- * review, but nothing that would lose work. */
+ * review, but nothing that would lose work or leave something behind. */
 export const pickedToFinish = (tasks: readonly TaskToFinish[]): string[] =>
   tasks
     .filter(
@@ -86,9 +132,26 @@ export interface FinishList {
   tasks: TaskToFinish[];
   /** Left out once it's done, or when there's none. */
   threadId?: string;
-  /** What the thread's own worktree has, which goes with it whatever is picked.
-   * The user goes ahead with it by finishing the list again. */
-  threadLoss?: FinishConfirmation;
+  /** What marking the thread as done would lose or leave behind, whatever is
+   * picked. The user goes ahead with it by finishing the list again. */
+  threadLoss?: UnfinishedWork;
+}
+
+/** Has the agents clean up what a list's thread and tasks would leave behind.
+ * Those aren't finished then. Resolves to what's left of the list, null if
+ * nothing is. */
+export async function askListToCleanUp(
+  host: Host,
+  list: FinishList,
+  newId: () => string,
+): Promise<FinishList | null> {
+  const { tasks, threadId, threadLoss } = list;
+  const asked = threadsToCleanUp(tasks, threadLoss);
+  await askToCleanUp(host, asked, newId);
+  if (threadId !== undefined && asked.includes(threadId)) return null;
+  const left = tasks.filter((task) => !task.loss?.threadsToCleanUp?.length);
+  if (threadId === undefined && left.length === 0) return null;
+  return { ...list, tasks: left };
 }
 
 /** Finishes the `picked` ones of a list, and its thread. Resolves to what's
@@ -105,10 +168,11 @@ export async function finishList(
       threadId,
       isDone: true,
       isOnlyThread: true,
-      confirmedTaskId: threadLoss?.taskId,
+      ...agreedTo(threadLoss),
     });
-    if (result.outcome === "needs_confirmation") {
-      return { threadId, tasks, threadLoss: result.confirmation };
+    const work = unfinishedWork(result, threadId);
+    if (work) {
+      return { threadId, tasks, threadLoss: work };
     }
   }
   return { tasks: await finishTasks(host, tasks, picked) };

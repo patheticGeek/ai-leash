@@ -143,6 +143,8 @@ export interface NavThreadActions {
   onMentionThread: (id: string) => void;
   // Picks the tasks a thread works on.
   onLinkTasks?: (thread: Thread) => void;
+  // Has a thread's agent clean up.
+  onCleanup?: (thread: Thread) => void;
   // The app's own additions to a thread's menu.
   moreThreadActions?: (thread: Thread) => readonly RowAction[];
 }
@@ -229,6 +231,7 @@ export function NavPanel({
   onThreadDoneChange,
   onMentionThread,
   onLinkTasks,
+  onCleanup,
   moreThreadActions,
   onSearch,
   onNewThread,
@@ -331,6 +334,7 @@ export function NavPanel({
       onDoneChange={onThreadDoneChange}
       onMention={onMentionThread}
       onLinkTasks={onLinkTasks}
+      onCleanup={onCleanup}
       moreActions={moreThreadActions}
     />
   );

@@ -1,7 +1,7 @@
 import type { PendingMessage } from "@ai-leash/core/transcript";
 import type { NewWorktree, Thread, ThreadPick } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
-import { checkoutOfThread } from "../data/checkouts";
+import { checkoutOfThread, type ShownCheckout } from "../data/checkouts";
 import { loadComposer } from "../data/composer";
 import { drafts, giveBack, importOldNewThreadDraft } from "../data/drafts";
 import { listWorktrees } from "../data/git";
@@ -129,6 +129,9 @@ export interface ThreadSlice {
   // agent tied it to a project (`attach_to_project`), or its worktree went with
   // its finished task.
   followCheckout: (thread: Thread, before: Thread) => Promise<void>;
+  // Files open from `from` are those of `to` now, but for unsaved ones: they
+  // stay what they were, and are saved where they're from.
+  leaveCheckout: (from: ShownCheckout, to: ShownCheckout) => void;
   // The open project is gone, taken out here or by another client: shows none.
   leaveProject: () => void;
   // Picks something for the shown new thread.
@@ -269,7 +272,9 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
         ),
         draft: null,
         viewEpoch: s.viewEpoch + 1,
-        openFiles: [],
+        // The same thread again, in another checkout: what's typed stays.
+        openFiles:
+          prevThreadId === id ? s.openFiles.filter((f) => f.checkout) : [],
         activePath: restoredActiveFile?.path ?? null,
         panelTabs: restored?.panelTabs ?? [],
         activePanelTabId: restored?.activePanelTabId ?? null,
@@ -295,6 +300,7 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
     const checkout = checkoutOfThread(thread);
     if (!checkout) return;
     for (const tab of fileTabs) {
+      if (get().openFiles.some((f) => f.path === tab.path)) continue;
       try {
         const file = await readOpenFile(checkout.ref, tab.path, tab.label);
         set((s) => ({
@@ -398,8 +404,10 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
   startNewProjectlessThread: () => get().startNewThread(null),
 
   followCheckout: async (thread, before) => {
-    // What's open from a worktree that's gone goes with it.
     if (thread.worktreePath !== before.worktreePath) {
+      const from = checkoutOfThread(before);
+      const to = checkoutOfThread(thread);
+      if (from && to) get().leaveCheckout(from, to);
       await get().openThread(thread.id);
       return;
     }
@@ -411,6 +419,23 @@ export const threadSlice: StateCreator<AppStore, [], [], ThreadSlice> = (
       projectRoot: projectRootOf(thread),
       projectId: thread.projectId ?? null,
     });
+  },
+
+  leaveCheckout: (from, to) => {
+    // What's typed isn't in the other checkout, and a page may not be.
+    const { openFiles, panelTabs, threadTabs } = get();
+    const unsaved = openFiles.filter((f) => f.dirty);
+    const pages = [...panelTabs, ...threadTabs].filter(
+      (t) => t.kind === "browser",
+    );
+    const left = new Set([...unsaved, ...pages].map(({ path }) => path));
+    set({
+      openFiles: openFiles.map((f) => ({
+        ...f,
+        checkout: f.dirty ? (f.checkout ?? from.ref) : undefined,
+      })),
+    });
+    get().followMovedPath(from.path, to.path, (path) => left.has(path));
   },
 
   leaveProject: () => {

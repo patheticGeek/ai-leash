@@ -1,7 +1,11 @@
+import { askToCleanUp } from "@ai-leash/client/board";
+import { ASKED_TO_CLEAN_UP } from "@ai-leash/core/text";
 import type { Thread } from "@ai-leash/core/types";
 import { DeleteThreadDialog as DeleteThreadDialogView } from "@ai-leash/ui/panels";
+import { useToast } from "@ai-leash/ui/primitives";
 import { useState } from "react";
 import { useThreadRow } from "../data/threads";
+import { host } from "../lib/host";
 import { withCleanup } from "../lib/withCleanup";
 
 // Confirms a nav panel delete before it happens. A still-running turn is
@@ -17,7 +21,27 @@ export default function DeleteThreadDialog({
   onConfirm: (id: string) => Promise<void>;
 }) {
   const [isDeleting, setIsDeleting] = useState(false);
-  const isRunning = useThreadRow(thread?.id)?.runningSince !== undefined;
+  const [error, setError] = useState<string | null>(null);
+  const showToast = useToast();
+  const row = useThreadRow(thread?.id);
+  const isRunning = row?.runningSince !== undefined;
+
+  const cancel = () => {
+    setError(null);
+    onCancel();
+  };
+
+  async function cleanUp(threadId: string) {
+    setIsDeleting(true);
+    try {
+      await askToCleanUp(host, [threadId], () => crypto.randomUUID());
+      cancel();
+      showToast({ body: ASKED_TO_CLEAN_UP });
+    } catch (err) {
+      setError(String(err));
+    }
+    setIsDeleting(false);
+  }
 
   async function confirm() {
     if (!thread) return;
@@ -27,7 +51,7 @@ export default function DeleteThreadDialog({
       () => onConfirm(id),
       () => {
         setIsDeleting(false);
-        onCancel();
+        cancel();
       },
     );
   }
@@ -37,7 +61,10 @@ export default function DeleteThreadDialog({
       thread={thread}
       isRunning={isRunning}
       isDeleting={isDeleting}
-      onCancel={onCancel}
+      needsCleanup={row?.needsCleanup}
+      onCleanUp={thread ? () => void cleanUp(thread.id) : undefined}
+      error={error}
+      onCancel={cancel}
       onConfirm={() => void confirm()}
     />
   );

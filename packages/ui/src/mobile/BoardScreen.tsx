@@ -44,9 +44,7 @@ import {
   NO_EPIC,
 } from "../board/boardEpics";
 import { COLUMN_META } from "../board/columnMeta";
-import FinishTaskDialog, {
-  type FinishTaskDialogProps,
-} from "../board/FinishTaskDialog";
+import type { FinishTaskDialogProps } from "../board/FinishTaskDialog";
 import { EpicToken } from "../board/TaskMeta";
 import { STATUS_DOT } from "../board/taskColors";
 import {
@@ -63,6 +61,7 @@ import type { BoardSheet, BoardView } from "./boardSheets";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import { type EpicActions, EpicsSheet } from "./EpicsSheet";
+import { FinishTaskSheet } from "./FinishTaskSheet";
 import { type FinishTasksProps, FinishTasksSheet } from "./FinishTasksSheet";
 import { MobileScreen } from "./MobileScreen";
 import { PhoneNote, PhoneRows, RadioRows } from "./PhoneRows";
@@ -490,7 +489,7 @@ export function BoardScreen({
         actionsTool={actionsTool}
         terminalsTool={terminalsTool}
       />
-      <FinishTaskDialog
+      <FinishTaskSheet
         {...finish}
         pending={shown === "finish" ? finish.pending : null}
         error={shown === "finish" ? finish.error : null}

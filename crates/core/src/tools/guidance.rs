@@ -56,6 +56,15 @@ fn wrap_up(ctx: &ThreadContext) -> &'static str {
 /// a ```ui block. Not the whole reply: the rest stays Markdown.
 const RICH_REPLIES: &str = "- **Rich replies.** Where part of a reply is data (a table, figures to compare, a status overview), show just that part as a ```ui block (`rich-replies` guide) instead of a Markdown table. The rest stays Markdown; never the whole reply.";
 
+/// What's left behind outlives the thread otherwise: finishing a task removes
+/// only its own worktree.
+const CLEAN_UP: &str = "- **Clean up.** As soon as you make something that has to be reverted or removed later (extra worktrees, temp files, database changes, services), call `set_needs_cleanup` with true, and with false once all of it is gone. The user is asked about it before this is marked as done.";
+
+/// For a sub-agent or a side thread, which only sets it for its thread.
+const CLEAN_UP_AFTER: &str = "- **Clean up.** Remove what you make on the way (extra worktrees, temp files, database changes, services). If something has to stay for now, call `set_needs_cleanup` with true, which tells the thread you belong to, and say in your final reply what you left and where.";
+
+const SWITCH: &str = "- **Worktrees.** To work on another branch, `switch_worktree` moves this thread to an existing or a new worktree.";
+
 /// Opens `first_prompt_block`, so a title built from the prompt can be cut there.
 pub const FIRST_PROMPT_MARKER: &str = "[AI Leash";
 
@@ -135,7 +144,13 @@ fn this_thread(ctx: &ThreadContext) -> String {
         "outside any project".to_string()
     };
     let in_worktree = ctx.in_worktree;
-    let shared_checkout = if in_worktree {
+    let shared_checkout = if ctx.elsewhere && matches!(ctx.kind, ThreadKind::SubAgent { .. }) {
+        if in_worktree {
+            "another worktree of the project than that thread's checkout"
+        } else {
+            "the project's main checkout, while that thread is in a worktree"
+        }
+    } else if in_worktree {
         "that thread's own worktree"
     } else if ctx.has_project() {
         "the project's main checkout"
@@ -156,7 +171,9 @@ fn this_thread(ctx: &ThreadContext) -> String {
         } => {
             // Only a worktree is this task's own: in the main checkout the
             // branch is whatever the user has checked out.
-            let place = if in_worktree {
+            let place = if ctx.elsewhere {
+                "in a worktree you switched to, whose branch may be other work's too"
+            } else if in_worktree {
                 "in this task's own worktree, on its own branch; commit your work there"
             } else {
                 "in the project's main checkout"
@@ -187,7 +204,11 @@ fn this_thread(ctx: &ThreadContext) -> String {
              - If the thread turns to work on a particular project, offer to tie this thread to it with `attach_to_project`: a project AI Leash knows (by name or folder; call it without `project` to list them) or a new one from a folder. Do it when the user agrees. The thread then moves under that project and works like any thread there from the next turn.".to_string(),
         ThreadKind::Plain => format!(
             "This is a thread in {project}, working in {}. It has no role on the board: it isn't a task's thread, and no task reports to it.",
-            if in_worktree { "a worktree of its own" } else { "the project's main checkout" },
+            match (in_worktree, ctx.elsewhere) {
+                (true, true) => "one of its worktrees",
+                (true, false) => "a worktree of its own",
+                (false, _) => "the project's main checkout",
+            },
         ),
     }
 }
@@ -235,8 +256,17 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
     }
     if ctx.allows_sub_agents() {
         rules.push(
-            "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call so they run concurrently (`list_agent_options` to pick an agent, model or effort). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
+            "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call so they run concurrently (`list_agent_options` to pick an agent, model or effort; a job's `worktree` to pick its checkout). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
         );
+    }
+    if ctx.can_switch_worktree() {
+        rules.push(SWITCH);
+    }
+    if ctx.can_need_cleanup() {
+        rules.push(match ctx.kind {
+            ThreadKind::SubAgent { .. } | ThreadKind::Side { .. } => CLEAN_UP_AFTER,
+            _ => CLEAN_UP,
+        });
     }
     // A sub-agent's reply goes to its owner's agent, not on screen.
     if !matches!(ctx.kind, ThreadKind::SubAgent { .. }) {
@@ -263,6 +293,7 @@ mod tests {
             project_name: if loose { "" } else { "demo" }.into(),
             project_root: if loose { "" } else { "/proj/demo" }.into(),
             in_worktree,
+            elsewhere: false,
         }
     }
 
@@ -572,6 +603,12 @@ mod tests {
             }
             if c.is_side_thread() {
                 allowed.extend(crate::tools::main_thread::MAIN_THREAD_TOOLS);
+            }
+            if c.can_need_cleanup() {
+                allowed.push("set_needs_cleanup");
+            }
+            if c.can_switch_worktree() {
+                allowed.push("switch_worktree");
             }
             allowed.push("read_guide");
             allowed.push("thread_info");

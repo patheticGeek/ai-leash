@@ -56,6 +56,9 @@ interface OpenFile {
   otherVersion?: string;
   // Gone from disk while it had unsaved edits: the tab stays, marked.
   deleted?: boolean;
+  // The checkout it's from, once its thread moved to another one while it had
+  // unsaved edits.
+  checkout?: CheckoutRef;
 }
 
 /** Reads a file for a tab: its text, or what kind of non-text file it is.
@@ -116,12 +119,12 @@ async function save(
   isOverwriting: boolean,
 ): Promise<void> {
   const file = store.getState().openFiles.find((f) => f.path === path);
-  const checkout = shownCheckout(store.getState());
+  const checkout = file?.checkout ?? shownCheckout(store.getState())?.ref;
   if (!file || !checkout) return;
   const { content, hostVersion, otherVersion, deleted } = file;
   const version = isOverwriting ? otherVersion : hostVersion;
   const saved = await host.request("files.write", {
-    checkout: checkout.ref,
+    checkout,
     path,
     text: content,
     version: deleted ? undefined : version,
@@ -154,6 +157,7 @@ async function readAgain(
   const checkout = shownCheckout(store.getState());
   const file = openFiles.find((f) => f.path === path);
   if (checkout?.path !== checkoutPath || !file || file.dirty) return;
+  if (file.checkout) return;
   let fresh: OpenFile;
   try {
     fresh = await readOpenFile(checkout.ref, path, file.name);
@@ -244,8 +248,12 @@ export interface ProjectSlice {
     isUserChoice?: boolean,
   ) => void;
   // `from` (a file or folder) was renamed or moved to `to`: open files and
-  // their tabs under it follow.
-  followMovedPath: (from: string, to: string) => void;
+  // their tabs under it follow, but for those that `stays` says so of.
+  followMovedPath: (
+    from: string,
+    to: string,
+    stays?: (path: string) => boolean,
+  ) => void;
   // `path` went to the trash: tabs of files under it close, except those
   // with unsaved edits, which stay marked deleted.
   handleDeletedPath: (path: string) => void;
@@ -326,11 +334,11 @@ export const projectSlice: StateCreator<AppStore, [], [], ProjectSlice> = (
     get().openPanelTab("file", { path, label: name });
   },
 
-  followMovedPath: (from, to) => {
+  followMovedPath: (from, to, stays) => {
     const before = [...get().panelTabs, ...get().threadTabs];
     set((s) => {
       const move = (p: string | undefined) =>
-        p === undefined ? null : rebasePath(p, from, to);
+        p === undefined || stays?.(p) ? null : rebasePath(p, from, to);
       const tab = (t: WorkspaceTab): WorkspaceTab => {
         const isOfFile = t.kind === "file" || t.kind === "browser";
         const path = isOfFile ? move(t.path) : null;

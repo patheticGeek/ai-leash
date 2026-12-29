@@ -134,7 +134,8 @@ fn open_side(ctx: &AppContext, p: OpenSideThreadParams) -> Answer<Thread> {
 /// Marks a thread done or not. Done also finishes the task it was started for,
 /// if any and unless it's `is_only_thread`, and takes the worktree that was made
 /// for that. It may need the user's go-ahead first: `confirmed_task_id` is that
-/// task.
+/// task, and `confirmed_cleanup` says that they agreed to leave what the thread
+/// has to clean up.
 async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     let id = &p.thread_id;
     let confirmed = p.confirmed_task_id.as_deref();
@@ -144,15 +145,28 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     }
     if let Some(task) = task {
         let threads = std::slice::from_ref(id);
-        if let Some(changes) = lifecycle::close(ctx, threads, confirmed.is_some()).await? {
-            return Ok(lifecycle::needs_confirmation(task, changes));
+        let agreed = lifecycle::Agreed {
+            loss: confirmed.is_some(),
+            cleanup: confirmed.is_some() || p.confirmed_cleanup == Some(true),
+        };
+        if let Some(unfinished) = lifecycle::close(ctx, threads, agreed).await? {
+            return Ok(lifecycle::needs_confirmation(task, unfinished));
         }
         if !p.is_only_thread && task.status != "done" {
             db::finish_task_records(ctx.db(), &task.id, DonePlace::default(), &[])?;
         }
+    } else if p.is_done && p.confirmed_cleanup == Some(false) {
+        let row = db::get_thread(ctx.db(), id);
+        if row.is_some_and(|row| row.needs_cleanup) {
+            return Ok(SetDoneResult::NeedsCleanup);
+        }
     }
     db::set_thread_done(ctx.db(), id, p.is_done)?;
-    changed(ctx, id);
+    if p.is_done {
+        lifecycle::closed(ctx, std::slice::from_ref(id));
+    } else {
+        changed(ctx, id);
+    }
     board::links_changed(ctx, id);
     Ok(SetDoneResult::Changed)
 }
@@ -202,7 +216,7 @@ pub(crate) async fn delete(ctx: &AppContext, thread_id: &str) {
 
 /// Takes a sub-agent that has finished off its owner's list.
 fn delete_sub_agent(ctx: &AppContext, id: &str) -> Answer<()> {
-    let agent = db::get_sub_agent(ctx.db(), id).map(sub_agent);
+    let agent = db::get_sub_agent(ctx.db(), id).map(|row| sub_agent(&ctx.state, row));
     let agent = agent.ok_or_else(gone)?;
     // It would go on writing.
     if agent.state == SubAgentStatus::Running || super::is_generating(&ctx.state, id) {

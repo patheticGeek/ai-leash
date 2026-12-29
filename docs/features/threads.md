@@ -1466,6 +1466,8 @@ Sub-agents:
   model and effort the call picks (the tool tells the agent to pick them
   for the work: a stronger model and more effort for hard work, a cheaper
   one for simple lookups), else that agent's defaults.
+- Work in the owner thread's checkout, or in the worktree the call names for
+  a job (see [Where a sub-agent works](#where-a-sub-agent-works)).
 - Run at the owner thread's permission level, since a sub-agent has no
   message box of its own to answer a request in. Levels map by position,
   least access first: the owner's level is placed on the sub-agent's
@@ -1502,7 +1504,7 @@ Sub-agents:
   in-memory cache (`AppState::sub_agent_backends`) first, else it rebuilds
   it from that row through the registry, as a thread's agent is, and from
   the owner thread's own row for the agent its results go back through.
-  Its checkout isn't saved: a sub-agent works in its owner's. If it can't
+  Its checkout is saved beside it (`threads.worktree_path`). If it can't
   be rebuilt, `message_sub_agent` says why: its agent was deleted, turned
   off or can't run here any more, or it was spawned before runtimes were
   saved.
@@ -1519,6 +1521,30 @@ Sub-agents:
   app runs, which wakes its owner, nothing launches agents at startup, and
   the owner's own turn the quit cut off isn't resumed either.
 
+### Where a sub-agent works
+
+Each job of `spawn_sub_agent` can name a `worktree`: one of the project's, by
+its path, its folder's name or its branch, or `main checkout`. So one thread can
+have sub-agents on several branches at a time. Without it a sub-agent works in the
+checkout the owner thread is in. The worktree has to be there already; the error
+lists those that are, and says how to make one. If one job names a worktree that
+isn't there, none of the jobs start.
+
+A sub-agent stays where it was started. When its owner [switches to another
+worktree](./tools.md#switch-to-another-worktree) it goes on in the old one, and
+`message_sub_agent` continues it there, after a restart of the app too. If that
+worktree is gone by then, it works in its owner's checkout, and the agent is told
+so. A worktree a sub-agent is running in isn't removed when a task finishes.
+
+What `spawn_sub_agent`, `list_sub_agents`, `read_sub_agent` and
+`message_sub_agent` answer says where a sub-agent works when that isn't the
+owner's checkout, and so do the Sub-agents tab, the line above its transcript,
+and **Tools** on the phone. The sub-agent itself is told in its guidance, and by
+`thread_info`. It can't show its files with `open_file`, as the panel shows the
+owner's checkout: it's told to give the path in its result instead.
+
+### Following sub-agents
+
 When a sub-agent is started, the `spawn_sub_agent` row says how many it
 started. Open the row to see one line per sub-agent: whether it is running,
 finished or failed, its job, model, how long it ran and its latest step, and
@@ -1529,8 +1555,9 @@ thread uses, without the message box: the same grouping, rows, fades,
 scroll-to-bottom button and empty / loading / error states, opening at the
 end and following new output, whenever it's opened and whichever thread
 is. A line pinned at its top, above the
-scrolling transcript, shows its model and whether it is running, finished
-or failed.
+scrolling transcript, shows whether it is running, finished
+or failed, its model and effort, and where it works if that isn't its thread's
+checkout.
 
 While any sub-agent or background terminal of the thread is running,
 one banner sits just above the message box, as the last row of the banner
@@ -1659,6 +1686,44 @@ stopped turn still writes after that is dropped, except its usage:
 (`read_main_thread`/`read_main_thread_turn` natively and over the bridge, the
 read-only board tools) and refusals for anything else
 it calls.
+
+## Cleaning up after a thread
+
+Work often leaves something behind that nobody wants to keep: a second
+worktree, a copy of some data in a temporary folder, a test table, a service
+that still runs. As soon as an agent makes something like that, it marks its
+thread as having something to clean up, with its `set_needs_cleanup` tool, and
+takes the mark off once all of it is gone. A sub-agent or a side thread marks
+the thread it belongs to, and leaves clearing the mark to that thread.
+
+The thread's hover card in the nav panel says so, and its menu has
+**Cleanup…**, to have the agent clean up.
+
+When you mark such a thread as done, or finish its task on the board, AI Leash
+asks first:
+
+- **Have the agent clean up** sends the thread a message. The agent looks back
+  over the thread for what was left, and removes it. The thread isn't marked as
+  done; do that once the agent is through.
+- **Mark as done anyway** leaves everything as it is.
+- **Cancel** does nothing.
+
+Deleting a thread asks too, as nothing reminds you of it afterwards: have the
+agent clean up first, or choose **Delete anyway**.
+
+Finishing several tasks at once says which of their threads left something, and
+leaves those unticked.
+
+AI Leash marks a thread itself when it makes or leaves a worktree that nothing
+else would remove, such as one the agent
+[switched away from](./tools.md#switch-to-another-worktree).
+
+It's one flag, `threads.needs_cleanup`, which clients have as
+`Thread.needsCleanup`; what was left is only in the thread itself.
+`threads.set_done` answers `needs_cleanup` while `confirmedCleanup` is false. A
+thread with a task answers with the task's confirmation, as `board.finish_task`
+does. A client from before this doesn't send `confirmedCleanup`, and marks a
+thread without a task as done without asking.
 
 ## Rich replies
 

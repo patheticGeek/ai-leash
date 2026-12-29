@@ -61,6 +61,7 @@ const reviewer: Agent = {
   model: "opus",
   startedAt: NOW_SECONDS - 900,
   finishedAt: NOW_SECONDS - 600,
+  worktree: { path: "/code.worktrees/tests", branch: "test/sign-up" },
 };
 // Named by its agent, or else by its command.
 const terminals: BackgroundTerminal[] = [
@@ -324,8 +325,11 @@ export const Tools: Story = {
       within(rows[1]).getByText("Failed 10m ago · opus"),
     ).toBeVisible();
     await expect(
-      within(rows[0]).getByText(/^Running for .* · opus \(high\)$/),
+      within(rows[0]).getByText(/^Running( for 1m)? · opus \(high\)$/),
     ).toBeVisible();
+    // Only the one that works somewhere else says where.
+    await expect(within(rows[1]).getByText("test/sign-up")).toBeVisible();
+    await expect(within(rows[0]).queryByText(/login/)).toBeNull();
     rows[0].focus();
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(args.onOpenRelated).toHaveBeenCalledWith("reviewer");

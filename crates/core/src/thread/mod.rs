@@ -1,6 +1,7 @@
 pub(crate) mod actions;
 mod agent_loop;
 pub(crate) mod agent_switch;
+pub(crate) mod cleanup;
 pub(crate) mod composer;
 pub(crate) mod events;
 pub(crate) mod history;
@@ -13,6 +14,7 @@ mod start;
 mod sub_agents;
 pub(crate) mod transcript;
 pub mod usage;
+pub(crate) mod worktree;
 
 use crate::app_context::AppContext;
 use crate::backend::{self, NativeBackend};

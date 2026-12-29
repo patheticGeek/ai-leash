@@ -54,6 +54,8 @@ const MIGRATIONS: &[Migration] = &[
     v35_joined_client_ids,
     v36_shared_terminals,
     v37_task_links,
+    v38_needs_cleanup,
+    v39_borrowed_worktrees,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -681,6 +683,23 @@ fn v36_shared_terminals(conn: &Connection) {
         for (name, kind) in super::terminals::SHARED_COLUMNS {
             add_column_if_missing(conn, "terminals", name, kind);
         }
+    }
+}
+
+/// Whether a thread only works in its worktree, which isn't its own to remove
+/// (`thread::worktree`).
+fn v39_borrowed_worktrees(conn: &Connection) {
+    if has_table(conn, "threads") {
+        let column = "INTEGER NOT NULL DEFAULT 0";
+        add_column_if_missing(conn, "threads", "borrows_worktree", column);
+    }
+}
+
+/// Whether a thread left something to clean up (`thread::cleanup`).
+fn v38_needs_cleanup(conn: &Connection) {
+    if has_table(conn, "threads") {
+        let column = "INTEGER NOT NULL DEFAULT 0";
+        add_column_if_missing(conn, "threads", "needs_cleanup", column);
     }
 }
 

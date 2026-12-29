@@ -15,7 +15,16 @@ impl Rig {
         let ctx = &self.context.ctx;
         let backend: Arc<dyn crate::backend::Backend> =
             Arc::new(ctx.state.backends.lock().unwrap().default_native());
-        let output = execute_tool(ctx, BackendKind::Acp, OTHER, None, &backend, name, &args);
+        let output = execute_tool(
+            ctx,
+            BackendKind::Acp,
+            OTHER,
+            OTHER,
+            None,
+            &backend,
+            name,
+            &args,
+        );
         Ok(output.await?.text)
     }
 

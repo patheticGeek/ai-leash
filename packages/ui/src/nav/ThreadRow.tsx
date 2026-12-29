@@ -25,7 +25,14 @@ import { HStack, Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { AtSign, Check, ListChecks, Trash2, Undo2 } from "lucide-react";
+import {
+  AtSign,
+  BrushCleaning,
+  Check,
+  ListChecks,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { memo, type ReactNode } from "react";
 import {
   RowFrame,
@@ -80,6 +87,8 @@ export interface ThreadRowProps extends NavRowPosition {
   onMention: (id: string) => void;
   // Picks the tasks it works on. Left out: there's no board to pick from.
   onLinkTasks?: (thread: Thread) => void;
+  // Has its agent clean up, if it left something.
+  onCleanup?: (thread: Thread) => void;
   // The app's own additions to the menu, before Delete.
   moreActions?: (thread: Thread) => readonly RowAction[];
 
@@ -107,6 +116,7 @@ export const ThreadRow = memo(function ThreadRow({
   onDoneChange,
   onMention,
   onLinkTasks,
+  onCleanup,
   moreActions,
   activity,
   branchName,
@@ -140,6 +150,16 @@ export const ThreadRow = memo(function ThreadRow({
             label: "Linked tasks…",
             icon: ListChecks,
             onSelect: () => onLinkTasks(thread),
+          },
+        ]
+      : []),
+    ...(onCleanup && thread.needsCleanup
+      ? [
+          {
+            id: "cleanup",
+            label: "Cleanup…",
+            icon: BrushCleaning,
+            onSelect: () => onCleanup(thread),
           },
         ]
       : []),

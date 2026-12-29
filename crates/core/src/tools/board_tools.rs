@@ -702,6 +702,31 @@ fn link_tasks(
     Ok(format!("This thread's tasks:\n{}", lines.join("\n")))
 }
 
+/// Why an agent can't move a task to Done, which the user still can.
+fn not_done(task: &db::Task, unfinished: lifecycle::Unfinished) -> String {
+    let mut lost = unfinished.changes.uncommitted;
+    lost.extend(unfinished.changes.unmerged_commits);
+    let mut why = Vec::new();
+    if !lost.is_empty() {
+        why.push(format!(
+            "Its worktree still has work that isn't merged anywhere, and Done removes the \
+             worktree. Commit and merge it:\n{}",
+            lost.join("\n")
+        ));
+    }
+    if !unfinished.to_clean_up.is_empty() {
+        let clean_up = "Its thread left something to clean up. Revert or remove all of it, then \
+                        have that thread call `set_needs_cleanup` with false.";
+        why.push(clean_up.into());
+    }
+    format!(
+        "Didn't move {} to Done.\n\n{}\n\nOr ask the user to move it to Done themselves \
+         (they'll be asked to confirm).",
+        task.name(),
+        why.join("\n\n")
+    )
+}
+
 async fn update_task(
     ctx: &AppContext,
     thread_id: &str,
@@ -771,16 +796,8 @@ async fn update_task(
         };
         match lifecycle::finish(ctx, &task.id, place, false, Some(&own)).await? {
             lifecycle::FinishOutcome::Done { task: done } => task = *done,
-            lifecycle::FinishOutcome::NeedsConfirmation { changes } => {
-                let mut lines = changes.uncommitted;
-                lines.extend(changes.unmerged_commits);
-                return Err(format!(
-                    "Didn't move {} to Done: its worktree still has work that isn't merged \
-                     anywhere, and Done removes the worktree. Commit and merge it, or ask the \
-                     user to move it to Done themselves (they'll be asked to confirm).\n{}",
-                    task.name(),
-                    lines.join("\n")
-                ));
+            lifecycle::FinishOutcome::NeedsConfirmation(unfinished) => {
+                return Err(not_done(&task, unfinished));
             }
         }
     }
@@ -980,6 +997,7 @@ mod tests {
             project_name: "demo".into(),
             project_root: "/proj/demo".into(),
             in_worktree: false,
+            elsewhere: false,
         }
     }
 

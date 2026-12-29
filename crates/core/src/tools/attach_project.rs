@@ -344,6 +344,7 @@ mod tests {
             project_name: String::new(),
             project_root: String::new(),
             in_worktree: false,
+            elsewhere: false,
         };
         assert_eq!(refusal(&base), None);
         let sub = ThreadContext {

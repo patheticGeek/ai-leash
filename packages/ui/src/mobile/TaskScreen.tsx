@@ -33,9 +33,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { isStartable, taskPlaces, threadName } from "../board/cards";
-import FinishTaskDialog, {
-  type FinishTaskDialogProps,
-} from "../board/FinishTaskDialog";
+import type { FinishTaskDialogProps } from "../board/FinishTaskDialog";
 import { TaskLinkFields } from "../board/TaskLinkFields";
 import type { TaskFields } from "../board/taskModal";
 import { DescriptionField, TitleField, WorkingFor } from "../board/taskText";
@@ -49,6 +47,7 @@ import { AccessLine } from "./AccessLine";
 import type { TaskFieldSheet, TaskSheet } from "./boardSheets";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
+import { FinishTaskSheet } from "./FinishTaskSheet";
 import { MobileScreen } from "./MobileScreen";
 import type { OptionPage } from "./messageSheets";
 import { OptionsSheet } from "./OptionsSheet";
@@ -288,7 +287,7 @@ export function TaskScreen({
             isActionLoading={isWorking}
             onAction={onDelete}
           />
-          <FinishTaskDialog
+          <FinishTaskSheet
             {...finish}
             pending={shown === "finish" ? finish.pending : null}
             error={shown === "finish" ? finish.error : null}

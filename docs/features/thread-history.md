@@ -139,8 +139,9 @@ background terminals do. Whatever changes one of these says so once it's saved
   (`startDraft` in `threadSlice.ts`).
 - **When someone else changes what's open here** (`store/hostChanges.ts`): a
   deleted thread leaves a new one in its place, a removed project leaves the
-  window with none open, and a thread that moved to another project or lost its
-  worktree takes the window along.
+  window with none open, and a thread that moved to another project or
+  worktree takes the window along. Its open files are the new checkout's then,
+  but for those with unsaved edits (`leaveCheckout` in `threadSlice.ts`).
 
 ## Board and task threads
 

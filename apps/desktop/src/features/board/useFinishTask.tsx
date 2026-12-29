@@ -1,25 +1,27 @@
 import {
+  askListToCleanUp,
+  askToCleanUp,
   type FinishList,
   finishList,
+  leftBehind,
   markDoneLabel,
   pickedToFinish,
   tasksOfThread,
   tasksToFinish,
+  type UnfinishedWork,
+  unfinishedWork,
 } from "@ai-leash/client/board";
 import type { TaskMove } from "@ai-leash/core/board";
-import { threadTitle } from "@ai-leash/core/text";
-import type {
-  BoardTask,
-  FinishConfirmation,
-  SetDoneResult,
-} from "@ai-leash/core/types";
+import { ASKED_TO_CLEAN_UP, threadTitle } from "@ai-leash/core/text";
+import type { BoardTask, SetDoneResult } from "@ai-leash/core/types";
 import { FinishTaskDialog, FinishTasksDialog } from "@ai-leash/ui/board";
+import { useToast } from "@ai-leash/ui/primitives";
 import { type ReactNode, useState } from "react";
 import { getThread, setThreadDone } from "../../data/threads";
 import { host } from "../../lib/host";
 
-// What's asked, and again with the task the user agreed to finish.
-type Ask = (confirmedTaskId?: string) => Promise<SetDoneResult>;
+// What's asked, and again with what the user agreed to.
+type Ask = (agreed?: UnfinishedWork) => Promise<SetDoneResult>;
 
 // Several tasks that are finished at once, from a list.
 interface Finishing extends FinishList {
@@ -30,9 +32,9 @@ interface Finishing extends FinishList {
 }
 
 // Moving a task to Done goes through here: it removes the task's worktree,
-// so if that would lose uncommitted changes or unmerged commits, a dialog
-// lists them first and only a confirmation goes ahead. Returns `finish`
-// and the dialog to render.
+// so if that would lose uncommitted changes or unmerged commits, or its thread
+// has something to clean up, a dialog says so first and only a confirmation
+// goes ahead. Returns `finish` and the dialog to render.
 export function useFinishTask(): {
   // Into `epicId` too, unless that's left out, once it's really finished.
   finish: (taskId: string, to?: Partial<TaskMove>) => Promise<void>;
@@ -42,32 +44,36 @@ export function useFinishTask(): {
   dialog: ReactNode;
 } {
   const [pending, setPending] = useState<{
-    work: FinishConfirmation;
+    work: UnfinishedWork;
     ask: Ask;
   } | null>(null);
   const [finishing, setFinishing] = useState<Finishing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const showToast = useToast();
 
-  async function run(ask: Ask, confirmedTaskId?: string) {
-    const result = await ask(confirmedTaskId);
-    setPending(
-      result.outcome === "needs_confirmation"
-        ? { work: result.confirmation, ask }
-        : null,
-    );
+  async function run(ask: Ask, agreed?: UnfinishedWork, threadId?: string) {
+    const work = unfinishedWork(await ask(agreed), threadId);
+    setPending(work && { work, ask });
   }
 
-  async function confirm() {
-    if (!pending) return;
+  async function answer(how: () => Promise<void>) {
     setWorking(true);
     setError(null);
     try {
-      await run(pending.ask, pending.work.taskId);
+      await how();
     } catch (err) {
       setError(String(err));
     }
     setWorking(false);
+  }
+
+  const toAsk = pending?.work.threadsToCleanUp ?? [];
+
+  async function cleanUpFirst() {
+    await askToCleanUp(host, toAsk, () => crypto.randomUUID());
+    setPending(null);
+    showToast({ body: ASKED_TO_CLEAN_UP });
   }
 
   const close = () => {
@@ -83,13 +89,16 @@ export function useFinishTask(): {
       setFinishing({
         threadId,
         tasks,
+        threadLoss: leftBehind(thread),
         subtitle: threadTitle(thread),
         isThread: true,
       });
       return;
     }
-    await run((confirmedTaskId) =>
-      setThreadDone(threadId, true, confirmedTaskId),
+    await run(
+      (agreed) => setThreadDone(threadId, true, agreed),
+      undefined,
+      threadId,
     );
   }
 
@@ -102,13 +111,24 @@ export function useFinishTask(): {
     );
   }
 
+  async function cleanUpList(list: Finishing) {
+    const left = await askListToCleanUp(host, list, () => crypto.randomUUID());
+    setFinishing(left && { ...list, ...left });
+    showToast({ body: ASKED_TO_CLEAN_UP });
+  }
+
   const dialog = (
     <>
       <FinishTaskDialog
         pending={pending?.work ?? null}
         error={error}
         isWorking={working}
-        onConfirm={confirm}
+        onConfirm={() => {
+          if (pending) void answer(() => run(pending.ask, pending.work));
+        }}
+        onCleanUp={
+          toAsk.length > 0 ? () => void answer(cleanUpFirst) : undefined
+        }
         onClose={close}
       />
       {finishing && (
@@ -122,6 +142,7 @@ export function useFinishTask(): {
           hasStatus={finishing.isThread}
           threadLoss={finishing.threadLoss}
           actionLabel={finishing.threadId && markDoneLabel(finishing)}
+          onCleanUp={() => cleanUpList(finishing)}
           onFinish={(picked) => finishWith(finishing, picked)}
           onClose={() => setFinishing(null)}
         />
@@ -131,13 +152,13 @@ export function useFinishTask(): {
 
   return {
     finish: (taskId, { beforeId, epicId, isDropped } = {}) =>
-      run((confirmedTaskId) =>
+      run((agreed) =>
         host.request("board.finish_task", {
           taskId,
           epicId,
           isDropped,
           beforeTaskId: beforeId ?? undefined,
-          confirmedTaskId,
+          confirmedTaskId: agreed?.taskId,
         }),
       ),
     finishThread: async (threadId) => {

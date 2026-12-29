@@ -602,7 +602,7 @@ mod tests {
             let backend = backend.clone();
             async move {
                 let caller = crate::thread_context::BackendKind::Native;
-                crate::tools::execute_tool(ctx, caller, thread, None, &backend, name, &args)
+                crate::tools::execute_tool(ctx, caller, thread, thread, None, &backend, name, &args)
                     .await
                     .map(|out| out.text)
             }

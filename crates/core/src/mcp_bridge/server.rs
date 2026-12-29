@@ -106,6 +106,8 @@ const RELAYED_TOOLS: &[&str] = &[
     "thread_info",
     "open_file",
     "attach_to_project",
+    "set_needs_cleanup",
+    "switch_worktree",
     "read_main_thread",
     "read_main_thread_turn",
 ];
@@ -134,6 +136,16 @@ async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
         return tools::attach_project::attach_to_project(ctx, &req.thread_id, &req.arguments)
             .into();
     }
+    if name == "set_needs_cleanup" {
+        return tools::cleanup::set_needs_cleanup(ctx, &req.thread_id, &req.arguments).into();
+    }
+    // The session it drops is its own (`reconnect_after_turn`).
+    if name == "switch_worktree" {
+        let (id, args) = (&req.thread_id, &req.arguments);
+        let switched =
+            tools::switch_worktree::switch_worktree(ctx, BackendKind::Acp, id, args).await;
+        return switched.into();
+    }
     // Database reads too, so no ACP session is needed.
     if tools::main_thread::MAIN_THREAD_TOOLS.contains(&name) {
         return tools::main_thread::execute(state, &req.thread_id, name, &req.arguments).into();
@@ -161,6 +173,7 @@ async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
     let output = tools::execute_tool(
         ctx,
         BackendKind::Acp,
+        &req.thread_id,
         &req.thread_id,
         None,
         &backend,

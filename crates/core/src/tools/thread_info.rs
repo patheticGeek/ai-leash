@@ -6,6 +6,7 @@
 //! because its `THREAD_CONTEXT_ENV` snapshot can't see later changes.
 
 use crate::db::{self, Db};
+use crate::thread::cleanup;
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -13,7 +14,7 @@ use std::path::Path;
 pub fn thread_info_def() -> Value {
     json!({
         "name": "thread_info",
-        "description": "This thread's current facts, read live: what kind of thread it is, its project, its task's number, title and status, whether the project thread started it (and so expects a report), and whether it works in its own worktree or the project's main checkout. Call it to re-check after a long run or a compaction instead of trusting what you were told at the start.",
+        "description": "This thread's current facts, read live: what kind of thread it is, its project, its task's number, title and status, whether the project thread started it (and so expects a report), whether it works in its own worktree or the project's main checkout, and whether something is left to clean up. Call it to re-check after a long run or a compaction instead of trusting what you were told at the start.",
         "parameters": { "type": "object", "properties": {}, "required": [] }
     })
 }
@@ -26,6 +27,9 @@ struct Live {
     task_status: Option<String>,
     /// What it works on besides, by ID and title.
     linked: Vec<String>,
+    /// As `set_needs_cleanup` has it: for a sub-agent or a side thread, of the
+    /// thread it belongs to.
+    needs_cleanup: bool,
 }
 
 /// `thread_id`'s facts, loaded now. `backend` is the kind of agent asking.
@@ -38,8 +42,9 @@ pub fn thread_info(db: &Db, thread_id: &str, root: &Path, backend: BackendKind) 
     let live = Live {
         task_status: task.as_ref().map(|t| t.status.clone()),
         linked: linked_tasks(db, thread_id, task.as_ref()),
+        needs_cleanup: cleanup::keeper(db, thread_id).is_some_and(|row| row.needs_cleanup),
     };
-    render(&ctx, &live)
+    render(&ctx, &live, root)
 }
 
 fn linked_tasks(db: &Db, thread_id: &str, own: Option<&db::Task>) -> Vec<String> {
@@ -54,7 +59,7 @@ fn linked_tasks(db: &Db, thread_id: &str, own: Option<&db::Task>) -> Vec<String>
         .collect()
 }
 
-fn render(ctx: &ThreadContext, live: &Live) -> String {
+fn render(ctx: &ThreadContext, live: &Live, root: &Path) -> String {
     let mut lines = vec![];
     let kind = match &ctx.kind {
         ThreadKind::Plain => "plain thread (no role on the board)".to_string(),
@@ -83,11 +88,16 @@ fn render(ctx: &ThreadContext, live: &Live) -> String {
     let place = match (ctx.in_worktree, &ctx.kind) {
         (false, _) if !ctx.has_project() => "the user's home folder",
         (false, _) => "the project's main checkout",
+        // It isn't told apart by whose it is.
+        (true, _) if ctx.elsewhere => &format!("the project's worktree `{}`", root.display()),
         (true, ThreadKind::SubAgent { .. }) => "the spawning thread's own worktree",
         (true, ThreadKind::Side { .. }) => "the main thread's own worktree",
         (true, _) => "this thread's own worktree, on its own branch",
     };
     lines.push(format!("- Working in: {place}"));
+    if live.needs_cleanup {
+        lines.push("- Something is left to clean up before it's done (`set_needs_cleanup`)".into());
+    }
     if let ThreadKind::Task {
         started_by_project, ..
     } = &ctx.kind

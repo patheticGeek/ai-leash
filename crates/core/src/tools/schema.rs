@@ -2,8 +2,8 @@ use crate::context;
 use crate::paths::AppPaths;
 use crate::thread_context::ThreadContext;
 use crate::tools::{
-    action_tools, attach_project, board_tools, browser_tools, guides, main_thread, memory_tools,
-    open_file, sub_agent_tools, terminal_tools, thread_info,
+    action_tools, attach_project, board_tools, browser_tools, cleanup, guides, main_thread,
+    memory_tools, open_file, sub_agent_tools, switch_worktree, terminal_tools, thread_info,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -174,6 +174,13 @@ pub fn tool_definitions(
         for definition in board_tools::board_defs_for(thread) {
             arr.push(json!({ "type": "function", "function": definition }));
         }
+        if thread.can_need_cleanup() {
+            arr.push(json!({ "type": "function", "function": cleanup::set_needs_cleanup_def() }));
+        }
+        if thread.can_switch_worktree() {
+            let definition = switch_worktree::switch_worktree_def();
+            arr.push(json!({ "type": "function", "function": definition }));
+        }
         if thread.can_attach_to_project() {
             arr.push(
                 json!({ "type": "function", "function": attach_project::attach_to_project_def() }),
@@ -196,6 +203,7 @@ mod tests {
             project_name: "demo".into(),
             project_root: "/proj/demo".into(),
             in_worktree: false,
+            elsewhere: false,
         }
     }
 
