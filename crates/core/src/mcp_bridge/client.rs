@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 enum RpcOutcome {
     Result(Value),
@@ -21,20 +22,14 @@ enum RpcOutcome {
 /// Entry point for the `--mcp-bridge` subcommand (see `main.rs`) — spawned
 /// by an ACP agent as a stdio MCP server (`McpServer::Stdio` in
 /// `acp::connection_v1`/`connection_v2`), giving it access to a handful of AI
-/// Leash's own tools it otherwise has no way to reach. Fully synchronous:
-/// MCP stdio here is strictly one request in, one response out, so there's
-/// no need for a tokio runtime in this short-lived helper process.
+/// Leash's own tools it otherwise has no way to reach. There's no need for a
+/// tokio runtime in this short-lived helper process: it answers one request
+/// after another. Only a call that waits for a text (`wait_for_text`) gets a
+/// thread of its own, as that may take minutes and the agent may make other
+/// calls meanwhile.
 pub fn run() {
-    let port: u16 = env_var(super::PORT_ENV).parse().unwrap_or(0);
-    let token = env_var(super::TOKEN_ENV);
-    let thread_id = env_var(super::THREAD_ID_ENV);
-    let root = PathBuf::from(env_var(super::PROJECT_ROOT_ENV));
-    let thread = thread_context(&root);
-
-    let stdin = io::stdin();
-    let mut out = io::stdout();
-
-    for line in stdin.lock().lines() {
+    let bridge = Arc::new(Bridge::from_env());
+    for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
             continue;
@@ -42,35 +37,72 @@ pub fn run() {
         let Ok(req) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
-        let id = req.get("id").cloned();
-        let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+        if waits(&req) {
+            let bridge = bridge.clone();
+            std::thread::spawn(move || say(bridge.answer(&req)));
+        } else {
+            say(bridge.answer(&req));
+        }
+    }
+}
 
+/// Whether `req` is a tool call that may wait for minutes.
+fn waits(req: &Value) -> bool {
+    req["method"] == "tools/call" && req["params"]["arguments"]["wait_for_text"].is_string()
+}
+
+/// Writes a response, whole.
+fn say(response: Option<Value>) {
+    let Some(response) = response else { return };
+    let mut out = io::stdout().lock();
+    let _ = writeln!(out, "{response}");
+    let _ = out.flush();
+}
+
+/// What the app handed over.
+struct Bridge {
+    port: u16,
+    token: String,
+    thread_id: String,
+    root: PathBuf,
+    thread: ThreadContext,
+}
+
+impl Bridge {
+    fn from_env() -> Self {
+        let root = PathBuf::from(env_var(super::PROJECT_ROOT_ENV));
+        Self {
+            port: env_var(super::PORT_ENV).parse().unwrap_or(0),
+            token: env_var(super::TOKEN_ENV),
+            thread_id: env_var(super::THREAD_ID_ENV),
+            thread: thread_context(&root),
+            root,
+        }
+    }
+
+    /// `None` for a notification (no `id`, e.g. `notifications/initialized`),
+    /// which gets no response at all per JSON-RPC.
+    fn answer(&self, req: &Value) -> Option<Value> {
+        let (root, thread) = (&self.root, &self.thread);
+        let id = req.get("id")?;
+        let method = req.get("method").and_then(Value::as_str).unwrap_or("");
         let outcome = match method {
-            "initialize" => Some(RpcOutcome::Result(initialize_result(&req, &root, &thread))),
-            "notifications/initialized" => None,
-            "tools/list" => Some(RpcOutcome::Result(tools_list_result(&root, &thread))),
-            "tools/call" => Some(tools_call_result(
-                &req, port, &token, &thread_id, &root, &thread,
-            )),
-            _ => id.as_ref().map(|_| RpcOutcome::Error {
+            "initialize" => RpcOutcome::Result(initialize_result(req, root, thread)),
+            "tools/list" => RpcOutcome::Result(tools_list_result(root, thread)),
+            "tools/call" => {
+                tools_call_result(req, self.port, &self.token, &self.thread_id, root, thread)
+            }
+            _ => RpcOutcome::Error {
                 code: -32601,
                 message: format!("method not found: {method}"),
-            }),
+            },
         };
-
-        // Notifications (no `id`, e.g. `notifications/initialized`) get no
-        // response at all per JSON-RPC — `outcome` is `None` for those.
-        let (Some(id), Some(outcome)) = (id, outcome) else {
-            continue;
-        };
-        let response = match outcome {
+        Some(match outcome {
             RpcOutcome::Result(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
             RpcOutcome::Error { code, message } => {
                 json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
             }
-        };
-        let _ = writeln!(out, "{response}");
-        let _ = out.flush();
+        })
     }
 }
 
@@ -582,6 +614,35 @@ mod tests {
         thread.file_tools = true;
         assert_eq!(always(&thread), FILE_TOOLS);
         assert!(instructions_for(&thread, 0, 0).contains("`edit_files`"));
+    }
+
+    #[test]
+    fn only_a_call_that_waits_for_text_gets_a_thread() {
+        let call = |arguments: Value| {
+            json!({ "id": 1, "method": "tools/call",
+                "params": { "name": "read_terminal", "arguments": arguments } })
+        };
+        assert!(waits(&call(json!({ "id": "a", "wait_for_text": "ready" }))));
+        assert!(!waits(&call(json!({ "id": "a" }))));
+        assert!(!waits(&json!({ "id": 1, "method": "tools/list" })));
+    }
+
+    #[test]
+    fn a_notification_gets_no_answer() {
+        let root = PathBuf::from("/nonexistent/ai-leash-test");
+        let bridge = Bridge {
+            port: 0,
+            token: String::new(),
+            thread_id: String::new(),
+            thread: thread_context(&root),
+            root,
+        };
+        let ask = |req: Value| bridge.answer(&req);
+        assert!(ask(json!({ "method": "notifications/initialized" })).is_none());
+        let list = ask(json!({ "id": 7, "method": "tools/list" })).unwrap();
+        assert!(list["id"] == 7 && list["result"]["tools"].is_array());
+        let unknown = ask(json!({ "id": 8, "method": "nope" })).unwrap();
+        assert_eq!(unknown["error"]["code"], -32601);
     }
 
     fn with_kind(kind: ThreadKind) -> ThreadContext {

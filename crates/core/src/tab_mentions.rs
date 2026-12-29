@@ -21,6 +21,7 @@
 
 use crate::bg_terminals::{self, clean_title};
 use crate::db;
+use crate::run::RunHandle;
 use crate::state::AppState;
 use crate::tools::MAX_TOOL_OUTPUT;
 use crate::{actions, commands, terminals};
@@ -57,6 +58,12 @@ pub struct Named {
     pub title: String,
     #[serde(flatten)]
     pub target: Target,
+}
+
+impl Named {
+    pub(crate) fn is_shell(&self) -> bool {
+        matches!(self.target, Target::Shell(_))
+    }
 }
 
 /// One mentioned terminal or tab, resolved.
@@ -283,6 +290,15 @@ pub(crate) fn read(
             Ok(crate::tools::terminal_tools::read_text(&term, since))
         }
         Target::Browser(_) => Err(format!("`{handle}` is a Browser tab, not a terminal.")),
+    }
+}
+
+/// What runs in a mentioned terminal, to wait on.
+pub(crate) fn run_of(state: &AppState, thread_id: &str, named: &Named) -> Option<RunHandle> {
+    match &named.target {
+        Target::Shell(id) | Target::Background(id) => terminals::find(state, id),
+        Target::Action(id) => actions::run_of(state, &root_of(state, thread_id), id),
+        Target::Browser(_) => None,
     }
 }
 

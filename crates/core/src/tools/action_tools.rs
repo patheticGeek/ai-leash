@@ -1,4 +1,5 @@
 use super::request_permission;
+use super::wait_for_text::Wait;
 use crate::actions;
 use crate::app_context::AppContext;
 use crate::thread_context::BackendKind;
@@ -56,13 +57,25 @@ pub(super) fn list_actions(ctx: &AppContext, root: &Path) -> Result<String, Stri
     Ok(actions::list_actions_status(ctx, root))
 }
 
-pub(super) fn read_action(ctx: &AppContext, root: &Path, args: &Value) -> Result<String, String> {
+pub(super) async fn read_action(
+    ctx: &AppContext,
+    own_id: &str,
+    root: &Path,
+    args: &Value,
+) -> Result<String, String> {
     let action_name = args
         .get("name")
         .and_then(|v| v.as_str())
         .ok_or("missing `name`")?;
     let since = args.get("since").and_then(|v| v.as_u64());
-    actions::read_action_output(ctx, root, action_name, since)
+    // One that never ran has nothing to wait for: the read says so.
+    let run = actions::run_named(&ctx.state, root, action_name);
+    let waited = match (Wait::from_args(args)?, run) {
+        (Some(wait), Some(run)) => wait.on(&ctx.state, own_id, &run, since).await + "\n",
+        _ => String::new(),
+    };
+    let read = actions::read_action_output(ctx, root, action_name, since)?;
+    Ok(waited + &read)
 }
 
 /// The native/bridge-shared definitions of every Action tool, in
@@ -86,7 +99,7 @@ pub(crate) fn action_defs() -> Vec<Value> {
         }),
         json!({
             "name": "run_action",
-            "description": "Start a user-defined background Action by name (see the project's Actions tab, or call list_actions). No permission prompt — the command was already vetted by the user when they defined it. A no-op if it's already running; use stop_action first if you need to restart it. Prefer this over `shell` for anything long-running or repeated (dev server, watcher, build --watch) — `shell` times out after 30 seconds. Afterwards, call read_action to confirm it started cleanly.",
+            "description": "Start a user-defined background Action by name (see the project's Actions tab, or call list_actions). No permission prompt — the command was already vetted by the user when they defined it. A no-op if it's already running; use stop_action first if you need to restart it. Prefer this over `shell` for anything long-running or repeated (dev server, watcher, build --watch). Afterwards, call read_action to confirm it started cleanly, with `wait_for_text` for what it prints once it's up.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -111,7 +124,7 @@ pub(crate) fn action_defs() -> Vec<Value> {
             "description": "List this project's defined Actions and whether each is currently running. Call this before starting any dev server, watcher or other long-running command, in case an Action for it already exists.",
             "parameters": { "type": "object", "properties": {}, "required": [] }
         }),
-        json!({
+        Wait::add_to(json!({
             "name": "read_action",
             "description": "Read an Action's status (running, stopped, or exited with its exit code) and captured output — works for a running Action and after it has stopped or exited, e.g. to check a dev server's compile output or why a build failed. Call this after run_action, or whenever a running Action might have failed, instead of guessing. The header gives byte offsets; pass `since` from a previous read to get only newer output.",
             "parameters": {
@@ -122,7 +135,7 @@ pub(crate) fn action_defs() -> Vec<Value> {
                 },
                 "required": ["name"]
             }
-        }),
+        })),
     ]
 }
 

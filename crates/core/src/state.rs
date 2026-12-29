@@ -171,6 +171,9 @@ pub struct AppStateInner {
     /// What waits for the user — see `prompts.rs`.
     pub prompts: crate::prompts::Prompts,
     pub cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Says whose turn was stopped (`backend::cancel`), to a tool call that
+    /// waits for something.
+    pub turn_stops: tokio::sync::broadcast::Sender<String>,
     /// Threads with a turn in flight right now, either backend — kept by
     /// `thread::turn_started`.
     pub generating: Mutex<HashSet<String>>,
@@ -304,6 +307,7 @@ impl AppState {
             thread_messages: Default::default(),
             prompts: Default::default(),
             cancellations: Default::default(),
+            turn_stops: tokio::sync::broadcast::channel(64).0,
             generating: Default::default(),
             live_threads: Default::default(),
             reconnect_after_turn: Default::default(),

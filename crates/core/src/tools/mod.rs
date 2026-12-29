@@ -18,6 +18,7 @@ pub mod sub_agent_tools;
 pub(crate) mod switch_worktree;
 pub(crate) mod terminal_tools;
 pub(crate) mod thread_info;
+mod wait_for_text;
 
 use crate::app_context::AppContext;
 use crate::backend::Backend;
@@ -232,7 +233,8 @@ pub async fn execute_tool(
         "write_file" => fs_tools::write_file(ctx, caller, thread_id, &root, args).await,
         "update_memory" => memory_tools::update_memory(ctx, caller, thread_id, &root, args).await,
         term if terminal_tools::TERMINAL_TOOLS.contains(&term) => {
-            terminal_tools::execute(ctx, caller, thread_id, &root, backend, term, args).await
+            terminal_tools::execute(ctx, caller, thread_id, own_id, &root, backend, term, args)
+                .await
         }
         "spawn_sub_agent" => {
             sub_agent_tools::spawn_sub_agent(ctx, thread_id, call_id, backend, args)
@@ -252,7 +254,7 @@ pub async fn execute_tool(
         "run_action" => action_tools::run_action(ctx, &root, args),
         "stop_action" => action_tools::stop_action(ctx, &root, args),
         "list_actions" => action_tools::list_actions(ctx, &root),
-        "read_action" => action_tools::read_action(ctx, &root, args),
+        "read_action" => action_tools::read_action(ctx, own_id, &root, args).await,
         main if main_thread::MAIN_THREAD_TOOLS.contains(&main) => {
             main_thread::execute(state, thread_id, main, args)
         }

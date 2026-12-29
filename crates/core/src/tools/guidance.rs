@@ -240,14 +240,14 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
         BackendKind::Native => vec![
             "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them; `explore` does several searches and reads in one call. Don't guess at paths or file contents.",
             "- **Editing.** `read_file` first, then `edit_file` for a change to an existing file. Use `write_file` only for a new file or a full rewrite. For several changes at once, or in several files, `edit_files` makes them all in one call, or none.",
-            "- **Commands.** `shell` runs a command to completion and blocks your turn (tests, builds, git, inspecting state). For anything that keeps running or takes minutes, pass `background: true`: it starts a background terminal the user can watch and stop, and returns its id at once. When it ends you get a message with its exit status and last output, so don't poll or wait for it. `read_terminal` shows its output so far, `write_terminal` answers prompts, `stop_terminal` ends it.",
+            "- **Commands.** `shell` runs a command to completion and blocks your turn (tests, builds, git, inspecting state). For anything that keeps running or takes minutes, pass `background: true`: it starts a background terminal the user can watch and stop, and returns its id at once. When it ends you get a message with its exit status and last output, so don't poll or wait for that. `read_terminal` shows its output so far, or waits for a text in it (`wait_for_text`, not `sleep`), `write_terminal` answers prompts, `stop_terminal` ends it.",
             "- **Actions** are the project's saved commands. For a dev server, watcher or `--watch` build the user will want again, call `list_actions` first: `run_action` a match and check it with `read_action`, or `create_action` one if none fits.",
             "- **Verify.** After starting or changing something, check the outcome (`read_terminal`, `read_action`, re-run the tests) instead of assuming it worked.",
             "- **Memory.** When the user states a lasting preference or project convention, or corrects you in a way that should apply next time, save it with `update_memory` right away, without being asked. Keep it to durable facts, not scratch state for the current task.",
         ],
         BackendKind::Acp => vec![
-            "- **Long-running commands** (servers, watchers, builds): `shell`, `background: true`, never your shell's background mode or `&`. You're told when it ends; don't poll. Dev servers suit an Action (`list_actions`).",
-            "- **Memory** is AI Leash's memory for this project (`project`) and all projects (`global`). It isn't in your context: call `read_memory` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
+            "- **Long-running commands** (servers, watchers, builds): `shell`, `background: true`, never your shell's background mode or `&`. You're told when it ends; don't poll or `sleep`: `read_terminal` waits for a text. Dev servers suit an Action (`list_actions`).",
+            "- **Memory** is AI Leash's memory for this project (`project`) and all projects (`global`). Not in your context: `read_memory` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
         ],
     };
     if ctx.file_tools {
@@ -270,7 +270,7 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
     }
     if ctx.allows_sub_agents() {
         rules.push(
-            "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call (`list_agent_options` to pick an agent, model or effort; a job's `worktree` to pick its checkout). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
+            "- **Parallel work.** Hand independent parts to `spawn_sub_agent` in one call (`list_agent_options`: agents, models, efforts; a job's `worktree`: its checkout). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
         );
     }
     if ctx.can_switch_worktree() {
@@ -286,7 +286,7 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
     if !matches!(ctx.kind, ThreadKind::SubAgent { .. }) {
         rules.push(RICH_REPLIES);
     }
-    rules.push("- **Show documents.** After writing a doc (spec, plan) or HTML page to review, `open_file` it in their side panel.");
+    rules.push("- **Show documents.** After writing a doc or HTML page to review, `open_file` it in their side panel.");
     rules.push("- **Live facts.** `thread_info` re-checks this thread's facts and task status.");
     rules.push(wrap_up(ctx));
     rules
@@ -599,6 +599,7 @@ mod tests {
             "write_file",
             "shell",
             "read_terminal",
+            "wait_for_text",
             "write_terminal",
             "stop_terminal",
             "list_actions",
@@ -610,6 +611,7 @@ mod tests {
         let bridge = [
             "shell",
             "read_terminal",
+            "wait_for_text",
             "write_terminal",
             "stop_terminal",
             "list_actions",

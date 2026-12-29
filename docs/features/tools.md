@@ -124,7 +124,9 @@ The agent also has:
   exited with its code) and its output as plain text, colours and cursor moves removed.
   It can ask for only the output since its last read. It also reads a terminal
   [you mentioned](./threads.md#mention-a-terminal-or-a-browser-tab), one of
-  your shells included.
+  your shells included. With `wait_for_text` it
+  [waits](./terminal.md#waiting-for-output) until the command prints something,
+  such as that a server is ready.
 - `write_terminal`: type into the command, such as an answer to a prompt.
   This asks for approval like a command does.
 - `stop_terminal`: stop it. Its output stays readable.

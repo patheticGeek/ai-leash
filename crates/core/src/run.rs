@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::Notify;
 use uuid::Uuid;
 
 /// Output kept per run. Raw bytes, trimmed from the front once over the cap,
@@ -163,6 +164,8 @@ pub struct Run {
     /// line. `None` while it's still running. What agent-facing reads use
     /// so they don't repeat the status the header already gives.
     pub content_end: Option<u64>,
+    /// Told of all that `say` and `change` do to it.
+    pub changed: Arc<Notify>,
 }
 
 pub type RunHandle = Arc<Mutex<Run>>;
@@ -204,6 +207,7 @@ impl Run {
             size: SIZE,
             activity: Activity::default(),
             content_end: None,
+            changed: Arc::default(),
         }
     }
 
@@ -345,6 +349,7 @@ pub fn say(state: &AppState, run: &RunHandle, chunk: &[u8]) {
     let said = run.output.end();
     let title = run.screen.as_ref().and_then(|screen| screen.title());
     run.output.append(chunk);
+    run.changed.notify_waiters();
     // All of it, though the output may have been cut to less.
     if let Some(screen) = &mut run.screen {
         screen.feed(chunk);
@@ -389,6 +394,7 @@ pub fn change<R>(state: &AppState, run: &RunHandle, change: impl FnOnce(&mut Run
     let mut run = run.lock().unwrap();
     let (said, before) = (run.output.end(), run.info());
     let result = change(&mut run);
+    run.changed.notify_waiters();
     // An end line.
     if run.output.end() > said {
         run.show(said);

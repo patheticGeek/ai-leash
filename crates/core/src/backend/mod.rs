@@ -181,6 +181,8 @@ pub fn cancel(state: &AppState, thread_id: &str) {
     if let Some(flag) = state.cancellations.lock().unwrap().get(thread_id) {
         flag.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    // Fails when nothing waits.
+    let _ = state.turn_stops.send(thread_id.into());
     crate::acp::cancel(state, thread_id);
 }
 
