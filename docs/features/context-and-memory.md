@@ -57,7 +57,7 @@ and says nothing about the others:
   tests, or commit unless you ask it to. Task threads it starts report to it
   with `send_message`, and nothing else they say reaches it; you review
   and merge their work.
-- **Task thread**: it is Task N, with the task's title, and whether it works
+- **Task thread**: it is Task N (or the task's own ID), with the task's title, and whether it works
   in the task's own worktree and branch (where it commits its work) or in
   the main checkout. The branch name and worktree path aren't given: the
   agent's working folder is the worktree, and git names the branch. It keeps the task's description current, and when it's done

@@ -26,7 +26,7 @@ use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::projects::ProjectParams;
 use ai_leash_protocol::registry::*;
-use ai_leash_protocol::threads::{ThreadPick, ThreadResult};
+use ai_leash_protocol::threads::{LinkTasksParams, ThreadPick, ThreadResult};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
@@ -176,6 +176,7 @@ fn card(task: Task) -> BoardTask {
     BoardTask {
         id: task.id,
         number: task.number,
+        label: task.label,
         title: task.title,
         status: by_name(task.status).unwrap_or(TaskStatus::Unknown),
         priority: by_name(task.priority).unwrap_or(TaskPriority::Unknown),
@@ -186,6 +187,9 @@ fn card(task: Task) -> BoardTask {
         updated_at: task.updated_at,
         started_at: task.started_at,
         completed_at: task.completed_at,
+        issue_url: task.issue_url,
+        pull_request_url: task.pull_request_url,
+        is_dropped: task.dropped,
         description: None,
         pick: None,
     }
@@ -209,6 +213,10 @@ fn epic(epic: Epic) -> BoardEpic {
         description: Some(epic.description).filter(|text| !text.is_empty()),
         color: epic.color,
         is_archived: epic.archived,
+        open_count: epic.open_count,
+        done_count: epic.done_count,
+        dropped_count: epic.dropped_count,
+        last_change_at: epic.last_change,
     }
 }
 
@@ -377,6 +385,9 @@ impl Handle for BoardCreateTask {
                 size: p.size.map(named).transpose()?,
                 epic_id: p.epic_id,
                 agent: saved_pick(p.pick.unwrap_or_default())?,
+                label: p.label,
+                issue_url: p.issue_url,
+                pull_request_url: p.pull_request_url,
             };
             let task = db::create_task(ctx.db(), &root, new)?;
             changed(&ctx, &task.project_id);
@@ -407,10 +418,17 @@ impl Handle for BoardUpdateTask {
                 },
                 epic_id: p.epic_id,
                 agent: p.pick.map(saved_pick).transpose()?,
+                label: p.label,
+                issue_url: p.issue_url,
+                pull_request_url: p.pull_request_url,
             };
+            let is_renamed = patch.title.is_some() || patch.label.is_some();
             let place = p.before_task_id.as_ref().map(Option::as_deref);
             let task = db::change_task(ctx.db(), &task.id, patch, place)?;
             changed(&ctx, &task.project_id);
+            if is_renamed {
+                threads_changed(&ctx, &db::threads_of_task(ctx.db(), &task.id));
+            }
             Ok(Empty {})
         })
         .await
@@ -422,13 +440,31 @@ impl Handle for BoardDeleteTask {
     async fn handle(ctx: &AppContext, _: &Caller, p: TaskParams) -> Answer<Empty> {
         let ctx = ctx.clone();
         blocking(move || {
+            let threads = db::threads_of_task(ctx.db(), &p.task_id);
             if let Some(task) = db::delete_task(ctx.db(), &p.task_id) {
                 changed(&ctx, &task.project_id);
-                // Its thread's row says what it works on.
-                if let Some(thread_id) = &task.thread_id {
-                    list::changed(&ctx, thread_id);
-                }
+                threads_changed(&ctx, &threads);
             }
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+/// A thread's row names the tasks it works on.
+pub(crate) fn threads_changed(ctx: &AppContext, thread_ids: &[String]) {
+    for id in thread_ids {
+        list::changed(ctx, id);
+    }
+}
+
+impl Handle for ThreadsLinkTasks {
+    async fn handle(ctx: &AppContext, _: &Caller, p: LinkTasksParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            list::get(&ctx.state, &p.thread_id)?;
+            db::link_tasks(ctx.db(), &p.thread_id, &p.link, &p.unlink)?;
+            list::changed(&ctx, &p.thread_id);
             Ok(Empty {})
         })
         .await
@@ -853,6 +889,10 @@ mod tests {
             updated_at: 1,
             started_at: None,
             completed_at,
+            label: None,
+            issue_url: None,
+            pull_request_url: None,
+            is_dropped: false,
             description: None,
             pick: None,
         };

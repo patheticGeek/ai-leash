@@ -302,7 +302,7 @@ fn notify(ctx: &AppContext, thread_id: &str, trigger: Trigger, body: String) {
 /// its project's folder name.
 fn thread_title(state: &AppState, thread_id: &str) -> String {
     if let Some(task) = db::task_for_thread(&state.db, thread_id) {
-        return format!("Task {}: {}", task.number, task.title);
+        return format!("{}: {}", task.name(), task.title);
     }
     let thread = db::get_thread(&state.db, thread_id);
     let project = thread.as_ref().and_then(|c| {

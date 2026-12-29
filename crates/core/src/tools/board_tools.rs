@@ -29,7 +29,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
     vec![
         json!({
             "name": "list_tasks",
-            "description": "List the tasks on this project's board (its Kanban board), one line each: number, status, priority, size, epic, title, and whether its thread is working. Done tasks are left out unless `include_done` is set.",
+            "description": "List the tasks on this project's board (its Kanban board), one line each: ID or number, status, priority, size, epic, title, whether its thread is working, and its issue's link. Done tasks are left out unless `include_done` is set, and those of parked epics unless you name the `epic`.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -42,11 +42,11 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "read_task",
-            "description": "Read one task in full: description, status, priority, size, epic, and its thread. Omit `task` to read the task this thread was started for.",
+            "description": "Read one task in full: description, status, priority, size, epic, issue and pull request links, and its thread. Omit `task` to read the task this thread was started for.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task": { "type": "string", "description": "The task's number, e.g. \"Task 12\"" }
+                    "task": { "type": "string", "description": "The task's ID or number, e.g. \"Task 12\"" }
                 },
                 "required": []
             }
@@ -71,7 +71,10 @@ pub(crate) fn board_defs() -> Vec<Value> {
                                 "effort": { "type": "string", "description": "An effort level offered by the task thread agent from Settings" },
                                 "permission": { "type": "string", "enum": ["ask-first", "auto-review", "full-access"], "description": "AI Leash's own tools' permission level: ask-first asks before every action, auto-review runs file edits in the project and asks about the rest, full-access never asks" },
                                 "agent_mode": { "type": "string", "description": "For agents with their own modes: one of those modes" },
-                                "epic": { "type": "string", "description": "Epic title to group it under; created if it doesn't exist yet" }
+                                "epic": { "type": "string", "description": "Epic title to group it under; created if it doesn't exist yet" },
+                                "id": { "type": "string", "description": "What the task is called, in place of its number: for one that comes from another tracker, its ID there (\"ENG-482\"). At most 25 characters, unique on the board. Leave it out otherwise" },
+                    "issue_url": { "type": "string", "description": "Link to the issue it's about, on any tracker" },
+                    "pull_request_url": { "type": "string", "description": "Link to its pull request, on any host" }
                             },
                             "required": ["title"]
                         }
@@ -82,21 +85,37 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "update_task",
-            "description": "Change a task: any of its title, description, status, priority, size, epic, model, effort level or permission. Omit `task` to update the task this thread was started for — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" removes the task's worktree, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked.",
+            "description": "Change a task: any of its title, description, status, priority, size, epic, ID, links, model, effort level or permission. Omit `task` to update the task this thread was started for — e.g. set status \"review\" when your work on it is finished. Setting status \"done\" removes the task's worktree, so it fails if that has uncommitted changes or unmerged commits; leave Done to the user unless they asked. With `dropped`, status \"done\" closes a task nobody is going to do.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task": { "type": "string", "description": "The task's number, e.g. \"Task 12\"" },
+                    "task": { "type": "string", "description": "The task's ID or number, e.g. \"Task 12\"" },
                     "title": { "type": "string" },
                     "description": { "type": "string" },
                     "status": status,
                     "priority": priority,
                     "size": size,
                     "epic": { "type": ["string", "null"], "description": "Epic title (created if new); null removes it from its epic" },
+                    "id": { "type": ["string", "null"], "description": "What the task is called, in place of its number: for one that comes from another tracker, its ID there (\"ENG-482\"). At most 25 characters, unique on the board. null goes back to the number" },
+                    "issue_url": { "type": ["string", "null"], "description": "Link to the issue it's about, on any tracker" },
+                    "pull_request_url": { "type": ["string", "null"], "description": "Link to its pull request, on any host" },
+                    "dropped": { "type": "boolean", "description": "With status \"done\": it's dropped, not done" },
                     "model": { "type": "string", "description": "Model override for the task thread agent from Settings" },
                     "effort": { "type": "string", "description": "Effort level override" },
                     "permission": { "type": "string", "enum": ["ask-first", "auto-review", "full-access"] },
                     "agent_mode": { "type": "string" }
+                },
+                "required": []
+            }
+        }),
+        json!({
+            "name": "link_tasks",
+            "description": "Say which tasks on the board this thread works on, when it's more than the one it was started for or it wasn't started for any. The user sees them on the thread, and can finish them with it. Link what you work on here, not what you only plan or mention.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tasks": { "type": "array", "items": { "type": "string" }, "description": "IDs or numbers of tasks to link, e.g. [\"Task 12\"]" },
+                    "unlink": { "type": "array", "items": { "type": "string" }, "description": "The same, of tasks to unlink" }
                 },
                 "required": []
             }
@@ -107,7 +126,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task": { "type": "string", "description": "The task's number, e.g. \"Task 12\"" },
+                    "task": { "type": "string", "description": "The task's ID or number, e.g. \"Task 12\"" },
                     "agent": { "type": "string", "description": "Which agent runs it: an agent's id or label from list_agent_options" },
                     "model": { "type": "string", "description": "A model id that agent offers" },
                     "effort": { "type": "string", "description": "An effort level that agent offers" },
@@ -179,6 +198,7 @@ pub(crate) const BOARD_TOOLS: &[&str] = &[
     "read_task",
     "create_tasks",
     "update_task",
+    "link_tasks",
     "start_task",
     "send_message",
     "list_threads",
@@ -210,6 +230,7 @@ pub(crate) fn board_tools_for(thread: &ThreadContext) -> &'static [&'static str]
             "read_task",
             "create_tasks",
             "update_task",
+            "link_tasks",
             "send_message",
             "list_threads",
             "read_thread",
@@ -306,7 +327,16 @@ fn resolve_task(
         }),
         None => {
             let own = commands::top_level_thread_id(state, thread_id);
-            db::task_for_thread(&state.db, &own).ok_or_else(|| {
+            // The one it was started for, or else the only one it works on.
+            let linked = || {
+                let thread = db::get_thread(&state.db, &own)?;
+                match thread.linked_tasks.as_slice() {
+                    [only] => db::get_task(&state.db, &only.id),
+                    _ => None,
+                }
+            };
+            let task = db::task_for_thread(&state.db, &own).or_else(linked);
+            task.ok_or_else(|| {
                 "This thread isn't a task's thread, so say which task (e.g. \"Task 12\")."
                     .into()
             })
@@ -367,10 +397,16 @@ fn task_line(state: &AppState, task: &Task, epics: &[Epic]) -> String {
     } else {
         ""
     };
+    let status = if task.dropped {
+        "dropped"
+    } else {
+        &task.status
+    };
+    let issue = task.issue_url.as_deref();
+    let issue = issue.map_or(String::new(), |url| format!(" {url}"));
     format!(
-        "Task {} [{}] {} — {}{thread}",
-        task.number,
-        task.status,
+        "{} [{status}] {} — {}{thread}{issue}",
+        task.name(),
         details.join(" · "),
         task.title
     )
@@ -405,14 +441,23 @@ fn list_tasks(state: &AppState, root: &str, args: &Value) -> Result<String, Stri
             .cmp(&order(&b.status))
             .then(a.position.total_cmp(&b.position))
     });
-    if tasks.is_empty() {
+    // The user put those aside, so they aren't on the board.
+    let is_parked = |t: &Task| {
+        let of = |e: &&Epic| t.epic_id.as_deref() == Some(&e.id);
+        epic.is_none() && t.status != "done" && epics.iter().find(of).is_some_and(|e| e.archived)
+    };
+    let (parked, tasks): (Vec<Task>, Vec<Task>) = tasks.into_iter().partition(is_parked);
+    let mut lines: Vec<String> = tasks.iter().map(|t| task_line(state, t, &epics)).collect();
+    if !parked.is_empty() {
+        lines.push(format!(
+            "({} more in parked epics, which `list_epics` shows)",
+            parked.len()
+        ));
+    }
+    if lines.is_empty() {
         return Ok("No tasks match.".into());
     }
-    Ok(tasks
-        .iter()
-        .map(|t| task_line(state, t, &epics))
-        .collect::<Vec<_>>()
-        .join("\n"))
+    Ok(lines.join("\n"))
 }
 
 fn read_task(
@@ -424,16 +469,28 @@ fn read_task(
     let task = resolve_task(state, thread_id, root, args)?;
     let epics = db::list_epics(&state.db, root);
     let mut out = format!(
-        "Task {}: {}\nStatus: {}\nPriority: {}\nSize: {}\nEpic: {}\n",
-        task.number,
+        "{}: {}\nStatus: {}\nPriority: {}\nSize: {}\nEpic: {}\n",
+        task.name(),
         task.title,
-        task.status,
+        if task.dropped {
+            "done (dropped)"
+        } else {
+            &task.status
+        },
         task.priority,
         task.size
             .as_deref()
             .map_or("unsized".into(), str::to_uppercase),
         epic_title(&epics, task.epic_id.as_deref()).unwrap_or_else(|| "none".into()),
     );
+    for (what, url) in [
+        ("Issue", &task.issue_url),
+        ("Pull request", &task.pull_request_url),
+    ] {
+        if let Some(url) = url {
+            out.push_str(&format!("{what}: {url}\n"));
+        }
+    }
     let agent = &task.agent;
     if !agent.is_empty() {
         let parts: Vec<String> = [
@@ -513,36 +570,108 @@ fn permission_arg(args: &Value) -> Result<Option<String>, String> {
 }
 
 fn create_tasks(ctx: &AppContext, root: &str, args: &Value) -> Result<String, String> {
-    let state = &ctx.state;
     let items = args
         .get("tasks")
         .and_then(Value::as_array)
         .filter(|a| !a.is_empty())
         .ok_or("`tasks` must be a non-empty array")?;
-    let mut created = Vec::new();
+    let mut created: Vec<String> = Vec::new();
     for item in items {
-        let epic_id = match str_arg(item, "epic") {
-            Some(title) => Some(epic_named(ctx, root, title)?.id),
-            None => None,
-        };
-        let task = db::create_task(
-            &state.db,
-            root,
-            NewTask {
-                id: None,
-                title: str_arg(item, "title").unwrap_or_default().to_string(),
-                description: str_arg(item, "description").unwrap_or_default().to_string(),
-                status: str_arg(item, "status").map(str::to_string),
-                priority: str_arg(item, "priority").map(str::to_string),
-                size: str_arg(item, "size").map(str::to_string),
-                epic_id,
-                agent: agent_args(item)?.unwrap_or_default(),
-            },
-        )?;
-        board::changed(ctx, &task.project_id);
-        created.push(format!("Task {}: {}", task.number, task.title));
+        // Those before it are on the board already.
+        match create_one(ctx, root, item) {
+            Ok(task) => created.push(format!("{}: {}", task.name(), task.title)),
+            Err(why) if created.is_empty() => return Err(why),
+            Err(why) => {
+                let title = str_arg(item, "title").unwrap_or_default();
+                return Err(format!(
+                    "Created:\n{}\n\nThen stopped at \"{title}\": {why}",
+                    created.join("\n")
+                ));
+            }
+        }
     }
     Ok(format!("Created:\n{}", created.join("\n")))
+}
+
+fn create_one(ctx: &AppContext, root: &str, item: &Value) -> Result<Task, String> {
+    let epic_id = match str_arg(item, "epic") {
+        Some(title) => Some(epic_named(ctx, root, title)?.id),
+        None => None,
+    };
+    let task = db::create_task(
+        &ctx.state.db,
+        root,
+        NewTask {
+            id: None,
+            title: str_arg(item, "title").unwrap_or_default().to_string(),
+            description: str_arg(item, "description").unwrap_or_default().to_string(),
+            status: str_arg(item, "status").map(str::to_string),
+            priority: str_arg(item, "priority").map(str::to_string),
+            size: str_arg(item, "size").map(str::to_string),
+            epic_id,
+            agent: agent_args(item)?.unwrap_or_default(),
+            label: str_arg(item, "id").map(str::to_string),
+            issue_url: str_arg(item, "issue_url").map(str::to_string),
+            pull_request_url: str_arg(item, "pull_request_url").map(str::to_string),
+        },
+    )?;
+    board::changed(ctx, &task.project_id);
+    Ok(task)
+}
+
+/// A text that `null` clears.
+fn patch_arg(args: &Value, key: &str) -> Result<Option<Option<String>>, String> {
+    match args.get(key) {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(text)) => Ok(Some(Some(text.clone()))),
+        Some(_) => Err(format!("`{key}` must be text or null")),
+    }
+}
+
+/// The tasks in `args[key]`, by their IDs or numbers.
+fn tasks_arg(state: &AppState, root: &str, args: &Value, key: &str) -> Result<Vec<Task>, String> {
+    let Some(value) = args.get(key) else {
+        return Ok(vec![]);
+    };
+    let references = value
+        .as_array()
+        .ok_or(format!("`{key}` must be an array"))?;
+    let find = |reference: &Value| {
+        // What the other tools take as `task`.
+        resolve_task(
+            state,
+            "",
+            root,
+            &json!({ "task": reference.as_str().unwrap_or_default() }),
+        )
+    };
+    references.iter().map(find).collect()
+}
+
+fn link_tasks(
+    ctx: &AppContext,
+    thread_id: &str,
+    root: &str,
+    args: &Value,
+) -> Result<String, String> {
+    let state = &ctx.state;
+    let ids = |key| -> Result<Vec<String>, String> {
+        let tasks = tasks_arg(state, root, args, key)?;
+        Ok(tasks.into_iter().map(|t| t.id).collect())
+    };
+    db::link_tasks(&state.db, thread_id, &ids("tasks")?, &ids("unlink")?)?;
+    crate::thread::list::changed(ctx, thread_id);
+    let thread = db::get_thread(&state.db, thread_id).ok_or("this thread is gone")?;
+    if thread.linked_tasks.is_empty() {
+        return Ok("This thread has no linked tasks.".into());
+    }
+    let line = |t: &ai_leash_protocol::threads::LinkedTask| {
+        let name = t.label.clone().unwrap_or_else(|| db::task_label(t.number));
+        format!("{name}: {}", t.title)
+    };
+    let lines: Vec<String> = thread.linked_tasks.iter().map(line).collect();
+    Ok(format!("This thread's tasks:\n{}", lines.join("\n")))
 }
 
 async fn update_task(
@@ -568,6 +697,10 @@ async fn update_task(
     let status = str_arg(args, "status");
     // Done goes through finishing, which removes the worktree.
     let to_done = status == Some("done") && task.status != "done";
+    let dropped = args.get("dropped").and_then(Value::as_bool) == Some(true);
+    if dropped && !to_done {
+        return Err("`dropped` goes with status `done`, for a task that isn't done yet.".into());
+    }
     let mut agent = agent_args(args)?;
     if let Some(agent) = &mut agent {
         agent.model_backend_id = task.agent.model_backend_id.clone();
@@ -592,20 +725,31 @@ async fn update_task(
         size,
         epic_id,
         agent,
+        label: patch_arg(args, "id")?,
+        issue_url: patch_arg(args, "issue_url")?,
+        pull_request_url: patch_arg(args, "pull_request_url")?,
     };
+    let is_renamed = patch.title.is_some() || patch.label.is_some();
     let mut task = db::update_task(&state.db, &task.id, patch)?;
     board::changed(ctx, &task.project_id);
+    if is_renamed {
+        board::threads_changed(ctx, &db::threads_of_task(&state.db, &task.id));
+    }
     if to_done {
-        match lifecycle::finish(ctx, &task.id, db::DonePlace::default(), false, None).await? {
+        let place = db::DonePlace {
+            dropped,
+            ..Default::default()
+        };
+        match lifecycle::finish(ctx, &task.id, place, false, None).await? {
             lifecycle::FinishOutcome::Done { task: done } => task = *done,
             lifecycle::FinishOutcome::NeedsConfirmation { changes } => {
                 let mut lines = changes.uncommitted;
                 lines.extend(changes.unmerged_commits);
                 return Err(format!(
-                    "Didn't move Task {} to Done: its worktree still has work that isn't merged \
+                    "Didn't move {} to Done: its worktree still has work that isn't merged \
                      anywhere, and Done removes the worktree. Commit and merge it, or ask the \
                      user to move it to Done themselves (they'll be asked to confirm).\n{}",
-                    task.number,
+                    task.name(),
                     lines.join("\n")
                 ));
             }
@@ -644,8 +788,8 @@ fn start_task(
         },
     )?;
     Ok(format!(
-        "Started Task {} ({}): it has its own thread now and is working on it. It reports back with send_message when it's done or needs you; nothing it says reaches you otherwise.",
-        task.number, task.title
+        "Started {} ({}): it has its own thread now and is working on it. It reports back with send_message when it's done or needs you; nothing it says reaches you otherwise.",
+        task.name(), task.title
     ))
 }
 
@@ -654,16 +798,15 @@ fn list_epics(state: &AppState, root: &str) -> Result<String, String> {
     if epics.is_empty() {
         return Ok("No epics yet.".into());
     }
-    let tasks = db::list_tasks(&state.db, root, None);
     Ok(epics
         .iter()
         .map(|e| {
-            let open = tasks
-                .iter()
-                .filter(|t| t.epic_id.as_deref() == Some(&e.id) && t.status != "done")
-                .count();
-            let archived = if e.archived { " (archived)" } else { "" };
-            format!("{}{archived} — {open} open", e.title)
+            let state = match e {
+                e if e.archived => " (parked)",
+                e if e.open_count == 0 && e.done_count + e.dropped_count > 0 => " (finished)",
+                _ => "",
+            };
+            format!("{}{state} — {} open", e.title, e.open_count)
         })
         .collect::<Vec<_>>()
         .join("\n"))
@@ -707,6 +850,7 @@ pub(crate) async fn execute(
         "read_task" => read_task(state, thread_id, &root, args),
         "create_tasks" => create_tasks(ctx, &root, args),
         "update_task" => update_task(ctx, thread_id, &root, args).await,
+        "link_tasks" => link_tasks(ctx, thread_id, &root, args),
         "start_task" => start_task(ctx, thread_id, &root, args),
         "list_threads" => messaging::list_threads(state, thread_id, str_arg(args, "scope")),
         "read_thread" => read_thread::read_thread(state, thread_id, args),
@@ -794,7 +938,7 @@ mod tests {
 
     fn task() -> ThreadKind {
         ThreadKind::Task {
-            number: 1,
+            name: "Task 1".into(),
             title: "t".into(),
             started_by_project: false,
         }
@@ -825,6 +969,7 @@ mod tests {
             "read_task",
             "create_tasks",
             "update_task",
+            "link_tasks",
             "send_message",
             "list_threads",
             "read_thread",

@@ -1,6 +1,6 @@
 //! A project's board: its tasks, and the epics that group them.
 
-use crate::threads::ThreadPick;
+use crate::threads::{FinishConfirmation, ThreadPick};
 use serde::{Deserialize, Serialize};
 use std::ops::Not;
 
@@ -50,6 +50,10 @@ pub struct BoardTask {
     /// What people call it by, as `Task 12`. Only of its project, and never
     /// given again.
     pub number: i64,
+    /// What it's called in place of `Task 12`, on one line and 25 characters at
+    /// most: what it's called where it came from, or whatever the user wants.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub title: String,
     pub status: TaskStatus,
     pub priority: TaskPriority,
@@ -66,6 +70,16 @@ pub struct BoardTask {
     pub started_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<i64>,
+    /// The issue it's about, on any site: an `http(s)` address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_url: Option<String>,
+    /// The same of its pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_request_url: Option<String>,
+    /// It's in Done without having been done: nobody is going to.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_dropped: bool,
     /// Markdown. Only `board.task` has it, and the next: a board leaves both
     /// out, whether there are any or not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +105,24 @@ pub struct BoardEpic {
     #[serde(default, skip_serializing_if = "Not::not")]
     #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub is_archived: bool,
+    /// How many of its tasks aren't in Done.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[cfg_attr(test, ts(optional, as = "Option<usize>"))]
+    pub open_count: usize,
+    /// How many were done, however long ago.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[cfg_attr(test, ts(optional, as = "Option<usize>"))]
+    pub done_count: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[cfg_attr(test, ts(optional, as = "Option<usize>"))]
+    pub dropped_count: usize,
+    /// When one of its tasks last changed. Left out: it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_change_at: Option<i64>,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -211,6 +243,13 @@ pub struct CreateTaskParams {
     pub epic_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<ThreadPick>,
+    /// `BoardTask.label`. No other task of the project has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_request_url: Option<String>,
 }
 
 /// What's left out stays as it is, and `null` clears it. All of it is changed,
@@ -265,6 +304,28 @@ pub struct UpdateTaskParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub pick: Option<ThreadPick>,
+    /// `null`: it's called by its number.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::patch"
+    )]
+    #[cfg_attr(test, ts(optional, type = "string | null"))]
+    pub label: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::patch"
+    )]
+    #[cfg_attr(test, ts(optional, type = "string | null"))]
+    pub issue_url: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::patch"
+    )]
+    #[cfg_attr(test, ts(optional, type = "string | null"))]
+    pub pull_request_url: Option<Option<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -301,6 +362,35 @@ pub struct FinishTaskParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub confirmed_task_id: Option<String>,
+    /// It's dropped rather than done: `BoardTask.isDropped`.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
+    pub is_dropped: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CheckFinishParams {
+    pub task_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FinishTasksParams {
+    pub task_ids: Vec<String>,
+    /// Those of them that the user agreed to finish, whatever that loses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
+    pub confirmed_task_ids: Vec<String>,
+}
+
+/// Those that can't be finished without the user agreeing to lose this.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UnfinishedTasks {
+    pub confirmations: Vec<FinishConfirmation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

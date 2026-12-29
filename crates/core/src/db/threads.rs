@@ -6,7 +6,9 @@
 //! files.
 
 use super::projects::{ensure_project_connection, project_id_for};
+use super::thread_tasks::LINKED_TASKS;
 use super::{now, Db};
+use ai_leash_protocol::threads::LinkedTask;
 use ai_leash_protocol::threads::{DoneCount, PickParams};
 use rusqlite::{params, Connection};
 use std::path::Path;
@@ -60,6 +62,9 @@ pub struct ThreadSummary {
     /// `db/tasks.rs`.
     pub task_id: Option<String>,
     pub task_number: Option<i64>,
+    /// All the tasks it works on, that one first unless others were there
+    /// before — see `db/thread_tasks.rs`.
+    pub linked_tasks: Vec<LinkedTask>,
 }
 
 /// The threads of the user's own: not sub-agents' or side threads (`hidden`),
@@ -255,7 +260,7 @@ fn query_threads(
                 (SELECT m.created_at FROM messages m \
                  WHERE m.thread_id = c.id AND m.role = 'assistant' \
                  ORDER BY m.id DESC LIMIT 1), \
-                c.owner_thread_id \
+                c.owner_thread_id, {LINKED_TASKS} \
          FROM threads c LEFT JOIN tasks t ON t.thread_id = c.id \
          WHERE {filter} ORDER BY c.updated_at DESC, c.id {limit}"
     )) else {
@@ -280,6 +285,7 @@ fn query_threads(
             task_number: row.get(14)?,
             last_reply_at: row.get(15)?,
             owner_thread_id: row.get(16)?,
+            linked_tasks: super::thread_tasks::from_column(row.get(17)?),
         })
     })
     .map(|rows| rows.filter_map(Result::ok).collect())

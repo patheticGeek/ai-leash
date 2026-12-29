@@ -1005,6 +1005,22 @@
           "updatedAt": 1766600000,
           "completedAt": 1766700000
         }
+      },
+      {
+        "task": {
+          "id": "task-4",
+          "number": 14,
+          "label": "ENG-482",
+          "issueUrl": "https://example.atlassian.net/browse/ENG-482",
+          "pullRequestUrl": "https://example.com/shop/pull/7",
+          "title": "Round the total",
+          "status": "done",
+          "priority": "low",
+          "createdAt": 1766600000,
+          "updatedAt": 1766700000,
+          "completedAt": 1766700000,
+          "isDropped": true
+        }
       }
     ]
   },
@@ -1034,6 +1050,13 @@
         "taskId": "6f2a6f0e-2f4b-4c53-9a1d-0f9d0b7c2a11",
         "projectId": "p-shop",
         "title": "Fix the build"
+      },
+      {
+        "projectId": "p-shop",
+        "title": "Round the total",
+        "label": "ENG-482",
+        "issueUrl": "https://example.atlassian.net/browse/ENG-482",
+        "pullRequestUrl": "https://example.com/shop/pull/7"
       }
     ],
     "results": [
@@ -1069,6 +1092,18 @@
         "beforeTaskId": null,
         "size": null,
         "epicId": null
+      },
+      {
+        "taskId": "task-1",
+        "label": "ENG-482",
+        "issueUrl": "https://example.atlassian.net/browse/ENG-482",
+        "pullRequestUrl": "https://example.com/shop/pull/7"
+      },
+      {
+        "taskId": "task-1",
+        "label": null,
+        "issueUrl": null,
+        "pullRequestUrl": null
       }
     ],
     "results": [
@@ -1126,6 +1161,10 @@
       },
       {
         "taskId": "task-1"
+      },
+      {
+        "taskId": "task-1",
+        "isDropped": true
       }
     ],
     "results": [
@@ -1145,6 +1184,19 @@
           "unmergedCommits": [
             "a1b2c3d Round the total"
           ]
+        }
+      },
+      {
+        "outcome": "needs_confirmation",
+        "confirmation": {
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "taskLabel": "ENG-482",
+          "taskTitle": "Fix the cart total",
+          "uncommitted": [
+            "?? notes.md"
+          ],
+          "unmergedCommits": []
         }
       }
     ]
@@ -1177,6 +1229,17 @@
           "id": "e-2",
           "title": "Search",
           "color": "#22c55e"
+        }
+      },
+      {
+        "epic": {
+          "id": "e-3",
+          "title": "Paying",
+          "color": "#22c55e",
+          "openCount": 2,
+          "doneCount": 3,
+          "droppedCount": 1,
+          "lastChangeAt": 1766700000
         }
       }
     ]
@@ -2329,6 +2392,94 @@
           "updatedAtMs": 1766700000789
         }
       }
+    ]
+  },
+  "board.check_finish": {
+    "params": [
+      {
+        "taskIds": [
+          "task-1",
+          "task-12"
+        ]
+      }
+    ],
+    "results": [
+      {
+        "confirmations": [
+          {
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "taskLabel": "ENG-482",
+            "taskTitle": "Fix the cart total",
+            "uncommitted": [
+              "?? notes.md"
+            ],
+            "unmergedCommits": []
+          }
+        ]
+      },
+      {
+        "confirmations": []
+      }
+    ]
+  },
+  "board.finish_tasks": {
+    "params": [
+      {
+        "taskIds": [
+          "task-1",
+          "task-12"
+        ],
+        "confirmedTaskIds": [
+          "task-12"
+        ]
+      },
+      {
+        "taskIds": [
+          "task-1"
+        ]
+      }
+    ],
+    "results": [
+      {
+        "confirmations": [
+          {
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "taskLabel": "ENG-482",
+            "taskTitle": "Fix the cart total",
+            "uncommitted": [
+              "?? notes.md"
+            ],
+            "unmergedCommits": []
+          }
+        ]
+      },
+      {
+        "confirmations": []
+      }
+    ]
+  },
+  "threads.link_tasks": {
+    "params": [
+      {
+        "threadId": "t-1",
+        "link": [
+          "task-2"
+        ],
+        "unlink": [
+          "task-3"
+        ]
+      },
+      {
+        "threadId": "t-1",
+        "link": [
+          "task-2"
+        ]
+      }
+    ],
+    "results": [
+      {}
     ]
   }
 }

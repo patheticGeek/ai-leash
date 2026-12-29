@@ -53,6 +53,7 @@ const MIGRATIONS: &[Migration] = &[
     v34_forget_pairings,
     v35_joined_client_ids,
     v36_shared_terminals,
+    v37_task_links,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -683,6 +684,33 @@ fn v36_shared_terminals(conn: &Connection) {
     }
 }
 
+/// What a task is called and linked to elsewhere, whether it was dropped, and
+/// the tasks that a thread works on (`db::thread_tasks`): so far one at most,
+/// the one it was started for.
+fn v37_task_links(conn: &Connection) {
+    if !has_table(conn, "tasks") {
+        return;
+    }
+    add_column_if_missing(conn, "tasks", "label", "TEXT");
+    add_column_if_missing(conn, "tasks", "issue_url", "TEXT");
+    add_column_if_missing(conn, "tasks", "pull_request_url", "TEXT");
+    add_column_if_missing(conn, "tasks", "dropped", "INTEGER NOT NULL DEFAULT 0");
+    conn.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_label
+             ON tasks(project_id, label COLLATE NOCASE) WHERE label IS NOT NULL;
+         CREATE TABLE IF NOT EXISTS thread_tasks (
+             thread_id TEXT NOT NULL,
+             task_id TEXT NOT NULL,
+             position INTEGER NOT NULL,
+             PRIMARY KEY (thread_id, task_id)
+         );
+         CREATE INDEX IF NOT EXISTS idx_thread_tasks_task ON thread_tasks(task_id);
+         INSERT OR IGNORE INTO thread_tasks (thread_id, task_id, position)
+             SELECT thread_id, id, 0 FROM tasks WHERE thread_id IS NOT NULL;",
+    )
+    .expect("failed to link tasks and threads");
+}
+
 /// The thread rename: the chat unit is a *thread* everywhere now (see
 /// `docs/features/threads.md`), so the schema says so too. `conversations`
 /// becomes `threads`; every `conversation_id` (and `owner_`/`from_`
@@ -1157,6 +1185,26 @@ mod tests {
             )
             .unwrap();
         assert_eq!(phone, ("read".into(), 2));
+    }
+
+    #[test]
+    fn v37_links_each_thread_to_the_task_it_was_started_for() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE tasks (id TEXT PRIMARY KEY, project_id TEXT, thread_id TEXT);
+             INSERT INTO tasks VALUES ('a', 'p', 't1'), ('b', 'p', NULL);",
+        )
+        .unwrap();
+        v37_task_links(&conn);
+        v37_task_links(&conn);
+        let links: (String, String, i64) = conn
+            .query_row(
+                "SELECT min(thread_id), min(task_id), count(*) FROM thread_tasks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(links, ("t1".into(), "a".into(), 1));
     }
 
     #[test]

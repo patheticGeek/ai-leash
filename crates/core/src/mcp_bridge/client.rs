@@ -466,7 +466,7 @@ mod tests {
             ThreadKind::Plain,
             ThreadKind::Project,
             ThreadKind::Task {
-                number: 12345,
+                name: "Task 12345".into(),
                 title: "A fairly long task title, as titles on a real board tend to get".into(),
                 started_by_project: true,
             },

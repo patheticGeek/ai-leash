@@ -100,7 +100,9 @@ For more about this, see [threads.md](./threads.md#sub-agents).
 The agent can read and change the project's
 [board](./project-board.md): list tasks and epics, read a task, add tasks
 (several at once, creating any epic they name), change a task's fields or
-status, and (from the project thread) start a task. Ask it to "plan this as
+status, and (from the project thread) start a task. A task can carry the ID and
+links it has in another tracker, and `link_tasks` says which tasks a thread
+works on (see [A thread's tasks](./project-board.md#a-threads-tasks)). Ask it to "plan this as
 tasks" or "add a task for …" and the tasks show up on the board; it can also give each task the
 agent, model, effort and permission it should start with. In a task's own thread it can update
 that task without naming it, and is asked to move it to Review when its
@@ -121,7 +123,7 @@ files.
 ### Message other threads
 
 Every thread but a sub-agent can message another with `send_message`: the
-project thread (`"project"`), a task's thread (`"Task 12"`), from a side thread
+project thread (`"project"`), a task's thread (`"Task 12"`, or its own ID), from a side thread
 its main thread (`"main"`, or `"parent"`), or any thread in the same project
 by the handle or title `list_threads` shows. The other thread is woken to act
 on it. Nothing is forwarded between threads on their own, so an answer comes

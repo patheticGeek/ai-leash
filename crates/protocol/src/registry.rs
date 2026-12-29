@@ -82,6 +82,8 @@ methods! { $
     /// Marks a thread as done, and finishes the task it works on, or takes it
     /// up again.
     "threads.set_done" ThreadsSetDone(SetDoneParams) -> SetDoneResult, ReadWrite;
+    /// Says which of its project's tasks a thread works on.
+    "threads.link_tasks" ThreadsLinkTasks(LinkTasksParams) -> Empty, ReadWrite;
     /// Deletes a thread with its side threads and sub-agents, whatever runs.
     /// A sub-agent's own only once it has finished.
     "threads.delete" ThreadsDelete(ThreadParams) -> Empty, ReadWrite;
@@ -186,6 +188,11 @@ methods! { $
     /// Moves a task into Done. Its thread is stopped and done too, and its
     /// worktree removed.
     "board.finish_task" BoardFinishTask(FinishTaskParams) -> SetDoneResult, ReadWrite;
+    /// What finishing these would lose, before any of them is.
+    "board.check_finish" BoardCheckFinish(CheckFinishParams) -> UnfinishedTasks, ReadWrite;
+    /// Finishes several tasks. One that would lose work is left as it is,
+    /// unless the user agreed to that.
+    "board.finish_tasks" BoardFinishTasks(FinishTasksParams) -> UnfinishedTasks, ReadWrite;
     /// Adds an epic after the others.
     "board.create_epic" BoardCreateEpic(CreateEpicParams) -> EpicResult, ReadWrite;
     /// Changes an epic.

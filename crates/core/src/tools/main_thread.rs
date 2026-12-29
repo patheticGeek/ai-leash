@@ -258,7 +258,7 @@ fn thread_label(db: &Db, id: &str) -> String {
         return "the project thread".into();
     }
     if let Some(task) = db::task_for_thread(db, id) {
-        return format!("Task {}'s thread", task.number);
+        return format!("{}'s thread", task.name());
     }
     match thread.and_then(|c| c.title) {
         Some(title) => format!("the thread *{title}*"),

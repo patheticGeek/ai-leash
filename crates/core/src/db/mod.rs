@@ -29,6 +29,7 @@ mod side_threads;
 mod sub_agents;
 mod tasks;
 mod terminals;
+mod thread_tasks;
 mod thread_turns;
 mod threads;
 mod usage_ledger;
@@ -95,6 +96,7 @@ pub use terminals::{
     load_terminal, place_terminal, save_terminal_output, set_terminal_name, set_terminal_title,
     start_terminal, TerminalRow,
 };
+pub use thread_tasks::{link_tasks, open_tasks_of_thread, threads_of_task};
 pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{
     attach_thread_to_project, clear_thread, count_done_threads, create_handoff_thread,

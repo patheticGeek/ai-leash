@@ -111,6 +111,25 @@ and the command palette also take `task 12`, `task-12` or `task12` in any
 case. They don't take `#12` (that's a PR or issue) or a bare `12`, which
 could be any number: an agent that writes one is told to write `Task 12`.
 
+### A task's own ID, and its links
+
+A task can have an **ID** of its own, which is then shown in place of
+`Task 12`: free text of up to 25 characters, such as `ENG-482` for an issue
+that came from Jira or Linear. IDs are per task, not a prefix of the board,
+so one board can mix several trackers' tasks with its own. No two tasks of a
+project have the same one (in any case), and none can be called `Task 9` but
+Task 9 itself. The number stays underneath: `Task 12` always finds the task,
+whatever it's called now.
+
+A task can also link to an **issue** and a **pull request**: any `http(s)`
+address, on any tracker or host. The ID is then a link, to the issue, or to the pull
+request if there's no issue.
+
+AI Leash doesn't sync with trackers. An agent that has your tracker's MCP
+server can: ask it to bring issues in, or to keep the two in step. The board's
+tools take and return the ID and both links, so it can tell what it already
+brought in.
+
 A card shows its number and size (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
 **Start** button if it hasn't been started, the elapsed time and a
@@ -189,6 +208,17 @@ sub-agent only reads the board. If an agent calls a board tool its thread
 wasn't given (a name it remembers from earlier, say), the call is refused
 with a message saying which thread can do it.
 
+`list_tasks` leaves out the tasks of parked epics, saying how many there are,
+unless it's asked for that epic.
+
+## A thread's tasks
+
+A thread can work on several tasks, and a task can be in several threads.
+Starting a task links it to its new thread, and that one always stays linked.
+An agent links others to its own thread with `link_tasks`, when it takes them
+on. Tasks that a thread only adds to the board aren't linked, or a thread
+used for planning would collect them all.
+
 ## Starting a task
 
 Click the **▶ Start** button on a card that hasn't been started (or
@@ -205,11 +235,11 @@ Starting a task:
   number and titled with the task's title — the agent's own name for the
   thread (an ACP `session_info_update` title) doesn't replace it;
 - in a git repository, creates a worktree on a new `task/<number>-<title>`
-  branch, off whatever the project's main checkout has checked out, and
+  branch (`task/ENG-482-<title>` for a task with an ID of its own), off whatever the project's main checkout has checked out, and
   runs the thread there — so several tasks can be worked on at once without
   touching each other or your main checkout;
 - moves it to **In progress** and sends the task — its title, priority,
-  size, epic and description, nothing else — as the thread's first
+  size, epic, links and description, nothing else — as the thread's first
   message. Where and how to work comes from the agent's standing
   guidance instead, so the two don't repeat each other: it's Task N, in
   its own worktree on its own branch (commit its work there), to keep the task's
@@ -239,7 +269,7 @@ to, so the receiver knows to reply that way.
 `send_message` takes `to`:
 
 - `"project"`: the sender's project thread.
-- A task's number (`"Task 12"`, or `"task-12"`): a started task's thread in
+- A task's ID or number (`"ENG-482"`, `"Task 12"` or `"task-12"`): a started task's thread in
   the sender's project. A bare `12` or `#12` is refused, since it could be
   any number or a PR. (A bare number that is a thread's handle, since a
   handle can be all digits, goes to that thread.)
@@ -347,6 +377,10 @@ thread done, and removes the task's worktree. Actions, terminals and
 background commands that still run in the worktree are stopped first. The
 branch is kept, so its commits stay reachable; merge or delete it as you
 usually would.
+
+A thread that still works on other tasks isn't closed with the first of them:
+it goes on, with its worktree, until the last is done. Marking the thread
+itself done closes it whatever else it works on.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there
@@ -457,6 +491,12 @@ come from the host ([one host API](../plans/unified-host-api.md)), in
 `crates/core/src/board/mod.rs`. The topic `board` has a project's tasks in
 their columns' order, its epics and its settings, and tells all of it again
 when any of it changes, by whoever: the window, an agent or another client.
+Which tasks a thread works on is the table `thread_tasks`
+(`db/thread_tasks.rs`), told with the thread as `linkedTasks` and changed with
+`threads.link_tasks`; `tasks.thread_id` is the thread a task was started in.
+`board.finish_tasks` finishes several tasks at once, leaving those that would
+lose work unless they're in `confirmedTaskIds`; `board.check_finish` says
+beforehand which those are.
 The topic `boards` has every project's counts. In the window,
 `data/board.ts` keeps both in the query cache. A board leaves out its tasks'
 descriptions and picked agents, which can be long: `board.task` has them, and

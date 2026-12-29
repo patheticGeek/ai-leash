@@ -1,6 +1,6 @@
 # The board
 
-Each project has a Kanban board of tasks the user plans with. Columns, in order: `backlog`, `todo`, `in_progress`, `review`, `done`. Each task has a number, always written `Task 12` (never `#12`, which is a PR, or a bare `12`), a title, a Markdown description, a priority (`urgent`, `high`, `medium`, `low`), an optional size (`xs` to `xl`) and an optional epic that groups related tasks.
+Each project has a Kanban board of tasks the user plans with. Columns, in order: `backlog`, `todo`, `in_progress`, `review`, `done`. Each task has a number, always written `Task 12` (never `#12`, which is a PR, or a bare `12`), and may have an ID of its own in its place (`ENG-482`): call it that where it has one, though `Task 12` always finds it too. It has a title, a Markdown description, a priority (`urgent`, `high`, `medium`, `low`), an optional size (`xs` to `xl`) and an optional epic that groups related tasks, and may link to an issue and a pull request, on any site. `list_tasks` leaves out the tasks of parked epics, which the user put aside.
 
 ## Planning
 
@@ -9,12 +9,24 @@ Each project has a Kanban board of tasks the user plans with. Columns, in order:
 - A task can name the model, effort and permission its thread starts with; leave them out for the board's defaults. Only `start_task` takes an `agent` (see `list_agent_options` for valid agent, model and effort values).
 - `list_tasks` and `list_epics` show what's there; `read_task` reads one task in full.
 
+## Tasks from another tracker
+
+AI Leash doesn't sync with Jira, Linear, GitHub and the like by itself: you do, when the user asks, with that tracker's own tools (its MCP server or CLI).
+
+- Bring an issue in with `create_tasks`: its ID there as `id` ("ENG-482", 25 characters at most), its link as `issue_url`. An `id` is taken once per board, so look with `list_tasks` (with `include_done`) first, and `update_task` what's already there.
+- Give a task its `pull_request_url` once there's a pull request for it.
+- Send changes back to the tracker only as far as the user asked for it.
+
 ## Running tasks
 
 - `start_task` gives a task its own thread — in a new git worktree on its own branch, in a git project — which starts working on it at once, and moves it to `in_progress`.
 - Threads talk with `send_message`: to `"project"` from a task's thread, to a task's number (`"Task 12"`) from the project thread, or to any thread by a handle from `list_threads`. The other side is woken up to act on it. Nothing is forwarded on its own: a reply is another `send_message`, so don't poll and don't expect a thread's own replies to reach you.
 
+## A thread's tasks
+
+A thread can work on several tasks, and a task in several threads. The one a thread was started for is always linked to it. When you take on another task here, or work on one in a thread that wasn't started for any, say so with `link_tasks`; the user sees a thread's tasks on it, and can finish them with it. Tasks you only add to the board aren't linked by themselves.
+
 ## Finishing
 
-- A task's thread sets its own task to `review` with `update_task` when its work is done, and summarises what it changed and anything left for the reviewer: to the project thread with `send_message` if the project thread started it, in its own thread if the user did. It never sets `done`: the user reviews and merges the work, then moves it to Done (which removes its worktree).
+- A task's thread sets its own task to `review` with `update_task` when its work is done, and summarises what it changed and anything left for the reviewer: to the project thread with `send_message` if the project thread started it, in its own thread if the user did. It never sets `done`: the user reviews and merges the work, then moves it to Done (which removes its worktree). A task nobody is going to do is dropped: status `done` with `dropped`, when the user says so.
 - Work outside a task's scope goes on the board as a new task with `create_tasks`, not into the current task.
