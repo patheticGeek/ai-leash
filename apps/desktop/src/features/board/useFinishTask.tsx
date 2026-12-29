@@ -1,7 +1,8 @@
 import {
-  finishTasks,
+  type FinishList,
+  finishList,
   pickedToFinish,
-  type TaskToFinish,
+  tasksOfThread,
   tasksToFinish,
 } from "@ai-leash/client/board";
 import type { TaskMove } from "@ai-leash/core/board";
@@ -10,11 +11,9 @@ import type {
   BoardTask,
   FinishConfirmation,
   SetDoneResult,
-  Thread,
 } from "@ai-leash/core/types";
 import { FinishTaskDialog, FinishTasksDialog } from "@ai-leash/ui/board";
 import { type ReactNode, useState } from "react";
-import { loadTask } from "../../data/board";
 import { getThread, setThreadDone } from "../../data/threads";
 import { host } from "../../lib/host";
 
@@ -22,33 +21,11 @@ import { host } from "../../lib/host";
 type Ask = (confirmedTaskId?: string) => Promise<SetDoneResult>;
 
 // Several tasks that are finished at once, from a list.
-interface Finishing {
-  tasks: TaskToFinish[];
+interface Finishing extends FinishList {
   // What they have in common.
   subtitle: string;
-  // The thread that's marked done with them. Left out once it is.
-  thread?: Thread;
-  // Named after the thread, also once it's done.
+  // Named after the thread, also once that's done.
   isThread?: boolean;
-}
-
-// The tasks to offer when `thread` is marked done: those it works on that
-// aren't done, unless that's only the one it was started for, which is
-// finished with it anyway.
-async function tasksOfThread(thread: Thread): Promise<TaskToFinish[]> {
-  const others = (thread.linkedTasks ?? []).filter(
-    (task) => task.id !== thread.taskId,
-  );
-  if (others.length === 0) return [];
-  const tasks = await Promise.all(
-    (thread.linkedTasks ?? []).map((task) => loadTask(task.id)),
-  );
-  const open = tasks.filter((task) => task.status !== "done");
-  if (open.every((task) => task.id === thread.taskId)) return [];
-  return tasksToFinish(
-    host,
-    open.map((task) => ({ ...task, isLocked: task.id === thread.taskId })),
-  );
 }
 
 // Moving a task to Done goes through here: it removes the task's worktree,
@@ -100,10 +77,10 @@ export function useFinishTask(): {
 
   async function askOrFinish(threadId: string) {
     const thread = getThread(threadId);
-    const tasks = thread ? await tasksOfThread(thread) : [];
+    const tasks = thread ? await tasksOfThread(host, thread) : [];
     if (thread && tasks.length > 0) {
       setFinishing({
-        thread,
+        threadId,
         tasks,
         subtitle: threadTitle(thread),
         isThread: true,
@@ -115,31 +92,12 @@ export function useFinishTask(): {
     );
   }
 
-  // The thread first: what its own task would lose was already agreed to in the
-  // list, and a refusal leaves the others as they are.
   async function finishWith(list: Finishing, picked: string[]) {
-    const { thread, tasks } = list;
-    const own = tasks.find((task) => task.isLocked);
-    if (thread) {
-      const confirmed = own?.loss ? own.id : undefined;
-      const result = await setThreadDone(thread.id, true, confirmed);
-      if (result.outcome === "needs_confirmation") {
-        const loss = result.confirmation;
-        setFinishing({
-          ...list,
-          tasks: tasks.map((task) => (task === own ? { ...task, loss } : task)),
-        });
-        return;
-      }
-    }
-    const others = tasks.filter((task) => task !== own);
-    const left = await finishTasks(
-      host,
-      others,
-      picked.filter((id) => id !== own?.id),
-    );
+    const left = await finishList(host, list, picked);
     setFinishing(
-      left.length > 0 ? { ...list, tasks: left, thread: undefined } : null,
+      left.tasks.length > 0
+        ? { subtitle: list.subtitle, isThread: list.isThread, ...left }
+        : null,
     );
   }
 
@@ -161,7 +119,7 @@ export function useFinishTask(): {
           tasks={finishing.tasks}
           picked={pickedToFinish(finishing.tasks)}
           hasStatus={finishing.isThread}
-          actionLabel={finishing.thread && "Mark as done"}
+          actionLabel={finishing.threadId && "Mark as done"}
           onFinish={(picked) => finishWith(finishing, picked)}
           onClose={() => setFinishing(null)}
         />

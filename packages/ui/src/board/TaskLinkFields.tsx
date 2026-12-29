@@ -4,10 +4,12 @@
 import { MAX_TASK_LABEL, type NamedTask, taskLabel } from "@ai-leash/core/text";
 import type { BoardTask, TaskPatch } from "@ai-leash/core/types";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { type LinkField, linkProblemOf, type TaskLinkDraft } from "./taskLinks";
 import { ModalSection } from "./taskModal";
 import { useReportDirty } from "./useReportDirty";
+
+const noop = () => {};
 
 const FIELDS: { key: LinkField; label: string; placeholder: string }[] = [
   { key: "label", label: "ID", placeholder: "Task number" },
@@ -19,10 +21,16 @@ const FIELDS: { key: LinkField; label: string; placeholder: string }[] = [
   },
 ];
 
+interface LinkFieldsLook {
+  size?: ComponentProps<typeof TextInput>["size"];
+  Section?: typeof ModalSection;
+}
+
 function LinkInput({
   field: { key, label, placeholder },
   text,
   numbered,
+  size,
   onChange,
   onLeave,
   onCancel,
@@ -31,6 +39,7 @@ function LinkInput({
   text: string;
   // The task, once it has a number.
   numbered?: NamedTask;
+  size: LinkFieldsLook["size"];
   onChange: (text: string) => void;
   onLeave?: () => void;
   onCancel?: () => void;
@@ -40,6 +49,8 @@ function LinkInput({
   return (
     <TextInput
       label={label}
+      size={size}
+      width="100%"
       type={isId ? "text" : "url"}
       hasSpellCheck={false}
       autoComplete="off"
@@ -71,32 +82,37 @@ function LinkInput({
 export function TaskLinkDraftFields({
   value,
   onChange,
-}: {
+  size,
+  Section = ModalSection,
+}: LinkFieldsLook & {
   value: TaskLinkDraft;
   onChange: (patch: Partial<TaskLinkDraft>) => void;
 }) {
   return (
-    <ModalSection title="ID and links">
+    <Section title="ID and links">
       {FIELDS.map((field) => (
         <LinkInput
           key={field.key}
           field={field}
+          size={size}
           text={value[field.key]}
           onChange={(text) => onChange({ [field.key]: text })}
         />
       ))}
-    </ModalSection>
+    </Section>
   );
 }
 
 export function TaskLinkFields({
   task,
   onSave,
-  onDirtyChange,
-}: {
+  onDirtyChange = noop,
+  size,
+  Section = ModalSection,
+}: LinkFieldsLook & {
   task: BoardTask;
   onSave: (patch: TaskPatch) => void;
-  onDirtyChange: (isDirty: boolean) => void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }) {
   const [edited, setEdited] = useState<Partial<TaskLinkDraft>>({});
   useReportDirty(
@@ -116,18 +132,19 @@ export function TaskLinkFields({
     drop(key);
   };
   return (
-    <ModalSection title="ID and links">
+    <Section title="ID and links">
       {FIELDS.map((field) => (
         <LinkInput
           key={field.key}
           field={field}
           numbered={task}
+          size={size}
           text={edited[field.key] ?? task[field.key] ?? ""}
           onChange={(text) => setEdited((e) => ({ ...e, [field.key]: text }))}
           onLeave={() => leave(field.key)}
           onCancel={() => drop(field.key)}
         />
       ))}
-    </ModalSection>
+    </Section>
   );
 }

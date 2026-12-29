@@ -40,7 +40,10 @@ export interface TouchTaskHandlers {
 }
 
 export interface TouchTaskListProps
-  extends Pick<TouchTaskCardProps, "lane" | "showEpic" | "canChange"> {
+  extends Pick<
+    TouchTaskCardProps,
+    "lane" | "showEpic" | "canChange" | "canLift"
+  > {
   tasks: readonly BoardTask[];
   epics: readonly BoardEpic[];
   workingThreads: Readonly<Record<string, number | null>>;
@@ -61,6 +64,7 @@ export function TouchTaskList({
   lane,
   showEpic,
   canChange,
+  canLift,
   workingThreads,
   waitingThreads,
   columnProps,
@@ -140,6 +144,7 @@ export function TouchTaskList({
                   hasMenu: true,
                 })}
                 canChange={canChange}
+                canLift={canLift}
                 onOpen={() => handlers.onOpen(task)}
                 onOpenMenu={() => handlers.onOpenMenu(task)}
                 onStart={() => handlers.onStart(task)}

@@ -44,7 +44,7 @@ export function NewTask({
 }) {
   const { host } = computer;
   const showToast = useToast();
-  const { isOn, cannotChange } = boardAccess(current);
+  const { isOn, isOldHost, cannotChange } = boardAccess(current);
   const { board } = useBoard(computer, projectId, { isOn });
   const { pick, ...draft } = useNewTaskDraft(current.id, projectId);
   const [isCreating, setIsCreating] = useState(false);
@@ -68,8 +68,18 @@ export function NewTask({
 
   async function create() {
     const place = whereIsIt();
-    const { startsNow, title, description, status, priority, size, epicId } =
-      draft;
+    const {
+      startsNow,
+      title,
+      description,
+      status,
+      priority,
+      size,
+      epicId,
+      label,
+      issueUrl,
+      pullRequestUrl,
+    } = draft;
     const starts = startsNow && status !== "done";
     const onCreated = async (task: BoardTask) => {
       forgetNewTask(current.id, projectId);
@@ -85,6 +95,13 @@ export function NewTask({
       ...(priority ? { priority } : {}),
       ...(size ? { size } : {}),
       ...(epicId ? { epicId } : {}),
+      ...(isOldHost
+        ? {}
+        : {
+            label: label.trim() || undefined,
+            issueUrl: issueUrl.trim() || undefined,
+            pullRequestUrl: pullRequestUrl.trim() || undefined,
+          }),
       pick,
     };
     const what = JSON.stringify(fields);
@@ -127,6 +144,7 @@ export function NewTask({
       onChange={change}
       epics={board?.epics ?? []}
       isSharedCheckout={board?.isSharedCheckout ?? false}
+      hasNoLinks={isOldHost}
       picks={picks}
       cannotCreate={cannotChange}
       isCreating={isCreating}

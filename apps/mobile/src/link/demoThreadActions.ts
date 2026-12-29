@@ -17,6 +17,18 @@ const UNFINISHED: Record<
   },
 };
 
+/** What finishing the task of that thread would lose. */
+export function lossOf({
+  id,
+  taskId,
+  taskNumber,
+  title = "",
+}: Thread): FinishConfirmation | null {
+  const loses = UNFINISHED[id];
+  if (!loses || !taskId || !taskNumber) return null;
+  return { taskId, taskNumber, taskTitle: title, ...loses };
+}
+
 /** `write`: what's done in a thread that's there. `withdraw`: a thread waits
  * for the user no more. */
 export function threadActions(
@@ -76,15 +88,11 @@ export function threadActions(
         return {};
       },
       "threads.set_done": ({ threadId, isDone, confirmedTaskId }) => {
-        const { taskId, taskNumber, title = "" } = find(threadId);
-        if (isDone && taskId && taskNumber) {
-          const loses = UNFINISHED[threadId];
-          if (loses && confirmedTaskId !== taskId) {
-            const task = { taskId, taskNumber, taskTitle: title };
-            return {
-              outcome: "needs_confirmation",
-              confirmation: { ...task, ...loses },
-            };
+        const thread = find(threadId);
+        if (isDone && thread.taskId) {
+          const confirmation = lossOf(thread);
+          if (confirmation && confirmedTaskId !== thread.taskId) {
+            return { outcome: "needs_confirmation", confirmation };
           }
           stop(threadId);
         }

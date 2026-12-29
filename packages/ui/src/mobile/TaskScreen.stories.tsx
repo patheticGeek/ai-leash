@@ -89,7 +89,7 @@ export const NotStarted: Story = {
     await expect(canvas.getByText("drafts").tagName).toBe("STRONG");
     await expect(
       canvas.getByText(
-        "Starting creates a worktree on a new task/4-… branch for its thread.",
+        "Starting creates a worktree on a new branch for its thread.",
       ),
     ).toBeVisible();
     await expect(headings(canvas)).toEqual([
@@ -98,6 +98,7 @@ export const NotStarted: Story = {
       "Its thread",
       "Task thread",
       "Checkout",
+      "ID and links",
       "Details",
     ]);
     await expect(canvas.getByText("studio board")).toBeVisible();
@@ -226,7 +227,7 @@ export const Finishing: Story = {
     const sheet = await sheetOf("Status");
     sheet.getByRole("option", { name: "Todo" }).focus();
     await userEvent.keyboard("{End}{Enter}");
-    await expect(args.onFinish).toHaveBeenCalled();
+    await expect(args.onFinish).toHaveBeenCalledWith(false);
     await expect(args.onSave).not.toHaveBeenCalled();
   },
 };
@@ -287,5 +288,58 @@ export const Gone: Story = {
     await expect(
       canvas.queryByRole("button", { name: "Task actions" }),
     ).toBeNull();
+  },
+};
+
+// Saved as each is left.
+export const Links: Story = {
+  args: {
+    task: { ...notStarted, pullRequestUrl: "https://example.com/pull/7" },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const id = canvas.getByRole("textbox", { name: "ID" });
+    await expect(id).toHaveAttribute("placeholder", "Task 4");
+    await userEvent.type(id, "WEB-7");
+    await userEvent.tab();
+    await expect(args.onSave).toHaveBeenCalledWith({ label: "WEB-7" });
+    await userEvent.clear(
+      canvas.getByRole("textbox", { name: "Pull request" }),
+    );
+    await userEvent.tab();
+    await expect(args.onSave).toHaveBeenLastCalledWith({
+      pullRequestUrl: null,
+    });
+    await userEvent.click(canvas.getByRole("button", { name: "Task actions" }));
+    const menu = await sheetOf("Task 4");
+    await expect(menu.getByText("Open pull request")).toBeVisible();
+    await userEvent.click(menu.getByText("Drop task"));
+    await expect(args.onFinish).toHaveBeenCalledWith(true);
+  },
+};
+
+export const Dropped: Story = {
+  args: {
+    task: {
+      ...notStarted,
+      status: "done",
+      isDropped: true,
+      completedAt: notStarted.createdAt,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Dropped")).toBeVisible();
+    await expect(canvas.queryByText("Finished")).toBeNull();
+  },
+};
+
+// It would take a dropped task for a finished one.
+export const OlderComputer: Story = {
+  args: { isOldHost: true },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByRole("textbox", { name: "ID" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Task actions" }));
+    const menu = await sheetOf("Task 4");
+    await expect(menu.getByText("Finish task")).toBeVisible();
+    await expect(menu.queryByText("Drop task")).toBeNull();
   },
 };

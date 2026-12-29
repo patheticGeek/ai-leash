@@ -4,6 +4,8 @@ import {
   isActiveEpic,
   STATUS_LABELS,
   shownTasks,
+  sortTasks,
+  TASK_SORTS,
   TASK_STATUSES,
 } from "@ai-leash/core/board";
 import { promptThreadId, type RemotePrompt } from "@ai-leash/core/remote";
@@ -24,7 +26,14 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { CircleArrowUp, Layers, Plus, Wrench } from "lucide-react";
+import {
+  ArrowDownUp,
+  Check,
+  CircleArrowUp,
+  Layers,
+  Plus,
+  Wrench,
+} from "lucide-react";
 import { type TouchEvent, useRef, useState } from "react";
 import {
   ALL_EPICS,
@@ -54,12 +63,14 @@ import type { BoardSheet, BoardView } from "./boardSheets";
 import { ConnectionBanner } from "./ConnectionBanner";
 import type { MobileConnection } from "./computers";
 import { type EpicActions, EpicsSheet } from "./EpicsSheet";
+import { type FinishTasksProps, FinishTasksSheet } from "./FinishTasksSheet";
 import { MobileScreen } from "./MobileScreen";
-import { PhoneNote, PhoneRows } from "./PhoneRows";
-import type { OnSheetChange } from "./PhoneSheet";
+import { PhoneNote, PhoneRows, RadioRows } from "./PhoneRows";
+import { type OnSheetChange, PhoneSheet } from "./PhoneSheet";
 import { type StartingTask, StartTaskSheet } from "./StartTaskSheet";
 import { TaskMenuSheet, type TaskMenuSheetProps } from "./TaskMenuSheet";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
+import { type TidyUpActions, TidyUpSheet } from "./TidyUpSheet";
 import { TouchTaskList } from "./TouchTaskList";
 import {
   isWaiting,
@@ -96,7 +107,7 @@ const styles = stylex.create({
 });
 
 export interface BoardScreenProps
-  extends Pick<TaskMenuSheetProps, "onMentionThread" | "onMove">,
+  extends Pick<TaskMenuSheetProps, "onMentionThread" | "onMove" | "onDrop">,
     Pick<
       BoardToolsSheetProps,
       | "onOpenProjectThread"
@@ -145,6 +156,12 @@ export interface BoardScreenProps
   onAskStart: (task: BoardTask) => void;
   starting: StartingTask;
   finish: Omit<FinishTaskDialogProps, "onClose">;
+  // Opens `finishTasks` with these. Left out when the computer can't finish
+  // several at once.
+  onFinishTasks?: (tasks: BoardTask[], subtitle: string) => void;
+  finishTasks: FinishTasksProps;
+  // Left out when nothing can be tidied from here.
+  tidy?: TidyUpActions;
   epics: EpicActions;
   // The computer is at something a sheet asked for.
   isWorking: boolean;
@@ -184,6 +201,7 @@ export function BoardScreen({
   onAskStart,
   onMentionThread,
   onMove,
+  onDrop,
   onOpenProjectThread,
   git,
   diff,
@@ -192,6 +210,9 @@ export function BoardScreen({
   terminalsTool,
   starting,
   finish,
+  onFinishTasks,
+  finishTasks,
+  tidy,
   epics: epicActions,
   isWorking,
   onBack,
@@ -367,6 +388,8 @@ export function BoardScreen({
               onOpenMenu={onOpenMenu}
               onAskStart={onAskStart}
               onReorder={onReorder}
+              onFinishTasks={canChange ? onFinishTasks : undefined}
+              onOpenSort={() => onSheetChange("sort")}
               onAdd={canChange && addsTo === status ? addTask : undefined}
             />
           </>
@@ -393,6 +416,7 @@ export function BoardScreen({
             onOpenThread={onOpenThread}
             onMentionThread={onMentionThread}
             onMove={onMove}
+            onDrop={onDrop}
           />
           <StartTaskSheet
             {...starting}
@@ -413,14 +437,46 @@ export function BoardScreen({
         groupByEpic={view.groupByEpic}
         onGroupByEpicChange={(groupByEpic) => onViewChange({ groupByEpic })}
         onOpenEpics={() => onSheetChange("epics")}
+        onTidyUp={tidy && canChange ? () => onSheetChange("tidy") : undefined}
       />
+      <PhoneSheet {...sheetProps("sort")} title="Sort">
+        <RadioRows
+          label="Sort"
+          rows={TASK_SORTS.map(({ value, label }) => ({ value, name: label }))}
+          value={view.sort}
+          onChange={(next) => {
+            const sort = TASK_SORTS.find(({ value }) => value === next)?.value;
+            onViewChange({ sort });
+            onSheetChange(null);
+          }}
+        />
+      </PhoneSheet>
+      {tidy && (
+        <TidyUpSheet
+          {...tidy}
+          isOpen={shown === "tidy"}
+          onClose={() => onSheetChange(null, true)}
+          onBack={() => onSheetChange(null)}
+          board={board}
+        />
+      )}
       <EpicsSheet
         {...epicActions}
         sheet={shown}
         onSheetChange={onSheetChange}
         epics={board?.epics ?? []}
+        tasks={board?.tasks ?? []}
         cannotChange={cannotChange}
+        onFinishTasks={
+          onFinishTasks && ((epic, list) => onFinishTasks(list, epic.title))
+        }
+        onShowOnly={(epicId) => {
+          onViewChange({ epicFilter: epicId });
+          onSheetChange(null, true);
+        }}
+        onNewTask={(epicId) => onNewTask({ status: "todo", epicId })}
       />
+      <FinishTasksSheet {...finishTasks} {...sheetProps("finish-tasks")} />
       <BoardToolsSheet
         {...sheetProps("tools")}
         projectThread={threadRow}
@@ -461,6 +517,8 @@ function Column({
   onOpenMenu,
   onAskStart,
   onReorder,
+  onFinishTasks,
+  onOpenSort,
   onAdd,
 }: Pick<
   BoardScreenProps,
@@ -474,6 +532,7 @@ function Column({
   | "onOpenMenu"
   | "onAskStart"
   | "onReorder"
+  | "onFinishTasks"
 > & {
   board: Board;
   // Its tasks that the epic filter lets through.
@@ -483,12 +542,13 @@ function Column({
   total: number | undefined;
   waitingThreads: ReadonlyMap<string, ThreadStatus>;
   canChange: boolean;
+  onOpenSort: () => void;
   onAdd?: () => void;
 }) {
   const [isHeld, setIsHeld] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const { epics } = board;
-  const tasks = columnTasks(filtered, status);
+  const tasks = sortTasks(columnTasks(filtered, status), view.sort);
   const label = STATUS_LABELS[status];
   const lanes = view.groupByEpic
     ? epicLanes(epics, tasks, epicFilter)
@@ -528,6 +588,8 @@ function Column({
       : hidden === null || epicFilter !== ALL_EPICS
         ? "More tasks are on your computer"
         : `${hidden} more ${hidden === 1 ? "task" : "tasks"} on your computer`;
+  const sortName =
+    TASK_SORTS.find(({ value }) => value === view.sort)?.label ?? "";
   const { emptyIcon, emptyTitle, tooltip } = COLUMN_META[status];
 
   const onTouchEnd = (e: TouchEvent) => {
@@ -554,6 +616,28 @@ function Column({
       }}
       onTouchEnd={onTouchEnd}
     >
+      {tasks.length > 0 && (
+        <HStack hAlign="between" align="center">
+          <Button
+            variant="ghost"
+            size="lg"
+            label={sortName}
+            aria-label={`Sort: ${sortName}`}
+            aria-haspopup="dialog"
+            icon={<Icon icon={ArrowDownUp} size="md" color="secondary" />}
+            onClick={onOpenSort}
+          />
+          {status === "review" && onFinishTasks && (
+            <Button
+              variant="secondary"
+              size="lg"
+              label="Finish…"
+              icon={<Icon icon={Check} size="md" />}
+              clickAction={() => onFinishTasks(tasks, "In Review")}
+            />
+          )}
+        </HStack>
+      )}
       {tasks.length === 0 && !cutNote ? (
         <PanelEmptyState
           icon={emptyIcon}
@@ -585,6 +669,7 @@ function Column({
                 lane={lane.key}
                 showEpic={!view.groupByEpic}
                 canChange={canChange}
+                canLift={canChange && view.sort === "manual"}
                 workingThreads={workingThreads}
                 waitingThreads={waitingThreads}
                 columnProps={getColumnProps(lane.key)}

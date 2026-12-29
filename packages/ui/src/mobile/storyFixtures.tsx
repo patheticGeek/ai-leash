@@ -22,7 +22,7 @@ import type { OnSheetChange } from "./PhoneSheet";
 import type { TaskAgentPicks } from "./TaskAgent";
 import type { ThreadActionsProps } from "./ThreadActions";
 
-const NOW = Date.UTC(2026, 0, 12, 15, 30);
+export const NOW = Date.UTC(2026, 0, 12, 15, 30);
 const NOW_SECONDS = NOW / 1000;
 const host = createStaticUiHost({ now: () => NOW });
 

@@ -1,3 +1,4 @@
+import type { TaskSort } from "@ai-leash/core/board";
 import { OPTION_PAGES } from "./messageSheets";
 
 /** What's open over a board. One at a time, each its own step back. */
@@ -5,11 +6,15 @@ export const BOARD_SHEETS = [
   "tools",
   "access",
   "filter",
+  "sort",
+  "tidy",
   "epics",
   /** Its pages, about the epic that was tapped. */
   "epic",
   "epic-colour",
   "epic-delete",
+  /** Of a column, or of an epic. */
+  "finish-tasks",
   /** Of one of its cards, as the next ones. */
   "card",
   "move",
@@ -58,6 +63,7 @@ export interface BoardView {
   /** "all", "none" (tasks with no epic) or an epic id. */
   epicFilter: string;
   groupByEpic: boolean;
+  sort: TaskSort;
   /** Those done more than 30 days ago are loaded. */
   includeOlderDone: boolean;
 }

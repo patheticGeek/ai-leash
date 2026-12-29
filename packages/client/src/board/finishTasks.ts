@@ -4,6 +4,7 @@ import type {
   HostMethods,
   HostTopics,
   TaskStatus,
+  Thread,
 } from "@ai-leash/core/types";
 
 type Host = HostClient<HostMethods, HostTopics>;
@@ -40,6 +41,24 @@ export async function tasksToFinish(
   }));
 }
 
+/** The tasks to offer when `thread` is marked done: those it works on that
+ * aren't done, unless that's only the one it was started for, which is
+ * finished with it anyway. */
+export async function tasksOfThread(
+  host: Host,
+  { taskId: ownId, linkedTasks = [] }: Pick<Thread, "taskId" | "linkedTasks">,
+): Promise<TaskToFinish[]> {
+  if (linkedTasks.every(({ id }) => id === ownId)) return [];
+  const answers = await Promise.all(
+    linkedTasks.map(({ id }) => host.request("board.task", { taskId: id })),
+  );
+  const open = answers.flatMap(({ task }) =>
+    task.status === "done" ? [] : [{ ...task, isLocked: task.id === ownId }],
+  );
+  if (open.every((task) => task.isLocked)) return [];
+  return tasksToFinish(host, open);
+}
+
 /** Which of them are picked to begin with: what's being worked on or waits for
  * review, but nothing that would lose work. */
 export const pickedToFinish = (tasks: readonly TaskToFinish[]): string[] =>
@@ -69,4 +88,44 @@ export async function finishTasks(
     const loss = lossOf(confirmations, task.id);
     return loss ? [{ ...task, loss }] : [];
   });
+}
+
+/** A list of tasks to finish, and the thread that's marked done with them. */
+export interface FinishList {
+  tasks: TaskToFinish[];
+  /** Left out once it's done, or when there's none. */
+  threadId?: string;
+}
+
+/** Finishes the `picked` ones of a list, and its thread. Resolves to what's
+ * left to ask about, as those that would lose something else by now.
+ *
+ * The thread goes first: what its own task would lose was already agreed to in
+ * the list, and a refusal leaves the others as they are. */
+export async function finishList(
+  host: Host,
+  { tasks, threadId }: FinishList,
+  picked: readonly string[],
+): Promise<FinishList> {
+  const own = tasks.find((task) => task.isLocked);
+  if (threadId !== undefined) {
+    const result = await host.request("threads.set_done", {
+      threadId,
+      isDone: true,
+      confirmedTaskId: own?.loss ? own.id : undefined,
+    });
+    if (result.outcome === "needs_confirmation") {
+      const loss = result.confirmation;
+      return {
+        threadId,
+        tasks: tasks.map((task) => (task === own ? { ...task, loss } : task)),
+      };
+    }
+  }
+  const left = await finishTasks(
+    host,
+    tasks.filter((task) => task !== own),
+    picked.filter((id) => id !== own?.id),
+  );
+  return { tasks: left };
 }

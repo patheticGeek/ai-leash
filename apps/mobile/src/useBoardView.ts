@@ -11,6 +11,7 @@ const DEFAULT: StoredBoardView = {
   status: "in_progress",
   epicFilter: "all",
   groupByEpic: false,
+  sort: "manual",
   includeOlderDone: false,
 };
 

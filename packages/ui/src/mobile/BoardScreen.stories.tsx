@@ -9,6 +9,7 @@ import {
   board as boardThread,
   connection,
   diff,
+  NOW,
   permission,
   phone,
   picks,
@@ -32,7 +33,12 @@ const meta = {
     onReload: fn(),
     status: "in_progress",
     onStatusChange: fn(),
-    view: { epicFilter: "all", groupByEpic: false, includeOlderDone: false },
+    view: {
+      epicFilter: "all",
+      groupByEpic: false,
+      sort: "manual",
+      includeOlderDone: false,
+    },
     onViewChange: fn(),
     workingThreads: { [WORKING_THREAD]: Date.UTC(2026, 0, 12, 15, 26, 48) },
     projectThread: null,
@@ -50,6 +56,18 @@ const meta = {
     onAskStart: fn(),
     onMentionThread: fn(),
     onMove: fn(),
+    onDrop: fn(),
+    onFinishTasks: fn(),
+    finishTasks: { asked: null, isWorking: false, error: null, onFinish: fn() },
+    tidy: {
+      onKeep: fn(),
+      onMove: fn(),
+      onDrop: fn(),
+      onPark: fn(),
+      onOpen: fn(),
+      isWorking: false,
+      error: null,
+    },
     onOpenProjectThread: fn(),
     git: { checkout: main, hasWorktrees: true, onOpen: fn() },
     diff: { diff, onOpen: fn() },
@@ -243,6 +261,7 @@ export const CardMenu: Story = {
       "Open its thread",
       "Mention in thread",
       "Move to",
+      "Drop",
     ]);
     await userEvent.click(menu.getByRole("option", { name: /^Move to/ }));
     const move = await sheetOf("Move to");
@@ -269,7 +288,7 @@ export const Starting: Story = {
       canvas.getByRole("button", { name: "Start", hidden: true }),
     );
     const sheet = await sheetOf("Start Task 4");
-    await expect(sheet.getByText(/on a new task\/4-… branch\.$/)).toBeVisible();
+    await expect(sheet.getByText(/on a new branch\.$/)).toBeVisible();
     await expect(
       sheet.getByText(/^Default choices use saved task values/),
     ).toBeVisible();
@@ -334,7 +353,7 @@ export const Epics: Story = {
     await userEvent.click(filter.getByRole("option", { name: "Epics" }));
     const sheet = await sheetOf("Epics");
     await expect(
-      sheet.getByText("Group related tasks. Deleting an epic keeps its tasks."),
+      sheet.getByText(/^An epic is finished once all its tasks are/),
     ).toBeVisible();
     await userEvent.type(
       sheet.getByRole("textbox", { name: "New epic" }),
@@ -594,5 +613,288 @@ export const CutShort: Story = {
       canvas.queryByRole("button", { name: /older/ }),
     ).not.toBeInTheDocument();
     await expect(canvas.getByText(/more tasks on your computer/)).toBeVisible();
+  },
+};
+
+// Touched that many days ago, or else just now.
+const waited = (days: Record<string, number>, from = 0) => ({
+  ...BOARD,
+  tasks: BOARD.tasks.slice(from).map((t) => ({
+    ...t,
+    updatedAt: NOW / 1000 - (days[t.id] ?? 0) * 86_400,
+  })),
+});
+const DROPPED = {
+  ...waited({ t1: 30 }),
+  tasks: waited({ t1: 30 }).tasks.map((t) => ({
+    ...t,
+    isDropped: t.id === "t8",
+  })),
+};
+
+// Its ID leads to its issue, or else its pull request; the menu has both.
+export const LinkedCard: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const [, card] = within(
+      canvas.getByRole("listbox", { name: "In progress" }),
+    ).getAllByRole("option");
+    await expect(
+      within(card).getByRole("link", { name: "ENG-482", hidden: true }),
+    ).toHaveAttribute("href", "https://example.atlassian.net/browse/ENG-482");
+    await userEvent.click(
+      within(card).getByRole("button", { name: "Task actions", hidden: true }),
+    );
+    const menu = await sheetOf("ENG-482: One tab stop per list");
+    await expect(menu.getByText("Open issue")).toBeVisible();
+    await expect(menu.getByText("Open pull request")).toBeVisible();
+    await userEvent.click(menu.getByText("Drop"));
+    await expect(args.onDrop).toHaveBeenCalledWith(
+      expect.objectContaining({ number: 6 }),
+    );
+  },
+};
+
+// How long one has waited, and that nobody is going to do one.
+export const WaitingAndDropped: Story = {
+  args: { status: "backlog", board: DROPPED },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("option", {
+        name: "Task 1: Write the release notes, untouched for 30 days",
+      }),
+    ).toBeVisible();
+    await expect(canvas.getByText("30d")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /^Done/ }));
+    await expect(canvas.getByText("Dropped")).toBeVisible();
+  },
+};
+
+// Sorted, a card has no other place to be dragged to.
+export const Sorted: Story = {
+  args: {
+    board: waited({ t6: 1 }),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Sort: Manual order" }),
+    );
+    const sort = await sheetOf("Sort");
+    await userEvent.click(
+      sort.getByRole("option", { name: "Longest untouched" }),
+    );
+    await expect(args.onViewChange).toHaveBeenCalledWith({
+      sort: "updated-asc",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(cardsIn(canvas, "In progress")).toEqual([
+      "One tab stop per list",
+      "Move the board views",
+    ]);
+    canvas.getAllByRole("option")[0].focus();
+    await userEvent.keyboard(" {ArrowDown} ");
+    await expect(args.onReorder).not.toHaveBeenCalled();
+  },
+};
+
+const REVIEW = {
+  ...BOARD,
+  tasks: BOARD.tasks.map((t) =>
+    t.status === "in_progress" ? { ...t, status: "review" as const } : t,
+  ),
+};
+
+// What waits in Review, all at once. One that would lose work isn't ticked.
+export const FinishingSeveral: Story = {
+  args: {
+    board: REVIEW,
+    status: "review",
+    finishTasks: {
+      ...meta.args.finishTasks,
+      asked: {
+        title: "Finish tasks",
+        subtitle: "In Review",
+        tasks: REVIEW.tasks
+          .filter((t) => t.status === "review")
+          .map((t) => ({
+            ...t,
+            loss:
+              t.id === "t6"
+                ? { uncommitted: [" M a.ts"], unmergedCommits: [] }
+                : undefined,
+          })),
+        picked: ["t5"],
+      },
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Finish…" }));
+    await expect(args.onFinishTasks).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ id: "t5" }),
+        expect.objectContaining({ id: "t6" }),
+      ],
+      "In Review",
+    );
+  },
+};
+
+export const FinishTasks: Story = {
+  args: { ...FinishingSeveral.args, sheet: "finish-tasks" },
+  play: async ({ args, userEvent }) => {
+    const sheet = await sheetOf("Finish tasks");
+    const losing = rowOf(sheet, "One tab stop per list");
+    await expect(losing).toHaveAttribute("aria-checked", "false");
+    await expect(
+      within(losing).getByText(/Its worktree has 1 uncommitted file/),
+    ).toBeVisible();
+    await expect(
+      sheet.getByRole("button", { name: "Finish 1 task" }),
+    ).toBeVisible();
+    await userEvent.click(losing);
+    await expect(losing).toHaveAttribute("aria-checked", "true");
+    await expect(
+      sheet.getByText(/^Uncommitted changes are deleted/),
+    ).toBeVisible();
+    await userEvent.click(
+      sheet.getByRole("button", { name: "Finish 2 tasks" }),
+    );
+    await expect(args.finishTasks.onFinish).toHaveBeenCalledWith(["t5", "t6"]);
+  },
+};
+
+// One at a time: whatever is done with it, the next one takes its place.
+export const TidyUp: Story = {
+  args: {
+    status: "backlog",
+    board: waited({ t1: 30, t4: 3 }),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(rowOf(canvas, "Epic: All epics"));
+    await userEvent.click(rowOf(await sheetOf("Show tasks"), "Tidy up"));
+    const sheet = await sheetOf("Tidy up");
+    await expect(
+      sheet.getByText("2 tasks in Todo and Backlog, longest untouched first."),
+    ).toBeVisible();
+    await expect(sheet.getByText("Write the release notes")).toBeVisible();
+    await expect(
+      sheet.getByText("Task 1 · Backlog · untouched for 30 days"),
+    ).toBeVisible();
+    const press = (name: string) => userEvent.click(rowOf(sheet, name));
+    const first = expect.objectContaining({ id: "t1" });
+    await press("Keep");
+    await expect(args.tidy?.onKeep).toHaveBeenCalledWith(first);
+    await press("To Todo");
+    await expect(args.tidy?.onMove).toHaveBeenCalledWith(first, "todo");
+    await press("Drop");
+    await expect(args.tidy?.onDrop).toHaveBeenCalledWith(first);
+    await press("Open");
+    await expect(args.tidy?.onOpen).toHaveBeenCalledWith(first);
+  },
+};
+
+export const TidyUpAnEpic: Story = {
+  args: {
+    sheet: "tidy",
+    board: waited({ t4: 3 }, 3),
+  },
+  play: async ({ args, userEvent }) => {
+    const sheet = await sheetOf("Tidy up");
+    await userEvent.click(rowOf(sheet, "Park epic"));
+    await expect(args.tidy?.onPark).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "e1" }),
+    );
+  },
+};
+
+export const TidiedUp: Story = {
+  args: { sheet: "tidy", board: waited({}) },
+  play: async () => {
+    const sheet = await sheetOf("Tidy up");
+    await expect(sheet.getByText("All looked at")).toBeVisible();
+  },
+};
+
+// Those on the board, the parked and the finished ones, and how far each is.
+export const EpicStates: Story = {
+  args: {
+    sheet: "epics",
+    board: {
+      ...REVIEW,
+      epics: [
+        ...BOARD.epics,
+        {
+          id: "e3",
+          title: "Mission control",
+          color: "#f97316",
+          openCount: 4,
+          isArchived: true,
+        },
+        { id: "e4", title: "First release", color: "#22c55e", doneCount: 9 },
+      ],
+    },
+  },
+  play: async ({ userEvent }) => {
+    const epics = await sheetOf("Epics");
+    await expect(
+      epics.getByText("1 in review · 2 to do · 6 done"),
+    ).toBeVisible();
+    await expect(epics.queryByText("First release")).toBeNull();
+    await userEvent.click(
+      epics.getByRole("button", { name: "Show finished epics" }),
+    );
+    await expect(epics.getByText("First release")).toBeVisible();
+  },
+};
+
+export const EpicPage: Story = {
+  args: EpicStates.args,
+  play: async ({ args, userEvent }) => {
+    const epics = await sheetOf("Epics");
+    await userEvent.click(epics.getByText("Mission control"));
+    const parked = await sheetOf("Mission control");
+    await expect(
+      parked.queryByRole("option", { name: "Show only this epic" }),
+    ).toBeNull();
+    await userEvent.click(rowOf(parked, "Resume"));
+    await expect(args.epics.onUpdate).toHaveBeenCalledWith("e3", {
+      isArchived: false,
+    });
+    await userEvent.click(parked.getByRole("button", { name: "Back" }));
+
+    await userEvent.click(
+      (await sheetOf("Epics")).getByText("Shared UI package"),
+    );
+    const active = await sheetOf("Shared UI package");
+    await userEvent.click(rowOf(active, "Park"));
+    await expect(args.epics.onUpdate).toHaveBeenCalledWith("e1", {
+      isArchived: true,
+    });
+    await userEvent.click(
+      active.getByRole("option", { name: "Finish 1 in review…" }),
+    );
+    await expect(args.onFinishTasks).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: "t5" })],
+      "Shared UI package",
+    );
+    await userEvent.click(active.getByRole("option", { name: "New task" }));
+    await expect(args.onNewTask).toHaveBeenCalledWith({
+      status: "todo",
+      epicId: "e1",
+    });
+  },
+};
+
+export const OnlyThatEpic: Story = {
+  args: EpicStates.args,
+  play: async ({ args, userEvent }) => {
+    await userEvent.click(
+      (await sheetOf("Epics")).getByText("Shared UI package"),
+    );
+    const active = await sheetOf("Shared UI package");
+    await userEvent.click(
+      active.getByRole("option", { name: "Show only this epic" }),
+    );
+    await expect(args.onViewChange).toHaveBeenCalledWith({ epicFilter: "e1" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };

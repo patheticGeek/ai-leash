@@ -10,6 +10,7 @@ import {
   CircleSlash,
   Eraser,
   FoldVertical,
+  ListChecks,
   MessagesSquare,
   Pencil,
   Trash2,
@@ -18,6 +19,8 @@ import {
 import { useState } from "react";
 import FinishTaskDialog from "../board/FinishTaskDialog";
 import { DeleteThreadDialog } from "../panels/dialogs";
+import { type FinishTasksProps, FinishTasksSheet } from "./FinishTasksSheet";
+import { type LinkedTasksProps, LinkedTasksSheet } from "./LinkedTasksSheet";
 import { isRunning, type OpenThread, openThreadTitle } from "./openThread";
 import { PhoneDivider, PhoneNote, type PhoneRow, PhoneRows } from "./PhoneRows";
 import { type OnSheetChange, PhoneSheet, SheetForm } from "./PhoneSheet";
@@ -51,6 +54,10 @@ export interface ThreadActionsProps extends ThreadActionHandlers {
   onConfirmFinish: () => void;
   // Why renaming or finishing it didn't work.
   error: string | null;
+  // The tasks it works on. Left out, it can't be linked to any.
+  linkedTasks?: LinkedTasksProps;
+  // Those that can be finished with it, once it's marked done.
+  finishTasks?: Omit<FinishTasksProps, "isWorking" | "error">;
 }
 
 export interface ThreadActionsSheetsProps extends ThreadActionsProps {
@@ -77,10 +84,14 @@ export function ThreadActionsSheets({
   ...actions
 }: ThreadActionsSheetsProps) {
   const { isWorking, losesWork, error, onRename, onClear, onDelete } = actions;
-  const { onConfirmFinish } = actions;
+  const { onConfirmFinish, linkedTasks, finishTasks } = actions;
   const title = openThreadTitle(thread);
   // Come back to later, it has nothing to confirm any more.
-  const shown = sheet === "finish" && !losesWork && !error ? "menu" : sheet;
+  const hasNothing =
+    (sheet === "finish" && !losesWork && !error) ||
+    (sheet === "finish-tasks" && !finishTasks?.asked) ||
+    (sheet === "linked-tasks" && !linkedTasks);
+  const shown = hasNothing ? "menu" : sheet;
   const sheetProps = (name: ThreadActionSheet) => ({
     isOpen: thread !== null && shown === name,
     onOpenChange: (isOpen: boolean) => {
@@ -127,6 +138,24 @@ export function ThreadActionsSheets({
         onConfirm={onConfirmFinish}
         onClose={close}
       />
+      {finishTasks && (
+        <FinishTasksSheet
+          {...finishTasks}
+          isOpen={thread !== null && shown === "finish-tasks"}
+          onClose={close}
+          isWorking={isWorking}
+          error={error}
+        />
+      )}
+      {thread?.kind === "thread" && linkedTasks && (
+        <LinkedTasksSheet
+          {...linkedTasks}
+          isOpen={shown === "linked-tasks"}
+          onClose={close}
+          linked={thread.thread.linkedTasks ?? []}
+          ownTaskId={thread.thread.taskId}
+        />
+      )}
       {thread && (
         <DeleteThreadDialog
           thread={shown === "delete" ? { title } : null}
@@ -145,11 +174,12 @@ function Menu({
   thread,
   reason,
   isWorking,
+  linkedTasks,
   onSheetChange,
   ...handlers
 }: ThreadActionsProps &
   Pick<ThreadActionsSheetsProps, "onSheetChange"> & { thread: OpenThread }) {
-  const rows = rowsFor(thread, handlers, onSheetChange);
+  const rows = rowsFor(thread, handlers, !!linkedTasks, onSheetChange);
   const isLast = ({ id }: PhoneRow) => id === "delete";
   const list = (label: string, shown: typeof rows) =>
     shown.length > 0 && (
@@ -178,6 +208,7 @@ function Menu({
 function rowsFor(
   thread: OpenThread,
   handlers: ThreadActionHandlers,
+  canLink: boolean,
   open: (sheet: ThreadActionSheet) => void,
 ): (PhoneRow & { run: () => void })[] {
   const isSubAgent = thread.kind === "sub-agent";
@@ -215,6 +246,17 @@ function rowsFor(
         label: "Mention in thread",
         icon: AtSign,
         run: onMention,
+      },
+    listed &&
+      !isBoard &&
+      canLink && {
+        id: "linked-tasks",
+        label: "Linked tasks…",
+        value: listed.linkedTasks?.length
+          ? `${listed.linkedTasks.length}`
+          : undefined,
+        icon: ListChecks,
+        run: () => open("linked-tasks"),
       },
     !isBoard &&
       !isSubAgent &&

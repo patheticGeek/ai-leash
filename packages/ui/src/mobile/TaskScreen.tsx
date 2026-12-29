@@ -22,6 +22,7 @@ import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
+  Ban,
   Check,
   EllipsisVertical,
   ExternalLink,
@@ -31,12 +32,14 @@ import {
   SquareKanban,
   Trash2,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { taskPlaces } from "../board/cards";
 import FinishTaskDialog, {
   type FinishTaskDialogProps,
 } from "../board/FinishTaskDialog";
+import { TaskLinkFields } from "../board/TaskLinkFields";
 import type { TaskFields } from "../board/taskModal";
 import { DescriptionField, TitleField, WorkingFor } from "../board/taskText";
+import { useUiHost } from "../host";
 import {
   PanelEmptyState,
   PanelErrorState,
@@ -49,13 +52,7 @@ import type { MobileConnection } from "./computers";
 import { MobileScreen } from "./MobileScreen";
 import type { OptionPage } from "./messageSheets";
 import { OptionsSheet } from "./OptionsSheet";
-import {
-  PhoneDivider,
-  PhoneNote,
-  type PhoneRow,
-  PhoneRows,
-  PhoneSection,
-} from "./PhoneRows";
+import { PhoneDivider, PhoneNote, type PhoneRow, PhoneRows } from "./PhoneRows";
 import { type OnSheetChange, PhoneSheet } from "./PhoneSheet";
 import type { TaskAgentPicks } from "./TaskAgent";
 import { TaskFieldRows, TaskFieldSheets } from "./TaskFields";
@@ -64,6 +61,7 @@ import {
   TaskThreadFacts,
   TaskThreadPicks,
   TaskTimes,
+  TextSection,
 } from "./TaskSections";
 import { ThreadStatusIcon } from "./ThreadStatusIcon";
 import { THREAD_STATUS, threadRowOf } from "./threadRows";
@@ -103,6 +101,9 @@ export interface TaskScreenProps {
   isGone: boolean;
   epics: BoardEpic[];
   isSharedCheckout: boolean;
+  // The computer is too old for a task's own ID and links, and for dropped
+  // ones.
+  isOldHost?: boolean;
   // Its thread: null for one that isn't there any more, or until it's known.
   thread: Thread | null;
   prompts: readonly RemotePrompt[];
@@ -121,7 +122,8 @@ export interface TaskScreenProps {
   // Left out when the turn that runs can't be ended from here.
   onStop?: () => void;
   onOpenThread: (threadId: string) => void;
-  onFinish: () => void;
+  // `isDropped`: nobody is going to do it.
+  onFinish: (isDropped: boolean) => void;
   finish: Omit<FinishTaskDialogProps, "onClose">;
   onDelete: () => void;
   // The computer is at something a sheet asked for.
@@ -148,6 +150,7 @@ export function TaskScreen({
   isGone,
   epics,
   isSharedCheckout,
+  isOldHost = false,
   cannotChange,
   picks,
   onSave,
@@ -174,7 +177,7 @@ export function TaskScreen({
     },
   });
   const setFields = ({ status, priority, ...rest }: Partial<TaskFields>) => {
-    if (status === "done" && task?.status !== "done") return onFinish();
+    if (status === "done" && task?.status !== "done") return onFinish(false);
     onSheetChange(null, true);
     onSave({
       ...rest,
@@ -229,6 +232,7 @@ export function TaskScreen({
           epics={epics}
           cannotChange={cannotChange}
           isSharedCheckout={isSharedCheckout}
+          isOldHost={isOldHost}
           projectName={projectName}
           picks={picks}
           onSave={onSave}
@@ -258,6 +262,7 @@ export function TaskScreen({
               isWorking={isWorking}
               onOpenThread={onOpenThread}
               onFinish={onFinish}
+              isOldHost={isOldHost}
               onAskDelete={() => onSheetChange("delete")}
             />
           </PhoneSheet>
@@ -302,11 +307,13 @@ function Menu({
   isWorking,
   onOpenThread,
   onFinish,
+  isOldHost,
   onAskDelete,
 }: Pick<
   TaskScreenProps,
-  "cannotChange" | "isWorking" | "onOpenThread" | "onFinish"
+  "isOldHost" | "cannotChange" | "isWorking" | "onOpenThread" | "onFinish"
 > & { task: BoardTask; onAskDelete: () => void }) {
+  const { openExternal } = useUiHost();
   const { threadId } = task;
   const rows: (PhoneRow & { run: () => void })[] = [
     ...(threadId
@@ -319,8 +326,31 @@ function Menu({
           },
         ]
       : []),
+    ...taskPlaces(task).map(({ url, ...place }) => ({
+      ...place,
+      icon: ExternalLink,
+      run: () => openExternal(url),
+    })),
     ...(!cannotChange && task.status !== "done"
-      ? [{ id: "finish", label: "Finish task", icon: Check, run: onFinish }]
+      ? [
+          {
+            id: "finish",
+            label: "Finish task",
+            icon: Check,
+            run: () => onFinish(false),
+          },
+        ]
+      : []),
+    ...(!cannotChange && !isOldHost && task.status !== "done"
+      ? [
+          {
+            id: "drop",
+            label: "Drop task",
+            description: "To Done, marked Dropped",
+            icon: Ban,
+            run: () => onFinish(true),
+          },
+        ]
       : []),
     ...(cannotChange
       ? []
@@ -355,6 +385,7 @@ function Details({
   task,
   epics,
   isSharedCheckout,
+  isOldHost,
   projectName,
   thread,
   prompts,
@@ -374,6 +405,7 @@ function Details({
   TaskScreenProps,
   | "epics"
   | "isSharedCheckout"
+  | "isOldHost"
   | "projectName"
   | "thread"
   | "prompts"
@@ -465,25 +497,19 @@ function Details({
       {(!task.threadId || runsWith) && (
         <TaskCheckoutFacts runsWith={runsWith} isShared={isSharedCheckout} />
       )}
+      {canChange && !isOldHost && (
+        <TaskLinkFields
+          key={`${task.id} links`}
+          task={task}
+          onSave={onSave}
+          size="lg"
+          Section={TextSection}
+        />
+      )}
       <TaskTimes task={task} />
     </VStack>
   );
 }
-
-// What isn't rows, in line with them.
-const TextSection = ({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) => (
-  <PhoneSection title={title} end={action}>
-    <VStack xstyle={styles.text}>{children}</VStack>
-  </PhoneSection>
-);
 
 function NotStartedCard({
   task,
@@ -508,7 +534,7 @@ function NotStartedCard({
                   ? "It was finished without a thread."
                   : isSharedCheckout
                     ? "Starting runs its thread in the project's checkout."
-                    : `Starting creates a worktree on a new task/${task.number}-… branch for its thread.`}
+                    : "Starting creates a worktree on a new branch for its thread."}
               </Text>
             </VStack>
           </StackItem>

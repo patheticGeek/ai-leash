@@ -1,4 +1,3 @@
-import { taskLabel } from "@ai-leash/core/text";
 import type { BoardEpic, BoardTask } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -13,9 +12,16 @@ import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
 import { EllipsisVertical, MessageSquare, Play } from "lucide-react";
 import type { DropData } from "../board/boardDrag";
-import { cardLabel, isStartable } from "../board/cards";
-import { EpicToken, PriorityBadge } from "../board/TaskMeta";
+import {
+  cardLabel,
+  daysText,
+  isStartable,
+  untouchedDays,
+} from "../board/cards";
+import { TaskId } from "../board/TaskId";
+import { DroppedBadge, EpicToken, PriorityBadge } from "../board/TaskMeta";
 import { useElapsed } from "../board/useElapsed";
+import { useUiHost } from "../host";
 import MetaText from "../primitives/MetaText";
 import { rowFocusStyles } from "../primitives/rowActions";
 import { isEchoOfKeyboardMenu, type RowProps } from "../primitives/useRowList";
@@ -69,6 +75,8 @@ export interface TouchTaskCardProps {
   rowProps: RowProps;
   // The phone may move and start tasks.
   canChange: boolean;
+  // It can be lifted: the column shows the board's own order.
+  canLift: boolean;
   onOpen: () => void;
   onOpenMenu: () => void;
   onStart: () => void;
@@ -76,8 +84,7 @@ export interface TouchTaskCardProps {
 }
 
 // The board's card for a finger: a tap opens it, holding it lifts it to
-// another place in its column, and its menu is a sheet. A phone that may only
-// read can't lift it, so there holding it opens the menu, as in the list of
+// another place in its column, and its menu is a sheet. Where it can't be lifted, holding it opens the menu, as in the list of
 // threads.
 export function TouchTaskCard({
   task,
@@ -89,17 +96,24 @@ export function TouchTaskCard({
   waitingFor,
   rowProps,
   canChange,
+  canLift,
   onOpen,
   onOpenMenu,
   onStart,
   onOpenThread,
 }: TouchTaskCardProps) {
+  const { now } = useUiHost();
+  const days = untouchedDays(task, now());
   const label = cardLabel(task);
   const state = waitingFor
     ? `, ${THREAD_STATUS[waitingFor].label.toLowerCase()}`
     : isWorking
       ? ", its thread is working"
-      : "";
+      : days
+        ? `, untouched for ${daysText(days)}`
+        : task.isDropped
+          ? ", dropped"
+          : "";
   const {
     setNodeRef,
     setActivatorNodeRef,
@@ -109,7 +123,7 @@ export function TouchTaskCard({
     isDragging,
   } = useSortable({
     id: task.id,
-    disabled: !canChange,
+    disabled: !canLift,
     data: {
       type: "task",
       lane,
@@ -163,9 +177,9 @@ export function TouchTaskCard({
         aria-label={`${label}${state}`}
         xstyle={[styles.card, rowFocusStyles.ring, isDragging && styles.held]}
         onClick={(e) => {
-          const isOnButton =
-            e.target instanceof Element && e.target.closest("button");
-          if (!isOnButton) onOpen();
+          const isOnControl =
+            e.target instanceof Element && e.target.closest("button, a");
+          if (!isOnControl) onOpen();
         }}
         // What a long press is, too.
         onContextMenu={(e) => {
@@ -177,10 +191,14 @@ export function TouchTaskCard({
           <StackItem size="fill">
             <HStack gap={2} align="center">
               <MetaText color="secondary">
-                {taskLabel(task)}
+                <TaskId task={task} />
                 {task.size ? ` · ${task.size.toUpperCase()}` : ""}
               </MetaText>
-              <PriorityBadge priority={task.priority} />
+              {task.isDropped ? (
+                <DroppedBadge />
+              ) : (
+                <PriorityBadge priority={task.priority} />
+              )}
             </HStack>
           </StackItem>
           <IconButton
@@ -212,6 +230,7 @@ export function TouchTaskCard({
           )}
           <StackItem>
             <HStack gap={1.5} align="center">
+              {days !== null && <MetaText color="secondary">{days}d</MetaText>}
               {isWorking && !waitingFor && (
                 <>
                   {workingSince !== null && (

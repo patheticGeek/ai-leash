@@ -620,7 +620,10 @@ export function showThreadAction(
 
 /** Opens a screen from the thread's menu, if that's still open. Back then goes to
  * the thread. */
-export function openFromThreadActions(threadId: string, next: ThreadScreenRef) {
+export function openFromThreadActions(
+  threadId: string,
+  next: ThreadScreenRef | TaskScreenRef,
+) {
   const screen = screenOf(threadId);
   if (!screen || !isActionSheet(screen.sheet)) return;
   replaceScreen(

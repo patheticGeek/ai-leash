@@ -1,3 +1,10 @@
+import {
+  type FinishList,
+  finishList,
+  pickedToFinish,
+  tasksOfThread,
+} from "@ai-leash/client/board";
+import { supports } from "@ai-leash/core/remote";
 import { insertQuote, threadTitle } from "@ai-leash/core/text";
 import type { FinishConfirmation, Thread } from "@ai-leash/core/types";
 import {
@@ -12,6 +19,7 @@ import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink } from "./link/hostLink";
 import { newId } from "./newId";
+import { useBoard } from "./useBoard";
 import {
   closeThreadActions,
   isStillAt,
@@ -28,7 +36,7 @@ const idOf = (open: OpenThread) =>
  * alike: which of it this phone may, and doing it. The sheet that's open is in
  * the page's address (`useScreen`), which each of these moves on from. */
 export function useThreadActions({
-  computer: { host, loader, drafts },
+  computer,
   current,
   thread,
   sheet,
@@ -41,11 +49,13 @@ export function useThreadActions({
   sheet: string | null;
   canCompact: boolean;
 }): ThreadActionsProps {
+  const { host, loader, drafts } = computer;
   const showToast = useToast();
   const showDone = useThreadDoneToast();
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [losesWork, setLosesWork] = useState<FinishConfirmation | null>(null);
+  const [finishing, setFinishing] = useState<FinishList | null>(null);
   // Asked for again after an answer that got lost, it's the same one.
   const sideThread = useRef<{ of: string; id: string } | null>(null);
 
@@ -55,7 +65,17 @@ export function useThreadActions({
     if (!isClosed) return;
     setError(null);
     setLosesWork(null);
+    setFinishing(null);
   }, [isClosed]);
+
+  const projectId = thread?.kind === "thread" ? thread.thread.projectId : null;
+  const canLink =
+    !!projectId &&
+    current.methods !== null &&
+    !whyNot(current, "threads.link_tasks", "link tasks");
+  const projectBoard = useBoard(computer, projectId ?? "", {
+    isOn: canLink && sheet === "linked-tasks",
+  });
 
   const isKnown = current.methods !== null;
   const whyNoActions = whyNot(
@@ -96,6 +116,23 @@ export function useThreadActions({
     setIsWorking(false);
   }
 
+  /** Done with it, the user is back at the list, whose Done group has it. */
+  function onDone(hasFinishedTasks = false) {
+    closeThreadActions(threadId, { isGone: true });
+    if (thread?.kind !== "thread") return;
+    const undone = { threadId, isDone: false };
+    // Tasks, and their worktrees, wouldn't come back with it.
+    const canUndo = !hasFinishedTasks && thread.thread.taskNumber === undefined;
+    showDone(
+      threadTitle(thread.thread),
+      canUndo
+        ? () => {
+            host.request("threads.set_done", undone).catch(showError);
+          }
+        : undefined,
+    );
+  }
+
   const setDone = (isDone: boolean, confirmedTaskId?: string) =>
     run(
       async () => {
@@ -106,26 +143,47 @@ export function useThreadActions({
           showThreadAction(threadId, "finish");
           return;
         }
-        // Done with it, the user is back at the list, whose Done group has it.
-        closeThreadActions(threadId, { isGone: isDone });
-        if (!isDone || thread.kind !== "thread") return;
-        const { taskNumber } = thread.thread;
-        const undone = { threadId, isDone: false };
-        showDone(
-          threadTitle(thread.thread),
-          // Its task, and its worktree, wouldn't come back with it.
-          taskNumber === undefined
-            ? () => {
-                host.request("threads.set_done", undone).catch(showError);
-              }
-            : undefined,
-        );
+        if (isDone) onDone();
+        else closeThreadActions(threadId);
       },
       (why) => {
         setError(why);
         showThreadAction(threadId, "finish");
       },
     );
+
+  /** With the other tasks it works on, if the user wants to. */
+  async function askOrSetDone() {
+    if (thread?.kind !== "thread" || !supports(current, "board.finish_tasks")) {
+      return setDone(true);
+    }
+    let isAlone = false;
+    await run(async () => {
+      const tasks = await tasksOfThread(host, thread.thread);
+      isAlone = tasks.length === 0;
+      if (isAlone) return;
+      setFinishing({ threadId, tasks });
+      showThreadAction(threadId, "finish-tasks");
+    });
+    if (isAlone) await setDone(true);
+  }
+
+  const finishPicked = (picked: string[]) =>
+    run(async () => {
+      if (!finishing) return;
+      const left = await finishList(host, finishing, picked);
+      if (left.tasks.length > 0) setFinishing(left);
+      else onDone(picked.length > 0);
+    }, setError);
+
+  const linkTask = (taskId: string, isLinked: boolean) =>
+    run(async () => {
+      await host.request("threads.link_tasks", {
+        threadId,
+        link: isLinked ? [taskId] : [],
+        unlink: isLinked ? [] : [taskId],
+      });
+    }, setError);
 
   const actions: Partial<ThreadActionsProps> = whyNoActions
     ? {}
@@ -151,7 +209,8 @@ export function useThreadActions({
               sheet: null,
             });
           }),
-        onDoneChange: (isDone) => setDone(isDone),
+        onDoneChange: (isDone) =>
+          void (isDone ? askOrSetDone() : setDone(false)),
         onConfirmFinish: () => setDone(true, losesWork?.taskId),
         onDelete: () =>
           run(async () => {
@@ -160,6 +219,36 @@ export function useThreadActions({
             closeThreadActions(threadId, { isGone: true });
           }),
       };
+  const tasks: Partial<ThreadActionsProps> = {
+    finishTasks: {
+      asked:
+        finishing && thread.kind === "thread"
+          ? {
+              title: "Mark as done",
+              subtitle: threadTitle(thread.thread),
+              tasks: finishing.tasks,
+              picked: pickedToFinish(finishing.tasks),
+              hasStatus: true,
+              actionLabel: finishing.threadId && "Mark as done",
+            }
+          : null,
+      onFinish: (picked) => void finishPicked(picked),
+    },
+    linkedTasks:
+      canLink && projectId
+        ? {
+            tasks: projectBoard.board?.tasks ?? null,
+            error: error ?? projectBoard.error,
+            onLink: (taskId, isLinked) => void linkTask(taskId, isLinked),
+            onOpenTask: (taskId) =>
+              openFromThreadActions(threadId, {
+                taskId,
+                projectId,
+                sheet: null,
+              }),
+          }
+        : undefined,
+  };
   const writing: Partial<ThreadActionsProps> = whyNoWriting
     ? {}
     : {
@@ -192,7 +281,7 @@ export function useThreadActions({
           }),
       }
     : {};
-  return { ...shared, ...actions, ...writing, ...limits };
+  return { ...shared, ...actions, ...tasks, ...writing, ...limits };
 }
 
 /** Quotes a text into the thread's newest side thread, or one opened for it, and
