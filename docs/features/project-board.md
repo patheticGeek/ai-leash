@@ -465,8 +465,10 @@ Deleting an epic keeps its tasks; they just have no epic afterwards.
 
 Use the epic menu in the top bar to show one epic's tasks, or only tasks
 with no epic. **Group by epic** (the toggle next to it) splits the board
-into one lane per epic, with **No epic** last, under one shared row of
-column headers that stays pinned while you scroll down. Each lane starts
+into one lane per epic, with **No epic** last. While the board is
+[sorted](#sorting) the lanes are too: the epic whose task comes first is on
+top, so with **Recently updated** that's the one last worked on. The lanes
+share one row of column headers that stays pinned while you scroll down. Each lane starts
 with a header row across the whole board, set off from the lane above by
 a divider: the epic's name (in its colour) and how far it is.
 The name stays pinned on the left while you scroll the board sideways.

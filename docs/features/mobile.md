@@ -397,7 +397,7 @@ the column you looked at last.
   permission, as they're set for the task. It stays on the board, as on the computer: turn on
   **Open its thread after starting** to see it work right away.
 - **The line under the columns** says which epic's tasks you see. Tap it to pick another, to
-  **Group by epic**, or for **Epics** and **Tidy up**.
+  **Group by epic**, or for **Epics** and **Tidy up**. Grouped, the epics follow the board's sort too.
 - **Epics** has those on the board, the parked and the finished ones, and how far each is. Tap
   one to see only its tasks, add one, finish those in review, **Park** or **Resume** it,
   rename, recolour or delete it. Deleting asks first, and its tasks stay.

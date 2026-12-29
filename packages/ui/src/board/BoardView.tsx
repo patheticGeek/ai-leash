@@ -617,7 +617,13 @@ export default function BoardView({
   const inReview = columnTasks(filtered, "review");
 
   const allLanes: Lane[] = groupByEpic
-    ? epicLanes(epics, filtered, epicFilter)
+    ? epicLanes(
+        epics,
+        // A folded column's cards don't move their epic.
+        filtered.filter((t) => shownStatuses.includes(t.status)),
+        epicFilter,
+        sort,
+      )
     : [WHOLE_BOARD];
 
   const laneTasks = (lane: Lane) =>
