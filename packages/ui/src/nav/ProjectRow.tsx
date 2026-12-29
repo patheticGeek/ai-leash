@@ -175,6 +175,7 @@ export function ProjectRow({
       menuLabel="Project options"
       actions={actions}
       hoverCard={hoverCard}
+      isHoverCardFixedWidth
     >
       {({ actions: buttons, isHovered, revealProps }) => (
         <SideNavItem

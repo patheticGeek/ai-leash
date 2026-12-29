@@ -207,6 +207,17 @@ Ordered: when two conflict, the earlier one wins.
   left. Relative ages tick on the one shared minute clock
   (`useMinuteNow`), never a timer per row; the hover card gives the exact
   time.
+- A row's hover card (a thread's or a project's, both built from
+  `hoverCardParts.tsx`) is always the same width (`rowHoverCard`, less only
+  where the window has no room), never as wide as what's in it, so a title
+  breaks at the same place from row to row. It has one thing at the
+  interface size, the title, in two lines at most. Under it, a step smaller:
+  a line each for what it waits on, what runs and what's left to clean up;
+  label | value rows, secondary against primary, whose values share one edge
+  down the card (`HoverCardFact`, not a `MetadataList`, whose rows are as
+  tall as a control); then titled parts (**Cost**, **Tasks**), with no
+  dividers. A linked task is one line: its ID whole, its title cut. Nothing
+  cut in the card has a tooltip: that would be a popover over a popover.
 - A Done row is the same `ThreadRow` as an open one: same title
   (`threadTitle`), hover card and status; only its tone and menu
   differ.
@@ -713,7 +724,7 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
   figure: the context percentage, else the tokens in context. Its
   `HoverCard` has only the context numbers and bar. It never shows spend:
   a thread's spend is on its nav panel row's hover card (a small supporting
-  **Cost** title over its own `MetadataList` of **Thread**, **Sub-agents**
+  **Cost** title over its own rows of **Thread**, **Sub-agents**
   and **Side threads**, parts that don't overlap, every unit on its own).
   In the Sub-agents tab a row's time sits beside its title and its spend
   starts the second line, never both packed into the end content.

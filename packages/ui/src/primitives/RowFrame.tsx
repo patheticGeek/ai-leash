@@ -31,6 +31,7 @@ import {
   useState,
 } from "react";
 import { type RowAction, rowMenuItems } from "./rowActions";
+import { rowHoverCard } from "./rowHoverCard.stylex";
 import { isEchoOfKeyboardMenu } from "./useRowList";
 
 const styles = stylex.create({
@@ -44,7 +45,11 @@ const styles = stylex.create({
     marginInlineEnd: `calc(-1 * ${spacingVars["--spacing-1"]})`,
   }),
   end: { position: "absolute", insetInlineEnd: 0 },
-  hoverCard: { maxWidth: "44ch" },
+  hoverCard: { maxWidth: rowHoverCard.width },
+  // All the room beside the row, up to the width above, whatever is in it.
+  hoverCardFixed: {
+    width: stylex.firstThatWorks("stretch", "-webkit-fill-available"),
+  },
 });
 
 // Spread onto the row's own focusable element (with `getRowProps`): what
@@ -77,6 +82,9 @@ export interface RowFrameProps {
   isMoreAlwaysShown?: boolean;
   // Shown on hovering the row (not on focus: the menu is the keyboard's).
   hoverCard?: ReactNode;
+  // The card is always the same width instead of as wide as its contents, so
+  // it doesn't change from row to row.
+  isHoverCardFixedWidth?: boolean;
   // Extra attributes for the row's wrapper, e.g. a drag source's.
   frameProps?: Omit<
     HTMLAttributes<HTMLElement>,
@@ -91,6 +99,7 @@ export function RowFrame({
   actions = [],
   isMoreAlwaysShown = false,
   hoverCard,
+  isHoverCardFixedWidth = false,
   frameProps,
   children,
 }: RowFrameProps) {
@@ -287,7 +296,10 @@ export function RowFrame({
       // the menu or the drop target.
       isOpen={isMenuOpen || isOverChildRow || isDragging ? false : undefined}
       hasHoverIndication={false}
-      xstyle={styles.hoverCard}
+      xstyle={[
+        styles.hoverCard,
+        isHoverCardFixedWidth && styles.hoverCardFixed,
+      ]}
     >
       {row}
     </HoverCard>
