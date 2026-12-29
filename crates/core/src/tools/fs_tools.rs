@@ -7,12 +7,8 @@ use crate::commands;
 use crate::files::IGNORED_NAMES;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
-use ignore::WalkBuilder;
-use regex::Regex;
 use serde_json::Value;
 use std::path::Path;
-
-const MAX_GREP_RESULTS: usize = 200;
 
 pub(super) fn record_touched_dir(state: &AppState, thread_id: &str, dir: &Path) {
     state
@@ -80,54 +76,6 @@ pub(super) fn list_dir(
         "(empty directory)".to_string()
     } else {
         lines.join("\n")
-    })
-}
-
-pub(super) fn grep(
-    state: &AppState,
-    thread_id: &str,
-    root: &Path,
-    args: &Value,
-) -> Result<String, String> {
-    let pattern = args
-        .get("pattern")
-        .and_then(|v| v.as_str())
-        .ok_or("missing `pattern`")?;
-    let subpath = args.get("path").and_then(|v| v.as_str()).unwrap_or(".");
-    let search_root = commands::resolve_within_root(root, subpath)?;
-    record_touched_dir(state, thread_id, &search_root);
-    let re = Regex::new(pattern).map_err(|e| e.to_string())?;
-
-    let mut results = vec![];
-    'walk: for entry in WalkBuilder::new(&search_root).build() {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        if !entry.file_type().is_some_and(|t| t.is_file()) {
-            continue;
-        }
-        let Ok(content) = std::fs::read_to_string(entry.path()) else {
-            continue;
-        };
-        for (i, line) in content.lines().enumerate() {
-            if re.is_match(line) {
-                let rel = entry
-                    .path()
-                    .strip_prefix(root)
-                    .unwrap_or(entry.path())
-                    .display();
-                results.push(format!("{}:{}: {}", rel, i + 1, line.trim()));
-                if results.len() >= MAX_GREP_RESULTS {
-                    break 'walk;
-                }
-            }
-        }
-    }
-    Ok(if results.is_empty() {
-        "no matches".to_string()
-    } else {
-        results.join("\n")
     })
 }
 

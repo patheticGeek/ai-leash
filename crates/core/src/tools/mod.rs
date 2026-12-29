@@ -4,6 +4,7 @@ pub(crate) mod board_tools;
 pub(crate) mod browser_tools;
 pub(crate) mod cleanup;
 pub(crate) mod edit_files;
+pub(crate) mod explore;
 mod fs_tools;
 pub(crate) mod guidance;
 pub(crate) mod guides;
@@ -222,7 +223,8 @@ pub async fn execute_tool(
     let text = match name {
         "read_file" => fs_tools::read_file(state, thread_id, &root, args),
         "list_dir" => fs_tools::list_dir(state, thread_id, &root, args),
-        "grep" => fs_tools::grep(state, thread_id, &root, args),
+        "grep" => explore::grep(state, thread_id, own_id, args).await,
+        explore::EXPLORE => explore::explore(state, thread_id, own_id, args).await,
         "edit_file" => fs_tools::edit_file(ctx, caller, thread_id, &root, args).await,
         "write_file" => fs_tools::write_file(ctx, caller, thread_id, &root, args).await,
         "update_memory" => memory_tools::update_memory(ctx, caller, thread_id, &root, args).await,

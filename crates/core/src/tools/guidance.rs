@@ -225,7 +225,7 @@ fn this_thread(ctx: &ThreadContext) -> String {
 fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
     let mut rules = match ctx.backend {
         BackendKind::Native if !ctx.has_project() => vec![
-            "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them. Don't guess at paths or file contents.",
+            "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them; `explore` does several searches and reads in one call. Don't guess at paths or file contents.",
             "- **Editing.** `read_file` first, then `edit_file` for a change to an existing file. Use `write_file` only for a new file or a full rewrite. For several changes at once, or in several files, `edit_files` makes them all in one call, or none.",
             "- **Commands.** `shell` runs a command to completion and blocks your turn. For anything that keeps running, pass `background: true`: you get a message when it ends, so don't poll it.",
             "- **Memory.** When the user states a lasting preference, or corrects you in a way that should apply next time, save it to `global` memory with `update_memory` right away, without being asked. This thread has no project, so no `project` memory. Keep it to durable facts.",
@@ -235,7 +235,7 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
             "- **Memory** is AI Leash's memory for all projects (`global`); this thread has no project, so no `project` memory. It isn't in your context: call `read_memory` with `global` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
         ],
         BackendKind::Native => vec![
-            "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them. Don't guess at paths or file contents.",
+            "- **Look before you answer or change anything.** Use `list_dir` and `grep` to find things and `read_file` to read them; `explore` does several searches and reads in one call. Don't guess at paths or file contents.",
             "- **Editing.** `read_file` first, then `edit_file` for a change to an existing file. Use `write_file` only for a new file or a full rewrite. For several changes at once, or in several files, `edit_files` makes them all in one call, or none.",
             "- **Commands.** `shell` runs a command to completion and blocks your turn (tests, builds, git, inspecting state). For anything that keeps running or takes minutes, pass `background: true`: it starts a background terminal the user can watch and stop, and returns its id at once. When it ends you get a message with its exit status and last output, so don't poll or wait for it. `read_terminal` shows its output so far, `write_terminal` answers prompts, `stop_terminal` ends it.",
             "- **Actions** are the project's saved commands. For a dev server, watcher or `--watch` build the user will want again, call `list_actions` first: `run_action` a match and check it with `read_action`, or `create_action` one if none fits.",
@@ -584,6 +584,7 @@ mod tests {
             "read_file",
             "edit_file",
             "edit_files",
+            "explore",
             "write_file",
             "shell",
             "read_terminal",

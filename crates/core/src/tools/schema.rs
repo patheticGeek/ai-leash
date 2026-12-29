@@ -2,7 +2,7 @@ use crate::context;
 use crate::paths::AppPaths;
 use crate::thread_context::ThreadContext;
 use crate::tools::{
-    action_tools, attach_project, board_tools, browser_tools, cleanup, edit_files, guides,
+    action_tools, attach_project, board_tools, browser_tools, cleanup, edit_files, explore, guides,
     main_thread, memory_tools, open_file, sub_agent_tools, switch_worktree, terminal_tools,
     thread_info,
 };
@@ -86,7 +86,10 @@ pub fn tool_definitions(
                     "type": "object",
                     "properties": {
                         "pattern": { "type": "string", "description": "Regular expression to search for" },
-                        "path": { "type": "string", "description": "Subdirectory relative to project root to search, defaults to the root" }
+                        "path": { "type": "string", "description": "Subdirectory relative to project root to search, defaults to the root" },
+                        "globs": { "type": "array", "items": { "type": "string" }, "description": "Only files that match one of these, e.g. [\"*.rs\"]. With ! in front: not these." },
+                        "context": { "type": "integer", "description": "How many lines to show around each match" },
+                        "offset": { "type": "integer", "description": "The first match to show, from 1, when an answer says there are more" }
                     },
                     "required": ["pattern"]
                 }
@@ -113,6 +116,7 @@ pub fn tool_definitions(
     // this thread's live facts.
     if let Value::Array(arr) = &mut tools {
         arr.push(json!({ "type": "function", "function": edit_files::edit_files_def() }));
+        arr.push(json!({ "type": "function", "function": explore::explore_def() }));
         for definition in terminal_tools::terminal_defs() {
             arr.push(json!({ "type": "function", "function": definition }));
         }

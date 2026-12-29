@@ -14,9 +14,46 @@ The agent can:
 - Read files, including selected sections of large files.
 - List the files and folders in your project.
 - Search across project files for text or patterns.
+- Do any number of these in one step (see
+  [Looking around in one call](#looking-around-in-one-call)).
 
 These are read-only activities, so they do not change your project and do not
 need an approval prompt.
+
+#### Looking around in one call
+
+With `explore` the agent sends a list of requests and gets all the answers at
+once, in order:
+
+| `action` | What it gives | Options |
+|---|---|---|
+| `read` | files, with line numbers | `ranges`: only these lines (`"40-90"`, `"200-"`) |
+| `search` | the lines that match `pattern`, a regular expression | `context` lines around each, `files_only`, `offset` |
+| `list` | the names of files, in all folders below | `offset` |
+
+- **Where.** `paths` and `globs` (`*.rs`, `!*.test.ts`) narrow it down. `rev` looks
+  at a git revision instead of the files on disk, `worktree` at another worktree
+  of the project.
+- **Access.** It reads the checkouts of the thread's own project and nothing
+  else; a link that leads out of them is refused. Changes stay limited to the
+  checkout the thread works in.
+- **Ignored files** (`.gitignore`) are left out of searches and lists, whatever
+  the globs say. The agent can still read one by its name.
+- **Errors stay apart.** A request that fails says why, and the others are
+  answered all the same. "No matches" comes with the number of files searched.
+- **Nothing is cut silently.** A shortened answer says how much there is and
+  which `ranges` or `offset` gives the rest.
+
+| Limit | | Taken from |
+|---|---|---|
+| Matches or files per request | 250 | Claude Code's Grep (`head_limit`) |
+| Lines per file | 2,000 | the same as `read_file` |
+| Characters per line | 2,000 | OpenCode and Gemini CLI |
+| Characters per call | 30,000 | Claude Code's `BASH_MAX_OUTPUT_LENGTH` |
+| Time per call | 2 minutes | the same as `shell` |
+
+Short answers are shown whole, and long ones share the room that's left. The
+native agent's `grep` is one such search. The code is `tools/explore.rs`.
 
 ### Make changes
 
