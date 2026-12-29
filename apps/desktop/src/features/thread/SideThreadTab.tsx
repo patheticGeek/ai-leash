@@ -16,7 +16,8 @@ import ThreadView from "./ThreadView";
 // the thread's title.
 function mainThreadName(main: Thread | undefined): string {
   if (main?.isBoard) return "the project thread";
-  if (main?.taskNumber !== undefined) return taskLabel(main.taskNumber);
+  if (main?.taskNumber !== undefined)
+    return taskLabel({ number: main.taskNumber });
   return main?.title ? `“${main.title}”` : "this thread";
 }
 

@@ -10,11 +10,12 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import * as stylex from "@stylexjs/stylex";
 import { Pencil } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Markdown from "../primitives/Markdown";
 import MetaText from "../primitives/MetaText";
 import { ModalSection } from "./taskModal";
 import { useElapsed } from "./useElapsed";
+import { useReportDirty } from "./useReportDirty";
 
 const noop = () => {};
 
@@ -34,17 +35,6 @@ const styles = stylex.create({
     userSelect: "text",
   },
 });
-
-// Tells the dialog whether a field holds an edit not yet saved, so a
-// backdrop click asks before dropping it; clears it when the field goes.
-function useReportDirty(dirty: boolean, report: (dirty: boolean) => void) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: report is stable
-  useEffect(() => {
-    report(dirty);
-  }, [dirty]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on unmount only
-  useEffect(() => () => report(false), []);
-}
 
 // The title: a Heading with an edit button, or a TextInput while editing
 // (Enter or blur saves, Escape cancels).

@@ -5,7 +5,8 @@ import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
+import { createStaticUiHost, UiHostProvider } from "../host";
 import BoardView, { type BoardViewPrefs } from "./BoardView";
 import { BOARD, WORKING_THREAD } from "./boardFixture";
 
@@ -99,7 +100,9 @@ type Canvas = Parameters<Play>[0]["canvas"];
 type User = Parameters<Play>[0]["userEvent"];
 
 const card = (canvas: Canvas, number: number) =>
-  canvas.getByRole("option", { name: new RegExp(`^Task ${number}:`) });
+  canvas.getByRole("option", {
+    name: new RegExp(number === 6 ? "^ENG-482:" : `^Task ${number}:`),
+  });
 
 // Tab until a card has focus: the board's one stop.
 async function tabToCards(userEvent: User) {
@@ -175,6 +178,37 @@ export const CardMenu: Story = {
     await expect(
       canvas.getByText(`Last: mention ${WORKING_THREAD}`),
     ).toBeInTheDocument();
+  },
+};
+
+const openExternal = fn();
+const HOST = createStaticUiHost({ openExternal });
+
+// A task's ID is a link to its issue, and the card's menu has its pull request
+// too. A click on it doesn't open the card.
+export const TaskLinks: Story = {
+  decorators: [
+    (Story) => (
+      <UiHostProvider host={HOST}>
+        <Story />
+      </UiHostProvider>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    openExternal.mockClear();
+    const { issueUrl, pullRequestUrl } = BOARD.tasks[5];
+    await userEvent.click(within(card(canvas, 6)).getByText("ENG-482"));
+    await expect(openExternal).toHaveBeenLastCalledWith(issueUrl);
+    await expect(canvas.getByText("Last: nothing yet")).toBeInTheDocument();
+    card(canvas, 6).focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    const menu = await focusedMenu();
+    await expect(within(menu).getByText("Open issue")).toBeInTheDocument();
+    await expect(
+      within(menu).getByText("Open pull request"),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown>4}{Enter}");
+    await expect(openExternal).toHaveBeenLastCalledWith(pullRequestUrl);
   },
 };
 

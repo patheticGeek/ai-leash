@@ -5,7 +5,7 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 // The task whose worktree still holds work, and what removing it would lose.
 export type UnfinishedWork = Pick<
   FinishConfirmation,
-  "taskNumber" | "uncommitted" | "unmergedCommits"
+  "taskNumber" | "taskLabel" | "uncommitted" | "unmergedCommits"
 >;
 
 const plural = (n: number, one: string, many: string) =>
@@ -15,6 +15,7 @@ const plural = (n: number, one: string, many: string) =>
 // summarised in it: counts, plus the first few of each.
 function describe({
   taskNumber,
+  taskLabel: label,
   uncommitted,
   unmergedCommits,
 }: UnfinishedWork): string {
@@ -37,7 +38,7 @@ function describe({
     uncommitted.length > 0
       ? "Removing it deletes the uncommitted changes; its branch and commits are kept."
       : "Removing it keeps its branch, so the commits stay reachable.";
-  return `${taskLabel(taskNumber)}'s worktree has ${parts.join(" and ")}. ${consequence} Keeping it leaves the task where it is.`;
+  return `${taskLabel({ number: taskNumber, label })}'s worktree has ${parts.join(" and ")}. ${consequence} Keeping it leaves the task where it is.`;
 }
 
 export interface FinishTaskDialogProps {
@@ -72,7 +73,10 @@ export default function FinishTaskDialog({
       />
     );
   }
-  const task = taskLabel(pending.taskNumber);
+  const task = taskLabel({
+    number: pending.taskNumber,
+    label: pending.taskLabel,
+  });
   return (
     <AlertDialog
       isOpen

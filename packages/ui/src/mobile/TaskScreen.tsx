@@ -184,7 +184,7 @@ export function TaskScreen({
   };
   return (
     <MobileScreen
-      title={task ? taskLabel(task.number) : "Task"}
+      title={task ? taskLabel(task) : "Task"}
       subtitle={`${projectName} board`}
       onBack={onBack}
       padding={0}
@@ -250,7 +250,7 @@ export function TaskScreen({
           <PhoneSheet
             isOpen={shown === "menu"}
             onClose={() => onSheetChange(null, true)}
-            title={taskLabel(task.number)}
+            title={taskLabel(task)}
           >
             <Menu
               task={task}
@@ -278,7 +278,7 @@ export function TaskScreen({
           )}
           <AlertDialog
             {...sheetProps("delete")}
-            title={`Delete ${taskLabel(task.number)}?`}
+            title={`Delete ${taskLabel(task)}?`}
             description={`“${task.title}” is removed from the board. Its thread, worktree and branch stay.`}
             actionLabel="Delete task"
             isActionLoading={isWorking}
@@ -563,7 +563,7 @@ function ThreadCard({
               )}
               {thread && (
                 <Text type="supporting" color="secondary">
-                  {thread.title ?? taskLabel(task.number)} · last active{" "}
+                  {thread.title ?? taskLabel(task)} · last active{" "}
                   <Timestamp
                     value={thread.updatedAt}
                     format="relative"

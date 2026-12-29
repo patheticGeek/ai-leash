@@ -54,7 +54,7 @@ export function threadName(
   const title = thread.title || projectNameOf(thread, projects) || "New thread";
   return thread.taskNumber === undefined
     ? title
-    : `${taskLabel(thread.taskNumber)}: ${title}`;
+    : `${taskLabel({ number: thread.taskNumber })}: ${title}`;
 }
 
 export type ThreadStatus = NonNullable<Thread["waitingFor"]> | Thread["state"];
@@ -191,7 +191,7 @@ export const findThreads = (threads: readonly ThreadRow[], query: string) =>
   fuzzyFilter(query, threads, ({ title, projectName, taskNumber }) => [
     title,
     projectName,
-    ...(taskNumber === null ? [] : [taskLabel(taskNumber)]),
+    ...(taskNumber === null ? [] : [taskLabel({ number: taskNumber })]),
   ]);
 
 /** As the desktop's command palette names it. */

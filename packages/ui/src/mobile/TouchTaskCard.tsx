@@ -177,7 +177,7 @@ export function TouchTaskCard({
           <StackItem size="fill">
             <HStack gap={2} align="center">
               <MetaText color="secondary">
-                {taskLabel(task.number)}
+                {taskLabel(task)}
                 {task.size ? ` · ${task.size.toUpperCase()}` : ""}
               </MetaText>
               <PriorityBadge priority={task.priority} />

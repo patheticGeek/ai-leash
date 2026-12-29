@@ -16,7 +16,7 @@ export function threadSourceLabel(
   if (thread.isBoard) return "Project thread";
   if (thread.taskNumber !== undefined) {
     const title = thread.title || undefined;
-    const number = taskLabel(thread.taskNumber);
+    const number = taskLabel({ number: thread.taskNumber });
     return title ? `${number} · ${title}` : number;
   }
   return thread.title || "Untitled thread";

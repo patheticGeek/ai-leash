@@ -89,7 +89,7 @@ export function openThreadPlace(
   const { taskNumber } = thread;
   return [
     projectNameOf(thread, projects) ?? "No project",
-    ...(taskNumber === undefined ? [] : [taskLabel(taskNumber)]),
+    ...(taskNumber === undefined ? [] : [taskLabel({ number: taskNumber })]),
   ];
 }
 
@@ -127,7 +127,7 @@ export function namedThreads(
           : { project: projectNameOf(thread, projects) ?? "No project" }),
         ...(isOwn && isBoard ? { recipient: "project" } : {}),
         ...(isOwn && taskNumber !== undefined
-          ? { recipient: taskLabel(taskNumber).toLowerCase() }
+          ? { recipient: taskLabel({ number: taskNumber }).toLowerCase() }
           : {}),
       };
     }),

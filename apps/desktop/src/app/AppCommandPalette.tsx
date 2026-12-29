@@ -59,7 +59,9 @@ export default function AppCommandPalette({
         icon: MessagesSquare,
         hint: names.get(c.projectId ?? "") ?? "No project",
         searchText:
-          c.taskNumber !== undefined ? taskSearchText(c.taskNumber) : undefined,
+          c.taskNumber !== undefined
+            ? taskSearchText({ number: c.taskNumber })
+            : undefined,
         onSelect: () => void openThread(c.id),
       }));
 

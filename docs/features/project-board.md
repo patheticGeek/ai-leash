@@ -96,6 +96,8 @@ progress column's header, to add a task. A task has:
 - a **priority**: urgent, high, medium or low,
 - a **size**: a T-shirt size from XS to XL, or unsized,
 - an optional **epic**;
+- optionally, an **ID** of its own and links to an **issue** and a
+  **pull request** ([below](#a-tasks-own-id-and-its-links));
 - optionally, **model**, **effort** and **permission** overrides
   for its thread. Anything left at **Settings default** uses Settings >
   Thread > Task thread. The model picker lists **Settings default** (with a
@@ -122,15 +124,16 @@ Task 9 itself. The number stays underneath: `Task 12` always finds the task,
 whatever it's called now.
 
 A task can also link to an **issue** and a **pull request**: any `http(s)`
-address, on any tracker or host. The ID is then a link, to the issue, or to the pull
-request if there's no issue.
+address, on any tracker or host. The ID on its card is then a link, to the
+issue, or to the pull request if there's no issue; the card's **⋯** menu opens
+either. All three are set under **ID and links** in the task window.
 
 AI Leash doesn't sync with trackers. An agent that has your tracker's MCP
 server can: ask it to bring issues in, or to keep the two in step. The board's
 tools take and return the ID and both links, so it can tell what it already
 brought in.
 
-A card shows its number and size (**Task 12 · M**), a priority badge, its
+A card shows its number, or its own ID, and size (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
 **Start** button if it hasn't been started, the elapsed time and a
 pulsing dot while its thread is working, and a thread button once it has a
@@ -166,6 +169,9 @@ description; on the right, the agent settings and where its thread runs.
   **Checkout** says "Created on start" until then, and
   afterwards names the worktree and its current branch, each with a copy
   button (the worktree's copies its full path).
+- **ID and links**: the ID, issue and pull request save as you leave each
+  field (or press Enter; Escape puts it back). A link that isn't a full web
+  address says so and isn't saved, and an ID another task has is refused.
 - **Delete task** (bottom left, or the **⋯** menu) asks first. Deleting a
   task keeps its thread, worktree and branch.
 

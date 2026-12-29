@@ -243,7 +243,7 @@ export function Board({
         onStart: () =>
           starting.start((task, threadId, place) => {
             if (!starting.opensThread) {
-              showToast({ body: `${taskLabel(task.number)} started.` });
+              showToast({ body: `${taskLabel(task)} started.` });
               goBackFrom(place, sheetDepth());
             } else if (isStillAt(place)) {
               replaceScreen({ threadId, parentId: null, sheet: null });
