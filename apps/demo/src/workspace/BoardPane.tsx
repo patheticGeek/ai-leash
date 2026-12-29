@@ -14,6 +14,7 @@ import type { BoardMove, Demo } from "./useDemo";
 const PREFS: BoardViewPrefs = {
   epicFilter: "all",
   groupByEpic: false,
+  sort: "manual",
   showDone: true,
   includeOlderDone: false,
 };

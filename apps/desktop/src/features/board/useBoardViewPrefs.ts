@@ -1,3 +1,4 @@
+import { isTaskSort } from "@ai-leash/core/board";
 import type { BoardViewPrefs } from "@ai-leash/ui/board";
 import { useSyncExternalStore } from "react";
 import { LS_KEYS } from "../../lib/localStorageKeys";
@@ -10,6 +11,7 @@ type Persisted = Omit<BoardViewPrefs, "includeOlderDone">;
 const DEFAULTS: BoardViewPrefs = {
   epicFilter: "all",
   groupByEpic: false,
+  sort: "manual",
   showDone: false,
   includeOlderDone: false,
 };
@@ -38,6 +40,7 @@ function snapshot(root: string): BoardViewPrefs {
         typeof p.groupByEpic === "boolean"
           ? p.groupByEpic
           : DEFAULTS.groupByEpic,
+      sort: isTaskSort(p.sort) ? p.sort : DEFAULTS.sort,
       showDone:
         typeof p.showDone === "boolean" ? p.showDone : DEFAULTS.showDone,
       includeOlderDone: olderDone.get(root) ?? DEFAULTS.includeOlderDone,
@@ -56,7 +59,7 @@ function update(root: string, patch: Partial<BoardViewPrefs>): void {
   for (const listener of listeners) listener();
 }
 
-// The board's epic filter, Group by epic and whether the Done column is
+// The board's epic filter, Group by epic, sort and whether the Done column is
 // expanded, remembered per project across board switches and restarts (localStorage, like the
 // board's layout and collapsed lanes).
 export function useBoardViewPrefs(

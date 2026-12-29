@@ -2,7 +2,11 @@
 // where a drop lands, and the keyboard's own drag (Space lifts a card, the
 // arrows move it, Space or Enter drops it, Esc puts it back).
 
-import { type BoardColumn, STATUS_LABELS } from "@ai-leash/core/board";
+import {
+  type BoardColumn,
+  columnTasks,
+  STATUS_LABELS,
+} from "@ai-leash/core/board";
 import type { BoardTask, TaskStatus } from "@ai-leash/core/types";
 import {
   type Announcements,
@@ -10,6 +14,7 @@ import {
   closestCorners,
   type DataRef,
   type KeyboardCoordinateGetter,
+  pointerWithin,
 } from "@dnd-kit/core";
 
 // A lane's cell of a column as a drop target; `cardIds` are the cards it
@@ -55,6 +60,15 @@ export function dropBefore(
   }
   const isUnmoved = from !== -1 && (column[from + 1]?.id ?? null) === beforeId;
   return isUnmoved ? undefined : beforeId;
+}
+
+// The card after `task` in its column, which keeps it in its place.
+export function nextInColumn(
+  tasks: readonly BoardTask[],
+  { id, status }: BoardTask,
+): string | null {
+  const column = columnTasks(tasks, status);
+  return column[column.findIndex((t) => t.id === id) + 1]?.id ?? null;
 }
 
 type ArrowKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
@@ -115,8 +129,12 @@ const isArrowKey = (code: string): code is ArrowKey =>
 // column's corners are further away than the next column's cards. So the
 // target is picked by the board's own order (`nextDropTarget`), and
 // collision detection returns exactly that while a keyboard drag runs.
+//
+// While the cards are sorted, a column is one target as a whole: a card can't
+// be put in a place of its own there.
 export function createKeyboardDrag() {
   let cells: readonly DropCell[] = [];
+  let isSorted = false;
   // The target the lifted card is at; null when the keyboard isn't dragging.
   let overId: string | null = null;
 
@@ -125,7 +143,12 @@ export function createKeyboardDrag() {
     { active, context },
   ) => {
     if (overId === null || !isArrowKey(event.code)) return undefined;
-    const next = nextDropTarget(cells, String(active), overId, event.code);
+    const next = nextDropTarget(
+      isSorted ? cells.map((cell) => ({ ...cell, cardIds: [] })) : cells,
+      String(active),
+      overId,
+      event.code,
+    );
     // Handled even at the edge, so the arrow doesn't scroll the board.
     event.preventDefault();
     const rect = next === null ? null : context.droppableRects.get(next);
@@ -139,19 +162,30 @@ export function createKeyboardDrag() {
       overId === null
         ? undefined
         : args.droppableContainers.find((c) => c.id === overId);
-    return container
-      ? [{ id: container.id, data: { droppableContainer: container } }]
-      : closestCorners(args);
+    if (container) {
+      return [{ id: container.id, data: { droppableContainer: container } }];
+    }
+    if (!isSorted) return closestCorners(args);
+    const columns = {
+      ...args,
+      droppableContainers: args.droppableContainers.filter(
+        (c) => dropData(c)?.type === "column",
+      ),
+    };
+    const under = pointerWithin(columns);
+    return under.length > 0 ? under : closestCorners(columns);
   };
 
   return {
     coordinateGetter,
     collisionDetection,
-    setCells: (next: readonly DropCell[]) => {
+    setCells: (next: readonly DropCell[], isNextSorted = false) => {
       cells = next;
+      isSorted = isNextSorted;
     },
     start: (activeId: string) => {
-      overId = activeId;
+      const home = cells.find((c) => c.cardIds.includes(activeId));
+      overId = isSorted && home ? home.id : activeId;
     },
     stop: () => {
       overId = null;

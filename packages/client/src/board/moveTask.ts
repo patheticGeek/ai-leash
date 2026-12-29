@@ -1,12 +1,33 @@
 import { placeTask, type TaskMove } from "@ai-leash/core/board";
 import type { HostClient } from "@ai-leash/core/host";
-import type { Board, HostMethods, HostTopics } from "@ai-leash/core/types";
+import type {
+  Board,
+  BoardTask,
+  HostMethods,
+  HostTopics,
+} from "@ai-leash/core/types";
 
 /** One place an app keeps a board in, as it's shown. */
 export interface HeldBoard {
   /** Undefined until the host has told of it. */
   read: () => Board | undefined;
   write: (board: Board) => void;
+}
+
+// To another column is an update, within one isn't.
+function changed(
+  task: BoardTask,
+  board: Board,
+  epicId: TaskMove["epicId"],
+): BoardTask {
+  const before = board.tasks.find((t) => t.id === task.id);
+  return {
+    ...task,
+    ...(epicId === undefined ? {} : { epicId: epicId ?? undefined }),
+    ...(before?.status === task.status
+      ? {}
+      : { updatedAt: Math.floor(Date.now() / 1000) }),
+  };
 }
 
 const moved = (
@@ -16,9 +37,7 @@ const moved = (
 ): Board => ({
   ...board,
   tasks: placeTask(board.tasks, taskId, status, beforeId).map((t) =>
-    t.id === taskId && epicId !== undefined
-      ? { ...t, epicId: epicId ?? undefined }
-      : t,
+    t.id === taskId ? changed(t, board, epicId) : t,
   ),
 });
 

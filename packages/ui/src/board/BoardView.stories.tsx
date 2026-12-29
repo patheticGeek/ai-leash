@@ -19,6 +19,7 @@ const styles = stylex.create({
 const PREFS: BoardViewPrefs = {
   epicFilter: "all",
   groupByEpic: false,
+  sort: "manual",
   showDone: false,
   includeOlderDone: false,
 };
@@ -279,6 +280,48 @@ export const KeyboardDrag: Story = {
       await userEvent.keyboard("{ArrowDown}");
       await expect(card(canvas, 6)).toHaveFocus();
     });
+  },
+};
+
+const order = (canvas: Canvas, column: string) =>
+  within(canvas.getByRole("listbox", { name: column }))
+    .getAllByRole("option")
+    .map((c) => c.dataset.rowId);
+
+// Sorted, a lifted card goes to other columns only: up and down do nothing,
+// and there's no place in between to drop it at.
+export const Sorted: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await expect(order(canvas, "Backlog")).toEqual(["t1", "t2", "t3"]);
+    canvas.getByRole("button", { name: "Sort" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await focusedMenu();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() =>
+      expect(order(canvas, "Backlog")).toEqual(["t3", "t2", "t1"]),
+    );
+    await expect(
+      canvas.getByRole("button", { name: "Sort: Newest first" }),
+    ).toBeInTheDocument();
+    const lift = async () => {
+      await userEvent.keyboard(" ");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+    card(canvas, 3).focus();
+    await lift();
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard(" ");
+    await expect(canvas.getByText("Last: nothing yet")).toBeInTheDocument();
+    await waitFor(() => expect(card(canvas, 3)).toHaveFocus());
+    await lift();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard(" ");
+    await waitFor(() =>
+      expect(
+        canvas.getByText("Last: move t3 to todo before the end"),
+      ).toBeInTheDocument(),
+    );
+    await expect(order(canvas, "Todo")).toEqual(["t4", "t3"]);
   },
 };
 

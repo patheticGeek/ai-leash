@@ -23,12 +23,12 @@ its tab is (and every other tab) is remembered per project.
 
 The board has its own toolbar, a second bar inside the Board tab under
 the tab row: how many tasks are showing and the epic filter at its start,
-then **Group by epic**, **Epics**, board settings and **New task** at its
+then **Group by epic**, **Sort**, **Epics**, board settings and **New task** at its
 end; board settings appears only for projects without git. The top bar
 keeps its Actions button and **Open in external editor** on the
 Board, both acting on the project's main checkout. When the board is too
 narrow for all of them (in the side panel, say), Group
-by epic, Epics and available board settings fold into one **⋯** menu;
+by epic, Sort, Epics and available board settings fold into one **⋯** menu;
 narrower still, **New task** shows only its **+** and the filter narrows.
 The columns keep their width and the board scrolls sideways. Columns are
 at least 300px wide (the kanban template's column
@@ -65,6 +65,15 @@ While you drag, the card follows the pointer and a dashed placeholder
 marks where it came from. A card's menu can also move it to the end of
 any other column (**Move to ▸**). The card shows a pointer cursor, since
 clicking it opens it.
+
+### Sorting
+
+**Sort** in the toolbar puts every column in another order: newest or oldest
+first by when a task was made, or recently updated or longest untouched first.
+**Manual order** is the board's own, the one you drag cards into. While the
+board is sorted you can still drag a card to another column or epic, but not to
+a place within one; the button is filled to say so. Moving a card within its
+column doesn't count as an update.
 
 ### Keyboard
 
@@ -430,7 +439,7 @@ cards to show (after the epic filter; collapsed Done shows none) is
 hidden; a Done cell that only offers **Load older** doesn't count. If
 that hides every lane, the board shows its plain columns instead.
 
-The epic filter, Group by epic and whether Done is expanded are
+The epic filter, Group by epic, the sort and whether Done is expanded are
 remembered per project
 (`useBoardViewPrefs`, under the `boardViewPrefs` localStorage key), so
 each board comes back as you left it after switching boards or
@@ -451,8 +460,9 @@ folder. The phone's is `BoardScreen` in `packages/ui/src/mobile/`, one column at
 time, with the same cards, epic filter and lanes. Both apps follow the topic `board`
 and change it with the `board.*` methods of the host API, and move a card with
 `moveTask` (`@ai-leash/client/board`). Who would work on a task is the host's to say
-(the topic `composer`, asked for a task). Column order, labels and where a moved card lands (`placeTask`) are
-`@ai-leash/core/board`.
+(the topic `composer`, asked for a task). Column order, labels, the sorts (`sortTasks`) and where a moved card lands (`placeTask`) are
+`@ai-leash/core/board`. Sorted, a column is one drop target as a whole
+(`createKeyboardDrag` in `boardDrag.ts`).
 
 The board is the Astryx `kanban-board` template (`BoardView.tsx`)
 without its header row: the template's toolbar is merged into the
@@ -460,12 +470,12 @@ window's top band, so the board has one bar of chrome, not two.
 The board's toolbar is the template's own header: a `LayoutHeader`
 (divider, padding 4) holding a `Toolbar` ("Board actions"), with the
 count `Badge` and a `secondary` sm epic `Selector` as its start content,
-and a sm `ToggleButton` for Group by epic, ghost sm Epics and board
+and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Epics and board
 settings `IconButton`s and the `primary` sm New task as its end. How much
 fits follows the board's own width: `useBoardFit` (`boardFit.ts`)
 watches the board's `Layout` with a `ResizeObserver` and `fitForWidth`
-picks `wide` (≥560px, everything), `narrow` (≥440px: the three tools
-become one `MoreMenu`, Group by epic a ✓ item) or `tight` (New task an
+picks `wide` (≥640px, everything), `narrow` (≥440px: the tools
+become one `MoreMenu`, Group by epic a ✓ item and Sort a submenu) or `tight` (New task an
 icon-only `IconButton`, the filter narrower). Measuring the board rather
 than the toolbar's free space means compacting the controls never
 changes the width it's judged by, so it can't flip back and forth; a

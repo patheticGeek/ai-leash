@@ -2,8 +2,11 @@ import {
   type BoardColumn,
   columnTasks,
   STATUS_LABELS,
+  sortTasks,
+  TASK_SORTS,
   TASK_STATUSES,
   type TaskMove,
+  type TaskSort,
 } from "@ai-leash/core/board";
 import type {
   Board,
@@ -49,10 +52,12 @@ import {
 } from "@dnd-kit/core";
 import {
   SortableContext,
+  type SortingStrategy,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import * as stylex from "@stylexjs/stylex";
 import {
+  ArrowDownUp,
   Check,
   ChevronDown,
   ChevronRight,
@@ -83,6 +88,7 @@ import {
   dragAnnouncements,
   dropBefore,
   dropData,
+  nextInColumn,
 } from "./boardDrag";
 import {
   ALL_EPICS,
@@ -95,6 +101,7 @@ import {
 import { scrollForColumn, useBoardFit } from "./boardFit";
 import { COLUMN_META } from "./columnMeta";
 import { EpicFilter } from "./EpicFilter";
+import { SortMenu } from "./SortMenu";
 import TaskCard, { FloatingTaskCard, type TaskCardHandlers } from "./TaskCard";
 import { EpicToken } from "./TaskMeta";
 import { STATUS_DOT } from "./taskColors";
@@ -224,6 +231,7 @@ export interface BoardViewPrefs {
   // "all", "none" (tasks with no epic) or an epic id.
   epicFilter: string;
   groupByEpic: boolean;
+  sort: TaskSort;
   // Whether the Done column is expanded (collapsed to a strip otherwise).
   showDone: boolean;
   // Whether done tasks older than 30 days are loaded.
@@ -396,11 +404,15 @@ function DoneStrip({
   );
 }
 
+// Sorted cards stay where they are under a dragged one.
+const keepInPlace: SortingStrategy = () => null;
+
 // The cards of one column (or one lane's cell of it), as a drop target.
 function CardList({
   lane,
   status,
   tasks,
+  isSorted,
   epicsById,
   showEpic,
   workingThreads,
@@ -413,6 +425,8 @@ function CardList({
   lane: string;
   status: BoardColumn;
   tasks: BoardTask[];
+  // Not in the board's own order, so no card can be dropped between others.
+  isSorted: boolean;
   epicsById: Map<string, BoardEpic>;
   showEpic: boolean;
   workingThreads: BoardViewProps["workingThreads"];
@@ -441,7 +455,7 @@ function CardList({
     >
       <SortableContext
         items={tasks.map((t) => t.id)}
-        strategy={verticalListSortingStrategy}
+        strategy={isSorted ? keepInPlace : verticalListSortingStrategy}
       >
         {/* The listbox holds the cards only, not the column's footer. */}
         {tasks.length > 0 && (
@@ -539,7 +553,13 @@ export default function BoardView({
   visibleStatus,
 }: BoardViewProps) {
   // `showDone` is whether the Done column is expanded.
-  const { showDone: isDoneExpanded, groupByEpic, includeOlderDone } = prefs;
+  const {
+    showDone: isDoneExpanded,
+    groupByEpic,
+    sort,
+    includeOlderDone,
+  } = prefs;
+  const isSorted = sort !== "manual";
   const [epicFilter, pickEpic] = useEpicFilter(board, prefs.epicFilter);
   const [dragging, setDragging] = useState<BoardTask | null>(null);
   const [keyboardDrag] = useState(createKeyboardDrag);
@@ -570,7 +590,7 @@ export default function BoardView({
     ? TASK_STATUSES
     : TASK_STATUSES.filter((s) => s !== "done");
 
-  const filtered = filterByEpic(tasks, epicFilter);
+  const filtered = sortTasks(filterByEpic(tasks, epicFilter), sort);
   const filterEpicId = filteredEpicId(epicFilter);
 
   const allLanes: Lane[] = groupByEpic
@@ -610,7 +630,7 @@ export default function BoardView({
         : [],
     })),
   ) satisfies DropCell[];
-  useEffect(() => keyboardDrag.setCells(cells));
+  useEffect(() => keyboardDrag.setCells(cells, isSorted));
   const { boardProps, getColumnProps, getCardProps } = useBoardGridFocus({
     columns: cells,
     onActivate: (id) => {
@@ -728,18 +748,24 @@ export default function BoardView({
       lanes.find((l) => l.key === data.lane) ??
       (data.lane === ALL_EPICS ? WHOLE_BOARD : undefined);
     if (!lane) return;
-    const beforeId = dropBefore(
-      columnTasks(laneTasks(lane), status),
-      task.id,
-      data.type === "task" ? String(over.id) : null,
-    );
+    const isOtherEpic =
+      lane.epicId !== undefined && lane.epicId !== (task.epicId ?? null);
+    const isOtherColumn = status !== task.status;
+    if (isSorted && !isOtherColumn && !isOtherEpic) return;
+    const beforeId =
+      isSorted && !isOtherColumn
+        ? // Where it is in the board's own order.
+          nextInColumn(tasks, task)
+        : dropBefore(
+            columnTasks(laneTasks(lane), status),
+            task.id,
+            data.type === "task" ? String(over.id) : null,
+          );
     if (beforeId === undefined) return;
     onMoveTask(task, {
       status,
       beforeId,
-      ...(lane.epicId !== undefined && lane.epicId !== (task.epicId ?? null)
-        ? { epicId: lane.epicId }
-        : {}),
+      ...(isOtherEpic ? { epicId: lane.epicId } : {}),
     });
   }
 
@@ -830,6 +856,7 @@ export default function BoardView({
             onPressedChange={(groupByEpic) => onPrefsChange({ groupByEpic })}
             icon={<Icon icon={Rows3} size="sm" />}
           />
+          <SortMenu value={sort} onChange={(sort) => onPrefsChange({ sort })} />
           <IconButton
             variant="ghost"
             size="sm"
@@ -862,6 +889,16 @@ export default function BoardView({
                 <Icon icon={Check} size="sm" />
               ) : undefined,
               onClick: () => onPrefsChange({ groupByEpic: !groupByEpic }),
+            },
+            {
+              label: "Sort",
+              icon: <Icon icon={ArrowDownUp} size="sm" />,
+              items: TASK_SORTS.map(({ value, label }) => ({
+                label,
+                endContent:
+                  value === sort ? <Icon icon={Check} size="sm" /> : undefined,
+                onClick: () => onPrefsChange({ sort: value }),
+              })),
             },
             { type: "divider" },
             {
@@ -952,6 +989,7 @@ export default function BoardView({
                     lane={ALL_EPICS}
                     status={status}
                     tasks={cards}
+                    isSorted={isSorted}
                     epicsById={epicsById}
                     showEpic
                     workingThreads={workingThreads}
@@ -1057,6 +1095,7 @@ export default function BoardView({
                         lane={lane.key}
                         status={status}
                         tasks={columnTasks(inLane, status)}
+                        isSorted={isSorted}
                         epicsById={epicsById}
                         showEpic={false}
                         workingThreads={workingThreads}
