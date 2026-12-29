@@ -269,7 +269,7 @@ function ThreadEntry({
                   time: entry.time,
                   model: model?.detail,
                   workedFor,
-                  figures,
+                  report: turn?.report,
                   canRetry,
                 })
         }

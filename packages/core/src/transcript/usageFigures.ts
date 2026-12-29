@@ -50,12 +50,7 @@ export function formatAmount({ amount, unit }: Amount): string {
 // The model that replied is apart (`modelName`): it has a hover.
 export function turnFigures(report: TurnReport | undefined): string[] {
   if (!report) return [];
-  const figures: string[] = [];
-  figures.push(
-    ...(report.costs ?? [])
-      .filter((cost) => cost.amount !== 0)
-      .map(formatAmount),
-  );
+  const figures = spendFigures(report);
   const denials = report.permissionDenials ?? 0;
   if (denials > 0)
     figures.push(`${denials} permission denial${denials === 1 ? "" : "s"}`);
@@ -65,9 +60,11 @@ export function turnFigures(report: TurnReport | undefined): string[] {
   return figures;
 }
 
-// Every unit the thread was charged in, each on its own.
-export function spendFigures(totals: UsageTotals | null): string[] {
-  return (totals?.costs ?? [])
+// Every unit a thread or a turn was charged in, each on its own.
+export function spendFigures(
+  charged: UsageTotals | TurnReport | null | undefined,
+): string[] {
+  return (charged?.costs ?? [])
     .filter((cost) => cost.amount !== 0)
     .map(formatAmount);
 }
@@ -81,7 +78,7 @@ export function ownerSpendLines(usage: OwnerUsage | null): {
   sideThreads: string;
 } {
   const line = (totals: UsageTotals | null | undefined) =>
-    spendFigures(totals ?? null).join(" · ");
+    spendFigures(totals).join(" · ");
   return {
     thread: line(usage?.own),
     subAgents: line(usage?.subAgentTotal),

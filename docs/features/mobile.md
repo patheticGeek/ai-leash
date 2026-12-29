@@ -246,11 +246,11 @@ An agent's **plan** is in its request, with the answers of the computer's Plan t
 **Reject**, or **Reject with feedback**, where you write what should change and the agent revises
 it. An AI Leash on the computer that's too old for feedback only gets the first two.
 
-Under each reply are its time, its model, **Copy** and **⋮**, which has what else can be
-done with it, how long it took and its **Turn cost**. Under your own messages **Copy** comes
-before the time. To copy a part of one, hold the text. With **Read & write**, **Quote** at the foot
-of the transcript puts what you selected in the message box as a quote, and **Side thread** puts it
-in the thread's newest side thread, or in a new one.
+Under each reply are its time, its model, **Copy** and **⋮**, which has what else can be done with
+it, how long it took, its **Turn cost**, and any permission denials and compactions. Under your own
+messages **Copy** comes before the time. To copy a part of one, hold the text. With **Read &
+write**, **Quote** at the foot of the transcript puts what you selected in the message box as a
+quote, and **Side thread** puts it in the thread's newest side thread, or in a new one.
 
 What the computer shows as banners over the message box, or as drawers on it, is a line above it
 here, in the same order. Tap it for the rest:
