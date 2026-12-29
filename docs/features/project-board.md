@@ -251,7 +251,9 @@ wasn't given (a name it remembers from earlier, say), the call is refused
 with a message saying which thread can do it.
 
 `list_tasks` leaves out the tasks of parked epics, saying how many there are,
-unless it's asked for that epic.
+unless it's asked for that epic. It lists 50 tasks at a time (`limit`, at most
+200), open ones first and then done ones, the latest finished first. When there
+are more it says how many match and which `offset` shows the next.
 
 ## A thread's tasks
 

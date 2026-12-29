@@ -14,7 +14,13 @@ use crate::commands;
 use crate::db::{self, AgentDefaults, Epic, NewEpic, NewTask, Task, TaskPatch};
 use crate::state::AppState;
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
+use crate::tools::main_thread::uint_arg;
 use serde_json::{json, Value};
+use std::cmp::Reverse;
+
+/// How many tasks `list_tasks` returns when it isn't told, and at most.
+const DEFAULT_LISTED: usize = 50;
+const MAX_LISTED: usize = 200;
 
 pub(crate) fn board_defs() -> Vec<Value> {
     let status = json!({ "type": "string", "enum": db::TASK_STATUSES });
@@ -29,13 +35,15 @@ pub(crate) fn board_defs() -> Vec<Value> {
     vec![
         json!({
             "name": "list_tasks",
-            "description": "List the tasks on this project's board (its Kanban board), one line each: ID or number, status, priority, size, epic, title, whether its thread is working, and its issue's link. Done tasks are left out unless `include_done` is set, and those of parked epics unless you name the `epic`.",
+            "description": "List the tasks on this project's board (its Kanban board), one line each: ID or number, status, priority, size, epic, title, whether its thread is working, and its issue's link. Done tasks are left out unless `include_done` is set, and those of parked epics unless you name the `epic`. Open tasks come first, then done ones, latest first.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "status": status.clone(),
                     "epic": { "type": "string", "description": "Only tasks in this epic (its title)" },
-                    "include_done": { "type": "boolean" }
+                    "include_done": { "type": "boolean" },
+                    "offset": { "type": "integer", "description": "1-based task to start listing from. Omit to start at the first." },
+                    "limit": { "type": "integer", "description": "Maximum number of tasks to return, at most 200. Defaults to 50." }
                 },
                 "required": []
             }
@@ -425,6 +433,22 @@ fn task_line(state: &AppState, task: &Task, epics: &[Epic]) -> String {
     )
 }
 
+/// By column, each as on the board, but Done with the latest finished first:
+/// a cut list then leaves out the oldest.
+fn sort_for_list(tasks: &mut [Task]) {
+    let order = |s: &str| db::TASK_STATUSES.iter().position(|x| *x == s);
+    let finished = |t: &Task| Reverse((t.completed_at.unwrap_or(t.updated_at), t.number));
+    tasks.sort_by(|a, b| {
+        order(&a.status).cmp(&order(&b.status)).then_with(|| {
+            if a.status == "done" {
+                finished(a).cmp(&finished(b))
+            } else {
+                a.position.total_cmp(&b.position)
+            }
+        })
+    });
+}
+
 fn list_tasks(state: &AppState, root: &str, args: &Value) -> Result<String, String> {
     let include_done = args
         .get("include_done")
@@ -448,19 +472,32 @@ fn list_tasks(state: &AppState, root: &str, args: &Value) -> Result<String, Stri
                 .is_none_or(|e| t.epic_id.as_deref() == Some(&e.id))
         })
         .collect();
-    let order = |s: &str| db::TASK_STATUSES.iter().position(|x| *x == s);
-    tasks.sort_by(|a, b| {
-        order(&a.status)
-            .cmp(&order(&b.status))
-            .then(a.position.total_cmp(&b.position))
-    });
+    sort_for_list(&mut tasks);
     // The user put those aside, so they aren't on the board.
     let is_parked = |t: &Task| {
         let of = |e: &&Epic| t.epic_id.as_deref() == Some(&e.id);
         epic.is_none() && t.status != "done" && epics.iter().find(of).is_some_and(|e| e.archived)
     };
     let (parked, tasks): (Vec<Task>, Vec<Task>) = tasks.into_iter().partition(is_parked);
-    let mut lines: Vec<String> = tasks.iter().map(|t| task_line(state, t, &epics)).collect();
+    let total = tasks.len();
+    let offset = uint_arg(args, "offset").unwrap_or(1).max(1);
+    let limit = uint_arg(args, "limit")
+        .unwrap_or(DEFAULT_LISTED)
+        .clamp(1, MAX_LISTED);
+    let page = tasks.iter().skip(offset - 1).take(limit);
+    let mut lines: Vec<String> = page.map(|t| task_line(state, t, &epics)).collect();
+    let end = offset - 1 + lines.len();
+    let past_end = total > 0 && lines.is_empty();
+    if past_end {
+        let match_ = if total == 1 {
+            "task matches"
+        } else {
+            "tasks match"
+        };
+        lines.push(format!(
+            "Only {total} {match_}; offset {offset} is beyond the end."
+        ));
+    }
     if !parked.is_empty() {
         lines.push(format!(
             "({} more in parked epics, which `list_epics` shows)",
@@ -470,7 +507,16 @@ fn list_tasks(state: &AppState, root: &str, args: &Value) -> Result<String, Stri
     if lines.is_empty() {
         return Ok("No tasks match.".into());
     }
-    Ok(lines.join("\n"))
+    let mut out = lines.join("\n");
+    if !past_end && end < total {
+        out.push_str(&format!(
+            "\n\n[showing tasks {offset}-{end} of {total}; call list_tasks again with offset={} for the next ones]",
+            end + 1
+        ));
+    } else if !past_end && offset > 1 && total > 0 {
+        out.push_str(&format!("\n\n[showing tasks {offset}-{end} of {total}]"));
+    }
+    Ok(out)
 }
 
 fn read_task(
@@ -917,6 +963,7 @@ pub(crate) async fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_context::tests::test_context;
 
     #[test]
     fn every_definition_is_handled() {
@@ -1097,5 +1144,160 @@ mod tests {
             );
             assert!(why.contains("`attach_to_project`"), "{why}");
         }
+    }
+
+    /// `count` tasks in `status`, titled `<status> 1`, `<status> 2`, …
+    fn add(state: &AppState, status: &str, count: usize, epic_id: Option<&str>) -> Vec<Task> {
+        (1..=count)
+            .map(|n| {
+                let new = NewTask {
+                    title: format!("{status} {n}"),
+                    status: Some(status.into()),
+                    epic_id: epic_id.map(str::to_string),
+                    ..Default::default()
+                };
+                db::create_task(&state.db, "/proj", new).unwrap()
+            })
+            .collect()
+    }
+
+    fn list(state: &AppState, args: Value) -> String {
+        list_tasks(state, "/proj", &args).unwrap()
+    }
+
+    /// The titles listed, in order.
+    fn titles(list: &str) -> Vec<&str> {
+        let tasks = list.lines().filter(|l| l.starts_with("Task "));
+        tasks.filter_map(|l| Some(l.split_once(" — ")?.1)).collect()
+    }
+
+    #[test]
+    fn a_list_that_fits_has_only_its_tasks() {
+        let test = test_context();
+        let state = &test.ctx.state;
+        assert_eq!(list(state, json!({})), "No tasks match.");
+        assert_eq!(list(state, json!({ "offset": 9 })), "No tasks match.");
+        add(state, "todo", 2, None);
+        add(state, "backlog", 1, None);
+        let all = "Task 3 [backlog] medium — backlog 1\n\
+                   Task 1 [todo] medium — todo 1\n\
+                   Task 2 [todo] medium — todo 2";
+        assert_eq!(list(state, json!({})), all);
+        assert_eq!(list(state, json!({ "offset": 1, "limit": 3 })), all);
+        add(state, "review", 47, None);
+        let fifty = list(state, json!({}));
+        assert_eq!(fifty.lines().count(), 50);
+        assert!(!fifty.contains("[showing"), "{fifty}");
+    }
+
+    #[test]
+    fn a_long_list_is_cut_and_says_how_to_go_on() {
+        let test = test_context();
+        let state = &test.ctx.state;
+        add(state, "todo", 60, None);
+
+        let first = list(state, json!({}));
+        assert_eq!(titles(&first).len(), 50);
+        assert!(
+            first.ends_with("— todo 50\n\n[showing tasks 1-50 of 60; call list_tasks again with offset=51 for the next ones]"),
+            "{first}"
+        );
+
+        let next = list(state, json!({ "offset": 51 }));
+        assert_eq!(titles(&next).len(), 10);
+        assert_eq!(titles(&next)[0], "todo 51");
+        assert!(next.ends_with("— todo 60\n\n[showing tasks 51-60 of 60]"));
+
+        assert_eq!(
+            list(state, json!({ "offset": 61 })),
+            "Only 60 tasks match; offset 61 is beyond the end."
+        );
+        assert_eq!(
+            list(state, json!({ "offset": u64::MAX })),
+            format!(
+                "Only 60 tasks match; offset {} is beyond the end.",
+                u64::MAX
+            )
+        );
+    }
+
+    #[test]
+    fn a_lists_limit_and_offset_are_clamped() {
+        let test = test_context();
+        let state = &test.ctx.state;
+        add(state, "todo", 205, None);
+        let count = |args: Value| titles(&list(state, args)).len();
+        assert_eq!(count(json!({ "limit": 1000 })), 200);
+        assert_eq!(count(json!({ "limit": 0 })), 1);
+        assert_eq!(count(json!({ "limit": "3" })), 3);
+        assert_eq!(
+            list(state, json!({ "offset": 0 })),
+            list(state, json!({ "offset": 1 }))
+        );
+    }
+
+    #[test]
+    fn a_list_is_filtered_before_its_cut() {
+        let test = test_context();
+        let state = &test.ctx.state;
+        let new_epic = |title: &str| {
+            let new = NewEpic {
+                title: title.into(),
+                ..Default::default()
+            };
+            db::create_epic(&state.db, "/proj", new).unwrap()
+        };
+        let (kept, parked) = (new_epic("Kept"), new_epic("Parked"));
+        let park = db::EpicPatch {
+            archived: Some(true),
+            ..Default::default()
+        };
+        db::update_epic(&state.db, &parked.id, park).unwrap();
+        add(state, "todo", 3, None);
+        add(state, "review", 4, Some(&kept.id));
+        add(state, "backlog", 5, Some(&parked.id));
+        add(state, "done", 6, None);
+
+        let shows = |args: Value, line: &str| {
+            let list = list(state, args);
+            assert!(list.contains(line), "{list}");
+        };
+        let note = "(5 more in parked epics, which `list_epics` shows)";
+        shows(json!({ "limit": 2 }), "[showing tasks 1-2 of 7;");
+        // Every page has the note, with all that are parked.
+        shows(json!({ "limit": 2 }), note);
+        shows(json!({ "limit": 2, "offset": 7 }), note);
+        shows(json!({ "limit": 2, "offset": 8 }), note);
+        shows(json!({ "limit": 2, "include_done": true }), "1-2 of 13;");
+        shows(json!({ "limit": 2, "status": "todo" }), "1-2 of 3;");
+        shows(json!({ "limit": 2, "status": "done" }), "1-2 of 6;");
+        shows(json!({ "limit": 2, "epic": "Kept" }), "1-2 of 4;");
+        shows(json!({ "limit": 2, "epic": "Parked" }), "1-2 of 5;");
+    }
+
+    #[test]
+    fn done_tasks_are_listed_last_and_latest_first() {
+        let test = test_context();
+        let state = &test.ctx.state;
+        add(state, "done", 4, None);
+        add(state, "todo", 2, None);
+        let all = list(state, json!({ "include_done": true }));
+        assert_eq!(titles(&all)[..2], ["todo 1", "todo 2"]);
+
+        let mut tasks = db::list_tasks(&state.db, "/proj", None);
+        for task in &mut tasks {
+            task.completed_at = match task.title.as_str() {
+                "done 1" => Some(20),
+                "done 2" => Some(30),
+                "done 3" | "done 4" => Some(10),
+                _ => None,
+            };
+        }
+        sort_for_list(&mut tasks);
+        let order: Vec<&str> = tasks.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(
+            order,
+            ["todo 1", "todo 2", "done 2", "done 1", "done 4", "done 3"]
+        );
     }
 }

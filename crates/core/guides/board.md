@@ -13,7 +13,7 @@ Each project has a Kanban board of tasks the user plans with. Columns, in order:
 
 AI Leash doesn't sync with Jira, Linear, GitHub and the like by itself: you do, when the user asks, with that tracker's own tools (its MCP server or CLI).
 
-- Bring an issue in with `create_tasks`: its ID there as `id` ("ENG-482", 25 characters at most), its link as `issue_url`. An `id` is taken once per board, so look with `list_tasks` (with `include_done`) first, and `update_task` what's already there.
+- Bring an issue in with `create_tasks`: its ID there as `id` ("ENG-482", 25 characters at most), its link as `issue_url`. An `id` is taken once per board, so look with `list_tasks` (with `include_done`, and `offset` for the pages after the first) first, and `update_task` what's already there.
 - Give a task its `pull_request_url` once there's a pull request for it.
 - Send changes back to the tracker only as far as the user asked for it.
 
