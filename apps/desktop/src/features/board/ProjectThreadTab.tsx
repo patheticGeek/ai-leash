@@ -6,8 +6,8 @@ import ThreadView from "../thread/ThreadView";
 // (`withProjectThreadTab`): it starts in the side panel and can be dragged
 // into the centre. It can't be closed. In the side panel it's the slim
 // thread (full width of the column, compact composer); in the centre, a
-// normal centred one. It never has a checkout bar: it always works in the
-// project's main checkout.
+// normal centred one. Its checkout bar shows the worktree, which can't be
+// changed: it always works in the project's main checkout.
 export default function ProjectThreadTab({ tab }: { tab: WorkspaceTab }) {
   const threadId = useAppStore((s) => s.activeThreadId);
   const projectRoot = useAppStore((s) => s.projectRoot);
@@ -37,7 +37,6 @@ export function ProjectThread({
       threadId={threadId}
       projectRoot={projectRoot}
       compact={compact}
-      showCheckout={false}
     />
   );
 }

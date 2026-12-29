@@ -5,6 +5,7 @@ import type {
   FoundThread,
   SetDoneResult,
   StartThreadParams,
+  SwitchWorktreeParams,
   Thread,
   ThreadsEvent,
 } from "@ai-leash/core/types";
@@ -371,6 +372,15 @@ export const setThreadDone = (
 /** Ends what a thread or a sub-agent is doing. */
 export async function stopThread(threadId: string): Promise<void> {
   await host.request("threads.stop", { threadId });
+}
+
+/** Moves a thread to another checkout of its project: a worktree there is, one
+ * that's made for it, or neither: the main one. Rejects while a turn runs. */
+export async function switchWorktree(
+  threadId: string,
+  to: Omit<SwitchWorktreeParams, "threadId">,
+): Promise<void> {
+  await host.request("threads.switch_worktree", { threadId, ...to });
 }
 
 /** Deletes a thread or a sub-agent, with everything that's its own. */

@@ -297,6 +297,7 @@ export const ThreadRow = memo(function ThreadRow({
       menuLabel="Thread options"
       actions={actions}
       hoverCard={hoverCard}
+      isHoverCardFixedWidth
       frameProps={dragProps}
     >
       {hasProjectLine && !isDone ? twoLines : oneLine}

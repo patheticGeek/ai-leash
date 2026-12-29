@@ -1,3 +1,4 @@
+import { WORKTREE_SHEETS } from "./checkoutPick";
 import { MESSAGE_SHEETS } from "./messageSheets";
 import { THREAD_ACTION_SHEETS } from "./threadActionSheets";
 
@@ -23,6 +24,7 @@ const SHEETS = [
   "session",
   "history",
   "vision",
+  ...WORKTREE_SHEETS,
   ...THREAD_ACTION_SHEETS,
   ...MESSAGE_SHEETS,
 ] as const;

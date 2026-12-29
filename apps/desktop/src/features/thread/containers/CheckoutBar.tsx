@@ -4,6 +4,7 @@ import type {
   GitWorktree,
   NewWorktree,
 } from "@ai-leash/core/types";
+import type { FixedWorktree } from "@ai-leash/core/workspace";
 import { CheckoutBar as CheckoutBarView } from "@ai-leash/ui/composer";
 import { useCallback, useEffect, useState } from "react";
 import { useCheckout } from "@/data/checkouts";
@@ -18,18 +19,14 @@ export interface CheckoutBarProps {
   worktreePath: string | null;
   // The one a new thread is to have, made when it starts; null: none.
   newWorktree: NewWorktree | null;
-  // Only a thread that hasn't sent its first message yet can change
-  // its worktree — once a real ACP/tool session is running against a cwd,
-  // that cwd is fixed for the thread's lifetime. The branch picker has
-  // no such restriction: what's checked out inside a given worktree can
-  // change at any time without moving the thread to a different
-  // directory. Mirrors `ThreadView.tsx`'s `isNewThread` — so a worktree is
-  // only ever picked for a new thread, which has no id yet: picking
-  // one just shows it (`setDraftWorktree`), and the first message locks it in.
-  editable: boolean;
-  // `null` means the primary checkout.
-  onWorktreeSelected: (worktreePath: string | null) => void;
-  onNewWorktree: (newWorktree: NewWorktree) => void;
+  // Null for one that hasn't started: what's picked is only for its start then.
+  threadId: string | null;
+  // Why the thread stays in its worktree. Null: it can move.
+  fixed: FixedWorktree | null;
+  // `null` means the primary checkout. Rejects with why it can't be, and so
+  // does the next one.
+  onWorktreeSelected: (worktreePath: string | null) => void | Promise<void>;
+  onNewWorktree: (newWorktree: NewWorktree) => void | Promise<void>;
 }
 
 // The worktree and branch pickers under the message box: lists what git has
@@ -40,7 +37,8 @@ export default function CheckoutBar({
   projectRoot,
   worktreePath,
   newWorktree,
-  editable,
+  threadId,
+  fixed,
   onWorktreeSelected,
   onNewWorktree,
 }: CheckoutBarProps) {
@@ -73,23 +71,24 @@ export default function CheckoutBar({
     if (isUnlisted) refreshWorktrees();
   }, [isUnlisted, refreshWorktrees]);
 
-  // Only made when the thread starts, so a draft that's left leaves nothing.
-  function createWorktree(branch: string, base: string | null) {
-    onNewWorktree({ branch, base: base ?? undefined });
+  async function createWorktree(branch: string, base: string | null) {
+    await onNewWorktree({ branch, base: base ?? undefined });
   }
 
   // Branches are listed fresh, since the picker's list only loads when it
   // opens.
   async function quickCreateWorktree() {
     const list = await listBranches(project);
-    createWorktree(
+    await createWorktree(
       randomBranchName(list.map((b) => b.name)),
       list.find((b) => b.isCurrent)?.name ?? list[0]?.name ?? null,
     );
   }
 
   async function deleteWorktree(path: string, isForced: boolean) {
-    const params = { checkout: project, path, isForced };
+    // Named by the thread, the host doesn't delete the one that it works in.
+    const checkout = threadId ? { threadId } : project;
+    const params = { checkout, path, isForced };
     await host.request("git.delete_worktree", params);
     setWorktrees((prev) => prev.filter((w) => w.path !== path));
   }
@@ -114,7 +113,8 @@ export default function CheckoutBar({
         newWorktree,
         projectRoot,
         branches: repo.branches,
-        isEditable: editable,
+        fixed,
+        isStarted: threadId !== null,
         onOpen: () => {
           refreshWorktrees();
           repo.refresh();

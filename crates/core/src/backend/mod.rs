@@ -201,6 +201,7 @@ pub fn close(state: &AppState, thread_id: &str, forget_permission_mode: bool) {
     disconnect(state, thread_id);
     state.thread_messages.lock().unwrap().remove(thread_id);
     state.touched_dirs.lock().unwrap().remove(thread_id);
+    state.moved_from.lock().unwrap().remove(thread_id);
     crate::acp::rate_limit::cancel_timer(state, thread_id);
     // Cleared or deleted: its background terminals end with it.
     crate::bg_terminals::kill_for_session(state, thread_id, true);

@@ -2200,6 +2200,24 @@ it("picks a new worktree for a thread at once, or switches the branch", async ()
   expect(window.location.hash).toBe("#new-thread");
 });
 
+it("moves a started thread to another worktree, and to a new one", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await eventually(() => expect(status("Worktree: task-9")).toBeTruthy());
+  await openPicker("Worktree: task-9");
+  await tap("primary", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await eventually(() => expect(status("Worktree: primary")).toBeTruthy());
+  expect(status("Branch: main")).toBeTruthy();
+
+  const asked = watchRequests();
+  await press("New worktree");
+  const moves = () =>
+    asked.mock.calls.filter(([method]) => method === "threads.switch_worktree");
+  await eventually(() => expect(moves()).toHaveLength(1));
+  await eventually(() => expect(status("Worktree: primary")).toBeNull());
+});
+
 it("only shows the branches to a phone that may only read", async () => {
   await tap("Fix the flaky upload test");
   await isThread();

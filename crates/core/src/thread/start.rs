@@ -64,17 +64,17 @@ fn check(ctx: &AppContext, p: &StartThreadParams) -> Answer<Checked> {
     Ok(Checked { root, picked })
 }
 
-/// The worktree a thread asks for, made just now.
-struct Made<'a> {
-    state: &'a AppState,
-    root: &'a Path,
-    path: String,
+/// The worktree a thread is to work in, made just now.
+pub(super) struct Made<'a> {
+    pub state: &'a AppState,
+    pub root: &'a Path,
+    pub path: String,
     /// Made with it.
-    branch: Option<String>,
+    pub branch: Option<String>,
 }
 
 impl Made<'_> {
-    fn undo(self) {
+    pub fn undo(self) {
         let path = Path::new(&self.path);
         let _ = git::remove_worktree(self.state, self.root, path, true);
         if let Some(branch) = self.branch {

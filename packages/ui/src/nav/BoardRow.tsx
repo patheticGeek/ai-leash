@@ -96,6 +96,7 @@ export const BoardRow = memo(function BoardRow({
       menuLabel={isWholeProject ? "Project options" : "Board options"}
       actions={actions}
       hoverCard={hoverCard}
+      isHoverCardFixedWidth
       frameProps={dragProps}
     >
       {({ actions: buttons, revealProps }) => (

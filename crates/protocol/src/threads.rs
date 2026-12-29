@@ -1,6 +1,7 @@
 //! The list of threads, and what's done to one. What's in one is
 //! `transcript.rs`.
 
+use crate::composer::NewWorktree;
 use crate::git::GitWorktree;
 use crate::preferences::PickedWorktrees;
 use serde::{Deserialize, Serialize};
@@ -102,6 +103,20 @@ pub struct LinkTasksParams {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
     pub unlink: Vec<String>,
+}
+
+/// Neither of the two: the project's main checkout.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct SwitchWorktreeParams {
+    pub thread_id: String,
+    /// One of the project's worktrees, as in `GitWorktree`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
+    /// One that's made for it, at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_worktree: Option<NewWorktree>,
 }
 
 fn is_zero(count: &usize) -> bool {

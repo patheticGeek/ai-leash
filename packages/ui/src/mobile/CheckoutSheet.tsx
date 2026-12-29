@@ -39,7 +39,13 @@ export interface CheckoutSheetProps {
   onSheetChange: OnSheetChange<CheckoutSheetName>;
   checkouts: ProjectCheckouts;
   value: CheckoutPick;
-  onChange: (value: CheckoutPick) => void;
+  // Rejects with why it can't be, for a thread that has started.
+  onChange: (value: CheckoutPick) => void | Promise<void>;
+  // The thread has started: it moves at once, and a new worktree is made at
+  // once.
+  isStarted?: boolean;
+  // Why it can't move just now.
+  blocked?: string;
   // A name no branch has, for a new worktree's.
   suggestBranch: () => string;
   // Checks a branch out where the thread is to work, and rejects with why it
@@ -59,16 +65,19 @@ const TITLES: Record<Exclude<CheckoutSheetName, "base" | "branch">, string> = {
   "new-branch": "New branch",
 };
 
-// Where a new thread works, as the desktop's pickers under its message box have
+// Where a thread works, as the desktop's pickers under its message box have
 // it: one of the project's worktrees, or one that's made for it, and what's
 // checked out there. A new worktree has a page of its own, and is only made once
-// the thread starts; a branch is switched at once.
+// the thread starts; a branch is switched at once, and so is the worktree of a
+// thread that has started.
 export function CheckoutSheet({
   sheet,
   onSheetChange,
   checkouts,
   value,
   onChange,
+  isStarted = false,
+  blocked,
   suggestBranch,
   onSwitchBranch,
   onManage,
@@ -84,9 +93,15 @@ export function CheckoutSheet({
   const draft = edited ?? (value.kind === "new" ? value : suggested);
   const switching = useAsyncAction();
   const [switchingTo, setSwitchingTo] = useState<string | null>(null);
+  const moving = useAsyncAction();
+  const [movingTo, setMovingTo] = useState<string | null>(null);
+  const clearErrors = () => {
+    switching.clearError();
+    moving.clearError();
+  };
   const change = (next: BranchPick) => {
     setEdited(next);
-    switching.clearError();
+    clearErrors();
   };
   const close = () => onSheetChange(null, true);
   const back = () => onSheetChange(null);
@@ -98,8 +113,17 @@ export function CheckoutSheet({
     setWasOpen(shown !== null);
     if (shown === null) {
       setEdited(null);
-      switching.clearError();
+      clearErrors();
     }
+  }
+
+  async function moveTo(id: string, pick: CheckoutPick) {
+    if (moving.pending) return;
+    setMovingTo(id);
+    const isThere = await moving.run(async () => {
+      await onChange(pick);
+    });
+    if (isThere) close();
   }
 
   async function switchTo({ branch, base }: BranchPick) {
@@ -116,10 +140,14 @@ export function CheckoutSheet({
     run: onManage,
   };
   // What a list ends with: one more of what it has.
-  const more = (label: string, icon: typeof Plus, run: () => void) => {
-    const rows = [{ id: "new", label, icon, hasChevron: true, run }].concat(
-      manageRow ?? [],
-    );
+  const more = (
+    label: string,
+    icon: typeof Plus,
+    run: () => void,
+    isDisabled = false,
+  ) => {
+    const row = { id: "new", label, icon, hasChevron: true, isDisabled, run };
+    const rows = [row, ...(manageRow ? [manageRow] : [])];
     return (
       <>
         <PhoneDivider />
@@ -149,23 +177,46 @@ export function CheckoutSheet({
           ? [{ value: NEW, name: "New worktree", description: value.branch }]
           : []),
       ];
-      const picked = value.kind === "new" ? NEW : MAIN;
+      const fixed = value.kind === "new" ? NEW : MAIN;
+      const picked = value.kind === "worktree" ? value.path : fixed;
+      const { pending, error } = moving;
+      const isDisabled = pending || blocked !== undefined;
       return (
         <>
+          {blocked && <PhoneNote>{blocked}</PhoneNote>}
+          {error && (
+            <Banner
+              status="error"
+              collapsible={false}
+              title="Couldn't switch worktree"
+              description={error}
+            />
+          )}
           <RadioRows
             label="Worktrees"
-            rows={rows}
-            value={value.kind === "worktree" ? value.path : picked}
+            rows={rows.map((row) => ({
+              ...row,
+              isDisabled,
+              endContent: pending && row.value === movingTo && (
+                <Spinner size="sm" aria-label="Switching" />
+              ),
+            }))}
+            value={picked}
             onChange={(id) => {
-              if (id === MAIN) onChange({ kind: "main" });
-              else if (id !== NEW) onChange({ kind: "worktree", path: id });
-              close();
+              if (id === picked) close();
+              else if (id === MAIN) void moveTo(id, { kind: "main" });
+              else void moveTo(id, { kind: "worktree", path: id });
             }}
           />
-          {more("New worktree…", FolderPlus, () => {
-            setEdited(value.kind === "new" ? null : newBranch());
-            onSheetChange("worktree");
-          })}
+          {more(
+            "New worktree…",
+            FolderPlus,
+            () => {
+              change(value.kind === "new" ? value : newBranch());
+              onSheetChange("worktree");
+            },
+            isDisabled,
+          )}
         </>
       );
     },
@@ -174,13 +225,21 @@ export function CheckoutSheet({
         branches={checkouts.branches}
         free={free}
         value={draft}
-        onChange={setEdited}
-        onNewBranch={() => setEdited(newBranch())}
+        onChange={change}
+        onNewBranch={() => change(newBranch())}
         onOpenPage={onSheetChange}
-        submitLabel="Use this worktree"
+        // A turn can begin while it's open.
+        error={moving.error ?? blocked}
+        submitLabel={
+          isStarted
+            ? moving.pending
+              ? "Creating…"
+              : "Create"
+            : "Use this worktree"
+        }
+        isWorking={moving.pending}
         onSubmit={() => {
-          onChange({ kind: "new", ...draft });
-          close();
+          if (!blocked) void moveTo(NEW, { kind: "new", ...draft });
         }}
       />
     ),

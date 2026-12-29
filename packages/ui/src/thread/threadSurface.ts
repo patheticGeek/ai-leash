@@ -1,5 +1,5 @@
 import { threadIdsForHandle } from "@ai-leash/core/text";
-import type { Attachment, SubAgent } from "@ai-leash/core/types";
+import type { Attachment, SubAgent, TurnReport } from "@ai-leash/core/types";
 import type { SubAgentJob } from "@ai-leash/core/workspace";
 import {
   type ComponentType,
@@ -116,8 +116,8 @@ export interface ReplyDetails {
   model?: string;
   /** In seconds. */
   workedFor?: number;
-  /** What else the turn reported (`turnFigures`). */
-  figures: string[];
+  /** What the turn reported: its cost, permission denials, compactions. */
+  report?: TurnReport;
   /** It's the last one, and can be asked for anew. */
   canRetry: boolean;
 }

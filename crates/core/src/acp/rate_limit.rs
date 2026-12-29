@@ -564,7 +564,7 @@ impl Handle for UsageForgetLimit {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::app_context::tests::test_context;
     use crate::test_support::ask;

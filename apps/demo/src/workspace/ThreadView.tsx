@@ -4,7 +4,7 @@
 import type { DemoThreadState } from "@ai-leash/core/demo";
 import { insertQuote, threadMentionText } from "@ai-leash/core/text";
 import { isTurnRunning } from "@ai-leash/core/transcript";
-import type { SubAgentJob } from "@ai-leash/core/workspace";
+import { fixedWorktree, type SubAgentJob } from "@ai-leash/core/workspace";
 import {
   CheckoutBar,
   ComposerView,
@@ -338,7 +338,8 @@ export function ThreadView({
                   activePath: checkout.path,
                   projectRoot: ROOT,
                   branches: branchesFor(checkout.branch),
-                  isEditable: isNewThread,
+                  fixed: isNewThread ? null : fixedWorktree({}, running),
+                  isStarted: !isNewThread,
                   onOpen: nothing,
                   onSelect: () => say(NO_REPOSITORY),
                   onCreate: noRepository,

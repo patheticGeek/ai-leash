@@ -1,4 +1,5 @@
 import { formatDuration, uiBlocksToText } from "@ai-leash/core/text";
+import { spendFigures } from "@ai-leash/core/transcript";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { useCopyToClipboard } from "../primitives/useCopyToClipboard";
@@ -21,14 +22,26 @@ export function ReplySheet({
   onRetry?: () => void;
 }) {
   const { copy, copied } = useCopyToClipboard();
-  const { text, time, model, workedFor, figures } = reply;
+  const { text, time, model, workedFor, report } = reply;
+  const denials = report?.permissionDenials ?? 0;
+  const compactions = report?.compactions ?? 0;
   const facts = [
     { name: "Model", value: model },
     {
       name: "Worked for",
       value: workedFor === undefined ? undefined : formatDuration(workedFor),
     },
-    { name: "Turn cost", value: figures.join(" · ") },
+    { name: "Turn cost", value: spendFigures(report).join(" · ") },
+    { name: "Permission denials", value: denials > 0 ? `${denials}` : null },
+    {
+      name: "Compacted",
+      value:
+        compactions === 1
+          ? "Once"
+          : compactions > 1
+            ? `${compactions} times`
+            : null,
+    },
     {
       name: "Sent",
       value: (

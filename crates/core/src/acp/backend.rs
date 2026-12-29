@@ -126,10 +126,6 @@ impl Backend for AcpBackend {
             // The text blocks that say what was mentioned.
             let mut thread_mentions = crate::board::thread_mentions::acp_blocks(refs);
             thread_mentions.extend(crate::tab_mentions::acp_blocks(tabs));
-            // Board notes that arrived since its last turn ride along with
-            // this prompt; the transcript keeps them as their own rows.
-            let prompt =
-                crate::board::messaging::with_pending_notes(&ctx.state, thread_id, message.clone());
             // Before the prompt goes out, so a limit it hits again isn't
             // wiped by this.
             rate_limit::clear(ctx, thread_id);
@@ -138,6 +134,10 @@ impl Backend for AcpBackend {
             if sender.is_closed() {
                 return Err(gone.into());
             }
+            // Board notes that arrived since its last turn ride along with
+            // this prompt; the transcript keeps them as their own rows.
+            let prompt =
+                crate::board::messaging::with_pending_notes(&ctx.state, thread_id, message.clone());
             // Before the prompt goes out: the turn it starts is told of on
             // this message (`live::turn_started`), and a title is made of it.
             let sent = attachments.clone();

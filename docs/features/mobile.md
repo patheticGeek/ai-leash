@@ -246,11 +246,11 @@ An agent's **plan** is in its request, with the answers of the computer's Plan t
 **Reject**, or **Reject with feedback**, where you write what should change and the agent revises
 it. An AI Leash on the computer that's too old for feedback only gets the first two.
 
-Under each reply are its time, its model, **Copy** and **⋮**, which has what else can be
-done with it, how long it took and its **Turn cost**. Under your own messages **Copy** comes
-before the time. To copy a part of one, hold the text. With **Read & write**, **Quote** at the foot
-of the transcript puts what you selected in the message box as a quote, and **Side thread** puts it
-in the thread's newest side thread, or in a new one.
+Under each reply are its time, its model, **Copy** and **⋮**, which has what else can be done with
+it, how long it took, its **Turn cost**, and any permission denials and compactions. Under your own
+messages **Copy** comes before the time. To copy a part of one, hold the text. With **Read &
+write**, **Quote** at the foot of the transcript puts what you selected in the message box as a
+quote, and **Side thread** puts it in the thread's newest side thread, or in a new one.
 
 What the computer shows as banners over the message box, or as drawers on it, is a line above it
 here, in the same order. Tap it for the rest:
@@ -340,9 +340,11 @@ as on the computer, and typing `@` offers files, threads and
   has those. Full access is in amber. Tap it to change it. Beside **Queue** there's only room for its
   icon.
 - **Under the box** is where the thread works, as on the computer: its worktree on the left and
-  its branch on the right. Tap the branch to [switch it](#branches-and-worktrees). A thread
-  stays in its worktree; for a new thread, either opens where you pick them. On **Read** it
-  only says where.
+  its branch on the right. Tap the branch to [switch it](#branches-and-worktrees), or the worktree
+  to [move the thread](./ui-shell.md#move-a-thread-to-another-worktree) to another, or to a new
+  one. While the agent works the list says that it can't move yet. The project thread stays in
+  the main checkout. On **Read**, or with a computer that's too old for it, the worktree is
+  only shown.
 - **The button with the model's name** has who answers, a row for each: model, effort, and
   permission. Tap one to change it. It also has how full the context is and how much
   is used of the agent's [limits](#usage-limits). What you pick also counts on
@@ -575,9 +577,8 @@ computer's [message box](./ui-shell.md#worktree-and-branch) do.
 - A branch that's checked out in another worktree says where. It can't be switched to
   or deleted.
 - A board also has the project's **worktrees**. Tap one to start a thread there, or make one
-  with **New worktree…**, for a new branch or one that isn't checked out. A thread stays in the
-  checkout it was started in, unless its agent
-  [switches](./tools.md#switch-to-another-worktree).
+  with **New worktree…**, for a new branch or one that isn't checked out. To move a thread that
+  has started, tap the worktree under its message box.
 - The bin deletes a branch or a worktree, once you confirm. If git refuses because something would be
   lost, such as uncommitted changes or commits that aren't merged, it says so and
   you can **Force delete**. The main checkout, and the branch that's checked out, can't be deleted.
@@ -877,7 +878,8 @@ one the computer's own window uses (`crates/protocol/src/registry.rs`):
 - **Branches and worktrees are `git.branches`, `git.worktrees`, `git.switch`,
   `git.create_worktree`, `git.delete_worktree` and `git.delete_branch`,** read again as the
   topic `checkout` says. Deleting is forced only after git refused (`failed`, with its
-  words). `Git.tsx` is the screen's container, with `useGit.ts`.
+  words). `Git.tsx` is the screen's container, with `useGit.ts`. A started thread moves by
+  `threads.switch_worktree` (`useThreadWorktrees.ts`).
 - **Answers go by `prompts.answer_permission` and `prompts.answer_question`**, or by the
   messages above to a computer without those. An error `not_found` means that somebody
   answered already, perhaps this phone a moment ago: it says nothing then. What waits

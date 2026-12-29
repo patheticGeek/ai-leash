@@ -13,21 +13,26 @@ export interface ProjectCheckouts {
   branches: readonly string[];
 }
 
-/** Where a new thread works. */
+/** Where a thread works. */
 export type CheckoutPick =
   | { kind: "main" }
   | { kind: "worktree"; path: string }
-  /** One that's made for it. Without `base` its branch is there already. */
+  /** One that's made for it: as it starts, or at once if it has. Without `base` its branch is there already. */
   | ({ kind: "new" } & BranchPick);
 
-/** Where a new thread works, what's checked out there, and the pages those lead
- * to. */
-export const CHECKOUT_SHEETS = [
+/** Where a thread works, and the pages that leads to. */
+export const WORKTREE_SHEETS = [
   "checkout",
   "worktree",
+  ...BRANCH_PAGES,
+] as const;
+
+/** The same with what's checked out there, for a new thread. A started one has
+ * its branches on a screen of their own. */
+export const CHECKOUT_SHEETS = [
+  ...WORKTREE_SHEETS,
   "branches",
   "new-branch",
-  ...BRANCH_PAGES,
 ] as const;
 export type CheckoutSheetName = (typeof CHECKOUT_SHEETS)[number];
 

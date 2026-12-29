@@ -84,6 +84,11 @@ methods! { $
     "threads.set_done" ThreadsSetDone(SetDoneParams) -> SetDoneResult, ReadWrite;
     /// Says which of its project's tasks a thread works on.
     "threads.link_tasks" ThreadsLinkTasks(LinkTasksParams) -> Empty, ReadWrite;
+    /// Has a thread work in another of its project's checkouts from its next
+    /// message on, its side threads with it. What isn't committed stays where
+    /// it is. Not while a turn runs, and not for a thread that works where
+    /// another does, or its project's own.
+    "threads.switch_worktree" ThreadsSwitchWorktree(SwitchWorktreeParams) -> Empty, ReadWrite;
     /// Deletes a thread with its side threads and sub-agents, whatever runs.
     /// A sub-agent's own only once it has finished.
     "threads.delete" ThreadsDelete(ThreadParams) -> Empty, ReadWrite;

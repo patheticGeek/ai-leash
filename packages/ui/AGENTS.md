@@ -91,7 +91,8 @@ src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
                   sheets (ThreadToolsSheet, OptionsSheet with a page per
                   setting, AttachSheet, QueueSheet, ReplySheet, ReviewSheet,
                   LimitSheet, NoticeSheet), NewThreadScreen (the
-                  message first) and its ProjectSheet and CheckoutSheet,
+                  message first) and its ProjectSheet and CheckoutSheet (ThreadWorktrees
+                  opens it in a started thread, to move that),
                   SearchSheet, FilterSheet; BoardScreen (a project's board, a column at a
                   time: TouchTaskList, TouchTaskCard) and its sheets
                   (TaskMenuSheet, StartTaskSheet, BoardFilterSheet, EpicsSheet,

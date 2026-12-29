@@ -1,6 +1,7 @@
 import type { UsageTotals } from "@ai-leash/core/types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import { HoverCardFrame } from "./HoverCardFrame";
 import { FIXTURE_NOW } from "./navFixtures";
 import { ProjectHoverCard } from "./ProjectHoverCard";
 
@@ -13,6 +14,13 @@ const spent = (dollars: number): UsageTotals => ({
 const meta = {
   title: "Nav/ProjectHoverCard",
   component: ProjectHoverCard,
+  decorators: [
+    (Story) => (
+      <HoverCardFrame>
+        <Story />
+      </HoverCardFrame>
+    ),
+  ],
   args: {
     name: "shop",
     path: "/home/sam/shop",
