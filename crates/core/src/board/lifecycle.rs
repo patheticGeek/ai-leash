@@ -647,6 +647,9 @@ mod tests {
         let link = json!({ "threadId": "t1", "link": [other] });
         ask(&t.ctx, by, "threads.link_tasks", link).await.unwrap();
         let is_open = || !db::get_thread(db, "t1").unwrap().done && worktree.exists();
+        let get = json!({ "taskId": other });
+        let shown = ask(&t.ctx, by, "board.task", get).await.unwrap();
+        assert_eq!(shown["task"]["threadId"], json!("t1"));
 
         ask(&t.ctx, by, "board.finish_task", json!({ "taskId": own }))
             .await

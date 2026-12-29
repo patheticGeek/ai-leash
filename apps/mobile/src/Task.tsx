@@ -1,4 +1,3 @@
-import { useThreadStream } from "@ai-leash/client/threads";
 import { AGENTS, PROJECTS, useTopic } from "@ai-leash/client/topics";
 import type { Agent, Project, Thread } from "@ai-leash/core/types";
 import {
@@ -43,7 +42,7 @@ export function Task({
   lists: ComputerLists;
   screen: TaskScreenRef;
 }) {
-  const { host, loader, streams } = computer;
+  const { host, loader } = computer;
   const { isOn, isOldHost, cannotOpen, cannotChange } = boardAccess(current);
   // It has the epics, and says when a task is another.
   const { board } = useBoard(computer, projectId, { isOn });
@@ -94,7 +93,6 @@ export function Task({
     if (isMissing) loader.find(threadId).catch(() => {});
   }, [loader, isMissing, threadId, lists.toldAt]);
   const runsWith = useRunsWith(computer, thread);
-  const lastReply = useLastReply(streams, isOn ? threadId : null);
   const canStop = whyNot(current, "threads.stop", "stop a turn") === null;
   const openThread = (id: string) => {
     const next = { threadId: id, parentId: null, sheet: null };
@@ -142,7 +140,6 @@ export function Task({
       thread={thread}
       prompts={current.prompts}
       runsWith={runsWith}
-      lastReply={lastReply}
       cannotChange={cannotChange}
       picks={picks}
       onSave={trySave}
@@ -207,23 +204,4 @@ function useRunsWith(
     checkoutPath: thread.worktreePath ?? project?.rootPath,
     branch: thread.worktreePath ? thread.branch : project?.branch,
   };
-}
-
-/** The last thing its thread's agent said. */
-function useLastReply(
-  streams: ComputerHost["streams"],
-  threadId: string | null,
-): { content: string; createdAt: number } | null {
-  const { entries, older } = useThreadStream(streams, threadId);
-  const reply = entries.findLast(
-    (e) => e.kind === "text" && e.role === "assistant" && e.content.trim(),
-  );
-  const { hasMore, isLoading, error, onLoad } = older;
-  const isFurtherUp = !reply && hasMore && !isLoading && !error;
-  useEffect(() => {
-    if (isFurtherUp) onLoad();
-  });
-  return reply?.kind === "text"
-    ? { content: reply.content, createdAt: reply.time / 1000 }
-    : null;
 }

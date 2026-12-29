@@ -33,10 +33,7 @@ type Seed = Pick<DemoTask, "number" | "title" | "status"> &
   };
 
 /** What the script's threads work on besides the task they were started for. */
-const LINKS: [threadId: string, taskId: string][] = [
-  ["demo-gallery", "14"],
-  ["demo-gallery", "15"],
-];
+const LINKS: [threadId: string, taskId: string][] = [["demo-checkout", "17"]];
 
 const STUDIO: Seed[] = [
   {
@@ -86,6 +83,13 @@ const STUDIO: Seed[] = [
     title: "Serve the photos as AVIF",
     status: "todo",
     idleDays: 12,
+    size: "s",
+    epicId: "demo-epic-speed",
+  },
+  {
+    number: 17,
+    title: "Keep the layout still while photos load",
+    status: "review",
     size: "s",
     epicId: "demo-epic-speed",
   },
@@ -206,13 +210,25 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
     return project;
   }
 
+  /** The one it shows: the last it was linked to that still works on it. */
+  const linkedThread = (task: DemoTask) =>
+    links.findLast(
+      ([threadId, taskId]) =>
+        taskId === task.id &&
+        (task.status === "done" || !desk.threadOf(threadId)?.isDone),
+    )?.[0];
+
   /** Finishing its thread finishes a task too. */
   const statusOf = ({ threadId, status }: DemoTask): TaskStatus =>
     threadId && desk.threadOf(threadId)?.isDone ? "done" : status;
 
   const whole = (task: DemoTask): BoardTask => {
     const { projectId: _p, branch: _b, ...kept } = task;
-    return { ...kept, status: statusOf(task) };
+    return {
+      ...kept,
+      status: statusOf(task),
+      threadId: task.threadId ?? linkedThread(task),
+    };
   };
 
   function boardOf(projectId: string): Board {

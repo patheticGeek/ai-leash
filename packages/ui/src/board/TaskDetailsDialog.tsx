@@ -11,7 +11,6 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   MetadataList,
@@ -45,15 +44,13 @@ export interface TaskThread {
   // A turn is running, and since when.
   isWorking: boolean;
   startedAtMs: number | null;
-  // The last thing its agent said; `createdAt` in epoch seconds.
-  lastReply: { content: string; createdAt: number } | null;
   agent: TaskThreadAgent;
   // What its checkout has checked out; null when no branch is.
   branch: string | null;
 }
 
 // "Its thread": Start (not started), or the thread's live state — a pulsing
-// dot and elapsed time while it works, Stop, Open thread — and its last reply.
+// dot and elapsed time while it works, Stop and Open thread.
 function ThreadState({
   task,
   thread,
@@ -106,7 +103,7 @@ function ThreadState({
     );
   }
 
-  const { summary, isWorking, startedAtMs, lastReply } = thread;
+  const { summary, isWorking, startedAtMs } = thread;
   return (
     <Card variant="muted" padding={4}>
       <VStack gap={3}>
@@ -157,20 +154,6 @@ function ThreadState({
             </HStack>
           </StackItem>
         </HStack>
-        {lastReply && (
-          <>
-            <Divider />
-            <VStack gap={1}>
-              <Text type="supporting" color="secondary">
-                Last reply ·{" "}
-                <Timestamp value={lastReply.createdAt} format="time" />
-              </Text>
-              <Text color="primary" maxLines={6}>
-                {lastReply.content}
-              </Text>
-            </VStack>
-          </>
-        )}
       </VStack>
     </Card>
   );

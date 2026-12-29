@@ -1715,13 +1715,18 @@ it("finishes what's in review at once, and shows what's linked", async () => {
   expect(card?.querySelector("a")?.getAttribute("href")).toBe(
     "https://tracker.example.com/WEB-482",
   );
+  // One that a thread was only linked to shows it too.
+  const linked = page.querySelector(
+    '[data-row-label="Keep the layout still while photos load"]',
+  );
+  expect(linked?.querySelector('[aria-label="Open its thread"]')).toBeTruthy();
   const asks = watchRequests();
   await press("Finish…");
   await asked("In Review");
-  await press("Finish 1 task", dialog() as HTMLElement);
+  await press("Finish 2 tasks", dialog() as HTMLElement);
   await eventually(() => expect(dialog()).toBeNull());
   expect(asks).toHaveBeenCalledWith("board.finish_tasks", {
-    taskIds: ["9"],
+    taskIds: ["17", "9"],
     confirmedTaskIds: [],
   });
   await sees("Nothing in review");

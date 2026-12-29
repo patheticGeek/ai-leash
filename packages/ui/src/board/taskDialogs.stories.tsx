@@ -10,7 +10,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import BoardSettingsDialog from "./BoardSettingsDialog";
-import { BOARD, EPICS, THREAD, threadOf } from "./boardFixture";
+import { BOARD, EPICS, threadOf } from "./boardFixture";
 import FinishTaskDialog from "./FinishTaskDialog";
 import NewTaskDialog from "./NewTaskDialog";
 import StartTaskDialog from "./StartTaskDialog";
@@ -305,9 +305,6 @@ export const Started: Story = {
   play: async ({ canvas, userEvent }) => {
     const dialog = within(await open(userEvent));
     await expect(dialog.getByText(/Working for/)).toBeInTheDocument();
-    await expect(
-      dialog.getByText(THREAD.lastReply.content),
-    ).toBeInTheDocument();
     await expect(dialog.getByText("Claude Code")).toBeInTheDocument();
     await expect(dialog.getByText("task-5")).toBeInTheDocument();
     await expect(dialog.getByText("task/5-board")).toBeInTheDocument();

@@ -1,31 +1,12 @@
-import { useThreadStream } from "@ai-leash/client/threads";
 import type { BoardEpic } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
-import { useEffect } from "react";
 import { startTask, updateTask, useTask } from "../../data/board";
 import { useBranchOf } from "../../data/projects";
-import { threadStreams } from "../../data/threadStreams";
 import { runningSinceMs, stopThread, useFoundThread } from "../../data/threads";
 import { host } from "../../lib/host";
 import { useAppStore } from "../../store";
 import { TaskAgentFields } from "./AgentFields";
 import { useThreadAgent } from "./useThreadAgent";
-
-// The last thing its thread's agent said.
-function useLastReply(threadId: string | null) {
-  const { entries, older } = useThreadStream(threadStreams, threadId);
-  const reply = entries.findLast(
-    (e) => e.kind === "text" && e.role === "assistant" && e.content.trim(),
-  );
-  const { hasMore, isLoading, error, onLoad } = older;
-  const isFurtherUp = !reply && hasMore && !isLoading && !error;
-  useEffect(() => {
-    if (isFurtherUp) onLoad();
-  });
-  return reply?.kind === "text"
-    ? { content: reply.content, createdAt: reply.time / 1000 }
-    : null;
-}
 
 // Task details, with its thread's live state.
 export default function TaskDetailsDialog({
@@ -52,7 +33,6 @@ export default function TaskDetailsDialog({
   // The thread of a task that was done long ago may not be loaded.
   const thread = useFoundThread(threadId)?.thread;
   const startedAtMs = runningSinceMs(thread);
-  const lastReply = useLastReply(threadId);
   const agent = useThreadAgent(thread);
   const branch = useBranchOf(thread);
 
@@ -71,7 +51,6 @@ export default function TaskDetailsDialog({
               summary: thread,
               isWorking: startedAtMs !== null,
               startedAtMs,
-              lastReply,
               agent,
               // A shared one says nothing about this task.
               branch: sharedCheckout ? null : branch,

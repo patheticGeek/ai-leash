@@ -44,7 +44,6 @@ const meta = {
     thread: null,
     prompts: [],
     runsWith: null,
-    lastReply: null,
     picks,
     onSave: fn(),
     onStart: fn(),
@@ -139,10 +138,6 @@ export const Started: Story = {
   args: {
     task: started,
     thread: checkout,
-    lastReply: {
-      content: "The photos are smaller now. The tests are next.",
-      createdAt: checkout.lastReplyAt ?? 0,
-    },
     runsWith: {
       agent: { id: "claude", name: "Claude Code" },
       model: "Opus",
@@ -154,16 +149,12 @@ export const Started: Story = {
   },
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText(/Working for/)).toBeVisible();
-    await expect(canvas.getByText(/The photos are smaller/)).toBeVisible();
     await expect(
       canvas.getByText("task/12-extract-the-composer"),
     ).toBeVisible();
     await expect(canvas.getByText("Auto-review")).toBeVisible();
     // What isn't set is the agent's own.
     await expect(canvas.getByText("Default")).toBeVisible();
-    await expect(canvas.getByText(/^Last reply ·/)).toHaveTextContent(
-      /\d{1,2}:\d{2}/,
-    );
     await expect(
       canvas.getByText(/^Speed up the checkout page · last active/),
     ).toBeVisible();

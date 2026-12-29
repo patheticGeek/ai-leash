@@ -93,11 +93,7 @@ export const BOARD: Board = {
 };
 
 // A started task's thread, mid-turn.
-export const THREAD = {
-  lastReply: {
-    content: "The board views are in `packages/ui`; the stories are next.",
-    createdAt: NOW,
-  },
+const THREAD = {
   agent: {
     agent: "Claude Code",
     model: "Opus",

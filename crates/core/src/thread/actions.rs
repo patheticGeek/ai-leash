@@ -5,7 +5,7 @@
 use super::list::{self, changed, sub_agent, thread};
 use super::{composer, selection};
 use crate::app_context::AppContext;
-use crate::board::lifecycle;
+use crate::board::{self, lifecycle};
 use crate::db::{self, DonePlace, ThreadSummary};
 use crate::host::{blocking, Answer, Caller, Handle};
 use crate::state::{AppState, ThreadRoot};
@@ -144,6 +144,7 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     let Some(task) = task else {
         db::set_thread_done(ctx.db(), id, p.is_done)?;
         changed(ctx, id);
+        board::links_changed(ctx, id);
         return Ok(SetDoneResult::Changed);
     };
     let finished = lifecycle::finish(
@@ -184,12 +185,18 @@ pub(crate) async fn delete(ctx: &AppContext, thread_id: &str) {
         super::usage::forget(ctx, id);
         crate::terminals::close_of_thread(state, id);
     }
+    let row = db::get_thread(&state.db, thread_id);
     db::delete_thread(&state.db, thread_id);
     // Its shells went with its rows, those that weren't running too.
     crate::terminals::changed(state);
     for id in &ids {
         super::live::forget(state, id);
         changed(ctx, id);
+    }
+    // Its tasks show another thread, or none.
+    let row = row.filter(|row| !row.linked_tasks.is_empty());
+    if let Some(project_id) = row.and_then(|row| row.project_id) {
+        board::changed(ctx, &project_id);
     }
 }
 

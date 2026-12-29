@@ -5,6 +5,7 @@
 use super::Db;
 use ai_leash_protocol::threads::LinkedTask;
 use rusqlite::{params, Connection};
+use std::collections::HashMap;
 
 /// A thread's tasks in the order they were linked, as JSON: a column of the
 /// query that lists threads as `c`.
@@ -83,6 +84,33 @@ pub fn threads_of_task(db: &Db, task_id: &str) -> Vec<String> {
     )
 }
 
+/// The thread each task of a project shows on the board, or only `task_id`'s:
+/// the one it was started for, else the last it was linked to. An open task
+/// leaves out linked threads that are done, so it can be started again, and
+/// the project thread, which plans tasks rather than working on them.
+pub fn threads_on_board(
+    db: &Db,
+    project_id: &str,
+    task_id: Option<&str>,
+) -> HashMap<String, String> {
+    let conn = db.reader();
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT t.id, c.id FROM tasks t
+         JOIN thread_tasks l ON l.task_id = t.id
+         JOIN threads c ON c.id = l.thread_id
+         WHERE t.project_id = ?1 AND (?2 IS NULL OR t.id = ?2)
+           AND (c.id IS t.thread_id
+                OR (c.role IS NOT 'project' AND (c.done = 0 OR t.status = 'done')))
+         ORDER BY c.id IS t.thread_id, l.rowid",
+    ) else {
+        return HashMap::new();
+    };
+    // The last one of a task is the one that's kept.
+    stmt.query_map(params![project_id, task_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+}
+
 /// A thread's tasks that aren't in Done.
 pub fn open_tasks_of_thread(db: &Db, thread_id: &str) -> Vec<String> {
     ids(
@@ -96,7 +124,46 @@ pub fn open_tasks_of_thread(db: &Db, thread_id: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{create_task, create_thread, delete_task, get_thread, NewTask};
+    use crate::db::{
+        create_task, create_thread, delete_task, ensure_project_thread, get_thread,
+        set_thread_done, NewTask,
+    };
+
+    #[test]
+    fn a_linked_task_shows_the_thread_that_works_on_it() {
+        let path = crate::test_support::scratch_dir().join("board-threads.db");
+        let db = Db::open(path);
+        for id in ["own", "one", "two"] {
+            create_thread(&db, id, "/proj", None);
+        }
+        let task = |title: &str| {
+            let new = NewTask {
+                title: title.into(),
+                ..Default::default()
+            };
+            create_task(&db, "/proj", new).unwrap()
+        };
+        let (a, b) = (task("a"), task("b"));
+        let shown = |id: &str| threads_on_board(&db, &a.project_id, Some(id)).remove(id);
+        super::super::set_task_thread(&db, &a.id, Some("own"), false);
+        assert_eq!(shown(&b.id), None);
+
+        for thread in ["one", "two"] {
+            link_tasks(&db, thread, &[a.id.clone(), b.id.clone()], &[]).unwrap();
+        }
+        let all = threads_on_board(&db, &a.project_id, None);
+        assert_eq!((&*all[&a.id], &*all[&b.id]), ("own", "two"));
+
+        // One that's done no longer works on it.
+        set_thread_done(&db, "two", true).unwrap();
+        assert_eq!(shown(&b.id).as_deref(), Some("one"));
+        set_thread_done(&db, "one", true).unwrap();
+        assert_eq!(shown(&b.id), None);
+
+        let project = ensure_project_thread(&db, "/proj");
+        link_tasks(&db, &project, std::slice::from_ref(&b.id), &[]).unwrap();
+        assert_eq!(shown(&b.id), None);
+    }
 
     #[test]
     fn a_thread_works_on_several_tasks_and_keeps_the_one_it_was_started_for() {

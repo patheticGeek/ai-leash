@@ -61,7 +61,8 @@ pub struct BoardTask {
     pub size: Option<TaskSize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epic_id: Option<String>,
-    /// Once it was started.
+    /// The thread that works on it: the one it was started for, else the last
+    /// it was linked to. None once a linked one is done, unless the task is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread_id: Option<String>,
     pub created_at: i64,

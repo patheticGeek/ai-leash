@@ -196,8 +196,8 @@ description; on the right, the agent settings and where its thread runs.
 - **Its thread** (details only) shows whether the task has started. If not,
   **Start** starts it straight away with the settings in the side rail.
   Once it has a thread, you see whether it's working (with a pulsing dot
-  and how long its turn has run), **Stop** while it works, **Open thread**,
-  and its last reply.
+  and how long its turn has run), **Stop** while it works and **Open thread**.
+  A task that was only linked to a thread shows that one.
 - The **Agent** settings can be changed until the task starts. After
   that they show what its thread actually runs with — change those in the
   thread itself. The model picker also offers each provider's default, and
@@ -264,6 +264,12 @@ used for planning would collect them all.
 You can change them too: **Linked tasks…** in a thread's **⋯** menu in the nav
 panel lists the board's open tasks to tick. Hovering the thread shows which it
 has; click one to open it on the board.
+
+On the board, all of a thread's tasks show that thread: its button, and that
+it's working. A task in several threads shows the one it was started for, or
+else the last it was linked to. An open task that was only linked can be
+started again once that thread is done, deleted or unlinked. Linking the
+project thread, which plans tasks, doesn't show on their cards.
 
 ## Starting a task
 
@@ -556,7 +562,8 @@ their columns' order, its epics and its settings, and tells all of it again
 when any of it changes, by whoever: the window, an agent or another client.
 Which tasks a thread works on is the table `thread_tasks`
 (`db/thread_tasks.rs`), told with the thread as `linkedTasks` and changed with
-`threads.link_tasks`; `tasks.thread_id` is the thread a task was started in.
+`threads.link_tasks`; `tasks.thread_id` is the thread a task was started in,
+and a board task's `threadId` the one it shows (`db::threads_on_board`).
 `board.finish_tasks` finishes several tasks at once, leaving those that would
 lose work unless they're in `confirmedTaskIds`; `board.check_finish` says
 beforehand which those are.
@@ -614,8 +621,7 @@ state; `TaskDetailsDialog.tsx` the other two, saving each change as it's
 made. Each view takes data and callbacks; the file of the same
 name in the desktop app's `features/board/` is the container that asks
 the host. Its "Its thread" card reads the thread's live state from
-its row (`useFoundThread`), stops it with `threads.stop`, and shows its agent's last
-reply as it's written (`useThreadStream`).
+its row (`useFoundThread`) and stops it with `threads.stop`.
 
 `AgentFields.tsx` renders start-time agent pickers (`StartAgentFields`) as
 a `MetadataList` of label-less ghost `Selector`s. In the task window

@@ -662,6 +662,7 @@ fn link_tasks(
     };
     db::link_tasks(&state.db, thread_id, &ids("tasks")?, &ids("unlink")?)?;
     crate::thread::list::changed(ctx, thread_id);
+    board::links_changed(ctx, thread_id);
     let thread = db::get_thread(&state.db, thread_id).ok_or("this thread is gone")?;
     if thread.linked_tasks.is_empty() {
         return Ok("This thread has no linked tasks.".into());

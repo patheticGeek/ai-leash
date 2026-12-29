@@ -342,7 +342,8 @@ number: number,
  */
 label?: string, title: string, status: TaskStatus, priority: TaskPriority, size?: TaskSize, epicId?: string, 
 /**
- * Once it was started.
+ * The thread that works on it: the one it was started for, else the last
+ * it was linked to. None once a linked one is done, unless the task is.
  */
 threadId?: string, createdAt: number, updatedAt: number, startedAt?: number, completedAt?: number, 
 /**

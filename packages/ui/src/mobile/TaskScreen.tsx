@@ -12,7 +12,6 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
@@ -109,8 +108,6 @@ export interface TaskScreenProps {
   prompts: readonly RemotePrompt[];
   // What its thread was started with. Null: as `thread`.
   runsWith: TaskRunsWith | null;
-  // The last thing its agent said; `createdAt` in epoch seconds.
-  lastReply: { content: string; createdAt: number } | null;
   // Why nothing about it can be changed from here.
   cannotChange?: string;
   // Who is to work on it, until it's started.
@@ -390,7 +387,6 @@ function Details({
   thread,
   prompts,
   runsWith,
-  lastReply,
   cannotChange,
   picks,
   onStart,
@@ -410,7 +406,6 @@ function Details({
   | "thread"
   | "prompts"
   | "runsWith"
-  | "lastReply"
   | "cannotChange"
   | "picks"
   | "onStart"
@@ -469,7 +464,6 @@ function Details({
             task={task}
             thread={thread}
             prompts={prompts}
-            lastReply={lastReply}
             onStop={onStop}
             onOpenThread={onOpenThread}
             projectName={projectName}
@@ -560,13 +554,12 @@ function ThreadCard({
   task,
   thread,
   prompts,
-  lastReply,
   onStop,
   onOpenThread,
   projectName,
 }: Pick<
   TaskScreenProps,
-  "thread" | "prompts" | "lastReply" | "onStop" | "onOpenThread" | "projectName"
+  "thread" | "prompts" | "onStop" | "onOpenThread" | "projectName"
 > & { task: BoardTask }) {
   const row = thread && threadRowOf(thread, projectName, prompts);
   const isRunning = thread?.state === "running";
@@ -622,22 +615,6 @@ function ThreadCard({
             }}
           />
         </HStack>
-        {lastReply && (
-          <>
-            <Divider />
-            <VStack gap={1}>
-              <Text type="supporting" color="secondary">
-                Last reply ·{" "}
-                <Timestamp
-                  value={lastReply.createdAt}
-                  format="time"
-                  hasTooltip={false}
-                />
-              </Text>
-              <Text maxLines={6}>{lastReply.content}</Text>
-            </VStack>
-          </>
-        )}
       </VStack>
     </Card>
   );
