@@ -629,7 +629,8 @@ can:
   for the turn that runs.
 - **Mark as done**, which moves it to [**Done**](#the-list) at the bottom of the list. **Undo**
   takes that back for a few seconds, and **Mark as not done** at any time. A thread with a task
-  finishes the task too, and removes its worktree, so there's no **Undo**. If uncommitted
+  finishes the task too, and one that has a [worktree of its
+  own](./threads.md#marking-a-thread-as-done) removes that, so there's no **Undo**. If uncommitted
   changes or unmerged commits would be left behind, the phone asks first, as the computer does.
   A thread that works on other tasks too has you tick which of them are done with it.
   If its agent left something to [clean up](./threads.md#cleaning-up-after-a-thread), you're

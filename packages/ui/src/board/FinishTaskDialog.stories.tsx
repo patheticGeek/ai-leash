@@ -35,7 +35,27 @@ export const Task: Story = {
   },
 };
 
-// Without a task there's no worktree that goes with it.
+// The worktree that was made for a thread without a task.
+export const ThreadLosesWork: Story = {
+  args: {
+    pending: { uncommitted: ["?? notes.md"], unmergedCommits: [] },
+    onCleanUp: undefined,
+  },
+  play: async ({ args, userEvent }) => {
+    await expect(
+      await screen.findByText("Mark as done with uncommitted changes?"),
+    ).toBeInTheDocument();
+    await expect(
+      screen.getByText(/This thread's worktree has 1 uncommitted file/),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove worktree" }),
+    );
+    await expect(args.onConfirm).toHaveBeenCalled();
+  },
+};
+
+// Without a task, and nothing is lost.
 export const Thread: Story = {
   args: {
     pending: {

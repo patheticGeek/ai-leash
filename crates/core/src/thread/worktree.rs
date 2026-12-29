@@ -2,11 +2,12 @@
 //! moving the thread there (`tools::switch_worktree`), and whose job it is to
 //! remove it in the end.
 //!
-//! A task's worktree is removed as the task is finished (`board::lifecycle`).
-//! With threads moving between worktrees that isn't enough to go by: one that a
-//! thread only borrows (`db::borrows_worktree`) or that others work in stays.
-//! And so that none is forgotten, a thread that made or left one that nobody
-//! removes that way has something to clean up (`thread::cleanup`).
+//! The worktree that was made for a thread is removed once that's done, by
+//! itself or with its task (`board::lifecycle::close`). With threads moving
+//! between worktrees that isn't enough to go by: one that a thread only borrows
+//! (`db::borrows_worktree`) or that others work in stays. And so that none is
+//! forgotten, a thread that left one that nobody removes that way has something
+//! to clean up (`thread::cleanup`).
 
 use super::{cleanup, list};
 use crate::app_context::AppContext;
@@ -54,9 +55,8 @@ pub(crate) fn goes_with(state: &AppState, thread_id: &str, closing: &[String]) -
         .then_some(worktree)
 }
 
-/// The worktree that's `thread_id`'s to remove: one that was made for its task.
+/// The worktree that's `thread_id`'s to remove: one that was made for it.
 fn own(state: &AppState, thread_id: &str) -> Option<PathBuf> {
-    db::task_for_thread(&state.db, thread_id)?;
     let path = PathBuf::from(db::thread_worktree(&state.db, thread_id)?);
     (path.is_dir() && !db::borrows_worktree(&state.db, thread_id)).then_some(path)
 }
@@ -75,18 +75,18 @@ pub(crate) fn hand_over(ctx: &AppContext, thread_id: &str) {
 fn pass_on(ctx: &AppContext, thread_id: &str, worktree: &Path) {
     let state = &ctx.state;
     let others = others_in(state, worktree, &[thread_id.to_string()]);
+    // The project thread is never done.
+    let ends = |other: &&ThreadSummary| other.role.as_deref() != Some("project");
     let has_it = |other: &&ThreadSummary| {
         let path = other.worktree_path.as_deref();
-        other.task_id.is_some() && path.is_some_and(|path| is_same(Path::new(path), worktree))
+        path.is_some_and(|path| is_same(Path::new(path), worktree))
     };
-    if let Some(other) = others.iter().find(has_it) {
-        // Finishing its task removes it.
+    if let Some(other) = others.iter().filter(ends).find(has_it) {
+        // It's removed once that one is done.
         db::set_borrows_worktree(&state.db, &other.id, false);
         return;
     }
-    // The project thread is never done, so nobody would be asked.
-    let is_asked = |other: &&ThreadSummary| other.role.as_deref() != Some("project");
-    let keeper = others.iter().find(is_asked);
+    let keeper = others.iter().find(ends);
     cleanup::set(ctx, keeper.map_or(thread_id, |other| &other.id), true);
 }
 
@@ -128,14 +128,9 @@ pub(crate) fn move_to(
     let state = &ctx.state;
     let row = db::get_thread(&state.db, thread_id).ok_or("this thread is gone")?;
     let left = own(state, thread_id);
-    // Only finishing a task removes a worktree.
-    let goes_with_task = is_new && row.task_id.is_some();
     let path = worktree.map(|path| path.display().to_string());
-    let is_borrowed = path.is_some() && !goes_with_task;
+    let is_borrowed = path.is_some() && !is_new;
     db::move_thread_to_worktree(&state.db, thread_id, path.as_deref(), is_borrowed)?;
-    if is_new && !goes_with_task {
-        cleanup::set(ctx, thread_id, true);
-    }
     if let Some(left) = left {
         pass_on(ctx, thread_id, &left);
     }

@@ -129,8 +129,10 @@ export function useThreadActions({
     closeThreadActions(threadId, { isGone: true });
     if (thread?.kind !== "thread") return;
     const undone = { threadId, isDone: false };
-    // Tasks, and their worktrees, wouldn't come back with it.
-    const canUndo = !hasFinishedTasks && thread.thread.taskNumber === undefined;
+    // Tasks, and a worktree that was removed, wouldn't come back with it.
+    const { taskNumber, worktreePath } = thread.thread;
+    const canUndo =
+      !hasFinishedTasks && taskNumber === undefined && !worktreePath;
     showDone(
       threadTitle(thread.thread),
       canUndo

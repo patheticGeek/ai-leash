@@ -32,6 +32,11 @@ export function unfinishedWork(
   threadId?: string,
 ): UnfinishedWork | null {
   if (result.outcome === "needs_confirmation") return result.confirmation;
+  if (result.outcome === "loses_work") {
+    const { uncommitted, unmergedCommits, needsCleanup } = result;
+    const left = threadId && leftBehind({ id: threadId, needsCleanup });
+    return { ...left, uncommitted, unmergedCommits };
+  }
   if (result.outcome !== "needs_cleanup" || !threadId) return null;
   return leftBehind({ id: threadId, needsCleanup: true }) ?? null;
 }
@@ -40,6 +45,7 @@ export function unfinishedWork(
 export const agreedTo = (work?: UnfinishedWork | null) => ({
   confirmedTaskId: work?.taskId,
   confirmedCleanup: !!work?.threadsToCleanUp?.length,
+  confirmedLoss: !!(work?.uncommitted.length || work?.unmergedCommits.length),
 });
 
 /** Has the agents of these threads clean up what they left behind. */

@@ -427,6 +427,11 @@ pub struct SetDoneParams {
     /// can't ask them, and a thread that no task goes with is done anyway.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed_cleanup: Option<bool>,
+    /// Whether the user agreed to lose what's only in its worktree, when no
+    /// task goes with it (`SetDoneResult::LosesWork`). Left out: the client is
+    /// an older one, which can't ask them, and such a worktree stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_loss: Option<bool>,
 }
 
 /// What came of finishing a thread or a task, each of which finishes the
@@ -439,7 +444,8 @@ pub struct SetDoneParams {
     rename_all_fields = "camelCase"
 )]
 pub enum SetDoneResult {
-    /// It's as it was asked to be, and so is the other.
+    /// It's as it was asked to be, and so is the other. What was made for a
+    /// thread that's done, its worktree, is gone.
     Changed,
     /// Nothing happened: the task's worktree goes with it, and has work that's
     /// nowhere else, or its thread has something to clean up. The user has to
@@ -448,6 +454,17 @@ pub enum SetDoneResult {
     /// Nothing happened: the thread, which no task goes with, has something to
     /// clean up. The user has to agree to leave it (`confirmedCleanup`).
     NeedsCleanup,
+    /// Nothing happened: the worktree that was made for the thread, which no
+    /// task goes with, is removed with it, and has work that's nowhere else.
+    /// The user has to agree to that (`confirmedLoss`).
+    LosesWork {
+        /// `FinishConfirmation.uncommitted`.
+        uncommitted: Vec<String>,
+        /// `FinishConfirmation.unmergedCommits`.
+        unmerged_commits: Vec<String>,
+        /// It has something to clean up, too (`confirmedCleanup`).
+        needs_cleanup: bool,
+    },
     #[serde(other)]
     Unknown,
 }

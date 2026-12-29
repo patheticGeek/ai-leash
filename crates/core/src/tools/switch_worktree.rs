@@ -23,7 +23,7 @@ use std::path::Path;
 pub fn switch_worktree_def() -> Value {
     json!({
         "name": "switch_worktree",
-        "description": "Move this thread to another git checkout of its project, so you can work on another branch without disturbing the one you're on. Pass `worktree` for one that exists, or `branch` for a new worktree on that branch. Call it with neither to list the worktrees and who works in each. The user's window (branch, diff, files) follows, and so do AI Leash's own tools at once; the result says where your other tools run. Uncommitted changes stay in the checkout you leave. If that makes or leaves a worktree that nothing else removes, the thread is marked as having something to clean up (`set_needs_cleanup`).",
+        "description": "Move this thread to another git checkout of its project, so you can work on another branch without disturbing the one you're on. Pass `worktree` for one that exists, or `branch` for a new worktree on that branch. Call it with neither to list the worktrees and who works in each. The user's window (branch, diff, files) follows, and so do AI Leash's own tools at once; the result says where your other tools run. Uncommitted changes stay in the checkout you leave. A new worktree is removed once the thread is done, if you still work there. If you leave one that nothing else removes, the thread is marked as having something to clean up (`set_needs_cleanup`).",
         "parameters": {
             "type": "object",
             "properties": {
@@ -178,7 +178,7 @@ fn switch(
         ),
     });
     if db::get_thread(&state.db, thread_id).is_some_and(|row| row.needs_cleanup) {
-        said.push_str("\n\nThis thread has something to clean up before it's done, such as a worktree it made or left that nothing else removes. Call `set_needs_cleanup` with false once nothing is left that has to go; the worktree you work in may stay if it holds work.");
+        said.push_str("\n\nThis thread has something to clean up before it's done, such as a worktree it left that nothing else removes. Call `set_needs_cleanup` with false once nothing is left that has to go; the worktree you work in may stay if it holds work.");
     }
     Ok(said)
 }
@@ -433,12 +433,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_new_worktree_without_a_task_is_left_to_clean_up() {
+    async fn a_new_worktree_goes_with_its_thread_unless_that_left_it() {
         let p = Project::new();
-        p.thread("t", None);
-        let said = p.switch("t", json!({ "branch": "fix" })).await.unwrap();
+        let (db, by) = (p.t.ctx.db(), &Caller::Window);
+        let done = |id: &str| json!({ "threadId": id, "isDone": true });
+        for id in ["stays", "leaves"] {
+            p.thread(id, None);
+            let said = p.switch(id, json!({ "branch": id })).await.unwrap();
+            assert!(!said.contains("something to clean up"), "{said}");
+            assert!(!p.needs_cleanup(id));
+        }
+        let (own, left) = (p.cwd("stays"), p.cwd("leaves"));
+        let back = json!({ "worktree": "main checkout" });
+        let said = p.switch("leaves", back).await.unwrap();
         assert!(said.contains("something to clean up"), "{said}");
-        assert!(p.needs_cleanup("t"));
+        assert!(p.needs_cleanup("leaves"));
+        for id in ["stays", "leaves"] {
+            let params = done(id);
+            ask(&p.t.ctx, by, "threads.set_done", params).await.unwrap();
+            assert!(db::get_thread(db, id).unwrap().done);
+        }
+        assert!(!own.exists() && left.is_dir());
     }
 
     #[tokio::test]
@@ -492,9 +507,11 @@ mod tests {
         assert!(shared.is_dir());
         p.switch("plain", to_first).await.unwrap();
         assert!(p.finish(&second).await.is_null());
-        // No task is left to remove it, so the thread that's there is asked to.
-        assert!(shared.is_dir());
-        assert!(p.needs_cleanup("plain"));
+        // It goes with the thread that's there yet.
+        assert!(shared.is_dir() && !p.needs_cleanup("plain"));
+        let done = json!({ "threadId": "plain", "isDone": true });
+        ask(&p.t.ctx, by, "threads.set_done", done).await.unwrap();
+        assert!(!shared.exists());
     }
 
     #[tokio::test]

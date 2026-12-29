@@ -31,8 +31,8 @@ interface Finishing extends FinishList {
   isThread?: boolean;
 }
 
-// Moving a task to Done goes through here: it removes the task's worktree,
-// so if that would lose uncommitted changes or unmerged commits, or its thread
+// Finishing a task or a thread goes through here: it removes the worktree that
+// was made for it, so if that would lose uncommitted changes or unmerged commits, or its thread
 // has something to clean up, a dialog says so first and only a confirmation
 // goes ahead. Returns `finish` and the dialog to render.
 export function useFinishTask(): {

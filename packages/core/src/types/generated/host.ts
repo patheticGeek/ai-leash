@@ -1775,13 +1775,31 @@ isOnlyThread?: boolean,
  * (`Thread.needsCleanup`). Left out: the client is an older one, which
  * can't ask them, and a thread that no task goes with is done anyway.
  */
-confirmedCleanup?: boolean, };
+confirmedCleanup?: boolean, 
+/**
+ * Whether the user agreed to lose what's only in its worktree, when no
+ * task goes with it (`SetDoneResult::LosesWork`). Left out: the client is
+ * an older one, which can't ask them, and such a worktree stays.
+ */
+confirmedLoss?: boolean, };
 
 /**
  * What came of finishing a thread or a task, each of which finishes the
  * other.
  */
-export type SetDoneResult = { "outcome": "changed" } | { "outcome": "needs_confirmation", confirmation: FinishConfirmation, } | { "outcome": "needs_cleanup" } | { "outcome": "unknown" };
+export type SetDoneResult = { "outcome": "changed" } | { "outcome": "needs_confirmation", confirmation: FinishConfirmation, } | { "outcome": "needs_cleanup" } | { "outcome": "loses_work", 
+/**
+ * `FinishConfirmation.uncommitted`.
+ */
+uncommitted: Array<string>, 
+/**
+ * `FinishConfirmation.unmergedCommits`.
+ */
+unmergedCommits: Array<string>, 
+/**
+ * It has something to clean up, too (`confirmedCleanup`).
+ */
+needsCleanup: boolean, } | { "outcome": "unknown" };
 
 export type SetTerminalNameParams = { terminalId: string, 
 /**

@@ -8,7 +8,7 @@
 //! and its first message is the task itself.
 //!
 //! Finishing (moving it to Done) closes the threads that have no other task to
-//! work on, whether they were started for it or linked later. The worktree that
+//! work on, whether they were started for it or linked later. A worktree that
 //! was made for one goes with it — the branch stays — after checking that
 //! nothing would be lost, and that none of them has something to clean up.
 
@@ -771,7 +771,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_linked_thread_is_closed_like_a_started_one_but_keeps_its_worktree() {
+    async fn a_linked_thread_is_closed_like_a_started_one_but_a_borrowed_worktree_stays() {
         use crate::app_context::tests::test_context;
         use crate::test_support::{ask, temp_repo};
         use serde_json::json;
@@ -783,6 +783,7 @@ mod tests {
         let mine = git::create_task_worktree(&root, "mine").unwrap();
         let made = git::create_task_worktree(&root, "task/1").unwrap();
         assert!(db::create_thread(db, "linked", path, mine.to_str()));
+        db::set_borrows_worktree(db, "linked", true);
         assert!(db::create_thread(db, "started", path, made.to_str()));
         assert!(db::create_thread(db, "guest", path, made.to_str()));
         let new = db::NewTask {

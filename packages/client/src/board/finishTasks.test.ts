@@ -102,6 +102,7 @@ it("marks a list's thread done first, and asks again when it's refused", async (
     isOnlyThread: true,
     confirmedTaskId: "a",
     confirmedCleanup: false,
+    confirmedLoss: true,
   });
   expect(host.askedFor("board.finish_tasks")).toEqual([
     { taskIds: ["a", "b"], confirmedTaskIds: [] },
@@ -109,12 +110,28 @@ it("marks a list's thread done first, and asks again when it's refused", async (
 });
 
 it("agrees to leave what a thread without a task has to clean up", () => {
-  expect(agreedTo()).toEqual({ confirmedCleanup: false });
+  expect(agreedTo()).toEqual({ confirmedCleanup: false, confirmedLoss: false });
   const asked = { outcome: "needs_cleanup" as const };
   const work = unfinishedWork(asked, "t");
   expect(work).toMatchObject({ threadsToCleanUp: ["t"] });
-  expect(agreedTo(work)).toEqual({ confirmedCleanup: true });
+  expect(agreedTo(work)).toEqual({
+    confirmedCleanup: true,
+    confirmedLoss: false,
+  });
   expect(unfinishedWork({ outcome: "changed" }, "t")).toBeNull();
+});
+
+it("agrees to lose what's in the worktree of a thread without a task", () => {
+  const lost = { uncommitted: ["?? a"], unmergedCommits: [] };
+  const asked = { outcome: "loses_work" as const, ...lost };
+  const work = unfinishedWork({ ...asked, needsCleanup: false }, "t");
+  expect(work).toEqual(lost);
+  expect(agreedTo(work)).toEqual({
+    confirmedCleanup: false,
+    confirmedLoss: true,
+  });
+  const both = unfinishedWork({ ...asked, needsCleanup: true }, "t");
+  expect(both).toEqual({ ...lost, threadsToCleanUp: ["t"] });
 });
 
 it("asks about a list's thread again when it left something by now", async () => {
