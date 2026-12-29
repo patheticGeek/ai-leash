@@ -182,10 +182,16 @@ async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
     )
     .await;
     match output {
-        Ok(ToolOutput { text, images }) => BridgeResponse::Ok {
-            result: text,
-            images: images.into_iter().filter_map(bridged).collect(),
-        },
+        Ok(ToolOutput { text, images, diff }) => {
+            if let Some(diff) = diff {
+                let diffs = &state.edit_diffs;
+                diffs.keep(&req.thread_id, req.arguments.clone(), diff);
+            }
+            BridgeResponse::Ok {
+                result: text,
+                images: images.into_iter().filter_map(bridged).collect(),
+            }
+        }
         Err(message) => BridgeResponse::Err { message },
     }
 }

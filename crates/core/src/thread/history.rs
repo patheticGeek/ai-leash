@@ -213,6 +213,7 @@ mod tests {
             },
             kind: None,
             locations: Vec::new(),
+            diff: None,
         };
         let mut with_calls = row("assistant", "Looking.");
         with_calls.tool_calls = Some(vec![call("c1", "read"), call("c2", "grep")]);

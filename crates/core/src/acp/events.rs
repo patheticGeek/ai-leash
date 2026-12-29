@@ -9,7 +9,7 @@ use crate::host::{Answer, Caller, Follow, Join};
 use crate::thread::events::{CompactionEvent, PlanEvent, ToolCallEvent};
 use crate::thread::live::{self, Writing};
 use crate::thread::{self, ChatMessage};
-use crate::tools::{self, sub_agent_tools};
+use crate::tools::{self, edit_files, sub_agent_tools};
 use agent_client_protocol::v1::schema::SessionUpdate;
 use agent_client_protocol::v2::schema as v2;
 use ai_leash_protocol::host::Empty;
@@ -509,6 +509,7 @@ fn apply_effect(
             let call = db::find_call(&state.db, thread_id, &id);
             if let Some(call) = call {
                 sub_agent_tools::link_spawned(state, thread_id, call, &result);
+                edit_files::show_diff(state, thread_id, call);
             }
             thread::push_result(state, thread_id, call, result);
         }
@@ -538,6 +539,7 @@ fn tool_call(call: ToolCallEvent) -> tools::ToolCall {
         },
         kind: call.kind,
         locations: call.locations,
+        diff: None,
     }
 }
 
@@ -752,6 +754,47 @@ mod tests {
             sub_agents,
             [vec!["11111111-a", "22222222-b"], vec!["33333333-c"], vec![]]
         );
+    }
+
+    /// `edit_files` over the bridge: what each call changed is on that call.
+    #[tokio::test]
+    async fn an_agents_edits_have_their_diffs() {
+        let t = test_context();
+        open_thread(&t);
+        let state = &t.ctx.state;
+        let (segment, mapper) = (CurrentSegment::default(), SharedMapper::default());
+        let suppress = SuppressReplay::default();
+        let update = |update: serde_json::Value| {
+            let update = serde_json::from_value(update).unwrap();
+            handle_session_notification(&t.ctx, THREAD, &segment, &mapper, &suppress, update);
+        };
+        let mut follower = Follower::new(&t, window()).await;
+        thread::turn_started(&t.ctx, THREAD, false);
+        let args = |text: &str| json!({ "edits": [{ "path": "a", "new_text": text }] });
+        for id in ["c1", "c2", "c3"] {
+            update(json!({ "sessionUpdate": "tool_call", "toolCallId": id,
+                "title": "ai-leash: edit_files", "status": "pending" }));
+            update(
+                json!({ "sessionUpdate": "tool_call_update", "toolCallId": id,
+                "rawInput": args(id) }),
+            );
+        }
+        for id in ["c2", "c1"] {
+            state
+                .edit_diffs
+                .keep(THREAD, args(id), format!("diff {id}"));
+        }
+        for id in ["c1", "c2", "c3"] {
+            update(
+                json!({ "sessionUpdate": "tool_call_update", "toolCallId": id,
+                "status": "completed", "rawOutput": "Edited" }),
+            );
+        }
+        thread::turn_ended(&t.ctx, THREAD, TurnOutcome::Done, None);
+        follower.agrees(&t, window()).await;
+        let calls = follower.items.values().map(|item| item["call"].clone());
+        let diffs = Vec::from_iter(calls.map(|call| call["diff"].clone()));
+        assert_eq!(diffs, [json!("diff c1"), json!("diff c2"), json!(null)]);
     }
 
     #[test]

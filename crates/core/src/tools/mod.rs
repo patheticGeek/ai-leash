@@ -45,6 +45,10 @@ pub struct ToolCall {
     /// An ACP call's `locations`, likewise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locations: Vec<String>,
+    /// What the call changed, as a git patch (`edit_files`). Never sent to a
+    /// provider either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -60,6 +64,8 @@ pub struct ToolOutput {
     pub text: String,
     /// PNG or JPEG files, each whole.
     pub images: Vec<Vec<u8>>,
+    /// What it changed, as a git patch: for the user, not the agent.
+    pub diff: Option<String>,
 }
 
 impl<T: Into<String>> From<T> for ToolOutput {
@@ -67,6 +73,7 @@ impl<T: Into<String>> From<T> for ToolOutput {
         Self {
             text: text.into(),
             images: Vec::new(),
+            diff: None,
         }
     }
 }
@@ -204,6 +211,10 @@ pub async fn execute_tool(
         return Err(needs_project("Actions"));
     }
 
+    if name == edit_files::EDIT_FILES {
+        return edit_files::edit_files(ctx, caller, thread_id, &root, args).await;
+    }
+
     if browser_tools::BROWSER_TOOLS.contains(&name) {
         return browser_tools::execute(ctx, caller, thread_id, name, args).await;
     }
@@ -214,7 +225,6 @@ pub async fn execute_tool(
         "grep" => fs_tools::grep(state, thread_id, &root, args),
         "edit_file" => fs_tools::edit_file(ctx, caller, thread_id, &root, args).await,
         "write_file" => fs_tools::write_file(ctx, caller, thread_id, &root, args).await,
-        edit_files::EDIT_FILES => edit_files::edit_files(ctx, caller, thread_id, &root, args).await,
         "update_memory" => memory_tools::update_memory(ctx, caller, thread_id, &root, args).await,
         term if terminal_tools::TERMINAL_TOOLS.contains(&term) => {
             terminal_tools::execute(ctx, caller, thread_id, &root, backend, term, args).await

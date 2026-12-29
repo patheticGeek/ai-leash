@@ -2550,7 +2550,12 @@ kind?: string,
 /**
  * The files it's about.
  */
-locations?: Array<string>, };
+locations?: Array<string>, 
+/**
+ * What it changed, as a git patch of every file, once it's done. Left
+ * out: it isn't known, or the call changes no files.
+ */
+diff?: string, };
 
 /**
  * The model that replied.

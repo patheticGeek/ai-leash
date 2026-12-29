@@ -4,16 +4,20 @@
 //! agent's to do. The native agent has it beside `edit_file` and `write_file`,
 //! which a small local model gets right more easily.
 
-use super::{fs_tools::record_touched_dir, request_permission, PermissionKind};
+use super::{fs_tools::record_touched_dir, request_permission, PermissionKind, ToolOutput};
 use crate::app_context::AppContext;
 use crate::commands::OUTSIDE_ROOT_ERROR;
-use crate::state::blocking;
+use crate::db;
+use crate::state::{blocking, AppState};
 use crate::thread_context::BackendKind;
+use ai_leash_protocol::transcript::ItemId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use similar::{ChangeTag, TextDiff};
+use std::collections::HashMap;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 
 pub(crate) const EDIT_FILES: &str = "edit_files";
 
@@ -104,9 +108,8 @@ pub(super) async fn edit_files(
     thread_id: &str,
     root: &Path,
     args: &Value,
-) -> Result<String, String> {
-    let (plan_root, plan_args) = (root.to_path_buf(), args.clone());
-    let plan = blocking(move || plan(&plan_root, &plan_args)).await?;
+) -> Result<ToolOutput, String> {
+    let plan = plan_soon(root, args).await?;
     for file in &plan.files {
         if let Some(dir) = file.path.parent() {
             record_touched_dir(&ctx.state, thread_id, dir);
@@ -114,10 +117,58 @@ pub(super) async fn edit_files(
     }
     let (title, diff) = (plan.title(), plan.diff());
     let kind = PermissionKind::Edit;
-    if !request_permission(ctx, caller, thread_id, kind, true, title, diff).await {
+    if !request_permission(ctx, caller, thread_id, kind, true, title, diff.clone()).await {
         return Ok("The user denied permission to make these edits. No file was changed.".into());
     }
-    blocking(move || plan.apply()).await
+    let text = blocking(move || plan.apply()).await?;
+    Ok(ToolOutput {
+        diff: Some(diff),
+        ..text.into()
+    })
+}
+
+/// `plan`, for async code.
+pub(crate) async fn plan_soon(root: &Path, args: &Value) -> Result<Plan, String> {
+    let (root, args) = (root.to_path_buf(), args.clone());
+    blocking(move || plan(&root, &args)).await
+}
+
+/// What the calls of external agents changed, by thread, each with its
+/// arguments. The bridge isn't told which of the agent's calls it answers, and
+/// the agent's own report of that call has no diff: the two are matched by
+/// their arguments (`show_diff`).
+#[derive(Default)]
+pub struct Diffs(Mutex<HashMap<String, Vec<(Value, String)>>>);
+
+impl Diffs {
+    pub(crate) fn keep(&self, thread_id: &str, args: Value, diff: String) {
+        let mut all = self.0.lock().unwrap();
+        all.entry(thread_id.into()).or_default().push((args, diff));
+    }
+
+    fn take(&self, thread_id: &str, args: &Value) -> Option<String> {
+        let mut all = self.0.lock().unwrap();
+        let of_thread = all.get_mut(thread_id)?;
+        let at = of_thread.iter().position(|(of, _)| of == args)?;
+        Some(of_thread.remove(at).1)
+    }
+
+    /// The thread's turn is over: nothing more comes for its calls.
+    pub(crate) fn forget(&self, thread_id: &str) {
+        self.0.lock().unwrap().remove(thread_id);
+    }
+}
+
+/// Saves what an external agent's call changed with it, if it was one of
+/// `edit_files`. Whoever follows the thread hears of it with the result.
+pub(crate) fn show_diff(state: &AppState, thread_id: &str, call: ItemId) {
+    if !state.edit_diffs.0.lock().unwrap().contains_key(thread_id) {
+        return;
+    }
+    let args = db::call_arguments(&state.db, call);
+    if let Some(diff) = args.and_then(|args| state.edit_diffs.take(thread_id, &args)) {
+        db::set_call_diff(&state.db, call, &diff);
+    }
 }
 
 /// Works out every edit in `args` on the files in `root`. All that's wrong
@@ -784,5 +835,39 @@ mod tests {
             "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1 +1 @@\n-# Notes\n+# N\n\
              diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+x\n"
         );
+    }
+
+    /// The native agent's call at each permission level: whether the user is
+    /// asked, once and with the diff, and what no does.
+    #[tokio::test]
+    async fn asks_as_the_level_says() {
+        use crate::test_support::answer_next;
+        use crate::tools::{set_level, PermissionLevel};
+        let t = crate::app_context::tests::test_context();
+        let edit = |new: &str| {
+            json!({ "edits": [
+                { "path": "notes.md", "action": "create", "overwrite": true, "new_text": new },
+            ] })
+        };
+        let root = checkout();
+        let call = |caller, new: &str| {
+            let (ctx, root, args) = (t.ctx.clone(), root.clone(), edit(new));
+            async move { edit_files(&ctx, caller, "t", &root, &args).await.unwrap() }
+        };
+        use BackendKind::{Acp, Native};
+        let (said, asked) = tokio::join!(call(Native, "a\n"), answer_next(&t.ctx, false));
+        assert!(said.text.contains("denied") && said.diff.is_none());
+        assert_eq!(text(&root, "notes.md"), "# Notes\n");
+        assert_eq!(asked.title, "Edit notes.md");
+        let (said, _) = tokio::join!(call(Native, "a\n"), answer_next(&t.ctx, true));
+        assert_eq!(said.diff, Some(asked.detail));
+        assert_eq!(text(&root, "notes.md"), "a\n");
+        // Nobody answers these: they'd wait for ever.
+        call(Acp, "b\n").await;
+        for level in [PermissionLevel::AutoReview, PermissionLevel::FullAccess] {
+            set_level(&t.ctx.state, "t", level);
+            call(Native, level.id()).await;
+            assert_eq!(text(&root, "notes.md"), level.id());
+        }
     }
 }

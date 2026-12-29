@@ -6,7 +6,7 @@
 use super::extension::NAMESPACE;
 use super::mapping::{summarize_tool_call_content, summarize_v2};
 use crate::app_context::AppContext;
-use crate::tools::{self, PermissionAnswer, PermissionKind};
+use crate::tools::{self, edit_files, PermissionAnswer, PermissionKind};
 use agent_client_protocol::v1::schema::{
     PermissionOptionId, PermissionOptionKind, RequestPermissionOutcome, RequestPermissionRequest,
     SelectedPermissionOutcome, ToolCallContent, ToolKind,
@@ -81,7 +81,14 @@ pub(super) async fn bridge_acp_permission(
     thread_id: &str,
     request: &RequestPermissionRequest,
 ) -> RequestPermissionOutcome {
-    let ask = ask_v1(request);
+    let fields = &request.tool_call.fields;
+    let edits = edits_ask(
+        ctx,
+        thread_id,
+        fields.title.as_deref(),
+        fields.raw_input.as_ref(),
+    );
+    let ask = edits.await.unwrap_or_else(|| ask_v1(request));
     let kind = ask.kind;
     let answer = prompt(ctx, thread_id, ask).await;
     let options: Vec<(OptionKind, String)> = request
@@ -96,6 +103,31 @@ pub(super) async fn bridge_acp_permission(
         ),
         None => RequestPermissionOutcome::Cancelled,
     }
+}
+
+/// A call of our own `edit_files`, as the diff it would make: the agent only
+/// has the call's arguments to show. `None` for any other call.
+async fn edits_ask(
+    ctx: &AppContext,
+    thread_id: &str,
+    title: Option<&str>,
+    input: Option<&serde_json::Value>,
+) -> Option<Ask> {
+    // "ai-leash: edit_files", "mcp__ai-leash__edit_files": each agent has its
+    // own way to name a server's tool.
+    title.filter(|t| t.contains("ai-leash") && t.contains(edit_files::EDIT_FILES))?;
+    let input = input.filter(|input| input.get("edits").is_some())?;
+    let root = crate::commands::get_thread_cwd(&ctx.state, thread_id).ok()?;
+    Some(match edit_files::plan_soon(&root, input).await {
+        Ok(plan) => Ask::edit(plan.title(), plan.diff()),
+        // They may fit by the time the call runs, so it's still asked.
+        Err(why) => Ask {
+            reason: Some(format!(
+                "As the files are now, these edits don't fit. {why}"
+            )),
+            ..Ask::other("Edit files".into(), input_lines(Some(input)))
+        },
+    })
 }
 
 /// A v1 request names only its tool call: an `execute` call is a command
@@ -160,7 +192,14 @@ pub(super) async fn bridge_acp_permission_v2(
     thread_id: &str,
     request: &v2::RequestPermissionRequest,
 ) -> (v2::RequestPermissionOutcome, bool) {
-    let ask = ask_v2(request);
+    let call = match &request.subject {
+        Some(v2::RequestPermissionSubject::ToolCall(subject)) => Some(&subject.tool_call),
+        _ => None,
+    };
+    let title = call.and_then(|call| call.title.value()).map(String::as_str);
+    let input = call.and_then(|call| call.raw_input.value());
+    let edits = edits_ask(ctx, thread_id, title, input).await;
+    let ask = edits.unwrap_or_else(|| ask_v2(request));
     let kind = ask.kind;
     let answer = prompt(ctx, thread_id, ask).await;
     let options: Vec<(OptionKind, String)> = request
@@ -674,5 +713,59 @@ mod tests {
             })
         );
         assert!(feedback_meta(&PermissionAnswer::approved()).is_none());
+    }
+
+    /// Asks as an agent does for its call `title` with `input`, and answers
+    /// yes. What the prompt showed.
+    async fn asked(
+        title: &str,
+        input: serde_json::Value,
+    ) -> ai_leash_protocol::prompts::PermissionRequest {
+        use crate::thread::live::tests::{open_thread, THREAD};
+        let t = crate::app_context::tests::test_context();
+        open_thread(&t);
+        std::fs::write(t.ctx.paths.config_dir().join("a.txt"), "one\n").unwrap();
+        let request: v2::RequestPermissionRequest = serde_json::from_value(serde_json::json!({
+            "sessionId": "s",
+            "title": title,
+            "subject": { "type": "tool_call", "toolCall": {
+                "toolCallId": "c", "title": title, "kind": "other", "rawInput": input,
+            } },
+            "options": [{ "optionId": "yes", "name": "Yes", "kind": "allow_once" }],
+        }))
+        .unwrap();
+        let (_, shown) = tokio::join!(
+            bridge_acp_permission_v2(&t.ctx, THREAD, &request),
+            crate::test_support::answer_next(&t.ctx, true),
+        );
+        shown
+    }
+
+    #[tokio::test]
+    async fn our_own_edits_are_asked_as_the_diff_they_make() {
+        let edits = |old: &str| {
+            serde_json::json!({ "edits": [
+                { "path": "a.txt", "old_text": old, "new_text": "two" },
+                { "path": "b.txt", "action": "create", "new_text": "b\n" },
+            ] })
+        };
+        let shown = asked("ai-leash: edit_files", edits("one")).await;
+        assert_eq!(shown.kind, PermissionKind::Edit);
+        assert_eq!(shown.title, "Edit 2 files");
+        assert!(shown.detail.contains("-one\n+two\n"), "{}", shown.detail);
+        assert!(shown.detail.contains("+++ b/b.txt\n"), "{}", shown.detail);
+
+        let shown = asked("ai-leash: edit_files", edits("three")).await;
+        assert_eq!(shown.kind, PermissionKind::Acp);
+        assert!(shown.detail.contains("three"), "{}", shown.detail);
+        assert!(shown
+            .reason
+            .unwrap()
+            .contains("`old_text` isn't in the file"));
+
+        // Another server's tool of that name is none of ours.
+        let shown = asked("files: edit_files", edits("one")).await;
+        assert_eq!(shown.kind, PermissionKind::Acp);
+        assert_eq!(shown.reason, None);
     }
 }

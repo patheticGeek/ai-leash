@@ -20,6 +20,7 @@ import {
   QuestionDetail,
   ToolDetail,
 } from "./ToolDetail";
+import { argString } from "./toolArgs";
 
 // How a transcript's thinking and tool entries become rows of Astryx's
 // `ThreadToolCalls` (status icon, mono name, target, expandable detail). The
@@ -60,13 +61,25 @@ const TARGET_KEYS = [
 const TARGET_MAX = 200;
 const targetCache = new WeakMap<object, string | undefined>();
 
+// The files `edit_files` is given edits of.
+function editedPaths(args: Record<string, unknown>): string[] {
+  if (!Array.isArray(args.edits)) return [];
+  const paths = args.edits.map((edit) => argString(edit, "path"));
+  return [...new Set(paths.filter((path) => path !== undefined))];
+}
+
 function toolTarget(args: unknown): string | undefined {
   if (!args || typeof args !== "object") return jsonTarget(args);
   if (targetCache.has(args)) return targetCache.get(args);
   let target: string | undefined;
   if (!Array.isArray(args)) {
     const record = args as Record<string, unknown>;
+    const edited = editedPaths(record);
+    if (edited.length > 0) {
+      target = edited.length === 1 ? edited[0] : `${edited.length} files`;
+    }
     for (const key of TARGET_KEYS) {
+      if (target) break;
       const value = record[key];
       if (typeof value === "string" && value.trim()) {
         target = firstLine(value);
@@ -91,8 +104,8 @@ function filesOf(entry: ToolEntry): string[] {
   if (entry.locations?.length) return entry.locations;
   const args = entry.args;
   if (!args || typeof args !== "object" || Array.isArray(args)) return [];
-  const path = (args as Record<string, unknown>).path;
-  return typeof path === "string" && path.trim() ? [path.trim()] : [];
+  const path = argString(args, "path");
+  return path ? [path.trim()] : editedPaths(args as Record<string, unknown>);
 }
 
 // What the row shows after the name: the call's file, else its main

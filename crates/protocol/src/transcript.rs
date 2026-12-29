@@ -249,6 +249,10 @@ pub struct ToolCall {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
     pub locations: Vec<String>,
+    /// What it changed, as a git patch of every file, once it's done. Left
+    /// out: it isn't known, or the call changes no files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
 }
 
 /// A sub-agent that a call started. It has a thread of its own, to be

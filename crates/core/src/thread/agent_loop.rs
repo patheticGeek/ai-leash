@@ -245,6 +245,9 @@ pub(super) async fn run_agent_loop(
             last_call = Some((call.function.name.clone(), call.function.arguments.clone()));
 
             let answers = message_id.map(|id| db::call_item(id, nth));
+            if let (Some(call), Some(diff)) = (answers, &result.diff) {
+                db::set_call_diff(&state.db, call, diff);
+            }
             let images = stage_images(ctx, result.images).await;
             push_result_with(state, thread_id, answers, result.text, images);
         }

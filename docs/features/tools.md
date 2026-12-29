@@ -51,8 +51,10 @@ in one call. Each edit names its file and does one of these:
   closest match and its line, or how many matches there are and where. If a file
   can't be written, the ones before it are put back.
 - **In order.** Edits to the same file each see the result of the ones before.
-- **You allow it as a whole**, with the diff of every file in it. If one of the
-  files changed while you were deciding, nothing is written.
+- **You allow it as a whole**, once, with the diff of every file in it. If one of
+  the files changed while you were deciding, nothing is written.
+- **You see what it changed.** In the thread, the call opens to a diff per file, on
+  the phone too.
 - **Only the thread's checkout.** A path outside it is refused, also through a
   link.
 - **It only edits.** It never runs a check or a formatter afterwards: the agent
@@ -513,6 +515,15 @@ each of those calls. So AI Leash doesn't ask a second time: a call that
 reaches it from an external agent runs as approved. The agent's own requests
 to edit files or run commands still use the prompt below the thread (see
 [Threads](./threads.md#work-with-tools-safely)).
+
+`edit_files` is asked the same way for every agent. An external agent only has
+the call's arguments to show, so AI Leash works out the diff itself, before the
+prompt opens (`edits_ask` in `acp/permissions.rs`). If the edits don't fit the files as
+they are, the prompt shows the arguments and says why.
+
+What a call changed is saved with it as a git patch (`ToolCall.diff`). For an external agent
+the MCP bridge makes the edits, but the agent reports the call, without a
+diff: `edit_files::Diffs` keeps each until the call with the same arguments is over.
 
 In the code, `tools::execute_tool` takes the caller (`BackendKind::Native`
 from the agent loop, `BackendKind::Acp` from `mcp_bridge::server`), and

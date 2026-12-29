@@ -168,6 +168,49 @@ export const Work: Story = {
   },
 };
 
+const EDITS_PATCH = `diff --git a/src/login.css b/src/login.css
+--- a/src/login.css
++++ b/src/login.css
+@@ -1,3 +1,3 @@
+ .login {
+-  color: red;
++  color: teal;
+ }
+diff --git a/NOTES.md b/NOTES.md
+new file mode 100644
+--- /dev/null
++++ b/NOTES.md
+@@ -0,0 +1 @@
++Mocked up.
+`;
+
+// Edits show as a diff per file, not as what the call was given.
+export const Edits: Story = {
+  args: {
+    collapseFinishedTurns: false,
+    entries: named("edits", [
+      {
+        kind: "tool",
+        name: "edit_files",
+        args: {
+          edits: [
+            { path: "src/login.css", old_text: "red", new_text: "teal" },
+            { path: "NOTES.md", action: "create", new_text: "Mocked up.\n" },
+          ],
+        },
+        result: "Edited src/login.css: 1 edit, +1 -1 at line 2",
+        diff: EDITS_PATCH,
+      },
+    ]),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /2 files/ }));
+    await expect(canvas.getByText("src/login.css")).toBeVisible();
+    await expect(canvas.getByText("NOTES.md (new)")).toBeVisible();
+    await expect(canvas.queryByText("Input")).toBeNull();
+  },
+};
+
 // A finished turn is one "Worked for" row over its answer, which opens to its
 // steps; `isLastWorkOpen` opens it from outside.
 export const LastWorkOpen: Story = {

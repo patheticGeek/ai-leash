@@ -359,6 +359,7 @@ mod tests {
             },
             kind: None,
             locations: Vec::new(),
+            diff: None,
         }
     }
 

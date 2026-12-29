@@ -207,6 +207,9 @@ pub struct AppStateInner {
     pub quotas_told: Mutex<()>,
     /// The same for a message box's draft — see `drafts.rs`.
     pub drafts_told: Mutex<()>,
+    /// Of the edits external agents made with `edit_files`, until their calls
+    /// are over.
+    pub edit_diffs: crate::tools::edit_files::Diffs,
     /// SQLite-backed thread history — see `db.rs`.
     pub db: Db,
     /// One entry per thread_id (a project's path) that currently has a live
@@ -308,6 +311,7 @@ impl AppState {
             message_queue: Default::default(),
             background_results: Default::default(),
             touched_dirs: Default::default(),
+            edit_diffs: Default::default(),
             context_usage: Default::default(),
             thread_locks: Default::default(),
             watches: Default::default(),

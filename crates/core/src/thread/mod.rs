@@ -105,6 +105,7 @@ pub(crate) fn turn_ended(
     if state.reconnect_after_turn.lock().unwrap().remove(thread_id) {
         crate::backend::disconnect(state, thread_id);
     }
+    state.edit_diffs.forget(thread_id);
     crate::browser::rest(state, thread_id);
     live::turn_ended(state, thread_id, outcome, error);
     list::turn_changed(ctx, thread_id, false);

@@ -365,6 +365,7 @@ fn call(call: ToolCall) -> wire::ToolCall {
         arguments: call.function.arguments,
         kind: call.kind,
         locations: call.locations,
+        diff: call.diff,
     }
 }
 
