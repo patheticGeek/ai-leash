@@ -23,12 +23,12 @@ its tab is (and every other tab) is remembered per project.
 
 The board has its own toolbar, a second bar inside the Board tab under
 the tab row: how many tasks are showing and the epic filter at its start,
-then **Group by epic**, **Sort**, **Epics**, board settings and **New task** at its
+then **Group by epic**, **Sort**, **Tidy up**, **Epics**, board settings and **New task** at its
 end; board settings appears only for projects without git. The top bar
 keeps its Actions button and **Open in external editor** on the
 Board, both acting on the project's main checkout. When the board is too
 narrow for all of them (in the side panel, say), Group
-by epic, Sort, Epics and available board settings fold into one **⋯** menu;
+by epic, Sort, Tidy up, Epics and available board settings fold into one **⋯** menu;
 narrower still, **New task** shows only its **+** and the filter narrows.
 The columns keep their width and the board scrolls sideways. Columns are
 at least 300px wide (the kanban template's column
@@ -71,6 +71,21 @@ While you drag, the card follows the pointer and a dashed placeholder
 marks where it came from. A card's menu can also move it to the end of
 any other column (**Move to ▸**). The card shows a pointer cursor, since
 clicking it opens it.
+
+### Tidying up
+
+**Tidy up** in the toolbar goes through what waits in Todo and Backlog and
+nobody has touched for a day or more, by epic, longest untouched first. For
+each task: **Keep** it, move it **To Backlog** or **To Todo**, or **Drop** it.
+Each of these counts as touching it, so it leaves the list. **Park epic** takes
+a whole epic off the board (see [Epics](#epics)). Click a task to open it.
+
+A **dropped** task is one nobody is going to do. It's in Done, marked
+**Dropped**, and is an ordinary task again once you move it out of there. You
+can also drop one from its card's menu or the task window. If its worktree has
+work that would be lost, you're asked first, as when you finish one.
+
+Nothing is dropped, finished or moved because of its age.
 
 ### Sorting
 
@@ -487,7 +502,7 @@ window's top band, so the board has one bar of chrome, not two.
 The board's toolbar is the template's own header: a `LayoutHeader`
 (divider, padding 4) holding a `Toolbar` ("Board actions"), with the
 count `Badge` and a `secondary` sm epic `Selector` as its start content,
-and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Epics and board
+and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Tidy up (`TidyUpDialog`), Epics and board
 settings `IconButton`s and the `primary` sm New task as its end. How much
 fits follows the board's own width: `useBoardFit` (`boardFit.ts`)
 watches the board's `Layout` with a `ResizeObserver` and `fitForWidth`

@@ -13,6 +13,9 @@ export function untouchedDays(task: BoardTask, nowMs: number): number | null {
   return days > 0 ? days : null;
 }
 
+export const daysText = (days: number) =>
+  `${days} ${days === 1 ? "day" : "days"}`;
+
 // What a screen reader calls a task's card.
 export const cardLabel = (task: BoardTask) =>
   `${taskLabel(task)}: ${task.title}`;

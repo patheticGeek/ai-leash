@@ -112,7 +112,7 @@ function Demo({
             await act(`save ${JSON.stringify(patch)}`);
             setTask((t) => patched(t, patch));
           }}
-          onFinish={() => act("finish")}
+          onFinish={(isDropped) => act(isDropped ? "drop" : "finish")}
           onStart={() => act("start")}
           onDelete={async () => {
             await act("delete");

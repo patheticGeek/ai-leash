@@ -261,14 +261,18 @@ function EpicRow({
                   <EpicToken epic={epic} size="md" />
                 </HStack>
               )}
-              <Text type="supporting" color="secondary" maxLines={1}>
-                {progressText(progress)}
-                {age &&
-                  ` · changed ${age === "now" ? "just now" : `${age} ago`}`}
-              </Text>
+              <HStack gap={2} vAlign="center">
+                {state !== "finished" && (
+                  <EpicProgressBar progress={progress} />
+                )}
+                <Text type="supporting" color="secondary" maxLines={1}>
+                  {progressText(progress)}
+                  {age &&
+                    ` · changed ${age === "now" ? "just now" : `${age} ago`}`}
+                </Text>
+              </HStack>
             </VStack>
           </StackItem>
-          {state !== "finished" && <EpicProgressBar progress={progress} />}
           <HStack
             gap={1}
             vAlign="center"

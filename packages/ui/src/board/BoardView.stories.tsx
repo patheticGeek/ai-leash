@@ -67,15 +67,21 @@ function StoryBoard({
           onStartTask={(task) => setLast(`start ${task.id}`)}
           onOpenThread={(threadId) => setLast(`thread ${threadId}`)}
           onMentionThread={(threadId) => setLast(`mention ${threadId}`)}
-          onMoveTask={(task, { status, beforeId, epicId }) => {
+          onMoveTask={(task, { status, beforeId, epicId, isDropped }) => {
             setLast(
-              `move ${task.id} to ${status} before ${beforeId ?? "the end"}${epicId === undefined ? "" : `, epic ${epicId}`}`,
+              `${isDropped ? "drop" : "move"} ${task.id} to ${status} before ${beforeId ?? "the end"}${epicId === undefined ? "" : `, epic ${epicId}`}`,
             );
             setBoard((b) => ({
               ...b,
               tasks: placeTask(b.tasks, task.id, status, beforeId).map((t) =>
-                t.id === task.id && epicId !== undefined
-                  ? { ...t, epicId: epicId ?? undefined }
+                t.id === task.id
+                  ? {
+                      ...t,
+                      isDropped,
+                      ...(epicId === undefined
+                        ? {}
+                        : { epicId: epicId ?? undefined }),
+                    }
                   : t,
               ),
             }));
@@ -84,6 +90,7 @@ function StoryBoard({
           onFinishTasks={async (tasks) =>
             setLast(`finish ${tasks.map((t) => t.id).join()}`)
           }
+          onTidyUp={() => setLast("tidy up")}
           onOpenEpics={() => setLast("epics")}
           onOpenSettings={() => setLast("settings")}
           visibleStatus={visibleStatus}
@@ -224,8 +231,8 @@ export const MoveFromMenu: Story = {
     await tabToCards(userEvent);
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     await focusedMenu();
-    // The last item, then into its submenu: Todo, In progress, Review, Done.
-    await userEvent.keyboard("{End}{ArrowRight}");
+    // The one before last, then into its submenu: Todo, In progress, Review, Done.
+    await userEvent.keyboard("{End}{ArrowUp}{ArrowRight}");
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain("Todo"),
     );
@@ -239,6 +246,23 @@ export const MoveFromMenu: Story = {
       ),
     ).toHaveLength(1);
     await waitFor(() => expect(card(canvas, 1)).toHaveFocus());
+  },
+};
+
+// The menu's last item drops a task: it's in Done, and says so.
+export const Drop: Story = {
+  args: { prefs: { showDone: true } },
+  play: async ({ canvas, userEvent }) => {
+    await tabToCards(userEvent);
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await focusedMenu();
+    await userEvent.keyboard("{End}{Enter}");
+    await expect(
+      canvas.getByText("Last: drop t1 to done before the end"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(card(canvas, 1)).getByText("Dropped")).toBeInTheDocument(),
+    );
   },
 };
 

@@ -22,6 +22,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   ArrowRightLeft,
   AtSign,
+  Ban,
   MessageSquare,
   Play,
   SquareArrowOutUpRight,
@@ -34,9 +35,15 @@ import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import type { RowProps } from "../primitives/useRowList";
 import type { DropData } from "./boardDrag";
-import { cardLabel, isStartable, taskPlaces, untouchedDays } from "./cards";
+import {
+  cardLabel,
+  daysText,
+  isStartable,
+  taskPlaces,
+  untouchedDays,
+} from "./cards";
 import { TaskId } from "./TaskId";
-import { EpicToken, PriorityBadge } from "./TaskMeta";
+import { DroppedBadge, EpicToken, PriorityBadge } from "./TaskMeta";
 import { useElapsed } from "./useElapsed";
 
 const styles = stylex.create({
@@ -84,6 +91,8 @@ export interface TaskCardHandlers {
   // "Mention in thread": its thread's `@thread:` token into the message box.
   onMentionThread: (task: BoardTask) => void;
   onMove: (task: BoardTask, status: BoardColumn) => void;
+  // To Done, as nobody is going to do it.
+  onDrop: (task: BoardTask) => void;
 }
 
 // Everything a card can do, for its menu. Start and Open its thread are also
@@ -145,6 +154,16 @@ function cardActions(
         onSelect: () => handlers.onMove(task, s),
       })),
     },
+    ...(task.status === "done"
+      ? []
+      : [
+          {
+            id: "drop",
+            label: "Drop",
+            icon: Ban,
+            onSelect: () => handlers.onDrop(task),
+          },
+        ]),
   ];
 }
 
@@ -248,7 +267,11 @@ export const TaskCardBody = memo(function TaskCardBody({
             <TaskId task={task} />
             {task.size ? ` · ${task.size.toUpperCase()}` : ""}
           </MetaText>
-          <PriorityBadge priority={task.priority} />
+          {task.isDropped ? (
+            <DroppedBadge />
+          ) : (
+            <PriorityBadge priority={task.priority} />
+          )}
         </HStack>
         {more}
       </HStack>
@@ -360,8 +383,10 @@ function CardRow({
   const state = isWorking
     ? ", its thread is working"
     : days
-      ? `, untouched for ${days} ${days === 1 ? "day" : "days"}`
-      : "";
+      ? `, untouched for ${daysText(days)}`
+      : task.isDropped
+        ? ", dropped"
+        : "";
   return (
     <RowFrame
       rowId={task.id}

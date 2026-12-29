@@ -67,6 +67,7 @@ import {
   ChevronRight,
   FoldHorizontal,
   Layers,
+  ListChecks,
   Plus,
   Rows3,
   Settings2,
@@ -273,6 +274,8 @@ export interface BoardViewProps {
   // Resolves once what can be picked is up.
   onFinishTasks?: (tasks: BoardTask[]) => Promise<void>;
   onOpenEpics: () => void;
+  // Left out: no button to go through what waits.
+  onTidyUp?: () => void;
   // Left out: no board settings button.
   onOpenSettings?: () => void;
   threadDrag?: BoardThreadDrag;
@@ -568,6 +571,7 @@ export default function BoardView({
   onNewTask,
   onFinishTasks,
   onOpenEpics,
+  onTidyUp,
   onOpenSettings,
   threadDrag,
   visibleStatus,
@@ -837,6 +841,12 @@ export default function BoardView({
       },
       onMove: (task, status) =>
         callbacks.current.onMoveTask(task, { status, beforeId: null }),
+      onDrop: (task) =>
+        callbacks.current.onMoveTask(task, {
+          status: "done",
+          beforeId: null,
+          isDropped: true,
+        }),
     }),
     [],
   );
@@ -892,6 +902,16 @@ export default function BoardView({
             icon={<Icon icon={Rows3} size="sm" />}
           />
           <SortMenu value={sort} onChange={(sort) => onPrefsChange({ sort })} />
+          {onTidyUp && (
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label="Tidy up"
+              tooltip="Tidy up what waits in Todo and Backlog"
+              icon={<Icon icon={ListChecks} size="sm" />}
+              onClick={onTidyUp}
+            />
+          )}
           <IconButton
             variant="ghost"
             size="sm"
@@ -936,6 +956,15 @@ export default function BoardView({
               })),
             },
             { type: "divider" },
+            ...(onTidyUp
+              ? [
+                  {
+                    label: "Tidy up",
+                    icon: <Icon icon={ListChecks} size="sm" />,
+                    onClick: onTidyUp,
+                  },
+                ]
+              : []),
             {
               label: "Epics",
               icon: <Icon icon={Layers} size="sm" />,

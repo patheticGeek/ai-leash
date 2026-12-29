@@ -4,6 +4,7 @@ import {
   type TaskToFinish,
   tasksToFinish,
 } from "@ai-leash/client/board";
+import type { TaskMove } from "@ai-leash/core/board";
 import { threadTitle } from "@ai-leash/core/text";
 import type {
   BoardTask,
@@ -56,11 +57,7 @@ async function tasksOfThread(thread: Thread): Promise<TaskToFinish[]> {
 // and the dialog to render.
 export function useFinishTask(): {
   // Into `epicId` too, unless that's left out, once it's really finished.
-  finish: (
-    taskId: string,
-    beforeId: string | null,
-    epicId?: string | null,
-  ) => Promise<void>;
+  finish: (taskId: string, to?: Partial<TaskMove>) => Promise<void>;
   finishThread: (threadId: string) => Promise<void>;
   // Asks which of these to finish, none that would lose work ticked.
   finishTasks: (tasks: readonly BoardTask[], subtitle: string) => Promise<void>;
@@ -173,12 +170,13 @@ export function useFinishTask(): {
   );
 
   return {
-    finish: (taskId, beforeId, epicId) =>
+    finish: (taskId, { beforeId, epicId, isDropped } = {}) =>
       run((confirmedTaskId) =>
         host.request("board.finish_task", {
           taskId,
-          beforeTaskId: beforeId ?? undefined,
           epicId,
+          isDropped,
+          beforeTaskId: beforeId ?? undefined,
           confirmedTaskId,
         }),
       ),
