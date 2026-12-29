@@ -29,9 +29,9 @@ const PREFERENCES = {
   sidebarTaskThreads: "all",
   notificationsEnabled: false,
   notifyOnComplete: true,
-  notifyOnAsk: true,
-  notifyOnPermission: true,
-  notifyOnError: true,
+  notifyOnFailed: true,
+  notifyOnUsageLimit: true,
+  notifyOnPrompts: true,
   notificationSound: true,
   notifyAttention: true,
   debugModeEnabled: false,
@@ -92,12 +92,25 @@ export const Thread: Story = {
     ).toHaveFocus();
     await userEvent.keyboard(" ");
     await expect(args.onChange).toHaveBeenCalledWith({ composeMode: true });
-    const trigger = () =>
-      canvas.getByRole("switch", { name: "When a turn finishes" });
-    await expect(trigger()).toHaveAttribute("aria-disabled", "true");
+    const triggers = () =>
+      [
+        "Thread finished",
+        "Thread failed",
+        "Usage limit reached",
+        "Questions and permission requests",
+      ].map((name) => canvas.getByRole("switch", { name }));
+    for (const trigger of triggers()) {
+      await expect(trigger).toHaveAttribute("aria-disabled", "true");
+    }
     canvas.getByRole("switch", { name: "Show notifications" }).focus();
     await userEvent.keyboard(" ");
-    await expect(trigger()).not.toHaveAttribute("aria-disabled", "true");
+    for (const trigger of triggers()) {
+      await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
+    }
+    await userEvent.click(triggers()[3]);
+    await expect(args.onChange).toHaveBeenCalledWith({
+      notifyOnPrompts: false,
+    });
     const worktrees = canvas.getAllByLabelText(/^Worktrees you picked/);
     await expect(worktrees[0]).toHaveTextContent("Ask each time (default)");
     worktrees[0].focus();

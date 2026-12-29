@@ -41,7 +41,7 @@ const BACKLOG: usize = 256;
 
 /// A failed turn's error can be a whole log; a notification shows a few lines
 /// of it at most.
-const ERROR_CHARS: usize = 160;
+pub(crate) const ERROR_CHARS: usize = 160;
 
 /// As much of a reply as Android shows in a notification, in UTF-16 units:
 /// `Notification.MAX_CHARSEQUENCE_LENGTH`, which it cuts every text of one at

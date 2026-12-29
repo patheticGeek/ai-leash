@@ -239,9 +239,13 @@ showUsageInSidebar: boolean,
  */
 sidebarUsageAgents: Array<string> | null, 
 /**
- * The master switch, then one per trigger.
+ * The master switch, then one for each thing "Send to phones" has too.
  */
-notificationsEnabled: boolean, notifyOnComplete: boolean, notifyOnAsk: boolean, notifyOnPermission: boolean, notifyOnError: boolean, 
+notificationsEnabled: boolean, notifyOnComplete: boolean, notifyOnFailed: boolean, notifyOnUsageLimit: boolean, 
+/**
+ * Questions and permission requests.
+ */
+notifyOnPrompts: boolean, 
 /**
  * Plays the system's notification sound.
  */

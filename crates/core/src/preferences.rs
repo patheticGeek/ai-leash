@@ -319,6 +319,24 @@ fn save<T: Serialize>(path: PathBuf, preferences: &T) -> Result<(), String> {
     std::fs::write(path, json).map_err(|e| e.to_string())
 }
 
+/// The window's, from a file that may be an older version's. That had a switch
+/// each for questions and permission requests, which are one now: on if either
+/// was. Its `notifyOnError` isn't read: it was off by default and always saved,
+/// so off says nothing about what the user wants, and failures and usage limits
+/// are on now.
+fn load_device(path: PathBuf) -> Option<DevicePreferences> {
+    let mut saved: Map<String, Value> = load(path)?;
+    let old = ["notifyOnAsk", "notifyOnPermission"].map(|key| saved.remove(key));
+    if old.iter().any(Option::is_some) {
+        // One that's missing was at its default, on.
+        let is_on = old.iter().any(|on| *on != Some(Value::Bool(false)));
+        saved
+            .entry("notifyOnPrompts")
+            .or_insert_with(|| is_on.into());
+    }
+    serde_json::from_value(Value::Object(saved)).ok()
+}
+
 /// Defaults on any read/parse failure (no file yet on a first launch, a
 /// corrupt file) — same idiom as `actions::load_actions`.
 ///
@@ -327,9 +345,9 @@ fn save<T: Serialize>(path: PathBuf, preferences: &T) -> Result<(), String> {
 pub fn load_from_disk(paths: &AppPaths) -> (HostPreferences, DevicePreferences) {
     let host: Option<Saved> = load(host_path(paths));
     let device = if device_path(paths).exists() {
-        load(device_path(paths))
+        load_device(device_path(paths))
     } else {
-        let from_the_one_file: Option<DevicePreferences> = load(host_path(paths));
+        let from_the_one_file = load_device(host_path(paths));
         if let Some(device) = &from_the_one_file {
             // Failing, it's copied again at the next start.
             let _ = save(device_path(paths), device);
@@ -519,12 +537,14 @@ pub(crate) mod tests {
     #[test]
     fn the_one_file_there_was_is_split_with_every_value_kept() {
         /// Came after the split, so that file never had them.
-        const NEWER: [&str; 5] = [
+        const NEWER: [&str; 7] = [
             "pickedWorktrees",
             "browserProgram",
             "htmlOpensAs",
             "boardSort",
             "boardToolNames",
+            "notifyOnFailed",
+            "notifyOnUsageLimit",
         ];
         let mut old = json!({
             "composeMode": true, "composerMaxRows": 9, "transcriptWidth": "xl",
@@ -569,12 +589,44 @@ pub(crate) mod tests {
                 assert!(kept.insert(key.clone(), value.clone()).is_none(), "{key}");
             }
         }
+        // These became others (`load_device`).
+        for key in ["notifyOnAsk", "notifyOnPermission", "notifyOnError"] {
+            old.as_object_mut().unwrap().remove(key);
+        }
+        old["notifyOnPrompts"] = json!(false);
         assert_eq!(Value::Object(kept), old);
         assert_eq!(load_from_disk(paths), (host, device.clone()));
 
         // Once: from here on each file has its own.
         std::fs::write(host_path(paths), r#"{ "composeMode": false }"#).unwrap();
         assert_eq!(load_from_disk(paths).1, device);
+    }
+
+    #[test]
+    fn the_notification_switches_there_were_become_the_ones_there_are() {
+        let t = test_context();
+        let paths = &t.ctx.paths;
+        let read = |json: Value| {
+            std::fs::write(device_path(paths), json.to_string()).unwrap();
+            load_from_disk(paths).1
+        };
+        for (ask, permission) in [(true, true), (true, false), (false, true), (false, false)] {
+            let old = json!({ "notifyOnAsk": ask, "notifyOnPermission": permission });
+            assert_eq!(read(old).notify_on_prompts, ask || permission);
+        }
+        assert!(read(json!({ "notifyOnAsk": false })).notify_on_prompts);
+        for on in [true, false] {
+            let now = read(json!({ "notifyOnError": on, "notifyOnComplete": false }));
+            assert!(now.notify_on_failed && now.notify_on_usage_limit);
+            assert!(!now.notify_on_complete);
+        }
+
+        // What's saved since then counts.
+        let changes = json!({ "notifyOnPrompts": false, "notifyOnFailed": false });
+        change_device(&t.ctx, changes.as_object().unwrap().clone()).unwrap();
+        let now = load_from_disk(paths).1;
+        assert!(!now.notify_on_prompts && !now.notify_on_failed);
+        assert!(now.notify_on_usage_limit);
     }
 
     #[test]
