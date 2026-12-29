@@ -7,7 +7,13 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronRight, Circle, CircleDot } from "lucide-react";
+import {
+  ChevronRight,
+  Circle,
+  CircleDot,
+  Square,
+  SquareCheck,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { rowFocusStyles } from "../primitives/rowActions";
 import { useRowList } from "../primitives/useRowList";
@@ -77,6 +83,8 @@ export interface PhoneRow {
   hasChevron?: boolean;
   isDestructive?: boolean;
   isDisabled?: boolean;
+  // One to tick, and whether it is.
+  isTicked?: boolean;
 }
 
 export interface PhoneRowsProps {
@@ -107,7 +115,13 @@ export function PhoneRows({
   const siblingsOf = ({ parentId }: PhoneRow) =>
     isTree ? rows.filter((row) => row.parentId === parentId) : rows;
   return (
-    <VStack {...list.listProps} aria-label={label}>
+    <VStack
+      {...list.listProps}
+      aria-label={label}
+      aria-multiselectable={
+        rows.some((row) => row.isTicked !== undefined) || undefined
+      }
+    >
       {rows.map((row) => (
         <Item
           key={row.id}
@@ -118,6 +132,7 @@ export function PhoneRows({
             level: row.parentId ? 2 : 1,
             isDisabled: row.isDisabled,
           })}
+          aria-checked={row.isTicked}
           xstyle={[
             rowFocusStyles.ring,
             phoneRow.base,
@@ -245,6 +260,45 @@ export function RadioRows({
         icon: id === value ? CircleDot : Circle,
         iconColor: id === value ? "primary" : "secondary",
       }))}
+    />
+  );
+}
+
+export interface CheckRow {
+  id: string;
+  label: string;
+  // What shows, when it's more than the label.
+  title?: ReactNode;
+  description?: ReactNode;
+  buttons?: PhoneRow["buttons"];
+  isDisabled?: boolean;
+}
+
+/** Rows to tick any of. */
+export function CheckRows({
+  label,
+  rows,
+  ticked,
+  onTick,
+}: {
+  label: string;
+  rows: readonly CheckRow[];
+  ticked: ReadonlySet<string>;
+  onTick: (id: string, isTicked: boolean) => void;
+}) {
+  return (
+    <PhoneRows
+      label={label}
+      onActivate={(id) => onTick(id, !ticked.has(id))}
+      rows={rows.map((row) => {
+        const isTicked = ticked.has(row.id);
+        return {
+          ...row,
+          isTicked,
+          icon: isTicked ? SquareCheck : Square,
+          iconColor: isTicked && !row.isDisabled ? "primary" : "secondary",
+        };
+      })}
     />
   );
 }

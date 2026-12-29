@@ -6,11 +6,13 @@ import type {
   Board,
   BoardEpic,
   BoardTask,
+  FinishConfirmation,
   TaskStatus,
   ThreadPick,
 } from "@ai-leash/core/types";
 import type { DemoDesk } from "./demoDesk";
 import { type DemoMethods, type DemoPart, notFound } from "./demoPart";
+import { lossOf } from "./demoThreadActions";
 
 type DemoTask = BoardTask & {
   projectId: string;
@@ -24,7 +26,17 @@ const DAY = 86_400;
 const COLOURS = ["#f97316", "#a855f7", "#22c55e", "#3b82f6"];
 const PICK: ThreadPick = { agent: "claude", model: "opus" };
 
-type Seed = Pick<DemoTask, "number" | "title" | "status"> & Partial<DemoTask>;
+type Seed = Pick<DemoTask, "number" | "title" | "status"> &
+  Partial<DemoTask> & {
+    /** For how many days nobody has touched it. */
+    idleDays?: number;
+  };
+
+/** What the script's threads work on besides the task they were started for. */
+const LINKS: [threadId: string, taskId: string][] = [
+  ["demo-gallery", "14"],
+  ["demo-gallery", "15"],
+];
 
 const STUDIO: Seed[] = [
   {
@@ -47,6 +59,9 @@ const STUDIO: Seed[] = [
     threadId: "demo-tests",
     branch: "task/9-flaky-upload-test",
     description: "`upload.test.ts` fails about once in ten runs.",
+    label: "WEB-482",
+    issueUrl: "https://tracker.example.com/WEB-482",
+    pullRequestUrl: "https://git.example.com/studio/pull/57",
   },
   {
     number: 7,
@@ -70,6 +85,7 @@ const STUDIO: Seed[] = [
     number: 15,
     title: "Serve the photos as AVIF",
     status: "todo",
+    idleDays: 12,
     size: "s",
     epicId: "demo-epic-speed",
   },
@@ -77,6 +93,7 @@ const STUDIO: Seed[] = [
     number: 16,
     title: "Gift cards",
     status: "backlog",
+    idleDays: 34,
     priority: "low",
     description: "An idea so far.",
   },
@@ -118,6 +135,7 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
   let tasks: DemoTask[] = [];
   let epics: DemoEpic[] = [];
   let ids = 0;
+  let links = LINKS;
 
   const worktreeOf = (branch: string, number: number) => ({
     worktreePath: `/home/demo/code/studio.worktrees/task-${number}`,
@@ -132,16 +150,34 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
     }
   }
 
+  /** What each thread works on, as its row says it. */
+  function dressLinked() {
+    for (const { id: threadId } of desk.threads()) {
+      const linked = links
+        .filter(([id]) => id === threadId)
+        .map(([, id]) => id);
+      const linkedTasks = tasks
+        .filter((t) => t.threadId === threadId || linked.includes(t.id))
+        .map(({ id, number, label, title }) => ({ id, number, label, title }));
+      const was = desk.threadOf(threadId)?.linkedTasks ?? [];
+      if (JSON.stringify(was) === JSON.stringify(linkedTasks)) continue;
+      desk.change(threadId, {
+        linkedTasks: linkedTasks.length > 0 ? linkedTasks : undefined,
+      });
+    }
+  }
+
   function begin() {
+    links = LINKS;
     const seed = (projectId: string, seeds: Seed[]) =>
       seeds.map(
-        (task): DemoTask => ({
+        ({ idleDays = 0, ...task }): DemoTask => ({
           // Which is all a thread of the script says of its task.
           id: `${task.number}`,
           projectId,
           priority: "medium",
-          createdAt: now() - 9 * DAY,
-          updatedAt: now() - DAY,
+          createdAt: now() - (9 + idleDays) * DAY,
+          updatedAt: now() - idleDays * DAY,
           ...(task.threadId ? { startedAt: now() - 4 * DAY } : {}),
           ...(task.status === "done" ? { completedAt: now() - 3 * DAY } : {}),
           ...task,
@@ -154,6 +190,7 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
     ];
     epics = EPICS;
     dress();
+    dressLinked();
   }
   begin();
 
@@ -190,7 +227,20 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
       tasks: cards,
       epics: epics
         .filter((e) => e.projectId === projectId)
-        .map(({ projectId: _, ...epic }) => epic),
+        .map(({ projectId: _, ...epic }) => {
+          const own = cards.filter((t) => t.epicId === epic.id);
+          const done = own.filter((t) => t.status === "done");
+          const dropped = done.filter((t) => t.isDropped);
+          return {
+            ...epic,
+            openCount: own.length - done.length,
+            doneCount: done.length - dropped.length,
+            droppedCount: dropped.length,
+            ...(own.length > 0
+              ? { lastChangeAt: Math.max(...own.map((t) => t.updatedAt)) }
+              : {}),
+          };
+        }),
       doneCount: cards.filter((t) => t.status === "done").length,
       // The blog doesn't use git.
       ...(projectId === "demo-studio" ? {} : { isSharedCheckout: true }),
@@ -220,6 +270,25 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
     tasks = tasks.map((t) =>
       t.id === id ? { ...t, ...changes, updatedAt: now() } : t,
     );
+  }
+
+  /** What finishing it would lose. */
+  function lossOfTask({ threadId }: DemoTask): FinishConfirmation | null {
+    const thread = threadId && desk.threadOf(threadId);
+    return thread ? lossOf(thread) : null;
+  }
+
+  function finish(task: DemoTask, isDropped = false) {
+    const { id, threadId } = task;
+    if (threadId && desk.threadOf(threadId)) {
+      const isDone = { threadId, isDone: true, confirmedTaskId: id };
+      write["threads.set_done"]?.(isDone);
+    }
+    change(id, {
+      status: "done",
+      completedAt: now(),
+      isDropped: isDropped || undefined,
+    });
   }
 
   return {
@@ -264,6 +333,7 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
       "board.delete_task": ({ taskId }) => {
         find(taskId);
         tasks = tasks.filter((t) => t.id !== taskId);
+        dressLinked();
         return {};
       },
       "board.start_task": ({ taskId, pick }) => {
@@ -294,24 +364,44 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
           updatedAt: now(),
         };
         desk.addThread(thread);
+        dressLinked();
         const text = [`Work on Task ${number}: ${title}`, description]
           .filter(Boolean)
           .join("\n\n");
         write["threads.send"]?.({ threadId, clientId: "", text });
         return { thread: desk.threadOf(threadId) ?? thread };
       },
-      "board.finish_task": ({ taskId, confirmedTaskId }) => {
-        const { threadId } = find(taskId);
-        if (threadId && desk.threadOf(threadId)) {
-          const result = write["threads.set_done"]?.({
-            threadId,
-            isDone: true,
-            confirmedTaskId,
-          });
-          if (result?.outcome === "needs_confirmation") return result;
+      "board.finish_task": ({ taskId, confirmedTaskId, isDropped }) => {
+        const task = find(taskId);
+        const confirmation = lossOfTask(task);
+        if (confirmation && confirmedTaskId !== taskId) {
+          return { outcome: "needs_confirmation", confirmation };
         }
-        change(taskId, { status: "done", completedAt: now() });
+        finish(task, isDropped);
         return { outcome: "changed" };
+      },
+      "board.check_finish": ({ taskIds }) => ({
+        confirmations: taskIds.flatMap((id) => lossOfTask(find(id)) ?? []),
+      }),
+      "board.finish_tasks": ({ taskIds, confirmedTaskIds = [] }) => {
+        const confirmations: FinishConfirmation[] = [];
+        for (const id of taskIds) {
+          const task = find(id);
+          const loss = lossOfTask(task);
+          if (loss && !confirmedTaskIds.includes(id)) confirmations.push(loss);
+          else finish(task);
+        }
+        return { confirmations };
+      },
+      "threads.link_tasks": ({ threadId, link = [], unlink = [] }) => {
+        links = [
+          ...links.filter(
+            ([id, taskId]) => id !== threadId || !unlink.includes(taskId),
+          ),
+          ...link.map((taskId): [string, string] => [threadId, taskId]),
+        ];
+        dressLinked();
+        return {};
       },
       "board.create_epic": ({ projectId, title, color }) => {
         projectOf(projectId);

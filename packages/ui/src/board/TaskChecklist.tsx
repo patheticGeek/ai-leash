@@ -27,6 +27,29 @@ export interface ChecklistTask extends NamedTask {
   lockedBy?: string;
 }
 
+// What's said of one under its title.
+export function ChecklistTaskAbout({ task }: { task: ChecklistTask }) {
+  const { status, warning, lockedBy } = task;
+  const about = [
+    taskLabel(task),
+    ...(status ? [STATUS_LABELS[status]] : []),
+    ...(lockedBy ? [lockedBy] : []),
+  ];
+  return (
+    <Text type="supporting" color="secondary">
+      {about.join(" · ")}
+      {warning && (
+        <>
+          {" · "}
+          <Text type="supporting" color="primary">
+            {warning}
+          </Text>
+        </>
+      )}
+    </Text>
+  );
+}
+
 // Tasks to tick, one tab stop with the arrows inside. Enter, Space and a click
 // tick the row.
 export function TaskChecklist({
@@ -48,12 +71,7 @@ export function TaskChecklist({
     <VStack {...listProps} aria-label={label} aria-multiselectable gap={0.5}>
       {tasks.map((task, i) => {
         const isTicked = ticked.has(task.id);
-        const { status, warning, lockedBy } = task;
-        const about = [
-          taskLabel(task),
-          ...(status ? [STATUS_LABELS[status]] : []),
-          ...(lockedBy ? [lockedBy] : []),
-        ];
+        const { lockedBy } = task;
         return (
           <Item
             key={task.id}
@@ -74,19 +92,7 @@ export function TaskChecklist({
               />
             }
             label={<Text type="inherit">{task.title}</Text>}
-            description={
-              <Text type="supporting" color="secondary">
-                {about.join(" · ")}
-                {warning && (
-                  <>
-                    {" · "}
-                    <Text type="supporting" color="primary">
-                      {warning}
-                    </Text>
-                  </>
-                )}
-              </Text>
-            }
+            description={<ChecklistTaskAbout task={task} />}
             onClick={() => {
               if (!lockedBy) onTick(task.id, !isTicked);
             }}

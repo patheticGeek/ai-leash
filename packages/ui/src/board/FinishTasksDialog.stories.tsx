@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
-import FinishTasksDialog, { type FinishableTask } from "./FinishTasksDialog";
+import FinishTasksDialog from "./FinishTasksDialog";
+import type { FinishableTask } from "./finishList";
 
 const TASKS: FinishableTask[] = [
   { id: "a", number: 76, title: "Fix the cart total", status: "review" },

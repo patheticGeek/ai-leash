@@ -1,6 +1,10 @@
 import type { BoardTask } from "@ai-leash/core/types";
+import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import type { ReactNode } from "react";
 import { permissionName } from "./messageOptions";
 import type { OptionPage } from "./messageSheets";
 import { PhoneFacts } from "./PhoneFacts";
@@ -8,7 +12,28 @@ import { PhoneNote, PhoneSection } from "./PhoneRows";
 import { type TaskAgentPicks, TaskAgentRows } from "./TaskAgent";
 import type { TaskRunsWith } from "./TaskScreen";
 
+const styles = stylex.create({
+  text: { paddingInline: spacingVars["--spacing-4"] },
+});
+
 // The desktop task dialogs' rail, under what a task is.
+
+/** What isn't rows, in line with them. */
+export const TextSection = ({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) => (
+  <PhoneSection title={title} end={action}>
+    <VStack gap={4} xstyle={styles.text}>
+      {children}
+    </VStack>
+  </PhoneSection>
+);
 
 /** Who is to work on a task, until it's started. */
 export function TaskThreadPicks({
@@ -99,7 +124,7 @@ export function TaskCheckoutFacts({
 
 /** When it was made, started and finished. */
 export function TaskTimes({
-  task: { createdAt, startedAt, completedAt },
+  task: { createdAt, startedAt, completedAt, isDropped },
 }: {
   task: BoardTask;
 }) {
@@ -120,7 +145,10 @@ export function TaskTimes({
         facts={[
           { name: "Created", value: at(createdAt) },
           { name: "Started", value: at(startedAt) },
-          { name: "Finished", value: at(completedAt) },
+          {
+            name: isDropped ? "Dropped" : "Finished",
+            value: at(completedAt),
+          },
         ]}
       />
     </PhoneSection>

@@ -1,5 +1,5 @@
 import type { BoardEpic } from "@ai-leash/core/types";
-import { Layers } from "lucide-react";
+import { Layers, ListChecks } from "lucide-react";
 import { ALL_EPICS, NO_EPIC } from "../board/boardEpics";
 import { EpicToken } from "../board/TaskMeta";
 import { PhoneDivider, PhoneRows, RadioRows, SwitchRow } from "./PhoneRows";
@@ -16,6 +16,7 @@ export function BoardFilterSheet({
   groupByEpic,
   onGroupByEpicChange,
   onOpenEpics,
+  onTidyUp,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -26,6 +27,8 @@ export function BoardFilterSheet({
   groupByEpic: boolean;
   onGroupByEpicChange: (groupByEpic: boolean) => void;
   onOpenEpics: () => void;
+  // Left out when nothing can be changed.
+  onTidyUp?: () => void;
 }) {
   return (
     <PhoneSheet isOpen={isOpen} onClose={onClose} title="Show tasks">
@@ -50,9 +53,22 @@ export function BoardFilterSheet({
         onChange={onGroupByEpicChange}
       />
       <PhoneRows
-        label="Epics"
-        rows={[{ id: "epics", label: "Epics", icon: Layers, hasChevron: true }]}
-        onActivate={onOpenEpics}
+        label="The board"
+        rows={[
+          { id: "epics", label: "Epics", icon: Layers, hasChevron: true },
+          ...(onTidyUp
+            ? [
+                {
+                  id: "tidy",
+                  label: "Tidy up",
+                  description: "Tasks nobody touched for a while",
+                  icon: ListChecks,
+                  hasChevron: true,
+                },
+              ]
+            : []),
+        ]}
+        onActivate={(id) => (id === "tidy" ? onTidyUp?.() : onOpenEpics())}
       />
     </PhoneSheet>
   );

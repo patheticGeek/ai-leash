@@ -18,6 +18,9 @@ const meta = {
       priority: null,
       size: null,
       epicId: null,
+      label: "",
+      issueUrl: "",
+      pullRequestUrl: "",
       startsNow: false,
     },
     onChange: fn(),
@@ -75,7 +78,7 @@ export const Empty: Story = {
     // In the desktop dialog's order.
     await expect(
       canvas.getAllByRole("heading").map((h) => h.textContent),
-    ).toEqual(["Description", "Task thread", "Checkout"]);
+    ).toEqual(["Description", "ID and links", "Task thread", "Checkout"]);
     await expect(
       canvas.getByText(/^Unset values use Settings > Threads/),
     ).toBeVisible();
@@ -123,5 +126,28 @@ export const NotCreated: Story = {
       canvas.getByRole("button", { name: /dismiss|close/i }),
     );
     await expect(args.onDismissError).toHaveBeenCalled();
+  },
+};
+
+// One that's tracked elsewhere. A link that isn't one says so.
+export const WithLinks: Story = {
+  args: { draft: { ...meta.args.draft, title: "Add a passkey" } },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "ID" }), "WEB-7");
+    await expect(args.onChange).toHaveBeenLastCalledWith({ label: "WEB-7" });
+    const issue = canvas.getByRole("textbox", { name: "Issue" });
+    await userEvent.type(issue, "WEB-7");
+    const create = canvas.getByRole("button", { name: "Create task" });
+    await expect(create).toHaveAttribute("aria-disabled", "true");
+    await userEvent.clear(issue);
+    await userEvent.type(issue, "https://tracker.example.com/WEB-7");
+    await expect(create).not.toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+export const OlderComputer: Story = {
+  args: { hasNoLinks: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("textbox", { name: "ID" })).toBeNull();
   },
 };

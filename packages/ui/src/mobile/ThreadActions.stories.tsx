@@ -2,7 +2,8 @@ import type { SubAgent as SubAgentRow, Thread } from "@ai-leash/core/types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import { actions, board, phone, threads } from "./storyFixtures";
+import { BOARD } from "../board/boardFixture";
+import { actions, board, phone, rowOf, threads } from "./storyFixtures";
 import {
   type ThreadActionsProps,
   ThreadActionsSheets,
@@ -314,5 +315,79 @@ export const Delete: Story = {
       expect(args.onSheetChange).toHaveBeenLastCalledWith(null),
     );
     await expect(args.onDelete).not.toHaveBeenCalled();
+  },
+};
+
+const linkedTasks = {
+  tasks: BOARD.tasks,
+  error: null,
+  onLink: fn(),
+  onOpenTask: fn(),
+};
+
+// Its own first; what it was started for stays.
+export const LinkedTasks: Story = {
+  args: {
+    thread: {
+      kind: "thread",
+      thread: {
+        ...tests,
+        taskId: "t5",
+        linkedTasks: BOARD.tasks.filter((t) => t.id === "t5" || t.id === "t4"),
+      },
+    },
+    linkedTasks,
+  },
+  play: async ({ userEvent }) => {
+    const menu = await openSheet(TITLE);
+    await userEvent.click(rowOf(menu, "Linked tasks…"));
+    const sheet = await openSheet("Linked tasks");
+    await expect(rowLabels(sheet).slice(0, 2)).toEqual([
+      "Extract the composer",
+      "Move the board views",
+    ]);
+    const own = rowOf(sheet, "Move the board views");
+    await expect(own).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(sheet.getByText("Extract the composer"));
+    await expect(linkedTasks.onLink).toHaveBeenLastCalledWith("t4", false);
+    await userEvent.type(sheet.getByRole("searchbox"), "ENG-482");
+    await expect(rowLabels(sheet)).toEqual(["One tab stop per list"]);
+    await userEvent.click(sheet.getByText("One tab stop per list"));
+    await expect(linkedTasks.onLink).toHaveBeenLastCalledWith("t6", true);
+    await userEvent.clear(sheet.getByRole("searchbox"));
+    await userEvent.click(
+      sheet.getAllByRole("button", { name: "Open task", hidden: true })[0],
+    );
+    await expect(linkedTasks.onOpenTask).toHaveBeenCalledWith("t4");
+  },
+};
+
+// The other tasks it works on can be finished with it.
+const onFinish = fn();
+export const DoneWithTasks: Story = {
+  args: {
+    sheet: "finish-tasks",
+    finishTasks: {
+      asked: {
+        title: "Mark as done",
+        subtitle: TITLE,
+        tasks: [{ ...BOARD.tasks[4], isLocked: true }, { ...BOARD.tasks[3] }],
+        picked: ["t5"],
+        hasStatus: true,
+        actionLabel: "Mark as done",
+      },
+      onFinish,
+    },
+  },
+  play: async ({ userEvent }) => {
+    const sheet = await openSheet("Mark as done");
+    await expect(
+      sheet.getByText(
+        "Task 5 · In progress · What this thread was started for",
+      ),
+    ).toBeVisible();
+    await userEvent.click(sheet.getByText("Extract the composer"));
+    await userEvent.click(sheet.getByRole("button", { name: "Mark as done" }));
+    await expect(onFinish).toHaveBeenCalledWith(["t5", "t4"]);
   },
 };

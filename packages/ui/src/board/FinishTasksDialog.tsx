@@ -1,4 +1,3 @@
-import type { FinishConfirmation, TaskStatus } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -6,20 +5,13 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
-import { lossText } from "./finishLoss";
+import {
+  type FinishableTask,
+  finishChecklist,
+  finishLabel,
+  worktreeNote,
+} from "./finishList";
 import { TaskChecklist } from "./TaskChecklist";
-
-export interface FinishableTask {
-  id: string;
-  number: number;
-  label?: string;
-  title: string;
-  status: TaskStatus;
-  // What finishing it would lose.
-  loss?: Pick<FinishConfirmation, "uncommitted" | "unmergedCommits">;
-  // Finished whatever is ticked.
-  isLocked?: boolean;
-}
 
 export interface FinishTasksDialogProps {
   title: string;
@@ -55,7 +47,6 @@ export default function FinishTasksDialog({
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ids = tasks.map((task) => task.id).filter((id) => ticked.has(id));
-  const isLosing = tasks.some(({ id, loss }) => loss && ticked.has(id));
 
   async function finish() {
     setIsWorking(true);
@@ -98,15 +89,7 @@ export default function FinishTasksDialog({
               )}
               <TaskChecklist
                 label="Tasks to finish"
-                tasks={tasks.map((task) => ({
-                  ...task,
-                  status: hasStatus ? task.status : undefined,
-                  warning:
-                    task.loss && `Its worktree has ${lossText(task.loss)}`,
-                  lockedBy: task.isLocked
-                    ? "What this thread was started for"
-                    : undefined,
-                }))}
+                tasks={finishChecklist(tasks, hasStatus)}
                 ticked={ticked}
                 onTick={(id, isTicked) =>
                   setTicked((before) => {
@@ -124,9 +107,7 @@ export default function FinishTasksDialog({
           <LayoutFooter>
             <HStack gap={4} hAlign="between" vAlign="center">
               <Text type="supporting" color="secondary">
-                {isLosing
-                  ? "Uncommitted changes are deleted with a worktree. Branches stay."
-                  : "Worktrees are removed. Branches stay."}
+                {worktreeNote(tasks, ticked)}
               </Text>
               <HStack gap={2}>
                 <Button
@@ -137,10 +118,7 @@ export default function FinishTasksDialog({
                 />
                 <Button
                   variant="primary"
-                  label={
-                    actionLabel ??
-                    `Finish ${ids.length} ${ids.length === 1 ? "task" : "tasks"}`
-                  }
+                  label={actionLabel ?? finishLabel(ids.length)}
                   isLoading={isWorking}
                   isDisabled={isWorking || (!actionLabel && ids.length === 0)}
                   onClick={() => void finish()}

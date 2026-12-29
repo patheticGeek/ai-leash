@@ -21,6 +21,9 @@ const EMPTY: StoredTask = {
   priority: null,
   size: null,
   epicId: null,
+  label: "",
+  issueUrl: "",
+  pullRequestUrl: "",
   startsNow: false,
   pick: {},
 };

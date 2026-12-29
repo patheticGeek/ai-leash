@@ -9,12 +9,15 @@ import { StatusDot } from "@astryxdesign/core/StatusDot";
 import {
   ArrowRightLeft,
   AtSign,
+  Ban,
+  ExternalLink,
   MessageSquare,
   Play,
   SquareArrowOutUpRight,
 } from "lucide-react";
-import { isStartable } from "../board/cards";
+import { isStartable, taskPlaces } from "../board/cards";
 import { STATUS_DOT } from "../board/taskColors";
+import { useUiHost } from "../host";
 import type { BoardSheet } from "./boardSheets";
 import {
   PhoneDivider,
@@ -42,6 +45,8 @@ export interface TaskMenuSheetProps {
   onMentionThread?: (threadId: string) => void;
   // At the end of that column.
   onMove: (task: BoardTask, status: BoardColumn) => void;
+  // Left out when the computer knows no dropped tasks.
+  onDrop?: (task: BoardTask) => void;
 }
 
 // What can be done with a card, from its ⋮: the desktop's menu. Moving it to
@@ -58,9 +63,11 @@ export function TaskMenuSheet({
   onOpenThread,
   onMentionThread,
   onMove,
+  onDrop,
 }: TaskMenuSheetProps) {
   const open = sheet === "card" || sheet === "move" ? sheet : null;
   const isMove = useLastShown(open) === "move";
+  const { openExternal } = useUiHost();
   const { threadId } = task;
   const rows: (PhoneRow & { run: () => void })[] = [
     {
@@ -100,6 +107,11 @@ export function TaskMenuSheet({
           },
         ]
       : []),
+    ...taskPlaces(task).map(({ url, ...place }) => ({
+      ...place,
+      icon: ExternalLink,
+      run: () => openExternal(url),
+    })),
   ];
   return (
     <PhoneSheet
@@ -155,8 +167,21 @@ export function TaskMenuSheet({
                     hasChevron: true,
                     isDisabled: isWorking,
                   },
+                  ...(onDrop && task.status !== "done"
+                    ? [
+                        {
+                          id: "drop",
+                          label: "Drop",
+                          description: "To Done, marked Dropped",
+                          icon: Ban,
+                          isDisabled: isWorking,
+                        },
+                      ]
+                    : []),
                 ]}
-                onActivate={() => onSheetChange("move")}
+                onActivate={(id) =>
+                  id === "drop" ? onDrop?.(task) : onSheetChange("move")
+                }
               />
             </>
           )}

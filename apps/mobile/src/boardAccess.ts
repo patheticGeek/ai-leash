@@ -14,6 +14,9 @@ export function boardAccess(computer: ComputerLink) {
   return {
     /** They can be asked for. */
     isOn,
+    /** It's from before tasks had an ID and links of their own, and could be
+     * dropped or finished together. */
+    isOldHost: !supports(computer, "board.finish_tasks"),
     cannotOpen,
     cannotChange:
       whyNot(computer, "board.create_task", "change its tasks") ??

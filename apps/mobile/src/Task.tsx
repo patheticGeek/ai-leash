@@ -44,7 +44,7 @@ export function Task({
   screen: TaskScreenRef;
 }) {
   const { host, loader, streams } = computer;
-  const { isOn, cannotOpen, cannotChange } = boardAccess(current);
+  const { isOn, isOldHost, cannotOpen, cannotChange } = boardAccess(current);
   // It has the epics, and says when a task is another.
   const { board } = useBoard(computer, projectId, { isOn });
   const { task, isGone, error, reload, save } = useTask(computer, {
@@ -138,6 +138,7 @@ export function Task({
       isGone={isGone}
       epics={board?.epics ?? []}
       isSharedCheckout={board?.isSharedCheckout ?? false}
+      isOldHost={isOldHost}
       thread={thread}
       prompts={current.prompts}
       runsWith={runsWith}
@@ -157,8 +158,8 @@ export function Task({
           : undefined
       }
       onOpenThread={openThread}
-      onFinish={() => {
-        if (task) finishTask(task);
+      onFinish={(isDropped) => {
+        if (task) finishTask(task, { isDropped });
       }}
       finish={finish}
       onDelete={remove}

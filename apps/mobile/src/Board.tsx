@@ -30,6 +30,7 @@ import { useBoardView } from "./useBoardView";
 import { useDiffTool } from "./useDiff";
 import { filesTool } from "./useFiles";
 import { useFinishTask } from "./useFinishTask";
+import { useFinishTasks } from "./useFinishTasks";
 import { useGitTool } from "./useGit";
 import type { ComputerLists } from "./useLists";
 import {
@@ -65,7 +66,7 @@ export function Board({
   const { boardOf: projectId, sheet, taskId } = screen;
   const { host, drafts } = computer;
   const showToast = useToast();
-  const { isOn, cannotOpen, cannotChange } = boardAccess(current);
+  const { isOn, isOldHost, cannotOpen, cannotChange } = boardAccess(current);
   const { view, ...column } = useBoardView(projectId);
   const { board, error, reload, moveTask } = useBoard(computer, projectId, {
     includeOlderDone: view.includeOlderDone,
@@ -105,6 +106,8 @@ export function Board({
     if (sheet) replaceScreen(next);
     else openScreen(next);
   };
+  const openTask = ({ id }: BoardTask) =>
+    go({ taskId: id, projectId, sheet: null });
   const openThread = (threadId: string) =>
     go({ threadId, parentId: null, sheet: null });
 
@@ -115,7 +118,19 @@ export function Board({
   }, [isGone, sheet]);
 
   const { finishTask, finish } = useFinishTask(computer, {
-    onAsk: (task) => openOnTask("finish", task),
+    onAsk: (task) => {
+      // Over the list of what there's to tidy up, which goes on after it.
+      if (sheet !== "tidy") return openOnTask("finish", task);
+      openScreen({ boardOf: projectId, sheet: "finish", taskId: task.id });
+    },
+  });
+  const { askToFinish, finishTasks } = useFinishTasks(computer, {
+    onAsk: () => openSheet("finish-tasks"),
+    onError: (message) => {
+      // It would be behind an epic's page.
+      if (sheet) showToast({ type: "error", body: message });
+      else setProblem({ title: "Couldn't check the tasks", message });
+    },
   });
 
   const move = (
@@ -168,7 +183,8 @@ export function Board({
   const git = useGitTool(computer, current, { projectId }, sheet === "tools");
   // Followed while the board is open: Tools' button says what runs.
   const { actions } = useActions(computer, current, { projectId }, isOn);
-  const epics = useEpicActions(computer, projectId);
+  const epics = useBoardWork(computer, projectId);
+  const tidying = useBoardWork(computer, projectId);
   const canWrite =
     current.methods !== null &&
     whyNot(current, "threads.send", "write") === null;
@@ -195,7 +211,7 @@ export function Board({
       )}
       projectThread={projectThread}
       prompts={current.prompts}
-      onOpenTask={({ id }) => go({ taskId: id, projectId, sheet: null })}
+      onOpenTask={openTask}
       onOpenThread={openThread}
       onNewTask={(at) => {
         prepareNewTask(current.id, projectId, at);
@@ -224,6 +240,35 @@ export function Board({
           : undefined
       }
       onMove={onMove}
+      onDrop={
+        isOldHost ? undefined : (task) => finishTask(task, { isDropped: true })
+      }
+      onFinishTasks={isOldHost ? undefined : askToFinish}
+      finishTasks={finishTasks}
+      tidy={
+        isOldHost
+          ? undefined
+          : {
+              // Which counts as touching it.
+              onKeep: ({ id }) =>
+                void tidying.run(() =>
+                  host.request("board.update_task", { taskId: id }),
+                ),
+              onMove: ({ id }, status) =>
+                void tidying.run(() =>
+                  moveTask(id, { status, beforeId: null }),
+                ),
+              onDrop: (task) =>
+                finishTask(task, { isDropped: true, staysOpen: true }),
+              onPark: ({ id }) =>
+                void tidying.onUpdate(id, { isArchived: true }),
+              // Back is to the list.
+              onOpen: ({ id }) =>
+                openScreen({ taskId: id, projectId, sheet: null }),
+              isWorking: tidying.isWorking || finish.isWorking,
+              error: tidying.error,
+            }
+      }
       onOpenProjectThread={() => withProjectThread(openThread)}
       git={git}
       diff={diff}
@@ -335,7 +380,8 @@ function useStarting({
   };
 }
 
-function useEpicActions({ host }: ComputerHost, projectId: string) {
+/** What's changed from a sheet that stays open, and says why it wasn't. */
+function useBoardWork({ host }: ComputerHost, projectId: string) {
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function run(work: () => Promise<unknown>) {
@@ -352,6 +398,7 @@ function useEpicActions({ host }: ComputerHost, projectId: string) {
     return why === null;
   }
   return {
+    run,
     isWorking,
     error,
     onCreate: (title: string) =>

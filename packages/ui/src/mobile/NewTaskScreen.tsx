@@ -6,6 +6,8 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
+import { TaskLinkDraftFields } from "../board/TaskLinkFields";
+import { hasLinkProblem, type TaskLinkDraft } from "../board/taskLinks";
 import type { TaskFields } from "../board/taskModal";
 import { AccessLine } from "./AccessLine";
 import type { NewTaskSheet } from "./boardSheets";
@@ -17,7 +19,11 @@ import { PhoneDivider, PhoneSection, SwitchRow } from "./PhoneRows";
 import type { OnSheetChange } from "./PhoneSheet";
 import type { TaskAgentPicks } from "./TaskAgent";
 import { TaskFieldRows, TaskFieldSheets } from "./TaskFields";
-import { TaskCheckoutFacts, TaskThreadPicks } from "./TaskSections";
+import {
+  TaskCheckoutFacts,
+  TaskThreadPicks,
+  TextSection,
+} from "./TaskSections";
 
 const styles = stylex.create({
   text: { paddingInline: spacingVars["--spacing-4"] },
@@ -25,7 +31,7 @@ const styles = stylex.create({
   rows: { paddingBlockEnd: spacingVars["--spacing-6"] },
 });
 
-export interface NewTaskDraft extends TaskFields {
+export interface NewTaskDraft extends TaskFields, TaskLinkDraft {
   title: string;
   description: string;
   // It's started as soon as it's there.
@@ -39,6 +45,8 @@ export interface NewTaskScreenProps {
   onChange: (changes: Partial<NewTaskDraft>) => void;
   epics: BoardEpic[];
   isSharedCheckout: boolean;
+  // The computer is too old for a task's own ID and links.
+  hasNoLinks?: boolean;
   picks: TaskAgentPicks;
   // Why none can be made from here.
   cannotCreate?: string;
@@ -62,6 +70,7 @@ export function NewTaskScreen({
   onChange,
   epics,
   isSharedCheckout,
+  hasNoLinks = false,
   picks,
   cannotCreate,
   isCreating,
@@ -96,7 +105,7 @@ export function NewTaskScreen({
             size="lg"
             width="100%"
             label={isCreating ? "Creating…" : "Create task"}
-            isDisabled={!title.trim() || isCreating}
+            isDisabled={!title.trim() || isCreating || hasLinkProblem(draft)}
             onClick={onCreate}
           />
         )
@@ -145,6 +154,14 @@ export function NewTaskScreen({
             )}
           </VStack>
         </PhoneSection>
+        {!hasNoLinks && (
+          <TaskLinkDraftFields
+            value={draft}
+            onChange={onChange}
+            size="lg"
+            Section={TextSection}
+          />
+        )}
         <PhoneDivider />
         <TaskThreadPicks picks={picks} onOpen={onSheetChange} />
         <TaskCheckoutFacts runsWith={null} isShared={isSharedCheckout} />

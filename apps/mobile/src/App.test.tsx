@@ -1657,6 +1657,112 @@ it("keeps what's written of a new task until it's on the board", async () => {
   await eventually(() => expect(titleField()?.value).toBe(""));
 });
 
+it("finishes what's in review at once, and shows what's linked", async () => {
+  await openBoard();
+  await openColumn("Review");
+  const card = page.querySelector(
+    '[data-row-label="Fix the flaky upload test"]',
+  );
+  expect(card?.querySelector("a")?.getAttribute("href")).toBe(
+    "https://tracker.example.com/WEB-482",
+  );
+  const asks = watchRequests();
+  await press("Finish…");
+  await asked("In Review");
+  await press("Finish 1 task", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(asks).toHaveBeenCalledWith("board.finish_tasks", {
+    taskIds: ["9"],
+    confirmedTaskIds: [],
+  });
+  await sees("Nothing in review");
+  expect(window.location.hash).toBe("#board?project=demo-studio");
+});
+
+it("tidies up what has waited, a task at a time", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  await openPickerOf("Epic: All epics");
+  await tap("Tidy up", dialog() as HTMLElement);
+  await asked("Gift cards");
+  await tap("Drop", dialog() as HTMLElement);
+  await asked("Serve the photos as AVIF");
+  await tap("Keep", dialog() as HTMLElement);
+  await asked("All looked at");
+  await press("Back", dialog() as HTMLElement);
+  await asked("Show tasks");
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+  await openColumn("Done");
+  await sees("Dropped");
+});
+
+it("keeps the order a board is sorted in", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  await press("Sort: Manual order");
+  await eventually(() => expect(dialog()).toBeTruthy());
+  await tap("Longest untouched", dialog() as HTMLElement);
+  const sorted = [
+    "Serve the photos as AVIF",
+    "Let people sign in with a passkey",
+  ];
+  await hasCards(sorted);
+  await press("Back");
+  await isHome();
+  await tap("studio", page);
+  await hasCards(sorted);
+});
+
+it("parks an epic, which takes its tasks off the board", async () => {
+  await openBoard();
+  await openColumn("Todo");
+  await openPickerOf("Epic: All epics");
+  await tap("Epics", dialog() as HTMLElement);
+  await asked("New epic");
+  await tap("Performance", dialog() as HTMLElement);
+  await asked("Park");
+  await tap("Park", dialog() as HTMLElement);
+  await asked("Resume");
+  await hasCards(["Let people sign in with a passkey"]);
+  await tap("Resume", dialog() as HTMLElement);
+  await hasCards([
+    "Let people sign in with a passkey",
+    "Serve the photos as AVIF",
+  ]);
+});
+
+it("links a thread to tasks, and finishes them with it", async () => {
+  await hold("Add an RSS feed");
+  await tap("Linked tasks…", dialog() as HTMLElement);
+  await asked("Show when a post was last changed");
+  await tap("Show when a post was last changed", dialog() as HTMLElement);
+  await eventually(() =>
+    expect(
+      dialog()
+        ?.querySelector('[data-row-label="Show when a post was last changed"]')
+        ?.getAttribute("aria-checked"),
+    ).toBe("true"),
+  );
+  await act(async () => window.history.back());
+  await eventually(() => expect(dialog()).toBeNull());
+  await hold("Add an RSS feed");
+  await tap("Mark as done", dialog() as HTMLElement);
+  await asked("Task 1 · Todo");
+  // Nobody has begun it, so it isn't ticked.
+  await tap("Show when a post was last changed", dialog() as HTMLElement);
+  const asks = watchRequests();
+  await press("Mark as done", dialog() as HTMLElement);
+  await isHome();
+  await eventually(() => expect(isListed("Add an RSS feed")).toBe(false));
+  expect(asks).toHaveBeenCalledWith("board.finish_tasks", {
+    taskIds: ["blog-1"],
+    confirmedTaskIds: [],
+  });
+  // The task wouldn't come back with it.
+  expect(toastButtons()).not.toContain("Undo");
+});
+
 it("mentions a task's thread to the project thread", async () => {
   await openBoard();
   await pressOn("Speed up the checkout page", "Task actions");

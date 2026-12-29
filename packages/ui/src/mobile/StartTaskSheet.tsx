@@ -61,7 +61,7 @@ export function StartTaskSheet({
             <PhoneNote>
               The task gets its own thread, which starts working on it straight
               away. In a git repository it also gets its own worktree, on a new
-              task/{task.number}-… branch.
+              branch.
             </PhoneNote>
             <PhoneSection title="Agent">
               <TaskAgentRows

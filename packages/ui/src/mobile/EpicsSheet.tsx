@@ -1,24 +1,42 @@
-import type { BoardEpic, EpicPatch } from "@ai-leash/core/types";
+import {
+  columnTasks,
+  type EpicState,
+  epicProgress,
+  epicState,
+  progressText,
+} from "@ai-leash/core/board";
+import { formatRelativeAge } from "@ai-leash/core/text";
+import type { BoardEpic, BoardTask, EpicPatch } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/Stack";
+import { HStack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import {
-  Archive,
-  ArchiveRestore,
+  Check,
+  CirclePause,
+  CirclePlay,
+  Eye,
   Layers,
   Palette,
   Plus,
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
+import { EpicProgressBar } from "../board/EpicProgressBar";
 import { EpicToken } from "../board/TaskMeta";
 import { EPIC_COLORS } from "../board/taskColors";
+import { useUiHost } from "../host";
 import { PanelEmptyState } from "../panels/PanelStates";
 import type { BoardSheet } from "./boardSheets";
-import { PhoneDivider, PhoneNote, PhoneRows, RadioRows } from "./PhoneRows";
+import {
+  PhoneDivider,
+  PhoneNote,
+  PhoneRows,
+  PhoneSection,
+  RadioRows,
+} from "./PhoneRows";
 import { type OnSheetChange, PhoneSheet, SheetForm } from "./PhoneSheet";
 import { useLastShown } from "./useLastShown";
 
@@ -40,6 +58,13 @@ export interface EpicsSheetProps extends EpicActions {
   sheet: BoardSheet | null;
   onSheetChange: OnSheetChange<EpicPage>;
   epics: readonly BoardEpic[];
+  // The board's, those of parked epics too.
+  tasks: readonly BoardTask[];
+  // Those of an epic in Review. Left out when the computer can't finish several
+  // at once.
+  onFinishTasks?: (epic: BoardEpic, tasks: BoardTask[]) => void;
+  onShowOnly: (epicId: string) => void;
+  onNewTask: (epicId: string) => void;
   // Why they can only be looked at.
   cannotChange?: string;
 }
@@ -47,15 +72,26 @@ export interface EpicsSheetProps extends EpicActions {
 const isEpicPage = (sheet: BoardSheet | null): sheet is EpicPage =>
   sheet?.startsWith("epic") ?? false;
 
+// Those something happened to last come first.
+const epicsBy = (state: EpicState, epics: readonly BoardEpic[]) =>
+  epics
+    .filter((epic) => epicState(epic) === state)
+    .toSorted((a, b) => (b.lastChangeAt ?? 0) - (a.lastChangeAt ?? 0));
+
 const colourOf = (epic: BoardEpic) =>
   EPIC_COLORS.find(({ hex }) => hex === epic.color.toLowerCase());
 
-// A board's epics. Each has a page to rename, recolour, archive or delete it.
+// A board's epics: those on it, the parked and the finished ones. Each has a
+// page, with how far it is and what the desktop's Epics window has for it.
 export function EpicsSheet({
   sheet,
   onSheetChange,
   epics,
+  tasks,
   cannotChange,
+  onFinishTasks,
+  onShowOnly,
+  onNewTask,
   isWorking,
   error,
   onCreate,
@@ -76,6 +112,7 @@ export function EpicsSheet({
         content: (
           <List
             epics={epics}
+            tasks={tasks}
             cannotChange={cannotChange}
             isWorking={isWorking}
             onCreate={onCreate}
@@ -141,11 +178,15 @@ export function EpicsSheet({
     return {
       title: epic.title,
       content: (
-        <EditEpic
-          key={epic.id}
+        <EpicPageContent
           epic={epic}
+          tasks={tasks}
+          cannotChange={cannotChange}
           isWorking={isWorking}
           onUpdate={onUpdate}
+          onFinishTasks={onFinishTasks}
+          onShowOnly={onShowOnly}
+          onNewTask={onNewTask}
           onOpen={onSheetChange}
         />
       ),
@@ -161,7 +202,8 @@ export function EpicsSheet({
       top={
         page === "epics" && (
           <Text type="supporting" color="secondary">
-            Group related tasks. Deleting an epic keeps its tasks.
+            An epic is finished once all its tasks are. Park one to take it off
+            the board.
           </Text>
         )
       }
@@ -181,39 +223,85 @@ export function EpicsSheet({
   );
 }
 
+function EpicRows({
+  epics,
+  tasks,
+  label,
+  onOpen,
+}: {
+  epics: readonly BoardEpic[];
+  tasks: readonly BoardTask[];
+  label: string;
+  onOpen: (epicId: string) => void;
+}) {
+  return (
+    <PhoneRows
+      label={label}
+      rows={epics.map((epic) => {
+        const progress = epicProgress(epic, tasks);
+        return {
+          id: epic.id,
+          label: epic.title,
+          title: <EpicToken epic={epic} size="md" />,
+          description: progressText(progress),
+          hasChevron: true,
+        };
+      })}
+      onActivate={onOpen}
+    />
+  );
+}
+
 function List({
   epics,
+  tasks,
   cannotChange,
   isWorking,
   onCreate,
   onOpen,
 }: Pick<
   EpicsSheetProps,
-  "epics" | "cannotChange" | "isWorking" | "onCreate"
+  "epics" | "tasks" | "cannotChange" | "isWorking" | "onCreate"
 > & { onOpen: (epicId: string) => void }) {
   const [title, setTitle] = useState("");
+  const [showsFinished, setShowsFinished] = useState(false);
   const name = title.trim();
+  const active = epicsBy("active", epics);
+  const parked = epicsBy("parked", epics);
+  const finished = epicsBy("finished", epics);
+  const rows = { tasks, onOpen };
   return (
     <>
-      {epics.length === 0 ? (
+      {epics.length === 0 && (
         <PanelEmptyState
           icon={Layers}
           title="No epics yet"
           description="Add one below, then pick it on a task."
         />
-      ) : (
-        <PhoneRows
-          label="Epics"
-          rows={epics.map((epic) => ({
-            id: epic.id,
-            label: epic.isArchived ? `${epic.title}, archived` : epic.title,
-            title: <EpicToken epic={epic} size="md" />,
-            value: epic.isArchived ? "Archived" : undefined,
-            isDisabled: cannotChange !== undefined,
-            hasChevron: !cannotChange,
-          }))}
-          onActivate={onOpen}
-        />
+      )}
+      {active.length > 0 && <EpicRows {...rows} label="Epics" epics={active} />}
+      {parked.length > 0 && (
+        <PhoneSection title="Parked, off the board">
+          <EpicRows {...rows} label="Parked" epics={parked} />
+        </PhoneSection>
+      )}
+      {finished.length > 0 && (
+        <PhoneSection
+          title={`Finished (${finished.length})`}
+          end={
+            <Button
+              variant="ghost"
+              size="lg"
+              label={showsFinished ? "Hide" : "Show"}
+              aria-label={`${showsFinished ? "Hide" : "Show"} finished epics`}
+              onClick={() => setShowsFinished(!showsFinished)}
+            />
+          }
+        >
+          {showsFinished && (
+            <EpicRows {...rows} label="Finished" epics={finished} />
+          )}
+        </PhoneSection>
       )}
       {cannotChange ? (
         <PhoneNote>{cannotChange}</PhoneNote>
@@ -241,6 +329,118 @@ function List({
               isDisabled={!name || isWorking}
             />
           </SheetForm>
+        </>
+      )}
+    </>
+  );
+}
+
+// How far it is, and what to do about it.
+function EpicPageContent({
+  epic,
+  tasks,
+  cannotChange,
+  isWorking,
+  onUpdate,
+  onFinishTasks,
+  onShowOnly,
+  onNewTask,
+  onOpen,
+}: Pick<
+  EpicsSheetProps,
+  | "tasks"
+  | "cannotChange"
+  | "isWorking"
+  | "onUpdate"
+  | "onFinishTasks"
+  | "onShowOnly"
+  | "onNewTask"
+> & {
+  epic: BoardEpic;
+  onOpen: (page: EpicPage) => void;
+}) {
+  const { now } = useUiHost();
+  const state = epicState(epic);
+  const progress = epicProgress(epic, tasks);
+  const { lastChangeAt } = epic;
+  const age =
+    lastChangeAt !== undefined &&
+    formatRelativeAge(now() / 1000 - lastChangeAt);
+  const isParked = state === "parked";
+  const canChange = !cannotChange;
+  const rows = [
+    state === "active" && {
+      id: "only",
+      label: "Show only this epic",
+      icon: Eye,
+      run: () => onShowOnly(epic.id),
+    },
+    canChange &&
+      !isParked && {
+        id: "new",
+        label: "New task",
+        icon: Plus,
+        run: () => onNewTask(epic.id),
+      },
+    canChange &&
+      onFinishTasks &&
+      !isParked &&
+      progress.review > 0 && {
+        id: "finish",
+        label: `Finish ${progress.review} in review…`,
+        icon: Check,
+        run: () =>
+          onFinishTasks(
+            epic,
+            columnTasks(tasks, "review").filter((t) => t.epicId === epic.id),
+          ),
+      },
+    canChange &&
+      state !== "finished" && {
+        id: "park",
+        label: isParked ? "Resume" : "Park",
+        description: isParked
+          ? "Back on the board, with its tasks"
+          : "Off the board for now, with its unfinished tasks",
+        icon: isParked ? CirclePlay : CirclePause,
+        run: () => void onUpdate(epic.id, { isArchived: !isParked }),
+      },
+  ].filter((row) => !!row);
+  return (
+    <>
+      <SheetForm>
+        <HStack gap={3} align="center">
+          <EpicProgressBar progress={progress} />
+          <StackItem size="fill">
+            <Text type="supporting" color="secondary">
+              {progressText(progress)}
+              {age && ` · changed ${age === "now" ? "just now" : `${age} ago`}`}
+            </Text>
+          </StackItem>
+        </HStack>
+      </SheetForm>
+      {rows.length > 0 && (
+        <PhoneRows
+          label="Its tasks"
+          rows={rows.map(({ run: _, ...row }) => ({
+            ...row,
+            isDisabled: isWorking,
+          }))}
+          onActivate={(id) => rows.find((row) => row.id === id)?.run()}
+        />
+      )}
+      {cannotChange ? (
+        <PhoneNote>{cannotChange}</PhoneNote>
+      ) : (
+        <>
+          <PhoneDivider />
+          <EditEpic
+            key={epic.id}
+            epic={epic}
+            isWorking={isWorking}
+            onUpdate={onUpdate}
+            onOpen={onOpen}
+          />
         </>
       )}
     </>
@@ -302,15 +502,6 @@ function EditEpic({
             isDisabled: isWorking,
           },
           {
-            id: "archive",
-            label: epic.isArchived ? "Unarchive" : "Archive",
-            description: epic.isArchived
-              ? undefined
-              : "Can't be picked for new tasks",
-            icon: epic.isArchived ? ArchiveRestore : Archive,
-            isDisabled: isWorking,
-          },
-          {
             id: "delete",
             label: "Delete epic",
             icon: Trash2,
@@ -320,8 +511,7 @@ function EditEpic({
         ]}
         onActivate={(id) => {
           if (id === "colour") onOpen("epic-colour");
-          else if (id === "delete") onOpen("epic-delete");
-          else void onUpdate(epic.id, { isArchived: !epic.isArchived });
+          else onOpen("epic-delete");
         }}
       />
     </>
