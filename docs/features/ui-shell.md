@@ -471,23 +471,22 @@ list and **Enter** to choose an entry. The current entry is checked.
   the **New worktree** icon button beside the picker chooses a new branch with
   such a generated name, based on the checked-out branch.
 
-  A new worktree is **only made when the thread starts**, so a new thread you
+  For a new thread, a new worktree is **only made when the thread starts**, so a new thread you
   leave unsent leaves nothing behind. Until then the picker says **New
   worktree**, and the branch picker shows the branch it will be made from (or
   the existing one it will check out) and can't be used. The choice is kept
   with the project's draft on the host, so it's there on a phone too. If git
   can't make the worktree, the thread doesn't start: what you wrote comes back,
-  with git's reason. The worktree is fixed once you send the
-  thread's first message; after that the worktree button is disabled,
-  its tooltip says why, and the quick-create button is gone. Ask the agent if
-  you want a running thread moved: it has a [tool for
-  that](./tools.md#switch-to-another-worktree), and the bar follows. Until then
+  with git's reason. Until the thread starts
   the pick is remembered: leave the new thread (to copy something from
   another thread, say) and press **New thread** again in the same project,
   and it starts in that worktree, not the primary checkout. Opening a thread
   in another project (or a thread with no project), sending the thread, or
   the worktree being deleted forgets it (`rememberedDraftWorktree` in
   `store/threadSlice.ts`).
+
+  A thread that has started can [move to another
+  worktree](#move-a-thread-to-another-worktree) from the same picker.
 - **Branch** lists the branches of the current worktree, the checked-out one
   first and the rest by when they were last checked out in that worktree
   (most recent first; never-checked-out branches last). Choose one to switch
@@ -503,7 +502,30 @@ deleted. Actions, terminals and background commands that run in a worktree are
 stopped before it's deleted. If git refuses because a worktree has uncommitted changes or a
 branch is not fully merged, the card shows git's message and offers **Force
 delete**, which throws those changes away. What runs in a worktree with
-uncommitted changes goes on until then.
+uncommitted changes goes on until then. A worktree where an agent is at work isn't
+deleted, not by force either: stop that thread first, or wait until it has finished.
+
+#### Move a thread to another worktree
+
+Pick another worktree under the message box, or the main checkout, and the
+thread moves there at once. **New worktree…** and the button beside the picker
+make one and move the thread to it straight away. The bar, the diff and the
+files show the new checkout, and the agent is told with your next message that
+it has moved. What isn't committed stays in the checkout the thread leaves, and
+terminals that run go on where they started. If it can't move, or git can't make the worktree,
+the picker says why and the thread stays where it was.
+
+- **While the agent works** the worktree can't be changed, and its tooltip says
+  so. The picker also refuses while one of the thread's side threads is at work, since
+  they share the checkout and move along. Messages you send during the
+  move wait for it. An agent can also move its own thread, with
+  [a tool](./tools.md#switch-to-another-worktree), and the bar follows.
+- **The project thread** always works in the main checkout. It shows the
+  worktree, but can't change it; its branch picker works as in any thread.
+- **A side thread** works where its main thread does, so it has no such bar.
+
+Which worktrees go away with a thread is the same as after an agent's own
+switch: see [Which worktrees are removed](./tools.md#switch-to-another-worktree).
 
 ## The right-hand tool panel
 

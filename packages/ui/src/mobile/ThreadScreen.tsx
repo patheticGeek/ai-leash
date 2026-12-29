@@ -110,6 +110,7 @@ import {
   ThreadToolsSheet,
   type ThreadToolsSheetProps,
 } from "./ThreadToolsSheet";
+import { type ThreadWorktrees, useThreadWorktrees } from "./ThreadWorktrees";
 import { TodoSheet } from "./TodoSheet";
 import type { ThreadSheet } from "./threadSheets";
 import { UnderMessageBox } from "./UnderMessageBox";
@@ -248,6 +249,9 @@ export interface ThreadScreenProps
   cannotWrite?: string;
   // What can be done to the thread itself.
   actions: ThreadActionsProps;
+  // The project's other checkouts, for the thread to move to. Null: it can't
+  // from here.
+  worktrees: ThreadWorktrees | null;
   sheet: ThreadSheet | null;
   onSheetChange: OnSheetChange<ThreadSheet>;
   // Any other thread. Keep it stable: a new one re-renders the transcript.
@@ -299,6 +303,7 @@ export function ThreadScreen({
   quotas,
   onOpenBoard,
   git,
+  worktrees,
   diff,
   files,
   actionsTool,
@@ -375,8 +380,13 @@ export function ThreadScreen({
       loadImage,
     ],
   );
+  const moving = useThreadWorktrees(worktrees, sheet, onSheetChange);
   const worksIn = git?.checkout
-    ? { ...worktreeName(git.checkout), onOpenBranch: git.onSwitch }
+    ? {
+        ...worktreeName(git.checkout),
+        ...moving.worksIn,
+        onOpenBranch: git.onSwitch,
+      }
     : null;
   const transcript = useRef<HTMLDivElement>(null);
   const messageBox = useRef<MessageBoxHandle>(null);
@@ -703,6 +713,7 @@ export function ThreadScreen({
         usage={writing ? null : usage}
         quotas={writing ? [] : quotas}
       />
+      {moving.sheet}
       <ThreadActionsSheets
         {...actions}
         thread={open}

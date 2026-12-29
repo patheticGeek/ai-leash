@@ -2,6 +2,7 @@
 // user can change. Made up, as all of the demo.
 
 import type { CheckoutRef, GitWorktree } from "@ai-leash/core/types";
+import { fixedWorktree } from "@ai-leash/core/workspace";
 import type { DemoDesk } from "./demoDesk";
 import { type DemoPart, failed, notFound } from "./demoPart";
 
@@ -139,6 +140,25 @@ export function createDemoGit(desk: DemoDesk) {
           if (worktreePath !== path) continue;
           desk.change(id, { worktreePath: undefined });
         }
+        return {};
+      },
+      "threads.switch_worktree": ({ threadId, worktreePath, newWorktree }) => {
+        const thread = desk.threadOf(threadId);
+        if (!thread) throw notFound("This thread isn't in the demo.");
+        if (!placeOf({ threadId })) throw failed("fatal: not a git repository");
+        if (thread.state === "running") {
+          throw failed(fixedWorktree({}, true)?.why ?? "");
+        }
+        const path = newWorktree
+          ? addWorktree(newWorktree.branch, newWorktree.base)
+          : worktreePath;
+        const isKnown = now.worktrees.some((w) => w.path === path);
+        if (path !== undefined && !isKnown) {
+          throw failed("That worktree isn't there any more.");
+        }
+        worktreeOf.delete(threadId);
+        const isMain = path === undefined || path === FOLDER;
+        desk.change(threadId, { worktreePath: isMain ? undefined : path });
         return {};
       },
       "git.delete_branch": ({ branch, isForced }) => {

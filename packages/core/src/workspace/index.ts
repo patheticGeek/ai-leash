@@ -11,6 +11,7 @@ export * from "./diffModel.ts";
 export * from "./diffRows.ts";
 export * from "./fileKinds.ts";
 export * from "./fileLinks.ts";
+export * from "./fixedWorktree.ts";
 export * from "./gitMarkers.ts";
 export * from "./navLists.ts";
 export * from "./preferences.ts";

@@ -1,5 +1,6 @@
 //! Which worktree a thread works in once it runs: naming one of its project's,
-//! moving the thread there (`tools::switch_worktree`), and whose job it is to
+//! moving the thread there (`tools::switch_worktree` for its agent,
+//! `thread::switch_worktree` for the user), and whose job it is to
 //! remove it in the end.
 //!
 //! The worktree that was made for a thread is removed once that's done, by
@@ -195,6 +196,31 @@ pub(crate) fn move_to(
     Ok(())
 }
 
+/// A new worktree of the project on `branch`. Without `base` that can be one there
+/// is, or else it starts at what the main checkout is on.
+pub(crate) fn make(
+    project_root: &Path,
+    branch: &str,
+    base: Option<&str>,
+) -> Result<PathBuf, String> {
+    if !git::is_branch_name(project_root, branch) {
+        return Err(format!("A branch can't be called `{branch}`."));
+    }
+    let path = match (git::has_branch(project_root, branch), base) {
+        (true, Some(_)) => {
+            return Err(format!(
+                "There's a branch `{branch}` already, so it can't start at another one. Leave out `base` to check it out, or pick another name."
+            ));
+        }
+        (false, Some(base)) if base.starts_with('-') => {
+            return Err(format!("There's no `{base}` to start at."));
+        }
+        (false, Some(base)) => git::add_worktree(project_root, branch, Some(base))?,
+        (_, None) => git::create_task_worktree(project_root, branch)?,
+    };
+    Ok(path)
+}
+
 /// The project's checkouts, and which of them is its own folder's.
 pub(crate) struct Worktrees {
     all: Vec<GitWorktree>,
@@ -251,6 +277,14 @@ impl Worktrees {
     pub(crate) fn on_branch(&self, branch: &str) -> Option<Result<Place, String>> {
         let is_it = |worktree: &GitWorktree| worktree.branch.as_deref() == Some(branch);
         Some(self.place(self.all.iter().position(is_it)?))
+    }
+
+    /// The one in the folder `path`.
+    pub(crate) fn by_path(&self, path: &str) -> Result<Place, String> {
+        match git::find_worktree(&self.all, path) {
+            Some(at) => self.place(at),
+            None => Err("That worktree isn't there any more.".into()),
+        }
     }
 
     /// The one that's meant by its branch, its path (or one from the project's

@@ -18,7 +18,8 @@ can be dragged between the centre and the side panel; if both leave the
 centre, it says so and waits for a tab to be dragged back. The side panel works as it does
 for any thread: open Files, a Terminal, Actions or a side thread there with
 **+**, and resize or close it. The project thread always works in the
-project's main checkout, so it has no worktree or branch picker. Where
+project's main checkout: the bar under its message box shows that and can't change
+it, while its [branch picker](./ui-shell.md#worktree-and-branch) works as in any thread. Where
 its tab is (and every other tab) is remembered per project.
 
 The board has its own toolbar, a second bar inside the Board tab under

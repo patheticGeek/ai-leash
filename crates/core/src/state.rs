@@ -177,6 +177,9 @@ pub struct AppStateInner {
     /// Threads whose live connection is dropped when their turn in flight
     /// ends, so the next turn reconnects — see `thread::reconnect_after_turn`.
     pub reconnect_after_turn: Mutex<HashSet<String>>,
+    /// Where a thread's agent last was, once the user moved the thread from
+    /// there — see `thread::switch_worktree::moved_note`.
+    pub moved_from: Mutex<HashMap<String, PathBuf>>,
     /// How each thread is doing, of what isn't saved — see `thread/live.rs`.
     pub live_threads: crate::thread::live::LiveThreads,
     /// Board messages waiting to be delivered — see `board::messaging`.
@@ -304,6 +307,7 @@ impl AppState {
             generating: Default::default(),
             live_threads: Default::default(),
             reconnect_after_turn: Default::default(),
+            moved_from: Default::default(),
             mailroom: Default::default(),
             message_queue: Default::default(),
             background_results: Default::default(),

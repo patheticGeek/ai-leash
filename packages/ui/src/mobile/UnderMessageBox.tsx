@@ -21,14 +21,16 @@ const styles = stylex.create({
 export interface WorksIn extends CheckoutName {
   // It's only made once the thread starts, and its branch is fixed until then.
   isNew?: boolean;
-  // Where the worktree is picked. Left out where it can't be changed: a
-  // thread stays in its own.
+  // Where the worktree is picked. Left out where it never can be, as in a
+  // project thread. While a turn runs, what opens says so.
   onOpen?: () => void;
   // Where the branch is switched. Left out where it can only be read.
   onOpenBranch?: () => void;
   // Has it work in a new one, on a new branch with a name of its own. Left out
   // where the worktree can't be changed.
   onQuickNew?: () => void;
+  // Not just now.
+  isQuickNewDisabled?: boolean;
 }
 
 // The line under a message box, as the desktop's: the worktree the thread works
@@ -43,7 +45,7 @@ export function UnderMessageBox({
 }) {
   if (!worksIn) return null;
   const { name, branch, isNew = false, onOpen } = worksIn;
-  const { onOpenBranch, onQuickNew } = worksIn;
+  const { onOpenBranch, onQuickNew, isQuickNewDisabled = false } = worksIn;
   return (
     <HStack
       role="group"
@@ -68,7 +70,7 @@ export function UnderMessageBox({
             label="New worktree"
             tooltip="New worktree on a new branch"
             icon={<Icon icon={FolderPlus} size="sm" color="secondary" />}
-            isDisabled={isDisabled}
+            isDisabled={isDisabled || isQuickNewDisabled}
             onClick={onQuickNew}
             xstyle={styles.icon}
           />

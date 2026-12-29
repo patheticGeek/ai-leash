@@ -6,6 +6,7 @@ import {
 import { availableCommands, type Mentioned } from "@ai-leash/core/text";
 import type { PendingMessage } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
+import { fixedWorktree } from "@ai-leash/core/workspace";
 import { UiSendContext } from "@ai-leash/ui/primitives";
 import {
   type ErrorNotice,
@@ -15,7 +16,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { usePreference } from "../../data/preferences";
 import { threadStreams } from "../../data/threadStreams";
-import { stopThread, useThreadRow } from "../../data/threads";
+import { stopThread, switchWorktree, useThreadRow } from "../../data/threads";
 import { host } from "../../lib/host";
 import { useDraftCheckout } from "../../lib/useDraftCheckout";
 import { threadReady, useAppStore } from "../../store";
@@ -47,8 +48,8 @@ export default function ThreadView({
   // board: fills its column instead of a centered max width, with a flush
   // message box.
   compact?: boolean;
-  // The worktree/branch bar under the message box. Off for the project
-  // thread, which always works in the project's main checkout.
+  // The worktree/branch bar under the message box. Off for a side thread,
+  // which works where its main thread does.
   showCheckout?: boolean;
   // A side thread (`SideThreadTab`): its message box doesn't take the main
   // thread's focus shortcut.
@@ -71,8 +72,7 @@ export default function ThreadView({
   // the instant `submitPrompt` calls `startDraft`.
   const isNewThread = threadId === null;
   // The worktree a new thread has picked via `CheckoutBar` (`null` is the
-  // primary checkout), else the thread's own — fixed for the rest of
-  // its life once it has started.
+  // primary checkout), else the thread's own, as the host has it.
   const worktreePath = isNewThread
     ? draftCheckout.worktreePath
     : (thread?.worktreePath ?? null);
@@ -361,13 +361,22 @@ export default function ThreadView({
             projectRoot: projectRoot ?? "",
             worktreePath,
             newWorktree: isNewThread ? draftCheckout.newWorktree : null,
-            editable: isNewThread,
-            // Only reachable while `editable` (a new thread) — the worktree
-            // is fixed for the rest of the thread's life once it's
-            // started (see `CheckoutBarProps.editable`'s doc comment).
-            // Nothing has connected yet, so there's nothing to redo.
-            onWorktreeSelected: setDraftWorktree,
-            onNewWorktree: setDraftNewWorktree,
+            threadId,
+            fixed: threadId
+              ? fixedWorktree(
+                  thread ?? {},
+                  sending || thread?.state === "running",
+                )
+              : null,
+            // A new thread's is made as it starts, so one that's left leaves
+            // nothing. A started thread moves at once.
+            onWorktreeSelected: threadId
+              ? (path) =>
+                  switchWorktree(threadId, { worktreePath: path ?? undefined })
+              : setDraftWorktree,
+            onNewWorktree: threadId
+              ? (newWorktree) => switchWorktree(threadId, { newWorktree })
+              : setDraftNewWorktree,
           }}
           onSubmit={submitPrompt}
           onRunShell={runShellEscape}

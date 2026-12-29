@@ -123,6 +123,7 @@ export type {
 export { ThreadScreen } from "./ThreadScreen";
 export type { ThreadSearch, ThreadsScreenProps } from "./ThreadsScreen";
 export { ThreadsScreen } from "./ThreadsScreen";
+export type { ThreadWorktrees } from "./ThreadWorktrees";
 export type { TerminalSheet } from "./terminalSheets";
 export { TERMINAL_SHEETS } from "./terminalSheets";
 export type { OutputSheet, TerminalsTool } from "./terminalsTool";

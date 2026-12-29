@@ -2005,6 +2005,19 @@ export type SwitchBranchParams = { checkout: CheckoutRef, branch: string,
 base?: string, };
 
 /**
+ * Neither of the two: the project's main checkout.
+ */
+export type SwitchWorktreeParams = { threadId: string, 
+/**
+ * One of the project's worktrees, as in `GitWorktree`.
+ */
+worktreePath?: string, 
+/**
+ * One that's made for it, at once.
+ */
+newWorktree?: NewWorktree, };
+
+/**
  * A terminal or a Browser tab a message mentions.
  */
 export type TabMention = { 
@@ -2848,6 +2861,13 @@ export type HostMethods = {
    */
   "threads.link_tasks": { params: LinkTasksParams; result: Empty };
   /**
+   * Has a thread work in another of its project's checkouts from its next
+   * message on, its side threads with it. What isn't committed stays where
+   * it is. Not while a turn runs, and not for a thread that works where
+   * another does, or its project's own.
+   */
+  "threads.switch_worktree": { params: SwitchWorktreeParams; result: Empty };
+  /**
    * Deletes a thread with its side threads and sub-agents, whatever runs.
    * A sub-agent's own only once it has finished.
    */
@@ -3311,6 +3331,7 @@ export const METHOD_ACCESS = {
   "threads.rename": "read_write",
   "threads.set_done": "read_write",
   "threads.link_tasks": "read_write",
+  "threads.switch_worktree": "read_write",
   "threads.delete": "read_write",
   "threads.send": "read_write",
   "threads.stop": "read_write",

@@ -129,6 +129,15 @@ pub(crate) fn paths_of(state: &AppState, folder: &Path) -> BTreeSet<PathBuf> {
     paths
 }
 
+/// Whether an agent is at work in the worktree in `folder`.
+pub(crate) fn has_turn_in(state: &AppState, folder: &Path) -> bool {
+    let paths = paths_of(state, folder);
+    let mut ids = paths
+        .iter()
+        .flat_map(|path| db::threads_in_worktree(&state.db, path));
+    ids.any(|id| crate::thread::is_running(state, &id))
+}
+
 /// Stops what runs in the worktree in `folder`, which is about to be removed:
 /// Actions, shells and what agents run in the background. It would go on in a
 /// folder that isn't there, and on Windows that couldn't be removed.

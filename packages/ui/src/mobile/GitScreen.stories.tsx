@@ -229,7 +229,7 @@ export const NotDeleted: Story = {
   },
 };
 
-// A thread stays in its worktree; what's checked out there can change.
+// Only the thread's own checkout: it moves to another under its message box.
 export const OfAThread: Story = {
   args: { hasWorktrees: false, subtitle: "Fix the login redirect loop" },
   play: async ({ canvas }) => {

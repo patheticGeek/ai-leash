@@ -175,16 +175,18 @@ pub(crate) fn backend_id(state: &AppState, row: &ThreadSummary) -> String {
 }
 
 /// Prepends the notes `thread_id` hasn't been sent yet to `prompt` — what
-/// an ACP agent gets, since it keeps its own history.
+/// an ACP agent gets, since it keeps its own history. The first is that the user
+/// moved the thread, if they did.
 pub(crate) fn with_pending_notes(state: &AppState, thread_id: &str, prompt: String) -> String {
     let notes = state.mailroom.notes.lock().unwrap().remove(thread_id);
-    match notes {
+    let prompt = match notes {
         Some(notes) if !notes.is_empty() => format!(
             "[Messages from other threads since your last turn]\n\n{}\n\n---\n\n{prompt}",
             notes.join("\n\n")
         ),
         _ => prompt,
-    }
+    };
+    thread::switch_worktree::with_moved_note(state, thread_id, prompt)
 }
 
 /// Has `row`'s agent read `text` at the start of its next turn, if it's an

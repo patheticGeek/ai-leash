@@ -560,6 +560,8 @@ steps (`supporting`), 13/20 code, 13/24 a diff's lines.
   desktop's hint without emoji and the keys to send, in full: two lines on a phone.
 - **The line under it** (`UnderMessageBox`) is the desktop's checkout bar: the checkout and
   branch. The branch is cut first. Without a message box it's only told, not a button.
+  A worktree that can't change for now still opens its sheet, which says why over the
+  disabled rows, as a phone has no tooltips; one that never changes is plain text.
 - **A reply's footer** is its time, its model, and right after them Copy and **⋮** (`ReplySheet`),
   28px each and side by side.
 - **A sub-agent's model** is on its lines in the transcript, in its row in Tools and first in the line

@@ -578,6 +578,10 @@ impl Handle for GitDeleteWorktree {
                 return Err(HostError::invalid_params(kept));
             }
             let path = Path::new(&p.path);
+            if checkouts::has_turn_in(&ctx.state, path) {
+                let busy = "A thread is at work in that worktree. Stop it first, or wait until it has finished.";
+                return Err(busy.to_string().into());
+            }
             remove_worktree(&ctx.state, &root.project_root, path, p.is_forced)?;
             Ok(Empty {})
         })

@@ -44,6 +44,7 @@ import {
   useSheet,
 } from "./useScreen";
 import { useQuoteInSideThread, useThreadActions } from "./useThreadActions";
+import { useThreadWorktrees } from "./useThreadWorktrees";
 import { useUsageLimit } from "./useUsageLimit";
 import { useWriting } from "./useWriting";
 
@@ -189,6 +190,13 @@ export function Thread({
   const hasTools = !!thread?.projectId && thread.mainThreadId === undefined;
   // Read whether or not Tools is open: it's also under the message box.
   const gitTool = useGitTool(computer, current, checkout, hasTools);
+  const worktrees = useThreadWorktrees({
+    computer,
+    current,
+    thread: hasTools ? thread : undefined,
+    isRunning: isSending || thread?.state === "running",
+    isOpen: sheet === "checkout",
+  });
   const diffTool = useDiffTool(computer, current, checkout, sheet === "tools");
   // Followed while the thread is open: Tools' button says what runs.
   const actionsThere = useActions(computer, current, checkout, hasTools);
@@ -256,6 +264,7 @@ export function Thread({
             : undefined
         }
         git={hasTools ? gitTool : null}
+        worktrees={worktrees}
         diff={hasTools ? diffTool : null}
         files={hasTools ? filesTool(current, checkout) : null}
         actionsTool={

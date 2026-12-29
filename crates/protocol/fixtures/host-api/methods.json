@@ -2568,5 +2568,32 @@
     "results": [
       {}
     ]
+  },
+  "threads.switch_worktree": {
+    "params": [
+      {
+        "threadId": "t-1",
+        "worktreePath": "/home/me/app.worktrees/fix-login"
+      },
+      {
+        "threadId": "t-1",
+        "newWorktree": {
+          "branch": "brave-otter",
+          "base": "main"
+        }
+      },
+      {
+        "threadId": "t-1",
+        "newWorktree": {
+          "branch": "fix/login"
+        }
+      },
+      {
+        "threadId": "t-1"
+      }
+    ],
+    "results": [
+      {}
+    ]
   }
 }

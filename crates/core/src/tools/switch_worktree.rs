@@ -3,7 +3,8 @@
 //! a branch. Offered natively and over the MCP bridge, to plain threads and
 //! tasks' threads. Called with neither, it lists the worktrees.
 //!
-//! What's saved and told is `thread::worktree::move_to`. AI Leash's own tools
+//! What's saved and told is `thread::worktree::move_to`, also when it's the user
+//! who moves the thread (`thread::switch_worktree`). AI Leash's own tools
 //! look the checkout up as they're called, so they work in the new one at once,
 //! and the native loop reads its instructions anew before each request. An ACP
 //! session has one working folder: the agent stays in the old one for the rest
@@ -13,7 +14,6 @@ use super::request_permission;
 use crate::app_context::AppContext;
 use crate::commands;
 use crate::db;
-use crate::git;
 use crate::state::blocking;
 use crate::thread::worktree::{self, Place, Worktrees, MAIN_CHECKOUT};
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
@@ -140,7 +140,10 @@ fn switch(
         }
         Request::Branch { branch, base } => match worktrees.on_branch(&branch) {
             Some(place) => (place?, false),
-            None => (make(&root.project_root, &branch, base.as_deref())?, true),
+            None => {
+                let made = worktree::make(&root.project_root, &branch, base.as_deref())?;
+                (Place::Worktree(made), true)
+            }
         },
     };
     let current = worktrees.at(&root.cwd);
@@ -183,30 +186,12 @@ fn switch(
     Ok(said)
 }
 
-fn make(project_root: &Path, branch: &str, base: Option<&str>) -> Result<Place, String> {
-    if !git::is_branch_name(project_root, branch) {
-        return Err(format!("A branch can't be called `{branch}`."));
-    }
-    let path = match (git::has_branch(project_root, branch), base) {
-        (true, Some(_)) => {
-            return Err(format!(
-                "There's a branch `{branch}` already, so it can't start at another one. Leave out `base` to check it out, or pick another name."
-            ));
-        }
-        (false, Some(base)) if base.starts_with('-') => {
-            return Err(format!("There's no `{base}` to start at."));
-        }
-        (false, Some(base)) => git::add_worktree(project_root, branch, Some(base))?,
-        (_, None) => git::create_task_worktree(project_root, branch)?,
-    };
-    Ok(Place::Worktree(path))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app_context::tests::{test_context, TestContext};
     use crate::backend::Backend;
+    use crate::git;
     use crate::host::Caller;
     use crate::test_support::{ask, git, temp_repo};
     use crate::thread;

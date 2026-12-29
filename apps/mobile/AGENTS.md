@@ -21,7 +21,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   of them) with useFile, FileLinks (a thread's links to them)
                   and useCheckout (whose checkout it is, and what changed there),
                   Git (branches and worktrees) with useGit (the lists, and the
-                  row in Tools),
+                  row in Tools) and useThreadWorktrees (moving a thread to
+                  another),
                   Actions (a checkout's) with useActions, Terminals, Output
                   (what one of those says), Shell (one of the user's own) with
                   useShells, all over useTerminalView (their xterm) and
