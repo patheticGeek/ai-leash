@@ -13,7 +13,7 @@ import { runningSummary, type SubAgentJob } from "@ai-leash/core/workspace";
 import type { ThreadActivity } from "@ai-leash/ui/nav";
 import type { DirectorState } from "../playback/director";
 import { EPOCH } from "../playback/scenes";
-import { EPICS, threadById } from "./project";
+import { EPICS } from "./project";
 
 // The sub-agents a thread has as a scene goes on: a new list at each step
 // that changes them, so what's drawn from one only changes with it.
@@ -182,6 +182,5 @@ export function boardOf(shown: SceneState): Board {
 
 // A thread's name in the tab strip.
 export function threadName(thread: DemoThreadState): string {
-  const number = threadById(thread.meta.id)?.taskNumber;
-  return number ? `Task ${number} · ${thread.meta.title}` : thread.meta.title;
+  return thread.meta.title;
 }

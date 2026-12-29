@@ -1,9 +1,19 @@
-import { expect, test } from "vitest";
-import { threadLabel, threadTitle } from "./threadTitle.ts";
+import { expect, it } from "vitest";
+import { threadTasksText, threadTitle } from "./threadTitle.ts";
 
-test("a task thread's row has its title only, its label the task too", () => {
-  const thread = { title: "Fix app colours", taskNumber: 42 };
-  expect(threadTitle(thread)).toBe("Fix app colours");
-  expect(threadLabel(thread)).toBe("Task 42 · Fix app colours");
-  expect(threadLabel({ title: null, taskNumber: null })).toBe("New thread");
+it("names a thread by its title alone", () => {
+  expect(threadTitle({ title: "Fix app colours" })).toBe("Fix app colours");
+  expect(threadTitle({ title: null })).toBe("New thread");
+});
+
+it("has every task of a thread to search by", () => {
+  const linkedTasks = [
+    { id: "a", number: 12, title: "One" },
+    { id: "b", number: 13, label: "ENG-482", title: "Two" },
+  ];
+  const text = threadTasksText({ linkedTasks, taskNumber: 12 });
+  expect(text).toContain("Task 12");
+  expect(text).toContain("ENG-482");
+  expect(threadTasksText({ taskNumber: 7 })).toContain("Task 7");
+  expect(threadTasksText({})).toBeUndefined();
 });

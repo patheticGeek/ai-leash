@@ -11,7 +11,7 @@ import { ThreadSurfaceContext, threadSourceText } from "./threadSurface";
 import { rowIcon, turnInset } from "./turnInset";
 
 // The thread a message came from or went to, as a muted link that opens it:
-// a task as "Task 42 · title", the project thread, or a thread's name, then its
+// the project thread, or a thread's name, then its
 // project when it's another one's, truncating when the line runs out of room.
 // The tooltip has the full name. One it can't name (gone, or not listed) is
 // "another thread".

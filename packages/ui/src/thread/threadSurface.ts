@@ -19,7 +19,7 @@ import type { LoadImage } from "./AttachmentChips";
 // and the Preview / Open buttons aren't there.
 
 export interface ThreadSource {
-  /** The thread's name: "Task 42 · Fix login", "Project thread", its title, a
+  /** The thread's name: "Project thread", its title, a
    * side thread's tab title, a sub-agent's description; "deleted thread" once
    * it's gone, "another thread" when it can't be named. */
   label: string;
@@ -33,7 +33,7 @@ export interface ThreadSource {
 }
 
 /** The thread's name with its project, when that's another one:
- * "Task 12 · Fix login · other-project". */
+ * "Fix login · other-project". */
 export function threadSourceText({ label, project }: ThreadSource): string {
   return project ? `${label} · ${project}` : label;
 }

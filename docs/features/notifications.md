@@ -15,7 +15,7 @@ for the native agent and external (ACP) agents alike.
 | A phone asks to connect ([Connectivity](./connectivity.md)) | **Pixel 9 is trying to connect** (the phone's name) | Yes, while notifications are on |
 | A turn fails or hits a rate limit | **Turn failed** or **Hit a rate limit** | No |
 
-The title is the thread's name: `Task 12: Fix the build` for a task thread,
+The title is the thread's name:
 `<project> board` for a project thread, otherwise the thread's title.
 
 You don't get one when:

@@ -1,4 +1,4 @@
-import { taskSearchText, threadLabel } from "@ai-leash/core/text";
+import { threadTasksText, threadTitle } from "@ai-leash/core/text";
 import { type CommandPaletteItem, ThreadPalette } from "@ai-leash/ui/palette";
 import {
   MessageSquareText,
@@ -54,14 +54,11 @@ export default function AppCommandPalette({
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map((c) => ({
         id: `thread:${c.id}`,
-        label: threadLabel(c),
+        label: threadTitle(c),
         group: "Threads",
         icon: MessagesSquare,
         hint: names.get(c.projectId ?? "") ?? "No project",
-        searchText:
-          c.taskNumber !== undefined
-            ? taskSearchText({ number: c.taskNumber })
-            : undefined,
+        searchText: threadTasksText(c),
         onSelect: () => void openThread(c.id),
       }));
 

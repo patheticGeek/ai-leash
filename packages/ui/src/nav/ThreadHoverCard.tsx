@@ -4,7 +4,7 @@
 // row. It's mounted only while open, so its container reads its data then.
 
 import { STATUS_LABELS } from "@ai-leash/core/board";
-import { formatDateTime, threadLabel } from "@ai-leash/core/text";
+import { formatDateTime, threadTitle } from "@ai-leash/core/text";
 import type { BoardTask, OwnerUsage, Thread } from "@ai-leash/core/types";
 import type { ThreadActivity } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -51,7 +51,7 @@ export function ThreadHoverCard({
   return (
     <VStack gap={3}>
       <Text weight="medium" xstyle={hoverCardStyles.text}>
-        {threadLabel(thread)}
+        {threadTitle(thread)}
       </Text>
       <HoverCardActivity activity={activity} />
       <MetadataList>

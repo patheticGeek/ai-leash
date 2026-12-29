@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { diffOf } from "./diff";
-import { ACTIONS, checkoutOf, threadById } from "./project";
+import { ACTIONS, checkoutOf } from "./project";
 import { reviewOf } from "./review";
 import { ThreadView } from "./ThreadView";
 import type { Demo } from "./useDemo";
@@ -134,7 +134,6 @@ function SideTab({
   subAgents: SubAgentJob[];
 }): ReactNode {
   const { thread, say } = demo;
-  const { id } = thread.meta;
   switch (tab) {
     case "project":
       return (
@@ -142,7 +141,6 @@ function SideTab({
       );
     case "side": {
       const side = sideThreadOf(demo);
-      const number = threadById(id)?.taskNumber;
       return (
         side && (
           <ThreadView
@@ -150,7 +148,7 @@ function SideTab({
             thread={side}
             subAgents={[]}
             isCompact
-            sideOf={number ? `Task ${number}` : `“${thread.meta.title}”`}
+            sideOf={`“${thread.meta.title}”`}
           />
         )
       );

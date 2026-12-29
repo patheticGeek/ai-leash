@@ -7,7 +7,7 @@ import {
 } from "./threadSurface";
 
 // A thread named in a message (`@thread:<handle>`): a small chip with its
-// name, "Task 12 · title", "Project thread" or its title, and its project when
+// name, "Project thread" or its title, and its project when
 // that isn't this thread's; clicking it opens the thread. A sub-agent's chip
 // has its description and the sub-agent tab's icon, and its tooltip names
 // the thread that spawned it. A deleted thread is a muted, dashed

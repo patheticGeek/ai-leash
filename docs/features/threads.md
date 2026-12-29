@@ -252,8 +252,7 @@ the newest step is always the one on show. Sub-agent steps and messages to
 other threads are never part of a group or a **Worked for** fold. What the
 agent sends elsewhere shows as lines on the left, in its turn, built like
 the incoming lines (see below) and opening into a bubble: **Message to**
-and the thread it went to, named like an incoming sender (**Task 123 ·
-*title***, **Project thread**) and linking to it, for a `send_message`
+and the thread it went to, named like an incoming sender (its title, or **Project thread**) and linking to it, for a `send_message`
 (tagged **Not sent** if it failed), and one **Sub-agent started · *job*** line per sub-agent a
 `spawn_sub_agent` call started, the job linking to the sub-agent's
 transcript tab (**Sub-agent not started** if the call failed), opening to
@@ -361,9 +360,9 @@ the same size as a tool row's status icon and in the same column, so on the
 left these lines line up with the tool rows around them. It turns into a
 white open/close chevron while you hover the line,
 then **Message from** (or **Note from**, for context the agent reads
-on its next turn without one being started) and the sender, **Task 42 ·
-*title*** or **Project thread**, followed by the sender's project (**Task 42 ·
-*title* · *project***) when it isn't this thread's. The sender is a link in the same muted
+on its next turn without one being started) and the sender, its title
+or **Project thread**, followed by the sender's project (***title* ·
+*project***) when it isn't this thread's. The sender is a link in the same muted
 colour as the rest of the line, brightening when you hover it, with no
 arrow. Clicking it opens that thread;
 clicking anywhere else on the line opens the message
@@ -2140,7 +2139,7 @@ panel's row for the thread (or project board) you have open doesn't offer it.
 Or pick it from the `@` menu: after the files, the menu lists the threads
 whose title matches what you typed after the `@`, under a **Threads** heading
 (the files then get a **Files** one). A thread's row has the thread icon and its
-name (**Task 12 · *title***, **Project thread** or its title); a side thread's
+name (**Project thread** or its title); a side thread's
 says **Side thread**, muted. It lists only the threads of the project you're
 typing in (the nav panel's threads there, done ones too, and its project
 thread; for a thread without a project, the other threads without one; a new
@@ -2203,7 +2202,7 @@ stays plain text and nothing is attached.
 
 In the sent message, each `@thread:<handle>` token naming one of the threads it
 mentioned shows in place as a small chip instead of the token text: the
-thread's icon and its name, **Task 12 · *title***, **Project thread** or the
+thread's icon and its name, **Project thread** or the
 thread's title, then its project (**Project thread · *project***) when it isn't
 this thread's (a projectless thread's says **No project**). The tooltip has the
 full name, and a long one truncates. Selecting the chip opens that thread: a

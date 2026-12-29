@@ -139,12 +139,12 @@ const NAMED_THREADS: readonly StaticThread[] = [
   { id: PROJECT_THREAD, label: "Project thread", recipient: "project" },
   {
     id: "task-1",
-    label: "Task 1 · Polish the welcome flow",
+    label: "Polish the welcome flow",
     recipient: "task 1",
   },
   {
     id: "task-2",
-    label: "Task 2 · Review onboarding accessibility",
+    label: "Review onboarding accessibility",
     recipient: "task 2",
   },
   {
@@ -159,7 +159,7 @@ const NAMED_THREADS: readonly StaticThread[] = [
   },
   {
     id: "task-4",
-    label: "Task 4 · Add keyboard shortcuts",
+    label: "Add keyboard shortcuts",
     recipient: "task 4",
   },
   { id: "sub-a11y", label: "Accessibility review", subAgentOf: "Task 1" },

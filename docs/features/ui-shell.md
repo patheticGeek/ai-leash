@@ -76,8 +76,7 @@ thread). It shows the project thread's working status; task counts stay on
 the board. Under it are the project's threads, most recent first. Each is one line with
   its title; a thread started for a board task shows just the task's title,
   without its number, to save room. Point at a thread to see a card with its
-  full title (a task's thread leads with its task there, **Task 12 · Fix app
-  colours**), project, worktree (or project checkout) and branch, what it's
+  full title, project, worktree (or project checkout) and branch, what it's
   waiting for if anything, and — for a task's thread — the task's status,
   size and priority. Pointing at a project's row (grouped or in the flat
   list) shows a card for the project the same way: its name, what its

@@ -47,8 +47,8 @@ const TERMINAL_ICONS = {
 // the textarea. A file's row is its icon (a folder for a directory), its
 // name, then its folder muted and truncating. The threads whose title
 // matches follow under a **Threads** heading (the files then get a **Files**
-// one): the palette's thread icon and the thread's name ("Task 12 · title",
-// "Project thread", a title); a side thread's is marked as one, muted.
+// one): the palette's thread icon and the thread's name
+// ("Project thread" or a title); a side thread's is marked as one, muted.
 // They're all this thread's project's, so no project is named. Then
 // **Terminals** and **Browser tabs**, each its tab's icon and name.
 export default function MentionMenu({
