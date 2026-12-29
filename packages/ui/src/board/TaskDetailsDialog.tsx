@@ -24,7 +24,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { ExternalLink, Play, Square, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { useUiHost } from "../host";
 import { TaskAgentSummary, type TaskThreadAgent } from "./AgentFields";
+import { taskPlaces } from "./cards";
+import { TaskLinkFields } from "./TaskLinkFields";
 import { STATUS_DOT } from "./taskColors";
 import {
   CheckoutSection,
@@ -82,7 +85,7 @@ function ThreadState({
                   ? "It was finished without a thread."
                   : sharedCheckout
                     ? "Starting runs its thread in the project's checkout."
-                    : `Starting creates a worktree on a new task/${task.number}-… branch for its thread.`}
+                    : "Starting creates a worktree on a new branch for its thread."}
               </Text>
             </VStack>
           </StackItem>
@@ -125,7 +128,7 @@ function ThreadState({
               )}
               {summary && (
                 <Text type="supporting" color="secondary">
-                  {summary.title ?? taskLabel(task.number)} · last active{" "}
+                  {summary.title ?? taskLabel(task)} · last active{" "}
                   <Timestamp
                     value={summary.updatedAt}
                     format="relative"
@@ -225,6 +228,8 @@ export default function TaskDetailsDialog({
   // A title or description edit not yet saved — a backdrop click asks first.
   const [titleDirty, setTitleDirty] = useState(false);
   const [descriptionDirty, setDescriptionDirty] = useState(false);
+  const [linksDirty, setLinksDirty] = useState(false);
+  const { openExternal } = useUiHost();
   const taskId = task?.id;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset per task
@@ -279,8 +284,8 @@ export default function TaskDetailsDialog({
       <TaskModalFrame
         isOpen
         onOpenChange={(open) => !open && onClose()}
-        isDirty={titleDirty || descriptionDirty}
-        title={taskLabel(task.number)}
+        isDirty={titleDirty || descriptionDirty || linksDirty}
+        title={taskLabel(task)}
         subtitle={`${folderName(projectRoot)} board`}
         endContent={
           <MoreMenu
@@ -290,6 +295,10 @@ export default function TaskDetailsDialog({
               ...(thread
                 ? [{ label: "Open its thread", onClick: onOpenThread }]
                 : []),
+              ...taskPlaces(task).map(({ label, url }) => ({
+                label,
+                onClick: () => openExternal(url),
+              })),
               ...(task.status !== "done"
                 ? [
                     {
@@ -376,6 +385,12 @@ export default function TaskDetailsDialog({
               }
               isShared={sharedCheckout}
             />
+            <TaskLinkFields
+              key={task.id}
+              task={task}
+              onSave={save}
+              onDirtyChange={setLinksDirty}
+            />
             <ModalSection title="Details">
               <MetadataList>
                 <MetadataListItem label="Created">
@@ -425,7 +440,7 @@ export default function TaskDetailsDialog({
       <AlertDialog
         isOpen={confirmDelete}
         onOpenChange={(open) => !open && !deleting && setConfirmDelete(false)}
-        title={`Delete ${taskLabel(task.number)}?`}
+        title={`Delete ${taskLabel(task)}?`}
         description={`“${task.title}” is removed from the board. Its thread, worktree and branch stay.`}
         actionLabel="Delete task"
         isActionLoading={deleting}

@@ -13,6 +13,8 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { type ReactNode, useEffect, useState } from "react";
 import { isEdited } from "../primitives/useDiscardGuard";
+import { TaskLinkDraftFields } from "./TaskLinkFields";
+import { hasLinkProblem, NO_LINKS, type TaskLinkDraft } from "./taskLinks";
 import {
   CheckoutSection,
   ModalSection,
@@ -21,7 +23,7 @@ import {
   TaskModalFrame,
 } from "./taskModal";
 
-interface Draft extends TaskFields {
+interface Draft extends TaskFields, TaskLinkDraft {
   title: string;
   description: string;
   // Model, effort and permission overrides; unset parts use Settings.
@@ -36,6 +38,7 @@ const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
   size: null,
   epicId,
   pick: {},
+  ...NO_LINKS,
 });
 
 export interface NewTaskDialogProps {
@@ -93,16 +96,23 @@ export default function NewTaskDialog({
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
+  const canCreate =
+    draft.title.trim() !== "" && !hasLinkProblem(draft) && !saving;
+
   async function create() {
-    if (!draft.title.trim() || saving) return;
+    if (!canCreate) return;
     setSaving(true);
     setError(null);
-    const { priority, size, epicId, ...rest } = draft;
+    const { priority, size, epicId, label, issueUrl, pullRequestUrl, ...rest } =
+      draft;
     const fields: NewTask = {
       ...rest,
       priority: priority ?? undefined,
       size: size ?? undefined,
       epicId: epicId ?? undefined,
+      label: label.trim() || undefined,
+      issueUrl: issueUrl.trim() || undefined,
+      pullRequestUrl: pullRequestUrl.trim() || undefined,
     };
     try {
       await onCreate(fields, startNow);
@@ -165,6 +175,7 @@ export default function NewTaskDialog({
             </Text>
           </ModalSection>
           <CheckoutSection checkout={null} isShared={sharedCheckout} />
+          <TaskLinkDraftFields value={draft} onChange={set} />
         </>
       }
       footer={
@@ -184,7 +195,7 @@ export default function NewTaskDialog({
               type="submit"
               variant="primary"
               label={saving ? "Creating…" : "Create task"}
-              isDisabled={!draft.title.trim() || saving}
+              isDisabled={!canCreate}
             />
           </HStack>
         </HStack>

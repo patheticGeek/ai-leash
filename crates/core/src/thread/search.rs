@@ -57,8 +57,13 @@ fn search(state: &AppState, caller: &Caller, p: &SearchThreadsParams) -> Answer<
         let project = t.project_id.as_ref().and_then(|id| names.get(id));
         // As a client names what's in none.
         let project = project.map_or("No project", String::as_str);
-        let task = t.task_number.map(|n| format!("Task {n}"));
-        search.finds(&format!("{title} {project} {}", task.unwrap_or_default()))
+        // By its tasks' IDs, whatever they're called now.
+        let named = |task: &LinkedTask| {
+            let label = task.label.as_deref().unwrap_or_default();
+            format!("{} {label}", db::task_label(task.number))
+        };
+        let tasks: Vec<String> = t.linked_tasks.iter().map(named).collect();
+        search.finds(&format!("{title} {project} {}", tasks.join(" ")))
     };
     let filter = p.filter.clone().unwrap_or_default();
     let narrowed = narrowed(state, &filter);
@@ -109,6 +114,7 @@ mod tests {
             "/code/ai-leash",
             db::NewTask {
                 title: "Menu".into(),
+                label: Some("ENG-482".into()),
                 ..Default::default()
             },
         );
@@ -128,6 +134,7 @@ mod tests {
             ("drk thm", "a"),
             ("cafe", "b"),
             ("task #1", "b"),
+            ("eng-482", "b"),
             ("no project", "bc"),
             ("zzz", ""),
             ("dark cart", ""),

@@ -1074,7 +1074,7 @@ mod tests {
     fn task_thread() -> ThreadContext {
         ThreadContext {
             kind: ThreadKind::Task {
-                number: 7,
+                name: "Task 7".into(),
                 title: "Add dark mode".into(),
                 started_by_project: false,
             },

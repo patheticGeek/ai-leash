@@ -144,6 +144,7 @@ fn thread_of(state: &AppState, row: ThreadSummary, around: &Around) -> Thread {
         worktree_path: worktree,
         task_id: row.task_id,
         task_number: row.task_number,
+        linked_tasks: row.linked_tasks,
         pick: Some(pick).filter(|pick| *pick != ThreadPick::default()),
         state: status,
         waiting_for: around.waiting.get(&row.id).copied(),

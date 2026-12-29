@@ -24,6 +24,8 @@ pub fn thread_info_def() -> Value {
 struct Live {
     /// A task thread's board status (`in_progress`, `review`, …).
     task_status: Option<String>,
+    /// What it works on besides, by ID and title.
+    linked: Vec<String>,
 }
 
 /// `thread_id`'s facts, loaded now. `backend` is the kind of agent asking.
@@ -35,8 +37,21 @@ pub fn thread_info(db: &Db, thread_id: &str, root: &Path, backend: BackendKind) 
     };
     let live = Live {
         task_status: task.as_ref().map(|t| t.status.clone()),
+        linked: linked_tasks(db, thread_id, task.as_ref()),
     };
     render(&ctx, &live)
+}
+
+fn linked_tasks(db: &Db, thread_id: &str, own: Option<&db::Task>) -> Vec<String> {
+    let linked = db::get_thread(db, thread_id).map_or(vec![], |t| t.linked_tasks);
+    linked
+        .into_iter()
+        .filter(|task| own.is_none_or(|own| own.id != task.id))
+        .map(|task| {
+            let name = task.label.unwrap_or_else(|| db::task_label(task.number));
+            format!("{name} (*{}*)", task.title)
+        })
+        .collect()
 }
 
 fn render(ctx: &ThreadContext, live: &Live) -> String {
@@ -44,7 +59,7 @@ fn render(ctx: &ThreadContext, live: &Live) -> String {
     let kind = match &ctx.kind {
         ThreadKind::Plain => "plain thread (no role on the board)".to_string(),
         ThreadKind::Project => "the project thread (beside the board)".to_string(),
-        ThreadKind::Task { number, title, .. } => format!("the thread of Task {number}, *{title}*"),
+        ThreadKind::Task { name, title, .. } => format!("the thread of {name}, *{title}*"),
         ThreadKind::SubAgent { owner } => format!("sub-agent of thread `{owner}`"),
         ThreadKind::Side { main_label, .. } => {
             format!("side thread of {main_label} (read it with `read_main_thread`)")
@@ -61,6 +76,9 @@ fn render(ctx: &ThreadContext, live: &Live) -> String {
     });
     if let Some(status) = &live.task_status {
         lines.push(format!("- Task status: {}", status.replace('_', " ")));
+    }
+    if !live.linked.is_empty() {
+        lines.push(format!("- Linked tasks: {}", live.linked.join(", ")));
     }
     let place = match (ctx.in_worktree, &ctx.kind) {
         (false, _) if !ctx.has_project() => "the user's home folder",

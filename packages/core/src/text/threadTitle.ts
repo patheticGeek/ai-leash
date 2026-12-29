@@ -18,6 +18,6 @@ export function threadTitle(thread: Named): string {
 export function threadLabel(thread: Named): string {
   const title = threadTitle(thread);
   return thread.taskNumber != null
-    ? `${taskLabel(thread.taskNumber)} · ${title}`
+    ? `${taskLabel({ number: thread.taskNumber })} · ${title}`
     : title;
 }

@@ -13,6 +13,10 @@
 //! say it's a task: `parse_task_number` takes no `#12`, and no bare `12`
 //! either, which could be any number.
 //!
+//! A task can also have a name of its own, its `label` (`ENG-482`), which is
+//! shown in place of the number: what it's called where it was imported from.
+//! `Task 12` still finds it.
+//!
 //! Order within a column is a fractional `position`: moving a card writes
 //! only that card's row, picking the midpoint between its new neighbours.
 //! When two neighbours get too close to split (`MIN_GAP`), the column is
@@ -114,11 +118,27 @@ pub struct Task {
     pub completed_at: Option<i64>,
     /// Which agent its thread starts with, where it differs from the board's.
     pub agent: AgentDefaults,
+    /// What it's called in place of `Task 12`. Unique on its board.
+    pub label: Option<String>,
+    pub issue_url: Option<String>,
+    pub pull_request_url: Option<String>,
+    /// It's in Done without having been done: nobody is going to.
+    pub dropped: bool,
+}
+
+impl Task {
+    /// What it's called everywhere: its label, or `Task 12`.
+    pub fn name(&self) -> String {
+        self.label
+            .clone()
+            .unwrap_or_else(|| task_label(self.number))
+    }
 }
 
 const TASK_COLUMNS: &str = "id, project_id, epic_id, number, title, description, status, \
      priority, size, position, thread_id, started_by_project, created_at, \
-     updated_at, started_at, completed_at, agent_defaults";
+     updated_at, started_at, completed_at, agent_defaults, label, issue_url, \
+     pull_request_url, dropped";
 
 fn task_from_row(row: &Row) -> rusqlite::Result<Task> {
     Ok(Task {
@@ -139,12 +159,16 @@ fn task_from_row(row: &Row) -> rusqlite::Result<Task> {
         started_at: row.get(14)?,
         completed_at: row.get(15)?,
         agent: AgentDefaults::from_column(row.get(16)?),
+        label: row.get(17)?,
+        issue_url: row.get(18)?,
+        pull_request_url: row.get(19)?,
+        dropped: row.get(20)?,
     })
 }
 
 /// A field-by-field change to a task. `None` leaves a field alone; for the
 /// nullable fields, `Some(None)` clears it.
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct TaskPatch {
     pub title: Option<String>,
     pub description: Option<String>,
@@ -154,6 +178,9 @@ pub struct TaskPatch {
     pub epic_id: Option<Option<String>>,
     /// Replaces the task's agent defaults as a whole.
     pub agent: Option<AgentDefaults>,
+    pub label: Option<Option<String>>,
+    pub issue_url: Option<Option<String>>,
+    pub pull_request_url: Option<Option<String>>,
 }
 
 /// What `create_task` needs; everything but the title has a default.
@@ -169,6 +196,81 @@ pub struct NewTask {
     pub size: Option<String>,
     pub epic_id: Option<String>,
     pub agent: AgentDefaults,
+    pub label: Option<String>,
+    pub issue_url: Option<String>,
+    pub pull_request_url: Option<String>,
+}
+
+/// The longest label, in characters.
+pub const MAX_LABEL: usize = 25;
+
+/// `label` as it's saved for the task `number` (none yet: a new one), `None`
+/// when it says nothing that the number doesn't.
+fn clean_label(
+    conn: &Connection,
+    project_id: &str,
+    task: Option<(&str, i64)>,
+    label: &str,
+) -> Result<Option<String>, String> {
+    let label = label.trim();
+    if label.is_empty() {
+        return Ok(None);
+    }
+    if label.chars().count() > MAX_LABEL {
+        return Err(format!(
+            "A task's ID can have {MAX_LABEL} characters at most."
+        ));
+    }
+    if label.chars().any(char::is_control) {
+        return Err("A task's ID is one line of text.".into());
+    }
+    if let Some(number) = parse_task_number(label) {
+        if task.is_some_and(|(_, own)| own == number) {
+            return Ok(None);
+        }
+        return Err(format!(
+            "`{label}` can't be this task's ID: that's how the task with that number is found. \
+             Leave it out for the task to get a number."
+        ));
+    }
+    let taken = conn
+        .query_row(
+            "SELECT title FROM tasks
+             WHERE project_id = ?1 AND label = ?2 COLLATE NOCASE AND id IS NOT ?3",
+            params![project_id, label, task.map(|(id, _)| id)],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    match taken {
+        Some(title) => Err(format!("The ID `{label}` is already used by \"{title}\".")),
+        None => Ok(Some(label.to_string())),
+    }
+}
+
+/// A link to an issue or a pull request, on whatever site it is. It's opened
+/// when it's clicked, so it's a web address and nothing else.
+fn clean_url(url: &str) -> Result<Option<String>, String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Ok(None);
+    }
+    let scheme = |s: &str| {
+        url.get(..s.len())
+            .is_some_and(|u| u.eq_ignore_ascii_case(s))
+    };
+    let host = ["https://", "http://"]
+        .into_iter()
+        .find(|s| scheme(s))
+        .map(|s| &url[s.len()..]);
+    let is_link = host.is_some_and(|h| !h.is_empty() && !h.starts_with('/'))
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+        && url.len() <= 2048;
+    if is_link {
+        Ok(Some(url.to_string()))
+    } else {
+        Err("A link is a full web address, starting with https://.".into())
+    }
 }
 
 fn check(value: &str, allowed: &[&str], what: &str) -> Result<(), String> {
@@ -222,7 +324,8 @@ fn status_timestamps(
              started_at = CASE WHEN ?2 = 'in_progress' AND started_at IS NULL
                                THEN ?3 ELSE started_at END,
              completed_at = CASE WHEN ?2 = 'done' THEN coalesce(completed_at, ?3)
-                                 ELSE NULL END
+                                 ELSE NULL END,
+             dropped = CASE WHEN ?2 = 'done' THEN dropped ELSE 0 END
          WHERE id = ?1",
         params![task_id, status, ts],
     )
@@ -246,8 +349,8 @@ pub fn get_task(db: &Db, task_id: &str) -> Option<Task> {
     get_task_connection(&conn, task_id)
 }
 
-/// How a task number is written everywhere: in the UI, tool output, and the
-/// text agents read. Literal `Task {}` in a `format!` string must match it.
+/// How a task's number is written everywhere: in the UI, tool output, and the
+/// text agents read. A task is named with `Task::name`, which knows its label.
 pub fn task_label(number: i64) -> String {
     format!("Task {number}")
 }
@@ -269,8 +372,8 @@ pub fn parse_task_number(reference: &str) -> Option<i64> {
 }
 
 /// Resolves what a person or agent typed — `Task 12` (see
-/// `parse_task_number`) or a task's uuid — to a task in `project_root`'s
-/// board.
+/// `parse_task_number`), a task's label in any case, or its uuid — to a task in
+/// `project_root`'s board.
 pub fn find_task(db: &Db, project_root: &str, reference: &str) -> Option<Task> {
     let conn = db.0.lock().unwrap();
     let project_id = ensure_project_connection(&conn, project_root);
@@ -286,7 +389,20 @@ pub fn find_task(db: &Db, project_root: &str, reference: &str) -> Option<Task> {
             .ok()
             .flatten();
     }
-    get_task_connection(&conn, reference).filter(|t| t.project_id == project_id)
+    let labelled = conn
+        .query_row(
+            &format!(
+                "SELECT {TASK_COLUMNS} FROM tasks
+                 WHERE project_id = ?1 AND label = ?2 COLLATE NOCASE"
+            ),
+            params![project_id, reference],
+            task_from_row,
+        )
+        .optional()
+        .ok()
+        .flatten();
+    labelled
+        .or_else(|| get_task_connection(&conn, reference).filter(|t| t.project_id == project_id))
 }
 
 /// The task a thread was started for, if any.
@@ -404,6 +520,9 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
     if let Some(epic_id) = new.epic_id.as_deref() {
         check_epic(&conn, &project_id, epic_id)?;
     }
+    let label = clean_label(&conn, &project_id, None, new.label.as_deref().unwrap_or(""))?;
+    let issue_url = clean_url(new.issue_url.as_deref().unwrap_or(""))?;
+    let pull_request_url = clean_url(new.pull_request_url.as_deref().unwrap_or(""))?;
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     let number: i64 = tx
         .query_row(
@@ -419,8 +538,8 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
     tx.execute(
         "INSERT INTO tasks
          (id, project_id, epic_id, number, title, description, status, priority, size,
-          position, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
+          position, created_at, updated_at, label, issue_url, pull_request_url)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13, ?14)",
         params![
             id,
             project_id,
@@ -432,7 +551,10 @@ pub fn create_task(db: &Db, project_root: &str, new: NewTask) -> Result<Task, St
             priority,
             new.size,
             position,
-            ts
+            ts,
+            label,
+            issue_url,
+            pull_request_url
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -462,7 +584,16 @@ pub fn change_task(
 ) -> Result<Task, String> {
     let mut conn = db.0.lock().unwrap();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
-    let mut task = update_task_connection(&tx, task_id, patch)?;
+    let mut task = get_task_connection(&tx, task_id).ok_or("no such task")?;
+    // Another place in its column is no change to the task itself, which
+    // stays as recently updated as it was.
+    let patch = TaskPatch {
+        status: patch.status.filter(|status| *status != task.status),
+        ..patch
+    };
+    if place.is_none() || patch != TaskPatch::default() {
+        task = update_task_connection(&tx, task_id, patch)?;
+    }
     if let Some(before_id) = place {
         task = move_task_connection(&tx, task_id, &task.status, before_id)?;
     }
@@ -493,6 +624,21 @@ fn update_task_connection(
     if let Some(Some(epic_id)) = &patch.epic_id {
         check_epic(conn, &current.project_id, epic_id)?;
     }
+    let label = match patch.label {
+        Some(label) => clean_label(
+            conn,
+            &current.project_id,
+            Some((task_id, current.number)),
+            label.as_deref().unwrap_or(""),
+        )?,
+        None => current.label.clone(),
+    };
+    let link = |patch: Option<Option<String>>, current: &Option<String>| match patch {
+        Some(url) => clean_url(url.as_deref().unwrap_or("")),
+        None => Ok(current.clone()),
+    };
+    let issue_url = link(patch.issue_url, &current.issue_url)?;
+    let pull_request_url = link(patch.pull_request_url, &current.pull_request_url)?;
     let title = match patch.title.as_deref().map(str::trim) {
         Some("") => return Err("a task needs a title".into()),
         Some(title) => title.to_string(),
@@ -507,7 +653,8 @@ fn update_task_connection(
     let ts = now();
     conn.execute(
         "UPDATE tasks SET title = ?2, description = ?3, status = ?4, priority = ?5,
-             size = ?6, epic_id = ?7, position = ?8, updated_at = ?9
+             size = ?6, epic_id = ?7, position = ?8, updated_at = ?9,
+             label = ?10, issue_url = ?11, pull_request_url = ?12
          WHERE id = ?1",
         params![
             task_id,
@@ -521,7 +668,10 @@ fn update_task_connection(
             patch.size.unwrap_or(current.size),
             patch.epic_id.unwrap_or(current.epic_id),
             position,
-            ts
+            ts,
+            label,
+            issue_url,
+            pull_request_url
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -623,9 +773,14 @@ fn move_task_connection(
         (None, None) => POSITION_STEP,
     };
     let ts = now();
+    let updated_at = if status == current.status {
+        current.updated_at
+    } else {
+        ts
+    };
     conn.execute(
         "UPDATE tasks SET status = ?2, position = ?3, updated_at = ?4 WHERE id = ?1",
-        params![task_id, status, position, ts],
+        params![task_id, status, position, updated_at],
     )
     .map_err(|e| e.to_string())?;
     if status != current.status {
@@ -641,6 +796,8 @@ pub struct DonePlace<'a> {
     pub before: Option<&'a str>,
     /// Another epic, or `Some(None)`: none.
     pub epic: Option<Option<&'a str>>,
+    /// It's dropped rather than done.
+    pub dropped: bool,
 }
 
 /// Whether `task` can go there: once its worktree is removed it's too late to
@@ -653,12 +810,14 @@ pub fn check_done_place(db: &Db, task: &Task, place: DonePlace) -> Result<(), St
     neighbours(&conn, &task.project_id, "done", &task.id, place.before).map(drop)
 }
 
-/// Complete the task and its linked thread in one database commit.
+/// Complete the task and, if it `closes_thread`, the thread it was started in,
+/// in one database commit.
 pub fn finish_task_records(
     db: &Db,
     task_id: &str,
     place: DonePlace,
     expected_thread: Option<&str>,
+    closes_thread: bool,
 ) -> Result<Task, String> {
     let mut conn = db.0.lock().unwrap();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -673,8 +832,14 @@ pub fn finish_task_records(
         };
         update_task_connection(&tx, task_id, patch)?;
     }
-    let task = move_task_connection(&tx, task_id, "done", place.before)?;
-    if let Some(id) = &task.thread_id {
+    move_task_connection(&tx, task_id, "done", place.before)?;
+    tx.execute(
+        "UPDATE tasks SET dropped = ?2 WHERE id = ?1",
+        params![task_id, place.dropped],
+    )
+    .map_err(|e| e.to_string())?;
+    let task = get_task_connection(&tx, task_id).ok_or("no such task")?;
+    if let Some(id) = task.thread_id.as_ref().filter(|_| closes_thread) {
         let changed = tx
             .execute("UPDATE threads SET done = 1 WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
@@ -694,6 +859,9 @@ pub fn set_task_thread(db: &Db, task_id: &str, thread_id: Option<&str>, started_
          WHERE id = ?1",
         params![task_id, thread_id, started_by_project, now()],
     );
+    if let Some(thread_id) = thread_id {
+        let _ = super::thread_tasks::link(&conn, thread_id, task_id);
+    }
 }
 
 /// Other tasks in `project_root` that are in progress with a thread — in a
@@ -718,15 +886,23 @@ pub fn delete_task(db: &Db, task_id: &str) -> Option<Task> {
     let conn = db.0.lock().unwrap();
     let task = get_task_connection(&conn, task_id)?;
     let _ = conn.execute("DELETE FROM tasks WHERE id = ?1", params![task_id]);
+    let _ = conn.execute(
+        "DELETE FROM thread_tasks WHERE task_id = ?1",
+        params![task_id],
+    );
     Some(task)
 }
 
-/// Forgets a deleted thread's link from its task. The task itself
-/// stays on the board and can be started again.
+/// Forgets a deleted thread's links to its tasks. They stay on the board, and
+/// the one it was started for can be started again.
 pub(super) fn unlink_thread(conn: &Connection, thread_id: &str) {
     let _ = conn.execute(
         "UPDATE tasks SET thread_id = NULL, started_by_project = 0
          WHERE thread_id = ?1",
+        params![thread_id],
+    );
+    let _ = conn.execute(
+        "DELETE FROM thread_tasks WHERE thread_id = ?1",
         params![thread_id],
     );
 }
@@ -737,6 +913,7 @@ pub fn delete_project_board(db: &Db, project_root: &str) {
     let conn = db.0.lock().unwrap();
     let project_id = ensure_project_connection(&conn, project_root);
     for sql in [
+        "DELETE FROM thread_tasks WHERE task_id IN (SELECT id FROM tasks WHERE project_id = ?1)",
         "DELETE FROM tasks WHERE project_id = ?1",
         "DELETE FROM epics WHERE project_id = ?1",
     ] {
@@ -973,18 +1150,20 @@ mod tests {
         assert!(!super::super::get_thread(&db, "thread").unwrap().done);
 
         assert!(
-            finish_task_records(&db, &task.id, DonePlace::default(), Some("different")).is_err()
+            finish_task_records(&db, &task.id, DonePlace::default(), Some("different"), true)
+                .is_err()
         );
         let missing = DonePlace {
             before: Some("missing"),
             epic: Some(None),
+            ..Default::default()
         };
-        assert!(finish_task_records(&db, &task.id, missing, Some("thread")).is_err());
+        assert!(finish_task_records(&db, &task.id, missing, Some("thread"), true).is_err());
         assert_eq!(get_task(&db, &task.id).unwrap().status, "review");
         assert!(!super::super::get_thread(&db, "thread").unwrap().done);
 
         let done =
-            finish_task_records(&db, &task.id, DonePlace::default(), Some("thread")).unwrap();
+            finish_task_records(&db, &task.id, DonePlace::default(), Some("thread"), true).unwrap();
         assert_eq!(done.status, "done");
         assert!(done.completed_at.is_some());
         assert!(super::super::get_thread(&db, "thread").unwrap().done);
@@ -1017,7 +1196,9 @@ mod tests {
             )
             .unwrap();
         }
-        assert!(finish_task_records(&db, &task.id, DonePlace::default(), Some("thread")).is_err());
+        assert!(
+            finish_task_records(&db, &task.id, DonePlace::default(), Some("thread"), true).is_err()
+        );
         let task = get_task(&db, &task.id).unwrap();
         assert_eq!(task.status, "todo");
         assert!(task.completed_at.is_none());
@@ -1280,5 +1461,107 @@ mod tests {
         set_parallel_main_checkout_tasks(&db, "/proj", true);
         assert!(parallel_main_checkout_tasks(&db, "/proj"));
         assert!(!parallel_main_checkout_tasks(&db, "/other"));
+    }
+
+    #[test]
+    fn a_task_can_have_an_id_of_its_own() {
+        let db = temp_db();
+        let labelled = |label: &str| NewTask {
+            label: Some(label.into()),
+            ..new("a")
+        };
+        let a = create_task(&db, "/proj", labelled(" ENG-482 ")).unwrap();
+        assert_eq!((a.name(), a.number), ("ENG-482".into(), 1));
+        for reference in ["ENG-482", "eng-482", "Task 1", &a.id] {
+            assert_eq!(find_task(&db, "/proj", reference).unwrap().id, a.id);
+        }
+        assert!(find_task(&db, "/other", "ENG-482").is_none());
+
+        // One task per ID on a board, and none that finds another by number.
+        assert!(create_task(&db, "/proj", labelled("eng-482")).is_err());
+        assert!(create_task(&db, "/proj", labelled("Task 9")).is_err());
+        assert!(create_task(&db, "/proj", labelled(&"x".repeat(26))).is_err());
+        create_task(&db, "/proj", labelled(&"é".repeat(25))).unwrap();
+        create_task(&db, "/other", labelled("ENG-482")).unwrap();
+
+        let relabel = |label: Option<&str>| {
+            let patch = TaskPatch {
+                label: Some(label.map(str::to_string)),
+                ..Default::default()
+            };
+            update_task(&db, &a.id, patch).unwrap().name()
+        };
+        assert_eq!(relabel(Some("Eng-482")), "Eng-482");
+        assert_eq!(relabel(Some("task 1")), "Task 1");
+        assert_eq!(relabel(Some("SHOP-1")), "SHOP-1");
+        assert_eq!(relabel(None), "Task 1");
+    }
+
+    #[test]
+    fn a_task_links_to_web_addresses_only() {
+        let db = temp_db();
+        let task = create_task(&db, "/proj", new("a")).unwrap();
+        let link = |url: &str| {
+            let patch = TaskPatch {
+                issue_url: Some(Some(url.into())),
+                ..Default::default()
+            };
+            update_task(&db, &task.id, patch).map(|t| t.issue_url)
+        };
+        let jira = "https://example.atlassian.net/browse/ENG-482";
+        assert_eq!(link(jira).unwrap().as_deref(), Some(jira));
+        for bad in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "https://",
+            "ENG-482",
+            "https://a b",
+        ] {
+            assert!(link(bad).is_err(), "{bad}");
+        }
+        assert_eq!(link(" ").unwrap(), None);
+    }
+
+    #[test]
+    fn another_place_in_its_column_is_no_update() {
+        let db = temp_db();
+        let a = create_task(&db, "/proj", new("a")).unwrap();
+        let b = create_task(&db, "/proj", new("b")).unwrap();
+        let age = || {
+            let conn = db.0.lock().unwrap();
+            conn.execute("UPDATE tasks SET updated_at = 5", []).unwrap();
+        };
+        let to = |status: &str| TaskPatch {
+            status: Some(status.into()),
+            ..Default::default()
+        };
+        age();
+        let moved = change_task(&db, &b.id, to("todo"), Some(Some(&a.id))).unwrap();
+        assert_eq!(moved.updated_at, 5);
+        assert_eq!(column(&db, "todo"), ["b", "a"]);
+        assert!(
+            change_task(&db, &b.id, to("review"), Some(None))
+                .unwrap()
+                .updated_at
+                > 5
+        );
+        // Nothing but the task: the user wants to keep it.
+        age();
+        let kept = change_task(&db, &a.id, TaskPatch::default(), None).unwrap();
+        assert!(kept.updated_at > 5);
+    }
+
+    #[test]
+    fn a_dropped_task_is_an_ordinary_one_once_it_leaves_done() {
+        let db = temp_db();
+        let task = create_task(&db, "/proj", new("a")).unwrap();
+        let place = DonePlace {
+            dropped: true,
+            ..Default::default()
+        };
+        let task = finish_task_records(&db, &task.id, place, None, true).unwrap();
+        assert_eq!((task.status.as_str(), task.dropped), ("done", true));
+        let task = move_task(&db, &task.id, "todo", None).unwrap();
+        assert!(!task.dropped);
     }
 }

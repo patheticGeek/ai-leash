@@ -3,7 +3,6 @@ import {
   STATUS_LABELS,
   TASK_STATUSES,
 } from "@ai-leash/core/board";
-import { taskLabel } from "@ai-leash/core/text";
 import type { BoardEpic, BoardTask } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -26,14 +25,17 @@ import {
   MessageSquare,
   Play,
   SquareArrowOutUpRight,
+  SquareArrowUpRight,
 } from "lucide-react";
 import { memo, type ReactNode } from "react";
+import { useUiHost } from "../host";
 import MetaText from "../primitives/MetaText";
 import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import type { RowProps } from "../primitives/useRowList";
 import type { DropData } from "./boardDrag";
-import { cardLabel, isStartable } from "./cards";
+import { cardLabel, isStartable, taskPlaces } from "./cards";
+import { TaskId } from "./TaskId";
 import { EpicToken, PriorityBadge } from "./TaskMeta";
 import { useElapsed } from "./useElapsed";
 
@@ -87,7 +89,11 @@ export interface TaskCardHandlers {
 // Everything a card can do, for its menu. Start and Open its thread are also
 // buttons on the card, which `CardAction` draws where the card has always
 // had them, so they aren't `isInline` here.
-function cardActions(task: BoardTask, handlers: TaskCardHandlers): RowAction[] {
+function cardActions(
+  task: BoardTask,
+  handlers: TaskCardHandlers,
+  openExternal: (url: string) => void,
+): RowAction[] {
   return [
     {
       id: "open",
@@ -121,6 +127,12 @@ function cardActions(task: BoardTask, handlers: TaskCardHandlers): RowAction[] {
           },
         ]
       : []),
+    ...taskPlaces(task).map(({ url, ...place }, i) => ({
+      ...place,
+      icon: SquareArrowUpRight,
+      isSeparated: i === 0,
+      onSelect: () => openExternal(url),
+    })),
     {
       id: "move",
       label: "Move to",
@@ -230,7 +242,7 @@ export const TaskCardBody = memo(function TaskCardBody({
       <HStack hAlign="between" vAlign="center">
         <HStack gap={2} vAlign="center">
           <MetaText color="secondary">
-            {taskLabel(task.number)}
+            <TaskId task={task} />
             {task.size ? ` · ${task.size.toUpperCase()}` : ""}
           </MetaText>
           <PriorityBadge priority={task.priority} />
@@ -340,11 +352,12 @@ function CardRow({
   listeners,
   setActivatorNodeRef,
 }: Omit<TaskCardProps, "lane"> & CardDrag) {
+  const { openExternal } = useUiHost();
   return (
     <RowFrame
       rowId={task.id}
       menuLabel={MENU_LABEL}
-      actions={cardActions(task, handlers)}
+      actions={cardActions(task, handlers, openExternal)}
       isMoreAlwaysShown
     >
       {({ actions, isRevealed, revealProps }) => (

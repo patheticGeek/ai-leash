@@ -25,7 +25,16 @@ const CHANGES: Pick<FinishConfirmation, "uncommitted" | "unmergedCommits"> = {
 // The task once `patch` is saved: null cleared what it's for.
 const patched = (
   task: BoardTask,
-  { size, epicId, description, beforeTaskId: _, ...rest }: TaskPatch,
+  {
+    size,
+    epicId,
+    description,
+    label,
+    issueUrl,
+    pullRequestUrl,
+    beforeTaskId: _,
+    ...rest
+  }: TaskPatch,
 ): BoardTask => ({
   ...task,
   ...rest,
@@ -33,6 +42,12 @@ const patched = (
     description === undefined ? task.description : (description ?? undefined),
   size: size === undefined ? task.size : (size ?? undefined),
   epicId: epicId === undefined ? task.epicId : (epicId ?? undefined),
+  label: label === undefined ? task.label : (label ?? undefined),
+  issueUrl: issueUrl === undefined ? task.issueUrl : (issueUrl ?? undefined),
+  pullRequestUrl:
+    pullRequestUrl === undefined
+      ? task.pullRequestUrl
+      : (pullRequestUrl ?? undefined),
 });
 
 type Kind = "new" | "details" | "start" | "finish" | "failed" | "settings";
@@ -251,6 +266,36 @@ export const NotStarted: Story = {
     await expect(canvas.getByText("Last: start")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await expectClosed(canvas);
+  },
+};
+
+// The ID and links save as they're left. A link that isn't one stays, saying so.
+export const IdAndLinks: Story = {
+  args: { kind: "details" },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = within(await open(userEvent));
+    await userEvent.type(dialog.getByLabelText("ID"), "ENG-482{Enter}");
+    await expect(
+      canvas.getByText('Last: save {"label":"ENG-482"}'),
+    ).toBeInTheDocument();
+    await expect(
+      await dialog.findByRole("heading", { name: "ENG-482" }),
+    ).toBeInTheDocument();
+    const issue = dialog.getByLabelText("Issue");
+    await userEvent.type(issue, "ENG-482{Enter}");
+    await expect(dialog.getByText(/Paste a full link/)).toBeInTheDocument();
+    await expect(issue).toHaveValue("ENG-482");
+    await userEvent.keyboard("{Escape}");
+    await expect(issue).toHaveValue("");
+    await userEvent.type(issue, "https://a.dev/1{Enter}");
+    await expect(
+      canvas.getByText('Last: save {"issueUrl":"https://a.dev/1"}'),
+    ).toBeInTheDocument();
+    await userEvent.clear(dialog.getByLabelText("ID"));
+    await userEvent.tab();
+    await expect(
+      canvas.getByText('Last: save {"label":null}'),
+    ).toBeInTheDocument();
   },
 };
 

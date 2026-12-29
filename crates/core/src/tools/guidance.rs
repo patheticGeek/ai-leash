@@ -150,7 +150,7 @@ fn this_thread(ctx: &ThreadContext) -> String {
              - Task threads you start report back here with `send_message`; nothing else reaches you. The user reviews and merges each task's work."
         ),
         ThreadKind::Task {
-            number,
+            name,
             title,
             started_by_project,
         } => {
@@ -169,7 +169,7 @@ fn this_thread(ctx: &ThreadContext) -> String {
                 "and summarise what you changed and anything left for the reviewer"
             };
             format!(
-                "This is the thread of Task {number}, *{title}*, on the board of {project}. You work {place}.\n\n\
+                "This is the thread of {name}, *{title}*, on the board of {project}. You work {place}.\n\n\
                  - Keep its description current with `update_task`. When you're done, set its status to `review` (never `done`: the user merges it) {report}.\n\
                  - Blocked or need a decision: `send_message` to `\"project\"`. Other tasks only get links or dependency notes from you; work outside this task's scope goes on the board (`create_tasks`)."
             )
@@ -278,7 +278,7 @@ mod tests {
 
     fn task() -> ThreadKind {
         ThreadKind::Task {
-            number: 12,
+            name: "Task 12".into(),
             title: "Fix the diff colours".into(),
             started_by_project: false,
         }
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn a_task_the_project_thread_started_wraps_up_in_one_line() {
         let by_project = ThreadKind::Task {
-            number: 12,
+            name: "Task 12".into(),
             title: "Fix the diff colours".into(),
             started_by_project: true,
         };
@@ -404,7 +404,7 @@ mod tests {
             assert!(!text.contains("report to the project thread"));
         }
         let by_project = ThreadKind::Task {
-            number: 12,
+            name: "Task 12".into(),
             title: "Fix the diff colours".into(),
             started_by_project: true,
         };

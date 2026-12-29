@@ -91,7 +91,7 @@ export default function StartTaskDialog({
         <Layout
           header={
             <DialogHeader
-              title={`Start ${task ? taskLabel(task.number) : "task"}`}
+              title={`Start ${task ? taskLabel(task) : "task"}`}
               subtitle={task?.title}
               onOpenChange={onClose}
             />
@@ -102,7 +102,7 @@ export default function StartTaskDialog({
                 <Text color="secondary">
                   The task gets its own thread, which starts working on it
                   straight away. In a git repository it also gets its own
-                  worktree, on a new task/{task?.number}-… branch.
+                  worktree, on a new branch.
                 </Text>
                 <VStack gap={2}>
                   <Heading level={4} weight="normal">

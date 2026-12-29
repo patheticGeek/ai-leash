@@ -190,7 +190,7 @@ export const WithAKeyboard: Story = {
       expect.objectContaining({ number: 6 }),
     );
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
-    await sheetOf("Task 6: One tab stop per list");
+    await sheetOf("ENG-482: One tab stop per list");
   },
 };
 
@@ -211,7 +211,7 @@ export const Reordering: Story = {
     // dnd-kit starts listening for the arrows a tick later.
     await new Promise((resolve) => setTimeout(resolve, 20));
     await userEvent.keyboard("{ArrowDown}");
-    await isSaid(/In progress, at Task 6/);
+    await isSaid(/In progress, at ENG-482/);
     await userEvent.keyboard(" ");
     await waitFor(() =>
       expect(args.onReorder).toHaveBeenCalledWith(

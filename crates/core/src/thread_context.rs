@@ -38,7 +38,8 @@ pub enum ThreadKind {
     /// `ThreadContext::in_worktree`. `started_by_project`: the project thread
     /// started it (`start_task`), so it reports back there when it's done.
     Task {
-        number: i64,
+        /// Its ID, or `Task 12` (`Task::name`).
+        name: String,
         title: String,
         #[serde(default)]
         started_by_project: bool,
@@ -122,7 +123,7 @@ impl ThreadContext {
             _ => match db::task_for_thread(db, thread_id) {
                 Some(task) => {
                     let kind = ThreadKind::Task {
-                        number: task.number,
+                        name: task.name(),
                         title: task.title,
                         started_by_project: task.started_by_project,
                     };
@@ -151,7 +152,7 @@ fn main_thread_label(db: &Db, main: &str) -> String {
         return "the project thread".into();
     }
     if let Some(task) = db::task_for_thread(db, main) {
-        return format!("the thread of Task {}, *{}*", task.number, task.title);
+        return format!("the thread of {}, *{}*", task.name(), task.title);
     }
     match thread.and_then(|c| c.title).filter(|t| !t.is_empty()) {
         Some(title) => format!("the thread *{title}*"),
@@ -235,7 +236,7 @@ mod tests {
         assert_eq!(
             ctx.kind,
             ThreadKind::Task {
-                number: task.number,
+                name: task.name(),
                 title: "Fix it".into(),
                 started_by_project: false,
             }
@@ -334,7 +335,7 @@ mod tests {
     fn round_trips_through_json() {
         let ctx = ThreadContext {
             kind: ThreadKind::Task {
-                number: 3,
+                name: "Task 3".into(),
                 title: "t".into(),
                 started_by_project: false,
             },

@@ -173,8 +173,10 @@ pub(super) fn reach(db: &Db, from: &str, row: &db::ThreadSummary, viewer_root: &
 fn kind(db: &Db, row: &db::ThreadSummary, viewer_root: &str) -> String {
     if let Some(task) = db::task_for_thread(db, &row.id) {
         return format!(
-            "task thread (Task {}: {}; status {})",
-            task.number, task.title, task.status
+            "task thread ({}: {}; status {})",
+            task.name(),
+            task.title,
+            task.status
         );
     }
     match row.role.as_deref() {

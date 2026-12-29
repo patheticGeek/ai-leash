@@ -54,7 +54,7 @@ export function StartTaskSheet({
       onReloadModels={picks.onReloadModels}
       first={{
         name: "start",
-        title: `Start ${taskLabel(task.number)}`,
+        title: `Start ${taskLabel(task)}`,
         content: (
           <>
             <PhoneNote>{task.title}</PhoneNote>

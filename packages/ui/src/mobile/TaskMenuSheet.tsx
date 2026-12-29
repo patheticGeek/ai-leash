@@ -105,7 +105,7 @@ export function TaskMenuSheet({
     <PhoneSheet
       isOpen={open !== null}
       onClose={() => onSheetChange(null, true)}
-      title={isMove ? "Move to" : `${taskLabel(task.number)}: ${task.title}`}
+      title={isMove ? "Move to" : `${taskLabel(task)}: ${task.title}`}
       onBack={isMove ? () => onSheetChange(null) : undefined}
     >
       {isMove ? (

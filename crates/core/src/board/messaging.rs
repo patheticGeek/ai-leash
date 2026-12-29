@@ -114,7 +114,7 @@ pub(super) fn label(db: &db::Db, thread_id: &str, viewer_root: &str) -> String {
 /// `label` without the project.
 pub(super) fn who(db: &db::Db, thread_id: &str) -> String {
     if let Some(task) = db::task_for_thread(db, thread_id) {
-        return format!("Task {} ({})", task.number, task.title);
+        return format!("{} ({})", task.name(), task.title);
     }
     match db::get_thread(db, thread_id) {
         Some(c) if c.role.as_deref() == Some("project") => "the project thread".into(),
@@ -468,7 +468,7 @@ pub(super) fn address(db: &db::Db, thread: &str, viewer_root: &str) -> String {
         return handle(thread).to_string();
     }
     if let Some(task) = db::task_for_thread(db, thread) {
-        return format!("Task {}", task.number);
+        return task.name();
     }
     match row {
         Some(c) if c.role.as_deref() == Some("project") => "project".into(),
@@ -589,13 +589,15 @@ fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Reci
         }
     }
     if has_project {
-        if let Some(number) = db::parse_task_number(to) {
-            let task = db::find_task(db, project_root, to)
-                .ok_or_else(|| format!("There's no Task {number} on this project's board."))?;
+        let task = db::find_task(db, project_root, to);
+        if let (None, Some(number)) = (&task, db::parse_task_number(to)) {
+            return Err(format!("There's no Task {number} on this project's board."));
+        }
+        if let Some(task) = task {
             let thread_id = task.thread_id.clone().ok_or_else(|| {
                 format!(
-                    "Task {} hasn't been started, so it has no thread to message yet.",
-                    task.number
+                    "{} hasn't been started, so it has no thread to message yet.",
+                    task.name()
                 )
             })?;
             if thread_id == from {
@@ -603,7 +605,7 @@ fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Reci
             }
             return Ok(Recipient {
                 thread_id,
-                label: format!("Task {}", task.number),
+                label: task.name(),
             });
         }
     }
@@ -658,7 +660,7 @@ fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Reci
 fn thread_line(db: &db::Db, thread: &ThreadSummary, viewer_root: &str) -> String {
     let title = thread.title.as_deref().unwrap_or("Untitled");
     let kind = if let Some(task) = db::task_for_thread(db, &thread.id) {
-        format!("Task {}'s thread", task.number)
+        format!("{}'s thread", task.name())
     } else {
         match thread.role.as_deref() {
             Some("project") => "the project thread".into(),

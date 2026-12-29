@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn board_tools_offered_per_thread_kind() {
         let task = ThreadKind::Task {
-            number: 1,
+            name: "Task 1".into(),
             title: "t".into(),
             started_by_project: false,
         };
@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn thread_info_offered_to_every_kind() {
         let task = ThreadKind::Task {
-            number: 1,
+            name: "Task 1".into(),
             title: "t".into(),
             started_by_project: false,
         };

@@ -23,10 +23,20 @@ pub struct Epic {
     pub archived: bool,
     pub created_at: i64,
     pub updated_at: i64,
+    /// Its tasks by how they stand, however long ago they were done.
+    pub open_count: usize,
+    pub done_count: usize,
+    pub dropped_count: usize,
+    /// When one of its tasks last changed. None: it has none.
+    pub last_change: Option<i64>,
 }
 
 const EPIC_COLUMNS: &str =
-    "id, project_id, title, description, color, position, archived, created_at, updated_at";
+    "id, project_id, title, description, color, position, archived, created_at, updated_at, \
+     (SELECT count(*) FROM tasks t WHERE t.epic_id = epics.id AND t.status != 'done'), \
+     (SELECT count(*) FROM tasks t WHERE t.epic_id = epics.id AND t.status = 'done' AND NOT t.dropped), \
+     (SELECT count(*) FROM tasks t WHERE t.epic_id = epics.id AND t.dropped), \
+     (SELECT max(t.updated_at) FROM tasks t WHERE t.epic_id = epics.id)";
 
 fn epic_from_row(row: &Row) -> rusqlite::Result<Epic> {
     Ok(Epic {
@@ -39,6 +49,10 @@ fn epic_from_row(row: &Row) -> rusqlite::Result<Epic> {
         archived: row.get(6)?,
         created_at: row.get(7)?,
         updated_at: row.get(8)?,
+        open_count: row.get(9)?,
+        done_count: row.get(10)?,
+        dropped_count: row.get(11)?,
+        last_change: row.get(12)?,
     })
 }
 
@@ -239,5 +253,31 @@ mod tests {
             }
         )
         .is_err());
+    }
+
+    #[test]
+    fn an_epic_counts_its_tasks() {
+        let db = temp_db();
+        let epic = create_epic(&db, "/proj", new("a")).unwrap();
+        assert_eq!((epic.open_count, epic.done_count), (0, 0));
+        for (status, dropped) in [("todo", false), ("done", false), ("done", true)] {
+            let task = super::super::NewTask {
+                title: "t".into(),
+                epic_id: Some(epic.id.clone()),
+                ..Default::default()
+            };
+            let task = super::super::create_task(&db, "/proj", task).unwrap();
+            if status == "done" {
+                let place = super::super::DonePlace {
+                    dropped,
+                    ..Default::default()
+                };
+                super::super::finish_task_records(&db, &task.id, place, None, true).unwrap();
+            }
+        }
+        let epic = list_epics(&db, "/proj").remove(0);
+        let counts = (epic.open_count, epic.done_count, epic.dropped_count);
+        assert_eq!(counts, (1, 1, 1));
+        assert!(epic.last_change.is_some());
     }
 }

@@ -39,6 +39,10 @@ pub struct Thread {
     pub task_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_number: Option<i64>,
+    /// All the board tasks it works on, that one among them. Left out: none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<LinkedTask>>"))]
+    pub linked_tasks: Vec<LinkedTask>,
     /// What was picked for it. Left out when nothing was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<ThreadPick>,
@@ -64,6 +68,34 @@ pub struct Thread {
     #[serde(default, skip_serializing_if = "is_zero")]
     #[cfg_attr(test, ts(optional, as = "Option<usize>"))]
     pub running_terminals: usize,
+}
+
+/// A task as a thread that works on it names it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedTask {
+    pub id: String,
+    pub number: i64,
+    /// `BoardTask.label`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub title: String,
+}
+
+/// Both lists are of tasks' ids, on the board of the thread's project. The one
+/// that the thread was started for stays linked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LinkTasksParams {
+    pub thread_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
+    pub link: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
+    pub unlink: Vec<String>,
 }
 
 fn is_zero(count: &usize) -> bool {
@@ -400,12 +432,15 @@ pub enum SetDoneResult {
 
 /// What finishing a task would lose, for the user to agree to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct FinishConfirmation {
     pub task_id: String,
     pub task_number: i64,
     pub task_title: String,
+    /// `BoardTask.label`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_label: Option<String>,
     /// Files, as `git status --porcelain` has them.
     pub uncommitted: Vec<String>,
     /// `<short hash> <subject>` of each commit that no other branch has.

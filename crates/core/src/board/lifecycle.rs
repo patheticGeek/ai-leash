@@ -20,7 +20,9 @@ use crate::state::{AppState, ThreadRoot};
 use crate::thread::list;
 use crate::thread::selection::Selection;
 use crate::tools::PermissionLevel;
-use ai_leash_protocol::board::{FinishTaskParams, StartTaskParams};
+use ai_leash_protocol::board::{
+    CheckFinishParams, FinishTaskParams, FinishTasksParams, StartTaskParams, UnfinishedTasks,
+};
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::registry::*;
 use ai_leash_protocol::threads::{FinishConfirmation, SetDoneResult, ThreadResult};
@@ -174,7 +176,9 @@ pub(crate) fn select(
     }
 }
 
-/// `task/<number>-<a few words of the title>`.
+/// `task/<number or label>-<a few words of the title>`. A label goes as it's
+/// written, but for what a branch can't be called: that's how Jira and Linear
+/// tell which issue a branch is for.
 fn task_branch(task: &Task) -> String {
     let mut slug = String::new();
     for c in task.title.to_lowercase().chars() {
@@ -188,10 +192,21 @@ fn task_branch(task: &Task) -> String {
         }
     }
     let slug = slug.trim_matches('-');
-    if slug.is_empty() {
-        format!("task/{}", task.number)
+    let label = task.label.as_deref().unwrap_or_default();
+    let name = label
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let name = if name.is_empty() {
+        task.number.to_string()
     } else {
-        format!("task/{}-{slug}", task.number)
+        name
+    };
+    if slug.is_empty() {
+        format!("task/{name}")
+    } else {
+        format!("task/{name}-{slug}")
     }
 }
 
@@ -208,9 +223,15 @@ fn task_prompt(task: &Task, epic: Option<&str>) -> String {
     if let Some(epic) = epic {
         details.push(format!("Epic: {epic}"));
     }
+    if let Some(url) = &task.issue_url {
+        details.push(format!("Issue: {url}"));
+    }
+    if let Some(url) = &task.pull_request_url {
+        details.push(format!("Pull request: {url}"));
+    }
     let mut prompt = format!(
-        "Work on Task {} from this project's board: {}\n\n{}",
-        task.number,
+        "Work on {} from this project's board: {}\n\n{}",
+        task.name(),
         task.title,
         details.join(" · ")
     );
@@ -232,14 +253,14 @@ pub(crate) fn start(
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
     if task.status == "done" {
         return Err(format!(
-            "Task {} is done. Move it back to Todo to start it again.",
-            task.number
+            "{} is done. Move it back to Todo to start it again.",
+            task.name()
         ));
     }
     if task.thread_id.is_some() {
         return Err(format!(
-            "Task {} is already started — its thread is in the nav panel.",
-            task.number
+            "{} is already started — its thread is in the nav panel.",
+            task.name()
         ));
     }
     let project_root = db::project_root_for_id(&state.db, &task.project_id)
@@ -281,7 +302,7 @@ pub(crate) fn start(
     } else {
         let running = db::running_tasks(&state.db, &project_root, task_id);
         if !running.is_empty() && !db::parallel_main_checkout_tasks(&state.db, &project_root) {
-            let numbers: Vec<String> = running.iter().map(|t| db::task_label(t.number)).collect();
+            let numbers: Vec<String> = running.iter().map(Task::name).collect();
             return Err(format!(
                 "{} already in progress in this project's only checkout (it isn't a git \
                  repository, so tasks can't get worktrees of their own). Finish it first, or \
@@ -358,22 +379,45 @@ impl FinishOutcome {
         match self {
             Self::Done { .. } => SetDoneResult::Changed,
             Self::NeedsConfirmation { changes } => SetDoneResult::NeedsConfirmation {
-                confirmation: FinishConfirmation {
-                    task_id: task.id,
-                    task_number: task.number,
-                    task_title: task.title,
-                    uncommitted: changes.uncommitted,
-                    unmerged_commits: changes.unmerged_commits,
-                },
+                confirmation: confirmation(task, changes),
             },
         }
     }
 }
 
-/// Moves `task_id` to its `place` in Done. If its thread has a worktree, that's removed — unless it has uncommitted changes
-/// or commits no other branch has, in which case nothing happens and those
-/// come back for the caller to confirm (`force`). Its thread is stopped,
-/// marked done, and moved to the primary checkout so it can still be read.
+fn confirmation(task: Task, changes: WorktreeChanges) -> FinishConfirmation {
+    FinishConfirmation {
+        task_id: task.id,
+        task_number: task.number,
+        task_title: task.title,
+        task_label: task.label,
+        uncommitted: changes.uncommitted,
+        unmerged_commits: changes.unmerged_commits,
+    }
+}
+
+/// The thread that's closed with `task`: the one it was started in, unless
+/// that still works on others than `with` it.
+fn closed_thread(state: &AppState, task: &Task, with: &[String]) -> Option<String> {
+    let thread = task.thread_id.clone()?;
+    let mut open = db::open_tasks_of_thread(&state.db, &thread).into_iter();
+    let is_last = open.all(|id| id == task.id || with.contains(&id));
+    is_last.then_some(thread)
+}
+
+fn worktree_of(state: &AppState, thread: Option<&str>) -> Option<PathBuf> {
+    let worktree = db::thread_worktree(&state.db, thread?).map(PathBuf::from);
+    worktree.filter(|p| p.is_dir())
+}
+
+/// Moves `task_id` to its `place` in Done. If its thread has a worktree, that's
+/// removed — unless it has uncommitted changes or commits no other branch has,
+/// in which case nothing happens and those come back for the caller to confirm
+/// (`force`). Its thread is stopped, marked done, and moved to the primary
+/// checkout so it can still be read.
+///
+/// A thread that still works on other tasks goes on as it is, and so does its
+/// worktree, unless it's the thread that's being finished (`expected_thread`).
 pub(crate) async fn finish(
     ctx: &AppContext,
     task_id: &str,
@@ -385,16 +429,15 @@ pub(crate) async fn finish(
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
     let project_root = db::project_root_for_id(&state.db, &task.project_id)
         .ok_or("this task's project is gone")?;
-    let thread = task.thread_id.clone();
-    if expected_thread.is_some() && thread.as_deref() != expected_thread {
+    if expected_thread.is_some() && task.thread_id.as_deref() != expected_thread {
         return Err("the task's thread has changed".into());
     }
+    let thread = match expected_thread {
+        Some(id) => Some(id.to_string()),
+        None => closed_thread(state, &task, &[]),
+    };
     db::check_done_place(&state.db, &task, place)?;
-    let worktree = thread
-        .as_deref()
-        .and_then(|id| db::thread_worktree(&state.db, id))
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir());
+    let worktree = worktree_of(state, thread.as_deref());
 
     if let Some(worktree) = &worktree {
         let changes = git::worktree_changes(worktree)?;
@@ -419,7 +462,8 @@ pub(crate) async fn finish(
             state.thread_roots.lock().unwrap().remove(id);
         }
     }
-    let task = db::finish_task_records(&state.db, task_id, place, expected_thread)?;
+    let task =
+        db::finish_task_records(&state.db, task_id, place, expected_thread, thread.is_some())?;
     if let Some(id) = &thread {
         list::changed(ctx, id);
     }
@@ -468,9 +512,65 @@ impl Handle for BoardFinishTask {
         let place = DonePlace {
             before: p.before_task_id.as_deref(),
             epic: p.epic_id.as_ref().map(Option::as_deref),
+            dropped: p.is_dropped,
         };
         let finished = finish(ctx, &task.id, place, confirmed.is_some(), None);
         Ok(finished.await?.answer(task))
+    }
+}
+
+/// Those of `ids` that aren't in Done yet. One that's gone isn't either.
+fn unfinished(state: &AppState, ids: &[String]) -> Vec<Task> {
+    let tasks = ids.iter().filter_map(|id| db::get_task(&state.db, id));
+    tasks.filter(|task| task.status != "done").collect()
+}
+
+impl Handle for BoardCheckFinish {
+    async fn handle(ctx: &AppContext, _: &Caller, p: CheckFinishParams) -> Answer<UnfinishedTasks> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let mut confirmations = Vec::new();
+            for task in unfinished(&ctx.state, &p.task_ids) {
+                let thread = closed_thread(&ctx.state, &task, &p.task_ids);
+                let Some(worktree) = worktree_of(&ctx.state, thread.as_deref()) else {
+                    continue;
+                };
+                let changes = git::worktree_changes(&worktree)?;
+                if !changes.is_empty() {
+                    confirmations.push(confirmation(task, changes));
+                }
+            }
+            Ok(UnfinishedTasks { confirmations })
+        })
+        .await
+    }
+}
+
+impl Handle for BoardFinishTasks {
+    async fn handle(ctx: &AppContext, _: &Caller, p: FinishTasksParams) -> Answer<UnfinishedTasks> {
+        let (task_ctx, ids) = (ctx.clone(), p.task_ids);
+        let mut tasks = blocking(move || Ok(unfinished(&task_ctx.state, &ids))).await?;
+        // A thread is closed with the last of its tasks, and only the one it
+        // was started for does that.
+        tasks.sort_by_key(|task| task.thread_id.is_some());
+        let mut confirmations = Vec::new();
+        let mut failed = None;
+        for task in tasks {
+            let is_confirmed = p.confirmed_task_ids.contains(&task.id);
+            let place = DonePlace::default();
+            match finish(ctx, &task.id, place, is_confirmed, None).await {
+                Ok(FinishOutcome::Done { .. }) => {}
+                Ok(FinishOutcome::NeedsConfirmation { changes }) => {
+                    confirmations.push(confirmation(task, changes));
+                }
+                // The others don't depend on it.
+                Err(why) => failed = failed.or(Some(format!("{}: {why}", task.name()))),
+            }
+        }
+        match failed {
+            Some(why) => Err(why.into()),
+            None => Ok(UnfinishedTasks { confirmations }),
+        }
     }
 }
 
@@ -497,6 +597,10 @@ mod tests {
             started_at: None,
             completed_at: None,
             agent: AgentDefaults::default(),
+            label: None,
+            issue_url: None,
+            pull_request_url: None,
+            dropped: false,
         }
     }
 
@@ -510,6 +614,66 @@ mod tests {
         let long = task_branch(&task(1, &"word ".repeat(30)));
         assert!(long.len() <= "task/1-".len() + 40, "{long}");
         assert!(!long.ends_with('-'));
+        let mut named = task(12, "Fix it");
+        named.label = Some("ENG-482".into());
+        assert_eq!(task_branch(&named), "task/ENG-482-fix-it");
+        named.label = Some("../é ~x".into());
+        assert_eq!(task_branch(&named), "task/x-fix-it");
+        named.label = Some("é".into());
+        assert_eq!(task_branch(&named), "task/12-fix-it");
+    }
+
+    #[tokio::test]
+    async fn a_thread_goes_on_until_the_last_of_its_tasks_is_done() {
+        use crate::app_context::tests::test_context;
+        use crate::test_support::{ask, temp_repo};
+        use serde_json::json;
+
+        let t = test_context();
+        let (db, by) = (t.ctx.db(), &Caller::Window);
+        let root = temp_repo();
+        let path = root.to_str().unwrap();
+        let worktree = git::create_task_worktree(&root, "task/1").unwrap();
+        assert!(db::create_thread(db, "t1", path, worktree.to_str()));
+        let new = |title: &str| {
+            let new = db::NewTask {
+                title: title.into(),
+                ..Default::default()
+            };
+            db::create_task(db, path, new).unwrap().id
+        };
+        let (own, other, third) = (new("own"), new("other"), new("third"));
+        db::set_task_thread(db, &own, Some("t1"), false);
+        let link = json!({ "threadId": "t1", "link": [other] });
+        ask(&t.ctx, by, "threads.link_tasks", link).await.unwrap();
+        let is_open = || !db::get_thread(db, "t1").unwrap().done && worktree.exists();
+
+        ask(&t.ctx, by, "board.finish_task", json!({ "taskId": own }))
+            .await
+            .unwrap();
+        assert_eq!(db::get_task(db, &own).unwrap().status, "done");
+        assert!(is_open());
+
+        // Together they close it, but not over work that would be lost.
+        db::move_task(db, &own, "review", None).unwrap();
+        std::fs::write(worktree.join("new.txt"), "x").unwrap();
+        let ids = json!([own, other, third]);
+        let check = json!({ "taskIds": ids });
+        let lost = ask(&t.ctx, by, "board.check_finish", check).await.unwrap();
+        assert_eq!(lost["confirmations"][0]["taskId"], json!(own));
+        assert_eq!(lost["confirmations"].as_array().unwrap().len(), 1);
+
+        let finish = json!({ "taskIds": ids, "confirmedTaskIds": [] });
+        let left = ask(&t.ctx, by, "board.finish_tasks", finish).await.unwrap();
+        assert_eq!(left["confirmations"][0]["taskId"], json!(own));
+        assert_eq!(db::get_task(db, &other).unwrap().status, "done");
+        assert_eq!(db::get_task(db, &third).unwrap().status, "done");
+        assert!(is_open());
+
+        let finish = json!({ "taskIds": ids, "confirmedTaskIds": [own] });
+        let left = ask(&t.ctx, by, "board.finish_tasks", finish).await.unwrap();
+        assert_eq!(left["confirmations"], json!([]));
+        assert!(db::get_thread(db, "t1").unwrap().done && !worktree.exists());
     }
 
     #[cfg(unix)]

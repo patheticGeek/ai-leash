@@ -297,7 +297,19 @@ color: string,
 /**
  * It isn't offered for tasks any more. Those that have it keep it.
  */
-isArchived?: boolean, };
+isArchived?: boolean, 
+/**
+ * How many of its tasks aren't in Done.
+ */
+openCount?: number, 
+/**
+ * How many were done, however long ago.
+ */
+doneCount?: number, droppedCount?: number, 
+/**
+ * When one of its tasks last changed. Left out: it has none.
+ */
+lastChangeAt?: number, };
 
 export type BoardEvent = { "type": "changed", board: Board, } | { "type": "unknown" };
 
@@ -323,11 +335,28 @@ export type BoardTask = { id: string,
  * What people call it by, as `Task 12`. Only of its project, and never
  * given again.
  */
-number: number, title: string, status: TaskStatus, priority: TaskPriority, size?: TaskSize, epicId?: string, 
+number: number, 
+/**
+ * What it's called in place of `Task 12`, on one line and 25 characters at
+ * most: what it's called where it came from, or whatever the user wants.
+ */
+label?: string, title: string, status: TaskStatus, priority: TaskPriority, size?: TaskSize, epicId?: string, 
 /**
  * Once it was started.
  */
 threadId?: string, createdAt: number, updatedAt: number, startedAt?: number, completedAt?: number, 
+/**
+ * The issue it's about, on any site: an `http(s)` address.
+ */
+issueUrl?: string, 
+/**
+ * The same of its pull request.
+ */
+pullRequestUrl?: string, 
+/**
+ * It's in Done without having been done: nobody is going to.
+ */
+isDropped?: boolean, 
 /**
  * Markdown. Only `board.task` has it, and the next: a board leaves both
  * out, whether there are any or not.
@@ -358,6 +387,8 @@ isStaged?: boolean,
  * Where a renamed one was.
  */
 origPath?: string, };
+
+export type CheckFinishParams = { taskIds: Array<string>, };
 
 /**
  * A checkout as it is. What's in it is asked for: `files.…`, `review.…`.
@@ -567,7 +598,11 @@ status?: TaskStatus,
 /**
  * Left out: Medium.
  */
-priority?: TaskPriority, size?: TaskSize, epicId?: string, pick?: ThreadPick, };
+priority?: TaskPriority, size?: TaskSize, epicId?: string, pick?: ThreadPick, 
+/**
+ * `BoardTask.label`. No other task of the project has it.
+ */
+label?: string, issueUrl?: string, pullRequestUrl?: string, };
 
 export type CreateWorktreeParams = { 
 /**
@@ -797,6 +832,10 @@ handle: string, };
  */
 export type FinishConfirmation = { taskId: string, taskNumber: number, taskTitle: string, 
 /**
+ * `BoardTask.label`.
+ */
+taskLabel?: string, 
+/**
  * Files, as `git status --porcelain` has them.
  */
 uncommitted: Array<string>, 
@@ -819,7 +858,17 @@ epicId?: string | null,
  * The task the user agreed to finish, whatever that loses: this one
  * (`SetDoneResult`).
  */
-confirmedTaskId?: string, };
+confirmedTaskId?: string, 
+/**
+ * It's dropped rather than done: `BoardTask.isDropped`.
+ */
+isDropped?: boolean, };
+
+export type FinishTasksParams = { taskIds: Array<string>, 
+/**
+ * Those of them that the user agreed to finish, whatever that loses.
+ */
+confirmedTaskIds?: Array<string>, };
 
 export type Folder = { 
 /**
@@ -1023,6 +1072,21 @@ id: number, outcome: TurnOutcome,
  * In epoch seconds.
  */
 endedAt: number, };
+
+/**
+ * Both lists are of tasks' ids, on the board of the thread's project. The one
+ * that the thread was started for stays linked.
+ */
+export type LinkTasksParams = { threadId: string, link?: Array<string>, unlink?: Array<string>, };
+
+/**
+ * A task as a thread that works on it names it.
+ */
+export type LinkedTask = { id: string, number: number, 
+/**
+ * `BoardTask.label`.
+ */
+label?: string, title: string, };
 
 export type ListFolderParams = { checkout: CheckoutRef, 
 /**
@@ -2076,6 +2140,10 @@ branch?: string,
  */
 taskId?: string, taskNumber?: number, 
 /**
+ * All the board tasks it works on, that one among them. Left out: none.
+ */
+linkedTasks?: Array<LinkedTask>, 
+/**
  * What was picked for it. Left out when nothing was.
  */
 pick?: ThreadPick, state: ThreadStatus, 
@@ -2436,6 +2504,11 @@ permissionDenials?: number,
 compactions?: number, model?: TurnModel, };
 
 /**
+ * Those that can't be finished without the user agreeing to lose this.
+ */
+export type UnfinishedTasks = { confirmations: Array<FinishConfirmation>, };
+
+/**
  * What's left out stays as it is.
  */
 export type UpdateActionParams = { checkout: CheckoutRef, actionId: string, name?: string, command?: string, };
@@ -2492,7 +2565,11 @@ beforeTaskId?: string | null, priority?: TaskPriority, size?: TaskSize | null, e
 /**
  * All that's picked for it.
  */
-pick?: ThreadPick, };
+pick?: ThreadPick, 
+/**
+ * `null`: it's called by its number.
+ */
+label?: string | null, issueUrl?: string | null, pullRequestUrl?: string | null, };
 
 export type UploadParams = { uploadId: string, };
 
@@ -2677,6 +2754,10 @@ export type HostMethods = {
    */
   "threads.set_done": { params: SetDoneParams; result: SetDoneResult };
   /**
+   * Says which of its project's tasks a thread works on.
+   */
+  "threads.link_tasks": { params: LinkTasksParams; result: Empty };
+  /**
    * Deletes a thread with its side threads and sub-agents, whatever runs.
    * A sub-agent's own only once it has finished.
    */
@@ -2828,6 +2909,15 @@ export type HostMethods = {
    * worktree removed.
    */
   "board.finish_task": { params: FinishTaskParams; result: SetDoneResult };
+  /**
+   * What finishing these would lose, before any of them is.
+   */
+  "board.check_finish": { params: CheckFinishParams; result: UnfinishedTasks };
+  /**
+   * Finishes several tasks. One that would lose work is left as it is,
+   * unless the user agreed to that.
+   */
+  "board.finish_tasks": { params: FinishTasksParams; result: UnfinishedTasks };
   /**
    * Adds an epic after the others.
    */
@@ -3130,6 +3220,7 @@ export const METHOD_ACCESS = {
   "threads.pick": "read_write",
   "threads.rename": "read_write",
   "threads.set_done": "read_write",
+  "threads.link_tasks": "read_write",
   "threads.delete": "read_write",
   "threads.send": "read_write",
   "threads.stop": "read_write",
@@ -3164,6 +3255,8 @@ export const METHOD_ACCESS = {
   "board.delete_task": "read_write",
   "board.start_task": "read_write",
   "board.finish_task": "read_write",
+  "board.check_finish": "read_write",
+  "board.finish_tasks": "read_write",
   "board.create_epic": "read_write",
   "board.update_epic": "read_write",
   "board.delete_epic": "read_write",

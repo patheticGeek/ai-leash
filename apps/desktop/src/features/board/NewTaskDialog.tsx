@@ -50,7 +50,7 @@ export default function NewTaskDialog({
     onOpenChange(false);
     if (startNow) {
       startTask(task.id).catch((err) =>
-        onStartFailed(`${taskLabel(task.number)} was created: ${err}`),
+        onStartFailed(`${taskLabel(task)} was created: ${err}`),
       );
     }
   }

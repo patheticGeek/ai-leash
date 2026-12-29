@@ -62,6 +62,9 @@ export const BOARD: Board = {
       threadId: WORKING_THREAD,
     }),
     task(6, "One tab stop per list", "in_progress", {
+      label: "ENG-482",
+      issueUrl: "https://example.atlassian.net/browse/ENG-482",
+      pullRequestUrl: "https://example.com/pull/7",
       size: "m",
       epicId: "e2",
       threadId: "thread-6",

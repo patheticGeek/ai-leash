@@ -74,7 +74,7 @@ export function NewTask({
     const onCreated = async (task: BoardTask) => {
       forgetNewTask(current.id, projectId);
       showColumn(projectId, status === "unknown" ? "todo" : status);
-      if (starts) await startNow(task.id, taskLabel(task.number), place);
+      if (starts) await startNow(task.id, taskLabel(task), place);
       else goBackFrom(place);
     };
     const fields = {
