@@ -1,3 +1,4 @@
+import type { PickedWorktrees } from "@ai-leash/core/types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
@@ -9,6 +10,7 @@ import {
 import { computerPage, phone } from "./storyFixtures";
 
 const onResumeChange = fn();
+const onWorktreesChange = fn();
 const onCommandChange = fn();
 
 const meta = {
@@ -27,10 +29,16 @@ type Story = StoryObj<typeof meta>;
 
 function Threads() {
   const [on, setOn] = useState(false);
+  const [worktrees, setWorktrees] = useState<PickedWorktrees>("ask");
   return (
     <ComputerThreadsScreen
       {...computerPage}
       autoResumeOnLimit={on}
+      pickedWorktrees={worktrees}
+      onPickedWorktreesChange={(next) => {
+        onWorktreesChange(next);
+        setWorktrees(next);
+      }}
       onChange={(next) => {
         onResumeChange(next);
         setOn(next);
@@ -48,6 +56,10 @@ export const UsageLimits: Story = {
     await userEvent.click(resume);
     await expect(onResumeChange).toHaveBeenCalledWith(true);
     await expect(resume).toBeChecked();
+    await userEvent.click(
+      canvas.getByRole("option", { name: "Remove worktree" }),
+    );
+    await expect(onWorktreesChange).toHaveBeenCalledWith("remove");
   },
 };
 

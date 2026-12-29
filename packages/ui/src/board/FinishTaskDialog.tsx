@@ -1,5 +1,8 @@
 import { taskLabel } from "@ai-leash/core/text";
-import type { FinishConfirmation } from "@ai-leash/core/types";
+import type {
+  FinishConfirmation,
+  RemovableWorktree,
+} from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -9,11 +12,15 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { CLEAN_UP_TITLE, cleanUpLabel, LEFT_SOMETHING } from "./cleanupText";
 import { losesWork, lossParts } from "./finishLoss";
+import WorktreeDialog from "./WorktreeDialog";
 
-// What finishing a task would lose with its worktree, and whether its threads
-// have something to clean up. A thread without a task has only the latter.
+// What finishing a task, or a thread without one, would lose with its
+// worktree, and whether its threads have something to clean up.
 export type UnfinishedWork = Partial<FinishConfirmation> &
-  Pick<FinishConfirmation, "uncommitted" | "unmergedCommits">;
+  Pick<FinishConfirmation, "uncommitted" | "unmergedCommits"> & {
+    // What becomes of these comes before the rest.
+    askedWorktrees?: readonly RemovableWorktree[];
+  };
 
 // Null for a thread without a task.
 const taskOf = ({ taskNumber: number, taskLabel: label }: UnfinishedWork) =>
@@ -29,7 +36,7 @@ function describe(work: UnfinishedWork): string {
     work.uncommitted.length > 0
       ? "Removing it deletes the uncommitted changes; its branch and commits are kept."
       : "Removing it keeps its branch, so the commits stay reachable.";
-  return `${taskOf(work)}'s worktree has ${parts.join(" and ")}. ${consequence}`;
+  return `${taskOf(work) ?? "This thread"}'s worktree has ${parts.join(" and ")}. ${consequence}`;
 }
 
 export interface FinishTaskDialogProps {
@@ -41,6 +48,8 @@ export interface FinishTaskDialogProps {
   onConfirm: () => void;
   // Has the thread's agent clean up instead. Left out: it can't be asked.
   onCleanUp?: () => void;
+  // The answer to `askedWorktrees` (`WorktreeQuestionProps`).
+  onPickWorktree?: (isRemoved: boolean, isEveryTime: boolean) => void;
   onClose: () => void;
 }
 
@@ -88,6 +97,7 @@ export default function FinishTaskDialog({
   isWorking,
   onConfirm,
   onCleanUp,
+  onPickWorktree,
   onClose,
 }: FinishTaskDialogProps) {
   if (!pending) {
@@ -100,6 +110,17 @@ export default function FinishTaskDialog({
         description={error}
         actionLabel="OK"
         onAction={onClose}
+      />
+    );
+  }
+  if (pending.askedWorktrees && onPickWorktree) {
+    return (
+      <WorktreeDialog
+        worktrees={pending.askedWorktrees}
+        error={error}
+        isWorking={isWorking}
+        onPick={onPickWorktree}
+        onClose={onClose}
       />
     );
   }
@@ -151,15 +172,20 @@ export default function FinishTaskDialog({
       </Dialog>
     );
   }
-  const description = `${describe(pending)} Keeping it leaves the task where it is.`;
+  const task = taskOf(pending);
+  const description = `${describe(pending)} ${
+    task
+      ? "Keeping it leaves the task where it is."
+      : "Keeping it leaves the thread open."
+  }`;
+  const lost =
+    pending.uncommitted.length > 0 ? "uncommitted changes" : "unmerged commits";
   return (
     <AlertDialog
       isOpen
       onOpenChange={(open) => !open && onClose()}
       title={
-        pending.uncommitted.length > 0
-          ? `Finish ${taskOf(pending)} with uncommitted changes?`
-          : `Finish ${taskOf(pending)} with unmerged commits?`
+        task ? `Finish ${task} with ${lost}?` : `Mark as done with ${lost}?`
       }
       description={
         error ? `${description} Couldn't remove it: ${error}` : description

@@ -2,11 +2,12 @@
 //! moving the thread there (`tools::switch_worktree`), and whose job it is to
 //! remove it in the end.
 //!
-//! A task's worktree is removed as the task is finished (`board::lifecycle`).
-//! With threads moving between worktrees that isn't enough to go by: one that a
-//! thread only borrows (`db::borrows_worktree`) or that others work in stays.
-//! And so that none is forgotten, a thread that made or left one that nobody
-//! removes that way has something to clean up (`thread::cleanup`).
+//! The worktree that was made for a thread is removed once that's done, by
+//! itself or with its task (`board::lifecycle::close`). With threads moving
+//! between worktrees that isn't enough to go by: one that a thread only borrows
+//! (`db::borrows_worktree`) or that others work in stays. And so that none is
+//! forgotten, a thread that left one that nobody removes that way has something
+//! to clean up (`thread::cleanup`).
 
 use super::{cleanup, list};
 use crate::app_context::AppContext;
@@ -16,6 +17,7 @@ use crate::git;
 use crate::git_heads;
 use crate::state::{AppState, ThreadRoot};
 use ai_leash_protocol::git::GitWorktree;
+use ai_leash_protocol::threads::RemovableWorktree;
 use std::path::{Path, PathBuf};
 
 /// What the project's main checkout may be called where a worktree is named.
@@ -44,19 +46,59 @@ pub(crate) fn others_in(state: &AppState, folder: &Path, except: &[String]) -> V
 }
 
 /// The worktree that goes once `thread_id` is done, along with `closing`: its
-/// own, unless others work there.
-pub(crate) fn goes_with(state: &AppState, thread_id: &str, closing: &[String]) -> Option<PathBuf> {
-    let worktree = own(state, thread_id)?;
-    let mut except = closing.to_vec();
-    except.push(thread_id.into());
-    others_in(state, &worktree, &except)
-        .is_empty()
-        .then_some(worktree)
+/// own, unless others work there. `takes_picked`: also one that isn't its own.
+pub(crate) fn goes_with(
+    state: &AppState,
+    thread_id: &str,
+    closing: &[String],
+    takes_picked: bool,
+) -> Option<PathBuf> {
+    let worktree = own(state, thread_id)
+        .or_else(|| picked(state, thread_id).filter(|_| takes_picked))
+        .filter(|path| is_only_user(state, path, thread_id, closing))?;
+    Some(worktree)
 }
 
-/// The worktree that's `thread_id`'s to remove: one that was made for its task.
+fn is_only_user(state: &AppState, path: &Path, thread_id: &str, closing: &[String]) -> bool {
+    let mut except = closing.to_vec();
+    except.push(thread_id.into());
+    others_in(state, path, &except).is_empty()
+}
+
+/// The worktrees that `closing`, which are closed together, work in without
+/// those being their own, as far as they could be removed all the same: nobody
+/// else is there, and they're no project's folder.
+pub(crate) fn removable(state: &AppState, closing: &[String]) -> Vec<RemovableWorktree> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for id in closing {
+        let path = picked(state, id).filter(|path| is_only_user(state, path, id, closing));
+        paths.extend(path.filter(|path| !paths.contains(path)));
+    }
+    let worktree = |path: PathBuf| RemovableWorktree {
+        branch: git_heads::branch(state, &path),
+        path: path.display().to_string(),
+    };
+    paths.into_iter().map(worktree).collect()
+}
+
+fn picked(state: &AppState, thread_id: &str) -> Option<PathBuf> {
+    let row = db::get_thread(&state.db, thread_id)?;
+    let path = PathBuf::from(row.worktree_path?);
+    if !path.is_dir() || !db::borrows_worktree(&state.db, thread_id) {
+        return None;
+    }
+    let all = Worktrees::of(Path::new(&row.project_root)).ok()?;
+    let is_worktree = matches!(all.at(&path)?, Place::Worktree(at) if is_same(&at, &path));
+    // It may be a project here itself.
+    let has_project = db::list_projects(&state.db)
+        .iter()
+        .filter_map(|project| Path::new(&project.root_path).canonicalize().ok())
+        .any(|root| path.canonicalize().is_ok_and(|path| root.starts_with(path)));
+    (is_worktree && !has_project).then_some(path)
+}
+
+/// The worktree that's `thread_id`'s to remove: one that was made for it.
 fn own(state: &AppState, thread_id: &str) -> Option<PathBuf> {
-    db::task_for_thread(&state.db, thread_id)?;
     let path = PathBuf::from(db::thread_worktree(&state.db, thread_id)?);
     (path.is_dir() && !db::borrows_worktree(&state.db, thread_id)).then_some(path)
 }
@@ -75,18 +117,18 @@ pub(crate) fn hand_over(ctx: &AppContext, thread_id: &str) {
 fn pass_on(ctx: &AppContext, thread_id: &str, worktree: &Path) {
     let state = &ctx.state;
     let others = others_in(state, worktree, &[thread_id.to_string()]);
+    // The project thread is never done.
+    let ends = |other: &&ThreadSummary| other.role.as_deref() != Some("project");
     let has_it = |other: &&ThreadSummary| {
         let path = other.worktree_path.as_deref();
-        other.task_id.is_some() && path.is_some_and(|path| is_same(Path::new(path), worktree))
+        path.is_some_and(|path| is_same(Path::new(path), worktree))
     };
-    if let Some(other) = others.iter().find(has_it) {
-        // Finishing its task removes it.
+    if let Some(other) = others.iter().filter(ends).find(has_it) {
+        // It's removed once that one is done.
         db::set_borrows_worktree(&state.db, &other.id, false);
         return;
     }
-    // The project thread is never done, so nobody would be asked.
-    let is_asked = |other: &&ThreadSummary| other.role.as_deref() != Some("project");
-    let keeper = others.iter().find(is_asked);
+    let keeper = others.iter().find(ends);
     cleanup::set(ctx, keeper.map_or(thread_id, |other| &other.id), true);
 }
 
@@ -128,14 +170,9 @@ pub(crate) fn move_to(
     let state = &ctx.state;
     let row = db::get_thread(&state.db, thread_id).ok_or("this thread is gone")?;
     let left = own(state, thread_id);
-    // Only finishing a task removes a worktree.
-    let goes_with_task = is_new && row.task_id.is_some();
     let path = worktree.map(|path| path.display().to_string());
-    let is_borrowed = path.is_some() && !goes_with_task;
+    let is_borrowed = path.is_some() && !is_new;
     db::move_thread_to_worktree(&state.db, thread_id, path.as_deref(), is_borrowed)?;
-    if is_new && !goes_with_task {
-        cleanup::set(ctx, thread_id, true);
-    }
     if let Some(left) = left {
         pass_on(ctx, thread_id, &left);
     }

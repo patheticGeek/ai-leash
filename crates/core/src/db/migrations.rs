@@ -56,6 +56,7 @@ const MIGRATIONS: &[Migration] = &[
     v37_task_links,
     v38_needs_cleanup,
     v39_borrowed_worktrees,
+    v40_own_worktrees,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -695,6 +696,21 @@ fn v39_borrowed_worktrees(conn: &Connection) {
     }
 }
 
+/// A thread without a task takes its worktree along too once it's done. Whether
+/// that was made for it wasn't kept so far, so it counts as one that was there
+/// before: the user is asked.
+fn v40_own_worktrees(conn: &Connection) {
+    if has_table(conn, "threads") && has_table(conn, "tasks") {
+        conn.execute(
+            "UPDATE threads SET borrows_worktree = 1
+             WHERE worktree_path IS NOT NULL
+             AND id NOT IN (SELECT thread_id FROM tasks WHERE thread_id IS NOT NULL)",
+            [],
+        )
+        .expect("failed to keep the threads' worktrees");
+    }
+}
+
 /// Whether a thread left something to clean up (`thread::cleanup`).
 fn v38_needs_cleanup(conn: &Connection) {
     if has_table(conn, "threads") {
@@ -1204,6 +1220,29 @@ mod tests {
             )
             .unwrap();
         assert_eq!(phone, ("read".into(), 2));
+    }
+
+    #[test]
+    fn v40_only_leaves_the_worktrees_made_for_a_task() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE tasks (id TEXT, thread_id TEXT);
+             INSERT INTO tasks VALUES ('a', 'task'), ('b', NULL);
+             CREATE TABLE threads (id TEXT, worktree_path TEXT,
+                 borrows_worktree INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO threads (id, worktree_path) VALUES
+                 ('task', '/wt/a'), ('plain', '/wt/b'), ('main', NULL);",
+        )
+        .unwrap();
+        v40_own_worktrees(&conn);
+        let borrows: String = conn
+            .query_row(
+                "SELECT group_concat(id) FROM threads WHERE borrows_worktree = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(borrows, "plain");
     }
 
     #[test]

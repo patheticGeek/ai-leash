@@ -412,6 +412,32 @@ export const FinishLeavesSomething: Story = {
   },
 };
 
+// The worktree wasn't made for it.
+export const FinishAsksAboutTheWorktree: Story = {
+  args: {
+    sheet: "finish",
+    losesWork: {
+      askedWorktrees: [{ path: "/shop.worktrees/cart", branch: "fix/cart" }],
+      uncommitted: [],
+      unmergedCommits: [],
+    },
+    onPickWorktree: fn(),
+  },
+  play: async ({ args, userEvent }) => {
+    const sheet = await openSheet("Remove the worktree too?");
+    await userEvent.click(
+      sheet.getByRole("switch", { name: /^Do this every time/ }),
+    );
+    await userEvent.click(
+      sheet.getByRole("button", { name: "Remove worktree" }),
+    );
+    await expect(args.onPickWorktree).toHaveBeenCalledWith(true, true);
+    await userEvent.click(sheet.getByRole("button", { name: "Keep worktree" }));
+    await expect(args.onPickWorktree).toHaveBeenCalledWith(false, true);
+    await expect(args.onConfirmFinish).not.toHaveBeenCalled();
+  },
+};
+
 export const DeleteLeavesSomething: Story = {
   args: {
     thread: { kind: "thread", thread: { ...tests, needsCleanup: true } },

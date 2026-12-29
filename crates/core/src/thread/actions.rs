@@ -3,7 +3,7 @@
 //! (`list::changed`).
 
 use super::list::{self, changed, sub_agent, thread};
-use super::{composer, selection};
+use super::{composer, selection, worktree};
 use crate::app_context::AppContext;
 use crate::board::{self, lifecycle};
 use crate::db::{self, DonePlace, ThreadSummary};
@@ -133,7 +133,7 @@ fn open_side(ctx: &AppContext, p: OpenSideThreadParams) -> Answer<Thread> {
 
 /// Marks a thread done or not. Done also finishes the task it was started for,
 /// if any and unless it's `is_only_thread`, and takes the worktree that was made
-/// for that. It may need the user's go-ahead first: `confirmed_task_id` is that
+/// for the thread. If that fails, it isn't done. It may need the user's go-ahead first: `confirmed_task_id` is that
 /// task, and `confirmed_cleanup` says that they agreed to leave what the thread
 /// has to clean up.
 async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
@@ -143,11 +143,21 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     if p.is_done && confirmed.is_some_and(|id| task.as_ref().map(|t| t.id.as_str()) != Some(id)) {
         return Err("The thread's task has changed.".to_string().into());
     }
+    let closing: &[String] = if p.is_done {
+        std::slice::from_ref(id)
+    } else {
+        &[]
+    };
+    let takes_picked = match lifecycle::takes_picked(&ctx.state, closing, p.picked_worktree) {
+        Ok(takes_picked) => takes_picked,
+        Err(worktrees) => return Ok(SetDoneResult::AsksWorktree { worktrees }),
+    };
     if let Some(task) = task {
         let threads = std::slice::from_ref(id);
         let agreed = lifecycle::Agreed {
             loss: confirmed.is_some(),
             cleanup: confirmed.is_some() || p.confirmed_cleanup == Some(true),
+            takes_picked,
         };
         if let Some(unfinished) = lifecycle::close(ctx, threads, agreed).await? {
             return Ok(lifecycle::needs_confirmation(task, unfinished));
@@ -155,10 +165,9 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
         if !p.is_only_thread && task.status != "done" {
             db::finish_task_records(ctx.db(), &task.id, DonePlace::default(), &[])?;
         }
-    } else if p.is_done && p.confirmed_cleanup == Some(false) {
-        let row = db::get_thread(ctx.db(), id);
-        if row.is_some_and(|row| row.needs_cleanup) {
-            return Ok(SetDoneResult::NeedsCleanup);
+    } else if p.is_done {
+        if let Some(asked) = close_without_task(ctx, &p, takes_picked).await? {
+            return Ok(asked);
         }
     }
     db::set_thread_done(ctx.db(), id, p.is_done)?;
@@ -169,6 +178,39 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     }
     board::links_changed(ctx, id);
     Ok(SetDoneResult::Changed)
+}
+
+/// Closes a thread that wasn't started for a task, before it's marked done.
+/// Comes back with what the user has to agree to first, if anything.
+async fn close_without_task(
+    ctx: &AppContext,
+    p: &SetDoneParams,
+    takes_picked: bool,
+) -> Result<Option<SetDoneResult>, String> {
+    let id = &p.thread_id;
+    let asks_cleanup = p.confirmed_cleanup == Some(false);
+    if worktree::goes_with(&ctx.state, id, &[], takes_picked).is_none() {
+        let row = db::get_thread(ctx.db(), id).filter(|row| asks_cleanup && row.needs_cleanup);
+        return Ok(row.map(|_| SetDoneResult::NeedsCleanup));
+    }
+    let agreed = lifecycle::Agreed {
+        loss: p.confirmed_loss == Some(true),
+        cleanup: !asks_cleanup,
+        takes_picked,
+    };
+    let unfinished = lifecycle::close(ctx, std::slice::from_ref(id), agreed).await?;
+    Ok(unfinished.and_then(|left| {
+        let needs_cleanup = asks_cleanup && !left.to_clean_up.is_empty();
+        // An older client can't ask about it: the worktree stays.
+        if left.changes.is_empty() || p.confirmed_loss.is_none() {
+            return needs_cleanup.then_some(SetDoneResult::NeedsCleanup);
+        }
+        Some(SetDoneResult::LosesWork {
+            uncommitted: left.changes.uncommitted,
+            unmerged_commits: left.changes.unmerged_commits,
+            needs_cleanup,
+        })
+    }))
 }
 
 /// Removes one thread for good — its own row plus everything it owns (see

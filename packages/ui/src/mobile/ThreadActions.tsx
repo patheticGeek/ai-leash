@@ -58,6 +58,8 @@ export interface ThreadActionsProps extends ThreadActionHandlers {
   // Has its agent clean up, also instead of finishing or deleting it. Left out:
   // this phone can't write to it.
   onCleanUp?: () => void;
+  // What becomes of a worktree that wasn't made for it, when that's asked.
+  onPickWorktree?: (isRemoved: boolean, isEveryTime: boolean) => void;
   // Why renaming or finishing it didn't work.
   error: string | null;
   // The tasks it works on. Left out, it can't be linked to any.
@@ -90,7 +92,7 @@ export function ThreadActionsSheets({
   ...actions
 }: ThreadActionsSheetsProps) {
   const { isWorking, losesWork, error, onRename, onClear, onDelete } = actions;
-  const { onConfirmFinish, onCleanUp } = actions;
+  const { onConfirmFinish, onCleanUp, onPickWorktree } = actions;
   const { linkedTasks, finishTasks } = actions;
   const title = openThreadTitle(thread);
   const needsCleanup = thread?.kind === "thread" && thread.thread.needsCleanup;
@@ -146,6 +148,7 @@ export function ThreadActionsSheets({
         isWorking={isWorking}
         onConfirm={onConfirmFinish}
         onCleanUp={onCleanUp}
+        onPickWorktree={onPickWorktree}
         onClose={close}
       />
       {onCleanUp && (

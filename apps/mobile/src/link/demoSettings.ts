@@ -23,6 +23,7 @@ const first = (): HostPreferences => ({
   sideThreads: {},
   projectThreads: {},
   taskThreads: {},
+  pickedWorktrees: "ask",
   ideCommand: "code",
   watcherExclude: [...DEFAULT_WATCHER_EXCLUDE],
   sends: { finished: true, failed: true, usageLimit: true, prompts: true },
@@ -61,6 +62,9 @@ export function settings(): DemoPart {
         const { autoResumeOnLimit, ideCommand, watcherExclude } = patch;
         if (autoResumeOnLimit !== undefined) {
           next.autoResumeOnLimit = autoResumeOnLimit;
+        }
+        if (patch.pickedWorktrees) {
+          next.pickedWorktrees = patch.pickedWorktrees;
         }
         if (ideCommand !== undefined) next.ideCommand = ideCommand;
         if (watcherExclude) next.watcherExclude = watcherExclude;

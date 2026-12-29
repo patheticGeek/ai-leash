@@ -629,7 +629,8 @@ can:
   for the turn that runs.
 - **Mark as done**, which moves it to [**Done**](#the-list) at the bottom of the list. **Undo**
   takes that back for a few seconds, and **Mark as not done** at any time. A thread with a task
-  finishes the task too, and removes its worktree, so there's no **Undo**. If uncommitted
+  finishes the task too, and one that has a [worktree of its
+  own](./threads.md#marking-a-thread-as-done) removes that, so there's no **Undo**. If uncommitted
   changes or unmerged commits would be left behind, the phone asks first, as the computer does.
   A thread that works on other tasks too has you tick which of them are done with it.
   If its agent left something to [clean up](./threads.md#cleaning-up-after-a-thread), you're
@@ -694,7 +695,9 @@ here.
   check](./threads.md#choose-who-answers), which works with **Read** too. How an agent is set up
   stays with the computer: the phone can't add, edit, turn off or delete one, and never gets its
   launch command or address.
-- **Threads**: **Usage limits**, whether a thread goes on by itself once its limit resets.
+- **Threads**: **Usage limits**, whether a thread goes on by itself once its limit resets,
+  and what happens to a [worktree you picked](./threads.md#marking-a-thread-as-done) once
+  its thread is done.
 - **External editor**: the command that opens a thread's folder in an editor on the computer.
 - **Files**: the paths the computer doesn't watch for changes. They're saved when you leave the
   field or the page.

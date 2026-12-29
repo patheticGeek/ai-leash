@@ -4,12 +4,27 @@ import FinishTaskDialog, {
   CleanUpFirst,
   type FinishTaskDialogProps,
 } from "../board/FinishTaskDialog";
+import { worktreeWords } from "../board/worktreeText";
 import { PhoneSheet, SheetForm } from "./PhoneSheet";
+import { WorktreeForm } from "./WorktreeForm";
 
-// The desktop's `FinishTaskDialog`. With something to clean up it's a sheet,
-// for its three ways on.
+// The desktop's `FinishTaskDialog`. With something to clean up, or a worktree
+// to ask about, it's a sheet, for its three ways on.
 export function FinishTaskSheet(props: FinishTaskDialogProps) {
   const { pending, error, isWorking, onConfirm, onCleanUp, onClose } = props;
+  if (pending?.askedWorktrees && props.onPickWorktree) {
+    const { title } = worktreeWords(pending.askedWorktrees.length);
+    return (
+      <PhoneSheet isOpen onClose={onClose} title={title}>
+        <WorktreeForm
+          worktrees={pending.askedWorktrees}
+          error={error}
+          isWorking={isWorking}
+          onPick={props.onPickWorktree}
+        />
+      </PhoneSheet>
+    );
+  }
   const leftBehind = pending?.threadsToCleanUp?.length ?? 0;
   if (!pending || leftBehind === 0) return <FinishTaskDialog {...props} />;
   return (

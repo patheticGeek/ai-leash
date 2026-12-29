@@ -86,7 +86,7 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Threads",
         icon: MessagesSquare,
         description:
-          "The message box, how turns fold, usage limits and the nav panel.",
+          "The message box, how turns fold, usage limits, worktrees and the nav panel.",
       },
       {
         id: "board",

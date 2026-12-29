@@ -29,5 +29,6 @@ A thread can work on several tasks, and a task in several threads. Starting a ta
 ## Finishing
 
 - A thread sets its task to `review` with `update_task` when the work on it is done, and summarises what it changed and anything left for the reviewer: to the project thread with `send_message` if the project thread started it, in its own thread if the user did. `done` is the user's: they review and merge the work, then move it to Done. That closes the task's threads that have no other open task, and removes the worktree that was made for it. Set `done` yourself only when the user asks you to; your own thread then stays open. A task nobody is going to do is dropped, also when the user says so: status `done` with `dropped`.
+- Any thread that's marked as done takes the worktree that was made for it along, once the user agreed to lose what's only there. For any other worktree, the user is asked whether it goes.
 - A thread that left something to clean up (extra worktrees, test data) says so with `set_needs_cleanup`. The user is asked about it before the thread is done, and an agent can't set `done` on a task while that would close another thread with something to clean up. Clean up what you can before you ask for review.
 - Work outside a task's scope goes on the board as a new task with `create_tasks`, not into the current task.

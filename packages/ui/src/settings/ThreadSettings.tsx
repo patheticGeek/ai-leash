@@ -16,6 +16,7 @@ import {
   BellRing,
   CircleAlert,
   CircleCheck,
+  FolderGit2,
   FolderTree,
   Keyboard,
   Lightbulb,
@@ -28,6 +29,12 @@ import {
   TimerReset,
   Volume2,
 } from "lucide-react";
+import {
+  isPickedWorktrees,
+  PICKED_WORKTREE_DESCRIPTION,
+  PICKED_WORKTREE_OPTIONS,
+  PICKED_WORKTREE_TITLE,
+} from "../board/worktreeText";
 import type { PreferencesProps } from "./preferencesProps";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 import type { ComposeKeys } from "./settingsCatalog";
@@ -305,6 +312,7 @@ export function ThreadSettings({
   | ThreadBehaviourPreferences
   | NotificationPreferences
   | "autoResumeOnLimit"
+  | "pickedWorktrees"
   | "sidebarLayout"
   | "sidebarTaskThreads"
 > & { keys: ComposeKeys }) {
@@ -322,6 +330,28 @@ export function ThreadSettings({
               isLabelHidden
               value={values.autoResumeOnLimit ?? false}
               onChange={(autoResumeOnLimit) => onChange({ autoResumeOnLimit })}
+            />
+          }
+        />
+      </SettingsCard>
+      <SettingsCard title="When a thread is done">
+        <SettingsRow
+          title={PICKED_WORKTREE_TITLE}
+          icon={FolderGit2}
+          description={PICKED_WORKTREE_DESCRIPTION}
+          control={
+            <Selector
+              label={PICKED_WORKTREE_TITLE}
+              isLabelHidden
+              size="sm"
+              width={CONTROL_WIDTH}
+              value={values.pickedWorktrees ?? "ask"}
+              onChange={(pickedWorktrees) => {
+                if (isPickedWorktrees(pickedWorktrees)) {
+                  onChange({ pickedWorktrees });
+                }
+              }}
+              options={PICKED_WORKTREE_OPTIONS}
             />
           }
         />

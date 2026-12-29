@@ -1,7 +1,9 @@
 import {
+  answerWorktree,
   askListToCleanUp,
   type FinishList,
   finishList,
+  goOnWith,
   pickedToFinish,
   tasksToFinish,
 } from "@ai-leash/client/board";
@@ -31,6 +33,8 @@ export function useFinishTasks(
   const [asked, setAsked] = useState<{
     list: FinishList;
     subtitle: string;
+    // What was ticked, while something is asked before that.
+    picked?: string[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isWorking, setIsWorking] = useState(false);
@@ -51,7 +55,10 @@ export function useFinishTasks(
   /** `work` resolves to what's left of the list, null if nothing is. */
   async function run(
     work: (list: FinishList) => Promise<FinishList | null>,
-    whenOver?: (list: FinishList) => void,
+    {
+      picked,
+      whenOver,
+    }: { picked?: string[]; whenOver?: (list: FinishList) => void } = {},
   ) {
     if (!asked) return;
     const place = whereIsIt();
@@ -59,7 +66,7 @@ export function useFinishTasks(
     setError(null);
     try {
       const list = await work(asked.list);
-      if (list) setAsked({ ...asked, list });
+      if (list) setAsked({ subtitle: asked.subtitle, list, picked });
       else {
         goBackFrom(place);
         if (whenOver) whenOver(asked.list);
@@ -70,6 +77,11 @@ export function useFinishTasks(
     setIsWorking(false);
   }
 
+  async function finishWith(list: FinishList, picked: string[]) {
+    const left = await finishList(host, list, picked);
+    return left.tasks.length > 0 ? left : null;
+  }
+
   return {
     askToFinish: ask,
     finishTasks: {
@@ -78,22 +90,35 @@ export function useFinishTasks(
         subtitle: asked.subtitle,
         tasks: asked.list.tasks,
         picked: pickedToFinish(asked.list.tasks),
+        askedWorktrees: asked.list.asked?.askedWorktrees,
       },
       isWorking,
       error,
       onFinish: (picked: string[]) =>
-        void run(async (list) => {
-          const left = await finishList(host, list, picked);
-          return left.tasks.length > 0 ? left : null;
-        }),
-      onCleanUp: () =>
+        void run((list) => finishWith(list, picked), { picked }),
+      onPickWorktree: (isRemoved: boolean, isEveryTime: boolean) => {
+        const { picked = [] } = asked ?? {};
         void run(
-          (list) => askListToCleanUp(host, list, newId),
-          ({ tasks }) => {
+          async (list) => {
+            if (!list.asked) return list;
+            const answer = await answerWorktree(
+              host,
+              list.asked,
+              isRemoved,
+              isEveryTime,
+            );
+            return finishWith(goOnWith(list, answer), picked);
+          },
+          { picked },
+        );
+      },
+      onCleanUp: () =>
+        void run((list) => askListToCleanUp(host, list, newId), {
+          whenOver: ({ tasks }) => {
             const count = threadsToCleanUp(tasks).length;
             showToast({ body: askedToCleanUp(count) });
           },
-        ),
+        }),
     },
   };
 }

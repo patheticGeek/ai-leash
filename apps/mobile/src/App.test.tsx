@@ -1728,9 +1728,42 @@ it("finishes what's in review at once, and shows what's linked", async () => {
   expect(asks).toHaveBeenCalledWith("board.finish_tasks", {
     taskIds: ["17", "9"],
     confirmedTaskIds: [],
+    pickedWorktree: "ask",
   });
   await sees("Nothing in review");
   expect(window.location.hash).toBe("#board?project=demo-studio");
+});
+
+it("asks once about the worktrees of finished tasks", async () => {
+  await openBoard();
+  await openColumn("Review");
+  const asks = watchRequests();
+  const answer = asks.getMockImplementation();
+  asks.mockImplementation((method, params) => {
+    const { pickedWorktree } = params as { pickedWorktree?: string };
+    if (method === "board.finish_tasks" && pickedWorktree === "ask") {
+      const worktrees = [{ path: "/wt/cart" }, { path: "/wt/look" }];
+      return Promise.resolve({ confirmations: [], worktrees }) as never;
+    }
+    return answer?.(method, params) as never;
+  });
+  await press("Finish…");
+  await asked("In Review");
+  await press("Finish 2 tasks", dialog() as HTMLElement);
+  await asked("Remove the worktrees too?");
+  const everyTime = dialog()?.querySelector<HTMLElement>('[role="switch"]');
+  await act(async () => everyTime?.click());
+  await press("Remove worktrees", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  expect(asks).toHaveBeenCalledWith("preferences.update", {
+    pickedWorktrees: "remove",
+  });
+  expect(asks).toHaveBeenCalledWith("board.finish_tasks", {
+    taskIds: ["17", "9"],
+    confirmedTaskIds: [],
+    pickedWorktree: "remove",
+  });
+  await sees("Nothing in review");
 });
 
 it("tidies up what has waited, a task at a time", async () => {
@@ -1812,6 +1845,7 @@ it("links a thread to tasks, and finishes them with it", async () => {
   expect(asks).toHaveBeenCalledWith("board.finish_tasks", {
     taskIds: ["blog-1"],
     confirmedTaskIds: [],
+    pickedWorktree: "ask",
   });
   // The task wouldn't come back with it.
   expect(toastButtons()).not.toContain("Undo");

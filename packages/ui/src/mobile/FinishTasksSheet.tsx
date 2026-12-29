@@ -1,4 +1,5 @@
 import { threadsToCleanUp } from "@ai-leash/core/board";
+import type { RemovableWorktree } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,9 +14,11 @@ import {
   worktreeNote,
 } from "../board/finishList";
 import { losesWork } from "../board/finishLoss";
+import { worktreeWords } from "../board/worktreeText";
 import { PhoneNote } from "./PhoneRows";
 import { PhoneSheet, SheetForm } from "./PhoneSheet";
 import { TaskCheckRows } from "./TaskCheckRows";
+import { WorktreeForm } from "./WorktreeForm";
 
 /** Several tasks to finish at once, as the desktop's `FinishTasksDialog` has
  * them. */
@@ -30,6 +33,8 @@ export interface TasksToFinish {
   // What the thread that's marked as done with them would lose or leave behind.
   // The button goes ahead with it.
   threadLoss?: ThreadLoss;
+  // What becomes of these is asked first, in place of the list.
+  askedWorktrees?: readonly RemovableWorktree[];
   // What the button says. Left out: "Finish 3 tasks", which needs one.
   actionLabel?: string;
 }
@@ -43,6 +48,8 @@ export interface FinishTasksProps {
   // Has the agents of all of these clean up, which then aren't finished. Left
   // out: this phone can't write to them.
   onCleanUp?: () => void;
+  // The answer to `askedWorktrees`.
+  onPickWorktree?: (isRemoved: boolean, isEveryTime: boolean) => void;
 }
 
 // Which of them to finish. Those whose worktree has work that isn't anywhere
@@ -52,8 +59,22 @@ export function FinishTasksSheet({
   isOpen,
   onClose,
   asked,
+  onPickWorktree,
   ...form
 }: FinishTasksProps & { isOpen: boolean; onClose: () => void }) {
+  if (asked?.askedWorktrees && onPickWorktree) {
+    const { title } = worktreeWords(asked.askedWorktrees.length);
+    return (
+      <PhoneSheet isOpen={isOpen} onClose={onClose} title={title}>
+        <WorktreeForm
+          worktrees={asked.askedWorktrees}
+          isWorking={form.isWorking}
+          error={form.error}
+          onPick={onPickWorktree}
+        />
+      </PhoneSheet>
+    );
+  }
   return (
     <PhoneSheet
       isOpen={isOpen && asked !== null}

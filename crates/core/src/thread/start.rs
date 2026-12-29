@@ -231,6 +231,191 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_worktree_that_was_made_for_a_thread_goes_once_its_done() {
+        let t = test_context();
+        let db = t.ctx.db();
+        agents(&t.ctx.state);
+        let (_, project_id) = project(&t);
+        let start = |place: Value| {
+            let mut params = json!({ "threadId": id(), "projectId": project_id });
+            let place = place.as_object().unwrap().clone();
+            params.as_object_mut().unwrap().extend(place);
+            params
+        };
+        let done = |thread: &str, more: Value| {
+            let mut params = json!({
+                "threadId": thread, "isDone": true,
+                "confirmedCleanup": false, "confirmedLoss": false,
+            });
+            let more = more.as_object().unwrap().clone();
+            params.as_object_mut().unwrap().extend(more);
+            params
+        };
+        let is_done = |thread: &str| db::get_thread(db, thread).unwrap().done;
+        let made = |branch: &str| json!({ "newWorktree": { "branch": branch, "base": "main" } });
+        let mut threads = Vec::new();
+        for branch in ["one", "two", "three"] {
+            let params = start(made(branch));
+            let thread = ask(&t, "threads.start", params).await.unwrap()["thread"].clone();
+            let path = thread["worktreePath"].as_str().unwrap().to_string();
+            threads.push((thread["id"].as_str().unwrap().to_string(), path));
+        }
+        let [(one, first), (two, second), (three, third)] = &threads[..] else {
+            panic!()
+        };
+        let changed = json!({ "outcome": "changed" });
+
+        // Another thread that picked it keeps it there, and has it from then on.
+        let guest = start(json!({ "worktreePath": first }));
+        let guest = ask(&t, "threads.start", guest).await.unwrap()["thread"].clone();
+        let guest = guest["id"].as_str().unwrap();
+        let said = ask(&t, "threads.set_done", done(one, json!({}))).await;
+        assert_eq!(said.unwrap(), changed);
+        assert!(is_done(one) && Path::new(first).is_dir());
+        let said = ask(&t, "threads.set_done", done(guest, json!({}))).await;
+        assert_eq!(said.unwrap(), changed);
+        assert!(is_done(guest) && !Path::new(first).exists());
+
+        // Not over work that's nowhere else, unless that's agreed to.
+        std::fs::write(Path::new(second).join("a.txt"), "a").unwrap();
+        db::set_needs_cleanup(db, two, true);
+        let said = ask(&t, "threads.set_done", done(two, json!({}))).await;
+        let loses = json!({
+            "outcome": "loses_work", "uncommitted": ["?? a.txt"],
+            "unmergedCommits": [], "needsCleanup": true,
+        });
+        assert_eq!(said.unwrap(), loses);
+        assert!(!is_done(two) && Path::new(second).is_dir());
+        let agreed = json!({ "confirmedCleanup": true, "confirmedLoss": true });
+        let said = ask(&t, "threads.set_done", done(two, agreed)).await;
+        assert_eq!(said.unwrap(), changed);
+        assert!(is_done(two) && !Path::new(second).exists());
+
+        // An older client can't ask: it's kept. And one that was there stays.
+        std::fs::write(Path::new(third).join("a.txt"), "a").unwrap();
+        let old = json!({ "threadId": three, "isDone": true });
+        ask(&t, "threads.set_done", old).await.unwrap();
+        assert!(is_done(three) && Path::new(third).is_dir());
+        std::fs::remove_file(Path::new(third).join("a.txt")).unwrap();
+        let guest = start(json!({ "worktreePath": third }));
+        let guest = ask(&t, "threads.start", guest).await.unwrap()["thread"].clone();
+        let guest = guest["id"].as_str().unwrap();
+        ask(&t, "threads.set_done", done(guest, json!({})))
+            .await
+            .unwrap();
+        assert!(is_done(guest) && Path::new(third).is_dir());
+    }
+
+    #[tokio::test]
+    async fn a_worktree_that_was_picked_goes_if_the_user_says_so() {
+        let t = test_context();
+        let db = t.ctx.db();
+        agents(&t.ctx.state);
+        let (root, project_id) = project(&t);
+        let start = |branch: &str| {
+            let path = root.parent().unwrap().join(branch.replace('/', "-"));
+            let path = path.to_str().unwrap().to_string();
+            git(&root, &["worktree", "add", "-q", "-b", branch, &path]);
+            let new = json!({ "threadId": id(), "projectId": project_id, "worktreePath": path });
+            (new["threadId"].as_str().unwrap().to_string(), path, new)
+        };
+        let done = |thread: &str, picked: Value| {
+            let mut params = json!({
+                "threadId": thread, "isDone": true,
+                "confirmedCleanup": false, "confirmedLoss": false,
+            });
+            if !picked.is_null() {
+                params["pickedWorktree"] = picked;
+            }
+            params
+        };
+        let is_done = |thread: &str| db::get_thread(db, thread).unwrap().done;
+        let set = |choice: &str| {
+            let choice = json!({ "pickedWorktrees": choice });
+            ask(&t, "preferences.update", choice)
+        };
+        let changed = json!({ "outcome": "changed" });
+
+        // Asked at first, and work is still asked about after.
+        let (thread, path, new) = start("mine/one");
+        ask(&t, "threads.start", new).await.unwrap();
+        std::fs::write(Path::new(&path).join("a.txt"), "a").unwrap();
+        let said = ask(&t, "threads.set_done", done(&thread, json!("ask"))).await;
+        let asks = json!({ "outcome": "asks_worktree", "worktrees": [{ "path": path, "branch": "mine/one" }] });
+        assert_eq!(said.unwrap(), asks);
+        let said = ask(&t, "threads.set_done", done(&thread, json!("remove"))).await;
+        assert_eq!(said.unwrap()["outcome"], "loses_work");
+        assert!(!is_done(&thread) && Path::new(&path).is_dir());
+        let mut agreed = done(&thread, json!("remove"));
+        agreed["confirmedLoss"] = json!(true);
+        let said = ask(&t, "threads.set_done", agreed).await.unwrap();
+        assert_eq!(said, changed);
+        assert!(is_done(&thread) && !Path::new(&path).exists());
+
+        // By what's said, then by what's set. An older client can't ask.
+        for (n, (setting, picked, stays)) in [
+            ("ask", json!("keep"), true),
+            ("ask", json!(null), true),
+            ("keep", json!("ask"), true),
+            ("remove", json!("keep"), true),
+            ("remove", json!("ask"), false),
+            ("remove", json!(null), false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            set(setting).await.unwrap();
+            let (thread, path, new) = start(&format!("mine/more-{n}"));
+            ask(&t, "threads.start", new).await.unwrap();
+            let said = ask(&t, "threads.set_done", done(&thread, picked)).await;
+            assert_eq!(said.unwrap(), changed);
+            assert!(is_done(&thread));
+            assert_eq!(Path::new(&path).is_dir(), stays, "{n}");
+        }
+
+        // One that others work in, or that's a project itself, isn't removed.
+        let (thread, path, new) = start("mine/shared");
+        ask(&t, "threads.start", new.clone()).await.unwrap();
+        let mut other = new;
+        other["threadId"] = json!(id());
+        ask(&t, "threads.start", other.clone()).await.unwrap();
+        let said = ask(&t, "threads.set_done", done(&thread, json!("ask"))).await;
+        assert_eq!(said.unwrap(), changed);
+        assert!(Path::new(&path).is_dir());
+        db::add_projects(db, std::slice::from_ref(&path));
+        let other = other["threadId"].as_str().unwrap();
+        let said = ask(&t, "threads.set_done", done(other, json!("remove"))).await;
+        assert_eq!(said.unwrap(), changed);
+        assert!(is_done(other) && Path::new(&path).is_dir());
+    }
+
+    #[tokio::test]
+    async fn a_thread_isnt_done_when_its_worktree_cant_be_removed() {
+        let t = test_context();
+        agents(&t.ctx.state);
+        let (root, project_id) = project(&t);
+        let new = json!({
+            "threadId": id(), "projectId": project_id,
+            "newWorktree": { "branch": "one", "base": "main" },
+        });
+        let thread = ask(&t, "threads.start", new).await.unwrap()["thread"].clone();
+        let path = thread["worktreePath"].as_str().unwrap();
+        // Git refuses that even by force.
+        git(&root, &["worktree", "lock", path]);
+        let done = json!({ "threadId": thread["id"], "isDone": true });
+        let why = ask(&t, "threads.set_done", done.clone()).await.unwrap_err();
+        assert!(why.message.contains("lock"), "{}", why.message);
+        let is_done = || {
+            let id = thread["id"].as_str().unwrap();
+            db::get_thread(t.ctx.db(), id).unwrap().done
+        };
+        assert!(!is_done() && Path::new(path).is_dir());
+        git(&root, &["worktree", "unlock", path]);
+        ask(&t, "threads.set_done", done).await.unwrap();
+        assert!(is_done() && !Path::new(path).exists());
+    }
+
+    #[tokio::test]
     async fn a_thread_starts_in_a_new_worktree_or_not_at_all() {
         let t = test_context();
         let (root, project_id) = project(&t);

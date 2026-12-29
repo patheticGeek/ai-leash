@@ -8,7 +8,7 @@
 //! and its first message is the task itself.
 //!
 //! Finishing (moving it to Done) closes the threads that have no other task to
-//! work on, whether they were started for it or linked later. The worktree that
+//! work on, whether they were started for it or linked later. A worktree that
 //! was made for one goes with it — the branch stays — after checking that
 //! nothing would be lost, and that none of them has something to clean up.
 
@@ -26,8 +26,11 @@ use ai_leash_protocol::board::{
     CheckFinishParams, FinishTaskParams, FinishTasksParams, StartTaskParams, UnfinishedTasks,
 };
 use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::preferences::PickedWorktrees;
 use ai_leash_protocol::registry::*;
-use ai_leash_protocol::threads::{FinishConfirmation, SetDoneResult, ThreadResult};
+use ai_leash_protocol::threads::{
+    FinishConfirmation, RemovableWorktree, SetDoneResult, ThreadResult,
+};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -372,8 +375,12 @@ pub(crate) fn start(
 
 /// `finish`'s result: done, or what that would lose or leave behind.
 pub enum FinishOutcome {
-    Done { task: Box<Task> },
+    Done {
+        task: Box<Task>,
+    },
     NeedsConfirmation(Unfinished),
+    /// See `takes_picked`.
+    AsksWorktree(Vec<RemovableWorktree>),
 }
 
 /// What closing threads would lose or leave behind.
@@ -386,10 +393,15 @@ pub struct Unfinished {
 }
 
 impl Unfinished {
-    /// `closing`: see `worktrees_of`.
-    fn of(state: &AppState, threads: &[String], closing: &[String]) -> Result<Self, String> {
+    /// `closing`, `takes_picked`: see `worktrees_of`.
+    fn of(
+        state: &AppState,
+        threads: &[String],
+        closing: &[String],
+        takes_picked: bool,
+    ) -> Result<Self, String> {
         let mut all = Self::default();
-        for worktree in worktrees_of(state, threads, closing) {
+        for worktree in worktrees_of(state, threads, closing, takes_picked) {
             let changes = git::worktree_changes(&worktree)?;
             all.changes.uncommitted.extend(changes.uncommitted);
             all.changes
@@ -416,6 +428,7 @@ impl FinishOutcome {
         match self {
             Self::Done { .. } => SetDoneResult::Changed,
             Self::NeedsConfirmation(unfinished) => needs_confirmation(task, unfinished),
+            Self::AsksWorktree(worktrees) => SetDoneResult::AsksWorktree { worktrees },
         }
     }
 }
@@ -451,22 +464,59 @@ fn closed_threads(state: &AppState, task: &Task, with: &[String]) -> Vec<String>
 
 /// The worktrees that go with `threads` (`worktree::goes_with`), which are
 /// closed along with others: `closing` are all of them.
-fn worktrees_of(state: &AppState, threads: &[String], closing: &[String]) -> Vec<PathBuf> {
+fn worktrees_of(
+    state: &AppState,
+    threads: &[String],
+    closing: &[String],
+    takes_picked: bool,
+) -> Vec<PathBuf> {
     let mut worktrees = Vec::new();
     for thread in threads {
-        let worktree = worktree::goes_with(state, thread, closing);
+        let worktree = worktree::goes_with(state, thread, closing, takes_picked);
         worktrees.extend(worktree.filter(|path| !worktrees.contains(path)));
     }
     worktrees
 }
 
 /// What closing threads needs the user's go-ahead for, and whether that's there.
+/// And whether they want worktrees gone that weren't made for them.
 #[derive(Clone, Copy)]
 pub(crate) struct Agreed {
     /// Losing what's only in the worktrees that go with them.
     pub(crate) loss: bool,
     /// Leaving what they have to clean up.
     pub(crate) cleanup: bool,
+    /// Taking along those that weren't made for them.
+    pub(crate) takes_picked: bool,
+}
+
+/// Whether the worktrees that `threads` work in go with them although they
+/// weren't made for them: what's `said` of it, or what's set. Fails with which
+/// they are if the user has to say so first. A client that can't ask them
+/// (`said` is `None`), or an agent, leaves them.
+pub(crate) fn takes_picked(
+    state: &AppState,
+    threads: &[String],
+    said: Option<PickedWorktrees>,
+) -> Result<bool, Vec<RemovableWorktree>> {
+    use PickedWorktrees::*;
+    let choice = match said {
+        Some(Remove | Keep) => said,
+        _ => state.preferences.lock().unwrap().picked_worktrees,
+    };
+    match choice {
+        Some(Remove) => Ok(true),
+        Some(Keep) => Ok(false),
+        _ if said != Some(Ask) => Ok(false),
+        _ => {
+            let there = worktree::removable(state, threads);
+            if there.is_empty() {
+                Ok(false)
+            } else {
+                Err(there)
+            }
+        }
+    }
 }
 
 /// Stops `threads`, all of one project, and removes the worktrees that go with
@@ -485,7 +535,7 @@ pub(crate) async fn close(
         return Ok(None);
     };
     if !agreed.loss || !agreed.cleanup {
-        let unfinished = Unfinished::of(state, threads, threads)?;
+        let unfinished = Unfinished::of(state, threads, threads, agreed.takes_picked)?;
         let is_asked = !agreed.loss && !unfinished.changes.is_empty()
             || !agreed.cleanup && !unfinished.to_clean_up.is_empty();
         if is_asked {
@@ -500,7 +550,7 @@ pub(crate) async fn close(
     let project_root = db::get_thread(&state.db, first)
         .ok_or("no such thread")?
         .project_root;
-    for worktree in worktrees_of(state, threads, threads) {
+    for worktree in worktrees_of(state, threads, threads, agreed.takes_picked) {
         let (task_state, folder) = (state.clone(), worktree.clone());
         let root = PathBuf::from(&project_root);
         crate::state::blocking(move || git::remove_worktree(&task_state, &root, &folder, true))
@@ -529,22 +579,28 @@ pub(crate) fn closed(ctx: &AppContext, threads: &[String]) {
 /// nothing else to work on (`close`, which can ask to confirm first). A thread
 /// that still works on other tasks goes on as it is, and so does its worktree.
 /// So does `asked_by`, the thread whose agent finishes the task: that would stop
-/// it at its work.
+/// it at its work. `picked`: see `takes_picked`.
 pub(crate) async fn finish(
     ctx: &AppContext,
     task_id: &str,
     place: DonePlace<'_>,
     force: bool,
     asked_by: Option<&str>,
+    picked: Option<PickedWorktrees>,
 ) -> Result<FinishOutcome, String> {
     let state = &ctx.state;
     let task = db::get_task(&state.db, task_id).ok_or("no such task")?;
     let mut threads = closed_threads(state, &task, &[]);
     threads.retain(|id| Some(id.as_str()) != asked_by);
     db::check_done_place(&state.db, &task, place)?;
+    let takes_picked = match takes_picked(state, &threads, picked) {
+        Ok(takes_picked) => takes_picked,
+        Err(worktrees) => return Ok(FinishOutcome::AsksWorktree(worktrees)),
+    };
     let agreed = Agreed {
         loss: force,
         cleanup: force,
+        takes_picked,
     };
     if let Some(unfinished) = close(ctx, &threads, agreed).await? {
         return Ok(FinishOutcome::NeedsConfirmation(unfinished));
@@ -598,7 +654,14 @@ impl Handle for BoardFinishTask {
             epic: p.epic_id.as_ref().map(Option::as_deref),
             dropped: p.is_dropped,
         };
-        let finished = finish(ctx, &task.id, place, confirmed.is_some(), None);
+        let finished = finish(
+            ctx,
+            &task.id,
+            place,
+            confirmed.is_some(),
+            None,
+            p.picked_worktree,
+        );
         Ok(finished.await?.answer(task))
     }
 }
@@ -617,14 +680,20 @@ impl Handle for BoardCheckFinish {
             let tasks = unfinished(&ctx.state, &p.task_ids);
             let threads_of = |task: &Task| closed_threads(&ctx.state, task, &p.task_ids);
             let closing: Vec<String> = tasks.iter().flat_map(threads_of).collect();
+            // What the user is still to be asked for loses nothing yet.
+            let takes_picked = takes_picked(&ctx.state, &closing, None).unwrap_or(false);
             for task in tasks {
                 // A worktree that only they work in goes with the last of them.
-                let unfinished = Unfinished::of(&ctx.state, &threads_of(&task), &closing)?;
+                let unfinished =
+                    Unfinished::of(&ctx.state, &threads_of(&task), &closing, takes_picked)?;
                 if !unfinished.is_nothing() {
                     confirmations.push(confirmation(task, unfinished));
                 }
             }
-            Ok(UnfinishedTasks { confirmations })
+            Ok(UnfinishedTasks {
+                confirmations,
+                worktrees: Vec::new(),
+            })
         })
         .await
     }
@@ -633,7 +702,25 @@ impl Handle for BoardCheckFinish {
 impl Handle for BoardFinishTasks {
     async fn handle(ctx: &AppContext, _: &Caller, p: FinishTasksParams) -> Answer<UnfinishedTasks> {
         let (task_ctx, ids) = (ctx.clone(), p.task_ids);
-        let tasks = blocking(move || Ok(unfinished(&task_ctx.state, &ids))).await?;
+        // Asked once, for all of them.
+        let (tasks, takes_picked) = blocking(move || {
+            let state = &task_ctx.state;
+            let tasks = unfinished(state, &ids);
+            let threads_of = |task: &Task| closed_threads(state, task, &ids);
+            let closing: Vec<String> = tasks.iter().flat_map(threads_of).collect();
+            Ok((tasks, takes_picked(state, &closing, p.picked_worktree)))
+        })
+        .await?;
+        let picked = match takes_picked {
+            Ok(true) => PickedWorktrees::Remove,
+            Ok(false) => PickedWorktrees::Keep,
+            Err(worktrees) => {
+                return Ok(UnfinishedTasks {
+                    confirmations: Vec::new(),
+                    worktrees,
+                })
+            }
+        };
         let agreed: HashSet<String> = p
             .confirmed_task_ids
             .iter()
@@ -648,8 +735,8 @@ impl Handle for BoardFinishTasks {
                 .iter()
                 .all(|thread| agreed.contains(thread));
             let place = DonePlace::default();
-            match finish(ctx, &task.id, place, is_confirmed, None).await {
-                Ok(FinishOutcome::Done { .. }) => {}
+            match finish(ctx, &task.id, place, is_confirmed, None, Some(picked)).await {
+                Ok(FinishOutcome::Done { .. } | FinishOutcome::AsksWorktree(_)) => {}
                 Ok(FinishOutcome::NeedsConfirmation(unfinished)) => {
                     confirmations.push(confirmation(task, unfinished));
                 }
@@ -659,7 +746,10 @@ impl Handle for BoardFinishTasks {
         }
         match failed {
             Some(why) => Err(why.into()),
-            None => Ok(UnfinishedTasks { confirmations }),
+            None => Ok(UnfinishedTasks {
+                confirmations,
+                worktrees: Vec::new(),
+            }),
         }
     }
 }
@@ -771,7 +861,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_linked_thread_is_closed_like_a_started_one_but_keeps_its_worktree() {
+    async fn a_linked_thread_is_closed_like_a_started_one_but_a_borrowed_worktree_stays() {
         use crate::app_context::tests::test_context;
         use crate::test_support::{ask, temp_repo};
         use serde_json::json;
@@ -783,6 +873,7 @@ mod tests {
         let mine = git::create_task_worktree(&root, "mine").unwrap();
         let made = git::create_task_worktree(&root, "task/1").unwrap();
         assert!(db::create_thread(db, "linked", path, mine.to_str()));
+        db::set_borrows_worktree(db, "linked", true);
         assert!(db::create_thread(db, "started", path, made.to_str()));
         assert!(db::create_thread(db, "guest", path, made.to_str()));
         let new = db::NewTask {
@@ -804,7 +895,7 @@ mod tests {
 
         // An agent that finishes its own goes on.
         let place = DonePlace::default();
-        let by_agent = finish(&t.ctx, &task, place, false, Some("linked"));
+        let by_agent = finish(&t.ctx, &task, place, false, Some("linked"), None);
         by_agent.await.unwrap();
         assert!(!db::get_thread(db, "linked").unwrap().done);
         db::move_task(db, &task, "review", None).unwrap();
@@ -813,6 +904,91 @@ mod tests {
         ask(&t.ctx, by, "board.finish_task", finish).await.unwrap();
         assert!(db::get_thread(db, "linked").unwrap().done && mine.exists());
         assert!(!db::get_thread(db, "guest").unwrap().done);
+    }
+
+    #[tokio::test]
+    async fn a_picked_worktree_goes_with_a_finished_task_if_the_user_says_so() {
+        use crate::app_context::tests::test_context;
+        use crate::test_support::{ask, temp_repo};
+        use serde_json::json;
+
+        let t = test_context();
+        let (db, by) = (t.ctx.db(), &Caller::Window);
+        let root = temp_repo();
+        let path = root.to_str().unwrap();
+        // A task, and a thread that works on it in a worktree of the user's.
+        let make = |name: &str| {
+            let folder = git::create_task_worktree(&root, name).unwrap();
+            assert!(db::create_thread(db, name, path, folder.to_str()));
+            db::set_borrows_worktree(db, name, true);
+            let new = db::NewTask {
+                title: name.into(),
+                ..Default::default()
+            };
+            let task = db::create_task(db, path, new).unwrap().id;
+            db::link_tasks(db, name, std::slice::from_ref(&task), &[]).unwrap();
+            (task, folder)
+        };
+        let status = |task: &str| db::get_task(db, task).unwrap().status;
+        let shown = |name: &str, folder: &PathBuf| json!({ "path": folder, "branch": name });
+
+        // One is asked about, then what that loses.
+        let (one, folder) = make("one");
+        std::fs::write(folder.join("a.txt"), "a").unwrap();
+        let mut finish = json!({ "taskId": one, "pickedWorktree": "ask" });
+        let said = ask(&t.ctx, by, "board.finish_task", finish.clone()).await;
+        let asks = json!({ "outcome": "asks_worktree", "worktrees": [shown("one", &folder)] });
+        assert_eq!(said.unwrap(), asks);
+        finish["pickedWorktree"] = json!("remove");
+        let said = ask(&t.ctx, by, "board.finish_task", finish.clone()).await;
+        let said = said.unwrap();
+        assert_eq!(said["confirmation"]["uncommitted"], json!(["?? a.txt"]));
+        assert!(status(&one) != "done" && folder.exists());
+        finish["confirmedTaskId"] = json!(one);
+        ask(&t.ctx, by, "board.finish_task", finish).await.unwrap();
+        assert!(status(&one) == "done" && !folder.exists());
+
+        // Several at once, all in one question.
+        let (two, second) = make("two");
+        let (three, third) = make("three");
+        let mut finish = json!({ "taskIds": [two, three], "pickedWorktree": "ask" });
+        let said = ask(&t.ctx, by, "board.finish_tasks", finish.clone()).await;
+        let both = json!([shown("two", &second), shown("three", &third)]);
+        assert_eq!(said.unwrap()["worktrees"], both);
+        assert!(status(&two) != "done" && status(&three) != "done");
+        finish["pickedWorktree"] = json!("remove");
+        let said = ask(&t.ctx, by, "board.finish_tasks", finish).await.unwrap();
+        assert_eq!(said, json!({ "confirmations": [] }));
+        assert!(status(&two) == "done" && status(&three) == "done");
+        assert!(!second.exists() && !third.exists());
+
+        // An agent can't ask: it's as it's set, and stays if that's to ask.
+        for (n, (setting, stays)) in [("ask", true), ("keep", true), ("remove", false)]
+            .into_iter()
+            .enumerate()
+        {
+            let set = json!({ "pickedWorktrees": setting });
+            ask(&t.ctx, by, "preferences.update", set).await.unwrap();
+            let (task, folder) = make(&format!("agent-{n}"));
+            let place = DonePlace::default();
+            let done = finish_by_agent(&t.ctx, &task, place).await;
+            assert!(matches!(done, FinishOutcome::Done { .. }), "{setting}");
+            assert_eq!(folder.exists(), stays, "{setting}");
+        }
+
+        // What it's set to lose is said when it's checked.
+        let (last, folder) = make("last");
+        std::fs::write(folder.join("a.txt"), "a").unwrap();
+        let check = json!({ "taskIds": [last] });
+        let lost = ask(&t.ctx, by, "board.check_finish", check).await.unwrap();
+        let lost = &lost["confirmations"][0]["uncommitted"];
+        assert_eq!(*lost, json!(["?? a.txt"]));
+    }
+
+    async fn finish_by_agent(ctx: &AppContext, task: &str, place: DonePlace<'_>) -> FinishOutcome {
+        finish(ctx, task, place, false, Some("agent"), None)
+            .await
+            .unwrap()
     }
 
     #[tokio::test]

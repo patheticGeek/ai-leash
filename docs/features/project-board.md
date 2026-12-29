@@ -425,9 +425,10 @@ for projects without git.
 
 Drag a task to **Done** or set its status to Done when you're happy with it.
 That closes the threads linked to it that have no other open task: they're
-stopped if they still work, and marked done. The worktree that was made to start
-the task is removed with its thread, unless another open thread works there;
-a worktree you made yourself stays. Actions, terminals and
+stopped if they still work, and marked done. A worktree that was made for one
+of them is removed with it, unless another open thread works there;
+for one you picked,
+[you're asked](./threads.md#marking-a-thread-as-done). Actions, terminals and
 background commands that still run in the worktree are stopped first. The
 branch is kept, so its commits stay reachable; merge or delete it as you
 usually would. A worktree that isn't the task's own, or that another thread

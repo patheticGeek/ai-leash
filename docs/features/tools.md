@@ -220,12 +220,13 @@ where they started.
   a thread is [tied to a project](#tie-a-thread-to-a-project). The result tells
   the agent this, and to use absolute paths until then.
 
-**Which worktrees are removed.** Finishing a task removes its thread's worktree,
-but only one that's its own: the one it was started in, or one the tool made for
-it. One that it only switched to stays, and so does one where another thread
+**Which worktrees are removed.** [Marking a thread as
+done](./threads.md#marking-a-thread-as-done) or finishing its task removes its
+worktree, but only one that's its own: one that was made as it was started, or
+one the tool made for it. One that it only switched to stays, and so does one where another thread
 that isn't done, or a running sub-agent, works: that one goes with the other
-task instead. When a thread leaves a worktree that nothing removes that way, or
-has one made without having a task, it's marked as having
+thread instead. When a thread leaves a worktree that nothing removes that way,
+it's marked as having
 [something to clean up](./threads.md#cleaning-up-after-a-thread). A thread that
 goes back to a worktree it left only borrows it, so its agent still has to
 remove that one.

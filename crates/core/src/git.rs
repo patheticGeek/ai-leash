@@ -309,7 +309,8 @@ pub struct WorktreeChanges {
     /// `git status --porcelain` lines: uncommitted and untracked files.
     pub uncommitted: Vec<String>,
     /// `<short hash> <subject>` of each commit on its branch that no other
-    /// local or remote branch has.
+    /// local or remote branch has. None if what they do is merged anyway
+    /// (`is_merged`).
     pub unmerged_commits: Vec<String>,
 }
 
@@ -333,11 +334,49 @@ pub(crate) fn worktree_changes(worktree: &Path) -> Result<WorktreeChanges, Strin
         args.push(exclude);
     }
     args.extend(["--branches", "--remotes"]);
-    let unmerged_commits = lines(run_git(worktree, &args)?);
+    let mut unmerged_commits = lines(run_git(worktree, &args)?);
+    if !unmerged_commits.is_empty() && is_merged(worktree) {
+        unmerged_commits.clear();
+    }
     Ok(WorktreeChanges {
         uncommitted,
         unmerged_commits,
     })
+}
+
+/// Whether what `worktree` has committed is in the remote's default branch or in
+/// what the main checkout is on, though its commits aren't: they were squashed
+/// or rebased, as a pull request's often are.
+fn is_merged(worktree: &Path) -> bool {
+    let main = list_worktrees(worktree)
+        .ok()
+        .and_then(|all| all.into_iter().next()?.branch);
+    let main = main.map(|branch| format!("refs/heads/{branch}"));
+    let targets = ["refs/remotes/origin/HEAD".to_string()];
+    let mut targets = targets.into_iter().chain(main);
+    targets.any(|target| {
+        has_content_of(worktree, &target).unwrap_or(false)
+            || has_squashed(worktree, &target).unwrap_or(false)
+    })
+}
+
+/// Whether merging `HEAD` into `target` would change nothing there.
+fn has_content_of(worktree: &Path, target: &str) -> Result<bool, String> {
+    let tree = run_git(worktree, &["rev-parse", &format!("{target}^{{tree}}")])?;
+    // Fails if they conflict.
+    let merged = run_git(worktree, &["merge-tree", "--write-tree", target, "HEAD"])?;
+    Ok(merged == tree)
+}
+
+/// Whether one commit of `target` does what all of `HEAD`'s do together. That
+/// also holds once later ones changed the same lines.
+fn has_squashed(worktree: &Path, target: &str) -> Result<bool, String> {
+    let base = run_git(worktree, &["merge-base", target, "HEAD"])?;
+    // Only to compare it: no branch gets it, so git drops it again.
+    let mut squash = vec!["-c", "user.name=AI Leash", "-c", "user.email="];
+    squash.extend(["commit-tree", "HEAD^{tree}", "-p", &base, "-m", "squashed"]);
+    let squashed = run_git(worktree, &squash)?;
+    Ok(run_git(worktree, &["cherry", target, &squashed])?.starts_with("- "))
 }
 
 /// `git worktree remove` (`--force` past uncommitted changes), once what runs in
@@ -681,6 +720,32 @@ mod tests {
         // Merged into main: nothing would be lost any more.
         run_git(&root, &["merge", "-q", "--ff-only", "task/1-thing"]).unwrap();
         assert!(worktree_changes(&worktree).unwrap().is_empty());
+    }
+
+    #[test]
+    fn squashed_commits_are_merged() {
+        let root = temp_repo();
+        let worktree = create_task_worktree(&root, "task/1-thing").unwrap();
+        for (file, text) in [("a.txt", "one\n"), ("a.txt", "two\n"), ("b.txt", "b\n")] {
+            std::fs::write(worktree.join(file), text).unwrap();
+            run_git(&worktree, &["add", "."]).unwrap();
+            run_git(&worktree, &["commit", "-q", "-m", "more"]).unwrap();
+        }
+        let left = || worktree_changes(&worktree).unwrap().unmerged_commits.len();
+        assert_eq!(left(), 3);
+        run_git(&root, &["merge", "-q", "--squash", "task/1-thing"]).unwrap();
+        assert_eq!(left(), 3);
+        run_git(&root, &["commit", "-q", "-m", "thing (#1)"]).unwrap();
+        assert_eq!(left(), 0);
+        // Also once that was changed further.
+        std::fs::write(root.join("a.txt"), "three\n").unwrap();
+        run_git(&root, &["commit", "-q", "-a", "-m", "change it"]).unwrap();
+        assert_eq!(left(), 0);
+        // But not what came after it.
+        std::fs::write(worktree.join("c.txt"), "c").unwrap();
+        run_git(&worktree, &["add", "."]).unwrap();
+        run_git(&worktree, &["commit", "-q", "-m", "late"]).unwrap();
+        assert!(left() > 0);
     }
 
     #[test]

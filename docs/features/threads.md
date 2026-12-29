@@ -1687,6 +1687,50 @@ stopped turn still writes after that is dropped, except its usage:
 read-only board tools) and refusals for anything else
 it calls.
 
+## Marking a thread as done
+
+**Mark as done** in a thread's menu moves it to **Done**. If AI Leash made a
+worktree for the thread, that's removed with it: one you asked for with
+**New worktree…** as you started it, one that was made to start its task, or one
+its agent [switched to](./tools.md#switch-to-another-worktree) a new branch in.
+Its branch stays, and what still runs in the worktree is stopped first.
+
+- If the worktree has uncommitted changes, or commits that aren't merged
+  anywhere, you're asked first: **Remove worktree** goes ahead, and **Keep it
+  open** leaves the thread as it was. Commits that were squashed or rebased into
+  the main branch count as merged.
+- If the worktree can't be removed, you're told why, and the thread isn't
+  marked as done.
+- A worktree where another thread that isn't done, or a running sub-agent,
+  works stays: it goes with the last of those threads.
+
+For a worktree that was there before you picked it, you're asked:
+**Remove worktree** or **Keep worktree**. **Do this every time** keeps your
+answer for the next ones. Change it in **Settings > Threads**, under **When a
+thread is done**: **Ask each time** (the default), **Remove worktree** or **Keep
+worktree**. Whichever it is, you're still asked before work is lost. You aren't
+asked while another thread works there, or if the worktree is a project in AI
+Leash itself, as it stays then.
+
+Finishing a task on the board asks the same for the threads that are done with
+it, once for all of them when you finish several. An agent that moves a task to
+Done can't ask you: it goes by the setting, and with **Ask each time** the
+worktree stays.
+
+A thread you mark as not done again works in the main checkout from then on, if
+its worktree was removed.
+
+For threads from before AI Leash kept track of which worktrees it made, you're
+asked too, unless they were started for a task.
+
+How it's built: `threads.set_done` answers `loses_work` while `confirmedLoss` is
+false. A client that leaves that out can't ask, so the worktree stays if it has
+such work. It answers `asks_worktree` for one that wasn't made for the thread
+when `pickedWorktree` is `ask` and so is what's set
+(`HostPreferences.pickedWorktrees`, the computer's, so phones have it too).
+`threads.borrows_worktree` says that a thread's worktree isn't its own
+to remove (`thread/worktree.rs`).
+
 ## Cleaning up after a thread
 
 Work often leaves something behind that nobody wants to keep: a second
@@ -1714,8 +1758,8 @@ agent clean up first, or choose **Delete anyway**.
 Finishing several tasks at once says which of their threads left something, and
 leaves those unticked.
 
-AI Leash marks a thread itself when it makes or leaves a worktree that nothing
-else would remove, such as one the agent
+AI Leash marks a thread itself when it leaves a worktree that nothing else would
+remove, such as one the agent
 [switched away from](./tools.md#switch-to-another-worktree).
 
 It's one flag, `threads.needs_cleanup`, which clients have as
