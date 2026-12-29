@@ -37,9 +37,9 @@ export function ThreadPanelSettings() {
     "sidebarTaskThreads",
     "notificationsEnabled",
     "notifyOnComplete",
-    "notifyOnAsk",
-    "notifyOnPermission",
-    "notifyOnError",
+    "notifyOnFailed",
+    "notifyOnUsageLimit",
+    "notifyOnPrompts",
     "notificationSound",
     "notifyAttention",
   );

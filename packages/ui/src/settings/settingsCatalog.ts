@@ -320,7 +320,7 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: Bell,
     row: "Show notifications",
     keywords:
-      "notify notification alert desktop os finished done permission question ask error rate limit sound taskbar dock badge attention",
+      "notify notification alert desktop os finished done permission question ask failed error usage limit rate limit sound taskbar dock badge attention",
   },
   {
     title: "Nav panel threads",

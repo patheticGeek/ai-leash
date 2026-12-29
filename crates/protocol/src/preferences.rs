@@ -214,12 +214,13 @@ pub struct DevicePreferences {
     /// The agents (ids) whose quota card the nav panel shows, at most two.
     /// `null` until chosen: the first two that have any.
     pub sidebar_usage_agents: Option<Vec<String>>,
-    /// The master switch, then one per trigger.
+    /// The master switch, then one for each thing "Send to phones" has too.
     pub notifications_enabled: bool,
     pub notify_on_complete: bool,
-    pub notify_on_ask: bool,
-    pub notify_on_permission: bool,
-    pub notify_on_error: bool,
+    pub notify_on_failed: bool,
+    pub notify_on_usage_limit: bool,
+    /// Questions and permission requests.
+    pub notify_on_prompts: bool,
     /// Plays the system's notification sound.
     pub notification_sound: bool,
     /// Flashes the taskbar or dock icon while an ask or permission waits.
@@ -258,9 +259,9 @@ impl Default for DevicePreferences {
             sidebar_usage_agents: None,
             notifications_enabled: true,
             notify_on_complete: true,
-            notify_on_ask: true,
-            notify_on_permission: true,
-            notify_on_error: false,
+            notify_on_failed: true,
+            notify_on_usage_limit: true,
+            notify_on_prompts: true,
             notification_sound: false,
             notify_attention: true,
             browser_allowed_sites: Vec::new(),

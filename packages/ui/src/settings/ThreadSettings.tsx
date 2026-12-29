@@ -18,13 +18,13 @@ import {
   CircleCheck,
   FolderGit2,
   FolderTree,
+  Gauge,
   Keyboard,
   Lightbulb,
   ListCollapse,
-  MessageCircleQuestion,
+  MessageCircleQuestionMark,
   MoveHorizontal,
   MoveVertical,
-  ShieldAlert,
   SquareKanban,
   TimerReset,
   Volume2,
@@ -194,33 +194,33 @@ export function ThreadBehaviourCards({
   );
 }
 
-// One switch per notification trigger (`notifications.rs`), off with the
+// The same four as Send to phones (`ConnectivitySettings.tsx`), off with the
 // master switch.
 const NOTIFICATION_TRIGGERS = [
   {
     key: "notifyOnComplete",
-    title: "When a turn finishes",
+    title: "Thread finished",
     icon: CircleCheck,
     description:
-      "The agent stopped and is waiting for you, or a task thread is ready for review.",
+      "An agent finished its turn, or a task thread is ready for review.",
   },
   {
-    key: "notifyOnAsk",
-    title: "When the agent asks a question",
-    icon: MessageCircleQuestion,
-    description: "It needs your answer to carry on.",
-  },
-  {
-    key: "notifyOnPermission",
-    title: "When a tool call needs approval",
-    icon: ShieldAlert,
-    description: "A command, edit or tool waits for you to allow it.",
-  },
-  {
-    key: "notifyOnError",
-    title: "When a turn fails or hits a rate limit",
+    key: "notifyOnFailed",
+    title: "Thread failed",
     icon: CircleAlert,
-    description: "The turn stopped with an error.",
+    description: "A turn ended in an error, with a line of what went wrong.",
+  },
+  {
+    key: "notifyOnUsageLimit",
+    title: "Usage limit reached",
+    icon: Gauge,
+    description: "A thread ran into its agent's limit, and when that resets.",
+  },
+  {
+    key: "notifyOnPrompts",
+    title: "Questions and permission requests",
+    icon: MessageCircleQuestionMark,
+    description: "An agent waits for your answer or approval to carry on.",
   },
 ] as const;
 

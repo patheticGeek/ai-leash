@@ -25,18 +25,22 @@ use ai_leash_protocol::host::Empty;
 use ai_leash_protocol::preferences::DevicePreferences;
 use ai_leash_protocol::registry::WindowSetVisibleThreads;
 use ai_leash_protocol::window::VisibleThreadsParams;
+use chrono::{DateTime, TimeZone};
 use std::collections::{HashMap, HashSet};
+use std::fmt::Display;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// What a notification is for. Each has its own toggle in Settings.
+/// What a notification is for. Settings has a switch for each, but one for
+/// `Ask` and `Permission` together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Trigger {
     Complete,
     Ask,
     Permission,
-    Error,
+    Failed,
+    UsageLimit,
 }
 
 impl Trigger {
@@ -44,9 +48,9 @@ impl Trigger {
         prefs.notifications_enabled
             && match self {
                 Trigger::Complete => prefs.notify_on_complete,
-                Trigger::Ask => prefs.notify_on_ask,
-                Trigger::Permission => prefs.notify_on_permission,
-                Trigger::Error => prefs.notify_on_error,
+                Trigger::Ask | Trigger::Permission => prefs.notify_on_prompts,
+                Trigger::Failed => prefs.notify_on_failed,
+                Trigger::UsageLimit => prefs.notify_on_usage_limit,
             }
     }
 
@@ -177,11 +181,12 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
         return;
     }
     let news = turn_news(&state.db, thread_id, &outcome, continues);
-    let body =
-        news.map(|(trigger, reason)| (trigger, with_reply(&state.db, thread_id, &outcome, reason)));
+    let is_news = news.is_some();
+    let body = news
+        .map(|(trigger, reason)| (trigger, with_reply(&state.db, thread_id, &outcome, &reason)));
     // Settings > Connectivity has its own switches for the phones: the user
     // may be away from this window, or have its notifications off.
-    crate::remote::on_turn_finished(ctx, thread_id, outcome, news.is_some());
+    crate::remote::on_turn_finished(ctx, thread_id, outcome, is_news);
     if let Some((trigger, body)) = body {
         notify(ctx, thread_id, trigger, body);
     }
@@ -203,22 +208,36 @@ fn with_reply(db: &db::Db, thread_id: &str, outcome: &TurnOutcome, reason: &str)
     }
 }
 
-/// What the end of a turn has to tell the user, if anything.
+/// What the end of a turn has to tell the user, if anything. A failure and a
+/// usage limit are worded as the phone's notifications are (`strings.xml` in
+/// the host-link plugin).
 fn turn_news(
     db: &db::Db,
     thread_id: &str,
     outcome: &TurnOutcome,
     continues: bool,
-) -> Option<(Trigger, &'static str)> {
+) -> Option<(Trigger, String)> {
     match outcome {
         TurnOutcome::Cancelled => None,
-        TurnOutcome::Failed(_) => Some((Trigger::Error, "Turn failed")),
-        TurnOutcome::RateLimited { .. } => Some((Trigger::Error, "Hit a rate limit")),
+        TurnOutcome::Failed(error) => {
+            let reason = match one_line(error, crate::remote::ERROR_CHARS) {
+                error if error.is_empty() => "Turn failed".to_string(),
+                error => format!("Turn failed: {error}"),
+            };
+            Some((Trigger::Failed, reason))
+        }
+        TurnOutcome::RateLimited { reset_at_ms } => {
+            let reason = match reset_moment(*reset_at_ms, &chrono::Local::now()) {
+                Some(moment) => format!("Usage limit reached, resets {moment}"),
+                None => "Usage limit reached".to_string(),
+            };
+            Some((Trigger::UsageLimit, reason))
+        }
         TurnOutcome::Completed if continues => None,
         TurnOutcome::Completed => {
             let task = db::task_for_thread(db, thread_id);
             if task.as_ref().is_some_and(|t| t.status == "review") {
-                return Some((Trigger::Complete, "Ready for review"));
+                return Some((Trigger::Complete, "Ready for review".to_string()));
             }
             // A task the project thread started reports to it; the project
             // thread's own turn end is the one to hear about. Unless it's
@@ -226,9 +245,23 @@ fn turn_news(
             if task.is_some_and(|t| t.started_by_project) {
                 return None;
             }
-            Some((Trigger::Complete, FINISHED))
+            Some((Trigger::Complete, FINISHED.to_string()))
         }
     }
+}
+
+/// The time at `ms` in `now`'s zone, with the day when that isn't today.
+fn reset_moment<Z: TimeZone>(ms: i64, now: &DateTime<Z>) -> Option<String>
+where
+    Z::Offset: Display,
+{
+    let at = DateTime::from_timestamp_millis(ms)?.with_timezone(&now.timezone());
+    let format = if at.date_naive() == now.date_naive() {
+        "%H:%M"
+    } else {
+        "%a, %b %-d, %H:%M"
+    };
+    Some(at.format(format).to_string())
 }
 
 /// A tool call on `thread_id` (or a sub-agent of it) is waiting for
@@ -419,17 +452,64 @@ mod tests {
     }
 
     #[test]
-    fn toggles_gate_each_trigger_and_the_master_switch_all() {
-        let mut prefs = DevicePreferences::default();
-        assert!(Trigger::Complete.enabled(&prefs));
-        assert!(Trigger::Ask.enabled(&prefs));
-        assert!(Trigger::Permission.enabled(&prefs));
-        prefs.notify_on_complete = false;
-        assert!(!Trigger::Complete.enabled(&prefs));
-        prefs.notify_on_error = true;
-        assert!(Trigger::Error.enabled(&prefs));
-        prefs.notifications_enabled = false;
-        assert!(!Trigger::Error.enabled(&prefs));
-        assert!(!Trigger::Ask.enabled(&prefs));
+    fn each_switch_gates_its_triggers_and_the_master_switch_all() {
+        const TRIGGERS: [Trigger; 5] = [
+            Trigger::Complete,
+            Trigger::Failed,
+            Trigger::UsageLimit,
+            Trigger::Ask,
+            Trigger::Permission,
+        ];
+        let silent = |switch_off: fn(&mut DevicePreferences)| {
+            let mut prefs = DevicePreferences::default();
+            switch_off(&mut prefs);
+            TRIGGERS
+                .into_iter()
+                .filter(|trigger| !trigger.enabled(&prefs))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(silent(|_| ()), []);
+        assert_eq!(
+            silent(|p| p.notify_on_complete = false),
+            [Trigger::Complete]
+        );
+        assert_eq!(silent(|p| p.notify_on_failed = false), [Trigger::Failed]);
+        assert_eq!(
+            silent(|p| p.notify_on_usage_limit = false),
+            [Trigger::UsageLimit]
+        );
+        assert_eq!(
+            silent(|p| p.notify_on_prompts = false),
+            [Trigger::Ask, Trigger::Permission]
+        );
+        assert_eq!(silent(|p| p.notifications_enabled = false), TRIGGERS);
+    }
+
+    #[test]
+    fn a_failure_says_what_went_wrong_and_a_usage_limit_when_it_resets() {
+        let t = test_context();
+        let db = &t.ctx.state.db;
+        let body = |outcome| turn_news(db, "t1", &outcome, false).unwrap();
+        let failed = |error: &str| body(TurnOutcome::Failed(error.into()));
+        assert_eq!(
+            failed("Broke\n  badly"),
+            (Trigger::Failed, "Turn failed: Broke badly".into())
+        );
+        assert_eq!(failed(" "), (Trigger::Failed, "Turn failed".into()));
+        let (trigger, said) = body(TurnOutcome::RateLimited { reset_at_ms: 0 });
+        assert_eq!(trigger, Trigger::UsageLimit);
+        assert!(said.starts_with("Usage limit reached, resets "), "{said}");
+    }
+
+    #[test]
+    fn a_reset_has_its_day_unless_it_is_today() {
+        let zone = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+        let now = zone.with_ymd_and_hms(2026, 12, 29, 21, 0, 0).unwrap();
+        let at = |hours: i64| {
+            let at = now + chrono::Duration::hours(hours);
+            reset_moment(at.timestamp_millis(), &now).unwrap()
+        };
+        assert_eq!(at(2), "23:00");
+        assert_eq!(at(4), "Wed, Dec 30, 01:00");
     }
 }
