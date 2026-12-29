@@ -135,11 +135,15 @@ it turns its own off. Asked in the prompt alone, the model still sometimes
 picks its built-in tool (Claude Code took its own `Agent` in 3 of 33 probe
 runs; none once it was off). `subAgents` goes out when the thread has
 `spawn_sub_agent` (every thread but a sub-agent) and `messaging` when it
-has `send_message`, both only with the bridge attached. AI Leash's
+has `send_message`, both only with the bridge attached. `fileEdits`
+(`edit_files` and `explore`) goes out only to an agent that also lists it under
+`replaces` in the same capabilities, and only then does the bridge offer those
+tools (`ThreadContext::file_tools`). AI Leash's
 adapters then turn off:
 
 - Claude Code: `Agent` (sub-agents); `SendMessage` and `ListAgents`
-  (messaging, which reach its own agents and other local Claude sessions).
+  (messaging, which reach its own agents and other local Claude sessions);
+  `Edit`, and `Write` but for plan files (file edits).
 - GitHub Copilot: `task`, `read_agent`, `write_agent`, `list_agents` and
   the dynamic workflows (sub-agents); `send_inbox` and `read_inbox`
   (messaging). Copilot echoes the change back as a "Disabled tools: …"

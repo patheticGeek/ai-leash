@@ -672,6 +672,7 @@ function setupFromMeta(
   | "projectInstructionsInPrompt"
   | "clientSubAgents"
   | "clientMessaging"
+  | "clientFileEdits"
   | "seedHistory"
 > {
   const m = setupMeta(meta);
@@ -690,6 +691,9 @@ function setupFromMeta(
       : {}),
     ...(m.clientProvides?.includes("messaging")
       ? { clientMessaging: true }
+      : {}),
+    ...(engine.fileEdits && m.clientProvides?.includes("fileEdits")
+      ? { clientFileEdits: true }
       : {}),
     ...(seed ? { seedHistory: seed.map(historyEntry) } : {}),
   };
@@ -965,6 +969,7 @@ function v2App(engine: Engine) {
     configPreview: Boolean(engine.previewConfig),
     history: Boolean(engine.history),
     seeds: Boolean(engine.history && engine.history.seeds !== false),
+    fileEdits: Boolean(engine.fileEdits),
   };
   const commands = (live: LiveSession) => {
     const list = live.engineSession.availableCommands?.();

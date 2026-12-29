@@ -450,8 +450,29 @@ background rule, since agents with a background mode of their own (Claude
 Code's Bash) follow their prompt more than the tool server's instructions. Instead of the
 lists, they're told how many Actions and skills exist and which tool lists
 them (`list_actions`, `list_skills`), which keeps the instructions short
-enough that Claude Code doesn't cut them off. They keep their own tools for
-files.
+enough that Claude Code doesn't cut them off.
+
+For files, agents keep their own tools, but for Claude Code with AI Leash's own
+adapter. It gets [`edit_files`](#many-edits-at-once) and
+[`explore`](#looking-around-in-one-call) in place of its own `Edit` and `Write`,
+as it otherwise chains shell commands to do several things in one step:
+
+- **Always at hand.** Claude Code looks up the tools of a server when it needs
+  them, and would reach for its shell first. These two are marked
+  `anthropic/alwaysLoad`, so it has them from the start.
+- **No second way to edit.** `Edit` is off. `Write` only takes the plan file, which
+  Claude Code writes in plan mode; for anything else it points to `edit_files`.
+  `Bash` stays, also for files outside the project, and so does `Read`, which
+  shows images and PDFs.
+- **Permissions.** `explore` never asks. `edit_files` asks at **Ask first**, with the
+  diff of all its files. **Auto-review** allows it as it does Claude's own edits, but
+  leaves files that are hidden or in a hidden folder (`.git`, `.claude`, `.env`)
+  to Claude Code's own check.
+
+Any other agent gets them once it says that it can turn its own edits off
+(`replaces: ["fileEdits"]`, see
+[context and memory](context-and-memory.md)): with both, it would have two ways
+to edit.
 
 AI Leash also tells every external agent, when it connects, that it can run
 terminals for it (ACP's `terminal` client capability). An agent that uses

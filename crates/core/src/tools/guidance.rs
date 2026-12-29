@@ -38,7 +38,7 @@ const WRAP_UP: &str =
 /// `WRAP_UP` for a task thread the project thread started: its report to the
 /// project thread is the summary, so its own reply ends in one line. The
 /// general rule would have it write a second summary right after.
-const WRAP_UP_REPORTED: &str = "- **Wrap up.** When you finish, the report you send the project thread is your summary: end your own reply with one line saying you sent it. On other turns, end with a short summary of what you did.";
+const WRAP_UP_REPORTED: &str = "- **Wrap up.** When you finish, the report you send the project thread is your summary: end your own reply with one line saying you sent it. Other turns: a short summary of what you did.";
 
 /// The wrap-up rule for `ctx`.
 fn wrap_up(ctx: &ThreadContext) -> &'static str {
@@ -54,16 +54,16 @@ fn wrap_up(ctx: &ThreadContext) -> &'static str {
 /// Markdown tables and long runs of numbers read badly in the thread, so
 /// every thread the user reads is nudged to put just that part of a reply in
 /// a ```ui block. Not the whole reply: the rest stays Markdown.
-const RICH_REPLIES: &str = "- **Rich replies.** Where part of a reply is data (a table, figures to compare, a status overview), show just that part as a ```ui block (`rich-replies` guide) instead of a Markdown table. The rest stays Markdown; never the whole reply.";
+const RICH_REPLIES: &str = "- **Rich replies.** Where part of a reply is data (a table, figures, a status overview), show just that part as a ```ui block (`rich-replies` guide) instead of a Markdown table, never the whole reply.";
 
 /// What's left behind outlives the thread otherwise: finishing a task removes
 /// only its own worktree.
-const CLEAN_UP: &str = "- **Clean up.** As soon as you make something that has to be reverted or removed later (extra worktrees, temp files, database changes, services), call `set_needs_cleanup` with true, and with false once nothing is left that has to go. While it's true, the user is asked before this thread is done.";
+const CLEAN_UP: &str = "- **Clean up.** When you make something that has to go later (extra worktrees, temp files, database changes, services), call `set_needs_cleanup` with true, and with false once nothing is left. While true, the user is asked before this thread is done.";
 
 /// For a sub-agent or a side thread, which only sets it for its thread.
 const CLEAN_UP_AFTER: &str = "- **Clean up.** Remove what you make on the way (extra worktrees, temp files, database changes, services). If something has to stay for now, call `set_needs_cleanup` with true, which tells the thread you belong to, and say in your final reply what you left and where.";
 
-const SWITCH: &str = "- **Worktrees.** To work on another branch, `switch_worktree` moves this thread to an existing or a new worktree.";
+const SWITCH: &str = "- **Worktrees.** `switch_worktree` moves this thread to another branch's worktree, or a new one.";
 
 /// Opens `first_prompt_block`, so a title built from the prompt can be cut there.
 pub const FIRST_PROMPT_MARKER: &str = "[AI Leash";
@@ -130,14 +130,14 @@ fn intro(ctx: &ThreadContext) -> String {
             if sub { ", sub-agents in the Sub-agents tab" } else { "" },
         ),
         BackendKind::Acp if !ctx.has_project() => format!(
-            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: background terminals above the message box, {}memory in AI Leash's memory. Prefer them to your built-in equivalents (background processes, {}your own memory files) so the user can see and manage the work, and use them unasked.",
+            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: background terminals above the message box, {}memory in AI Leash's memory. Prefer them to your built-in equivalents (background processes, {}memory files) so the user can see and manage the work, and use them unasked.",
             if sub { "sub-agents in the Sub-agents tab, " } else { "" },
-            if sub { "your own sub-agent/task tool, " } else { "" },
+            if sub { "sub-agents, " } else { "" },
         ),
         BackendKind::Acp => format!(
-            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: background terminals above the message box, Actions in the Actions tab, {}memory in the project's memory. Prefer them to your built-in equivalents (background processes, {}your own memory files) so the user can see and manage the work, and use them unasked.",
+            "{lead}The user sees your work in its UI, which only shows what goes through the AI Leash tools below: background terminals above the message box, Actions in the Actions tab, {}memory in the project's memory. Prefer them to your built-in equivalents (background processes, {}memory files) so the user can see and manage the work, and use them unasked.",
             if sub { "sub-agents in the Sub-agents tab, " } else { "" },
-            if sub { "your own sub-agent/task tool, " } else { "" },
+            if sub { "sub-agents, " } else { "" },
         ),
     }
 }
@@ -221,6 +221,9 @@ fn this_thread(ctx: &ThreadContext) -> String {
     }
 }
 
+/// For an external agent with `ThreadContext::file_tools`.
+const FILES: &str = "- **Files.** Edit with `edit_files` and look around with `explore`, many at once, not with scripts, heredocs, `sed` or `cat`. Files outside the project: your shell.";
+
 /// (c) The tool rules for this kind of agent.
 fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
     let mut rules = match ctx.backend {
@@ -247,6 +250,9 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
             "- **Memory** is AI Leash's memory for this project (`project`) and all projects (`global`). It isn't in your context: call `read_memory` at the start of a task. When the user states a lasting preference or corrects you for next time, save it with `update_memory` unasked; it replaces the whole file, so read first and merge. Durable facts only.",
         ],
     };
+    if ctx.file_tools {
+        rules.insert(0, FILES);
+    }
     // The project thread and a task's thread have their own board rules in
     // "This thread"; a sub-agent and a side thread only read the board.
     if ctx.has_project()
@@ -264,7 +270,7 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
     }
     if ctx.allows_sub_agents() {
         rules.push(
-            "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call so they run concurrently (`list_agent_options` to pick an agent, model or effort; a job's `worktree` to pick its checkout). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
+            "- **Parallel work.** Hand independent parts of a request to `spawn_sub_agent` in one call (`list_agent_options` to pick an agent, model or effort; a job's `worktree` to pick its checkout). Results arrive on their own as later turns; don't poll `list_sub_agents`.",
         );
     }
     if ctx.can_switch_worktree() {
@@ -302,6 +308,7 @@ mod tests {
             project_root: if loose { "" } else { "/proj/demo" }.into(),
             in_worktree,
             elsewhere: false,
+            file_tools: false,
         }
     }
 
@@ -350,6 +357,10 @@ mod tests {
                     loose(side(), b),
                 ])
             })
+            .chain(kinds().into_iter().map(|kind| ThreadContext {
+                file_tools: true,
+                ..ctx(kind, BackendKind::Acp)
+            }))
             .collect()
     }
 
@@ -635,6 +646,9 @@ mod tests {
             allowed.push("read_guide");
             allowed.push("thread_info");
             allowed.push("open_file");
+            if c.file_tools {
+                allowed.extend(crate::tools::FILE_TOOLS);
+            }
             let text = guidance(&c);
             for name in text.split('`').skip(1).step_by(2) {
                 if name.contains('_') && !name.contains(' ') && !name.starts_with("--") {

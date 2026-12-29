@@ -4,9 +4,9 @@ use crate::context;
 use crate::paths::AppPaths;
 use crate::thread_context::{BackendKind, ThreadContext, ThreadKind};
 use crate::tools::{
-    action_tools, attach_project, board_tools, browser_tools, cleanup, guidance, guides,
-    main_thread, memory_tools, needs_project, open_file, sub_agent_tools, switch_worktree,
-    terminal_tools, thread_info, ACTION_TOOLS,
+    action_tools, attach_project, board_tools, browser_tools, cleanup, edit_files, explore,
+    guidance, guides, main_thread, memory_tools, needs_project, open_file, sub_agent_tools,
+    switch_worktree, terminal_tools, thread_info, ACTION_TOOLS, FILE_TOOLS,
 };
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Write};
@@ -93,6 +93,7 @@ fn thread_context(root: &Path) -> ThreadContext {
                 .to_string(),
             in_worktree: false,
             elsewhere: false,
+            file_tools: false,
             project_root: root,
         }
     })
@@ -126,6 +127,17 @@ const SUB_AGENT_TOOLS: &[&str] = &[
 
 fn tools_list_result(root: &Path, thread: &ThreadContext) -> Value {
     let mut tools = vec![];
+    if thread.file_tools {
+        // In the prompt from the start: Claude Code hides an MCP server's tools
+        // behind a search otherwise, and one that has to be looked up loses to
+        // the shell.
+        for definition in [edit_files::edit_files_def(), explore::explore_def()] {
+            let mut tool = mcp_tool(definition);
+            tool["_meta"] = json!({ "anthropic/alwaysLoad": true });
+            tool["annotations"] = json!({ "readOnlyHint": tool["name"] == explore::EXPLORE });
+            tools.push(tool);
+        }
+    }
     if thread.allows_sub_agents() {
         tools.extend(
             [
@@ -357,6 +369,9 @@ fn tools_call_result(
                 None => relay_over_tcp(port, token, thread_id, name, arguments),
             }
         }
+        file if FILE_TOOLS.contains(&file) && thread.file_tools => {
+            relay_over_tcp(port, token, thread_id, name, arguments)
+        }
         browser if browser_tools::BROWSER_TOOLS.contains(&browser) => {
             relay_over_tcp(port, token, thread_id, name, arguments)
         }
@@ -487,7 +502,8 @@ mod tests {
 
     #[test]
     fn worst_case_instructions_stay_under_budget() {
-        for kind in kinds() {
+        let both = |kind| [(kind, false), (kind, true)];
+        for (kind, file_tools) in kinds().iter().flat_map(both) {
             let thread = ThreadContext {
                 kind: kind.clone(),
                 backend: BackendKind::Acp,
@@ -495,6 +511,7 @@ mod tests {
                 project_root: "/home/someone/Projects/some-project-with-a-long-name".into(),
                 in_worktree: true,
                 elsewhere: false,
+                file_tools,
             };
             let text = instructions_for(&thread, 250, 250);
             let len = text.chars().count();
@@ -541,6 +558,30 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("# The board"));
+    }
+
+    #[test]
+    fn file_tools_are_only_for_an_agent_that_gives_up_its_own() {
+        let root = Path::new("/nonexistent/ai-leash-test");
+        let mut thread = thread_context(root);
+        let always = |thread: &ThreadContext| -> Vec<String> {
+            let list = tools_list_result(root, thread);
+            let tools = list["tools"].as_array().unwrap().iter();
+            let loaded = tools.filter(|t| t["_meta"]["anthropic/alwaysLoad"] == true);
+            loaded.map(|t| t["name"].as_str().unwrap().into()).collect()
+        };
+        assert!(always(&thread).is_empty());
+        let list = tools_list_result(root, &thread).to_string();
+        assert!(!list.contains("\"edit_files\"") && !list.contains("\"explore\""));
+        let req = json!({ "params": { "name": "edit_files", "arguments": {} } });
+        let RpcOutcome::Result(r) = tools_call_result(&req, 0, "", "", root, &thread) else {
+            panic!("expected a result");
+        };
+        assert_eq!(r["content"][0]["text"], "unknown tool `edit_files`");
+
+        thread.file_tools = true;
+        assert_eq!(always(&thread), FILE_TOOLS);
+        assert!(instructions_for(&thread, 0, 0).contains("`edit_files`"));
     }
 
     fn with_kind(kind: ThreadKind) -> ThreadContext {

@@ -18,12 +18,21 @@ pub(super) fn reads_setup_field(meta: Option<&v2::Meta>, field: &str) -> bool {
         .is_some_and(|fields| fields.iter().any(|f| f.as_str() == Some(field)))
 }
 
+/// Whether the agent turns its own tools off for ours of the kind `what`. It
+/// says so (`replaces`) for the kinds that came after `"subAgents"` and
+/// `"messaging"`, which any agent that reads `clientProvides` takes.
+pub(super) fn replaces(meta: Option<&v2::Meta>, what: &str) -> bool {
+    meta.and_then(|m| m.get(NAMESPACE))
+        .and_then(|ours| ours.get("replaces")?.as_array())
+        .is_some_and(|kinds| kinds.iter().any(|kind| kind == what))
+}
+
 /// Our `session/new` / `session/resume` `_meta`, if it says anything:
 /// - `systemPromptIncludes: ["projectInstructions"]`: the system prompt
 ///   already carries the project's instruction files, so the agent
 ///   shouldn't load its own copy;
 /// - `clientProvides`: tools the thread has from us that replace the agent's
-///   own (`"subAgents"`, `"messaging"`), so the agent turns its own off;
+///   own (`"subAgents"`, `"messaging"`, `"fileEdits"`), so the agent turns its own off;
 ///   offered both, the model sometimes picks the built-in one, whatever the
 ///   prompt says.
 pub(super) fn setup_meta(includes_instructions: bool, provides: &[&str]) -> Option<v2::Meta> {
@@ -83,6 +92,16 @@ mod tests {
             "systemPromptIncludes"
         ));
         assert!(!reads_setup_field(None, "systemPromptIncludes"));
+    }
+
+    #[test]
+    fn an_agent_says_what_else_it_gives_up() {
+        let ad = meta(json!({ NAMESPACE: { "replaces": ["fileEdits"] } }));
+        assert!(replaces(Some(&ad), "fileEdits"));
+        assert!(!replaces(Some(&ad), "browser"));
+        let without = meta(json!({ NAMESPACE: { "sessionSetup": ["clientProvides"] } }));
+        assert!(!replaces(Some(&without), "fileEdits"));
+        assert!(!replaces(None, "fileEdits"));
     }
 
     #[test]

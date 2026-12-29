@@ -210,6 +210,7 @@ mod tests {
             project_root: "/proj/demo".into(),
             in_worktree: false,
             elsewhere: false,
+            file_tools: false,
         }
     }
 

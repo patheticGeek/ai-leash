@@ -63,6 +63,11 @@ export interface Engine {
    */
   readonly images?: boolean;
   /**
+   * Whether the engine can turn off the vendor's own file edits for the
+   * client's (`SessionSetup.clientFileEdits`): acp-core then advertises it.
+   */
+  readonly fileEdits?: boolean;
+  /**
    * Whether the engine reports account quota (`quota` events): acp-core then
    * advertises the unstable ACP `quota` capability and sends each snapshot
    * as `quota/status_update` to v2 clients.
@@ -232,6 +237,12 @@ export interface SessionSetup {
    * messaging between its own agents and sessions.
    */
   clientMessaging?: boolean;
+  /**
+   * The client gives the agent its own `edit_files` and `explore`
+   * (`clientProvides: ["fileEdits"]`), so the engine turns off the vendor's
+   * tools that change files. Only for an engine with `fileEdits`.
+   */
+  clientFileEdits?: boolean;
   /**
    * Experimental (our extension): history to seed a new session with
    * before its first prompt. Never re-run.

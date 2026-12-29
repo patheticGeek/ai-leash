@@ -97,6 +97,9 @@ pub(crate) const ACTION_TOOLS: &[&str] = &[
     "read_action",
 ];
 
+/// The file tools an external agent may get (`ThreadContext::file_tools`).
+pub(crate) const FILE_TOOLS: &[&str] = &[edit_files::EDIT_FILES, explore::EXPLORE];
+
 pub(crate) const MAX_TOOL_OUTPUT: usize = 20_000;
 pub(crate) const DEFAULT_READ_LIMIT: usize = 2000;
 

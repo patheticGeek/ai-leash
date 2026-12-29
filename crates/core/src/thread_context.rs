@@ -74,6 +74,11 @@ pub struct ThreadContext {
     /// checkout than its owner's.
     #[serde(default)]
     pub elsewhere: bool,
+    /// Whether an external agent gets our `edit_files` and `explore`
+    /// (`tools::FILE_TOOLS`): only one that turns its own edits off for them
+    /// (`acp::extension::replaces`). It would have two ways to edit otherwise.
+    #[serde(default)]
+    pub file_tools: bool,
 }
 
 impl ThreadContext {
@@ -168,6 +173,7 @@ impl ThreadContext {
             project_name: project_name(&project_root),
             in_worktree,
             elsewhere,
+            file_tools: false,
             project_root,
         }
     }
@@ -372,6 +378,7 @@ mod tests {
             project_root: "/p".into(),
             in_worktree: true,
             elsewhere: false,
+            file_tools: false,
         };
         let json = serde_json::to_string(&ctx).unwrap();
         assert_eq!(serde_json::from_str::<ThreadContext>(&json).unwrap(), ctx);

@@ -484,6 +484,7 @@ export async function openV2(
     includes?: boolean;
     subAgents?: boolean;
     messaging?: boolean;
+    fileEdits?: boolean;
     picks?: Record<string, string>;
     mcpServers?: unknown[];
     seedHistory?: unknown[];
@@ -516,6 +517,7 @@ export async function openV2(
     ...(setup.includes ||
     setup.subAgents ||
     setup.messaging ||
+    setup.fileEdits ||
     setup.seedHistory
       ? {
           _meta: {
@@ -524,11 +526,12 @@ export async function openV2(
               ...(setup.includes
                 ? { systemPromptIncludes: ["projectInstructions"] }
                 : {}),
-              ...(setup.subAgents || setup.messaging
+              ...(setup.subAgents || setup.messaging || setup.fileEdits
                 ? {
                     clientProvides: [
                       ...(setup.subAgents ? ["subAgents"] : []),
                       ...(setup.messaging ? ["messaging"] : []),
+                      ...(setup.fileEdits ? ["fileEdits"] : []),
                     ],
                   }
                 : {}),

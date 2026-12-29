@@ -84,7 +84,9 @@ async fn handle_connection(ctx: AppContext, stream: TcpStream, token: String) {
 /// The tool names this bridge is willing to relay from an ACP subprocess —
 /// deliberately not the full native tool set (no `read_file`/`edit_file`,
 /// which the ACP agent already has its own equivalents for as a normal ACP
-/// client). The terminal tools are relayed: an agent's own shell runs out
+/// client). Of the file tools only `tools::FILE_TOOLS`, which do many edits or
+/// reads in one call; the bridge offers them to an agent that gives up its own
+/// edits for them. The terminal tools are relayed: an agent's own shell runs out
 /// of the user's sight, while `shell`'s background terminals show above
 /// the composer.
 const RELAYED_TOOLS: &[&str] = &[
@@ -115,6 +117,7 @@ const RELAYED_TOOLS: &[&str] = &[
 async fn dispatch(ctx: &AppContext, req: &BridgeRequest) -> BridgeResponse {
     let name = req.name.as_str();
     let is_relayed = RELAYED_TOOLS.contains(&name)
+        || tools::FILE_TOOLS.contains(&name)
         || tools::board_tools::BOARD_TOOLS.contains(&name)
         || tools::browser_tools::BROWSER_TOOLS.contains(&name);
     if !is_relayed {
