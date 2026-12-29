@@ -41,15 +41,16 @@ export function useFinishTask(
     const ask = () => {
       if (!confirmedTaskId && isStillAt(place)) onAsk(task);
     };
+    const params = {
+      taskId: task.id,
+      // Only then: a computer that doesn't know it would finish the task.
+      ...(how.isDropped ? { isDropped: true } : {}),
+      confirmedTaskId,
+    };
     setIsWorking(true);
     setError(null);
     try {
-      const result = await host.request("board.finish_task", {
-        taskId: task.id,
-        // Only then: a computer that doesn't know it would finish the task.
-        ...(how.isDropped ? { isDropped: true } : {}),
-        confirmedTaskId,
-      });
+      const result = await host.request("board.finish_task", params);
       if (result.outcome === "needs_confirmation") {
         setAsked({ task, how, work: result.confirmation });
         ask();

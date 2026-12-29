@@ -116,6 +116,23 @@ export function useThreadActions({
     setIsWorking(false);
   }
 
+  /** Done with it, the user is back at the list, whose Done group has it. */
+  function onDone(hasFinishedTasks = false) {
+    closeThreadActions(threadId, { isGone: true });
+    if (thread?.kind !== "thread") return;
+    const undone = { threadId, isDone: false };
+    // Tasks, and their worktrees, wouldn't come back with it.
+    const canUndo = !hasFinishedTasks && thread.thread.taskNumber === undefined;
+    showDone(
+      threadTitle(thread.thread),
+      canUndo
+        ? () => {
+            host.request("threads.set_done", undone).catch(showError);
+          }
+        : undefined,
+    );
+  }
+
   const setDone = (isDone: boolean, confirmedTaskId?: string) =>
     run(
       async () => {
@@ -134,23 +151,6 @@ export function useThreadActions({
         showThreadAction(threadId, "finish");
       },
     );
-
-  /** Done with it, the user is back at the list, whose Done group has it. */
-  function onDone(hasFinishedTasks = false) {
-    closeThreadActions(threadId, { isGone: true });
-    if (thread?.kind !== "thread") return;
-    const undone = { threadId, isDone: false };
-    // Tasks, and their worktrees, wouldn't come back with it.
-    const canUndo = !hasFinishedTasks && thread.thread.taskNumber === undefined;
-    showDone(
-      threadTitle(thread.thread),
-      canUndo
-        ? () => {
-            host.request("threads.set_done", undone).catch(showError);
-          }
-        : undefined,
-    );
-  }
 
   /** With the other tasks it works on, if the user wants to. */
   async function askOrSetDone() {
