@@ -24,6 +24,7 @@ import { explain } from "./errors";
 import type { ComputerHost } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { prepareNewTask } from "./newTaskDraft";
+import { openedProjectThread } from "./projectThread";
 import { useActions } from "./useActions";
 import { useBoard } from "./useBoard";
 import { useBoardView } from "./useBoardView";
@@ -167,8 +168,8 @@ export function Board({
     if (projectThread) return use(projectThread.id);
     setIsWorking(true);
     try {
-      const { thread } = await host.request("board.open_thread", { projectId });
-      if (isStillAt(place)) use(thread.id);
+      const id = await openedProjectThread(computer, lists, projectId);
+      if (isStillAt(place)) use(id);
     } catch (e) {
       goBackFrom(place, sheetDepth());
       setProblem({

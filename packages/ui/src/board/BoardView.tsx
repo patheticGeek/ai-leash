@@ -103,7 +103,7 @@ import {
   filterByEpic,
   filteredEpicId,
 } from "./boardEpics";
-import { scrollForColumn, useBoardFit } from "./boardFit";
+import { scrollForColumn, useBoardFit, wideMinFor } from "./boardFit";
 import { COLUMN_META } from "./columnMeta";
 import { EpicFilter } from "./EpicFilter";
 import { EpicProgressBar } from "./EpicProgressBar";
@@ -255,6 +255,8 @@ export interface BoardViewProps {
   board: Board | undefined;
   prefs: BoardViewPrefs;
   onPrefsChange: (patch: Partial<BoardViewPrefs>) => void;
+  // The names of the toolbar's tools beside their icons. On by default.
+  hasToolNames?: boolean;
   // The folded swimlanes: epic ids, or "none".
   collapsedLanes: ReadonlySet<string>;
   onToggleLane: (lane: string) => void;
@@ -558,6 +560,7 @@ export default function BoardView({
   board,
   prefs,
   onPrefsChange,
+  hasToolNames = true,
   collapsedLanes,
   onToggleLane,
   workingThreads,
@@ -855,10 +858,16 @@ export default function BoardView({
   // The board's controls, in its own toolbar under the tab strip (the
   // kanban template's header): the count and epic filter at its start; the
   // tools and New task at its end. Short of room (the board's width, which
-  // is narrow in the side panel), the tools fold into one ⋯ menu and New
-  // task keeps only its icon.
+  // is narrow in the side panel), the tools fold into one ⋯ menu, where they
+  // always have their names, and New task keeps only its icon.
   const rootRef = useRef<HTMLDivElement>(null);
-  const fit = useBoardFit(rootRef);
+  const fit = useBoardFit(
+    rootRef,
+    wideMinFor({
+      hasNames: hasToolNames,
+      hasSettings: onOpenSettings !== undefined,
+    }),
+  );
   const toolbarStart = (
     <>
       <Badge
@@ -896,36 +905,43 @@ export default function BoardView({
             label="Group by epic"
             tooltip="Group the board into one row per epic"
             size="sm"
-            isIconOnly
+            isIconOnly={!hasToolNames}
             isPressed={groupByEpic}
             onPressedChange={(groupByEpic) => onPrefsChange({ groupByEpic })}
             icon={<Icon icon={Rows3} size="sm" />}
           />
-          <SortMenu value={sort} onChange={(sort) => onPrefsChange({ sort })} />
+          <SortMenu
+            value={sort}
+            onChange={(sort) => onPrefsChange({ sort })}
+            isIconOnly={!hasToolNames}
+          />
           {onTidyUp && (
-            <IconButton
+            <Button
               variant="ghost"
               size="sm"
+              isIconOnly={!hasToolNames}
               label="Tidy up"
               tooltip="Tidy up what waits in Todo and Backlog"
               icon={<Icon icon={ListChecks} size="sm" />}
               onClick={onTidyUp}
             />
           )}
-          <IconButton
+          <Button
             variant="ghost"
             size="sm"
+            isIconOnly={!hasToolNames}
             label="Epics"
-            tooltip="Epics"
+            tooltip={hasToolNames ? undefined : "Epics"}
             icon={<Icon icon={Layers} size="sm" />}
             onClick={onOpenEpics}
           />
           {onOpenSettings && (
-            <IconButton
+            <Button
               variant="ghost"
               size="sm"
+              isIconOnly={!hasToolNames}
               label="Board settings"
-              tooltip="Board settings"
+              tooltip={hasToolNames ? undefined : "Board settings"}
               icon={<Icon icon={Settings2} size="sm" />}
               onClick={onOpenSettings}
             />

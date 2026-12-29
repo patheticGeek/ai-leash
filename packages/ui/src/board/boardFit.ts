@@ -2,18 +2,36 @@ import { type RefObject, useLayoutEffect, useState } from "react";
 
 // How much room the board's toolbar has, by the board's width (it sits in
 // whichever area the Board tab is in, centre or side panel): everything
-// shows (`wide`); the icon tools fold into one ⋯ menu (`narrow`); New task
+// shows (`wide`); the tools fold into one ⋯ menu (`narrow`); New task
 // drops its label and the epic filter narrows (`tight`).
 export type BoardFit = "wide" | "narrow" | "tight";
 
-// Board widths, in px, at which the next fit starts: `wide` needs roughly
-// 600px for the count, the filter, five tools and New task; `narrow`
-// roughly 420px.
-const WIDE_MIN = 640;
+// Board widths, in px at the default text size, at which the next fit starts: `narrow` needs roughly
+// 420px, `wide` what `wideMin` says.
 const NARROW_MIN = 440;
 
-export function fitForWidth(width: number): BoardFit {
-  if (width >= WIDE_MIN) return "wide";
+// For the count, the filter, the tools and New task. With their names the
+// tools take as much as the longest order's name needs, and some for a wider
+// font.
+export function wideMinFor({
+  hasNames,
+  hasSettings,
+}: {
+  hasNames: boolean;
+  hasSettings: boolean;
+}): number {
+  if (!hasNames) return 640;
+  return hasSettings ? 1040 : 900;
+}
+
+// The interface text's size, which the user can change, against the default.
+function textScale(el: HTMLElement): number {
+  const size = getComputedStyle(el).getPropertyValue("--font-size-base");
+  return (Number.parseFloat(size) || 14) / 14;
+}
+
+export function fitForWidth(width: number, wideMin: number): BoardFit {
+  if (width >= wideMin) return "wide";
   if (width >= NARROW_MIN) return "narrow";
   return "tight";
 }
@@ -22,22 +40,25 @@ export function fitForWidth(width: number): BoardFit {
 // ResizeObserver. Measuring the board rather than the toolbar's free space
 // means compacting the controls never changes the width it's judged by, so
 // it can't flip back and forth. A hidden board (another tab in front)
-// measures 0 and goes `tight` until it's shown again.
-export function useBoardFit(ref: RefObject<HTMLElement | null>): BoardFit {
-  const [fit, setFit] = useState<BoardFit>("wide");
+// measures 0 and keeps the fit it had.
+export function useBoardFit(
+  ref: RefObject<HTMLElement | null>,
+  wideMin: number,
+): BoardFit {
+  const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = () => {
       const width = el.getBoundingClientRect().width;
-      if (width > 0) setFit(fitForWidth(width));
+      if (width > 0) setWidth(width / textScale(el));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, [ref]);
-  return fit;
+  return fitForWidth(width, wideMin);
 }
 
 // How far to scroll the board sideways to show column `index`: by whole

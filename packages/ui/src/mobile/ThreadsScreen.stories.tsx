@@ -59,6 +59,7 @@ const meta = {
     projectMenuSheet: null,
     onProjectMenuSheetChange: fn(),
     projectActions: {
+      onOpenThread: fn(),
       onMention: fn(),
       onRemove: fn(),
       isRemoving: false,
@@ -848,7 +849,9 @@ export const ProjectMenu: Story = {
     const menu = within(await screen.findByRole("dialog", { name }));
     await expect(
       menu.getAllByRole("option").map((row) => row.dataset.rowLabel),
-    ).toEqual(["Mention in thread", "Remove project"]);
+    ).toEqual(["Open project thread", "Mention in thread", "Remove project"]);
+    await userEvent.click(menu.getByText("Open project thread"));
+    await expect(args.projectActions.onOpenThread).toHaveBeenCalled();
     await userEvent.click(menu.getByText("Mention in thread"));
     await expect(args.projectActions.onMention).toHaveBeenCalled();
     await userEvent.click(menu.getByText("Remove project"));

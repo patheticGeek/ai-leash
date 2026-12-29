@@ -8,6 +8,7 @@ import {
 } from "@ai-leash/ui/board";
 import { useEffect, useState } from "react";
 import { loadTask, moveTask, updateTask, useBoard } from "../../data/board";
+import { usePreference } from "../../data/preferences";
 import { useProject } from "../../data/projects";
 import { useWorkingThreads } from "../../data/threads";
 import { useHasOpened } from "../../hooks/useHasOpened";
@@ -48,6 +49,7 @@ const threadDrag: BoardThreadDrag = {
 // width it gets.
 export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   const [prefs, setPrefs] = useBoardViewPrefs(projectRoot);
+  const hasToolNames = usePreference("boardToolNames");
   const [collapsedLanes, toggleLane] = useCollapsedLanes(projectRoot);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [epicsOpen, setEpicsOpen] = useState(false);
@@ -131,6 +133,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         board={board}
         prefs={prefs}
         onPrefsChange={setPrefs}
+        hasToolNames={hasToolNames}
         collapsedLanes={collapsedLanes}
         onToggleLane={toggleLane}
         workingThreads={workingThreads}

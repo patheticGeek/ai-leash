@@ -222,6 +222,14 @@ terminalScrollbackLines: number,
  */
 htmlOpensAs: "preview" | "source", 
 /**
+ * The order a project's board is in until another is picked there.
+ */
+boardSort: "manual" | "created-desc" | "created-asc" | "updated-desc" | "updated-asc", 
+/**
+ * Shows the names of the board's tools beside their icons.
+ */
+boardToolNames: boolean, 
+/**
  * The agents' quota bars at the foot of the nav panel.
  */
 showUsageInSidebar: boolean, 

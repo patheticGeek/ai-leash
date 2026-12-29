@@ -5,6 +5,7 @@ import AgentsPanel from "./tabs/AgentsPanel";
 import { AboutPanel, CrashLogPanel } from "./tabs/AppPanels";
 import ConnectivityPanel from "./tabs/ConnectivityPanel";
 import {
+  BoardPanel,
   BrowserPanel,
   DebugPanel,
   EditorPanel,
@@ -27,6 +28,8 @@ function PanelBody({
       return <AgentsPanel onDirtyChange={onDirtyChange} />;
     case "thread":
       return <ThreadPanelSettings />;
+    case "board":
+      return <BoardPanel />;
     case "usage":
       return <UsagePanel />;
     case "fonts":

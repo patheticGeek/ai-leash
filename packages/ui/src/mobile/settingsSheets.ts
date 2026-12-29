@@ -9,17 +9,22 @@ export type ThreadDefaultSheetName =
   | `${Role}-${(typeof ROLE_PAGES)[number]}`;
 
 /** What can be open over the settings and the pages under them: the computer
- * to show those of, the lines the message box grows to, the computer's default
+ * to show those of, the lines the message box grows to, what a project opens on
+ * and how its board is sorted, the computer's default
  * agent, and each thread type's defaults. */
 export type SettingsSheet =
   | "computer"
   | "lines"
+  | "project-opens"
+  | "board-sort"
   | "default-agent"
   | ThreadDefaultSheetName;
 
 export const SETTINGS_SHEETS: readonly SettingsSheet[] = [
   "computer",
   "lines",
+  "project-opens",
+  "board-sort",
   "default-agent",
   ...THREAD_DEFAULT_ROLES.flatMap(({ kind }) => [
     kind,

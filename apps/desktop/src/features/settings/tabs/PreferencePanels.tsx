@@ -1,6 +1,7 @@
 // The panels over the user's preferences: each reads the ones its view shows
 // and saves a change at once.
 import {
+  BoardSettings,
   BrowserSettings,
   DebugSettings,
   EditorSettings,
@@ -64,6 +65,15 @@ export function ThreadBehaviour() {
       values={values}
       onChange={setPreferences}
       keys={COMPOSE_KEYS}
+    />
+  );
+}
+
+export function BoardPanel() {
+  return (
+    <BoardSettings
+      values={usePreferences("boardSort", "boardToolNames")}
+      onChange={setPreferences}
     />
   );
 }

@@ -247,7 +247,10 @@ export const Mouse: Story = {
       await expect(button).toHaveAttribute("tabindex", "-1");
     }
     await userEvent.click(
-      within(epic).getByRole("button", { name: "Finish 2…", hidden: true }),
+      within(epic).getByRole("button", {
+        name: "Finish 2 in review…",
+        hidden: true,
+      }),
     );
     await expect(
       await canvas.findByText("Last: finish e1: t4,t5"),

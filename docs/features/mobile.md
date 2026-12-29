@@ -213,7 +213,8 @@ have it back among the others.
 At the bottom, **Search** finds a project's board, or a thread by its title, task number or
 project, also one that's done or that the filter leaves out, and **New thread** starts one. The **+** beside a
 project starts one there. Hold a thread for what you can [do to it](#what-you-can-do-to-a-thread).
-Hold a project for the menu it has on the computer, with **Read & write**: **Mention in thread**, once
+Hold a project for the menu it has on the computer, with **Read & write**: what a tap doesn't open (**Open project thread**, or **Open board**),
+**Mention in thread**, once
 it has a thread of its own, and **Remove project**. That takes it out of AI Leash on the computer too,
 and deletes its board and every thread in it, after you confirm. The files in its folder stay.
 
@@ -371,7 +372,9 @@ which commands it has.
 ## A project's board
 
 Tap a project for its [board](./project-board.md): the computer's, one
-column at a time. The names at the top say how many tasks each has. Tap one, or
+column at a time. To have that open the project thread instead, pick it in the phone's settings,
+under **Tapping a project opens**. The board is then in the project's menu (hold it) and in the
+project thread's **Tools**. The names at the top say how many tasks each has. Tap one, or
 swipe sideways, for another column. The first time it opens on **In progress**, then on
 the column you looked at last.
 
@@ -385,10 +388,11 @@ the column you looked at last.
   and if work would be lost the phone asks first, as the computer does. **Drop** is for one
   nobody is going to do: it goes to **Done**, marked **Dropped**.
 - **The button over the cards** says how they're sorted: in the board's own order, or by when
-  they were made or last touched.
+  they were made or last touched. The newest are first unless you pick another order, there for one
+  board or in the settings for all (**Default board sort**).
 - **Finish…**, in **Review**, finishes several at once. A task whose worktree has work that
   isn't anywhere else says so, and isn't ticked.
-- **Hold a card** and drag it to change the order in its column, unless that's sorted.
+- **Hold a card** and drag it to change the order in its column, while it's in **Manual order**.
 - **Start** on a card asks who works on it first: the agent, model, effort, and
   permission, as they're set for the task. It stays on the board, as on the computer: turn on
   **Open its thread after starting** to see it work right away.
@@ -662,8 +666,8 @@ From the top:
   - [its own settings](#a-computers-own-settings): **Agents**, **Threads**, **External editor** and
     **Files**, while there's a connection to it.
 - **On this phone**, whichever computer it shows: **Distraction killer** pauses it for all of them,
-  **Limits on Home** has them there at all, **Show hints**, and **Max message box height**, 3 to
-  12 lines.
+  **Limits on Home** has them there at all, **Show hints**, **Tapping a project opens** its board or
+  its project thread, **Default board sort**, and **Max message box height**, 3 to 12 lines.
 - **Build**: the version, and a newer one if there is, then the links.
 
 How the threads and each board are

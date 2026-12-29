@@ -110,13 +110,14 @@ function TidyRow({
             // A click on a button acts without taking focus from the row.
             onMouseDown={(e: MouseEvent) => e.preventDefault()}
           >
-            {actions.slice(0, buttons).map(({ id, label, onSelect }) => (
+            {actions.slice(0, buttons).map(({ id, label, icon, onSelect }) => (
               <Button
                 key={id}
                 variant={id === "keep" ? "secondary" : "ghost"}
                 size="sm"
                 tabIndex={-1}
                 label={label}
+                icon={icon && <Icon icon={icon} size="sm" />}
                 onClick={onSelect}
               />
             ))}
@@ -180,7 +181,7 @@ export default function TidyUpDialog({
     <Dialog
       isOpen
       onOpenChange={(open) => !open && onClose()}
-      width={720}
+      width={840}
       maxHeight="85dvh"
     >
       <Layout

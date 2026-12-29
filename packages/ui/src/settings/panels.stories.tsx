@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import { AboutSettings } from "./AboutSettings";
+import { BoardSettings } from "./BoardSettings";
 import { BrowserSettings } from "./BrowserSettings";
 import { ConnectivitySettings } from "./ConnectivitySettings";
 import { CrashLogSettings } from "./CrashLogSettings";
@@ -37,6 +38,8 @@ const PREFERENCES = {
   ideCommand: "",
   terminalScrollbackLines: 5000,
   htmlOpensAs: "preview",
+  boardSort: "created-desc",
+  boardToolNames: true,
   uiFontFamily: "",
   codeFontFamily: "",
   uiFontSize: 14,
@@ -94,6 +97,23 @@ export const Thread: Story = {
     canvas.getByRole("switch", { name: "Show notifications" }).focus();
     await userEvent.keyboard(" ");
     await expect(trigger()).not.toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+export const Board: Story = {
+  args: { panel: (props) => <BoardSettings {...props} /> },
+  play: async ({ canvas, userEvent, args }) => {
+    await userEvent.tab();
+    await expect(canvas.getAllByLabelText("Default sort")[0]).toHaveTextContent(
+      "Newest first (default)",
+    );
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "Manual order" });
+    await userEvent.keyboard("{ArrowUp}{Enter}");
+    await expect(args.onChange).toHaveBeenCalledWith({ boardSort: "manual" });
+    canvas.getByRole("switch", { name: "Show tool names" }).focus();
+    await userEvent.keyboard(" ");
+    await expect(args.onChange).toHaveBeenCalledWith({ boardToolNames: false });
   },
 };
 

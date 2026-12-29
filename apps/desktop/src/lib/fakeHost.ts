@@ -44,6 +44,8 @@ const DEVICE_PREFERENCES: States["device_preferences"] = {
   sidebarLayout: "project",
   terminalScrollbackLines: 5000,
   htmlOpensAs: "preview",
+  boardSort: "created-desc",
+  boardToolNames: true,
   showUsageInSidebar: true,
   sidebarUsageAgents: null,
   notificationsEnabled: true,

@@ -12,6 +12,9 @@ export const TASK_SORTS = [
 
 export type TaskSort = (typeof TASK_SORTS)[number]["value"];
 
+/** A board's until another is chosen, in the settings or for that board. */
+export const DEFAULT_TASK_SORT: TaskSort = "created-desc";
+
 export const isTaskSort = (value: unknown): value is TaskSort =>
   TASK_SORTS.some((sort) => sort.value === value);
 

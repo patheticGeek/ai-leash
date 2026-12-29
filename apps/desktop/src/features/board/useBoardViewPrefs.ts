@@ -1,6 +1,7 @@
 import { isTaskSort } from "@ai-leash/core/board";
 import type { BoardViewPrefs } from "@ai-leash/ui/board";
 import { useSyncExternalStore } from "react";
+import { usePreference } from "../../data/preferences";
 import { LS_KEYS } from "../../lib/localStorageKeys";
 import { localStorageJson } from "../../store/localStorageJson";
 
@@ -8,10 +9,12 @@ import { localStorageJson } from "../../store/localStorageJson";
 // bigger fetch, so a restart starts lean.
 type Persisted = Omit<BoardViewPrefs, "includeOlderDone">;
 
-const DEFAULTS: BoardViewPrefs = {
+// Without a `sort` a board is in the order the settings have.
+type Remembered = Omit<BoardViewPrefs, "sort"> & Partial<BoardViewPrefs>;
+
+const DEFAULTS: Remembered = {
   epicFilter: "all",
   groupByEpic: false,
-  sort: "manual",
   showBacklog: false,
   showDone: false,
   includeOlderDone: false,
@@ -27,10 +30,10 @@ function readAll(): Record<string, Partial<Persisted>> {
 // Persisted prefs by project root, plus this session's `includeOlderDone`.
 const persisted = readAll();
 const olderDone = new Map<string, boolean>();
-const snapshots = new Map<string, BoardViewPrefs>();
+const snapshots = new Map<string, Remembered>();
 const listeners = new Set<() => void>();
 
-function snapshot(root: string): BoardViewPrefs {
+function snapshot(root: string): Remembered {
   let snap = snapshots.get(root);
   if (!snap) {
     const p = persisted[root] ?? {};
@@ -41,7 +44,7 @@ function snapshot(root: string): BoardViewPrefs {
         typeof p.groupByEpic === "boolean"
           ? p.groupByEpic
           : DEFAULTS.groupByEpic,
-      sort: isTaskSort(p.sort) ? p.sort : DEFAULTS.sort,
+      sort: isTaskSort(p.sort) ? p.sort : undefined,
       showBacklog:
         typeof p.showBacklog === "boolean"
           ? p.showBacklog
@@ -55,7 +58,7 @@ function snapshot(root: string): BoardViewPrefs {
   return snap;
 }
 
-function update(root: string, patch: Partial<BoardViewPrefs>): void {
+function update(root: string, patch: Partial<Remembered>): void {
   const { includeOlderDone, ...rest } = { ...snapshot(root), ...patch };
   olderDone.set(root, includeOlderDone);
   persisted[root] = rest;
@@ -70,12 +73,21 @@ function update(root: string, patch: Partial<BoardViewPrefs>): void {
 export function useBoardViewPrefs(
   projectRoot: string,
 ): [BoardViewPrefs, (patch: Partial<BoardViewPrefs>) => void] {
-  const prefs = useSyncExternalStore(
+  const defaultSort = usePreference("boardSort");
+  const { sort = defaultSort, ...prefs } = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     () => snapshot(projectRoot),
   );
-  return [prefs, (patch) => update(projectRoot, patch)];
+  return [
+    { ...prefs, sort },
+    (patch) =>
+      update(projectRoot, {
+        ...patch,
+        // Back on the default, it follows that again.
+        ...(patch.sort === defaultSort ? { sort: undefined } : {}),
+      }),
+  ];
 }

@@ -95,6 +95,7 @@ export type { ProjectActionsProps } from "./ProjectActions";
 export { phoneTheme } from "./phoneTheme";
 export type { ProjectActionSheet } from "./projectActionSheets";
 export { PROJECT_ACTION_SHEETS } from "./projectActionSheets";
+export type { ProjectOpens } from "./projectOpens";
 export type { MessageReview } from "./ReviewSheet";
 export type { SettingsSheet } from "./settingsSheets";
 export { SETTINGS_SHEETS } from "./settingsSheets";

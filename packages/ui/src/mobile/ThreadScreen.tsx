@@ -180,7 +180,7 @@ export interface ThreadScreenProps
     Pick<Usage, "usage" | "quotas">,
     Pick<
       ThreadToolsSheetProps,
-      "git" | "diff" | "files" | "actionsTool" | "terminalsTool"
+      "onOpenBoard" | "git" | "diff" | "files" | "actionsTool" | "terminalsTool"
     > {
   connection: MobileConnection;
   // The transcript is as it was then (epoch ms), for while there's no
@@ -297,6 +297,7 @@ export function ThreadScreen({
   cannotResume,
   usage,
   quotas,
+  onOpenBoard,
   git,
   diff,
   files,
@@ -688,6 +689,7 @@ export function ThreadScreen({
       <ThreadToolsSheet
         isOpen={sheet === "tools"}
         onClose={close}
+        onOpenBoard={onOpenBoard}
         git={git}
         diff={diff}
         files={files}

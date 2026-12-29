@@ -23,8 +23,10 @@ its tab is (and every other tab) is remembered per project.
 
 The board has its own toolbar, a second bar inside the Board tab under
 the tab row: how many tasks are showing and the epic filter at its start,
-then **Group by epic**, **Sort**, **Tidy up**, **Epics**, board settings and **New task** at its
-end; board settings appears only for projects without git. The top bar
+then **Group by epic**, the sort (named after the order it's in, such as **Newest first**),
+**Tidy up**, **Epics**, **Board settings** and **New task** at its
+end; Board settings appears only for projects without git. Turn off
+**Settings > Board > Show tool names** for icons alone, which need less room. The top bar
 keeps its Actions button and **Open in external editor** on the
 Board, both acting on the project's main checkout. When the board is too
 narrow for all of them (in the side panel, say), Group
@@ -93,8 +95,12 @@ Nothing is dropped, finished or moved because of its age.
 first by when a task was made, or recently updated or longest untouched first.
 **Manual order** is the board's own, the one you drag cards into. While the
 board is sorted you can still drag a card to another column or epic, but not to
-a place within one; the button is filled to say so. Moving a card within its
-column doesn't count as an update.
+a place within one. Moving a card within its column doesn't count as an update.
+
+A board starts with the newest first. **Settings > Board > Default sort** changes
+that for every board except those where you picked another order with **Sort**:
+each of these keeps its own. Pick the default there to have it follow the
+settings again.
 
 ### Keyboard
 
@@ -431,10 +437,13 @@ was.
 
 ## Board settings
 
-The settings button in the top bar opens its settings. Set the agent, model,
-effort and permission the board's tasks start with when they
-don't pick their own. Anything left at **Default** uses the app's default
-agent (Settings > Agents) with the model last used on it.
+**Settings > Board** has how every board looks on this computer: its
+**Default sort** ([Sorting](#sorting)), and **Show tool names**, on unless you
+turn it off, for the names beside the icons in the board's toolbar.
+
+In a project without git the toolbar also has **Board settings**, that
+project's own: whether several of its tasks may run at the same time in the
+one folder they share.
 
 ## Epics
 
@@ -449,7 +458,7 @@ groups, those something happened to last first, each with how far it is
   so does coming back once a task is added.
 
 Only active epics are in the epic menu, in the lanes and offered for tasks.
-**Finish 3…** finishes several of an epic's tasks in Review
+**Finish 3 in review…** finishes several of an epic's tasks in Review
 (see [Columns](#columns)). A row's **⋯** menu has the rest: **Show only this
 epic**, **New task**, rename, recolour (one of eight colours) and delete.
 Deleting an epic keeps its tasks; they just have no epic afterwards.
@@ -502,11 +511,11 @@ window's top band, so the board has one bar of chrome, not two.
 The board's toolbar is the template's own header: a `LayoutHeader`
 (divider, padding 4) holding a `Toolbar` ("Board actions"), with the
 count `Badge` and a `secondary` sm epic `Selector` as its start content,
-and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Tidy up (`TidyUpDialog`), Epics and board
-settings `IconButton`s and the `primary` sm New task as its end. How much
+and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Tidy up (`TidyUpDialog`), Epics and Board
+settings `Button`s (all icon-only without `boardToolNames`) and the `primary` sm New task as its end. How much
 fits follows the board's own width: `useBoardFit` (`boardFit.ts`)
 watches the board's `Layout` with a `ResizeObserver` and `fitForWidth`
-picks `wide` (≥640px, everything), `narrow` (≥440px: the tools
+picks `wide` (everything, from what `wideMinFor` says: more with the tools' names than with icons alone), `narrow` (≥440px: the tools
 become one `MoreMenu`, Group by epic a ✓ item and Sort a submenu) or `tight` (New task an
 icon-only `IconButton`, the filter narrower). Measuring the board rather
 than the toolbar's free space means compacting the controls never

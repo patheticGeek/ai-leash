@@ -7,6 +7,7 @@ export type { AddKind, SetupCli } from "./AgentSetup";
 export { AgentSetup } from "./AgentSetup";
 export type { AgentsSettingsProps } from "./AgentsSettings";
 export { AgentsSettings } from "./AgentsSettings";
+export { BoardSettings } from "./BoardSettings";
 export type { BrowserSettingsProps } from "./BrowserSettings";
 export { BrowserSettings } from "./BrowserSettings";
 export type { ConnectivitySettingsProps } from "./ConnectivitySettings";
