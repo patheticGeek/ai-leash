@@ -417,7 +417,7 @@ export const FinishAsksAboutTheWorktree: Story = {
   args: {
     sheet: "finish",
     losesWork: {
-      askedWorktree: { path: "/shop.worktrees/cart", branch: "fix/cart" },
+      askedWorktrees: [{ path: "/shop.worktrees/cart", branch: "fix/cart" }],
       uncommitted: [],
       unmergedCommits: [],
     },

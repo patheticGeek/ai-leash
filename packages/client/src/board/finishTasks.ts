@@ -6,6 +6,7 @@ import type {
   HostMethods,
   HostTopics,
   PickedWorktrees,
+  RemovableWorktree,
   SetDoneResult,
   TaskStatus,
   Thread,
@@ -16,9 +17,9 @@ type Host = HostClient<HostMethods, HostTopics>;
 /** What finishing a task or a thread would lose or leave behind. */
 export type UnfinishedWork = Partial<FinishConfirmation> &
   Pick<FinishConfirmation, "uncommitted" | "unmergedCommits"> & {
-    /** The thread's worktree, which wasn't made for it: what becomes of it is
-     * asked before anything else. */
-    askedWorktree?: { path: string; branch?: string };
+    /** Worktrees that weren't made for the threads there: what becomes of them
+     * is asked before anything else. */
+    askedWorktrees?: RemovableWorktree[];
     /** What the user said to the questions before this one. */
     said?: { worktree?: PickedWorktrees; leavesCleanup?: boolean };
   };
@@ -46,14 +47,18 @@ export function unfinishedWork(
   return { ...work, said };
 }
 
+const askedAbout = (askedWorktrees: RemovableWorktree[]): UnfinishedWork => ({
+  uncommitted: [],
+  unmergedCommits: [],
+  askedWorktrees,
+});
+
 function askedOf(
   result: SetDoneResult,
   threadId?: string,
 ): UnfinishedWork | null {
   if (result.outcome === "asks_worktree") {
-    const { path, branch } = result;
-    const askedWorktree = { path, branch };
-    return { uncommitted: [], unmergedCommits: [], askedWorktree };
+    return askedAbout(result.worktrees);
   }
   if (result.outcome === "needs_confirmation") return result.confirmation;
   if (result.outcome === "loses_work") {
@@ -74,7 +79,7 @@ export const agreedTo = (work?: UnfinishedWork | null) => ({
   pickedWorktree: work?.said?.worktree ?? "ask",
 });
 
-/** `asked` once the user said what becomes of the worktree. `isEveryTime`:
+/** `asked` once the user said what becomes of the worktrees. `isEveryTime`:
  * they don't want to be asked again. */
 export async function answerWorktree(
   host: Host,
@@ -86,7 +91,7 @@ export async function answerWorktree(
   if (isEveryTime) {
     await host.request("preferences.update", { pickedWorktrees: worktree });
   }
-  const { askedWorktree: _, said, ...rest } = asked;
+  const { askedWorktrees: _, said, ...rest } = asked;
   return { ...rest, said: { ...said, worktree } };
 }
 
@@ -156,23 +161,31 @@ export const pickedToFinish = (tasks: readonly TaskToFinish[]): string[] =>
     .map((task) => task.id);
 
 /** Finishes the `picked` ones, and what they were said to lose with them.
- * Resolves to those that would lose something else by now, and so weren't. */
+ * Resolves to those that would lose something else by now, and so weren't, or
+ * to the worktrees that have to be asked about before any is. */
 export async function finishTasks(
   host: Host,
   tasks: readonly TaskToFinish[],
   picked: readonly string[],
-): Promise<TaskToFinish[]> {
-  if (picked.length === 0) return [];
-  const { confirmations } = await host.request("board.finish_tasks", {
-    taskIds: [...picked],
-    confirmedTaskIds: tasks
-      .filter((task) => task.loss && picked.includes(task.id))
-      .map((task) => task.id),
-  });
-  return tasks.flatMap((task) => {
+  pickedWorktree: PickedWorktrees = "ask",
+): Promise<{ left: TaskToFinish[]; worktrees?: RemovableWorktree[] }> {
+  if (picked.length === 0) return { left: [] };
+  const { confirmations, worktrees } = await host.request(
+    "board.finish_tasks",
+    {
+      taskIds: [...picked],
+      confirmedTaskIds: tasks
+        .filter((task) => task.loss && picked.includes(task.id))
+        .map((task) => task.id),
+      pickedWorktree,
+    },
+  );
+  if (worktrees?.length) return { left: [...tasks], worktrees };
+  const left = tasks.flatMap((task) => {
     const loss = lossOf(confirmations, task.id);
     return loss ? [{ ...task, loss }] : [];
   });
+  return { left };
 }
 
 /** A list of tasks to finish, and the thread that's marked done with them. */
@@ -183,7 +196,21 @@ export interface FinishList {
   /** What marking the thread as done would lose or leave behind, whatever is
    * picked. The user goes ahead with it by finishing the list again. */
   threadLoss?: UnfinishedWork;
+  /** What the user said becomes of the worktrees that go with the tasks. */
+  tasksWorktree?: PickedWorktrees;
+  /** What to ask before going on (`goOnWith`). The rest is the list as it is
+   * without an answer. */
+  asked?: UnfinishedWork;
 }
+
+/** `list` with the answer to what it asked. */
+export const goOnWith = (
+  { asked: _, ...list }: FinishList,
+  answer: UnfinishedWork,
+): FinishList =>
+  list.threadId === undefined
+    ? { ...list, tasksWorktree: answer.said?.worktree }
+    : { ...list, threadLoss: answer };
 
 /** Has the agents clean up what a list's thread and tasks would leave behind.
  * Those aren't finished then. Resolves to what's left of the list, null if
@@ -208,7 +235,7 @@ export async function askListToCleanUp(
  * The thread goes first: a refusal leaves its tasks as they are. */
 export async function finishList(
   host: Host,
-  { tasks, threadId, threadLoss }: FinishList,
+  { tasks, threadId, threadLoss, tasksWorktree }: FinishList,
   picked: readonly string[],
 ): Promise<FinishList> {
   if (threadId !== undefined) {
@@ -219,11 +246,21 @@ export async function finishList(
       ...agreedTo(threadLoss),
     });
     const work = unfinishedWork(result, threadId, threadLoss);
+    if (work?.askedWorktrees) {
+      return { threadId, tasks, threadLoss, asked: work };
+    }
     if (work) {
       return { threadId, tasks, threadLoss: work };
     }
   }
-  return { tasks: await finishTasks(host, tasks, picked) };
+  const { left, worktrees } = await finishTasks(
+    host,
+    tasks,
+    picked,
+    tasksWorktree,
+  );
+  if (worktrees) return { tasks: left, asked: askedAbout(worktrees) };
+  return tasksWorktree ? { tasks: left, tasksWorktree } : { tasks: left };
 }
 
 /** What marks a list's thread as done, once more when it would lose work. */

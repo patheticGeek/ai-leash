@@ -341,7 +341,7 @@ mod tests {
         ask(&t, "threads.start", new).await.unwrap();
         std::fs::write(Path::new(&path).join("a.txt"), "a").unwrap();
         let said = ask(&t, "threads.set_done", done(&thread, json!("ask"))).await;
-        let asks = json!({ "outcome": "asks_worktree", "path": path, "branch": "mine/one" });
+        let asks = json!({ "outcome": "asks_worktree", "worktrees": [{ "path": path, "branch": "mine/one" }] });
         assert_eq!(said.unwrap(), asks);
         let said = ask(&t, "threads.set_done", done(&thread, json!("remove"))).await;
         assert_eq!(said.unwrap()["outcome"], "loses_work");

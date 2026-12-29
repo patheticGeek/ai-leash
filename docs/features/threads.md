@@ -1710,8 +1710,12 @@ answer for the next ones. Change it in **Settings > Threads**, under **When a
 thread is done**: **Ask each time** (the default), **Remove worktree** or **Keep
 worktree**. Whichever it is, you're still asked before work is lost. You aren't
 asked while another thread works there, or if the worktree is a project in AI
-Leash itself, as it stays then. Finishing a task on the board doesn't ask
-either: a worktree that wasn't made for its thread stays.
+Leash itself, as it stays then.
+
+Finishing a task on the board asks the same for the threads that are done with
+it, once for all of them when you finish several. An agent that moves a task to
+Done can't ask you: it goes by the setting, and with **Ask each time** the
+worktree stays.
 
 A thread you mark as not done again works in the main checkout from then on, if
 its worktree was removed.

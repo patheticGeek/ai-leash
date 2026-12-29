@@ -85,7 +85,7 @@ pub(crate) fn board_defs() -> Vec<Value> {
         }),
         json!({
             "name": "update_task",
-            "description": "Change a task: any of its title, description, status, priority, size, epic, ID, links, model, effort level or permission. Omit `task` for this thread's own (the one it was started for, or else the only one linked to it), e.g. to set status \"review\" when your work on it is finished. Setting status \"done\" also closes the other threads that only work on it, with the worktree that was made for one, so it fails if that has uncommitted changes or unmerged commits, or one of those threads has something to clean up. Your own thread stays open. Leave Done to the user unless they asked you for it. With `dropped`, status \"done\" closes a task nobody is going to do.",
+            "description": "Change a task: any of its title, description, status, priority, size, epic, ID, links, model, effort level or permission. Omit `task` for this thread's own (the one it was started for, or else the only one linked to it), e.g. to set status \"review\" when your work on it is finished. Setting status \"done\" also closes the other threads that only work on it, with the worktree that was made for one (also one that was there before, if the user's settings say so), so it fails if that has uncommitted changes or unmerged commits, or one of those threads has something to clean up. Your own thread stays open. Leave Done to the user unless they asked you for it. With `dropped`, status \"done\" closes a task nobody is going to do.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -794,7 +794,9 @@ async fn update_task(
             dropped,
             ..Default::default()
         };
-        match lifecycle::finish(ctx, &task.id, place, false, Some(&own)).await? {
+        // Nobody is asked about a worktree that was picked: it's as it's set.
+        match lifecycle::finish(ctx, &task.id, place, false, Some(&own), None).await? {
+            lifecycle::FinishOutcome::AsksWorktree(_) => {}
             lifecycle::FinishOutcome::Done { task: done } => task = *done,
             lifecycle::FinishOutcome::NeedsConfirmation(unfinished) => {
                 return Err(not_done(&task, unfinished));

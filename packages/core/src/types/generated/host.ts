@@ -873,13 +873,21 @@ confirmedTaskId?: string,
 /**
  * It's dropped rather than done: `BoardTask.isDropped`.
  */
-isDropped?: boolean, };
+isDropped?: boolean, 
+/**
+ * As in `SetDoneParams`, for the threads that are done with it.
+ */
+pickedWorktree?: PickedWorktrees, };
 
 export type FinishTasksParams = { taskIds: Array<string>, 
 /**
  * Those of them that the user agreed to finish, whatever that loses.
  */
-confirmedTaskIds?: Array<string>, };
+confirmedTaskIds?: Array<string>, 
+/**
+ * As in `SetDoneParams`, for all the threads that are done with them.
+ */
+pickedWorktree?: PickedWorktrees, };
 
 export type Folder = { 
 /**
@@ -1483,6 +1491,15 @@ page?: number,
  */
 line?: number, };
 
+/**
+ * A worktree that wasn't made for the threads that work there.
+ */
+export type RemovableWorktree = { path: string, 
+/**
+ * Left out: none is checked out there.
+ */
+branch?: string, };
+
 export type RenameFileParams = { checkout: CheckoutRef, path: string, 
 /**
  * Its new one. It stays in its folder.
@@ -1814,11 +1831,7 @@ unmergedCommits: Array<string>,
 /**
  * It has something to clean up, too (`confirmedCleanup`).
  */
-needsCleanup: boolean, } | { "outcome": "asks_worktree", path: string, 
-/**
- * Left out: none is checked out there.
- */
-branch?: string, } | { "outcome": "unknown" };
+needsCleanup: boolean, } | { "outcome": "asks_worktree", worktrees: Array<RemovableWorktree>, } | { "outcome": "unknown" };
 
 export type SetTerminalNameParams = { terminalId: string, 
 /**
@@ -2578,7 +2591,12 @@ compactions?: number, model?: TurnModel, };
 /**
  * Those that can't be finished without the user agreeing to lose this.
  */
-export type UnfinishedTasks = { confirmations: Array<FinishConfirmation>, };
+export type UnfinishedTasks = { confirmations: Array<FinishConfirmation>, 
+/**
+ * None was finished: the user has to say first whether these are removed
+ * (`SetDoneResult::AsksWorktree`). Not when it's only checked.
+ */
+worktrees?: Array<RemovableWorktree>, };
 
 /**
  * What's left out stays as it is.

@@ -12,7 +12,6 @@ use crate::state::{AppState, ThreadRoot};
 use crate::tools::PermissionLevel;
 use ai_leash_protocol::envelope::HostError;
 use ai_leash_protocol::host::Empty;
-use ai_leash_protocol::preferences::PickedWorktrees;
 use ai_leash_protocol::registry::*;
 use ai_leash_protocol::threads::*;
 use ai_leash_protocol::transcript::ThreadParams;
@@ -144,10 +143,15 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     if p.is_done && confirmed.is_some_and(|id| task.as_ref().map(|t| t.id.as_str()) != Some(id)) {
         return Err("The thread's task has changed.".to_string().into());
     }
-    let (asked, takes_picked) = picked_worktree(ctx, &p);
-    if let Some(asked) = asked {
-        return Ok(asked);
-    }
+    let closing: &[String] = if p.is_done {
+        std::slice::from_ref(id)
+    } else {
+        &[]
+    };
+    let takes_picked = match lifecycle::takes_picked(&ctx.state, closing, p.picked_worktree) {
+        Ok(takes_picked) => takes_picked,
+        Err(worktrees) => return Ok(SetDoneResult::AsksWorktree { worktrees }),
+    };
     if let Some(task) = task {
         let threads = std::slice::from_ref(id);
         let agreed = lifecycle::Agreed {
@@ -174,29 +178,6 @@ async fn set_done(ctx: &AppContext, p: SetDoneParams) -> Answer<SetDoneResult> {
     }
     board::links_changed(ctx, id);
     Ok(SetDoneResult::Changed)
-}
-
-/// What becomes of the thread's worktree if it wasn't made for it: whether it's
-/// taken along, or what to ask the user first.
-fn picked_worktree(ctx: &AppContext, p: &SetDoneParams) -> (Option<SetDoneResult>, bool) {
-    use PickedWorktrees::*;
-    let there = worktree::removable(&ctx.state, &p.thread_id).filter(|_| p.is_done);
-    let Some(there) = there else {
-        return (None, false);
-    };
-    let set = ctx.state.preferences.lock().unwrap().picked_worktrees;
-    match p.picked_worktree {
-        Some(Remove) => (None, true),
-        Some(Keep) => (None, false),
-        said => match set.unwrap_or(Ask) {
-            Remove => (None, true),
-            Ask if said == Some(Ask) => {
-                let (path, branch) = (there.path, there.branch);
-                (Some(SetDoneResult::AsksWorktree { path, branch }), false)
-            }
-            _ => (None, false),
-        },
-    }
 }
 
 /// Closes a thread that wasn't started for a task, before it's marked done.

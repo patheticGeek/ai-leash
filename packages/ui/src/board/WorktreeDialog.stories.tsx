@@ -6,7 +6,7 @@ const meta = {
   title: "Board/WorktreeDialog",
   component: WorktreeDialog,
   args: {
-    worktree: { path: "/home/you/shop.worktrees/cart", branch: "fix/cart" },
+    worktrees: [{ path: "/home/you/shop.worktrees/cart", branch: "fix/cart" }],
     error: null,
     isWorking: false,
     onPick: fn(),
@@ -40,7 +40,7 @@ export const Asked: Story = {
 
 export const NoBranch: Story = {
   args: {
-    worktree: { path: "/home/you/shop.worktrees/look" },
+    worktrees: [{ path: "/home/you/shop.worktrees/look" }],
     error: "the connection was lost",
   },
   play: async () => {
@@ -50,5 +50,24 @@ export const NoBranch: Story = {
     await expect(
       screen.getByText("the connection was lost"),
     ).toBeInTheDocument();
+  },
+};
+
+// Those of several tasks, in one question.
+export const Several: Story = {
+  args: {
+    worktrees: [
+      { path: "/home/you/shop.worktrees/cart", branch: "fix/cart" },
+      { path: "/home/you/shop.worktrees/look" },
+    ],
+  },
+  play: async ({ args, userEvent }) => {
+    await expect(
+      await screen.findByText(/in the worktrees “cart”, “look”/),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Keep worktrees" }),
+    );
+    await expect(args.onPick).toHaveBeenLastCalledWith(false, false);
   },
 };

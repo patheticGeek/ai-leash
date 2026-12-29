@@ -1,5 +1,8 @@
 import { taskLabel } from "@ai-leash/core/text";
-import type { FinishConfirmation } from "@ai-leash/core/types";
+import type {
+  FinishConfirmation,
+  RemovableWorktree,
+} from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -9,14 +12,14 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { CLEAN_UP_TITLE, cleanUpLabel, LEFT_SOMETHING } from "./cleanupText";
 import { losesWork, lossParts } from "./finishLoss";
-import WorktreeDialog, { type AskedWorktree } from "./WorktreeDialog";
+import WorktreeDialog from "./WorktreeDialog";
 
 // What finishing a task, or a thread without one, would lose with its
 // worktree, and whether its threads have something to clean up.
 export type UnfinishedWork = Partial<FinishConfirmation> &
   Pick<FinishConfirmation, "uncommitted" | "unmergedCommits"> & {
-    // What becomes of this one comes before the rest.
-    askedWorktree?: AskedWorktree;
+    // What becomes of these comes before the rest.
+    askedWorktrees?: readonly RemovableWorktree[];
   };
 
 // Null for a thread without a task.
@@ -45,8 +48,7 @@ export interface FinishTaskDialogProps {
   onConfirm: () => void;
   // Has the thread's agent clean up instead. Left out: it can't be asked.
   onCleanUp?: () => void;
-  // The answer to `askedWorktree` (`WorktreeQuestionProps`). Only marking a
-  // thread as done asks.
+  // The answer to `askedWorktrees` (`WorktreeQuestionProps`).
   onPickWorktree?: (isRemoved: boolean, isEveryTime: boolean) => void;
   onClose: () => void;
 }
@@ -111,10 +113,10 @@ export default function FinishTaskDialog({
       />
     );
   }
-  if (pending.askedWorktree && onPickWorktree) {
+  if (pending.askedWorktrees && onPickWorktree) {
     return (
       <WorktreeDialog
-        worktree={pending.askedWorktree}
+        worktrees={pending.askedWorktrees}
         error={error}
         isWorking={isWorking}
         onPick={onPickWorktree}

@@ -1,4 +1,4 @@
-import { folderName } from "@ai-leash/core/text";
+import type { RemovableWorktree } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -7,16 +7,11 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
-import { KEEP_WORKTREE, REMOVE_WORKTREE, WORKTREE_TITLE } from "./worktreeText";
-
-// A worktree that wasn't made for the thread that's marked as done.
-export interface AskedWorktree {
-  path: string;
-  branch?: string;
-}
+import { describeWorktrees, worktreeWords } from "./worktreeText";
 
 export interface WorktreeQuestionProps {
-  worktree: AskedWorktree;
+  // At least one. They weren't made for the threads that are done.
+  worktrees: readonly RemovableWorktree[];
   error: string | null;
   isWorking: boolean;
   // `isEveryTime`: it's what's done from now on, without asking.
@@ -26,12 +21,12 @@ export interface WorktreeQuestionProps {
 
 // The middle of the dialog and of the phone's sheet.
 export function WorktreeQuestion({
-  worktree: { path, branch },
+  worktrees,
   error,
   isWorking,
   isEveryTime,
   onEveryTimeChange,
-}: Pick<WorktreeQuestionProps, "worktree" | "error" | "isWorking"> & {
+}: Pick<WorktreeQuestionProps, "worktrees" | "error" | "isWorking"> & {
   isEveryTime: boolean;
   onEveryTimeChange: (isEveryTime: boolean) => void;
 }) {
@@ -45,13 +40,7 @@ export function WorktreeQuestion({
           description={error}
         />
       )}
-      <Text wordBreak="break-word">
-        {`This thread works in the worktree “${folderName(path)}”, and no other open thread does. ${
-          branch
-            ? `Its branch ${branch} stays either way.`
-            : "It has no branch checked out."
-        }`}
-      </Text>
+      <Text wordBreak="break-word">{describeWorktrees(worktrees)}</Text>
       <Switch
         label="Do this every time"
         description="You can change it in Settings > Threads."
@@ -63,14 +52,16 @@ export function WorktreeQuestion({
   );
 }
 
-// Asks what becomes of it. A thread's own worktree goes without asking.
+// Asks what becomes of the worktrees that threads which are done work in. Those
+// that were made for them go without asking.
 export default function WorktreeDialog({
   onPick,
   onClose,
   ...question
 }: WorktreeQuestionProps) {
   const [isEveryTime, setIsEveryTime] = useState(false);
-  const { isWorking } = question;
+  const { isWorking, worktrees } = question;
+  const words = worktreeWords(worktrees.length);
   return (
     <Dialog
       isOpen
@@ -79,7 +70,7 @@ export default function WorktreeDialog({
       maxHeight="85dvh"
     >
       <Layout
-        header={<DialogHeader title={WORKTREE_TITLE} onOpenChange={onClose} />}
+        header={<DialogHeader title={words.title} onOpenChange={onClose} />}
         content={
           <LayoutContent>
             <WorktreeQuestion
@@ -100,13 +91,13 @@ export default function WorktreeDialog({
               />
               <Button
                 variant="secondary"
-                label={KEEP_WORKTREE}
+                label={words.keep}
                 isDisabled={isWorking}
                 onClick={() => onPick(false, isEveryTime)}
               />
               <Button
                 variant="primary"
-                label={REMOVE_WORKTREE}
+                label={words.remove}
                 isDisabled={isWorking}
                 onClick={() => onPick(true, isEveryTime)}
               />

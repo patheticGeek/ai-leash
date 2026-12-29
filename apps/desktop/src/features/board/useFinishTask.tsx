@@ -1,9 +1,11 @@
 import {
+  agreedTo,
   answerWorktree,
   askListToCleanUp,
   askToCleanUp,
   type FinishList,
   finishList,
+  goOnWith,
   leftBehind,
   markDoneLabel,
   pickedToFinish,
@@ -48,7 +50,7 @@ export function useFinishTask(): {
 } {
   const [pending, setPending] = useState<{
     work: UnfinishedWork;
-    // Left out: the list's thread is what's asked about (`finishing.picked`).
+    // Left out: it's asked before the list goes on (`finishing.picked`).
     ask?: Ask;
     threadId?: string;
   } | null>(null);
@@ -109,14 +111,13 @@ export function useFinishTask(): {
 
   async function finishWith(list: Finishing, picked: string[]) {
     const left = await finishList(host, list, picked);
-    const work = left.threadLoss;
-    if (work?.askedWorktree) {
-      setFinishing({ ...list, picked });
-      setPending({ work });
+    const { subtitle, isThread } = list;
+    if (left.asked) {
+      setFinishing({ subtitle, isThread, ...left, picked });
+      setPending({ work: left.asked });
       return;
     }
     setPending(null);
-    const { subtitle, isThread } = list;
     setFinishing(
       left.threadId || left.tasks.length > 0
         ? {
@@ -130,10 +131,12 @@ export function useFinishTask(): {
   }
 
   // With what the user agreed to.
-  async function goOn(threadLoss: UnfinishedWork) {
-    if (pending?.ask) await run(pending.ask, threadLoss, pending.threadId);
+  async function goOn(agreed: UnfinishedWork) {
+    if (pending?.ask) await run(pending.ask, agreed, pending.threadId);
     else if (finishing?.picked) {
-      await finishWith({ ...finishing, threadLoss }, finishing.picked);
+      const { subtitle, isThread, picked } = finishing;
+      const list = goOnWith(finishing, agreed);
+      await finishWith({ subtitle, isThread, ...list }, picked);
     }
   }
 
@@ -193,6 +196,7 @@ export function useFinishTask(): {
           isDropped,
           beforeTaskId: beforeId ?? undefined,
           confirmedTaskId: agreed?.taskId,
+          pickedWorktree: agreedTo(agreed).pickedWorktree,
         }),
       ),
     finishThread: async (threadId) => {

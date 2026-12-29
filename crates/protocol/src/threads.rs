@@ -472,18 +472,24 @@ pub enum SetDoneResult {
         /// It has something to clean up, too (`confirmedCleanup`).
         needs_cleanup: bool,
     },
-    /// Nothing happened: the thread works in a worktree that wasn't made for it,
-    /// and nobody else does. The user has to say whether it's removed
-    /// (`pickedWorktree`). That may lose work, which is asked about after.
-    AsksWorktree {
-        path: String,
-        /// Left out: none is checked out there.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(test, ts(optional))]
-        branch: Option<String>,
-    },
+    /// Nothing happened: a thread that would be done works in a worktree that
+    /// wasn't made for it, and nobody else does. The user has to say whether
+    /// it's removed (`pickedWorktree`). That may lose work, which is asked
+    /// about after.
+    AsksWorktree { worktrees: Vec<RemovableWorktree> },
     #[serde(other)]
     Unknown,
+}
+
+/// A worktree that wasn't made for the threads that work there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct RemovableWorktree {
+    pub path: String,
+    /// Left out: none is checked out there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 
 /// What finishing a task would lose or leave behind, for the user to agree to.

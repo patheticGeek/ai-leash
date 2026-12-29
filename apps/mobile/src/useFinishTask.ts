@@ -1,6 +1,12 @@
-import { askToCleanUp } from "@ai-leash/client/board";
+import {
+  agreedTo,
+  answerWorktree,
+  askToCleanUp,
+  type UnfinishedWork,
+  unfinishedWork,
+} from "@ai-leash/client/board";
 import { askedToCleanUp } from "@ai-leash/core/text";
-import type { BoardTask, FinishConfirmation } from "@ai-leash/core/types";
+import type { BoardTask } from "@ai-leash/core/types";
 import { useToast } from "@ai-leash/ui/primitives";
 import { useState } from "react";
 import { explain } from "./errors";
@@ -28,7 +34,7 @@ export function useFinishTask(
   const [asked, setAsked] = useState<{
     task: BoardTask;
     how: HowToFinish;
-    work: FinishConfirmation;
+    work: UnfinishedWork;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isWorking, setIsWorking] = useState(false);
@@ -37,27 +43,29 @@ export function useFinishTask(
   async function run(
     task: BoardTask,
     how: HowToFinish,
-    confirmedTaskId?: string,
+    agreed?: UnfinishedWork,
   ) {
     const place = whereIsIt();
     // Asked about, that's over the sheet that stays.
-    const own = confirmedTaskId ? 1 : 0;
+    const own = agreed ? 1 : 0;
     const steps = how.staysOpen ? own : sheetDepth();
     const ask = () => {
-      if (!confirmedTaskId && isStillAt(place)) onAsk(task);
+      if (!agreed && isStillAt(place)) onAsk(task);
     };
     const params = {
       taskId: task.id,
       // Only then: a computer that doesn't know it would finish the task.
       ...(how.isDropped ? { isDropped: true } : {}),
-      confirmedTaskId,
+      confirmedTaskId: agreed?.taskId,
+      pickedWorktree: agreedTo(agreed).pickedWorktree,
     };
     setIsWorking(true);
     setError(null);
     try {
       const result = await host.request("board.finish_task", params);
-      if (result.outcome === "needs_confirmation") {
-        setAsked({ task, how, work: result.confirmation });
+      const work = unfinishedWork(result, undefined, agreed);
+      if (work) {
+        setAsked({ task, how, work });
         ask();
         // The sheet it was asked from has nothing left to say.
       } else goBackFrom(place, steps);
@@ -85,6 +93,20 @@ export function useFinishTask(
     setIsWorking(false);
   }
 
+  async function pickWorktree(isRemoved: boolean, isEveryTime: boolean) {
+    if (!asked) return;
+    const { task, how, work } = asked;
+    setIsWorking(true);
+    setError(null);
+    try {
+      const agreed = await answerWorktree(host, work, isRemoved, isEveryTime);
+      await run(task, how, agreed);
+    } catch (e) {
+      setError(explain(e));
+      setIsWorking(false);
+    }
+  }
+
   return {
     finishTask: (task: BoardTask, how: HowToFinish = {}) => {
       setAsked(null);
@@ -95,8 +117,10 @@ export function useFinishTask(
       error,
       isWorking,
       onConfirm: () => {
-        if (asked) void run(asked.task, asked.how, asked.work.taskId);
+        if (asked) void run(asked.task, asked.how, asked.work);
       },
+      onPickWorktree: (isRemoved: boolean, isEveryTime: boolean) =>
+        void pickWorktree(isRemoved, isEveryTime),
       onCleanUp: toAsk.length > 0 ? () => void cleanUpFirst() : undefined,
     },
   };

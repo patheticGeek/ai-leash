@@ -1142,7 +1142,7 @@ pub(crate) mod tests {
             assert_eq!(row.permission_mode.as_deref(), picked);
             // There's one checkout, for one task at a time.
             let finished =
-                lifecycle::finish(&t.ctx, &task.id, db::DonePlace::default(), true, None);
+                lifecycle::finish(&t.ctx, &task.id, db::DonePlace::default(), true, None, None);
             finished.await.unwrap();
         }
     }

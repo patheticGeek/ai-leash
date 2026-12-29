@@ -1,62 +1,23 @@
 import { Button } from "@astryxdesign/core/Button";
-import { useState } from "react";
 import { CLEAN_UP_TITLE, cleanUpLabel } from "../board/cleanupText";
 import FinishTaskDialog, {
   CleanUpFirst,
   type FinishTaskDialogProps,
 } from "../board/FinishTaskDialog";
-import {
-  WorktreeQuestion,
-  type WorktreeQuestionProps,
-} from "../board/WorktreeDialog";
-import {
-  KEEP_WORKTREE,
-  REMOVE_WORKTREE,
-  WORKTREE_TITLE,
-} from "../board/worktreeText";
+import { worktreeWords } from "../board/worktreeText";
 import { PhoneSheet, SheetForm } from "./PhoneSheet";
-
-function WorktreeForm({
-  onPick,
-  ...question
-}: Omit<WorktreeQuestionProps, "onClose">) {
-  const [isEveryTime, setIsEveryTime] = useState(false);
-  return (
-    <SheetForm>
-      <WorktreeQuestion
-        {...question}
-        isEveryTime={isEveryTime}
-        onEveryTimeChange={setIsEveryTime}
-      />
-      <Button
-        variant="primary"
-        size="lg"
-        width="100%"
-        label={REMOVE_WORKTREE}
-        isDisabled={question.isWorking}
-        onClick={() => onPick(true, isEveryTime)}
-      />
-      <Button
-        variant="secondary"
-        size="lg"
-        width="100%"
-        label={KEEP_WORKTREE}
-        isDisabled={question.isWorking}
-        onClick={() => onPick(false, isEveryTime)}
-      />
-    </SheetForm>
-  );
-}
+import { WorktreeForm } from "./WorktreeForm";
 
 // The desktop's `FinishTaskDialog`. With something to clean up, or a worktree
 // to ask about, it's a sheet, for its three ways on.
 export function FinishTaskSheet(props: FinishTaskDialogProps) {
   const { pending, error, isWorking, onConfirm, onCleanUp, onClose } = props;
-  if (pending?.askedWorktree && props.onPickWorktree) {
+  if (pending?.askedWorktrees && props.onPickWorktree) {
+    const { title } = worktreeWords(pending.askedWorktrees.length);
     return (
-      <PhoneSheet isOpen onClose={onClose} title={WORKTREE_TITLE}>
+      <PhoneSheet isOpen onClose={onClose} title={title}>
         <WorktreeForm
-          worktree={pending.askedWorktree}
+          worktrees={pending.askedWorktrees}
           error={error}
           isWorking={isWorking}
           onPick={props.onPickWorktree}

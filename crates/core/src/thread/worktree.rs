@@ -17,6 +17,7 @@ use crate::git;
 use crate::git_heads;
 use crate::state::{AppState, ThreadRoot};
 use ai_leash_protocol::git::GitWorktree;
+use ai_leash_protocol::threads::RemovableWorktree;
 use std::path::{Path, PathBuf};
 
 /// What the project's main checkout may be called where a worktree is named.
@@ -64,16 +65,20 @@ fn is_only_user(state: &AppState, path: &Path, thread_id: &str, closing: &[Strin
     others_in(state, path, &except).is_empty()
 }
 
-/// The worktree `thread_id` works in without it being its own, if it could be
-/// removed all the same: nobody else is there, and it's no project's folder.
-pub(crate) fn removable(state: &AppState, thread_id: &str) -> Option<GitWorktree> {
-    let path = picked(state, thread_id).filter(|p| is_only_user(state, p, thread_id, &[]))?;
-    Some(GitWorktree {
+/// The worktrees that `closing`, which are closed together, work in without
+/// those being their own, as far as they could be removed all the same: nobody
+/// else is there, and they're no project's folder.
+pub(crate) fn removable(state: &AppState, closing: &[String]) -> Vec<RemovableWorktree> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for id in closing {
+        let path = picked(state, id).filter(|path| is_only_user(state, path, id, closing));
+        paths.extend(path.filter(|path| !paths.contains(path)));
+    }
+    let worktree = |path: PathBuf| RemovableWorktree {
         branch: git_heads::branch(state, &path),
         path: path.display().to_string(),
-        is_primary: false,
-        is_current: true,
-    })
+    };
+    paths.into_iter().map(worktree).collect()
 }
 
 fn picked(state: &AppState, thread_id: &str) -> Option<PathBuf> {

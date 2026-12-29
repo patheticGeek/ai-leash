@@ -576,8 +576,12 @@
       },
       {
         "outcome": "asks_worktree",
-        "path": "/home/you/shop.worktrees/cart",
-        "branch": "fix/cart"
+        "worktrees": [
+          {
+            "path": "/home/you/shop.worktrees/cart",
+            "branch": "fix/cart"
+          }
+        ]
       }
     ]
   },
@@ -1222,7 +1226,8 @@
       },
       {
         "taskId": "task-1",
-        "isDropped": true
+        "isDropped": true,
+        "pickedWorktree": "ask"
       }
     ],
     "results": [
@@ -2505,7 +2510,8 @@
         ],
         "confirmedTaskIds": [
           "task-12"
-        ]
+        ],
+        "pickedWorktree": "keep"
       },
       {
         "taskIds": [
@@ -2514,6 +2520,14 @@
       }
     ],
     "results": [
+      {
+        "confirmations": [],
+        "worktrees": [
+          {
+            "path": "/home/you/shop.worktrees/cart"
+          }
+        ]
+      },
       {
         "confirmations": [
           {

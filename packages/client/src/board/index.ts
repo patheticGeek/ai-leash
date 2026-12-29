@@ -9,6 +9,7 @@ export {
   askToCleanUp,
   finishList,
   finishTasks,
+  goOnWith,
   leftBehind,
   markDoneLabel,
   pickedToFinish,

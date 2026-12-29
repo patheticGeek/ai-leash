@@ -5,6 +5,7 @@ import {
   askToCleanUp,
   type FinishList,
   finishList,
+  goOnWith,
   leftBehind,
   markDoneLabel,
   pickedToFinish,
@@ -186,9 +187,9 @@ export function useThreadActions({
 
   async function finishWith(list: FinishList, picked: string[]) {
     const left = await finishList(host, list, picked);
-    if (left.threadLoss?.askedWorktree) {
-      setLosesWork(left.threadLoss);
-      setFinishing({ ...list, picked });
+    if (left.asked) {
+      setLosesWork(left.asked);
+      setFinishing({ ...left, picked });
       showThreadAction(threadId, "finish");
     } else if (left.threadId || left.tasks.length > 0) {
       setLosesWork(null);
@@ -211,8 +212,7 @@ export function useThreadActions({
       agreed = await answerWorktree(host, losesWork, isRemoved, isEveryTime);
       isAnswered = true;
       if (finishing?.picked) {
-        const list = { ...finishing, threadLoss: agreed };
-        await finishWith(list, finishing.picked);
+        await finishWith(goOnWith(finishing, agreed), finishing.picked);
       }
     }, setError);
     if (isAnswered && !finishing?.picked) await setDone(true, agreed);

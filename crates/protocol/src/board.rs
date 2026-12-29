@@ -1,6 +1,7 @@
 //! A project's board: its tasks, and the epics that group them.
 
-use crate::threads::{FinishConfirmation, ThreadPick};
+use crate::preferences::PickedWorktrees;
+use crate::threads::{FinishConfirmation, RemovableWorktree, ThreadPick};
 use serde::{Deserialize, Serialize};
 use std::ops::Not;
 
@@ -385,6 +386,10 @@ pub struct FinishTaskParams {
     #[serde(default, skip_serializing_if = "Not::not")]
     #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
     pub is_dropped: bool,
+    /// As in `SetDoneParams`, for the threads that are done with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub picked_worktree: Option<PickedWorktrees>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -403,6 +408,10 @@ pub struct FinishTasksParams {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(optional, as = "Option<Vec<String>>"))]
     pub confirmed_task_ids: Vec<String>,
+    /// As in `SetDoneParams`, for all the threads that are done with them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub picked_worktree: Option<PickedWorktrees>,
 }
 
 /// Those that can't be finished without the user agreeing to lose this.
@@ -410,6 +419,11 @@ pub struct FinishTasksParams {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UnfinishedTasks {
     pub confirmations: Vec<FinishConfirmation>,
+    /// None was finished: the user has to say first whether these are removed
+    /// (`SetDoneResult::AsksWorktree`). Not when it's only checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(optional, as = "Option<Vec<RemovableWorktree>>"))]
+    pub worktrees: Vec<RemovableWorktree>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
