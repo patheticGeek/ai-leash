@@ -3,6 +3,7 @@ pub(crate) mod attach_project;
 pub(crate) mod board_tools;
 pub(crate) mod browser_tools;
 pub(crate) mod cleanup;
+pub(crate) mod edit_files;
 mod fs_tools;
 pub(crate) mod guidance;
 pub(crate) mod guides;
@@ -213,6 +214,7 @@ pub async fn execute_tool(
         "grep" => fs_tools::grep(state, thread_id, &root, args),
         "edit_file" => fs_tools::edit_file(ctx, caller, thread_id, &root, args).await,
         "write_file" => fs_tools::write_file(ctx, caller, thread_id, &root, args).await,
+        edit_files::EDIT_FILES => edit_files::edit_files(ctx, caller, thread_id, &root, args).await,
         "update_memory" => memory_tools::update_memory(ctx, caller, thread_id, &root, args).await,
         term if terminal_tools::TERMINAL_TOOLS.contains(&term) => {
             terminal_tools::execute(ctx, caller, thread_id, &root, backend, term, args).await

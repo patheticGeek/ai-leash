@@ -14,7 +14,7 @@ use std::path::Path;
 
 const MAX_GREP_RESULTS: usize = 200;
 
-fn record_touched_dir(state: &AppState, thread_id: &str, dir: &Path) {
+pub(super) fn record_touched_dir(state: &AppState, thread_id: &str, dir: &Path) {
     state
         .touched_dirs
         .lock()

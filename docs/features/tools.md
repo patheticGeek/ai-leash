@@ -23,6 +23,8 @@ need an approval prompt.
 When you ask the agent to work on your project, it can:
 
 - Edit part of an existing file.
+- Make many edits, in one file or several, in one step (see
+  [Many edits at once](#many-edits-at-once)).
 - Create a new file or replace the contents of an existing file.
 - Update project or global memory that helps it remember useful context in
   future threads.
@@ -31,6 +33,34 @@ When you ask the agent to work on your project, it can:
 Before a change is made, the app shows you what the agent wants to change,
 including a readable before-and-after view for file edits. You can review it
 before deciding whether to approve it.
+
+#### Many edits at once
+
+With `edit_files` the agent makes a list of edits, across any number of files,
+in one call. Each edit names its file and does one of these:
+
+| `action` | What it does |
+|---|---|
+| `replace` (the default) | `old_text` becomes `new_text`. It must be in the file once, unless `replace_all` is set |
+| `insert_before`, `insert_after` | puts `new_text` right before or after `anchor` |
+| `replace_between` | everything between `start` and the first `end` after it becomes `new_text`; both markers stay |
+| `create` | makes a new file, with its folders. Over a file that exists only with `overwrite` |
+
+- **All or nothing.** Every edit is checked before anything is written. If one
+  doesn't fit, no file changes, and the agent gets every problem at once: the
+  closest match and its line, or how many matches there are and where. If a file
+  can't be written, the ones before it are put back.
+- **In order.** Edits to the same file each see the result of the ones before.
+- **You allow it as a whole**, with the diff of every file in it. If one of the
+  files changed while you were deciding, nothing is written.
+- **Only the thread's checkout.** A path outside it is refused, also through a
+  link.
+- **It only edits.** It never runs a check or a formatter afterwards: the agent
+  uses its shell for that.
+
+A file keeps its line breaks (`\r\n` or `\n`), whichever the agent writes. The native
+agent also has `edit_file` and `write_file`, for one change at a time, which small
+local models handle better. The code is `tools/edit_files.rs`.
 
 ### Run commands
 
@@ -463,7 +493,7 @@ the same three our ACP adapters offer:
 - **Ask first** — show a prompt before every action that needs approval.
   This is the default and gives you the most oversight.
 - **Auto-review** — file edits inside the project (`edit_file`,
-  `write_file`), and what the agent does in its browser on sites you allowed, run
+  `edit_files`, `write_file`), and what the agent does in its browser on sites you allowed, run
   without a prompt; shell commands, memory updates and new Actions still ask.
 - **Full access** — automatically approve permission requests for the
   current thread, without showing prompts (a new website still asks). Use this only when you are
