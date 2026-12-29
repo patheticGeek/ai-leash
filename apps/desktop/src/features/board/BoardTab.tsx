@@ -65,7 +65,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
   } | null>(null);
   const openThread = useAppStore((s) => s.openThread);
   const mentionThread = useMentionThread();
-  const { finish, dialog: finishDialog } = useFinishTask();
+  const { finish, finishTasks, dialog: finishDialog } = useFinishTask();
   const projectId = useProject(projectRoot)?.id;
   const board = useBoard(projectId, prefs.includeOlderDone);
   const sharedCheckout = board?.isSharedCheckout ?? false;
@@ -133,6 +133,12 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         onMentionThread={mentionThread}
         onMoveTask={move}
         onNewTask={(at) => setEditing({ kind: "new", ...at })}
+        onFinishTasks={async (tasks) => {
+          setBoardError(null);
+          await finishTasks(tasks, "In Review").catch(
+            failed("Couldn't check the tasks"),
+          );
+        }}
         onOpenEpics={() => setEpicsOpen(true)}
         onOpenSettings={
           sharedCheckout ? () => setSettingsOpen(true) : undefined

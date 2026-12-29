@@ -10,7 +10,8 @@ import type {
 } from "@ai-leash/core/types";
 import type { TaskThread } from "./TaskDetailsDialog";
 
-const NOW = 1_766_000_000;
+const NOW = Math.floor(Date.now() / 1000);
+const DAY = 86_400;
 
 function task(
   number: number,
@@ -43,6 +44,7 @@ export const BOARD: Board = {
     task(1, "Write the release notes", "backlog", {
       priority: "low",
       size: "s",
+      updatedAt: NOW - 30 * DAY,
     }),
     task(2, "Add a dark app icon", "backlog", { epicId: "e1" }),
     task(3, "Profile the transcript while a long reply streams in", "backlog", {

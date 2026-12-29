@@ -34,7 +34,7 @@ import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import type { RowProps } from "../primitives/useRowList";
 import type { DropData } from "./boardDrag";
-import { cardLabel, isStartable, taskPlaces } from "./cards";
+import { cardLabel, isStartable, taskPlaces, untouchedDays } from "./cards";
 import { TaskId } from "./TaskId";
 import { EpicToken, PriorityBadge } from "./TaskMeta";
 import { useElapsed } from "./useElapsed";
@@ -148,7 +148,7 @@ function cardActions(
   ];
 }
 
-// The card's live state, bottom-end: elapsed + a pulsing dot while its thread
+// The card's live state, bottom-end: how long it has waited, or elapsed + a pulsing dot while its thread
 // is working, the open-thread button once it has a thread, else Start. The
 // buttons are the mouse's: not tab stops, and hidden from screen readers,
 // which have them in the card's menu.
@@ -165,8 +165,11 @@ function CardAction({
   workingSince: number | null;
   isRevealed: boolean;
 }) {
+  const { now } = useUiHost();
+  const days = untouchedDays(task, now());
   return (
     <HStack gap={1.5} vAlign="center">
+      {days !== null && <MetaText color="secondary">{days}d</MetaText>}
       {isWorking && (
         <>
           {workingSince !== null && <Elapsed startedAtMs={workingSince} />}
@@ -352,7 +355,13 @@ function CardRow({
   listeners,
   setActivatorNodeRef,
 }: Omit<TaskCardProps, "lane"> & CardDrag) {
-  const { openExternal } = useUiHost();
+  const { openExternal, now } = useUiHost();
+  const days = untouchedDays(task, now());
+  const state = isWorking
+    ? ", its thread is working"
+    : days
+      ? `, untouched for ${days} ${days === 1 ? "day" : "days"}`
+      : "";
   return (
     <RowFrame
       rowId={task.id}
@@ -370,7 +379,7 @@ function CardRow({
           // dnd-kit's listeners only: its `attributes` would replace the
           // row's role and tab stop.
           {...listeners}
-          aria-label={`${cardLabel(task)}${isWorking ? ", its thread is working" : ""}`}
+          aria-label={`${cardLabel(task)}${state}`}
           xstyle={[
             styles.card,
             rowFocusStyles.ring,

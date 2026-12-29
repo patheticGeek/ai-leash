@@ -4,6 +4,15 @@ import type { BoardTask } from "@ai-leash/core/types";
 export const isStartable = (task: BoardTask) =>
   !task.threadId && task.status !== "done";
 
+const DAY = 86_400;
+
+// How many days a task that waits hasn't been touched, from the first on.
+export function untouchedDays(task: BoardTask, nowMs: number): number | null {
+  if (task.status === "in_progress" || task.status === "done") return null;
+  const days = Math.floor((nowMs / 1000 - task.updatedAt) / DAY);
+  return days > 0 ? days : null;
+}
+
 // What a screen reader calls a task's card.
 export const cardLabel = (task: BoardTask) =>
   `${taskLabel(task)}: ${task.title}`;

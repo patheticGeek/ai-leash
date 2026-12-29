@@ -9,12 +9,13 @@ import { useState } from "react";
 import { boardOf, startsTask, turnStartedAt } from "./sceneData";
 import type { BoardMove, Demo } from "./useDemo";
 
-// Done is open, not a strip: with it the board is long enough to scroll until
+// Backlog and Done are open, not strips: with them the board is long enough to scroll until
 // "In progress" is the first column in view, beside Review.
 const PREFS: BoardViewPrefs = {
   epicFilter: "all",
   groupByEpic: false,
   sort: "manual",
+  showBacklog: true,
   showDone: true,
   includeOlderDone: false,
 };

@@ -29,8 +29,8 @@ export const LS_KEYS = {
   // Collapsed epic swimlanes on the board, as `${projectRoot}\n${epic id
   // or "none"}` entries — see `features/board/useCollapsedLanes.ts`.
   boardCollapsedLanes: "ai-leash:boardCollapsedLanes",
-  // Each project's board epic filter, Group by epic and whether the Done
-  // column is expanded (stored as `showDone`), keyed by project root — see `features/board/useBoardViewPrefs.ts`.
+  // Each project's board epic filter, Group by epic, sort and which of
+  // Backlog and Done are open, keyed by project root — see `features/board/useBoardViewPrefs.ts`.
   boardViewPrefs: "ai-leash:boardViewPrefs",
   // Default right-panel width for threads without saved state.
   rightPanelWidth: "ai-leash:rightPanelWidth",

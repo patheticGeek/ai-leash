@@ -20,6 +20,8 @@ const PREFS: BoardViewPrefs = {
   epicFilter: "all",
   groupByEpic: false,
   sort: "manual",
+  // Open here, though a board starts with it folded: most stories begin in it.
+  showBacklog: true,
   showDone: false,
   includeOlderDone: false,
 };
@@ -79,6 +81,9 @@ function StoryBoard({
             }));
           }}
           onNewTask={({ status }) => setLast(`new ${status}`)}
+          onFinishTasks={async (tasks) =>
+            setLast(`finish ${tasks.map((t) => t.id).join()}`)
+          }
           onOpenEpics={() => setLast("epics")}
           onOpenSettings={() => setLast("settings")}
           visibleStatus={visibleStatus}
@@ -375,7 +380,7 @@ export const Swimlanes: Story = {
 // Done, opened from its strip, offers the older tasks at its end.
 export const DoneExpanded: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Show done/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Show Done" }));
     await expect(canvas.getByText("Scaffold the package")).toBeInTheDocument();
     await userEvent.click(
       canvas.getByRole("button", { name: "Load 13 older" }),
@@ -385,6 +390,54 @@ export const DoneExpanded: Story = {
       canvas.getByRole("button", { name: "Collapse Done column" }),
     );
     await expect(canvas.queryByText("Scaffold the package")).toBeNull();
+  },
+};
+
+// Backlog folds to a strip as well, which cards can be dropped on. A card that
+// waits says for how many days nobody touched it.
+export const BacklogFolded: Story = {
+  args: { prefs: { showBacklog: false } },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText("Write the release notes")).toBeNull();
+    card(canvas, 4).focus();
+    await userEvent.keyboard(" ");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await userEvent.keyboard("{ArrowLeft}");
+    await userEvent.keyboard(" ");
+    await waitFor(() =>
+      expect(
+        canvas.getByText("Last: move t4 to backlog before the end"),
+      ).toBeInTheDocument(),
+    );
+    const strip = canvas.getByRole("button", { name: "Show Backlog" });
+    await expect(strip).toHaveTextContent("4");
+    await userEvent.click(strip);
+    await expect(within(card(canvas, 1)).getByText("30d")).toBeInTheDocument();
+    await expect(card(canvas, 1)).toHaveAccessibleName(
+      "Task 1: Write the release notes, untouched for 30 days",
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Collapse Backlog column" }),
+    );
+    await expect(canvas.queryByText("Write the release notes")).toBeNull();
+  },
+};
+
+const REVIEWED: Board = {
+  ...BOARD,
+  tasks: BOARD.tasks.map((t) =>
+    t.id === "t2" || t.id === "t6" ? { ...t, status: "review" } : t,
+  ),
+};
+
+// Review finishes several at once, those of the epic that shows.
+export const FinishReviewed: Story = {
+  args: { initial: REVIEWED, prefs: { epicFilter: "e2" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Finish…" }));
+    await expect(
+      await canvas.findByText("Last: finish t6"),
+    ).toBeInTheDocument();
   },
 };
 

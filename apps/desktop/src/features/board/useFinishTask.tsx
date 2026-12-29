@@ -6,6 +6,7 @@ import {
 } from "@ai-leash/client/board";
 import { threadTitle } from "@ai-leash/core/text";
 import type {
+  BoardTask,
   FinishConfirmation,
   SetDoneResult,
   Thread,
@@ -19,12 +20,15 @@ import { host } from "../../lib/host";
 // What's asked, and again with the task the user agreed to finish.
 type Ask = (confirmedTaskId?: string) => Promise<SetDoneResult>;
 
-// A thread that's marked done together with tasks of its own.
-interface FinishingThread {
-  thread: Thread;
+// Several tasks that are finished at once, from a list.
+interface Finishing {
   tasks: TaskToFinish[];
-  // It's done, and only these tasks are left.
-  isThreadDone?: boolean;
+  // What they have in common.
+  subtitle: string;
+  // The thread that's marked done with them. Left out once it is.
+  thread?: Thread;
+  // Named after the thread, also once it's done.
+  isThread?: boolean;
 }
 
 // The tasks to offer when `thread` is marked done: those it works on that
@@ -58,13 +62,15 @@ export function useFinishTask(): {
     epicId?: string | null,
   ) => Promise<void>;
   finishThread: (threadId: string) => Promise<void>;
+  // Asks which of these to finish, none that would lose work ticked.
+  finishTasks: (tasks: readonly BoardTask[], subtitle: string) => Promise<void>;
   dialog: ReactNode;
 } {
   const [pending, setPending] = useState<{
     work: FinishConfirmation;
     ask: Ask;
   } | null>(null);
-  const [finishing, setFinishing] = useState<FinishingThread | null>(null);
+  const [finishing, setFinishing] = useState<Finishing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
 
@@ -99,7 +105,12 @@ export function useFinishTask(): {
     const thread = getThread(threadId);
     const tasks = thread ? await tasksOfThread(thread) : [];
     if (thread && tasks.length > 0) {
-      setFinishing({ thread, tasks });
+      setFinishing({
+        thread,
+        tasks,
+        subtitle: threadTitle(thread),
+        isThread: true,
+      });
       return;
     }
     await run((confirmedTaskId) =>
@@ -109,18 +120,16 @@ export function useFinishTask(): {
 
   // The thread first: what its own task would lose was already agreed to in the
   // list, and a refusal leaves the others as they are.
-  async function finishWith(
-    { thread, tasks, isThreadDone }: FinishingThread,
-    picked: string[],
-  ) {
+  async function finishWith(list: Finishing, picked: string[]) {
+    const { thread, tasks } = list;
     const own = tasks.find((task) => task.isLocked);
-    if (!isThreadDone) {
+    if (thread) {
       const confirmed = own?.loss ? own.id : undefined;
       const result = await setThreadDone(thread.id, true, confirmed);
       if (result.outcome === "needs_confirmation") {
         const loss = result.confirmation;
         setFinishing({
-          thread,
+          ...list,
           tasks: tasks.map((task) => (task === own ? { ...task, loss } : task)),
         });
         return;
@@ -133,7 +142,7 @@ export function useFinishTask(): {
       picked.filter((id) => id !== own?.id),
     );
     setFinishing(
-      left.length > 0 ? { thread, tasks: left, isThreadDone: true } : null,
+      left.length > 0 ? { ...list, tasks: left, thread: undefined } : null,
     );
   }
 
@@ -150,12 +159,12 @@ export function useFinishTask(): {
         <FinishTasksDialog
           // What's left over is asked about anew.
           key={finishing.tasks.map((t) => `${t.id}${!!t.loss}`).join()}
-          title="Mark as done"
-          subtitle={threadTitle(finishing.thread)}
+          title={finishing.isThread ? "Mark as done" : "Finish tasks"}
+          subtitle={finishing.subtitle}
           tasks={finishing.tasks}
           picked={pickedToFinish(finishing.tasks)}
-          hasStatus
-          actionLabel="Mark as done"
+          hasStatus={finishing.isThread}
+          actionLabel={finishing.thread && "Mark as done"}
           onFinish={(picked) => finishWith(finishing, picked)}
           onClose={() => setFinishing(null)}
         />
@@ -180,6 +189,9 @@ export function useFinishTask(): {
       } catch (err) {
         setError(String(err));
       }
+    },
+    finishTasks: async (tasks, subtitle) => {
+      setFinishing({ tasks: await tasksToFinish(host, tasks), subtitle });
     },
     dialog,
   };

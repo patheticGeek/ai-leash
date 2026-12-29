@@ -51,14 +51,20 @@ and In progress — a **+** that adds a task straight into it. Review and
 Done have no **+**: tasks get there from their thread or by dragging. An
 empty column says so.
 
-**Done** is always the last column, collapsed by default since it keeps
-growing: a narrow strip showing only "Done" and how many tasks are done.
-Click the strip (**Show done**) to expand it into a normal column; the
-board scrolls to its end so the column is in view. The fold icon in its
-header (**Collapse Done column**) folds it back to the strip. Expanded, it
-shows tasks finished in the last 30 days, with a **Load N older** button
-at the bottom of the column for the rest. Dropping a card on the
-collapsed strip finishes it, just like dropping it into the open column.
+A task that waits in Backlog, Todo or Review shows how many days nobody has
+touched it (**30d**).
+
+**Finish…** on Review finishes several of its tasks at once: it lists them,
+those of the epic you're looking at, all ticked except the ones whose worktree
+has work that would be lost.
+
+**Backlog** and **Done**, the first and the last column, start folded: a
+narrow strip showing only the name and how many tasks there are. Click the
+strip (**Show Done**) to open it as a normal column; for Done the board scrolls
+to its end so the column is in view. The fold icon in its header (**Collapse
+Done column**) folds it back to the strip. Open, Done shows tasks finished in the last 30 days, with a **Load N older** button
+at the bottom of the column for the rest. Dropping a card on a
+strip moves it there, just like dropping it into the open column.
 
 Drag a card to reorder it within a column or to move it to another one.
 While you drag, the card follows the pointer and a dashed placeholder
@@ -79,7 +85,7 @@ column doesn't count as an update.
 
 The board's cards are one tab stop: Tab goes to the last card you were on
 (at first, the first card), and the next Tab leaves the cards. The columns'
-own buttons (**ⓘ**, **+**, the Done strip, a swimlane's fold) are ordinary
+own buttons (**ⓘ**, **+**, **Finish…**, the strips, a swimlane's fold) are ordinary
 tab stops.
 
 | Key | On a card |
@@ -90,7 +96,7 @@ tab stops.
 | Typing | the next card whose title starts with it |
 | Enter | open the task |
 | Shift+F10, Menu | the card's menu, which also has its **Start** and thread buttons |
-| Space | lift the card: arrows move it (through empty columns and the collapsed Done too), Space or Enter drops it, Esc puts it back |
+| Space | lift the card: arrows move it (through empty and folded columns too), Space or Enter drops it, Esc puts it back |
 
 A moved card keeps focus in its new place. If it's no longer shown (dropped
 in the collapsed Done, say), focus goes to a card next to where it was.
@@ -432,14 +438,14 @@ The name stays pinned on the left while you scroll the board sideways.
 Click the chevron next to it to collapse or expand that lane; this is
 remembered per epic. Cards in a lane don't repeat the epic's name.
 Dragging a card into another epic's lane moves it to that epic.
-With Done collapsed, the header row's Done cell is the strip and each
-lane's Done cell is a narrow empty track (still a drop target: it
-finishes the card and moves it to that lane's epic). A lane with no
-cards to show (after the epic filter; collapsed Done shows none) is
+With a column folded, its header cell is the strip and each lane's cell of
+it is a narrow empty track (still a drop target: the card goes to the column
+and to that lane's epic). A lane with no
+cards to show (after the epic filter; a folded column shows none) is
 hidden; a Done cell that only offers **Load older** doesn't count. If
 that hides every lane, the board shows its plain columns instead.
 
-The epic filter, Group by epic, the sort and whether Done is expanded are
+The epic filter, Group by epic, the sort and whether Backlog and Done are open are
 remembered per project
 (`useBoardViewPrefs`, under the `boardViewPrefs` localStorage key), so
 each board comes back as you left it after switching boards or
@@ -487,13 +493,12 @@ the side panel's edge doesn't share its colour). Each is at
 least `COLUMN_MIN_WIDTH` (300px) and grows to share spare width; the
 swimlane grid uses the same `minmax(300px, 1fr)` tracks, with a
 `min-width` of the columns plus gaps so it scrolls rather than
-squeezing them. Collapsed, Done is `DoneStrip`: a muted `Card`
+squeezing them. Folded, a column is a `ColumnStrip`: a muted `Card`
 `spacing-12` wide holding one ghost `Button` (`aria-expanded`, count
 over a `writing-mode: vertical-rl` label) that's also a dnd-kit
 droppable; in the swimlane grid its track is `spacing-12` too, counted
-in the grid's `min-width`. Expanded or not is the per-project `showDone`
-pref (the stored name predates the column; it means "Done column
-expanded"). Cards (`TaskCard.tsx`) are `Card`s with a priority
+in the grid's `min-width`. Open or not is the per-project `showBacklog`
+and `showDone` prefs. Cards (`TaskCard.tsx`) are `Card`s with a priority
 `Badge`, a `Heading` title, an epic `Token` (`TaskMeta.tsx` maps the
 epic's stored hex colour onto a Token colour) and the `RowFrame` ⋯ menu. Swimlanes
 are one CSS grid with one column per status. Its first row, the column
