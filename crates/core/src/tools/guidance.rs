@@ -58,7 +58,7 @@ const RICH_REPLIES: &str = "- **Rich replies.** Where part of a reply is data (a
 
 /// What's left behind outlives the thread otherwise: finishing a task removes
 /// only its own worktree.
-const CLEAN_UP: &str = "- **Clean up.** As soon as you make something that has to be reverted or removed later (extra worktrees, temp files, database changes, services), call `set_needs_cleanup` with true, and with false once all of it is gone. The user is asked about it before this is marked as done.";
+const CLEAN_UP: &str = "- **Clean up.** As soon as you make something that has to be reverted or removed later (extra worktrees, temp files, database changes, services), call `set_needs_cleanup` with true, and with false once nothing is left that has to go. While it's true, the user is asked before this thread is done.";
 
 /// For a sub-agent or a side thread, which only sets it for its thread.
 const CLEAN_UP_AFTER: &str = "- **Clean up.** Remove what you make on the way (extra worktrees, temp files, database changes, services). If something has to stay for now, call `set_needs_cleanup` with true, which tells the thread you belong to, and say in your final reply what you left and where.";
@@ -187,8 +187,8 @@ fn this_thread(ctx: &ThreadContext) -> String {
             };
             format!(
                 "This is the thread of {name}, *{title}*, on the board of {project}. You work {place}.\n\n\
-                 - Keep its description current with `update_task`. When you're done, set its status to `review` (never `done`: the user merges it) {report}.\n\
-                 - Blocked or need a decision: `send_message` to `\"project\"`. Other tasks only get links or dependency notes from you; work outside this task's scope goes on the board (`create_tasks`)."
+                 - Keep its description current with `update_task`. When you're done, set its status to `review` (not `done`, unless the user asks: they merge it first) {report}.\n\
+                 - Blocked or need a decision: `send_message` to `\"project\"`. Other tasks only get links or dependency notes from you, unless you're asked to do one here: `link_tasks` it. Work outside this task's scope goes on the board (`create_tasks`)."
             )
         }
         ThreadKind::SubAgent { .. } => format!(
@@ -203,7 +203,7 @@ fn this_thread(ctx: &ThreadContext) -> String {
         ThreadKind::Projectless => "This thread belongs to no project: it's for general questions and work outside a project, and runs in the user's home folder. It gets no project instructions, project memory, Actions or board.\n\n\
              - If the thread turns to work on a particular project, offer to tie this thread to it with `attach_to_project`: a project AI Leash knows (by name or folder; call it without `project` to list them) or a new one from a folder. Do it when the user agrees. The thread then moves under that project and works like any thread there from the next turn.".to_string(),
         ThreadKind::Plain => format!(
-            "This is a thread in {project}, working in {}. It has no role on the board: it isn't a task's thread, and no task reports to it.",
+            "This is a thread in {project}, working in {}. It wasn't started for a task on the board, and no task reports to it.",
             match (in_worktree, ctx.elsewhere) {
                 (true, true) => "one of its worktrees",
                 (true, false) => "a worktree of its own",
@@ -251,7 +251,7 @@ fn tool_rules(ctx: &ThreadContext) -> Vec<&'static str> {
         )
     {
         rules.push(
-        "- **The board.** The project has a Kanban board of tasks the user plans with. When asked to plan or break down work, add it with `create_tasks` rather than only writing a list. `list_tasks` shows what's there.",
+        "- **The board.** The project has a Kanban board of tasks the user plans with. When asked to plan or break down work, add it with `create_tasks` rather than only writing a list. `list_tasks` shows what's there. When you work on one of them here, `link_tasks` it, and set its status to `review` when you're done.",
     );
     }
     if ctx.allows_sub_agents() {
@@ -348,7 +348,7 @@ mod tests {
     /// A phrase only its own kind's "This thread" section has.
     fn marker(kind: &ThreadKind) -> &'static str {
         match kind {
-            ThreadKind::Plain => "It has no role on the board",
+            ThreadKind::Plain => "It wasn't started for a task",
             ThreadKind::Project => "This is the project thread of",
             ThreadKind::Task { .. } => "This is the thread of Task ",
             ThreadKind::SubAgent { .. } => "You are a sub-agent",
@@ -421,7 +421,7 @@ mod tests {
         for b in [BackendKind::Native, BackendKind::Acp] {
             let text = guidance(&ctx(task(), b));
             assert!(text.contains("Task 12, *Fix the diff colours*"));
-            assert!(text.contains("set its status to `review` (never `done`"));
+            assert!(text.contains("set its status to `review` (not `done`, unless the user asks"));
             assert!(text.contains("`send_message` to `\"project\"`"));
             assert!(text.contains("outside this task's scope"));
             assert!(text.contains(

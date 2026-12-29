@@ -1693,7 +1693,7 @@ Work often leaves something behind that nobody wants to keep: a second
 worktree, a copy of some data in a temporary folder, a test table, a service
 that still runs. As soon as an agent makes something like that, it marks its
 thread as having something to clean up, with its `set_needs_cleanup` tool, and
-takes the mark off once all of it is gone. A sub-agent or a side thread marks
+takes the mark off once nothing is left that has to go. A sub-agent or a side thread marks
 the thread it belongs to, and leaves clearing the mark to that thread.
 
 The thread's hover card in the nav panel says so, and its menu has

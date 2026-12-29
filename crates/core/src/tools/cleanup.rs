@@ -11,13 +11,13 @@ use serde_json::{json, Value};
 pub fn set_needs_cleanup_def() -> Value {
     json!({
         "name": "set_needs_cleanup",
-        "description": "Say whether this thread left something that has to be reverted or removed before it's done. Set it to true as soon as you make something outside your task's own changes that can't stay: extra worktrees or branches, temporary files, database changes, services you started. Set it to false once all of it is gone. While it's true, the user is asked before the thread is marked as done, and can have you clean up; you then do that as you see fit, from what was done in this thread. A sub-agent or a side thread sets it for the thread it belongs to, and can't clear it. Not for work that's meant to stay.",
+        "description": "Say whether this thread left something that has to be reverted or removed before it's done. Set it to true as soon as you make something outside your task's own changes that can't stay: extra worktrees or branches, temporary files, database changes, services you started. Set it to false once nothing is left that has to go. The worktree this thread works in may stay if it holds work: tell the user so. While it's true, the user is asked before the thread is marked as done, and can have you clean up; you then do that as you see fit, from what was done in this thread. A sub-agent or a side thread sets it for the thread it belongs to, and can't clear it. Not for work that's meant to stay.",
         "parameters": {
             "type": "object",
             "properties": {
                 "needs_cleanup": {
                     "type": "boolean",
-                    "description": "true: something is left to clean up. false: all of it is gone."
+                    "description": "true: something is left to clean up. false: nothing is left that has to go."
                 }
             },
             "required": ["needs_cleanup"]

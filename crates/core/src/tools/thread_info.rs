@@ -62,7 +62,7 @@ fn linked_tasks(db: &Db, thread_id: &str, own: Option<&db::Task>) -> Vec<String>
 fn render(ctx: &ThreadContext, live: &Live, root: &Path) -> String {
     let mut lines = vec![];
     let kind = match &ctx.kind {
-        ThreadKind::Plain => "plain thread (no role on the board)".to_string(),
+        ThreadKind::Plain => "plain thread (not started for a task)".to_string(),
         ThreadKind::Project => "the project thread (beside the board)".to_string(),
         ThreadKind::Task { name, title, .. } => format!("the thread of {name}, *{title}*"),
         ThreadKind::SubAgent { owner } => format!("sub-agent of thread `{owner}`"),

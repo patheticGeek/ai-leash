@@ -180,7 +180,7 @@ With `set_needs_cleanup` an agent says whether its thread left something that
 must be reverted or removed: extra worktrees, temporary files, database changes,
 services (see [Cleaning up after a
 thread](./threads.md#cleaning-up-after-a-thread)). It passes `needs_cleanup`:
-true as soon as it makes something like that, false once all of it is gone.
+true as soon as it makes something like that, false once nothing is left that has to go.
 Every thread has it but the project thread, which is never marked as done. A
 sub-agent and a side thread set it for the thread they belong to. They can't
 clear it, as they don't know what others left. `thread_info` says whether it's

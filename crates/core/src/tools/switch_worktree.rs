@@ -178,7 +178,7 @@ fn switch(
         ),
     });
     if db::get_thread(&state.db, thread_id).is_some_and(|row| row.needs_cleanup) {
-        said.push_str("\n\nThis thread has something to clean up before it's done, such as a worktree it made or left that nothing else removes. Call `set_needs_cleanup` with false once all of it is gone.");
+        said.push_str("\n\nThis thread has something to clean up before it's done, such as a worktree it made or left that nothing else removes. Call `set_needs_cleanup` with false once nothing is left that has to go; the worktree you work in may stay if it holds work.");
     }
     Ok(said)
 }

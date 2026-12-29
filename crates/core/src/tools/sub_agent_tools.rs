@@ -32,7 +32,7 @@ pub(crate) fn spawn_sub_agent_def() -> Value {
                         "properties": {
                             "description": { "type": "string", "description": "Short (3-6 word) label for this job, shown to the user" },
                             "prompt": { "type": "string", "description": "Full, self-contained instructions for the sub-agent" },
-                            "worktree": { "type": "string", "description": "Optional: the git worktree of this project it works in, by its path, its folder's name or its branch; \"main checkout\" for the project's own folder. It has to exist: `git worktree add` makes one, after which you call `set_needs_cleanup`. Omit for the checkout you're in now. It stays there, also when you continue it later." }
+                            "worktree": { "type": "string", "description": "Optional: the git worktree of this project it works in, by its path, its folder's name or its branch; \"main checkout\" for the project's own folder. It has to exist: `git worktree add` makes one, which is then yours to clean up. Omit for the checkout you're in now. It stays there, also when you continue it later." }
                         },
                         "required": ["description", "prompt"]
                     }
@@ -474,7 +474,7 @@ fn checkouts(root: &ThreadRootInfo, jobs: &[Value]) -> Result<Vec<Option<PathBuf
                 Ok(Some(place.unwrap_or(&root.project_root).to_path_buf()))
             }
             Err(why) => Err(format!(
-                "{why} Nothing was spawned. Make it first with `git worktree add`, and call `set_needs_cleanup`."
+                "{why} Nothing was spawned. Make it first with `git worktree add`; it's then yours to clean up."
             )),
         }
     };
