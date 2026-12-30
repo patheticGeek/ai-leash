@@ -3274,6 +3274,25 @@ it("opens a background terminal from what runs under its thread", async () => {
   expect(dialog()).toBeNull();
 });
 
+/** The chip of a terminal a sent message mentions, once it's a button. */
+const mentionChip = () =>
+  [...page.querySelectorAll<HTMLElement>("[data-transcript] button")].find(
+    (b) => b.textContent === "Dev server",
+  );
+
+it("opens a terminal a message mentions, unless the phone only reads", async () => {
+  await tap("Speed up the checkout page");
+  await eventually(() => expect(mentionChip()).toBeTruthy());
+  await act(async () => mentionChip()?.click());
+  await eventually(() => expect(window.location.hash).toMatch(/^#output/));
+  await press("Back");
+  await eventually(() => expect(window.location.hash).toMatch(/^#thread/));
+
+  await show({ computers: [computer({ access: { level: "read" } })] });
+  await eventually(() => expect(mentionChip()).toBeUndefined());
+  await sees("it's running in");
+});
+
 it("lets a phone that only reads neither run Actions nor see terminals", async () => {
   await tap("Speed up the checkout page");
   await show({ computers: [computer({ access: { level: "read" } })] });

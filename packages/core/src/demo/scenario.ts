@@ -41,6 +41,9 @@ export interface DemoScene {
   sideThreads?: DemoThreadMeta[];
   // The board's cards, for `move_card`.
   board?: DemoCard[];
+  // The terminals and Browser tabs its messages mention
+  // (`@terminal:<handle>`, `@browser:<handle>`), for their chips' names.
+  tabs?: DemoTab[];
   // How long the scene lasts, when longer than its steps (to hold its end
   // on screen). Defaults to when its last step finishes.
   duration?: number;
@@ -57,6 +60,15 @@ export interface DemoThreadMeta {
   project?: string;
   agent?: string;
   model?: string;
+}
+
+// A handle is the start of the id, as in the app (`tabHandle`).
+export interface DemoTab {
+  id: string;
+  kind: "terminal" | "browser";
+  title: string;
+  // A Browser tab's page.
+  address?: string;
 }
 
 export interface DemoCard {
@@ -447,6 +459,17 @@ function hasThread(scene: DemoScene, id: unknown): boolean {
   return [scene.thread, ...(scene.sideThreads ?? [])].some((t) => t.id === id);
 }
 
+function tab(v: unknown, path: string): DemoTab {
+  if (!isObject(v)) {
+    throw new ScenarioError(path, `expected an object, got ${shown(v)}`);
+  }
+  str(v, "id", path);
+  oneOf(v, "kind", ["terminal", "browser"], path);
+  str(v, "title", path);
+  str(v, "address", path, true);
+  return v as unknown as DemoTab;
+}
+
 function cardOf(v: Json, path: string, scene: DemoScene) {
   str(v, "card", path);
   if (!scene.board?.some((c) => c.id === v.card)) {
@@ -644,6 +667,12 @@ function scene(v: unknown, path: string): DemoScene {
         `no thread ${shown(c.thread)} in the scene`,
       );
     }
+  });
+  if (v.tabs !== undefined && !Array.isArray(v.tabs)) {
+    throw new ScenarioError(`${path}.tabs`, "expected an array");
+  }
+  (v.tabs as unknown[] | undefined)?.forEach((t, i) => {
+    tab(t, `${path}.tabs[${i}]`);
   });
   num(v, "duration", path, true);
   if (!Array.isArray(v.steps)) {

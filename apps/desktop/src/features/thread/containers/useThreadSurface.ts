@@ -11,8 +11,9 @@ import { api } from "@/lib/tauriApi";
 import { useActiveCheckout } from "@/lib/useActiveCheckout";
 import { useAppStore } from "@/store";
 import { threadStreams } from "../../../data/threadStreams";
-import { showBrowserTab } from "../../browser/showBrowserTab";
+import { showTab } from "../../tabs/showTab";
 import { showThread } from "../showThread";
+import ResolveTabMention from "./ResolveTabMention";
 import ResolveThread from "./ResolveThread";
 
 const onOpenThread = (id: string) => void showThread(id);
@@ -57,6 +58,7 @@ export function useThreadSurface(ownId: string | undefined): ThreadSurface {
     () => ({
       ResolveThread,
       onOpenThread,
+      ResolveTabMention,
       subAgents: subAgents.map(({ subThreadId, description, status }) => ({
         id: subThreadId,
         description,
@@ -71,7 +73,7 @@ export function useThreadSurface(ownId: string | undefined): ThreadSurface {
       browser:
         tabId === undefined
           ? undefined
-          : { onShow: () => void showBrowserTab(tabId), isTaken },
+          : { onShow: () => void showTab(tabId), isTaken },
     }),
     [
       tabId,

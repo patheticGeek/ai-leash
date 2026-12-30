@@ -697,7 +697,9 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
   `MentionPill` (`@ai-leash/ui/primitives`): a small `sm` Astryx `Token` with
   its kind's icon and its name, "Kind · full name" in a tooltip, the same in the
   message box and in a sent message. What's gone is that chip dashed and muted,
-  never a removed one. In the box it stands for its token in the text and acts
+  never a removed one. Selecting one that's there opens what it names (a click,
+  or Enter; Ctrl/⌘+click in the box, where a plain click is the caret's); one
+  that's gone isn't a button. In the box it stands for its token in the text and acts
   as one character (the caret steps over it, Backspace takes it whole, copying
   gives the token); don't invent another inline object that behaves otherwise.
 - A sent message's mentions are these chips in its text (`MentionToken`,

@@ -2117,6 +2117,12 @@ before AI Leash was reopened has its chips too. The phone's box draws the same
 chips; it has none of the computer's Browser tabs, so those show as **Browser
 tab** and the handle.
 
+**Ctrl+click** a chip in the box (**⌘+click** on macOS) to [open what it
+names](#open-what-a-mention-names), as you do a link in a
+[terminal](./terminal.md). A plain click only puts the caret there, so writing
+around a chip never takes you away. The phone has no Ctrl key: a tap there puts
+the caret, and chips open from sent messages.
+
 While something you can mention is dragged over a message box (a thread, or a
 file, terminal or Browser tab, from a tab, the nav panel, the board or the file
 tree), the box shows the chip it would add, dashed, at the caret, or at the end if you never put the caret anywhere else. It isn't in
@@ -2134,6 +2140,34 @@ app as `resolveMention`: `mentionResolver`
 `useMentionLookup` or the phone's (`apps/mobile/src/useMentionLookup.ts`).
 `MentionPill` (`@ai-leash/ui/primitives`) is the chip, in the box and in sent
 messages.
+
+## Open what a mention names
+
+Select a mention's chip in a sent message, or focus it and press **Enter**
+(**Ctrl+click**, or **⌘+click** on macOS, in the message box), and:
+
+- **A thread** opens, as described under [Mention a thread](#mention-a-thread).
+- **A file** opens in the side panel, at the chip's lines when it has them. A
+  folder's chip opens nothing.
+- **A terminal** shows its tab: your shell's, an Action's output or a background
+  terminal's. If there's none, one is opened in the side panel. A shell whose tab
+  is beside another thread is shown there.
+- **A Browser tab** comes forward, in the thread it's beside.
+
+A chip for something that's gone (a deleted thread, a closed shell or Browser
+tab, a background terminal that ended with the app) is dashed and does nothing.
+On the phone, threads, files and terminals open: a terminal as its own screen,
+as from **Terminals** or **Actions**, where the phone's access lets it. Browser
+tabs aren't on the phone, so their chips only name them.
+
+In the box, `ComposerView`'s `onOpenMention` is told what was Ctrl+clicked, for
+a chip `canOpenMention` allows. In the transcript, threads and files open through
+the surface's `onOpenThread` and the host's `openPath`, and a terminal or
+Browser tab through `ThreadSurface.ResolveTabMention`, which looks each one up
+with the same rules as the box's chips (`terminalNamed`, `browserTabNamed` in
+`packages/core/src/text/mentionChips.ts`). The desktop's are
+`features/thread/openMention.ts` and `containers/ResolveTabMention.tsx`, the
+phone's `apps/mobile/src/TabMentions.tsx`.
 
 ## Mention a terminal or a Browser tab
 
@@ -2182,9 +2216,9 @@ message that has it: retrying from an earlier message or clearing the thread
 takes it away. Only your own messages give it, so a token that another thread
 sends, or that an agent writes to its sub-agent, opens nothing.
 
-In the sent message the token shows as a chip with the tab's title; the chip
-only names it. A token that names nothing, such as a tab closed before you
-sent, stays as text.
+In the sent message the token shows as a chip with the tab's title, which
+[shows its tab](#open-what-a-mention-names) while it's there. A token that names
+nothing, such as a tab closed before you sent, stays as text.
 
 A draft's mentions still resolve after AI Leash is reopened. A shell that
 hasn't been started since is read from what was saved of it, and a Browser tab

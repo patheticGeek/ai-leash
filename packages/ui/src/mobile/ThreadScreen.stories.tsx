@@ -609,7 +609,7 @@ export const Writing: Story = {
     await expect(send).toHaveAttribute("aria-disabled", "true");
     const text = await box();
     await expect(messagePlaceholder(text)).toBe(
-      "Ask the agent, @ for files/threads/browser/terminal, / for commands, ! for shell",
+      "Ask the agent, @ for files/threads/terminal, / for commands, ! for shell",
     );
     await userEvent.click(text);
     await expect(writing.onWrite).toHaveBeenCalled();
@@ -879,7 +879,9 @@ export const Attach: Story = {
     await expect(writing.onPickPhotos).toHaveBeenCalled();
     await userEvent.click(screen.getByText("Files on this phone"));
     await expect(writing.onPickFiles).toHaveBeenCalled();
-    await userEvent.click(screen.getByText("Mention a file or thread"));
+    await userEvent.click(
+      screen.getByText("Mention a file, thread or terminal"),
+    );
     await waitFor(async () =>
       expect(messageText(await box())).toBe("Look at @"),
     );

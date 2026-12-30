@@ -322,7 +322,9 @@ instead, and with an AI Leash on the computer that's too old for it, that you
 should update it. A sub-agent has no message box: only its thread writes to it.
 Mentions show in the box as [chips](./threads.md#mentions-in-the-message-box),
 as on the computer, and typing `@` offers files, threads and
-[terminals](./threads.md#mention-a-terminal-or-a-browser-tab).
+[terminals](./threads.md#mention-a-terminal-or-a-browser-tab). In a sent message,
+tap a thread's, a file's or a terminal's chip to [open
+it](./threads.md#open-what-a-mention-names).
 
 - **Send** sends. **Enter** starts a new line, except while the list of `/` or `@`
   is open: there it picks the first one.
@@ -351,7 +353,7 @@ as on the computer, and typing `@` offers files, threads and
   the computer, for that thread. **Model** lists those of every agent that's set
   up there, with a search.
 - **+** has **Take a photo**, attaches **Photos** or **Files on this phone**,
-  or puts in an `@` to mention a file or thread. You see how far a file is on its way, and can send
+  or puts in an `@` to mention a file, thread or terminal. You see how far a file is on its way, and can send
   once it's there. The computer's own
   [limits](./threads.md#attach-images-and-files) hold: 64 MB for an image, 5 MB for a
   GIF, 50 MB for other files, and only the first 1 MB of text is kept. The phone adds

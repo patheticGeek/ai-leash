@@ -1,6 +1,9 @@
 import {
+  canOpenMention,
   droppedChip,
   MENTION_DRAG_TYPE,
+  type MentionChip,
+  type MentionRef,
   type ResolveMention,
   THREAD_DRAG_TYPE,
 } from "@ai-leash/core/text";
@@ -43,6 +46,7 @@ export default function MessageField({
   onFocus,
   onBlur,
   resolveMention,
+  onOpenMention,
   command,
   placeholder,
   dropToken = null,
@@ -61,6 +65,8 @@ export default function MessageField({
   onFocus?: () => void;
   onBlur?: () => void;
   resolveMention?: ResolveMention;
+  /** Ctrl+click (⌘+click on macOS) on a chip that's there. */
+  onOpenMention?: (ref: MentionRef, chip: MentionChip) => void;
   command: string | null;
   placeholder: string;
   /** The token what's dragged over the box would write, shown where it would. */
@@ -94,6 +100,11 @@ export default function MessageField({
       onPaste,
       onFocus,
       onBlur,
+      openerOf: (ref) => {
+        const chip = resolveMention?.(ref);
+        if (!onOpenMention || !chip || !canOpenMention(chip)) return null;
+        return () => onOpenMention(ref, chip);
+      },
       takesDrop,
     };
   });

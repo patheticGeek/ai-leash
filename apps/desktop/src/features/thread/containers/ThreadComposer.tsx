@@ -198,7 +198,7 @@ export default function ThreadComposer({
   // written in as its token; `drop` is what the box shows while one is over it.
   const drop = useThreadDropTarget(threadId, dockRef, mention.insertMention);
   // What the text's mention tokens name now, and what's about to be dropped.
-  const resolveMention = useMentionLookup(
+  const { resolveMention, openMention } = useMentionLookup(
     drop && drop !== "self" ? `${input} ${drop.token}` : input,
     threadId,
   );
@@ -356,6 +356,7 @@ export default function ThreadComposer({
       dockRef={dockRef}
       fieldRef={fieldRef}
       resolveMention={resolveMention}
+      onOpenMention={openMention}
       historyKey={threadId ?? `new:${projectId}`}
       onHeightChange={onHeightChange}
       isFloating={floating}

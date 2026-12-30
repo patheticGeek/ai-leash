@@ -43,7 +43,9 @@ export { PlanDetail, PlanItemIcon } from "./ToolDetail";
 export type { ErrorNotice, TranscriptNoticesProps } from "./TranscriptNotices";
 export { default as TranscriptState } from "./TranscriptState";
 export type {
+  FoundTab,
   ResolvedThread,
+  ResolveTabMentionProps,
   ResolveThreadProps,
   StaticThread,
   ThreadSource,

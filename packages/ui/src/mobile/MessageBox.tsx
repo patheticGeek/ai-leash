@@ -437,6 +437,7 @@ export function MessageBox({
           onSelect={mention.accept}
           onActiveIndexChange={mention.menu.setActiveIndex}
           anchorRef={controls.ref}
+          label="Mention a file, thread or terminal"
         />
       )}
       {slash.showPopover && !mention.menu && (

@@ -1,10 +1,13 @@
 import {
+  type MentionChip,
+  type MentionRef,
   type MentionTab,
   mentionNeeds,
   mentionResolver,
   type ResolveMention,
 } from "@ai-leash/core/text";
 import type { FolderEntry } from "@ai-leash/core/types";
+import { useUiHost } from "@ai-leash/ui/host";
 import { useQueries } from "@tanstack/react-query";
 import { useActionsOf } from "@/data/actions";
 import { useToldBgTerminals } from "@/data/bgTerminals";
@@ -18,6 +21,7 @@ import { useToldTerminals } from "@/data/terminals";
 import { useThreadRow, useThreadsByHandle } from "@/data/threads";
 import { useDraftCheckout } from "@/lib/useDraftCheckout";
 import { tabTitle, useAppStore, type WorkspaceTab } from "@/store";
+import { openMention } from "../openMention";
 
 const NO_TABS: WorkspaceTab[] = [];
 const NO_PANELS: Record<string, { panelTabs: WorkspaceTab[] }> = {};
@@ -107,11 +111,15 @@ export function useMentionSources(
 
 /** What the mention tokens in `text` name now, for the chips of the message box
  * of `threadId` (null: the new thread's): looked up in what the app has of its
- * threads, terminals, tabs and files, so it holds after a restart. */
+ * threads, terminals, tabs and files, so it holds after a restart. And what a
+ * click on one of those chips opens. */
 export function useMentionLookup(
   text: string,
   threadId: string | null,
-): ResolveMention {
+): {
+  resolveMention: ResolveMention;
+  openMention: (ref: MentionRef, chip: MentionChip) => void;
+} {
   const needs = mentionNeeds(text);
   const threads = useThreadsByHandle(needs.threads);
   const { checkout, tabs, shells, background, actions } = useMentionSources(
@@ -128,12 +136,15 @@ export function useMentionLookup(
     combine: listings,
   });
 
-  return mentionResolver({
-    thread: (handle) => threads[needs.threads.indexOf(handle)],
-    tabs: tabs.all,
-    shells,
-    background,
-    actions,
-    folder: (path) => listed[needs.folders.indexOf(path)],
-  });
+  const { openPath } = useUiHost();
+  const data = { tabs: tabs.all, shells, background, actions };
+  return {
+    resolveMention: mentionResolver({
+      ...data,
+      thread: (handle) => threads[needs.threads.indexOf(handle)],
+      folder: (path) => listed[needs.folders.indexOf(path)],
+    }),
+    openMention: (ref, chip) =>
+      openMention(ref, chip, data, checkout?.path, openPath),
+  };
 }

@@ -13,14 +13,27 @@
         "model": "qwen3-coder:30b"
       },
       "duration": 31500,
+      "tabs": [
+        {
+          "id": "terminal:7c2e9a14-3b58-4f0a-9c61-2d7e85a4b930",
+          "kind": "terminal",
+          "title": "Dev server"
+        },
+        {
+          "id": "browser:b4d81f06-9a27-4c35-8e12-6f0c3b5d7a48",
+          "kind": "browser",
+          "title": "Welcome to Studio",
+          "address": "http://localhost:5173/welcome"
+        }
+      ],
       "steps": [
         {
           "at": 500,
           "kind": "user",
           "action": {
             "type": "type",
-            "text": "Polish the welcome screen and make the first-run flow easier to navigate. Check the changes for accessibility, too.",
-            "cps": 60
+            "text": "Polish the welcome screen at @browser:b4d81f06 and make the first-run flow easier to navigate. The dev server is @terminal:7c2e9a14. Check the changes for accessibility, too.",
+            "cps": 90
           }
         },
         {

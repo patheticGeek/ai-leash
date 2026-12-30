@@ -302,25 +302,55 @@ export function mentionableTerminals({
   ];
 }
 
-// What the terminal a token names is called. A background terminal ends with
-// the app, whatever tab is left of it.
-function terminalName(
-  data: MentionData,
+/** The terminal a handle names: a shell, an Action, an agent's background
+ * terminal, or only a tab of one (a shell of another checkout). */
+export type NamedTerminal = { id: string; name: string } & (
+  | { source: "shell"; shell: TerminalEntry }
+  | { source: "action" | "background" | "tab" }
+);
+
+/** Null once it's closed, undefined when the app can't say yet. A background
+ * terminal ends with the app, whatever tab is left of it. */
+export function terminalNamed(
+  data: Pick<MentionData, "tabs" | "shells" | "background" | "actions">,
   handle: string,
-): string | null | undefined {
+): NamedTerminal | null | undefined {
   const { tabs = [], shells, background, actions } = data;
   const tab = tabs.find(
     (t) => t.kind !== "browser" && handleNames(handle, t.id),
   );
   const shell = shells?.find((s) => handleNames(handle, s.terminalId));
-  if (shell) return shellName(shell, tab);
+  if (shell) {
+    const name = shellName(shell, tab);
+    return { source: "shell", id: shell.terminalId, name, shell };
+  }
   const run = background?.find((t) => handleNames(handle, t.id));
-  if (run) return runName(run);
+  if (run) return { source: "background", id: run.id, name: runName(run) };
   const action = actions?.find((a) => handleNames(handle, a.id));
-  if (action) return action.name;
+  if (action) return { source: "action", id: action.id, name: action.name };
   // A shell of another checkout, which the host reads all the same.
-  if (tab?.kind === "terminal") return tab.title;
+  if (tab?.kind === "terminal") {
+    return { source: "tab", id: tab.id, name: tab.title };
+  }
   return shells && background && actions ? null : undefined;
+}
+
+/** The Browser tab a handle names: null once it's closed, undefined in an app
+ * that has none of them (the phone). */
+export function browserTabNamed(
+  tabs: MentionData["tabs"],
+  handle: string,
+): MentionTab | null | undefined {
+  const tab = tabs?.find(
+    (t) => t.kind === "browser" && handleNames(handle, t.id),
+  );
+  return tab ?? (tabs && null);
+}
+
+/** Whether a click on this chip has something to open: not one that's gone or
+ * that the app can't name, and a folder has nothing to show. */
+export function canOpenMention(chip: MentionChip): boolean {
+  return chip.state === undefined && chip.kind !== "folder";
 }
 
 export function mentionResolver(data: MentionData): ResolveMention {
@@ -328,14 +358,13 @@ export function mentionResolver(data: MentionData): ResolveMention {
     switch (ref.kind) {
       case "thread":
         return threadChip(ref.handle, data.thread(ref.handle));
-      case "terminal":
-        return terminalChip(ref.handle, terminalName(data, ref.handle));
-      case "browser": {
-        const tab = data.tabs?.find(
-          (t) => t.kind === "browser" && handleNames(ref.handle, t.id),
-        );
-        return browserChip(ref.handle, tab ?? (data.tabs && null));
+      case "terminal": {
+        const found = terminalNamed(data, ref.handle);
+        // Null (closed) and undefined (not told yet) say different things.
+        return terminalChip(ref.handle, found === null ? null : found?.name);
       }
+      case "browser":
+        return browserChip(ref.handle, browserTabNamed(data.tabs, ref.handle));
       case "file": {
         if (!isInside(ref.path)) return null;
         const [folder, name] = splitPath(ref.path);

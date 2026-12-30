@@ -57,12 +57,17 @@ export default function MentionMenu({
   onSelect,
   onActiveIndexChange,
   anchorRef,
-}: MentionMenuState & { anchorRef: RefObject<HTMLElement | null> }) {
+  label = "Mention a file, thread, terminal or Browser tab",
+}: MentionMenuState & {
+  anchorRef: RefObject<HTMLElement | null>;
+  /** What the menu is called: the kinds it offers. */
+  label?: string;
+}) {
   const hasHeadings = matches.some((m) => m.kind !== "file");
   return (
     <ComposerMenu
       anchorRef={anchorRef}
-      label="Mention a file, thread, terminal or Browser tab"
+      label={label}
       items={matches}
       activeIndex={activeIndex}
       getKey={keyOf}

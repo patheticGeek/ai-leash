@@ -39,7 +39,7 @@ export function AttachSheet({
     { id: "files", label: "Files on this phone", icon: File, run: onPickFiles },
     {
       id: "mention",
-      label: "Mention a file or thread",
+      label: "Mention a file, thread or terminal",
       icon: AtSign,
       run: onMention,
     },

@@ -1,4 +1,8 @@
-import type { ResolveMention } from "@ai-leash/core/text";
+import type {
+  MentionChip,
+  MentionRef,
+  ResolveMention,
+} from "@ai-leash/core/text";
 import { useChatComposerContext } from "@astryxdesign/core/Chat";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Kbd } from "@astryxdesign/core/Kbd";
@@ -90,6 +94,7 @@ export default function ComposerInput({
   onPaste,
   fieldRef,
   resolveMention,
+  onOpenMention,
   dropToken,
   dropNote,
   isShellMode,
@@ -111,6 +116,8 @@ export default function ComposerInput({
   fieldRef: RefObject<MessageFieldHandle | null>;
   // What a mention in the text names, for its chip. Without it they're text.
   resolveMention?: ResolveMention;
+  // Ctrl+click (⌘+click on macOS) on a chip that's there.
+  onOpenMention?: (ref: MentionRef, chip: MentionChip) => void;
   // What's dragged over the box: the token a drop would write, or why it would
   // write nothing (`MessageField`).
   dropToken?: string | null;
@@ -163,6 +170,7 @@ export default function ComposerInput({
           }}
           onBlur={() => setIsFocused(false)}
           resolveMention={resolveMention}
+          onOpenMention={onOpenMention}
           dropToken={dropToken}
           dropNote={dropNote}
           command={command}
